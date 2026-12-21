@@ -22,6 +22,7 @@ import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
 import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+import { hpMaxLoweredBy } from '@/utils/rules/effects/lasting';
 import { isRaging } from '@/utils/rules/effects/turn';
 import { canEquip } from '@/utils/libraryRows';
 import type { ItemSummary } from '@/types/items';
@@ -748,7 +749,9 @@ export function reviveSheet(sheet: Sheet, spell: string, id: string): Sheet {
   const r = revival(spell);
   if (!r) throw new Error(`${spell} does not bring a creature back from the dead.`);
   const { hp } = hpOf(sheet);
-  const revived: Sheet = { ...sheet, hp: { ...hp, current: r.hp === 'full' ? hp.maximum : Math.min(1, hp.maximum) }, deathSaves: { successes: 0, failures: 0 } };
+  // A drain stays through it: the maximum as the sheet's effects lower it (rules/effects/lasting.ts).
+  const maximum = effectiveMaxHitPoints(hp.maximum, hpMaxLoweredBy(sheet));
+  const revived: Sheet = { ...sheet, hp: { ...hp, current: r.hp === 'full' ? maximum : Math.min(1, maximum) }, deathSaves: { successes: 0, failures: 0 } };
   if (!r.penalty) return revived;
   const held = (revived.activeEffects ?? []).find((e) => e.fades);
   if (held && revivalPenaltyOf(held.modifiers) >= r.penalty) return revived;

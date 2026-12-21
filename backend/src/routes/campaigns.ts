@@ -47,7 +47,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
-import { extractCharacterHp } from '../utils/characterHp';
+import { sheetHpNow } from '../utils/lastingChanges';
 import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollAsSentTo, rollSheet, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
@@ -551,7 +551,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: extractCharacterHp(char.gameSystem, sheet), icon: classIcon(sheet?.class) };
+          return { ...char, hp: sheetHpNow(char.gameSystem, sheet), icon: classIcon(sheet?.class) };
         });
 
       return {
@@ -568,7 +568,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
     // token sent to them carries: its id and those alone, for the map's bar.
     const tokenSheets = characters
       .filter((c) => !rule.whole(reader, c) && rule.hp(reader, c))
-      .map((c) => ({ id: c.id, hp: extractCharacterHp(c.gameSystem, readJsonObject(sheetAsRead(c.gameSystem, c.data))) }));
+      .map((c) => ({ id: c.id, hp: sheetHpNow(c.gameSystem, readJsonObject(sheetAsRead(c.gameSystem, c.data))) }));
 
     return res.status(200).json({ roster, tokenSheets });
   } catch (error) {

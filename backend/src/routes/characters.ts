@@ -44,7 +44,10 @@ import logger from '../utils/logger';
 import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
-import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
+import { sameCharacterHp } from '../utils/characterHp';
+import { keepLasting, sheetHpNow } from '../utils/lastingChanges';
+import { cappedAtLoweredMaximum } from '../utils/rules/effects/lasting';
+import { effectsInForceOn } from '../services/lastingChanges';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
 import { sheetSenses } from '../utils/rules/effects/evaluate';
 import { withConcentrationSave } from '../utils/concentrationSaves';
@@ -313,7 +316,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // wrote, or the one the request carries, as a character file exported
       // from 1.7.0 does (legacy/sheetConversion.ts).
       // A form is the server's to write (services/transform.ts): a created or imported sheet brings none along.
-      sheetData = droppedForm(validationResult.data);
+      // Its lasting changes come along (rules/effects/lasting.ts), and with them the cap on its hit points.
+      sheetData = finalGameSystem === 'FIFTH_EDITION' ? cappedAtLoweredMaximum(droppedForm(validationResult.data)) : droppedForm(validationResult.data);
     } else if (data !== undefined) {
       // A Flexible sheet, checked as sent: the identity step above would turn
       // a string or a list into an object before it could be refused.
@@ -684,7 +688,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, updatedAt: loadedAt } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, rest, updatedAt: loadedAt } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -893,11 +897,16 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
     const keepsGmNotes = data !== undefined && !isGm && hasGmNotes(character.gameSystem);
+    // Only the DM gives or removes a lasting change: anyone else's save keeps those stored, less those a long rest ends
+    // (utils/lastingChanges.ts). Whoever saves, a lowered maximum caps the current hit points.
+    const fifth = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
+    const tableEffects = fifth && character.campaignId ? await effectsInForceOn(prisma, character.campaignId, id) : [];
     // Every save keeps the stored conversion record, whoever saves and
     // whatever the request sent for it, and writes none the stored sheet
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
-      const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
+      const sheet = fifth ? cappedAtLoweredMaximum(isGm ? sheetData : keepLasting(storedData, sheetData, rest === 'long'), tableEffects) : sheetData;
+      const withRecord = sheetKeepingConversionRecord(sheetSystem, sheet, storedData);
       return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
     };
     if (data !== undefined) {
@@ -974,7 +983,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
-    } else if (keepsGmNotes || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
+    } else if (keepsGmNotes || (fifth && !isGm) || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
       // Saved whatever changed in between, so the GM's notes and the
       // conversion record kept are the ones stored at the moment of the
       // write, under the row's lock: a GM's edit or the conversion of the
@@ -1235,13 +1244,15 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         //
         // Sent only when the value really moved: every roster card and token bar
         // re-renders on this, and most sheet saves do not touch hit points.
-        const previousHp = extractCharacterHp(
+        const previousHp = sheetHpNow(
           updatedCharacter.gameSystem,
-          readJsonObject(character.data)
+          readJsonObject(character.data),
+          tableEffects
         );
-        const currentHp = extractCharacterHp(
+        const currentHp = sheetHpNow(
           updatedCharacter.gameSystem,
-          readJsonObject(updatedCharacter.data)
+          readJsonObject(updatedCharacter.data),
+          tableEffects
         );
         if (currentHp && !sameCharacterHp(previousHp, currentHp)) {
           await emitToSheetHpReaders(getSocketInstance(), sheetCampaignId, updatedCharacter.id, 'character.hp.updated', () => ({

@@ -29,6 +29,8 @@ export const UpdateCharacterSchema = z.object({
   gameSystem: GameSystemSchema.nullish(),
   // NPC sheet or player's character in its campaign: its GM's to change alone (routes/characters.ts).
   npc: z.boolean().optional(),
+  // This save is a long rest: it ends the lasting changes that end with one (utils/lastingChanges.ts). Nothing else reads it.
+  rest: z.literal('long').optional(),
   // The character's `updatedAt` as the caller loaded it. When sent, the save
   // is refused with 409 if the character has changed since; left out, the
   // save goes ahead whatever happened in between.

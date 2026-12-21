@@ -61,7 +61,10 @@ export type StatTarget =
   | `speed.${(typeof SPEED_KINDS)[number]}`
   | `ability.${AbilityKey}` | `save.${AbilityKey | 'all'}` | `check.${AbilityKey | 'all'}`
   | `skill.${string}` | `passive.${'perception' | 'investigation' | 'insight'}`
-  /** The score as the sheet reads it (an Ioun Stone raises it, up to `max`) and the proficiency bonus: unlike `ability.<key>`, never stored. */
+  /**
+   * The score as the sheet reads it (an Ioun Stone raises it, up to `max`; a lasting change lowers it, to 0 at the least, or sets it: lasting.ts)
+   * and the proficiency bonus: unlike `ability.<key>`, never stored.
+   */
   | `score.${AbilityKey}` | 'proficiencyBonus'
   | `attack.${'melee' | 'ranged' | 'spell' | 'all'}` | `damage.${'melee' | 'ranged' | 'spell' | 'all'}`;
 

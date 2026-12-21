@@ -36,6 +36,7 @@ import { ITEM_KINDS, ITEM_LIMITS } from '../items';
 import { asOneValue, modifierSchema } from '../effects';
 import { DAMAGE_TYPES, MODIFIERS_PER_EFFECT_MAX } from '../../utils/rules/effects/model';
 import { CHOICE_PICKS_MAX, CHOICE_SPELLS_MAX, CHOICE_TEXT_MAX } from '../../utils/rules/effects/choices';
+import { LASTING_ENDS } from '../../utils/rules/effects/lasting';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE } from '../../utils/rules/fifthEdition';
 
 /**
@@ -550,6 +551,8 @@ const activeEffectSchema = z.object({
   modifiers: z.array(asOneValue(modifierSchema)).max(MODIFIERS_PER_EFFECT_MAX).optional(),
   // Mistwarden (2026-12-13): a penalty that wears off, 1 per long rest (Raise Dead).
   fades: z.literal(true).optional(),
+  // Mistwarden (2026-12-21): a lasting change the DM gave (rules/effects/lasting.ts); only the DM's save adds or removes one (utils/lastingChanges.ts).
+  lasting: z.object({ ends: z.enum(LASTING_ENDS), givenAt: z.iso.datetime() }).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */

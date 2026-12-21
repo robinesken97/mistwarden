@@ -77,7 +77,7 @@ import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
 import { areaHitFor, areaPath, tokensInArea } from '../utils/areaGeometry';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
-import { extractCharacterHp } from '../utils/characterHp';
+import { sheetHpNow } from '../utils/lastingChanges';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
@@ -341,7 +341,7 @@ async function armorClassOf(campaignId: string, token: Token): Promise<number | 
 async function hitPointsOf(campaignId: string, token: Token): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
   const sheet = await sheetOf(campaignId, token);
   if (sheet) {
-    const hp = extractCharacterHp('FIFTH_EDITION', readJsonObject(sheet.data as Prisma.JsonValue));
+    const hp = sheetHpNow('FIFTH_EDITION', readJsonObject(sheet.data as Prisma.JsonValue));
     return hp ? { hp: { current: hp.current, max: hp.max, temp: hp.temp }, form: formHpOf(sheet.data) } : null;
   }
   return token.hp ? { hp: token.hp, form: null } : null;

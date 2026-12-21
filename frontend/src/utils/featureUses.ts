@@ -19,6 +19,8 @@ import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
 import { longRestHeals, type LongRestHealing } from '@/utils/rules/tableRules';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
+import { hpMaxLoweredBy } from '@/utils/rules/effects/lasting';
+import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 
 /** One die rolled in the browser, 1 to `sides`. */
 const rollOneDie = (sides: number): number => 1 + Math.floor(Math.random() * sides);
@@ -279,10 +281,12 @@ export function takeRest(
     Object.assign(out, concentration.sheet);
   }
 
-  if (sheet.hp && sheet.hp.current < sheet.hp.maximum) {
+  // The maximum as what still drains it after the rest lowers it (rules/effects/lasting.ts).
+  const maximum = sheet.hp ? effectiveMaxHitPoints(sheet.hp.maximum, hpMaxLoweredBy(out)) : 0;
+  if (sheet.hp && sheet.hp.current < maximum) {
     if (longRestHeals(table?.longRestHealing ?? 'full')) {
-      changes.push(`Hit points ${sheet.hp.current} → ${sheet.hp.maximum}`);
-      out.hp = { ...sheet.hp, current: sheet.hp.maximum };
+      changes.push(`Hit points ${sheet.hp.current} → ${maximum}`);
+      out.hp = { ...sheet.hp, current: maximum };
     } else changes.push('Hit points stay as they are: Hit Dice heal');
   }
 

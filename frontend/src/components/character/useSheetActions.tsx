@@ -212,14 +212,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // The change, then Armor Class and speed worked out again where they follow the sheet.
   const settled = (sheet: FifthEditionCharacterData, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) =>
     settleDerivedStats(change(sheet));
-  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => {
+  const saveSheet = (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, longRest = false) => {
     const run = saves.current.then(async () => {
       // Another client saved between the read and the write (the server answers 409): the change is applied
       // again to what is stored now, so two people tapping at once both count.
       for (let attempt = 0; ; attempt++) {
         const { character: fresh } = await api.getCharacter(character.id);
         try {
-          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt });
+          const { character: saved } = await api.updateCharacter(character.id, { data: settled(fresh.data as FifthEditionCharacterData, change), updatedAt: fresh.updatedAt, ...(longRest && { rest: 'long' as const }) });
           keepOwner(saved);
           onCharacterChanged?.(saved);
           return;
@@ -670,7 +670,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
-                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, table).sheet);
+                await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, table).sheet, rest === 'long');
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
               })

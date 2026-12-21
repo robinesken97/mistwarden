@@ -35,7 +35,7 @@ import { Prisma, type ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { readFormHp } from '../utils/characterHp';
+import { sheetHpNow } from '../utils/lastingChanges';
 import { getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
@@ -370,10 +370,8 @@ export async function dropEndedEffectTempHp(io: Server, campaignId: string): Pro
         const after = data?.hp ? tempHpAfterEffectEnds(data.hp, effectId) : null;
         if (!after) return null;
         await tx.character.update({ where: { id }, data: { data: toJson({ ...data, hp: after }) } });
-        const max = typeof after.maximum === 'number' ? after.maximum : 0;
-        // A form keeps its hit points: sent beside the own ones, as every hit point send does (utils/characterHp.ts).
-        const form = readFormHp((after as { form?: unknown }).form);
-        return { current: typeof after.current === 'number' ? after.current : max, max, temp: typeof after.temporary === 'number' ? after.temporary : 0, ...(form && { form }) };
+        // A form's hit points beside the own ones (utils/characterHp.ts), the maximum as a drain lowers it (utils/lastingChanges.ts).
+        return sheetHpNow('FIFTH_EDITION', { ...data, hp: after });
       });
       if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
     }

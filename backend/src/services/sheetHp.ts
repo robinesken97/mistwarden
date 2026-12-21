@@ -28,7 +28,7 @@ import { prisma } from '../config/database';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { campaignSockets, stillInCampaign } from '../websocket/utils';
 import { seenBy, sentTokenHp, type Seen } from './effects';
-import { extractCharacterHp } from '../utils/characterHp';
+import { sheetHpNow } from '../utils/lastingChanges';
 import { readJsonObject } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { tokenSentTo } from '../utils/tokenMask';
@@ -318,7 +318,7 @@ export async function sheetHpReaders(io: Server, campaignId: string, characterId
  */
 export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set()): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, gameSystem: true, data: true } });
-  const hp = character && extractCharacterHp(character.gameSystem, readJsonObject(sheetAsRead(character.gameSystem, character.data)));
+  const hp = character && sheetHpNow(character.gameSystem, readJsonObject(sheetAsRead(character.gameSystem, character.data)));
   if (!character || !hp) return;
   const sockets = await campaignSockets(io, campaignId);
   const may = await sheetHpRule(campaignId, [character], sockets.map(readerOf));

@@ -73,6 +73,7 @@ import { dropStaleCrossings } from './areaTriggers';
 import { passDoorRounds } from './doorLocks';
 import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
+import { endLastingOnLongRest } from './lastingChanges';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
 import { formOf, formSheetModifiers, formViewOf } from './transform';
@@ -491,7 +492,8 @@ export async function onTurnChange(io: Server, campaignId: string, change: TurnC
 /**
  * Time passes outside a fight: `minutes` (ten rounds each), or a rest (the
  * campaign's rest variant sets how long: an hour or eight by the SRD, utils/rules/tableRules.ts) that also ends what lasts until it: a short rest the
- * effects `until: short`, a long rest those too of `long` and `dawn`, and
+ * effects `until: short`, a long rest those too of `long` and `dawn`, the
+ * characters' lasting changes that end with one (lastingChanges.ts), and
  * every one a concentration holds (a long rest ends concentration, as the
  * sheet's own rest does). Answers how many ended; the state is sent.
  */
@@ -501,7 +503,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     ? restMinutes(tableRulesOf((await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true } }))?.rules).restVariant, rest)
     : (input as { minutes: number }).minutes;
   const withConditions: EndedRow[] = [];
-  const ended = await prisma.$transaction(async (tx) => {
+  let ended = await prisma.$transaction(async (tx) => {
     await tx.activeEffect.updateMany({ where: { ...inForce(campaignId), remainingRounds: { not: null } }, data: { remainingRounds: { decrement: minutes * 10 } } });
     let count = await endRows(tx, { ...inForce(campaignId), remainingRounds: { lte: 0 } }, withConditions);
     if (rest) {
@@ -511,6 +513,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
     }
     return count;
   });
+  if (rest === 'long') ended += await endLastingOnLongRest(io, campaignId);
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
   await clearEffectConditions(withConditions, { endHooks: false });

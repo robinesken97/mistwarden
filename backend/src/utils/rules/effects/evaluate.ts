@@ -35,8 +35,8 @@ import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, 
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
 
-/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
-export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
+/** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts); `lasting`: a lasting change the DM gave (lasting.ts). */
+export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string; lasting?: true }
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
@@ -53,11 +53,13 @@ function sourced(effects: readonly Effect[] | undefined, skip?: (m: Modifier) =>
  * older fields are read through: `acBase` is a base of its own without body
  * armor where it beats the usual one (Mage Armor: 13 + Dexterity), `acBonus`
  * adds to the Armor Class. No migration: stored effects keep both.
+ * A lasting change (lasting.ts) is named after what gave it ("Vampire bite").
  */
 function activeEffectModifiers(data: unknown): SourcedModifier[] {
   return list(rec(data).activeEffects).flatMap((raw) => {
     const e = rec(raw);
-    const name = named(e.name, 'Effect');
+    const lasting = typeof rec(e.lasting).ends === 'string';
+    const name = named(lasting ? e.source : undefined, named(e.name, 'Effect'));
     const source: EffectSource = { kind: 'manual', name };
     const mods: Modifier[] = [];
     if (typeof e.acBase === 'number' && Number.isFinite(e.acBase)) mods.push({ kind: 'set', target: 'ac', value: e.acBase, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] });
@@ -65,7 +67,7 @@ function activeEffectModifiers(data: unknown): SourcedModifier[] {
     for (const m of list(e.modifiers)) if (rec(m).kind) mods.push(m as Modifier);
     // Added by name (Rage, Stoneskin): the defenses the SRD gives it, where the effect lists no modifiers of its own.
     if (list(e.modifiers).length === 0) mods.push(...namedDefenseModifiers(name));
-    return mods.map((modifier) => ({ source, effectName: name, modifier }));
+    return mods.map((modifier) => ({ source, effectName: name, modifier, ...(lasting && { lasting: true as const }) }));
   });
 }
 
@@ -477,12 +479,19 @@ export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier
   }, 0);
 }
 
-/** A stat the sheet reads with item bonuses on top of the stored value (`score.<key>`, `proficiencyBonus`). Constant amounts only: it runs under every ability modifier, so it may not read one. */
+/**
+ * A stat the sheet reads with item bonuses on top of the stored value (`score.<key>`, `proficiencyBonus`). Constant amounts only: it runs
+ * under every ability modifier, so it may not read one. A score the DM set (a lasting change, lasting.ts) stands in for the stored one,
+ * the one given last where there are several, and the bonuses and reductions count from it. A score falls no lower than 0.
+ */
 export function modifiedStat(data: unknown, target: 'proficiencyBonus' | `score.${AbilityKey}`, stored: number): number {
-  return sheetModifiers(data).reduce((value, { modifier: m }) => {
+  const mods = sheetModifiers(data);
+  const base = mods.reduce((value, { modifier: m, lasting }) => (lasting && m.kind === 'set' && m.target === target && typeof m.value === 'number' ? m.value : value), stored);
+  const total = mods.reduce((value, { modifier: m }) => {
     if (m.kind !== 'bonus' || m.target !== target || typeof m.amount !== 'number' || (m.max !== undefined && value >= m.max)) return value;
     return Math.min(m.max ?? Infinity, value + m.amount);
-  }, stored);
+  }, base);
+  return target === 'proficiencyBonus' ? total : Math.max(0, total);
 }
 
 /**

@@ -1538,6 +1538,8 @@ export interface UpdateCharacterRequest {
    * server still takes a request without one, from an older client.
    */
   updatedAt: string;
+  /** This save is a long rest: the server ends the lasting changes that end with one (utils/rules/effects/lasting.ts), which a player's save otherwise keeps. */
+  rest?: 'long';
 }
 
 // Map

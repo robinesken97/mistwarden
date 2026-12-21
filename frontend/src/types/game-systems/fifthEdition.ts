@@ -12,6 +12,7 @@ import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
+import type { LastingMark } from '@/utils/rules/effects/lasting';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
 import type { ItemSpellList } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
@@ -571,6 +572,8 @@ export interface FifthEditionActiveEffect {
   modifiers?: Modifier[];
   /** A penalty that wears off: each long rest moves its negative bonuses 1 nearer 0 and drops it at 0 (Raise Dead; Mistwarden, 2026-12-13). */
   fades?: true;
+  /** A lasting change the DM gave (utils/rules/effects/lasting.ts): how it ends and when it was given. The server keeps it through a player's save (Mistwarden, 2026-12-21). */
+  lasting?: LastingMark;
 }
 
 export interface FifthEditionClassLevel {

@@ -64,7 +64,8 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
 import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
-import { extractCharacterHp, readFormHp } from '../utils/characterHp';
+import { readFormHp } from '../utils/characterHp';
+import { sheetHpNow } from '../utils/lastingChanges';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { resendEffects } from './effects';
@@ -348,7 +349,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   const view = (await formViewOf(outcome.updated.data, await effectsOn(campaignId, character.id, gm))) ?? formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
   await afterChange(io, campaignId, outcome.updated, outcome.changed, outcome.form.looks, creature.imageUrl);
   // The hit points with the form's beside them (utils/characterHp.ts), as damage to it sends them: the bars show the form's from now on.
-  const hp = extractCharacterHp(character.gameSystem, rec(outcome.updated.data));
+  const hp = sheetHpNow(character.gameSystem, rec(outcome.updated.data));
   if (hp) await emitToSheetHpReaders(io, campaignId, character.id, 'character.hp.updated', () => ({ characterId: character.id, hp }));
   await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', (_r, whole) => (whole ? { characterId: character.id, name: creature.name, source: outcome.form.source } : { characterId: character.id }));
   return { ok: true, form: publicForm(outcome.form), view };
@@ -451,8 +452,8 @@ export async function formEnded(
     }) : [];
     // At 0 the hit point change that ended it has sent the hit points already.
     if (updated && reason !== 'zero') {
-      const hp = rec(rec(updated.data).hp);
-      await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } }));
+      const hp = sheetHpNow('FIFTH_EDITION', rec(updated.data));
+      if (hp) await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp }));
     }
     await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
     await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.ended', (_r, whole) => (whole ? { characterId, name: form.name, reason } : { characterId }));
