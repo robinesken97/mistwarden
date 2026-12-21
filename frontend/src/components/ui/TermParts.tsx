@@ -186,7 +186,8 @@ export default function TermParts({ terms, before, after, className, center, tip
     <p className={cn('parts-line parts-ink text-sm', center && 'parts-center', className)}>
       <span className="sr-only">{termsText(terms)}</span>
       <span ref={line} className="library-row-parts" aria-hidden="true">
-        {before != null && <span>{before}</span>}
+        {/* A list of the caller's own stands as parts of its own, a hairline between two. */}
+        {[before].flat().map((part, i) => part != null && <span key={`before-${i}`}>{part}</span>)}
         {terms.map((term, i) => <span key={`${term.label}-${i}`}>{tips?.[term.label] ? <Tooltip content={tips[term.label]} tap><TermPart term={term} /></Tooltip> : <TermPart term={term} />}</span>)}
         {after?.map((part, i) => <span key={`after-${i}`}>{part}</span>)}
       </span>
@@ -195,10 +196,10 @@ export default function TermParts({ terms, before, after, className, center, tip
 }
 
 /** Parts of the caller's own as one line, a short hairline between two (a note: "[symbol] Reliable Talent | [d20] at least 10"). */
-export function PartsLine({ parts, className }: { parts: readonly ReactNode[]; className?: string }) {
+export function PartsLine({ parts, className, spoken }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean }) {
   return (
     <p className={cn('parts-line text-sm', className)}>
-      <span className="library-row-parts" aria-hidden="true">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+      <span className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
     </p>
   );
 }

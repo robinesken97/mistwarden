@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-21.
 import { render } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { WEAPON_FACTS, WeaponFact, weaponFactIcon } from '../TermParts';
+import TermParts, { WEAPON_FACTS, WeaponFact, weaponFactIcon } from '../TermParts';
 import { FIFTH_EDITION_WEAPON_PROPERTIES } from '@/utils/weaponProperties';
 
 describe('the symbols of a weapon\'s facts', () => {
@@ -22,4 +22,9 @@ describe('the symbols of a weapon\'s facts', () => {
     const { container } = render(<WeaponFact word="Keen" />);
     expect(container.innerHTML).toBe('Keen');
   });
+});
+
+it('a list before the terms stands as parts of its own, so a hairline is between two', () => {
+  const { container } = render(<TermParts terms={[]} before={['Two-handed', 'slashing']} />);
+  expect(container.querySelectorAll('.library-row-parts > span')).toHaveLength(2);
 });

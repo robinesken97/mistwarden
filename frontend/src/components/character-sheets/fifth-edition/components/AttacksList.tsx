@@ -23,7 +23,7 @@
 import React from 'react';
 import { ChevronDown, Play, Sword } from 'lucide-react';
 import { DiceFigure, FactsLine, Parts, addableRiders, castableExtras, type CastableExtra, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms } from './attackParts';
-import { WeaponFact } from '@/components/ui/TermParts';
+import { PartsLine, WeaponFact } from '@/components/ui/TermParts';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
@@ -377,13 +377,9 @@ const AttackEntry: React.FC<{
     const headParts = [crit ? critExpression(roll, critDice) : roll, ...active.flatMap((r) => ('expression' in r.damage ? [crit ? critExpression(r.damage.expression.slice(1)) : r.damage.expression.slice(1)] : [])), ...addedDamage.map((a) => a.damage.expression.slice(1))];
     const types = [...new Set([typed, ...active.map((r) => r.type ?? typed), ...addedDamage.map((a) => a.damage.type ?? typed)].filter((t): t is DamageType => !!t))];
     const rollIt = () => rollDamage(rolled);
-    // Inline, not a flex row: the roll entry trims its second line to its capitals, which a flex row's words escape (they stood 4 px low).
-    const typesLine = (label || types.length > 0) ? (
-      <span>
-        {label && <><span className="mr-1"><WeaponFact word={label} /></span>{' '}</>}
-        {types.map((t, i) => <React.Fragment key={t}><span className={i < types.length - 1 ? 'mr-1' : undefined}><TypeName type={t} /></span>{i < types.length - 1 && ' '}</React.Fragment>)}
-      </span>
-    ) : null;
+    const words = [...(label ? [<WeaponFact key="label" word={label} />] : []), ...types.map((t) => <TypeName key={t} type={t} />)];
+    // Two words or more stand apart by the hairline of all facts (parts-ink trims them to their capitals, as the roll entry does one word).
+    const typesLine = words.length > 1 ? <PartsLine spoken className="parts-ink [&>.library-row-parts]:text-ink-secondary!" parts={words} /> : words[0];
     // Opened, the row's second line is its parts: the number is the die, the fixed terms and what the options that are on add; the riders' dice stand apart.
     const shownRoll = crit ? critExpression(roll, critDice) : roll;
     return (
@@ -398,7 +394,7 @@ const AttackEntry: React.FC<{
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
         {derived && open
-          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage))), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage)], tips: dieTips(derived, shownRoll) }} lead={typesLine} />
+          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage))), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage)], tips: dieTips(derived, shownRoll) }} lead={words} />
           : typesLine}
       </RollEntry>
     );
