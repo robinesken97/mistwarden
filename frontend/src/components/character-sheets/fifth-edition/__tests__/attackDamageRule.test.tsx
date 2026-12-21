@@ -107,6 +107,6 @@ describe('a kill', () => {
 
   it('keeps it in the line before', () => {
     render(list({ killFor: 'Longbow' }));
-    expect(screen.getByText(/after a critical hit or a kill \(Heavy Swing\)/)).toBeTruthy();
+    expect(screen.getAllByText(/after a critical hit or a kill \(Heavy Swing\)/).length).toBeGreaterThan(0);
   });
 });

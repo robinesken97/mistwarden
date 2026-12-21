@@ -11,7 +11,6 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { formatModifier } from '@/utils/rules/fifthEdition';
 import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
@@ -71,13 +70,18 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
  * expression, the purpose with its damage types and rider dice in the bracketed line for the log's header and chips
  * (rollKinds.ts rollParts: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)"), then `label`
  * (a further damage line's, "Two-handed") and Critical, the typed parts the roll carries (`damageParts`), and the one-hit
- * riders the hit spends (their effects end).
+ * riders the hit spends (their effects end). `added` are the dice the player put on this roll (Sneak Attack): written like
+ * the riders', and not doubled by a critical hit yet (the later round).
  */
 export function attackDamageRoll(
   attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
-  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string } = {},
+  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string; added?: ReadonlyArray<DamageRollPart & { label: string }> } = {},
 ): { expression: string; purpose: string; damageParts: DamageRollPart[]; spent: AttackRider[] } {
-  const { expression, parts, spent } = attackDamage(attack, options);
+  const rolled = attackDamage(attack, options);
+  const added = (options.added ?? []).map((a) => ({ ...a, type: a.type ?? rolled.parts[0].type }));
+  const parts = [...rolled.parts, ...added];
+  const expression = [rolled.expression, ...added.map((a) => a.expression)].join('+');
+  const { spent } = rolled;
   const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
   const riders = parts.slice(1).map((p) => `${p.label} +${p.expression}`);
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
@@ -96,19 +100,4 @@ export function addManualAttack(sheet: FifthEditionCharacterData, attack: Derive
   const attacks = sheet.attacks ?? [];
   if (attacks.length >= SHEET_LIST_MAX) throw new Error(`The attack list holds at most ${SHEET_LIST_MAX} attacks.`);
   return { ...sheet, attacks: [...attacks, manualAttackRow(attack) as FifthEditionAttack] };
-}
-
-/** What a worked-out attack's numbers are made of, one line each, for its "Auto" tag. */
-export function derivedAttackLines(attack: DerivedAttack): string[] {
-  const terms = (list: DerivedAttack['toHit']['terms']) => list.map((t) => `${t.label} ${formatModifier(t.amount)}`).join(' + ');
-  const dice = attack.damageRoll.match(/^\d*d\d+/)?.[0];
-  const source = attack.dieFrom ?? (attack.source === 'library' ? 'Item Library' : attack.source === 'srd' ? 'SRD weapon table' : attack.derivedFrom.feature ?? 'Feature');
-  return [
-    `To hit ${formatModifier(attack.attackBonus)} = ${terms(attack.toHit.terms)}`,
-    `Damage ${attack.damageRoll} = ${dice ? `${dice} + ` : ''}${terms(attack.damage.terms)}`,
-    ...(dice ? [`Dice from ${source}`] : []),
-    ...(attack.proficient ? [] : ['Not proficient, so no proficiency bonus.']),
-    ...attack.toHitDice.map((d) => (d.dice.startsWith('-') ? `${d.label} takes ${d.dice.slice(1)} off the roll, not off this number` : `${d.label} adds ${d.dice} to the roll, not to this number`)),
-    ...attack.riders.map((r) => ('expression' in r.damage ? `${r.name} ${r.damage.expression} ${r.on ? 'is added on a hit' : 'is not included'}` : `${r.name} is not included`)),
-  ];
 }

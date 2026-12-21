@@ -114,6 +114,13 @@ describe('damage riders', () => {
     expect(smite.damage).toMatchObject({ expression: '+4d8' });
   });
 
+  it('names Divine Smite\'s damage radiant, on a sheet\'s stored copy from before the SRD block said it too', () => {
+    expect(srdFeatureBlocks('Divine Smite')?.rider?.type).toBe('radiant');
+    expect(sheet().featuresAndTraits![0]).not.toHaveProperty('rider.type');
+    expect(damageRiderOptions(sheet())[0].damage).toMatchObject({ type: 'radiant' });
+    expect(damageRiderOptions(sheet())[1].damage).not.toHaveProperty('type');
+  });
+
   it('says why a rider that spends a slot cannot be added with none left', () => {
     const none = sheet({ spellcasting: { slots: { 1: { total: 2, expended: 2 } } } } as Partial<FifthEditionCharacterData>);
     expect(damageRiderOptions(none)[0].damage).toEqual({ problem: 'Divine Smite needs a spell slot, and none is left' });

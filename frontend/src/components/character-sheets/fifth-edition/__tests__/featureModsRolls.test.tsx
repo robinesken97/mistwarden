@@ -21,7 +21,7 @@ describe('a skill row', () => {
     view(bard);
     const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
     expect(row).toHaveAttribute('data-roll', '1d20+1');
-    expect(row.getAttribute('title')).toContain('Jack of All Trades +1');
+    expect(row.getAttribute('data-roll-parts')).toContain('Jack of All Trades');
   });
 
   it('shows no such term without the feature', () => {

@@ -13,7 +13,6 @@
  */
 
 import type { HitDieRoll } from '@/utils/hitDice';
-import { addManualAttack } from '@/utils/sheetAttacks';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
@@ -553,7 +552,6 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     equipSlots,
     equipNote,
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
-    makeAttackManual: (attack) => void move((sheet) => addManualAttack(sheet, attack), 'The attack could not be made manual.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'uses'),

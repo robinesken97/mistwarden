@@ -43,7 +43,7 @@ describe('riders on an attack', () => {
     const applied = [mark, favor];
     const onRollDamage = vi.fn();
     render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied, target: { tokenId: 'fanatic' } })} applied={applied} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
-    const riders = screen.getByRole('list', { name: 'Riders on Longbow' });
+    const riders = screen.getByRole('list', { name: 'Can be added on Longbow' });
     expect(within(riders).getByText('Cult Fanatic')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+1d6+1d4' }));
     expect(onRollDamage).toHaveBeenLastCalledWith('1d8+4+1d6+1d4', "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)",

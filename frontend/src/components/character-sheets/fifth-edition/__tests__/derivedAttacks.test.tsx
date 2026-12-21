@@ -9,13 +9,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
-import type { SheetLive } from '../sheetLive';
 import type { DiceRolledEvent } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { addManualAttack, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { getCharacterRolls } from '@/utils/characterRolls';
 import type { ItemSummary } from '@/types/items';
 import { AttacksList } from '../components/AttacksList';
+import { dieTips } from '../components/attackParts';
 import { PrintSheet } from '../print/PrintSheet';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import storedSheet from '../../__tests__/storedSheets/5e.json';
@@ -31,17 +31,16 @@ const fighter = (over: Record<string, unknown> = {}) => fifthEditionCharacter({
   attacks: [FIST],
   ...over,
 });
-const live = (over: Partial<SheetLive> = {}) => ({ makeAttackManual: vi.fn(), ...over }) as unknown as SheetLive;
 /** A roll as the server sends it back, its d20 showing `face`. */
 const rolled = (face: number): DiceRolledEvent => ({ result: face + 5, breakdown: { rolls: [{ type: 'dice', sides: 20, count: 1, results: [face] }] } }) as unknown as DiceRolledEvent;
 const actions = () => screen.getByRole('heading', { name: 'Actions' }).closest('section')!;
 
 describe('worked-out attacks on the sheet', () => {
-  it('names the breakdown button in a styled tooltip, not a native title', () => {
+  it('has an arrow at the weapon\'s name, not a calculator button, and no native title', () => {
     render(<FifthEditionCharacterView character={fighter()} onRoll={vi.fn()} />);
     const auto = within(actions()).getByRole('button', { name: 'How Longsword is worked out' });
     expect(auto.title).toBe('');
-    expect(auto.closest('[data-tooltip-wrap], span')).toBeInTheDocument();
+    expect(auto).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('shows an equipped weapon in the attack row layout, with a breakdown button that says what it is made of', async () => {
@@ -54,25 +53,12 @@ describe('worked-out attacks on the sheet', () => {
     expect(auto.querySelector('svg')).toBeInTheDocument();
     expect(auto.textContent).toBe('');
     await userEvent.click(auto);
-    const source = actions().querySelector('[data-attack-source]') as HTMLElement;
-    expect(source.textContent).toContain('To hit +5 = Strength +3 + Proficiency +2');
-    expect(source).toHaveClass('lining-nums');
-    expect(source.textContent).toContain('Dice from SRD weapon table');
-    expect(source.textContent).not.toMatch(/[;…]/);
-  });
-
-  it('offers Make manual to whoever may edit, and hands it the row', async () => {
-    const l = live();
-    render(<FifthEditionCharacterView character={fighter()} live={l} />);
-    await userEvent.click(screen.getByRole('button', { name: 'How Longsword is worked out' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Make manual' }));
-    expect(l.makeAttackManual).toHaveBeenCalledWith(expect.objectContaining({ name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', derivedFrom: { inventoryIndex: 0 } }));
-  });
-
-  it('offers no Make manual to a reader', async () => {
-    render(<FifthEditionCharacterView character={fighter()} />);
-    await userEvent.click(screen.getByRole('button', { name: 'How Longsword is worked out' }));
-    expect(screen.queryByRole('button', { name: 'Make manual' })).not.toBeInTheDocument();
+    expect(auto).toHaveAttribute('aria-expanded', 'true');
+    const parts = auto.closest('[data-attack-entry]')!.textContent!;
+    expect(parts).toContain('STR +3');
+    expect(parts).toContain('Proficiency +2');
+    expect(actions().querySelector('[data-attack-source]')).toBeNull();
+    expect(parts).not.toMatch(/[;…]/);
   });
 
   it('shows a stored row named as the weapon in its place, as always', () => {
@@ -120,7 +106,8 @@ describe('the unarmed strike and Martial Arts rows', () => {
   it('the unarmed strike row is built like a weapon row, to the last class', () => {
     // A blowgun deals a flat 1 as the unarmed strike deals its flat number: both have no die on the damage (RollEntry), so the rows are alike.
     render(<FifthEditionCharacterView character={fighter({ attacks: [], inventory: [{ name: 'Blowgun', equipped: true }] })} onRoll={vi.fn()} />);
-    const rowOf = (text: RegExp) => within(actions()).getByText(text).closest('p')!.parentElement!;
+    const rowOf = (text: RegExp) => within(actions()).getByText(text).closest('[data-attack-entry]')!.children[1];
+    // The rolls are built alike (the head differs: a weapon has properties to list).
     expect(shape(rowOf(/Unarmed Strike\./))).toBe(shape(rowOf(/Blowgun\./)));
   });
 
@@ -133,10 +120,10 @@ describe('the unarmed strike and Martial Arts rows', () => {
     // Flat damage has no die to roll (RollEntry): its number stands alone.
     expect(section.getByText('4')).toBeInTheDocument();
     await userEvent.click(section.getByRole('button', { name: 'How Unarmed Strike is worked out' }));
-    const source = actions().querySelector('[data-attack-source]') as HTMLElement;
-    expect(source.textContent).toContain('To hit +5 = Strength +3 + Proficiency +2');
-    expect(source.textContent).toContain('Damage 4 = Unarmed Strike +1 + Strength +3');
-    expect(source.textContent).not.toContain('Dice from');
+    const entry = section.getByRole('button', { name: 'How Unarmed Strike is worked out' }).closest('[data-attack-entry]')!.textContent!;
+    expect(entry).toContain('STR +3');
+    expect(entry).toContain('Unarmed Strike 1');
+    expect(entry).not.toContain('Die from');
     cleanup();
     const derived = sheetDerivedAttacks(character.data as unknown as FifthEditionCharacterData, []);
     render(<PrintSheet character={character} derived={derived} />);
@@ -151,16 +138,10 @@ describe('the unarmed strike and Martial Arts rows', () => {
     // Level 11: the die is 1d8, Dexterity 16 gives +3, for the unarmed strike and the shortsword (1d6) alike.
     expect(section.getAllByRole('button', { name: /Damage 1d8\+3$/ })).toHaveLength(2);
     expect(section.getByText(/Unarmed Strike\./)).toBeInTheDocument();
-    expect(section.getByText(/Shortsword/)).toBeInTheDocument();
-    const sourceOf = async (name: string) => {
-      const auto = section.getByRole('button', { name: `How ${name} is worked out` });
-      await userEvent.click(auto);
-      return auto.closest('[data-attack-entry]')!.querySelector('[data-attack-source]')!.textContent!;
-    };
-    expect(await sourceOf('Unarmed Strike')).toContain('Dice from Martial Arts');
-    const sword = await sourceOf('Shortsword');
-    expect(sword).toContain('Dice from Martial Arts (d8)');
-    expect(sword).not.toContain('SRD weapon table');
+    expect(section.getAllByText(/Shortsword/).length).toBeGreaterThan(0);
+    const arts = sheetDerivedAttacks(monk(11).data as unknown as FifthEditionCharacterData, []);
+    expect(dieTips(arts.find((d) => d.name === 'Unarmed Strike')!, '1d8+3')).toEqual({ '1d8': 'Die from Martial Arts.' });
+    expect(dieTips(arts.find((d) => d.name === 'Shortsword')!, '1d8+3')).toEqual({ '1d8': 'Die from Martial Arts (d8).' });
   });
 });
 
@@ -193,7 +174,8 @@ describe('two-weapon fighting on the sheet', () => {
     expect(section.getByText(/Finesse, light, thrown \(20\/60\), bonus action\./)).toBeInTheDocument();
     // Strength 16 and proficiency +2: +5 to hit, and 1d4 with no +3.
     fireEvent.click(section.getByRole('button', { name: 'How Dagger (Off-hand) is worked out' }));
-    expect(actions().querySelector('[data-attack-source]')!.textContent).toContain('Damage 1d4 = 1d4 + ');
+    const damageLine = [...actions().querySelectorAll('.parts-line')].find((p) => p.textContent!.includes('1d4') && p.querySelector('[data-term="die"]'))!;
+    expect(damageLine.textContent).not.toContain('STR');
     expect(section.getAllByRole('button', { name: /Damage 1d4$/ })).toHaveLength(1);
     expect(section.getAllByRole('button', { name: /Damage 1d4\+3$/ })).toHaveLength(1);
   });
