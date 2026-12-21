@@ -35,6 +35,9 @@ export function areaMovePreview(result: AreaMoveResult, reach: AreaReach): strin
   return `It moves ${result.movedFt} ft of ${reach.feet}${short}.`;
 }
 
+/** A drag's previews, at most one each this long: the server refuses past 50 a second, and walks the area for each. */
+const PREVIEW_MS = 100;
+
 /** "Bonus action, up to 30 ft." */
 export const reachWords = (reach: AreaReach): string => `${reach.cost === 'bonus' ? 'Bonus action' : 'Action'}, up to ${reach.feet} ft.`;
 
@@ -56,6 +59,7 @@ export function useAreaMove({ mapId, areaId, anchor, socket }: {
   const [busy, setBusy] = useState(false);
   const pressed = useRef(false);
   const asked = useRef(0);
+  const askedAt = useRef(0);
 
   const stop = useCallback(() => {
     setArmed(false);
@@ -81,16 +85,21 @@ export function useAreaMove({ mapId, areaId, anchor, socket }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- ax and ay only seed the first ask
   }, [areaId, mapId, socket, stop]);
 
-  // Where it would stop, for each pick.
+  // Where it would stop, for each pick; a drag's picks are paced, the last one always asked.
   useEffect(() => {
     if (!armed || !dest || !areaId || !mapId || !socket) return;
-    const n = ++asked.current;
-    void socket.moveArea({ mapId, areaId, to: dest, preview: true }).then((ack) => {
-      if (n !== asked.current) return;
-      setPreview(ack.ok ? areaMovePreview(ack.result, ack.reach) : null);
-      setLanding(ack.ok && ack.result.movedFt > 0 ? ack.result.anchor : null);
-      setProblem(ack.ok ? null : ack.error);
-    }, () => undefined);
+    const ask = () => {
+      askedAt.current = Date.now();
+      const n = ++asked.current;
+      void socket.moveArea({ mapId, areaId, to: dest, preview: true }).then((ack) => {
+        if (n !== asked.current) return;
+        setPreview(ack.ok ? areaMovePreview(ack.result, ack.reach) : null);
+        setLanding(ack.ok && ack.result.movedFt > 0 ? ack.result.anchor : null);
+        setProblem(ack.ok ? null : ack.error);
+      }, () => undefined);
+    };
+    const timer = setTimeout(ask, Math.max(0, askedAt.current + PREVIEW_MS - Date.now()));
+    return () => clearTimeout(timer);
   }, [armed, dest, areaId, mapId, socket]);
 
   /** Move: the first press arms the map, the second (with a square picked) sends it. */

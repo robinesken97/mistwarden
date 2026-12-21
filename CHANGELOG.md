@@ -4,6 +4,24 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (a smite's symbol)
+- Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
+
+### Changed (continuous integration)
+- The same checks in less time: a new push cancels a pull request's older run, coverage is collected on pushes only, the backend tests are transpiled without a second type check, and the frontend's tests run in two shards beside its other checks.
+
+### Fixed (LIVE 2 review)
+- Dragging where a Flaming Sphere or Moonbeam goes no longer runs into "Too many areas moved at once".
+- Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it. A Wall of Fire line takes its own burning side with it.
+- A favored enemy or similar pick typed in a second entry of the same feature can be taken back and stays open.
+- A drag through a locked door a player cannot see is refused without saying that there is a door.
+- A token dragged round a locked door through an open way is no longer refused as walking through it. Points off the map do not count as a way round.
+- A creature smaller than a square is no longer hit by an area that only borders it.
+- A druid of level 20 (Archdruid) takes Wild Shape any number of times.
+- Dueling no longer adds its +2 to an unarmed strike.
+- A Fighting Style, invocation, Pact Boon or similar option a sheet already lists as a feature counts as picked, so it cannot be taken a second time.
+- Security: `mysql2`, which the `prisma` command line tool brings along (Mistwarden itself uses PostgreSQL only), is pinned to 3.26.1 (GHSA-f763-mv98-7rv9).
+
 ### Changed (calculation look B)
 - Attacks: every attack starts with its weapon's symbol in the ring the Inventory shows it with, and each fact under the name (melee or ranged, reach or range, every weapon property) and a "Two-handed" damage line has a symbol of its own.
 - Casting: the window under a spell ends with Cancel and Cast side by side, the row's Cast button steps aside while it is open, its questions and the Spend charges question end the same way, and Escape cancels.

@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, carriedSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
-  classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellSymbolPick, spellType, spellOwnSymbol, spellMarkOf, spellSymbolRule, SRD_SPELL_GLYPHS, tokenLine,
+  classPicture, classSymbol, optionSymbol, smiteIcon, spellSource, spellSymbol, spellSymbolPick, spellType, spellOwnSymbol, spellMarkOf, spellSymbolRule, SRD_SPELL_GLYPHS, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { ItemSummary } from '@/types/items';
@@ -271,10 +271,10 @@ describe('every SRD spell has a symbol on purpose', () => {
       const rl = spellSymbolRule(r);
       counts[rl] = (counts[rl] ?? 0) + 1;
       if (rl === 'school') (school[r.school] ??= []).push(r.name);
-      else expect(Boolean(symbol.mark || symbol.damage) || symbol.src !== spellSymbolPick(r.school).src, r.name).toBe(true);
+      else expect(Boolean(symbol.mark || symbol.damage || symbol.smite !== undefined) || symbol.src !== spellSymbolPick(r.school).src, r.name).toBe(true);
     }
     expect(school).toEqual(SCHOOL_GLYPH);
-    expect(counts).toEqual({ glyph: 29, icon: 187, damage: 50, area: 1, healing: 2, school: 50 });
+    expect(counts).toEqual({ glyph: 29, icon: 188, damage: 49, area: 1, healing: 2, school: 50 });
   });
   it('maps only SRD names, and no name twice over an own glyph', () => {
     const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
@@ -449,5 +449,28 @@ describe('classPicture', () => {
     expect(classPicture({ name: 'Wizard', icon: 'axe' })).toBe(classPicture({ name: 'Barbarian' }));
     expect(classPicture({ name: 'Homebrew Smith', icon: 'gear' })).toBeDefined();
     expect(classPicture({ name: 'Homebrew Smith', icon: 'nope' })).toBeUndefined();
+  });
+});
+
+describe("a smite's winged sword", () => {
+  const spell = (name: string, damage: string | null = null) => ({ name, school: 'evocation', damage });
+  const sign = (name: string, damage?: string | null) => spellSymbolPick(spell(name, damage)).smite;
+  it('gives the SRD smites their own sign, whatever damage they carry', () => {
+    expect(sign('Divine Smite', '2d8 radiant')).toBe('');
+    expect(sign(' improved  divine smite ')).toBe('improved');
+    expect(sign('Branding Smite', '2d6 radiant')).toBe('branding');
+  });
+  it('gives any other "... Smite" the sign of its first damage type, the plain sword without one', () => {
+    expect(sign('Gloom Smite', '1d6 cold; 1d6 fire')).toBe('cold');
+    expect(sign('Gloom Smite')).toBe('');
+    expect(sign('Gloom Smiter', '1d6 cold')).toBeUndefined();
+    expect(sign('Smite', '1d6 cold')).toBeUndefined();
+  });
+  it('is the same disc icon for a spell and for a name alone, in the school ring', () => {
+    expect(spellSymbol(spell('Divine Smite')).icon).toBe(smiteIcon('Divine Smite'));
+    expect(spellSymbol(spell('Branding Smite')).ring).toBe(spellSymbol(spell('Gloom Smite')).ring);
+    expect(spellSymbolRule(spell('Gloom Smite', '1d6 cold'))).toBe('icon');
+    expect(smiteIcon('Lay on Hands')).toBeUndefined();
+    expect(smiteIcon(undefined)).toBeUndefined();
   });
 });

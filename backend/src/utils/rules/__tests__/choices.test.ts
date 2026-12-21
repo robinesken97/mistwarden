@@ -80,11 +80,9 @@ describe('picking', () => {
     expect(view(data, FIGHTER_STYLE)).toMatchObject({ open: 0, picked: [{ option: 'archery', name: 'Archery' }] });
   });
 
-  it('adds no second entry where the sheet lists one of that name already', () => {
+  it('adds no second entry where the sheet lists one of that name already: it is picked', () => {
     const typed = sheet([{ name: 'Fighter', level: 1 }], { featuresAndTraits: [{ name: 'Fighting Style: Defense', description: 'typed' }] });
-    const data = ok(pickChoice(typed, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }));
-    expect(data.featuresAndTraits).toEqual([{ name: 'Fighting Style: Defense', description: 'typed' }]);
-    expect(readChoicePicks(data.choices)).toHaveLength(1);
+    expect(error(pickChoice(typed, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }))).toBe('Defense is picked already.');
   });
 
   it('copies an option\'s blocks onto its entry (Great Weapon Fighting: its reroll)', () => {
@@ -410,5 +408,71 @@ describe('stored data and requests', () => {
     expect(ChoiceChangeSchema.safeParse({ action: 'forget', feature: PACT, option: 'Pact of the Tome', spell: 'Light' }).success).toBe(true);
     expect(ChoicesQuerySchema.safeParse({ class: 'Warlock', level: '5' }).success).toBe(true);
     expect(ChoicesQuerySchema.safeParse({ class: 'Warlock' }).success).toBe(false);
+  });
+});
+
+describe('a sheet from before the choice block: its listed entries are its picks', () => {
+  const fighter = (features: unknown[], extra: Record<string, unknown> = {}) => sheet([{ name: 'Fighter', level: 5 }], { featuresAndTraits: features, ...extra });
+
+  it('a listed Fighting Style is picked, so no second one can be taken', () => {
+    for (const entry of ['Fighting Style: Defense', { name: 'Defense' }]) {
+      const data = fighter([entry]);
+      expect(view(data, FIGHTER_STYLE)).toMatchObject({ open: 0, over: 0, picked: [{ option: 'defense', name: 'Defense' }] });
+      expect(error(pickChoice(data, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Archery' }))).toBe('Fighting Style has no picks left.');
+    }
+    // Read only: nothing is written into the sheet by looking at it.
+    const data = fighter(['Fighting Style: Defense']);
+    sheetChoices(data, NO_ROWS);
+    expect(data.choices).toBeUndefined();
+  });
+
+  it('a listed style of a multiclass counts once, for one of the classes', () => {
+    const data = sheet([{ name: 'Fighter', level: 1 }, { name: 'Paladin', level: 2 }], { featuresAndTraits: ['Fighting Style: Defense'] });
+    expect(view(data, FIGHTER_STYLE)).toMatchObject({ open: 0, over: 0 });
+    expect(view(data, 'class:paladin:fighting style')).toMatchObject({ open: 1, over: 0, picked: [] });
+  });
+
+  it('taking it back removes the typed entry, under either field', () => {
+    const data = fighter(['Defense'], { features: [{ name: 'Fighting Style: Defense' }, { name: 'Second Wind' }] });
+    const next = ok(unpickChoice(data, NO_ROWS, { feature: FIGHTER_STYLE, option: 'Defense' }));
+    expect(view(next, FIGHTER_STYLE)).toMatchObject({ open: 1, picked: [] });
+    expect(next.features).toEqual([{ name: 'Second Wind' }]);
+  });
+
+  it('invocations and the pact boon too', () => {
+    const data = warlock(3, { featuresAndTraits: ["Devil\u2019s Sight", 'Armor of Shadows', 'Pact of the Tome'] });
+    expect(view(data, INVOCATIONS)).toMatchObject({ open: 0, over: 0 });
+    expect(view(data, PACT)).toMatchObject({ open: 0, picked: [{ option: 'pact of the tome' }] });
+    // A change that needs the pick stores it.
+    const learned = ok(learnChoiceSpell(data, NO_ROWS, { feature: PACT, option: 'Pact of the Tome', spell: { name: 'Light', level: 0 } }));
+    expect(readChoicePicks(learned.choices)).toContainEqual({ feature: PACT, option: 'pact of the tome', spells: ['Light'] });
+  });
+
+  it('a pick typed in a second entry of the feature can be taken back, its text kept', () => {
+    const enemy = 'class:ranger:favored enemy';
+    const second = { name: 'Favored Enemy (Undead)', description: 'My own note' };
+    for (const extra of [{ featuresAndTraits: ['Favored Enemy (Beasts)', second] }, { featuresAndTraits: ['Favored Enemy (Beasts)'], features: [second] }]) {
+      const data = sheet([{ name: 'Ranger', level: 6 }], extra);
+      const next = ok(unpickChoice(data, NO_ROWS, { feature: enemy, option: 'Undead' }));
+      expect(view(next, enemy)).toMatchObject({ open: 1, picked: [{ option: 'beasts' }] });
+      expect(JSON.stringify(next)).toContain('My own note');
+    }
+    // Listed only in the old field: the entry written for the sheet keeps what is left.
+    const old = sheet([{ name: 'Ranger', level: 6 }], { features: ['Favored Enemy (Beasts, Undead)'] });
+    expect(names(ok(unpickChoice(old, NO_ROWS, { feature: enemy, option: 'Undead' })))).toEqual(['Favored Enemy (Beasts)']);
+  });
+
+  it('a pick taken back leaves what else a further entry lists', () => {
+    const enemy = 'class:ranger:favored enemy';
+    const data = sheet([{ name: 'Ranger', level: 6 }], { featuresAndTraits: ['Favored Enemy (Beasts)', { name: 'Favored Enemy (Undead, Drow raiders)', description: '' }] });
+    expect(names(ok(unpickChoice(data, NO_ROWS, { feature: enemy, option: 'Beasts' })))).toEqual(['Favored Enemy (Undead)', 'Favored Enemy (Undead, Drow raiders)']);
+    expect(names(ok(unpickChoice(data, NO_ROWS, { feature: enemy, option: 'Undead' })))).toEqual(['Favored Enemy (Beasts)', 'Favored Enemy (Drow raiders)']);
+  });
+
+  it('the names kept in the feature\'s own entry too, and a further pick keeps them', () => {
+    const data = sheet([{ name: 'Ranger', level: 6 }], { featuresAndTraits: ['Favored Enemy (Humanoids: orcs, goblins)'] });
+    const enemy = 'class:ranger:favored enemy';
+    expect(view(data, enemy)).toMatchObject({ count: 2, open: 1, picked: [{ option: 'humanoids', detail: 'orcs, goblins' }] });
+    expect(names(ok(pickChoice(data, NO_ROWS, { feature: enemy, option: 'Undead' })))).toEqual(['Favored Enemy (Humanoids: orcs, goblins, Undead)']);
   });
 });
