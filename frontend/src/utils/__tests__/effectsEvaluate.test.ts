@@ -53,6 +53,7 @@ describe('the same spell from two casters counts once', () => {
     ['the higher slot, last', [speed(10, { spellLevel: 2 }), speed(15, { spellLevel: 3 })], [15]],
     ['one that is off hides nothing', [speed(10), speed(15, { spellLevel: 9, off: true })], [10]],
     ['another spell adds', [speed(10), speed(5, { name: 'Other' })], [10, 5]],
+    ['a concentration with no duration', [speed(10, { duration: undefined, concentration: true }), speed(10, { duration: undefined, concentration: true })], [10]],
     ['a lasting change, with no duration, adds', [speed(-5, { duration: undefined }), speed(-5, { duration: undefined })], [-5, -5]],
     ['a feature adds', [speed(10, { source: { kind: 'feature', name: 'Gift' } }), speed(10, { source: { kind: 'feature', name: 'Gift' } })], [10, 10]],
     ['two marks on two creatures', [speed(1, { markTargetId: 'a' }), speed(1, { markTargetId: 'b' })], [1, 1]],

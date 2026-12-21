@@ -37,7 +37,7 @@
 
 import { randomUUID } from 'crypto';
 import type { Server } from 'socket.io';
-import { Prisma, type ActiveEffect } from '@prisma/client';
+import { Prisma, type ActiveEffect, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -55,7 +55,7 @@ import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { isRunningSpell } from '../utils/rules/effects/evaluate';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
-import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
+import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { followEffects } from './effectFollow';
 import { resendInitiativeState } from './initiative';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -485,6 +485,36 @@ function keptMark(effect: Effect, replaced: readonly ActiveEffect[]): { markTarg
   return markTargetId ? { markTargetId } : {};
 }
 
+const CONTROLLED = 'An effect already controls that creature. End it or give it back first.';
+
+/**
+ * Temporary hit points a replaced row granted stay: their mark (`hp.temporaryFrom`) names the row that takes its place, so
+ * the end of the old one drops nothing and the new grant counts only where it is more. Called before the rows are written:
+ * a sheet is locked before the effects everywhere else too (a failed concentration save). The sheets written, to be sent.
+ */
+async function keepTempHp(tx: Prisma.TransactionClient, replaced: readonly ActiveEffect[], newIdOf: (row: ActiveEffect) => string): Promise<Character[]> {
+  const granted = (data: unknown) => {
+    const grant = tempHpGrantOf((data as { hp?: unknown } | null)?.hp);
+    const row = grant && replaced.find((r) => r.id === grant.effectId);
+    return row ? { ...grant, effectId: newIdOf(row) } : null;
+  };
+  const sheets = await tx.character.findMany({ where: { id: { in: replaced.flatMap((r) => r.targetCharacterId ?? []) } }, select: { id: true, data: true }, orderBy: { id: 'asc' } });
+  const written: Character[] = [];
+  for (const { id } of sheets.filter((c) => granted(c.data))) {
+    await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
+    const data = (await tx.character.findUnique({ where: { id }, select: { data: true } }))?.data as { hp?: object } | undefined;
+    const temporaryFrom = granted(data);
+    if (temporaryFrom) written.push(await tx.character.update({ where: { id }, data: { data: toJson({ ...data, hp: { ...data?.hp, temporaryFrom } }) } }));
+  }
+  return written;
+}
+
+/** Send the sheets keepTempHp wrote: an open one saved with the old mark would lose the points. */
+const sendKept = (campaignId: string, sheets: readonly Character[]): Promise<void> =>
+  bestEffort('effects.tempHp.kept', async () => {
+    for (const sheet of sheets) await emitCharacterUpdated(campaignId, sheet, { characterId: sheet.id, tokensChanged: false });
+  });
+
 /**
  * Put an effect on its targets. Answers the ids of the rows in force and of
  * those held for the GM. Who may is in the file's head; a refusal changes
@@ -525,9 +555,11 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   // One controlling effect at a time on a creature, so its tokens go back to the one they came from.
   if (data.control && (await prisma.activeEffect.count({
     where: { ...inForce(member.campaignId), control: { not: Prisma.DbNull }, OR: resolved.targets.map((t) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId })) },
-  })) > 0) return refuse('An effect already controls that creature. End it or give it back first.');
+  })) > 0) return refuse(CONTROLLED);
   // The mark is the server's to set, from a creature this member may name.
-  const { markTargetId: _sent, ...effect } = data.effect;
+  const { markTargetId: _sent, ...sent } = data.effect;
+  // A concentration named beside the effect is the effect's own: the rules read it there (isRunningSpell).
+  const effect = { ...sent, ...(data.concentration && { concentration: true }) };
   if (data.markTarget) {
     if (!marks(effect)) return refuse('That effect marks no target');
     const mark = await resolveTargets(member, [data.markTarget]);
@@ -557,6 +589,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   const created: string[] = [];
   let dropped = 0;
   const ended: EndedRow[] = [];
+  let kept: Character[] = [];
   const outcome = await prisma.$transaction(async (tx) => {
     // One apply at a time per campaign, so the repeat check and the per-target count see the rows the one before wrote.
     await holdOwnerCreates(tx, 'activeEffect', member.campaignId);
@@ -576,6 +609,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     const targets = resolved.targets.filter((t) => !repeatOf(t));
     if (targets.length === 0) return { ok: true } as const;
     const replaced = await sameSpellRows(tx, member.campaignId, { sourceCharacterId, sourceTokenId }, effect, targets.filter((t) => !pendingFor(t)).map(onTargetOf));
+    if (replaced.some((r) => r.control)) return refuse(CONTROLLED);
     for (const t of targets) {
       if ((await tx.activeEffect.count({ where: { campaignId: member.campaignId, id: { notIn: replaced.map((r) => r.id) }, ...onTargetOf(t) } })) >= EFFECTS_PER_TARGET_MAX) return refuse(`A creature carries at most ${EFFECTS_PER_TARGET_MAX} effects`);
     }
@@ -608,6 +642,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
         }),
       };
     });
+    kept = await keepTempHp(tx, replaced, (old) => rows.find((r) => r.targetCharacterId === old.targetCharacterId)!.id as string);
     await tx.activeEffect.createMany({ data: rows });
     if (replaced.length > 0) await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
     return { ok: true } as const;
@@ -616,6 +651,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
   if (!outcome.ok && dropped === 0) return outcome;
   // The tokens change hands before the state goes out: who controls them decides what each is sent.
   if (outcome.ok) await takeControl(member.campaignId, created);
+  await sendKept(member.campaignId, kept);
   await resendEffects(member.campaignId, io);
   await clearReplaced(ended);
   // The conditions the effect gives, on the targets it is in force on (services/effectConditions.ts).
@@ -691,22 +727,36 @@ export async function acceptEffect(io: Server, member: EffectMember, id: string)
     return refuse('That proposal has expired.');
   }
   const ended: EndedRow[] = [];
-  const accepted = await prisma.$transaction(async (tx) => {
+  let kept: Character[] = [];
+  const gone = new Error('the proposal went while it was accepted');
+  const outcome = await prisma.$transaction(async (tx): Promise<EffectOutcome> => {
     // The lock of applyEffect: an apply at the same moment sees this row in force, or this sees the apply's.
     await holdOwnerCreates(tx, 'activeEffect', member.campaignId);
     const row = await tx.activeEffect.findFirst({ where: { id, campaignId: member.campaignId, pending: true } });
-    if (!row) return false;
+    if (!row) return refuse('That effect is not waiting for you');
     const effect = readEffects([row.effect])?.[0];
     const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
     const replaced = effect ? await sameSpellRows(tx, member.campaignId, row, effect, [target]) : [];
+    if (replaced.some((r) => r.control)) return refuse(CONTROLLED);
+    if (effect && replaced.length > 0) {
+      kept = await keepTempHp(tx, replaced, () => id);
+      // Both rows in one statement, as endConcentration takes them (it holds no campaign lock): neither waits for the other with one in hand.
+      const held = await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "ActiveEffect" WHERE id IN (${Prisma.join([...replaced.map((r) => r.id), id])}) FOR UPDATE`;
+      // Declined meanwhile: thrown, so the mark moved above goes back.
+      if (!held.some((r) => r.id === id)) throw gone;
+      await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
+    }
     const { count } = await tx.activeEffect.updateMany({
       where: { id, pending: true },
       data: { pending: false, ...(effect && replaced.length > 0 && { effect: { ...(row.effect as object), ...keptMark(effect, replaced) } as Prisma.InputJsonValue }) },
     });
-    if (count > 0 && replaced.length > 0) await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
-    return count > 0;
+    return count > 0 ? { ok: true } : refuse('That effect is not waiting for you');
+  }).catch((error: unknown) => {
+    if (error === gone) return refuse('That effect is not waiting for you');
+    throw error;
   });
-  if (!accepted) return refuse('That effect is not waiting for you');
+  if (!outcome.ok) return outcome;
+  await sendKept(member.campaignId, kept);
   await resendEffects(member.campaignId, io);
   await clearReplaced(ended);
   await setEffectConditions(io, member.campaignId, [id]);

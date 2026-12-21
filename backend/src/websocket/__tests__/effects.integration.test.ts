@@ -22,6 +22,8 @@ import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
 import { clearState } from '../initiativeState';
+import { collectModifiers } from '../../utils/rules/effects/evaluate';
+import type { Effect } from '../../utils/rules/effects/model';
 import { EFFECTS_PER_TARGET_MAX, PENDING_TTL_MS, type EffectView } from '../../services/effects';
 
 jest.setTimeout(30000);
@@ -386,6 +388,47 @@ describe('the same spell again', () => {
     } finally {
       await prisma.character.update({ where: { id: charA }, data: { data: toJson(before) } });
     }
+  });
+
+  it('never lowers the temporary hit points still there, takes a higher roll, and takes them along when it ends', async () => {
+    const gm = await seat('gm');
+    const told: Array<{ character?: { data: { hp: unknown } } }> = [];
+    gm.socket.on('character.updated', (m: (typeof told)[number]) => told.push(m));
+    let last = '';
+    for (const [roll, held] of [[8, 8], [5, 8], [11, 11]]) {
+      last = (await put(gm, { targets: [{ characterId: charB }], sourceCharacterId: charA, effect: effect('False Life', { modifiers: [{ kind: 'tempHp', amount: roll }], duration: { rounds: 600 } }) })).applied![0];
+      expect((await sheetOf(charB)).hp).toMatchObject({ temporary: held, temporaryFrom: { effectId: last, amount: held } });
+      // An open sheet is told the new mark, so its next save does not bring the old one back.
+      if (roll === 5) await eventually(() => told.at(-1)?.character?.data.hp, (hp) => (hp as { temporaryFrom?: { effectId: string } } | undefined)?.temporaryFrom?.effectId === last);
+      await later();
+    }
+    expect(await call(gm.socket, 'effect.end', { id: last })).toMatchObject({ ok: true });
+    expect((await sheetOf(charB)).hp.temporary).toBe(0);
+  });
+
+  it('a proposal accepted keeps the higher temporary hit points too', async () => {
+    await setMode('suggest');
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    const cast = (roll: number) => ({ targets: [{ characterId: charB }], sourceCharacterId: charA, effect: effect('False Life', { modifiers: [{ kind: 'tempHp', amount: roll }], duration: { rounds: 600 } }) });
+    await put(gm, cast(8));
+    await later();
+    const [proposal] = (await put(p1, cast(5))).pending!;
+    expect(await call(gm.socket, 'effect.accept', { id: proposal })).toMatchObject({ ok: true });
+    expect((await sheetOf(charB)).hp).toMatchObject({ temporary: 8, temporaryFrom: { effectId: proposal } });
+    expect(await call(gm.socket, 'effect.end', { id: proposal })).toMatchObject({ ok: true });
+    expect((await sheetOf(charB)).hp.temporary).toBe(0);
+  });
+
+  it('a concentration named beside the effect makes it a running spell, without a duration too', async () => {
+    const gm = await seat('gm');
+    for (const source of [charA, charA, charB]) {
+      await put(gm, { targets: [{ tokenId: 'gob' }], effect: effect('Bless'), sourceCharacterId: source, concentration: true });
+      await later();
+    }
+    const rows = await rowsNow();
+    expect(rows.map((r) => r.sourceCharacterId).sort()).toEqual([charA, charB].sort());
+    // Stored on the effect, where the rules read it: the two casters' rows count once.
+    expect(collectModifiers({ applied: rows.map((r) => r.effect as unknown as Effect) })).toHaveLength(1);
   });
 
   it('grants its temporary hit points anew, never the sum', async () => {
