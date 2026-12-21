@@ -229,6 +229,37 @@ describe('projectCombatEvent', () => {
 });
 
 // Added for Mistwarden on 2026-12-20: the name of a creature the viewer is not sent (services/dice.ts names rolls alike).
+describe('projectCombatEvent: a passed save that took no damage', () => {
+  const pass = (evades: boolean, over: Partial<CombatEvent> = {}): CombatEvent => ({
+    ...save(), stage: 'applied', damage: { rollId: 'r9', parts: [{ amount: 20, type: 'fire' }], total: 20 },
+    targets: [{ creature: creature('orc', 'Orc'), outcome: 'success', ...(!evades && { damage: { amount: 10, applied: over.stage !== 'resolved', half: true as const, defenses: [] } }) }],
+    ...over,
+  });
+  const damage = (event: CombatEvent, over: Partial<CombatViewer> = {}) => projectCombatEvent(event, player(over))!.targets[0].damage;
+
+  it('looks like an ordinary pass to a player who is not told defenses (Evasion)', () => {
+    for (const stage of ['resolved', 'applied'] as const) {
+      expect(damage(pass(false, { stage }))).toEqual({ applied: stage === 'applied', half: true });
+      expect(damage(pass(true, { stage }))).toEqual(damage(pass(false, { stage })));
+    }
+  });
+
+  it('is told where the defenses or the hit points are', () => {
+    for (const told of [{ seeDefenses: true }, { readByAll: () => true }, { readsHp: () => true }]) {
+      expect(damage(pass(false), told)).toMatchObject({ amount: 10, half: true });
+      expect(damage(pass(true), told)).toBeUndefined();
+    }
+  });
+
+  it('stays without damage where nobody is halved: no damage on a success, none rolled, Sculpt Spells', () => {
+    expect(damage(pass(true, { onSuccess: { damage: 'none', from: 'spell' } }))).toBeUndefined();
+    expect(damage(pass(true, { damage: undefined }))).toBeUndefined();
+    const sculpted = pass(true);
+    sculpted.targets[0].passedBy = 'Sculpt Spells';
+    expect(damage(sculpted)).toBeUndefined();
+  });
+});
+
 describe('projectCombatEvent: a creature the viewer is not sent', () => {
   const owl = { tokenId: 'owl', mapId: 'm', name: 'Unknown creature', realName: 'Pellow' };
   const byOwl = (): CombatEvent => ({ ...attack(), actor: owl, turn: null, targets: [{ creature: creature('pc', 'Aldra'), outcome: 'hit' }] });

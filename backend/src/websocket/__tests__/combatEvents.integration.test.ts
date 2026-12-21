@@ -69,7 +69,14 @@ const tokens = () => [
   { ...base, id: 'lurker', name: 'Lurker', visible: false, position: { x: 5, y: 5 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9887, max: 9887, temp: 0 }, statBlock: block },
 ];
 
-const ask = (who: Who, event: string, payload: unknown) => sockets[who].timeout(10000).emitWithAck(event, payload) as Promise<{ ok: boolean; error?: string; eventId?: string }>;
+type Answer = { ok: boolean; error?: string; eventId?: string };
+/** One request; past the server's ceiling per second (ten attacks, across tests) it waits that second and asks again. */
+const ask = async (who: Who, event: string, payload: unknown): Promise<Answer> => {
+  const answer = await sockets[who].timeout(10000).emitWithAck(event, payload) as Answer;
+  if (!answer.error?.startsWith('Too many')) return answer;
+  await new Promise((r) => setTimeout(r, 1000));
+  return ask(who, event, payload);
+};
 const eventsOf = (who: Who, id: string) => heard[who].filter(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === id).map(([, p]) => p as CombatEventSent);
 const last = (who: Who, id: string) => eventsOf(who, id).at(-1);
 async function until(check: () => boolean, what: string): Promise<void> {
@@ -883,14 +890,20 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
 
   it('Evasion: a Dexterity save for half takes nothing on a success and half on a failure, and only that save', async () => {
     const put = tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, traits: [{ name: 'Evasion', description: '' }] } } : t));
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(put) } });
     const taken = async (tokenId: string, dc: number, over: Record<string, unknown> = {}) => {
       const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: [tokenId], ability: 'dex', dc, spell: { name: 'Meteor' }, damage: { expression: '1d1+19' }, ...over });
       if (tokenId === 'bob') await ask('gm', 'combat.resolve', { eventId });
       await until(() => last('gm', eventId!)?.stage === 'resolved' && last('alice', eventId!)?.stage === 'resolved', 'the resolved event');
       return { gm: last('gm', eventId!)!.targets[0].damage, alice: last('alice', eventId!)!.targets[0].damage };
     };
-    expect((await taken('orc', 1)).gm).toBeUndefined();
+    const ordinary = await taken('orc', 1);
+    expect(ordinary.gm).toMatchObject({ amount: 10, half: true });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(put) } });
+    const evaded = await taken('orc', 1);
+    expect(evaded.gm).toBeUndefined();
+    // Nor told it by a pass that shows no damage: her copy is the one of the orc without the trait.
+    expect(ordinary.alice).toEqual({ applied: false, half: true });
+    expect(evaded.alice).toEqual(ordinary.alice);
     const failed = await taken('orc', 40);
     expect(failed.gm).toMatchObject({ amount: 10, half: true });
     // A player who is not told the orc's defenses is not told of its trait.
