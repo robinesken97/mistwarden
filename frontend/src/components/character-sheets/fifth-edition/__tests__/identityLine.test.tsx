@@ -56,4 +56,11 @@ describe('the sheet head\'s species and class', () => {
     expect(words(parts)).toEqual(['Wizard 7', 'Neutral']);
     expect(symbol(parts[1])).toBeNull();
   });
+
+  it('lets the first word of a name break anywhere, so a very long one starts beside its symbol', () => {
+    const { parts } = head({ race: '', classes: [{ name: 'Clockworkartificer Adept', level: 3 }] });
+    expect(parts[0].querySelector('.break-all')!.textContent).toBe('Clockworkartificer');
+    expect(words(parts)).toEqual(['Clockworkartificer Adept 3']);
+  });
 });
+

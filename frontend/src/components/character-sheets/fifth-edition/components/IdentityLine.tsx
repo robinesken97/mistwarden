@@ -25,11 +25,12 @@ export function IdentityLine({ data }: { data: FifthEditionCharacterData }) {
     <div data-identity className="parts-line pt-2 pb-1.5 text-base">
       <p className="sr-only">{said}</p>
       <p className="library-row-parts" aria-hidden="true">
-        {data.race?.trim() && <span className="text-ink-secondary"><OriginGlyph kind="species" name={data.race} />{data.race}</span>}
+        {data.race?.trim() && <span className="text-ink-secondary"><OriginGlyph kind="species" name={data.race}>{data.race}</OriginGlyph></span>}
         {classes.map((c, i) => (
           <span key={i} className="text-ink-secondary">
-            {c.name && <OriginGlyph kind="class" name={c.name.replace(/\d+/g, '').split('/')[0].trim()} />}
-            {[c.name, c.level].filter(Boolean).join('\u00a0')}
+            {c.name
+              ? <OriginGlyph kind="class" name={c.name.replace(/\d+/g, '').split('/')[0].trim()}>{[c.name, c.level].filter(Boolean).join('\u00a0')}</OriginGlyph>
+              : c.level}
             {c.subclass && ` (${c.subclass})`}
           </span>
         ))}

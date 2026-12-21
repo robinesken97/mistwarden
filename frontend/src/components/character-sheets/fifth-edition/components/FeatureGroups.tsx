@@ -214,8 +214,8 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   return (
     <>
       <div className={cn('mb-1 flex items-center justify-between gap-3', first ? 'mt-3' : 'mt-1 border-t border-ink/12 pt-4')}>
-        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0" count={group.level || undefined}>
-          {symbol && <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name} />}{group.name}
+        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0 [overflow-wrap:anywhere]" count={group.level || undefined}>
+          {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name}>{group.name}</OriginGlyph> : group.name}
         </BlockHeader>
         {chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />

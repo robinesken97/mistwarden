@@ -63,8 +63,8 @@ describe('the six tiles in the normal case', () => {
     unmount();
     render(<FifthEditionCharacterView character={sheet({ hitDice: [pool('Fighter', 'd10', 3, 2), pool('Wizard', 'd6', 2, 1)] })} onRoll={onRoll} />);
     fireEvent.click(tile('Hit Dice'));
-    expect(screen.getByText('Fighter')).toBeTruthy();
-    expect(screen.getByText('Wizard')).toBeTruthy();
+    expect(screen.getByText('Fighter', { ignore: '[data-identity] *' })).toBeTruthy(); // the pools', not the head's class
+    expect(screen.getByText('Wizard', { ignore: '[data-identity] *' })).toBeTruthy();
   });
 });
 

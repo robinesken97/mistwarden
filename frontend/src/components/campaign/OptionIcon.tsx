@@ -9,12 +9,12 @@
  * name's own), the generic line icon where it has none.
  */
 
-import type { ComponentType, Ref } from 'react';
+import type { ComponentType, CSSProperties, Ref } from 'react';
 import { Feather, Footprints, GraduationCap, HeartPulse, Leaf, Mountain, ScrollText, Star, User, Users, Wrench } from 'lucide-react';
 import { SymbolDisc } from './TokenSymbol';
 import { OPTION_RING, choiceSymbol, optionIconKey, optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
-import { classPicture, type OptionKind } from '@/utils/libraryRowContent';
-import { inkRef, pictureInkRef } from '@/components/ui/inkInset';
+import { classPicture, classPictureInk, type OptionKind } from '@/utils/libraryRowContent';
+import { inkRef } from '@/components/ui/inkInset';
 import { cn } from '@/utils/cn';
 
 type Icon = ComponentType<{ className?: string; strokeWidth?: number; ref?: Ref<SVGSVGElement> }>;
@@ -42,26 +42,32 @@ const ICONS: Record<string, Icon> = {
 export const optionIcon = (kind: OptionKind, name: string): Icon => ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
 
 /** A library symbol as a plain 20 px glyph in the surrounding text colour (a title tile's, a sub-header's), its picture used as a mask: one ink with the line icons beside it. */
-export function SymbolGlyph({ src, className = 'size-5', ref }: { src: string; className?: string; ref?: Ref<HTMLSpanElement> }) {
+export function SymbolGlyph({ src, className = 'size-5' }: { src: string; className?: string }) {
   const mask = `url("${src}") center / contain no-repeat`;
-  return <span ref={ref} aria-hidden="true" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
+  return <span aria-hidden="true" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
 }
 
 /**
  * A species', class', background's or feat's symbol inline before its word (rules §5): 18 px, centred on the word's capitals. The
- * insets of its ink in the box are taken off on both sides, so every symbol starts on the text line and stands equally far from its
- * word. A class shows its Library symbol, anything else the line icon of its Options row.
+ * insets of its ink in the box are taken off on both sides, so every symbol starts on the text line and stands 6 px of ink from its
+ * word (the 6 px here less 1 px, a capital's own side bearing). A class shows its Library symbol, anything else the line icon of its
+ * Options row. The first word may break anywhere: a very long one then starts beside its symbol instead of leaving it alone on a line.
  */
-export function OriginGlyph({ kind, name }: { kind: OptionKind; name: string }) {
-  const box = cn('inline-block size-[1.125rem]', 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem)]',
+export function OriginGlyph({ kind, name, children }: { kind: OptionKind; name: string; children: string }) {
+  const box = cn('inline-block size-[1.125rem]', 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem_-_.0625rem)]',
     '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]');
   const src = kind === 'class' ? classPicture({ name }) : undefined;
+  // A picture is a mask with no geometry to measure: its insets come from the table; a line icon measures its own.
+  const [lead, tail] = (src && classPictureInk({ name })) || [0, 0];
   const Glyph = ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
-  // The 4 px to the word sit on a wrapper: the glyph's own margins only take its ink insets off.
+  const [first] = /^\s*\S*/.exec(children)!;
   return (
-    <span className="mr-1">
-      {src ? <SymbolGlyph ref={pictureInkRef(src)} src={src} className={box} /> : <Glyph ref={inkRef} strokeWidth={1.8} className={box} />}
-    </span>
+    <>
+      <span className="mr-1.5" style={src ? { '--ink-lead': lead, '--ink-tail': tail } as CSSProperties : undefined}>
+        {src ? <SymbolGlyph src={src} className={box} /> : <Glyph ref={inkRef} strokeWidth={1.8} className={box} />}
+      </span>
+      <span className="break-all">{first}</span>{children.slice(first.length)}
+    </>
   );
 }
 
