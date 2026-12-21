@@ -195,9 +195,9 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   'class:paladin:cleansing touch': { level: 14, uses: { max: { ability: 'cha', min: 1 }, recharge: 'long' } },
   // Divine Sense: 1 + the Charisma modifier times.
   'class:paladin:divine sense': { uses: { max: { sum: [1, { ability: 'cha' }] }, recharge: 'long' } },
-  'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 } } },
+  'class:paladin:divine smite': { rider: { dice: { count: 2, sides: 8 }, slot: { fromLevel: 1, perLevel: 1, maxDice: 5 }, versus: { types: ['undead', 'fiend'], dice: 1 }, type: 'radiant' } },
   // Improved Divine Smite, from 11th level: 1d8 radiant on every melee weapon hit, beside the Smite's own dice.
-  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 } } },
+  'class:paladin:improved divine smite': { level: 11, rider: { dice: { count: 1, sides: 8 }, type: 'radiant' } },
   // Aura of Protection, from 6th level: the paladin and friendly creatures within 10 feet (30 from 18th) add the paladin's Charisma
   // modifier (at least +1) to saving throws, while the paladin is conscious. The map's zones work it out (services/areaZones.ts featureAuras).
   'class:paladin:aura of protection': {

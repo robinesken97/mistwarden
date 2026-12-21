@@ -8,6 +8,7 @@
 import type { CSSProperties } from 'react';
 import { itemSymbol, optionSymbol } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
+import type { ItemKindSymbol } from '@/utils/termElement';
 
 /** Each symbol's ink box in its 512 frame (x, y, w, h). */
 const ICON_INK: Record<string, readonly [number, number, number, number]> = {
@@ -17,7 +18,7 @@ const ICON_INK: Record<string, readonly [number, number, number, number]> = {
   condition: [21, 22, 474, 450],
 };
 
-export type ItemKindSymbol = 'weapon' | 'armor' | 'wondrous' | 'shield' | 'potion' | 'scroll' | 'ring' | 'rod' | 'staff' | 'wand' | 'gear' | 'tool' | 'mount' | 'vehicle' | 'trade' | 'condition';
+export type { ItemKindSymbol };
 
 /** A library symbol as a mask of `box` px in the text colour, its ink centred and filling 96 % of the box (rem, so it grows with the 1920 px root size). */
 export function symbolMask(kind: ItemKindSymbol, box = 24): CSSProperties {
