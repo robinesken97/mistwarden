@@ -80,7 +80,7 @@ import { seenBy } from './effects';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
-import { withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
+import { soundDamageParts, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
 import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 
 export interface DiceRoller {
@@ -295,19 +295,30 @@ export async function rollForMember(
     const refused = await foretoldRefusal(roller, foretold.characterId);
     if (refused) return refused;
   }
-  for (const [id, what] of [[grantedDie?.characterId, 'granted dice'], [extraD20?.characterId, 'feature uses'], [rerollsBy, 'reroll rules']] as const) {
+  for (const [id, what] of [[grantedDie?.characterId, 'granted dice'], [extraD20?.characterId, 'feature uses']] as const) {
     if (!id) continue;
     const refused = await spendRefusal(roller, id, what);
     if (refused) return refused;
   }
+  // Reroll rules spend nothing: a sheet not at this table (its owner left) rolls plainly, another player's is refused.
+  const rerollRefusal = rerollsBy ? await spendRefusal(roller, rerollsBy, 'reroll rules') : null;
+  if (rerollRefusal && rerollRefusal.status !== 404) return rerollRefusal;
   // The character's reroll rules for this roll; a foretold d20 is the value foretold, never rolled again.
   // A d20 given as the roll's d20 (foretold, or counted as 20) is never rolled again, and a die a dice action rolls alone is no roll the reroll rules are for.
   const givenD20 = foretold ? foretold.value : action?.do === 'set20' ? 20 : undefined;
   const dieAlone = (action !== undefined && !dieRollsNone(action.do)) || grantedDie?.alone === true;
-  const rerolls = rerollsBy && !dieAlone ? rerollsFor(await featuresOf(rerollsBy), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
+  // A roll for a token bound to a sheet is that character's, where the roller may spend for it: the server's saves and contests, the roll pickers.
+  const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules')) ? token.characterId : null;
+  const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
+  // The rule's name goes out with the roll: a creature the table may not name, or whose sheet not everybody reads, keeps it.
+  const rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true)
+    .filter((r) => !(givenD20 !== undefined && r.sides === 20)).map((r) => (masked || sheet || !namedAll ? { ...r, reason: 'Reroll' } : r)) : [];
+  // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.
+  const parts = parsed.data.weapon ? soundDamageParts(parsed.data.damageParts, parsed.data.expression) : null;
+  const ownDice = parts ? (parts[0].expression.match(/\d*d\d+/gi) ?? []).length : Infinity;
   const castReroll = combat?.reroll;
   const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
-    ? (sides, value, at) => (rerolls.length ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value, at) ?? null
+    ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value, at) ?? null
     : undefined);
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
   if (rerolled.length) spentText.push(rerollLogText(rerolled));

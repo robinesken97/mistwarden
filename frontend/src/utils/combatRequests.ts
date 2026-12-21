@@ -133,7 +133,7 @@ export interface WeaponAttackOptions {
 }
 
 /** The label of a versatile weapon's two-handed line, as a worked-out row (attacks.ts build) and the sheet's templates write it. */
-const TWO_HANDED_LINE = /^\s*two[-\s]?hand(?:ed|s)?\s*$/i;
+export const TWO_HANDED_LINE = /^\s*two[-\s]?hand(?:ed|s)?\s*$/i;
 
 /**
  * The damage line the roll uses, by the sheet's hand use: a versatile weapon held in both hands for a melee attack rolls
@@ -155,13 +155,13 @@ function damageLine(attack: WeaponAttackInput, s: AttackSituation): { roll: stri
  * A melee weapon attack (`damage.weapon`: a critical hit's extra dice, Brutal Critical and Savage Attacks): the row's
  * reach (up to 10 ft) and not a ranged weapon by its properties (ammunition, a range), and not thrown (`thrownRange`).
  */
-const isMelee = (a: WeaponAttackInput, s: AttackSituation) =>
+const isMelee = (a: Pick<WeaponAttackInput, 'range' | 'properties'>, s: AttackSituation) =>
   s.thrownRange === undefined && typeof a.range === 'number' && a.range <= 10 && !(a.properties ?? []).some((p) => /^(?:ammunition|range)/i.test(p));
 /**
  * Where SRD 5.1 lets Great Weapon Fighting reroll (`weaponAttack.twoHanded`): a melee weapon attack with a two-handed or
  * versatile weapon the sheet says is held in both hands. The server rerolls the weapon's own dice only (the first part).
  */
-const twoHandedMelee = (a: WeaponAttackInput, s: AttackSituation) =>
+export const twoHandedMelee = (a: Pick<WeaponAttackInput, 'range' | 'properties' | 'hands'>, s: AttackSituation) =>
   isMelee(a, s) && a.hands === 2 && (a.properties ?? []).some((p) => /^(?:two-handed|versatile)/i.test(p));
 /** The validator's limit on a name (validators/diceLimits.ts MAX_ROLL_CHARACTER_NAME_LENGTH). */
 const NAME_MAX = 200;

@@ -61,7 +61,7 @@ describe('a −5 / +10 option on an attack', () => {
     await userEvent.click(screen.getByRole('button', { name: 'To hit +1' }));
     expect(onRollAttack).toHaveBeenLastCalledWith('1d20+1', 'Greatsword Attack');
     await userEvent.click(screen.getByRole('button', { name: 'Damage 2d6+3+10' }));
-    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3+10', 'Greatsword Damage (slashing, Heavy Swing +10)', [{ expression: '2d6+3', type: 'slashing' }, { expression: '10', type: 'slashing' }]);
+    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3+10', 'Greatsword Damage (slashing, Heavy Swing +10)', [{ expression: '2d6+3', type: 'slashing' }, { expression: '10', type: 'slashing' }], true);
   });
 
   it('says the bonus attack after a critical hit, and doubles the dice but not the 10', async () => {

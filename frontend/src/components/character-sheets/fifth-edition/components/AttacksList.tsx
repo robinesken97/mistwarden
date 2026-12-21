@@ -32,6 +32,7 @@ import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
   sheetModifiers, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
+import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
 import { attackDamageRoll, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
@@ -82,7 +83,7 @@ interface AttacksListProps {
    */
   onRollAttack?: (expression: string, purpose: string) => void;
   /** Rolls a damage line as written. */
-  onRollDamage?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void;
+  onRollDamage?: (expression: string, purpose: string, damageParts?: DamageRollPart[], weapon?: boolean) => void;
   /** The attacks worked out from the sheet, shown live after the stored ones. */
   derived?: DerivedAttack[];
   /** Which worked-out attacks are opened to their parts (by key) and the arrow's switch; absent, the list keeps its own (lost when it unmounts). */
@@ -329,8 +330,10 @@ const AttackEntry: React.FC<{
     // The slot a rider spends is the later round's: its dice only, and its name without the slot, so the log's bracket stays one.
     return attackDamageRoll(forRoll, { on, critical: crit, critDice, label, added: addedDamage.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })) });
   };
-  const rollDamage = (rolled: ReturnType<typeof attackDamageRoll>) => {
-    onRollDamage!(rolled.expression, rolled.purpose, rolled.damageParts);
+  const rollDamage = (rolled: ReturnType<typeof attackDamageRoll>, label: string | undefined) => {
+    // Great Weapon Fighting: a two-handed weapon, a versatile one's Two-handed line, or its main line where it is held in both hands.
+    const inBoth = (attack.properties ?? []).some((p) => /^two-handed/i.test(p)) || (label ? TWO_HANDED_LINE.test(label) : derived?.oneHandedDamageRoll !== undefined);
+    onRollDamage!(rolled.expression, rolled.purpose, rolled.damageParts, ...(twoHandedMelee({ range: attack.range, properties: attack.properties, hands: inBoth ? 2 : 1 }, {}) ? [true] : []));
     setAdded([]);
     // A one-hit rider (Branding Smite) is spent on the hit this damage is for: its effect ends.
     for (const r of rolled.spent) if (r.effectId) socket?.emitEffectEnd(r.effectId);
@@ -344,7 +347,7 @@ const AttackEntry: React.FC<{
   React.useEffect(() => {
     if (hit?.then !== 'roll' || rolledAt.current === hit.at || !onRollDamage || !firstLine) return;
     rolledAt.current = hit.at;
-    rollDamage(rolledLine(firstLine.roll, firstLine.label, firstLine.type));
+    rollDamage(rolledLine(firstLine.roll, firstLine.label, firstLine.type), firstLine.label);
   });
 
   /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
@@ -369,7 +372,7 @@ const AttackEntry: React.FC<{
     // What Add put on the roll is not doubled on a critical hit yet (the later round).
     const headParts = [crit ? critExpression(roll, critDice) : roll, ...active.flatMap((r) => ('expression' in r.damage ? [crit ? critExpression(r.damage.expression.slice(1)) : r.damage.expression.slice(1)] : [])), ...addedDamage.map((a) => a.damage.expression.slice(1))];
     const types = [...new Set([typed, ...active.map((r) => r.type ?? typed), ...addedDamage.map((a) => a.damage.type ?? typed)].filter((t): t is DamageType => !!t))];
-    const rollIt = () => rollDamage(rolled);
+    const rollIt = () => rollDamage(rolled, label);
     // Inline, not a flex row: the roll entry trims its second line to its capitals, which a flex row's words escape (they stood 4 px low).
     const typesLine = (label || types.length > 0) ? (
       <span>

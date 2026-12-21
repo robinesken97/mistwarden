@@ -340,7 +340,53 @@ describe('reroll rules in a roll', () => {
     expect(rolled.breakdown.rolls[0]).not.toHaveProperty('rerolls');
   });
 
+  it('keep to the weapon\'s own dice, never a rider\'s', async () => {
+    const socket = await connect(fighterOwner);
+    // The check rolls both terms once (three dice), then the sword's 4 and 5 and the rider's 1.
+    diceShow(0.3, 0.3, 0.3, 0.6, 0.7, 0);
+    const heard = waitForEvent<{ breakdown: { rolls: Array<{ results?: number[]; rerolls?: unknown[] }> } }>(socket, 'dice.rolled');
+    const damageParts = [{ expression: '2d6', type: 'slashing' }, { expression: '1d8', type: 'radiant' }];
+    expect((await roll(socket, { characterId: fighterId, kind: 'damage', weapon: true, expression: '2d6+1d8', damageParts, purpose: 'Greatsword Damage' })).ok).toBe(true);
+    const dice = (await heard).breakdown.rolls.filter((r) => r.results);
+    expect(dice.map((r) => r.results)).toEqual([[4, 5], [1]]);
+    expect(dice.some((r) => r.rerolls)).toBe(false);
+  });
+
+  it('apply to a roll for the character\'s token, for those who may spend for it, and tell no rule of one the table may not name', async () => {
+    type Rolled = { purpose: string; breakdown: { rolls: Array<{ results?: number[]; rerolls?: Array<{ reason: string }> }> } };
+    const token = { id: 'brann', name: 'Brann', x: 0, y: 0, size: 1, imageUrl: '', visible: true, disposition: 'friendly', characterId: fighterId };
+    const map = await prisma.map.create({ data: { campaignId, name: 'Field', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, annotations: [], tokens: toJson([token]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
+    const socket = await connect(gm);
+    const rolled = async (from: ClientSocket) => {
+      diceShow(0.3, 0, 0.5);
+      const heard = waitForEvent<Rolled>(from, 'dice.rolled');
+      expect((await roll(from, { kind: 'save', purpose: 'Dexterity Save', tokenId: token.id, mapId: map.id })).ok).toBe(true);
+      const answer = await heard;
+      jest.restoreAllMocks();
+      return answer;
+    };
+    expect((await rolled(socket)).purpose).toBe('Dexterity Save (Lucky: 1 → 11)');
+    // Another player's click on the token is no roll of its owner: rolled plainly, not refused.
+    expect((await rolled(await connect(bardOwner))).breakdown.rolls[0].results).toEqual([1]);
+    await prisma.map.update({ where: { id: map.id }, data: { tokens: toJson([{ ...token, nameHidden: true }]) } });
+    const kept = await rolled(socket);
+    expect(kept.breakdown.rolls[0].results).toEqual([11]);
+    expect(JSON.stringify(kept)).not.toContain('Lucky');
+    await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+    await prisma.map.delete({ where: { id: map.id } });
+  });
+
   it('are the rolling character\'s own: another player\'s character\'s rules are refused', async () => {
     expect((await roll(await connect(bardOwner), { characterId: fighterId })).ok).toBe(false);
+  });
+
+  it('do not stop the GM\'s roll from a sheet whose owner left the table', async () => {
+    const gone = await prisma.character.create({ data: { userId: (await createTestUser({ displayName: 'Gone' }).then((u) => (userIds.push(u.id), u))).id, campaignId, name: 'Wren', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet()) } });
+    const socket = await connect(gm);
+    diceShow(0.3, 0, 0.5);
+    const heard = waitForEvent<{ breakdown: { rolls: Array<{ results?: number[] }> } }>(socket, 'dice.rolled');
+    expect((await roll(socket, { characterId: gone.id })).ok).toBe(true);
+    expect((await heard).breakdown.rolls[0].results).toEqual([1]);
   });
 });
