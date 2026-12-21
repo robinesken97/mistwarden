@@ -86,8 +86,10 @@ jobs:
           echo "event=$EVENT base=$BASE backend_skip=$skip"
           echo "backend_skip=$skip" >> "$GITHUB_OUTPUT"
 
-  frontend:
-    name: Frontend
+  # Mistwarden, 2026-12-21: the frontend's checks and its tests run side by
+  # side, the tests in shards. "Frontend" below gathers them.
+  frontend-checks:
+    name: Frontend checks
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     defaults:
@@ -103,12 +105,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      # `npm test` is watch mode and would hang the runner. Coverage, when it
-      # is collected (COVERAGE above), is shown in the job summary.
-      - run: npx vitest run ${{ env.COVERAGE == 'true' && '--coverage --coverage.reporter=text-summary --coverage.reporter=json-summary' || '' }}
-      - name: Coverage summary
-        if: env.COVERAGE == 'true'
-        run: python3 ../scripts/coverage-summary.py Frontend coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
       # Mistwarden, 2026-12-04: the panel geometry sweep's rules, each run on a
       # made-up panel that breaks it, so a rule that stops catching anything
       # fails here. The sweep over the real panels needs a seeded instance and
@@ -135,6 +131,48 @@ jobs:
             status=1
           fi
           exit $status
+
+  frontend-tests:
+    name: Frontend tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      # `npm test` is watch mode and would hang the runner. Coverage, when it
+      # is collected (COVERAGE above), is a report per shard, with no merge.
+      - run: npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverage.reporter=text-summary --coverage.reporter=json-summary' || '' }}
+      - name: Coverage summary
+        if: env.COVERAGE == 'true'
+        run: python3 ../scripts/coverage-summary.py "Frontend ${{ matrix.shard }}/${{ strategy.job-total }}" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
+
+  # The check `main`'s protection names. always(): a skipped job counts as
+  # passed there, so this one must run and fail when a part did not succeed.
+  frontend:
+    name: Frontend
+    needs: [frontend-checks, frontend-tests]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHECKS: ${{ needs.frontend-checks.result }}
+          TESTS: ${{ needs.frontend-tests.result }}
+        run: |
+          echo "checks=$CHECKS tests=$TESTS"
+          [ "$CHECKS" = success ] && [ "$TESTS" = success ]
 
   backend-checks:
     name: Backend checks
@@ -250,6 +288,7 @@ jobs:
           path: backend/.jest-cache
           key: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-${{ github.sha }}
           restore-keys: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-
+      - run: nproc
       - run: npx jest --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
       - name: Coverage summary
         if: env.COVERAGE == 'true'

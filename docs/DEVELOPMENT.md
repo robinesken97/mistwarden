@@ -897,6 +897,13 @@ also does what self-hosters run and a developer usually does not:
   fails once an update of that package asks for the held version or a newer
   one, which is when the override has to go.
 
+A run is kept short by work side by side: the frontend's type check, lint and
+build are one job (`Frontend checks`), its tests run in two shards, and
+`Frontend` passes only when those three jobs did. The backend tests run in four
+shards. ts-jest only transpiles (`backend/jest.config.js`), so a type error in
+a backend test is found by `npx tsc --noEmit` (`Backend checks`), not by
+`npx jest`.
+
 Every action the workflow uses is pinned to a commit, with its version in a
 comment, and `.github/dependabot.yml` asks for a weekly pull request into
 `dev` for each project's minor and patch updates (grouped), the actions and
