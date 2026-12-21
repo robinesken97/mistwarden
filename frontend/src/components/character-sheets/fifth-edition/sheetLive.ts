@@ -9,7 +9,7 @@ import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/typ
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
-import type { DamageRollPart, DamageType, DerivedAttack, HitTraits, Metamagic } from '@/utils/rules/effects';
+import type { DamageRollPart, DamageType, HitTraits, Metamagic } from '@/utils/rules/effects';
 
 export interface CastRequest {
   name: string;
@@ -123,8 +123,6 @@ export interface SheetLive {
    * Absent out of a fight, with no campaign or no socket; undefined where nothing is charged (utils/equipChange.ts equipFootOf).
    */
   equipFoot?: (changes: readonly EquipChange[]) => string | undefined;
-  /** A worked-out attack written into the sheet's attacks as a manual row (utils/sheetAttacks.ts); absent, Make manual is not offered. */
-  makeAttackManual?: (attack: DerivedAttack) => void;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */
   followSheet: (stat: 'armorClass' | 'speed') => void;
   /** A spell prepared or not, by its place in the list and its name (a save applied again after a conflict sets the same state). */

@@ -97,6 +97,8 @@ import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } from './sheetStyle';
 import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
 import { LinkedItem, LinkedSpell } from './components/LibraryLink';
+import { WorkedOutAttacks } from './components/AttacksList';
+import { addManualAttack } from '@/utils/sheetAttacks';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
 import { appliedItem, appliedSpell, withLibraryItem, withLibrarySpell } from '@/utils/libraryRows';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
@@ -2353,6 +2355,25 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           </Button>
         </div>
         <ListLimitNote full={listIsFull(formData.attacks)} />
+        {/* Own values (it was Make manual on the play view): a worked-out attack, written into the list below as a row of its own, to change by hand.
+            It no longer follows the level or the equipment then, and the row can be deleted to go back to the worked-out one. */}
+        <WorkedOutAttacks data={formData} campaignId={campaignId}>
+          {(workedOut) => workedOut.length > 0 && (
+            <div className="mb-4" data-worked-out-attacks>
+              <h4 className="mb-1 text-sm font-semibold text-ink">Worked out from your equipment and features</h4>
+              <p className="mb-2 text-xs text-ink-secondary">These follow your level, abilities and gear. Own values writes one into the list below, to change by hand. It then stays as you set it.</p>
+              <ul className="space-y-2">
+                {workedOut.map((attack) => (
+                  <li key={`${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`} className="flex items-center justify-between gap-2 rounded-lg border border-ink/20 bg-paper p-2">
+                    <span className="min-w-0 text-sm"><span className="font-semibold">{attack.name}</span> <span className="text-ink-secondary">{formatModifier(attack.attackBonus)} to hit, {attack.damageRoll} {attack.damageType}</span></span>
+                    <Button variant="secondary" size="sm" disabled={listIsFull(formData.attacks)} aria-label={`Own values for ${attack.name}`}
+                      onClick={() => updateField('attacks', addManualAttack(formData, attack).attacks)}>Own values</Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </WorkedOutAttacks>
         <div className="space-y-4">
           {(formData.attacks || []).map((attack, index) => (
             <div key={index} className="bg-paper border border-ink/20 rounded-lg p-3 space-y-2">

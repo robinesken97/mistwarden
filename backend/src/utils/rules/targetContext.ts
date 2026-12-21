@@ -374,7 +374,7 @@ export function autoCritReason(target: Pick<AttackTarget, 'conditions' | 'distan
 export interface FeatureOnTarget {
   feature: 'Sneak Attack';
   applies: boolean;
-  /** "Advantage", "Ally within 5 ft of the target", "Disadvantage", "No advantage and no ally within 5 ft". */
+  /** "Advantage", "Ally within 5 ft of the target", "Disadvantage", "No advantage and no ally within 5 ft", "Needs a finesse or a ranged weapon". */
   reason: string;
 }
 
@@ -383,13 +383,14 @@ export interface FeatureOnTarget {
  * applies. Sneak Attack (Rogue, SRD 5.1): with advantage on the attack, or
  * with another enemy of the target within 5 feet of it and no disadvantage.
  * `mode` is the mode the attack is rolled in, the context's own where omitted.
- * The finesse-or-ranged-weapon and once-a-turn parts are the attack row's to check
- * (effects/attacks.ts riders), not the target's.
+ * The finesse-or-ranged-weapon part is the attack's: `sneakWeapon` is false for a weapon that is neither
+ * (effects/attacks.ts canSneakAttack), true or left out where it is, or is not known. Once a turn is the row's to check.
  */
-export function appliesOnTarget(sheet: unknown, ctx: TargetContext, mode: TargetContext['suggestedMode'] = ctx.suggestedMode): FeatureOnTarget[] {
+export function appliesOnTarget(sheet: unknown, ctx: TargetContext, mode: TargetContext['suggestedMode'] = ctx.suggestedMode, sneakWeapon?: boolean): FeatureOnTarget[] {
   const out: FeatureOnTarget[] = [];
   if (sheetHasClass(sheet, 'rogue')) {
-    if (mode === 'advantage') out.push({ feature: 'Sneak Attack', applies: true, reason: 'Advantage' });
+    if (sneakWeapon === false) out.push({ feature: 'Sneak Attack', applies: false, reason: 'Needs a finesse or a ranged weapon' });
+    else if (mode === 'advantage') out.push({ feature: 'Sneak Attack', applies: true, reason: 'Advantage' });
     else if (mode === 'disadvantage') out.push({ feature: 'Sneak Attack', applies: false, reason: 'Disadvantage' });
     else if (ctx.tags.includes('allyNearTarget')) out.push({ feature: 'Sneak Attack', applies: true, reason: 'Ally within 5 ft of the target' });
     else out.push({ feature: 'Sneak Attack', applies: false, reason: 'No advantage and no ally within 5 ft' });
