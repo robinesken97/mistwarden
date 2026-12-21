@@ -242,7 +242,7 @@ describe('the 5E sheet on a phone', () => {
     const save = screen.getByRole('group', { name: /^Strength Save/ });
     expect(column).toContainElement(save);
     expect(classes(column.parentElement)).toEqual(expect.arrayContaining(['grid', 'grid-cols-3']));
-    followsItsContainer(column.parentElement!, '@min-[34rem]:grid-cols-6');
+    followsItsContainer(column.parentElement!, '@min-[42rem]:grid-cols-6');
     expect(classes(save)).toContain('pointer-coarse:min-h-11');
   });
 
