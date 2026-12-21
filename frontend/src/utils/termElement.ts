@@ -3,10 +3,13 @@
 // (the library's item symbols), a class feature's class (its symbol until the feature has its own, rules §4). The makers of the terms
 // (rules/fifthEdition.ts, rules/effects/) know the source and say it; a name alone is read here, as the SRD tables know it.
 
-import { srdArmorByName } from '@/utils/rules/fifthEdition';
-import { srdWeaponByName } from '@/utils/rules/effects/attacks';
-import { mappingKeyParts, srdMappingByName } from '@/utils/rules/effects/srdFeatures';
-import type { ItemKindSymbol } from '@/components/ui/ItemKindIcon';
+// A twin file (backend/src/utils/termElement.ts, byte for byte, kept by the parity test beside effectsParity): relative imports only.
+import { srdArmorByName } from './rules/fifthEdition';
+import { srdWeaponByName } from './rules/effects/attacks';
+import { mappingKeyParts, srdMappingByName } from './rules/effects/srdFeatures';
+
+/** The library's item symbols (components/ui/ItemKindIcon draws them). */
+export type ItemKindSymbol = 'weapon' | 'armor' | 'wondrous' | 'shield' | 'potion' | 'scroll' | 'ring' | 'rod' | 'staff' | 'wand' | 'gear' | 'tool' | 'mount' | 'vehicle' | 'trade' | 'condition';
 
 /**
  * The library symbol of an item by its name: armor and shield and weapons by the SRD tables, a ring, rod, staff, wand, potion and scroll by their

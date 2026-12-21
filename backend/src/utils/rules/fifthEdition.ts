@@ -2877,6 +2877,8 @@ export function riderDamage(
   options: { slotLevel?: number; targetType?: string } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
+  // A sheet's stored copy of an SRD block from before it named its damage type (Divine Smite: radiant) reads it from the SRD table.
+  const type = rider.type ?? srdFeatureBlocks(name)?.rider?.type;
   const sides = riderSides(rider, data);
   let dice = rider.dice && sides !== undefined ? numberOrFormula(rider.dice.count, data) : 0;
   if (rider.slot) {
@@ -2903,7 +2905,7 @@ export function riderDamage(
     sides: dice > 0 && sides !== undefined ? sides : null,
     bonus,
     ...(rider.slot && { slotLevel: options.slotLevel }),
-    ...(rider.type && { type: rider.type }),
+    ...(type && { type }),
     label: notes.length ? `${name} (${notes.join(', ')})` : name,
   };
 }

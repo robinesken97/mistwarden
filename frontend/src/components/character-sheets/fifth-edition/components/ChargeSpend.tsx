@@ -37,7 +37,7 @@ export function SpendAsk({ count, onBack, onAnswer }: { count: number; onBack: (
     <Block data-spend-ask>
       <div className="flex h-3 items-center justify-between gap-2">
         <BlockHeader as="div">{`Spend ${plural(count, 'charge')}?`}</BlockHeader>
-        <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={onBack}>Back</Button>
+        <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={onBack}>Back</Button>
       </div>
       <div className="grid grid-cols-2 gap-2">
         <Button variant="soft-accent" onClick={() => onAnswer(true)}>Spend</Button>
