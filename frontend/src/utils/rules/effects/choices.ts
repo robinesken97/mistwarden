@@ -389,9 +389,15 @@ function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: reado
   const mine = picks.filter((p) => p.feature === r.key);
   const byId = new Map(r.choice.options.map((o) => [optionId(o.name), o.name]));
   const names = mine.map((p) => `${byId.get(p.option) ?? p.option}${p.detail ? `: ${plainDetail(p.detail)}` : ''}`);
-  const name = names.length ? `${r.choice.name} (${names.join(', ')})` : r.choice.name;
   const base = mappingName(r.choice.name);
   const at = list.findIndex((raw) => mappingName(entryName(raw)) === base);
+  // What was typed into the entry beside its options stays: its parts that name none and are no piece of a pick's text.
+  const texts = mine.flatMap((p) => plainDetail(p.detail ?? '').split(',')).map((t) => t.trim());
+  const before = at < 0 ? '' : entryName(change.remove ? unlisted(list[at], r, change.remove.name) : list[at]);
+  const typed = (/\(([^()]*)\)\W*$/.exec(before)?.[1].split(',') ?? []).map((part) => part.trim())
+    .filter((part) => part && !byId.has(optionId(part.split(':')[0])) && !texts.includes(part));
+  const parts = [...names, ...typed];
+  const name = parts.length ? `${r.choice.name} (${parts.join(', ')})` : r.choice.name;
   const own = at < 0 ? list.push({ name, description: '', origin }) - 1 : at;
   if (at >= 0) list[at] = typeof list[at] === 'string' ? { name, description: '' } : { ...rec(list[at]), name };
   return change.remove ? list.map((raw, i) => (i === own ? raw : unlisted(raw, r, change.remove!.name))) : list;

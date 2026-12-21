@@ -11,6 +11,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A Potion of Healing (and the greater, superior and supreme ones) given or taken from the Library has its roll, so drinking it heals.
 - Haste, Heroes' Feast, Irresistible Dance, Beacon of Hope and Gaseous Form no longer ask for a saving throw they only give advantage or disadvantage on. Importing the SRD spells again corrects the stored ones.
 - Passive Perception, Investigation and Insight go up by 5 with advantage and down by 5 with disadvantage (conditions, exhaustion, features), on the sheet and in the GM's character overview. A campaign that keeps conditions on rolls by hand keeps the plain score.
+- Adding or taking back an option of a class choice (Favored Enemy and the like) keeps what was typed into the feature's entry.
 
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
