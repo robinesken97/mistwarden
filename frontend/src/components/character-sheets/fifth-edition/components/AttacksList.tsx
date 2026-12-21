@@ -48,7 +48,7 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
-import { classPicture, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import { classPicture, smiteIcon, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { featureSourceOf } from '@/utils/termElement';
 import type { RiderOption } from '@/utils/featureBlocks';
 import Button from '@/components/ui/Button';
@@ -197,7 +197,8 @@ const slotNote = (damage: RiderOption['damage']) => ('label' in damage ? /\(([^)
 const AddRow: React.FC<{ option: RiderOption; added: boolean; attackName: string; onToggle: () => void }> = ({ option, added, attackName, onToggle }) => {
   const damage = 'expression' in option.damage ? option.damage : null;
   const owner = featureSourceOf(option.name)?.replace(/^class:/, '');
-  const picture = owner && classPicture({ name: owner });
+  // A smite keeps its winged sword (spellSymbol), not its class's picture.
+  const picture = !smiteIcon(option.name) && owner && classPicture({ name: owner });
   const fact = option.rider.oncePer === 'turn' ? 'Once per turn' : damage ? slotNote(option.damage) : undefined;
   return (
     <StaticLibraryRow

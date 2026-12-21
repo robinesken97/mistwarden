@@ -100,6 +100,9 @@ describe('dice added to a damage roll', () => {
     ['Improved Divine Smite', smiter(11, 'Longsword', ['Improved Divine Smite']), 'Longsword', ['slashing', 'radiant'], ['Improved Divine Smite +1d8'], ['slashing', 'radiant']],
   ])('%s keeps the roll a damage roll, its types split', async (name, sheet, weapon, types, terms, partTypes) => {
     const onRollDamage = draw(sheet);
+    // A smite's row keeps the winged sword, not its class's picture.
+    const row = addedTo(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }).closest('li')!;
+    expect(!!row.querySelector('[data-smite]')).toBe(name.endsWith('Smite'));
     await userEvent.click(addedTo(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }));
     await userEvent.click(screen.getAllByRole('button', { name: /^Damage / })[0]);
     const [, purpose, parts] = onRollDamage.mock.lastCall!;
