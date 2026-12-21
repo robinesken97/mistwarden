@@ -98,6 +98,10 @@ describe('heavy armor and Stealth', () => {
     expect(at(13)).toBe(20);
     expect(at(15)).toBe(30);
   });
+  it('a dwarf keeps its speed in heavy armor without the Strength (SRD 5.1, Dwarf)', () => {
+    const of = (race: string) => fifthEditionSpeedBreakdown({ race, baseSpeed: 25, stats: { strength: { score: 10, modifier: 0 } }, inventory: [worn({ name: 'Plate' })] })!.total;
+    expect([of('Hill Dwarf'), of('dwarf'), of('Human')]).toEqual([25, 25, 15]);
+  });
   it('chain mail gives disadvantage on Stealth, leather does not', () => {
     const chain = { inventory: [worn({ name: 'Chain Mail' })] };
     expect(sheetRollReasons(chain, { kind: 'check', ability: 'dex', skill: 'stealth' }, sheetModifiers(chain))).toEqual([{ label: 'Chain Mail', effect: 'dis' }]);

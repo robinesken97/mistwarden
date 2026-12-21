@@ -54,17 +54,25 @@ export const SRD_CHARGED_ITEMS: Readonly<Record<string, ChargedItem>> = {
   'staff of the magi': { charges: { max: 50, recharge: 'dawn', rechargeRoll: '4d6+2' } },
 };
 
+/** SRD 5.1 healing potions, by name: what drinking one rolls. They have no charges; a row takes the roll as it does a wand's. */
+export const SRD_POTION_ROLLS: Readonly<Record<string, string>> = {
+  'potion of healing': '2d4+2', 'potion of greater healing': '4d4+4', 'potion of superior healing': '8d4+8', 'potion of supreme healing': '10d4+20',
+};
+
 /** The SRD charges and roll of an item by its name, or undefined for one not in the table. */
 export const srdChargedItem = (name: string): ChargedItem | undefined => SRD_CHARGED_ITEMS[name.trim().toLowerCase()];
 
 /**
  * The fields a 5E inventory row takes from the table: all of them for a new row; for a stored row only those it
  * lacks, so a row whose charges were changed by hand keeps them (and its charges spent). Empty where the name is
- * not in the table or nothing is missing.
+ * in neither table or nothing is missing.
  */
 export function chargedItemFields(row: { name?: unknown; charges?: unknown; useRoll?: unknown; useRollPerCharge?: unknown; useRollType?: unknown }): ChargedRowFields {
   const item = typeof row.name === 'string' ? srdChargedItem(row.name) : undefined;
-  if (!item) return {};
+  if (!item) {
+    const potion = typeof row.name === 'string' ? SRD_POTION_ROLLS[row.name.trim().toLowerCase()] : undefined;
+    return potion && row.useRoll == null ? { useRoll: potion } : {};
+  }
   const out: ChargedRowFields = {};
   if (row.charges == null) out.charges = { ...item.charges, used: 0 };
   // The per-charge roll goes with the base roll: a row with a roll of its own keeps it, and takes no per-charge roll meant for another.

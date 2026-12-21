@@ -53,8 +53,7 @@ import { cn } from '@/utils/cn';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import {
   exhaustionLevel,
-  fifthEditionSkillBonus,
-  passiveScore,
+  fifthEditionPassiveBreakdown,
   fifthEditionArmorClass,
   slotChips,
 } from '@/utils/rules/fifthEdition';
@@ -73,6 +72,9 @@ export interface GmCharacterOverviewModalProps {
   requireLevelUpApproval?: boolean;
   /** Inspiration is a count the GM gives one at a time; off, a yes/no pill. */
   inspirationAsPoints?: boolean;
+  /** Campaign.automation and Campaign.rules: whether conditions change passive Perception. */
+  automation?: unknown;
+  rules?: unknown;
   onClose: () => void;
   /** Optional click handler to inspect a character's full sheet. */
   onOpenCharacter?: (characterId: string) => void;
@@ -169,6 +171,8 @@ export default function GmCharacterOverviewModal({
   campaignId,
   requireLevelUpApproval = false,
   inspirationAsPoints = false,
+  automation,
+  rules,
   onClose,
   onOpenCharacter,
 }: GmCharacterOverviewModalProps) {
@@ -374,10 +378,7 @@ export default function GmCharacterOverviewModal({
                 sheet && typeof sheet.armorClass === 'number' ? (fifthEditionArmorClass(sheet).value ?? sheet.armorClass) : null;
 
               const passiveValue = sheet
-                ? passiveScore(
-                    fifthEditionSkillBonus(sheet, 'perception') +
-                      (sheet.passivePerceptionBonus ?? 0),
-                  )
+                ? fifthEditionPassiveBreakdown(sheet, 'perception', sheet.passivePerceptionBonus ?? 0, undefined, { automation, rules }).total
                 : null;
 
               const hitDice = sheet ? readHitDice(sheet) : null;
