@@ -226,6 +226,32 @@ describe('a locked door', () => {
     expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
   });
 
+  /** Walls from the door to the map's top and foot. */
+  const edgeToEdge = () => [door(), { id: WALL, x1: 250, y1: 0, x2: 250, y2: 650, type: 'wall' }, { id: randomUUID(), x1: 250, y1: 750, x2: 250, y2: 1000, type: 'wall' }];
+
+  it('keeps a token dragged beside the carried one on the map', async () => {
+    const beside = `beside-${runId}`;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(rogueToken, 4, 5, { controlledBy: rogueUserId }), tok(beside, 2, 5, { controlledBy: rogueUserId })]) } });
+    // West to x = 1, north past the door's end, east: two squares further west, the other one would leave the map.
+    const round: Array<[number, number]> = [[1, 5], [1, 7], [7, 7]];
+    const answer = answered(rogue, 'token.moved', (d) => d.tokenId === rogueToken && d.x === 7);
+    rogue.emit('token.move.start', { tokenId: rogueToken, mapId });
+    for (const [x, y] of round) rogue.emit('token.move', { tokenId: rogueToken, mapId, x, y });
+    rogue.emit('token.move.end', { tokenId: rogueToken, mapId, x: 7, y: 5, with: [{ tokenId: beside, x: 5, y: 5 }] });
+    expect(await answer).toBeNull();
+    expect(await positionOf(beside)).toEqual({ x: 5, y: 5 });
+  });
+
+  it('judges the way by the token\'s centre: a large one passes no wall beyond the map\'s edge', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: {
+      tokens: toJson([tok(rogueToken, 2, 5, { controlledBy: rogueUserId, size: { width: 3, height: 3 } })]),
+      wallSegments: toJson(edgeToEdge()),
+    } });
+    // At y = 19 its square is on the map, its centre half a square above the wall's end.
+    expect(await drop(rogue, rogueToken, 6, 5, [[2, 19], [6, 19]])).toBe('That door is locked');
+    expect(await positionOf(rogueToken)).toEqual({ x: 2, y: 5 });
+  });
+
   it('tells nothing of a door the player cannot see, by the socket and REST', async () => {
     // Manual fog with nothing revealed: the door is covered on their screen.
     await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: true } });

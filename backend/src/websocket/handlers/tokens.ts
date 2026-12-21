@@ -19,14 +19,14 @@ import logger from '../../utils/logger';
 import { lockedDoorRefusal } from './walls';
 import { Token, tokenMoveLimiter, limiterKey, withinCeiling, resendSightAfterChange } from '../shared';
 import { readTokens, toJson } from '../../utils/prisma-json';
-import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition } from '../../utils/mapTokens';
+import { withMapsLocked, isOnSnapStep, mayPlaceFreely, roundTokenPosition, clampTokenPosition } from '../../utils/mapTokens';
 import { moveCoupled } from '../../utils/mounts';
 import { afterTokenMoved, changedPositions } from '../../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../../services/movement';
 import { resendInitiativeState } from '../../services/initiative';
 import { withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
-import { cellOnMap, tokenCentre } from '../../utils/tokenCentre';
+import { cellOnMap, isHexGrid, shiftCell, tokenCentre } from '../../utils/tokenCentre';
 import { GRID_FRAME_SELECT } from '../../validators/maps';
 import { canControlToken, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../../services/permissions';
 import { bestEffort, campaignSockets, stillInCampaign } from '../utils';
@@ -754,11 +754,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
             const door = lockedDoorCrossed(walls, from, to);
             if (!door) continue;
             const origin = held && stood.get(held.id)!;
-            // No way round off the map; a token dragged beside the carried one went the same way, shifted.
-            if (held && origin && carried?.length && carried.every((p) => cellOnMap({ x: p.x + was.x - origin.x, y: p.y + was.y - origin.y }, fresh))) {
-              const start = centreAt(held, origin);
-              const way = carried.map((p) => centreAt(held, p)).map((c) => ({ x: c.x - start.x + from.x, y: c.y - start.y + from.y }));
-              if (wayIsClear(walls, [from, ...way, to])) continue;
+            if (held && origin && carried?.length) {
+              // No way round off the map, judged by the carried token's centre. One dragged beside it went the same way, shifted and kept on the map.
+              const half = isHexGrid(fresh) ? { x: 0, y: 0 } : { x: (held.size?.width ?? 1) / 2, y: (held.size?.height ?? 1) / 2 };
+              if (carried.every((p) => cellOnMap({ x: p.x + half.x, y: p.y + half.y }, fresh))) {
+                const way = carried.map((p) => centreAt(t, clampTokenPosition(shiftCell(was, origin, p, fresh), t.size ?? { width: 1, height: 1 }, fresh)));
+                if (wayIsClear(walls, [from, ...way, to])) continue;
+              }
             }
             return { refused: DOOR_LOCKED, putBack: true, door };
           }
