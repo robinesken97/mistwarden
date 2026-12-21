@@ -802,6 +802,17 @@ describe('an area and the concentration that holds it', () => {
     expect(updatedPlayer.at(-1)?.character).toMatchObject({ id: charId, data: { concentration: null } });
   });
 
+  it('erasing one of two walls ends its own burning side with it, and only that one', async () => {
+    await concentrateOn('Wall of Fire');
+    const side = (anchorX: number) => wall({ kind: 'trigger', label: 'Wall of Fire (burning side)', anchorX, anchorY: 130, widthFt: 10, damage: '5d8' });
+    const [first, firstSide, second, secondSide] = [await wall(), await side(100), await wall({ anchorX: 600 }), await side(600)];
+    expect([first, firstSide, second, secondSide]).toEqual(Array(4).fill(expect.objectContaining({ ok: true })));
+    expect(await call(gm, 'area:remove', { mapId, areaId: first.id })).toMatchObject({ ok: true });
+    await eventually(areaIds, (ids) => ids.length === 2);
+    expect((await areaIds()).sort()).toEqual([second.id!, secondSide.id!].sort());
+    expect((await sheetOf()).concentration).toMatchObject({ spell: 'Wall of Fire' });
+  });
+
   it('an NPC caster\'s sheet is sent to the GM only: a player gets no character.updated', async () => {
     const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Orc shaman', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson({ characterName: 'Orc shaman', concentration: { spell: 'Wall of Fire' } }) } });
     try {

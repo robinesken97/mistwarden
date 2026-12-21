@@ -20,7 +20,7 @@ import { drawingShare } from '../validators/drawings';
 import { AREA_LIMITS, AREA_OUTSIDE_MAP_MESSAGE, AREA_SHARE_FULL, areaOutsideMap, type NewArea } from '../validators/areas';
 import type { MarkupShare } from '../validators/drawingLimits';
 import { campaignGmId } from './mapDrawings';
-import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
+import { SIGHT_EFFECTS, burningSideOf, endAreas, followAnchor, frameOf, syncZones } from './areaZones';
 import { dropStaleCrossings } from './areaTriggers';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
@@ -420,23 +420,26 @@ export async function addArea(actor: AreaActor, mapId: string, area: NewArea): P
  * answered as one that does not exist.
  */
 export async function removeArea(actor: AreaActor, mapId: string, areaId: string): Promise<AreaOutcome> {
-  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<MapArea>> => {
+  const outcome = await withMapsLocked([mapId], async (tx): Promise<Locked<{ removed: MapArea; side?: MapArea }>> => {
     if (!(await readableMap(tx, mapId, actor))) return { refused: AREA_MAP_NOT_FOUND };
     const area = await tx.mapArea.findUnique({ where: { id: areaId } });
     if (!area || area.mapId !== mapId || !areaSentTo(actor.role, area)) return { refused: AREA_NOT_FOUND };
     if (!canEraseDrawing(actor.role, actor.userId, area)) return { refused: eraseRefusal(actor.role) };
+    const side = await burningSideOf(tx, area);
     await tx.mapArea.delete({ where: { id: areaId } });
-    return { done: area };
+    return { done: { removed: area, side } };
   });
   if ('refused' in outcome) return { ok: false, error: outcome.refused };
-  const removed = outcome.done;
+  const { removed, side } = outcome.done;
   const io = getSocketInstance();
   await emitToMapReadersAs(io, actor.campaignId, mapId, 'area:removed', (reader) =>
     areaSentTo(reader, removed) ? { event: 'area:removed', data: { mapId, areaId, ...labels(actor) } satisfies AreaRemovedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(removed));
   await bestEffort('areas.concentration', async () => {
+    // Held on by another area of the cast: the erased wall's own side still goes; else the concentration takes all.
     if (!(await anotherAreaOfSpellLies(actor.campaignId, removed))) await endConcentrationOfAreas(actor.campaignId, [removed]);
+    else if (side) await endAreas(io, actor.campaignId, [side]);
   });
   return { ok: true };
 }

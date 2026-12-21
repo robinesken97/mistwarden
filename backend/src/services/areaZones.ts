@@ -980,6 +980,14 @@ export function fireWalls(areas: readonly MapArea[], frame: AreaFrame): Array<{ 
   return sides.map((side) => ({ side, wall: wallOf.get(side.id) }));
 }
 
+/** The burning side placed with this wall (fireWalls), for a caster's wall: read while it lies, or the side pairs with another. */
+export async function burningSideOf(db: Prisma.TransactionClient, wall: MapArea): Promise<MapArea | undefined> {
+  if (wall.kind !== 'area' || wall.shape !== 'line' || !wall.concentrationOf) return undefined;
+  const map = await db.map.findUniqueOrThrow({ where: { id: wall.mapId }, select: MAP_FRAME });
+  const areas = await db.mapArea.findMany({ where: { mapId: wall.mapId, concentrationOf: wall.concentrationOf } });
+  return fireWalls(areas, frameOf(map, map.campaign.gameSystem, map.campaign.rules)).find((pair) => pair.wall?.id === wall.id)?.side;
+}
+
 /** The burning sides of a map with their walls; one query, none for a map without a burning side. */
 async function fireWallsOn(mapId: string, frame: AreaFrame): Promise<ReturnType<typeof fireWalls>> {
   const sides = await prisma.mapArea.findMany({ where: { mapId, kind: 'trigger', label: { endsWith: BURNING_SIDE } } });
