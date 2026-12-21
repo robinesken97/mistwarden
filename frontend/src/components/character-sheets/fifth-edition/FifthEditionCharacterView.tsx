@@ -1022,7 +1022,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const proficiencies = readProficiencyGroups(data);
     const features = collectSheetFeatures(data);
     // A feature's bonus to the passive score alone (`passive.<skill>`) is a term of its own.
-    const passive = (skill: string, bonus = 0) => fifthEditionPassiveBreakdown(data, skill, bonus, tableMods);
+    const passive = (skill: string, bonus = 0) => fifthEditionPassiveBreakdown(data, skill, bonus, tableMods, rollRules);
     const perception = passive('perception', data.passivePerceptionBonus ?? 0);
     const darkvision = data.darkvisionFeet ?? 0;
     const skills = skillRows();

@@ -61,6 +61,8 @@ export interface TurnEconomy {
   budgetFt?: number | null;
   /** Dash taken: the movement budget is doubled for the rest of the turn. */
   dashed?: boolean;
+  /** How many Dashes this turn (a second with Cunning Action or Action Surge); one where absent and `dashed`. */
+  dashes?: number;
   /** Disengage taken: leaving a foe's reach asks for no opportunity attack this turn. */
   disengaged?: boolean;
   /** Ready taken: the trigger the reaction waits for, until the DM fires it (reaction.offer) or the next turn starts. */

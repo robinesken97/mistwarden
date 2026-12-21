@@ -17,7 +17,7 @@ import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, SPELL_SCOPE_LABELS, spellScope, type SpellScopeName } from '@/utils/spells';
 import { filledStructure, itemStructureOf } from '@/utils/rules/effects/itemFields';
 import { srdWeaponByName } from '@/utils/rules/effects/attacks';
-import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
+import { srdChargedItem, SRD_POTION_ROLLS } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
 import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
@@ -270,11 +270,6 @@ function baseWeightsOf(subtype: string | null): string | null {
 }
 
 /** A Library item's facts: its structured fields (read from its text where the backfill has not reached it), its AC with the bonus, an SRD wand's charges. */
-/** SRD 5.1 healing potions: the hit points each restores, the roll a Library potion row shows (the Library stores no use roll). */
-const SRD_POTION_ROLLS: Record<string, string> = {
-  'potion of healing': '2d4+2', 'potion of greater healing': '4d4+4', 'potion of superior healing': '8d4+8', 'potion of supreme healing': '10d4+20',
-};
-
 export function libraryItemFacts(i: ItemSummary): ItemFacts {
   const s = filledStructure(i, { ...i, properties: i.properties ?? [] });
   const armor = armorOf({ ...i, ...s });
