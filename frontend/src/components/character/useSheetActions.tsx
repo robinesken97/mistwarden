@@ -47,7 +47,7 @@ import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
-import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules/effects/castingOptions';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
@@ -436,7 +436,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     local: {
       roll: rollTotal && (async (save) => {
         const worked = fifthEditionSaveBreakdown(sheetNow, 'constitution');
-        const inMode = applyRollMode(`1d20${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, character.gameSystem);
+        const dice = rollDiceExpression(rollDiceTerms(['save.con', 'save.all'], collectModifiers({ sheet: sheetNow }), sheetNow));
+        const inMode = applyRollMode(`1d20${dice}${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, character.gameSystem);
         const total = await rolled(inMode.expression, inMode.purpose);
         if (total === null) return null;
         const passed = total >= save.dc;

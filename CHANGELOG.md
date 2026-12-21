@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (small numbers of the 5E rules)
+- Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character.
+
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
 

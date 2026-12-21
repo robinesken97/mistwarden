@@ -229,6 +229,13 @@ interface SaveRoller {
 
 const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LABELS[ability].toLowerCase() as FifthEditionAbilityName;
 
+/** The table's effects in force on the row's target. `hiddenToo` false leaves out those only the GM knows of: their dice would stand in a roll the player reads. */
+export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, hiddenToo: boolean): Promise<Effect[]> {
+  const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
+  return (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target, ...(!hiddenToo && { hidden: false }) }, select: { effect: true } }))
+    .flatMap((r) => readEffects([r.effect]) ?? []);
+}
+
 /**
  * The row's target as it rolls a save: a 5E character from its sheet, a token
  * from its stat block, each with the table's effects on it counted. Null where
@@ -243,9 +250,8 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
  * bonuses alike. Its conditions stay the sheet's. A form whose creature is gone
  * from the library is the GM's to roll.
  */
-async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey, more: RollModeReason[] = []): Promise<SaveRoller | null> {
-  const live = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, select: { effect: true } }))
-    .flatMap((r) => readEffects([r.effect]) ?? []);
+export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey, more: RollModeReason[] = [], hiddenToo = true): Promise<SaveRoller | null> {
+  const live = await effectsOn(campaignId, row, hiddenToo);
   const sel = { kind: 'save' as const, ability };
   if (row.targetCharacterId) {
     const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, name: true, data: true, gameSystem: true } });

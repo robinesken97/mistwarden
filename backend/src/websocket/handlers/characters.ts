@@ -45,6 +45,7 @@ import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend'
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, inForce } from '../../services/effects';
 import { endSheetConcentration } from '../../services/sheetConcentration';
+import { saveRoller } from '../../services/effectClock';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
@@ -1347,14 +1348,17 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       if (!taken) return;
       const d20 = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-        expression: `${d20}${formatModifier(fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
+        expression: `${d20}${save?.dice ?? ''}${formatModifier(save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
         characterName: character.name,
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         label: `Concentration · DC ${taken.save.dc}`,
+      const secret = (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true;
+      // The table's effects count (Bless, Aura of Protection), a form's save too; the sheet alone for a form gone from the library.
+      const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
         // Checked by the roll's own schema (validators/dice.ts), as any roll's are. An NPC sheet's save, its name and
         // the DC its damage set, is the GM's alone (services/sheetHp.ts).
-        tokenId: data.tokenId, mapId: data.mapId, secret: (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true,
+        tokenId: data.tokenId, mapId: data.mapId, secret,
       }, socket);
       if (!rolled.ok) {
         await takeConcentrationSave(characterId, taken.save);

@@ -22,6 +22,8 @@ import {
   ABILITY_KEYS,
 } from '@/utils/rules/fifthEdition';
 import { checkTerms, readDamageType, sheetModifiers } from '@/utils/rules/effects';
+import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
+import type { StatTarget } from '@/utils/rules/effects/model';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   HORROR_D100_CHARACTERISTIC_ROLLS,
@@ -181,6 +183,9 @@ const FIFTH_EDITION_SKILL_NAMES: Record<string, string> = {
 
 function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: readonly DerivedAttack[]): CharacterRolls {
   const mods = sheetModifiers(data);
+  // The dice effects add to a save or a check (Bless), as they follow its d20: "+1d4".
+  const bonusDice = (...targets: StatTarget[]) => rollDiceExpression(rollDiceTerms(targets, mods, data));
+  const abilityKey = (name: string) => ABILITY_KEYS[Object.keys(FIFTH_EDITION_ABILITY_NAMES).indexOf(name)];
   const abilities: RollOption[] = [];
   const skills:    RollOption[] = [];
   const saves:     RollOption[] = [];
@@ -191,8 +196,8 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
     for (const [key, name] of Object.entries(FIFTH_EDITION_ABILITY_NAMES)) {
       // The stored modifier plus what features add to a check of this ability.
       const mod = (data.stats[key as keyof FifthEditionStats]?.modifier ?? 0)
-        + checkTerms(data, ABILITY_KEYS[Object.keys(FIFTH_EDITION_ABILITY_NAMES).indexOf(key)], mods).reduce((total, t) => total + t.amount, 0);
-      const expr = `1d20${fmt(mod)}`;
+        + checkTerms(data, abilityKey(key), mods).reduce((total, t) => total + t.amount, 0);
+      const expr = `1d20${bonusDice(`check.${abilityKey(key)}`, 'check.all')}${fmt(mod)}`;
       abilities.push({
         label:             `${name.slice(0, 3).toUpperCase()} ${fmt(mod)}`,
         expression:        expr,
@@ -212,7 +217,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
       // The scores plus the other bonus; a sheet saved before the other bonus
       // existed rolls the total it stores, as it always has.
       const bonus = fifthEditionSaveBonus(data, key);
-      const expr = `1d20${fmt(bonus)}`;
+      const expr = `1d20${bonusDice(`save.${abilityKey(key)}`, 'save.all')}${fmt(bonus)}`;
       saves.push({
         label:             `${name} Save ${fmt(bonus)}`,
         expression:        expr,
@@ -230,8 +235,8 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
       const skill = data.skills[key as keyof FifthEditionSkills];
       if (!skill) continue;
       const bonus = fifthEditionSkillBonus(data, key);
-      const expr = `1d20${fmt(bonus)}`;
       const ability = fifthEditionSkillAbility(key);
+      const expr = `1d20${bonusDice(`skill.${key}`, ...(ability ? [`check.${abilityKey(ability)}` as const] : []), 'check.all')}${fmt(bonus)}`;
       skills.push({
         label:             `${name} ${fmt(bonus)}`,
         expression:        expr,
@@ -251,7 +256,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
     const bonus = fifthEditionCustomSkillBonus(data, custom);
     skills.push({
       label:             `${custom.name} ${fmt(bonus)}`,
-      expression:        `1d20${fmt(bonus)}`,
+      expression:        `1d20${bonusDice(`check.${abilityKey(custom.ability)}`, 'check.all')}${fmt(bonus)}`,
       purpose:           `${custom.name} Check`,
       supportsAdvantage: true,
       kind:              'check',

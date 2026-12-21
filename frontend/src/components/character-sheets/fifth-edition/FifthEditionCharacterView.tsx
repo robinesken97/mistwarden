@@ -80,7 +80,8 @@ import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITI
 import { breakdownText } from '@/utils/breakdownText';
 import type { RollWorkings } from '../RollWorkings';
 import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
-import { statTerms } from '@/utils/rules/effects/evaluate';
+import { rollDiceExpression, rollDiceTerms, statTerms } from '@/utils/rules/effects/evaluate';
+import type { StatTarget } from '@/utils/rules/effects/model';
 import { npcStatValue } from '@/utils/rules/effects/npcStat';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
@@ -365,6 +366,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ],
     [data, tableEffects, form],
   );
+  /** The dice effects add to a save or a check (Bless, Bane), as they follow its d20: "+1d4". */
+  const bonusDice = (...targets: StatTarget[]) => rollDiceExpression(rollDiceTerms(targets, tableMods, data));
   // The form's Armor Class with the effects on the character (Shield of Faith), the way the server counts it (npcStatValue): the creature's printed AC plus the bonuses of the effects that stay on a form.
   const formAc = form && formView?.ac != null ? npcStatValue({ ac: formView.ac }, 'ac', tableMods)?.value ?? formView.ac : formView?.ac;
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
@@ -900,7 +903,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             // The stored modifier plus what features add to a check of this ability (a half proficiency, a bonus to all checks).
             const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)];
             const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, tableMods)]);
-            const check = `1d20${formatModifier(checkWorked.total)}`;
+            const check = `1d20${bonusDice(`check.${abilityKey}`, 'check.all')}${formatModifier(checkWorked.total)}`;
             const save = data.savingThrows?.[key];
             // A form's own proficiency has no proficiency term of the character's in its total, yet it is one.
             // A form replaces the body's scores, and the mind's too where the spell says so.
@@ -910,7 +913,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             // Worked out from the scores plus the other bonus, as the dice roll
             // it, so a stored total gone stale is not shown.
             const worked = save ? fifthEditionSaveBreakdown(data, key, tableMods) : null;
-            const saveExpr = worked ? `1d20${formatModifier(worked.total)}` : '';
+            const saveExpr = worked ? `1d20${bonusDice(`save.${abilityKey}`, 'save.all')}${formatModifier(worked.total)}` : '';
             // The pill shows "Save +3" under its ability; a screen reader hears the whole of it.
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${proficient ? ' (proficient)' : ''}` : '';
             // On the form's page the scores the form gives (all six in a Polymorph, STR, DEX and CON in a Wild Shape) are marked in the palette's teal (`check`):
@@ -978,7 +981,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
       const worked = fifthEditionSkillBreakdown(data, key, tableMods);
       const ability = FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability;
-      return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability, skill: key }), workings: workingsOf(worked, { kind: 'check', ability, skill: key }, { label: SKILL_NAMES[key] ?? key, amount: 0, kind: 'skill', key }), rest: restOf(ability) }];
+      return [key, { ...skill, bonus: worked.total, dice: bonusDice(`skill.${key}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'), breakdown: withNotes(breakdownText(worked), { kind: 'check', ability, skill: key }), workings: workingsOf(worked, { kind: 'check', ability, skill: key }, { label: SKILL_NAMES[key] ?? key, amount: 0, kind: 'skill', key }), rest: restOf(ability) }];
     }))
     : null);
 
@@ -988,6 +991,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     proficient: custom.proficient === true,
     expertise: custom.expertise === true,
     bonus: fifthEditionCustomSkillBonus(data, custom, tableMods),
+    dice: bonusDice(`check.${ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)]}`, 'check.all'),
     rest: restOf(ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)]),
   }));
 

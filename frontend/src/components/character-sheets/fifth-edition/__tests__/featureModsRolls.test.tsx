@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { getCharacterRolls } from '@/utils/characterRolls';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const view = (overrides: Record<string, unknown>, automation: unknown = {}) => {
@@ -28,6 +29,40 @@ describe('a skill row', () => {
     view({ ...bard, class: 'Fighter', classes: [{ name: 'Fighter', level: 5 }] });
     const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
     expect(row).toHaveAttribute('data-roll', '1d20+0');
+  });
+});
+
+describe('the dice effects add to a d20 test', () => {
+  const die = (target: string) => ({ kind: 'bonus', target, dice: { count: 1, sides: 4 } });
+  const charm = (...modifiers: unknown[]) => ({ featuresAndTraits: [{ name: 'Charm', description: '', effects: [{ name: 'Charm', source: { kind: 'feature', name: 'Charm' }, modifiers }] }] });
+
+  it('a save rolls the die of Bless and the minus die of Bane', () => {
+    const onRoll = view(charm(die('save.all'), { kind: 'minusDice', target: 'save.wis', dice: { count: 1, sides: 4 } }));
+    const wis = screen.getByRole('button', { name: /^Wisdom Save/ });
+    fireEvent.click(wis);
+    expect(onRoll.mock.calls[0][0]).toMatch(/^1d20\+1d4-1d4[+-]\d+$/);
+    fireEvent.click(screen.getByRole('button', { name: /^Strength Save/ }));
+    expect(onRoll.mock.calls[1][0]).toMatch(/^1d20\+1d4[+-]\d+$/);
+  });
+
+  it('an ability check and a skill roll a die on checks, a save does not', () => {
+    const onRoll = view(charm(die('check.all')));
+    fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
+    fireEvent.click(screen.getByTitle('Wisdom').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
+    expect(onRoll.mock.calls.map((c) => /1d4/.test(c[0]))).toEqual([true, true, false]);
+  });
+});
+
+describe('the roll picker', () => {
+  it('rolls the same dice', () => {
+    const dice = { count: 1, sides: 4 };
+    const modifiers = [{ kind: 'bonus', target: 'save.all', dice }, { kind: 'minusDice', target: 'check.all', dice }];
+    const { data } = fifthEditionCharacter({ featuresAndTraits: [{ name: 'Charm', description: '', effects: [{ name: 'Charm', source: { kind: 'feature', name: 'Charm' }, modifiers }] }] });
+    const rolls = getCharacterRolls('FIFTH_EDITION', data);
+    expect(rolls.savingThrows.length).toBeGreaterThan(0);
+    expect(rolls.savingThrows.every((r) => r.expression.startsWith('1d20+1d4'))).toBe(true);
+    expect([...rolls.abilities, ...rolls.skills].every((r) => r.expression.startsWith('1d20-1d4'))).toBe(true);
   });
 });
 
