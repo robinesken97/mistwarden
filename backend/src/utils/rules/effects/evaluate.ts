@@ -48,6 +48,25 @@ function sourced(effects: readonly Effect[] | undefined, skip?: (m: Modifier) =>
   }))));
 }
 
+/** Whether an effect is a spell that runs (it has a duration or a concentration): one that has neither is a lasting change, and two of those add up. */
+export const isRunningSpell = (e: Effect): boolean => e.source.kind === 'spell' && (e.duration !== undefined || e.concentration === true);
+
+/**
+ * The table's effects as they count: the same spell from several casters does not add up, the most potent one counts
+ * while they overlap (SRD 5.1, Combining Magical Effects). That is the one cast with the highest slot, of equals the last.
+ * Two marks on different creatures (Hunter's Mark) are no overlap.
+ * shortcut: the slot level alone says which is stronger; compare the modifiers once a spell's strength depends on more than its slot.
+ */
+function counting(applied: readonly Effect[] | undefined): Effect[] {
+  const on = (applied ?? []).filter((e) => !e.off);
+  const keyOf = (e: Effect) => JSON.stringify([e.name, e.markTargetId]);
+  const best = new Map<string, Effect>();
+  for (const e of on) {
+    if (isRunningSpell(e) && (e.spellLevel ?? 0) >= (best.get(keyOf(e))?.spellLevel ?? 0)) best.set(keyOf(e), e);
+  }
+  return on.filter((e) => !isRunningSpell(e) || best.get(keyOf(e)) === e);
+}
+
 /**
  * The sheet's active effects (the hand-managed list) as modifiers. Their
  * older fields are read through: `acBase` is a base of its own without body
@@ -157,7 +176,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !own(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
-  out.push(...sourced(input.applied));
+  out.push(...sourced(counting(input.applied)));
   return out;
 }
 
@@ -178,7 +197,7 @@ export function defendedDamage(sheet: unknown, applied: readonly Effect[] | unde
  */
 export function defendedNpcHit(statBlock: unknown, applied: readonly Effect[] | undefined, parts: readonly HitPart[], hit?: boolean | HitTraits): { amount: number; parts: PartDefense[]; unread: string[] } {
   const own = statBlockDefenses(statBlock);
-  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...sourced(applied)]), unread: own.unread };
+  return { ...hitAfterDefenses(parts, hit, [...own.modifiers, ...sourced(counting(applied))]), unread: own.unread };
 }
 
 /** The sheet's own passive modifiers: what a breakdown counts when its caller passes none. */
