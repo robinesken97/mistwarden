@@ -1,11 +1,12 @@
 # Backend tests that read files under frontend/ (frontend/src and frontend/e2e),
-# one path per line, relative to backend/.
+# CHANGELOG.md or THIRD_PARTY_CREDITS.md, one path per line, relative to backend/.
 #
 # CI runs them in the always-on "Cross-project checks" job and leaves them out
 # of the sharded run (jest.sequencer.js), so a pull request into dev that
-# touches only frontend/src can skip the backend jobs without any of these
-# going unrun. A new test that names frontend/src or frontend/e2e goes here;
+# touches only frontend/src and those two files can skip the backend jobs
+# without any of these going unrun. A new test that names one of them goes here;
 # src/__tests__/crossProjectTests.test.ts fails until it does.
+src/__tests__/crossProjectTests.test.ts
 src/__tests__/documentedFacts.test.ts
 src/__tests__/keepInStep.test.ts
 src/__tests__/storedNames.test.ts
