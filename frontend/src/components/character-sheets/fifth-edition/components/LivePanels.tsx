@@ -77,7 +77,7 @@ export function HitPointPanel({ max, current, live, onClose }: { /** Absent, the
           onKeyDown={(e) => { if (e.key === 'Enter') setMax(); }} className={cn(SHEET_FIELD, 'w-24')} />
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={setMax}><span className={CAP}>Set max</span></button>
       </div>}
-      <button type="button" className={cn(SHEET_CHIP, 'min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
+      <button type="button" className={cn(SHEET_CHIP, 'hit-44 min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
       {problem && <p role="alert" className="basis-full text-sm text-danger-ink">{problem}</p>}
     </div>
   );
@@ -109,7 +109,7 @@ export function StatPanel({ label, stat, statKey, live, onClose }: { label: stri
       {stat.mode === 'manual' && live && !stat.incomplete && (
         <button type="button" className={cn(SHEET_CHIP, 'min-h-9')} onClick={() => live.followSheet(statKey)}><span className={CAP}>Use computed {computed.total}</span></button>
       )}
-      <button type="button" className={cn(SHEET_CHIP, 'min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
+      <button type="button" className={cn(SHEET_CHIP, 'hit-44 min-h-9 ml-auto')} onClick={onClose}><span className={CAP}>Done</span></button>
     </div>
   );
 }

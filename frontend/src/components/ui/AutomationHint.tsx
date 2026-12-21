@@ -29,8 +29,11 @@ export interface AutomationHintProps {
 export function AutomationLink({ ruleKey }: { ruleKey: AutomationKey }) {
   const words = `Automation, ${tileLabel(ruleKey)}`;
   const routed = useInRouterContext();
-  return routed ? <RulesLink words={words} /> : <span className="font-semibold text-accent-ink">{words}</span>;
+  return routed ? <RulesLink words={words} /> : <PlainWords words={words} />;
 }
+
+/** The link's look as plain words. An inline block, as the button is: where it does not fit on the line it moves down whole, so the tile's name is not broken. */
+const PlainWords = ({ words }: { words: string }) => <span className="inline-block font-semibold text-accent-ink">{words}</span>;
 
 export default function AutomationHint({ ruleKey, children = 'Set by the app.' }: AutomationHintProps) {
   return (
@@ -49,7 +52,7 @@ function RulesLink({ words }: { words: string }) {
   const navigate = useNavigate();
   const ctx = useOptionalCampaign();
   const campaignId = ctx?.campaign?.id;
-  if (!campaignId || ctx?.userRole !== 'GM') return <span className="font-semibold text-accent-ink">{words}</span>;
+  if (!campaignId || ctx?.userRole !== 'GM') return <PlainWords words={words} />;
   return (
     <button
       type="button"

@@ -254,7 +254,7 @@ describe('a damage rider', () => {
   it('Divine Smite: 2d8 with a 1st-level slot, 1d8 more per level above, at most 5d8', () => {
     const paladin = as('Paladin', 17);
     expect([1, 2, 3, 4, 5, 6, 9].map((slot) => added('Divine Smite', smite, paladin, { slotLevel: slot }).expression)).toEqual(['+2d8', '+3d8', '+4d8', '+5d8', '+5d8', '+5d8', '+5d8']);
-    expect(added('Divine Smite', smite, paladin, { slotLevel: 2 })).toEqual({ expression: '+3d8', dice: 3, sides: 8, bonus: 0, slotLevel: 2, label: 'Divine Smite (2nd-level slot)' });
+    expect(added('Divine Smite', smite, paladin, { slotLevel: 2 })).toEqual({ expression: '+3d8', dice: 3, sides: 8, bonus: 0, slotLevel: 2, type: 'radiant', label: 'Divine Smite (2nd-level slot)' });
   });
 
   it('Divine Smite: 1d8 more against an undead or a fiend, past the 5d8 the slot gives; nothing more against others', () => {

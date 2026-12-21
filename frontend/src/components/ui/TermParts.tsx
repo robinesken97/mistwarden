@@ -16,7 +16,8 @@ import { Footprints, Heart, Ruler, Shield, type LucideIcon } from 'lucide-react'
 import type { ComponentType } from 'react';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
-import { termsText } from '@/utils/breakdownText';
+import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
+import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { knownStateIcon } from '@/utils/tokenStates';
@@ -35,7 +36,7 @@ const SOLO: Partial<Record<NonNullable<BreakdownTerm['kind']>, LucideIcon>> = {
   proficiency: PROFICIENCY_ICON, expertise: EXPERTISE_ICON, save: SAVE_ICON, ac: Shield, hp: Heart, speed: Footprints, distance: Ruler,
 };
 
-const lucide = (Icon: LucideIcon) => <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />;
+const lucide = (Icon: LucideIcon, dim?: boolean) => <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL, dim && 'opacity-50')} />;
 
 /** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
 export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability'];
@@ -95,10 +96,10 @@ const PictureIcon = ({ src }: { src: string }) => (
 );
 
 /** A term's symbol, or null where it has none (its name stands alone). */
-export function symbolOf(term: BreakdownTerm): ReactNode {
+export function symbolOf(term: BreakdownTerm, dim?: boolean): ReactNode {
   const spec = symbolSpec(term);
   if (!spec) return null;
-  if ('lucide' in spec) return lucide(spec.lucide);
+  if ('lucide' in spec) return lucide(spec.lucide, dim);
   if ('line' in spec) { const Icon = spec.line; return <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />; }
   if ('picture' in spec) return <PictureIcon src={spec.picture} />;
   if ('die' in spec) return <DieIcon face={spec.die} size={14} className={SYMBOL} />;
@@ -116,27 +117,28 @@ export function TermName({ term }: { term: BreakdownTerm }) {
     return <span data-term="ability" className="whitespace-nowrap"><AbilityWord ability={term.key as Ability} inherit />{rest}</span>;
   }
   // A die's dice are a figure like an amount: bold, in ink.
-  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.kind === 'die' && /^\d*d\d+$/i.test(term.label) ? 'font-semibold text-ink lining-nums tabular-nums' : 'text-ink-secondary')}>{symbolOf(term)}{term.label}</span>;
+  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.kind === 'die' && /^\d*d\d+$/i.test(term.label) ? 'font-semibold text-ink lining-nums tabular-nums' : term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
 }
 
 /** A term's amount as the sentence writes it: signed, a "Base" and a die without a sign. */
 export function TermAmount({ term }: { term: BreakdownTerm }) {
-  if (term.kind === 'die') return null;
+  if (term.kind === 'die' || term.label === NOT_PROFICIENT) return null;
   return <span data-term-amount="" className="font-semibold text-ink lining-nums tabular-nums">{term.base || term.label === 'Base' ? term.amount : formatModifier(term.amount)}</span>;
 }
 
 /** One term as an inline part: its symbol and name, a thin space, its amount. */
 export function TermPart({ term }: { term: BreakdownTerm }) {
-  return <span className="whitespace-nowrap"><TermName term={term} />{term.kind === 'die' ? null : ' '}<TermAmount term={term} /></span>;
+  return <span className="whitespace-nowrap"><TermName term={term} />{term.kind === 'die' || term.label === NOT_PROFICIENT ? null : ' '}<TermAmount term={term} /></span>;
 }
 
 /**
  * The terms as a line of parts, a short hairline between two; whole parts wrap on a narrow line. `before` is a first part of the
  * caller's (the value the terms add up to), `after` more parts at the end (dice an effect adds, which are no number). The sentence
  * of the terms stays the accessible name. `center`: the line stands centred under a figure (a tile); no part then starts a line with
- * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline.
+ * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline. `tips`: a tooltip
+ * for the part of that label (where a part's source is said, not shown).
  */
-export default function TermParts({ terms, before, after, className, center }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean }) {
+export default function TermParts({ terms, before, after, className, center, tips }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean; tips?: Readonly<Record<string, string>> }) {
   const line = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = line.current;
@@ -155,11 +157,11 @@ export default function TermParts({ terms, before, after, className, center }: {
     return () => watch.disconnect();
   });
   return (
-    <p className={cn('parts-line text-sm', center && 'parts-center', className)}>
+    <p className={cn('parts-line parts-ink text-sm', center && 'parts-center', className)}>
       <span className="sr-only">{termsText(terms)}</span>
       <span ref={line} className="library-row-parts" aria-hidden="true">
         {before != null && <span>{before}</span>}
-        {terms.map((term, i) => <span key={`${term.label}-${i}`}><TermPart term={term} /></span>)}
+        {terms.map((term, i) => <span key={`${term.label}-${i}`}>{tips?.[term.label] ? <Tooltip content={tips[term.label]} tap><TermPart term={term} /></Tooltip> : <TermPart term={term} />}</span>)}
         {after?.map((part, i) => <span key={`after-${i}`}>{part}</span>)}
       </span>
     </p>
