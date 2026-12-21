@@ -14,6 +14,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A druid of level 20 (Archdruid) takes Wild Shape any number of times.
 - Dueling no longer adds its +2 to an unarmed strike.
 - A Fighting Style, invocation, Pact Boon or similar option a sheet already lists as a feature counts as picked, so it cannot be taken a second time.
+- Security: `mysql2`, which the `prisma` command line tool brings along (Mistwarden itself uses PostgreSQL only), is pinned to 3.26.1 (GHSA-f763-mv98-7rv9).
 
 ### Changed (calculation look B)
 - Attacks: a spell that adds damage dice and is not running (Divine Favor, Hunter's Mark) has "Cast" in the weapon's "Can be added" block, which opens the Spells tab's cast window right there: slot or ritual, casting options, the questions the rules ask. One window at a time, no jump to the other tab. A slot spent elsewhere meanwhile no longer stays chosen. Divine Smite and Improved Divine Smite say their damage type (radiant). While the window is open, the button that finishes the cast is filled.
