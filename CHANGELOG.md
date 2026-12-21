@@ -5,6 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (LIVE 2 review)
+- A token dragged round a locked door through an open way is no longer refused as walking through it.
 - A creature smaller than a square is no longer hit by an area that only borders it.
 - A druid of level 20 (Archdruid) takes Wild Shape any number of times.
 - Dueling no longer adds its +2 to an unarmed strike.

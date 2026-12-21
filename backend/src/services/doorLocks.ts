@@ -5,8 +5,8 @@
  *
  * - Locked: a door of type `door-locked`, with `lockDc` the DC to pick it or
  *   force it. A player cannot open it (wall:update refuses) nor walk a token
- *   through it (lockedDoorCrossed: token.move.end, the REST token route); the
- *   GM can do both. Anyone but the GM is sent it as a closed door, with
+ *   through it (lockedDoorCrossed: token.move.end, the REST token route),
+ *   unless the drag was carried round it (wayIsClear); the GM can do both. Anyone but the GM is sent it as a closed door, with
  *   nothing of its lock (utils/spirit-layer.ts wallSentTo).
  * - Arcane Lock (`arcaneLock`): "the DC to break it or pick any locks on it
  *   increases by 10" (lockDcOf); "the caster and any creatures you
@@ -32,7 +32,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { wallChangeReachesPlayers, wallChangeSentTo } from '../utils/spirit-layer';
 import { bestEffort, emitToMapReadersAs } from '../websocket/utils';
 import { resendSightAfterChange } from '../websocket/shared';
-import { segmentCrosses } from './forcedMove';
+import { BLOCKS_BODY, segmentCrosses } from './forcedMove';
 
 /** Rounds Knock suppresses an Arcane Lock: 10 minutes. */
 export const KNOCK_ROUNDS = DOOR_LOCK_LIMITS.knockRounds;
@@ -118,6 +118,12 @@ type Pt = { x: number; y: number };
 /** The first locked door a walk from one point to another crosses, if any. */
 export function lockedDoorCrossed(walls: readonly WallSegment[], from: Pt, to: Pt): WallSegment | null {
   return walls.find((w) => w.type === 'door-locked' && segmentCrosses(from, to, w)) ?? null;
+}
+
+/** Whether a walk along these points meets nothing that stops a body: the way round a door a drag was carried. */
+export function wayIsClear(walls: readonly WallSegment[], way: readonly Pt[]): boolean {
+  const blocking = walls.filter((w) => BLOCKS_BODY.has(w.type));
+  return way.every((to, i) => i === 0 || !blocking.some((w) => segmentCrosses(way[i - 1], to, w)));
 }
 
 /** The doors that were not open in `before` and are in `after`, matched by id: what sets off a glyph on a door. */

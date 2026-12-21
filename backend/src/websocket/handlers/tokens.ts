@@ -7,7 +7,7 @@ import { Server } from 'socket.io';
 import { throttle } from '../../utils/throttle';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
-import { DOOR_LOCKED, lockedDoorCrossed, storedWalls } from '../../services/doorLocks';
+import { DOOR_LOCKED, lockedDoorCrossed, storedWalls, wayIsClear } from '../../services/doorLocks';
 import {
   canActOnTokenPlane, getSpiritVisibilityBatch, filterTokensByRole, filterTokensByLighting, playerSightOnLitMap,
   TIME_OF_DAY_SELECT, tokenForRecipient, viewerIdFor, type SheetIdSent,
@@ -106,6 +106,13 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    * nothing ends. Another token's events do not wait.
    */
   const moveTurns = createTurnQueue();
+  /**
+   * The way the token in hand has been carried, one point a frame, for the
+   * drop's locked-door check. Every frame, so before the throttle; written
+   * and taken as the events arrive, before any await, so a drop reads the
+   * frames sent ahead of it and no later drag's.
+   */
+  let trail: { tokenId: string; mapId: string; points: Array<{ x: number; y: number }> } | null = null;
   function dragAudienceFor(mapId: string, token: Token): Promise<DragAudience> {
     const cached = drags.get(token.id);
     const now = Date.now();
@@ -358,6 +365,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
    * Validates permission and broadcasts to campaign
    */
   socket.on('token.move.start', async (data: { tokenId: unknown; mapId: unknown }) => {
+    trail = typeof data?.tokenId === 'string' && typeof data.mapId === 'string' ? { tokenId: data.tokenId, mapId: data.mapId, points: [] } : null;
     let done: (() => void) | undefined;
     try {
       if (!socket.campaignId) {
@@ -531,6 +539,12 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
   }, 16); // 16ms = ~60fps (1000ms / 60fps = 16.67ms)
 
   socket.on('token.move', (data: { tokenId: string; mapId: string; x: number; y: number }) => {
+    if (trail && data?.tokenId === trail.tokenId && data.mapId === trail.mapId && Number.isFinite(data.x) && Number.isFinite(data.y)) {
+      const last = trail.points[trail.points.length - 1];
+      // shortcut: a drag of more than 5000 points is judged by its straight line; raise it if long free-placement drags come to it.
+      if (trail.points.length >= 5000) trail = null;
+      else if (last?.x !== data.x || last.y !== data.y) trail.points.push({ x: data.x, y: data.y });
+    }
     handleTokenMove(socket, data);
   });
 
@@ -547,6 +561,8 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
   socket.on('token.move.end', async (data: { tokenId: unknown; mapId: unknown; x: number; y: number; with?: unknown; placeAnyway?: unknown }) => {
     let done: Array<() => void> = [];
     let reserved: ReservedMove | null = null;
+    const carried = trail && trail.tokenId === data?.tokenId && trail.mapId === data.mapId ? trail.points : null;
+    if (carried) trail = null;
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -726,9 +742,21 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
         if (socket.role !== 'GM') {
           const walls = storedWalls(fresh.wallSegments);
+          // A drag sends where it carried the token; the others dropped with it went the same way, shifted.
+          const held = tokens.find((t) => t.id === tokenId);
+          const centreAt = (t: Token, position: { x: number; y: number }) => tokenCentre({ ...t, position }, fresh);
           for (const t of moved) {
             const was = stood.get(t.id);
-            if (was && lockedDoorCrossed(walls, tokenCentre({ ...t, position: was }, fresh), tokenCentre(t, fresh))) return { refused: DOOR_LOCKED, putBack: true };
+            if (!was) continue;
+            const from = centreAt(t, was);
+            const to = tokenCentre(t, fresh);
+            if (!lockedDoorCrossed(walls, from, to)) continue;
+            if (held && carried?.length) {
+              const start = centreAt(held, stood.get(held.id)!);
+              const way = carried.map((p) => centreAt(held, p)).map((c) => ({ x: c.x - start.x + from.x, y: c.y - start.y + from.y }));
+              if (wayIsClear(walls, [from, ...way, to])) continue;
+            }
+            return { refused: DOOR_LOCKED, putBack: true };
           }
         }
         // Judged and counted before anything is written, so a move past the speed sets nothing off.

@@ -115,9 +115,10 @@ function gmHears(matches: (door: WallSegment) => boolean): Promise<WallSegment> 
 }
 
 /** A drop of a token from where it stands: the refusal (after the token is put back), or null once `token.moved` says it went there. */
-function drop(socket: ClientSocket, tokenId: string, x: number, y: number): Promise<string | null> {
+function drop(socket: ClientSocket, tokenId: string, x: number, y: number, carried: Array<[number, number]> = []): Promise<string | null> {
   const answer = answered(socket, 'token.moved', (d) => d.tokenId === tokenId && d.x === x && d.y === y);
   socket.emit('token.move.start', { tokenId, mapId });
+  for (const [cx, cy] of carried) socket.emit('token.move', { tokenId, mapId, x: cx, y: cy });
   socket.emit('token.move.end', { tokenId, mapId, x, y });
   return answer;
 }
@@ -191,6 +192,22 @@ describe('a locked door', () => {
 
     expect(await drop(gm, rogueToken, 6, 5)).toBeNull();
     expect(await positionOf(rogueToken)).toEqual({ x: 6, y: 5 });
+  });
+
+  it('lets a drag carried round it through, judged by the way the token was carried', async () => {
+    // Straight from start to drop the line crosses the door; through it, so does the way carried.
+    expect(await drop(rogue, rogueToken, 6, 5, [[5, 5]])).toBe('That door is locked');
+    // North past the door's end, east, and back down.
+    const round: Array<[number, number]> = [[4, 6], [4, 7], [5, 7], [6, 7], [6, 6]];
+    expect(await drop(rogue, rogueToken, 6, 5, round)).toBeNull();
+    expect(await positionOf(rogueToken)).toEqual({ x: 6, y: 5 });
+  });
+
+  it('takes no way through a wall for a way round', async () => {
+    // A wall from the door's end northwards, across row 7.
+    await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([door(), { id: WALL, x1: 250, y1: 500, x2: 250, y2: 650, type: 'wall' }]) } });
+    expect(await drop(rogue, rogueToken, 6, 5, [[4, 7], [6, 7]])).toBe('That door is locked');
+    expect(await positionOf(rogueToken)).toEqual({ x: 4, y: 5 });
   });
 
   it('reaches a player as a closed door with nothing of its lock', async () => {
