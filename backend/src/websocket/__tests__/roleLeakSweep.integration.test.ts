@@ -845,6 +845,49 @@ describe('a character in a form: its page, and who may revert it', () => {
 });
 
 /**
+ * A lasting change the DM gives (services/lastingChanges.ts) goes with the sheet: on a PC's to every member, who reads
+ * that sheet whole, on an NPC's to the GM alone. A hit point maximum of 0 is said to the GM alone, the PC's owner included.
+ */
+describe('a lasting change on a PC and on an NPC sheet', () => {
+  const PC_SOURCE = `Marsh fever ${runId}`;
+  const NPC_SOURCE = `Grave curse ${runId}`;
+  const DRAIN_SOURCE = `Barrow bite ${runId}`;
+  let before: unknown;
+
+  beforeAll(async () => {
+    before = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data;
+    for (const who of WHO) heard[who] = [];
+    const give = (characterId: string, source: string, change: object) => ask('gm', 'character.lasting.give', { characterId, source, change, ends: 'removeCurse' });
+    expect(await give(wizardId, PC_SOURCE, { kind: 'score', ability: 'cha', reduceBy: 1 })).toMatchObject({ ok: true, dies: false });
+    expect(await give(npcId, NPC_SOURCE, { kind: 'damage', level: 'resistance', damage: 'cold' })).toMatchObject({ ok: true });
+    expect(await give(wizardId, DRAIN_SOURCE, { kind: 'hpMax', reduceBy: 999 })).toMatchObject({ ok: true, dies: true });
+    await until(() => of('gm', 'effect.hook').length > 0, 'the DM\'s notice');
+    await barrier();
+  });
+
+  afterAll(async () => {
+    for (const characterId of [wizardId, npcId]) expect(await ask('gm', 'character.lasting.end', { characterId, by: 'removeCurse' })).toMatchObject({ ok: true });
+    // The drain left the wizard at 0 hit points: the blocks after this one get the sheet as it was.
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
+  });
+
+  it('sends the GM both, and says to the GM that the maximum is 0', () => {
+    const all = JSON.stringify(heard.gm);
+    expect(all).toContain(PC_SOURCE);
+    expect(all).toContain(NPC_SOURCE);
+    expect(of('gm', 'effect.hook')).toEqual([expect.objectContaining({ characterId: wizardId, effect: DRAIN_SOURCE })]);
+  });
+
+  it.each(MEMBERS)('%s is sent the PC\'s with its sheet, nothing of the NPC\'s, and no notice', async (who) => {
+    const all = JSON.stringify(heard[who]);
+    expect(all).toContain(PC_SOURCE);
+    for (const text of [NPC_SOURCE, npcId, NPC_NAME]) expect(all).not.toContain(text);
+    expect(of(who, 'effect.hook')).toEqual([]);
+    expect(await ask(who, 'character.lasting.give', { characterId: npcId, source: 'x', change: { kind: 'hpMax', reduceBy: 1 }, ends: 'manual' })).toEqual({ ok: false, error: 'Only the DM can give a lasting change' });
+  });
+});
+
+/**
  * A form's hit points (Mistwarden, 2026-12-20): the bars, their numbers and the party overview show a character's form's
  * hit points (utils/characterHp.ts `form`), so they go out with the hit points, to exactly whom the hit points go. The GM
  * turns the Warden's bar on, so every member is sent its sheet's hit points but not its sheet (services/sheetHp.ts),

@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Character, CampaignMembership } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
+import { lastingEntry } from '@/utils/rules/effects/lasting';
 import { fifthEditionCharacter } from '../../character-sheets/fifth-edition/__tests__/fifthEditionFixture';
 
 const api = vi.hoisted(() => ({ getUser: vi.fn(), getCharacter: vi.fn(), updateCharacter: vi.fn() }));
@@ -33,8 +34,32 @@ describe('a rest from the sheet', () => {
     await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
     const [, body] = api.updateCharacter.mock.calls[0] as [string, { data: Character['data'] & Record<string, unknown>; updatedAt: string }];
     expect(body.updatedAt).toBe('2026-01-01T00:00:05.000Z');
+    // The server ends the DM's lasting changes that a long rest ends on this word alone.
+    expect(body).toMatchObject({ rest: 'long' });
     expect(body.data).toMatchObject({ hp: { current: 20 }, featuresAndTraits: [{ name: 'Second Wind', uses: { used: 0 } }] });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Take a long rest?' })).toBeNull());
+  });
+
+  it('heals to the maximum a drain lowers, and does not call another save a long rest', async () => {
+    const at = { source: 'Wraith', givenAt: '2026-12-21T10:00:00.000Z' };
+    const drained = { ...tired, data: { ...tired.data, activeEffects: [
+      lastingEntry({ kind: 'hpMax', reduceBy: 4 }, { ...at, id: 'stays', ends: 'greaterRestoration' }),
+      lastingEntry({ kind: 'hpMax', reduceBy: 3 }, { ...at, id: 'ends', ends: 'longRest' }),
+    ] } } as Character;
+    api.getCharacter.mockResolvedValue({ character: drained });
+    api.updateCharacter.mockReset().mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...drained, data: body.data } }));
+    render(<CharacterSheetViewerModal character={drained} membership={undefined as unknown as CampaignMembership} onClose={() => {}} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Short rest' }));
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Take a short rest?' })).getByRole('button', { name: 'Short rest' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    expect(api.updateCharacter.mock.calls[0][1]).not.toHaveProperty('rest');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    const dialog = screen.getByRole('dialog', { name: 'Take a long rest?' });
+    expect(dialog).toHaveTextContent('Hit points 5 → 16');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Long rest' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(2));
+    expect(api.updateCharacter.mock.calls[1][1]).toMatchObject({ rest: 'long', data: { hp: { current: 16, maximum: 20 }, activeEffects: [{ id: 'stays' }] } });
   });
 
   // The campaign's table rules (Rules tab): the rest variant sets the time the dialog names, the healing rule what a long rest does for hit points.

@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (lasting changes on a character: the server and the rules)
+- The DM can give a 5E character a lasting change over the API: a lowered hit point maximum, an ability score lowered or set, a resistance or an immunity, each with its source, how it ends (a long rest, Greater Restoration, Remove Curse, or by hand) and when it was given. Current hit points never exceed the lowered maximum, a maximum of 0 is told to the DM, and a player's save, a copy, an export and an import keep them. The screen for it follows.
+
 ### Changed (a character in a form: the stat block is the sheet)
 - The 5E sheet of a character in a Wild Shape or Polymorph opens on the form: its picture and name, its hit points with the character's own in a quiet line, its stat block at the sheet's width. Saves, skills and attacks are the sheet's own parts and roll like them, with the values the rules work out (the better of the druid's and the beast's). The character's own sheet is one tap beside it and says once, at the Equipment and the Spells, what is out of use. Shown on the dev page `/dev/transform`; no sheet in the app passes a form yet.
 - Form sheet: on the character's own page the attacks and the worn and held items rest in the muted ink whatever the Equipment slots rule says. The note on Standard actions stands under the group's head, one sentence with its rule link. Opportunity Attack reads "Use Bite or Claws when a creature you can see leaves your reach."

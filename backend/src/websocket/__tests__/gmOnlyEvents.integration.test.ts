@@ -23,6 +23,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { lastingEntry } from '../../utils/rules/effects/lasting';
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(30000);
@@ -47,6 +48,10 @@ let pendingEffectId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
 const waitingEventId = randomUUID();
 const resolvedEventId = randomUUID();
+/** The player's character with one lasting change (services/lastingChanges.ts), as before each test. */
+let characterId = '';
+const lasting = lastingEntry({ kind: 'hpMax', reduceBy: 2 }, { id: randomUUID(), source: 'Wraith', ends: 'removeCurse', givenAt: '2026-12-21T10:00:00.000Z' });
+const playerSheet = () => toJson({ characterName: 'Aria', hp: { current: 10, maximum: 20, temporary: 0 }, activeEffects: [lasting] });
 const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 /** A door with a mundane lock, for Knock: players are sent it as a closed door. */
 const lockedDoorId = randomUUID();
@@ -79,6 +84,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.audio.set': () => ({ assetId: null }),
   'atmosphere.control': () => ({ action: 'volume', value: 0.3 }),
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
+  'character.lasting.end': () => ({ characterId, id: lasting.id }),
+  'character.lasting.give': () => ({ characterId, change: { kind: 'hpMax', reduceBy: 1 }, source: 'Vampire bite', ends: 'manual' }),
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
@@ -123,6 +130,8 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'atmosphere.audio.set': 'atmosphere.audio.updated',
   'atmosphere.control': 'atmosphere.state',
   'atmosphere.effect.set': 'atmosphere.effect.updated',
+  'character.lasting.end': 'character.updated',
+  'character.lasting.give': 'character.updated',
   'dice.clearHistory': 'dice.historyCleared',
   'drawing:clear': 'drawings:cleared',
   'combat.apply': 'combat.event',
@@ -174,14 +183,15 @@ function gmOnlyInGuide(): string[] {
 
 /** Everything the refusals could have changed, as stored. */
 async function snapshot(): Promise<string> {
-  const [campaign, map, rolls, drawings, events] = await Promise.all([
+  const [campaign, map, rolls, drawings, events, character] = await Promise.all([
     prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }),
     prisma.map.findUniqueOrThrow({ where: { id: mapId } }),
     prisma.diceRoll.count({ where: { campaignId } }),
     prisma.mapDrawing.count({ where: { mapId } }),
     prisma.combatEvent.findMany({ where: { campaignId }, orderBy: { id: 'asc' }, select: { id: true, data: true } }),
+    prisma.character.findUniqueOrThrow({ where: { id: characterId } }),
   ]);
-  return JSON.stringify({ campaign, map, rolls, drawings, events, combat: getState(campaignId) });
+  return JSON.stringify({ character, campaign, map, rolls, drawings, events, combat: getState(campaignId) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -208,6 +218,7 @@ beforeAll(async () => {
   await prisma.campaignMembership.createMany({
     data: roles.map((role, i) => ({ userId: users[i].id, campaignId, role, characterIds: [] })),
   });
+  characterId = (await prisma.character.create({ data: { userId: users[1].id, campaignId, name: 'Aria', gameSystem: 'FIFTH_EDITION', data: playerSheet() } })).id;
   mapId = (await prisma.map.create({
     data: {
       campaignId, name: 'GM only', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',
@@ -231,6 +242,7 @@ beforeEach(async () => {
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
   })).id;
+  await prisma.character.update({ where: { id: characterId }, data: { data: playerSheet() } });
   await prisma.combatEvent.deleteMany({ where: { campaignId } });
   const combatEvent = (id: string, stage: string, target: object) => ({
     id, kind: 'save', stage, groupId: null, actor: null, against: { kind: 'dc', dc: 10, ability: 'dex' }, round: null, turn: null, secret: false,
@@ -253,6 +265,7 @@ afterAll(async () => {
   await prisma.diceRoll.deleteMany({ where: { campaignId } });
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
   await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { id: characterId } });
   await prisma.campaign.deleteMany({ where: { id: campaignId } });
   await prisma.user.deleteMany({ where: { id: { in: userIds } } });
   await prisma.$disconnect();
