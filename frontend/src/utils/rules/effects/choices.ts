@@ -343,14 +343,25 @@ const namesOption = (raw: unknown, option: string): boolean => mappingName(entry
 /** A detail as written in a name: no parenthesis, so the name's own still reads. */
 const plainDetail = (detail: string): string => detail.replace(/[()]/g, '').trim();
 
-/** A further entry of a suffix choice's feature, without the options in its name: listed, they would count as picked again. */
-function unlisted(raw: unknown, r: Resolved): unknown {
+/** A further entry of a suffix choice's feature without the option taken back (listed, it would count as picked again), its other words kept. */
+function unlisted(raw: unknown, r: Resolved, removed: string): unknown {
   const name = entryName(raw);
   const listed = /\s*\(([^()]*)\)\W*$/.exec(name);
+  if (!listed || mappingName(name) !== mappingName(r.choice.name)) return raw;
   const known = new Set(r.choice.options.map((o) => optionId(o.name)));
-  if (!listed || mappingName(name) !== mappingName(r.choice.name) || !listed[1].split(',').some((part) => known.has(optionId(part.split(':')[0])))) return raw;
-  const bare = name.slice(0, listed.index);
-  return typeof raw === 'string' ? bare : { ...rec(raw), name: bare };
+  const parts = listed[1].split(',');
+  let itsDetail = false;
+  const kept = parts.filter((part) => {
+    const [head, ...rest] = part.split(':');
+    // The removed option's own comma goes with it ("Humanoids: orcs, goblins").
+    if (!known.has(optionId(head))) return !itsDetail;
+    const gone = optionId(head) === optionId(removed);
+    itsDetail = gone && rest.length > 0;
+    return !gone;
+  });
+  if (kept.length === parts.length) return raw;
+  const left = name.slice(0, listed.index) + (kept.length ? ` (${kept.join(',').trim()})` : '');
+  return typeof raw === 'string' ? left : { ...rec(raw), name: left };
 }
 
 /** The option's mapping: by the choice's owner first, then any class's ("class:*:archery" for the Champion's second style). */
@@ -383,7 +394,7 @@ function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: reado
   const at = list.findIndex((raw) => mappingName(entryName(raw)) === base);
   const own = at < 0 ? list.push({ name, description: '', origin }) - 1 : at;
   if (at >= 0) list[at] = typeof list[at] === 'string' ? { name, description: '' } : { ...rec(list[at]), name };
-  return change.remove ? list.map((raw, i) => (i === own ? raw : unlisted(raw, r))) : list;
+  return change.remove ? list.map((raw, i) => (i === own ? raw : unlisted(raw, r, change.remove!.name))) : list;
 }
 
 function findChoice(sheet: Record<string, unknown>, rows: readonly MappingRow[], feature: string): { r: Resolved; all: Resolved[] } | undefined {
@@ -443,10 +454,10 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   const option = r.choice.options.find((o) => optionId(o.name) === id) ?? { name: input.option };
   const nextPicks = picks.filter((_, i) => i !== at);
   // The spells learned through the option go with it (the Book of Shadows' cantrips with Pact of the Tome): the rows it wrote.
-  // An entry of the old `features` field would count as the pick again: it goes, or loses its list.
+  // An entry of the old `features` field would count as the pick again: it goes, or no longer lists it.
   const old = !Array.isArray(sheet.features) ? {} : { features: (r.choice.write ?? 'entry') === 'entry'
     ? sheet.features.filter((raw) => !namesOption(raw, option.name))
-    : sheet.features.map((raw) => unlisted(raw, r)) };
+    : sheet.features.map((raw) => unlisted(raw, r, option.name)) };
   const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option }) };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
 }

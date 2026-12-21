@@ -462,6 +462,13 @@ describe('a sheet from before the choice block: its listed entries are its picks
     expect(names(ok(unpickChoice(old, NO_ROWS, { feature: enemy, option: 'Undead' })))).toEqual(['Favored Enemy (Beasts)']);
   });
 
+  it('a pick taken back leaves what else a further entry lists', () => {
+    const enemy = 'class:ranger:favored enemy';
+    const data = sheet([{ name: 'Ranger', level: 6 }], { featuresAndTraits: ['Favored Enemy (Beasts)', { name: 'Favored Enemy (Undead, Drow raiders)', description: '' }] });
+    expect(names(ok(unpickChoice(data, NO_ROWS, { feature: enemy, option: 'Beasts' })))).toEqual(['Favored Enemy (Undead)', 'Favored Enemy (Undead, Drow raiders)']);
+    expect(names(ok(unpickChoice(data, NO_ROWS, { feature: enemy, option: 'Undead' })))).toEqual(['Favored Enemy (Beasts)', 'Favored Enemy (Drow raiders)']);
+  });
+
   it('the names kept in the feature\'s own entry too, and a further pick keeps them', () => {
     const data = sheet([{ name: 'Ranger', level: 6 }], { featuresAndTraits: ['Favored Enemy (Humanoids: orcs, goblins)'] });
     const enemy = 'class:ranger:favored enemy';
