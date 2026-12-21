@@ -20,7 +20,7 @@ import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spends
 import { spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
 import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
-import { readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
+import { NO_DAMAGE_ON_CAST, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
 import {
   extendedDuration, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable,
@@ -470,8 +470,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).
     const lasts = metamagic.includes('Extended Spell') ? extendedDuration(duration) ?? duration : duration;
     // Overchannel rolls the damage with the cast (at its most), at the spell's own level too.
-    // Only damage a higher slot adds to: the rest (Dimension Door's mishap, Geas's later damage) is the die in the block.
-    const raised = at !== null && ((at > spell.level && upcastParsed(linked)) || overchannel) && linked?.damage
+    const raised = at !== null && (at > spell.level || overchannel) && linked?.damage && !NO_DAMAGE_ON_CAST.has(linked.name)
       ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel })[0] : undefined;
     const grown = raised && modifiedDamage([raised], spell, linked, at!, sheet, mods)[0];
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the Cast at block.

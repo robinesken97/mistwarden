@@ -12,12 +12,13 @@ const footCast = () => within(document.querySelector('[data-cast-picker]') as HT
 const HEAL = { id: 'h', name: 'Heal', level: 6, school: 'Evocation', classes: ['Cleric'], healing: '70', higherLevel: '10' };
 const CURE = { id: 'c', name: 'Cure Wounds', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8' };
 const DOOR = { id: 'd', name: 'Dimension Door', level: 4, school: 'Conjuration', classes: ['Cleric'], damage: '4d6 force' };
+const HARM = { id: 'x', name: 'Harm', level: 6, school: 'Necromancy', classes: ['Cleric'], damage: '14d6 necrotic' };
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
+  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'x' ? HARM : row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
 }));
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -109,11 +110,18 @@ describe('casting a healing spell', () => {
     expect(picker).toHaveTextContent('70at 6th levelHealing. It is added with the cast.');
     expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
   });
-  it('a higher slot rolls no damage with the cast where the damage does not grow (Dimension Door\'s mishap)', () => {
+  it('a higher slot rolls no damage with the cast for a spell whose damage is no part of casting it (Dimension Door\'s mishap)', () => {
     const { cast } = open([], { spells: [{ name: 'Dimension Door', level: 4, prepared: true, librarySpellId: 'd' }], slots: { 5: { total: 1, expended: 0 } }, name: 'Dimension Door' });
     fireEvent.click(screen.getByRole('button', { name: 'Cast Dimension Door' }));
+    fireEvent.click(footCast());
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 5 }));
     expect(cast.mock.calls[0][0].damage).toBeUndefined();
+  });
+  it('a higher slot rolls the base damage with the cast where the higher level text adds no dice (Harm)', () => {
+    const { cast } = open([], { spells: [{ name: 'Harm', level: 6, prepared: true, librarySpellId: 'x' }], slots: { 7: { total: 1, expended: 0 } }, name: 'Harm' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Harm' }));
+    fireEvent.click(footCast());
+    expect(cast.mock.calls[0][0].damage).toMatchObject({ expression: '14d6' });
   });
   it('names nine levels by their number, so they fit one row', () => {
     const nine = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => [l, { total: 1, expended: 0 }]));

@@ -61,7 +61,9 @@ const SAVE = new RegExp(String.raw`\b(${ABILITY})\s+saving\s+throw|saving\s+thro
 // or one a creature may spend its action on later (Irresistible Dance).
 const NOT_ASKED = new RegExp(String.raw`(?:\b(?:dis)?advantage\s+on\s+(?:(?:${ABILITY})(?:\s+checks)?,?\s+(?:(?:and|or)\s+)?)*|\bmakes\s+all\s+|\bas\s+an\s+action,[^.]*\bcreature\s+makes\s+an?\s+)$`, 'i');
 const ATTACK = /\b(melee|ranged)\s+spell\s+attack/i;
-const PER_SLOT = new RegExp(String.raw`(?:increases?\s+by|roll\s+an\s+additional)\s+(${DICE})\s+for\s+(each|every\s+two)\s+(?:spell\s+)?slot\s+levels?\s+above`, 'i');
+// A wall says it its own way: "increases by 1d8 for each level of higher spell slot" (Wall of Fire), or names a second damage's step
+// before the "for each" (Wall of Ice: the first one is read, the damage as it appears).
+const PER_SLOT = new RegExp(String.raw`(?:increases?\s+by|roll\s+an\s+additional)\s+(${DICE})(?:,\s+and\s+the\s+damage\b[^,.]*?\bincreases\s+by\s+${DICE},)?\s+for\s+(each|every\s+two)\s+(?:(?:spell\s+)?slot\s+levels?\s+above|level\s+of\s+higher\s+spell\s+slot)`, 'i');
 // Healing: "regains (a number of) hit points equal to 1d8 + your spellcasting ability modifier", "regains 4d8 + 15 hit points", "regain 70 hit points".
 // A flat amount needs "hit points" in the plural, so "regains 1 hit point" (Goodberry, a ring's aura) is not a healing spell's roll.
 const HEAL_VERB = String.raw`(?:regains?|restor(?:es|ing))`;
