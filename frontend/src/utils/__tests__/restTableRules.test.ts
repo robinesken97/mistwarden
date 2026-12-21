@@ -42,7 +42,7 @@ describe('temporary hit points at a rest (SRD 5.1, Temporary Hit Points)', () =>
   const warded = () => ({ ...hurt(), hp: { current: 30, maximum: 30, temporary: 7, temporaryFrom: { effectId: 'x', amount: 7 } } }) as FifthEditionCharacterData;
 
   it('end with a long rest, whatever the healing rule, and stay over a short one', () => {
-    for (const longRestHealing of ['full', 'none'] as const) {
+    for (const longRestHealing of ['full', 'slow'] as const) {
       const rested = takeRest(warded(), 'long', undefined, undefined, undefined, undefined, { longRestHealing });
       expect(rested.sheet.hp).toEqual({ current: 30, maximum: 30, temporary: 0 });
       expect(rested.changes).toContain('Temporary hit points 7 → 0');
