@@ -188,6 +188,9 @@ In the Library, a spell is drawn with a symbol of its own where it has one (the 
 | `frontend/src/assets/library-icons/option-condition.svg` | heart-beats | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-feat.svg` | laurel-crown | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-species.svg` | woman-elf-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-bow.svg` | bow-arrow | Icons by Delapouite from game-icons.net, CC BY 3.0, lines thickened and re-centred |
+| `frontend/src/assets/library-icons/weapon-ammunition.svg` | – | Mistwarden's own drawing (2026-12-21) |
+| `frontend/src/assets/library-icons/weapon-two-handed.svg` | two-handed-sword | by Akaru44, shared in [game-icons/icons issue 635](https://github.com/game-icons/icons/issues/635) and offered to game-icons.net in [pull request 863](https://github.com/game-icons/icons/pull/863) (not merged there); used with credit, removed on request |
 
 ### Choice symbols
 

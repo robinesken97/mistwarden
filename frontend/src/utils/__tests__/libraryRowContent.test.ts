@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-05.
 import { describe, it, expect } from 'vitest';
 import {
-  creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
+  creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, carriedSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
   classPicture, classSymbol, optionSymbol, spellSource, spellSymbol, spellSymbolPick, spellType, spellOwnSymbol, spellMarkOf, spellSymbolRule, SRD_SPELL_GLYPHS, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
@@ -175,6 +175,18 @@ describe("a Library row's symbol", () => {
     for (const src of [...spells, ...items]) expect(src).toBeTruthy();
     expect(itemSymbol('ring', 'rare').ring).toBe(itemType('rare').color);
     expect(spellSymbolPick('necromancy').ring).toBe(spellType('necromancy')?.color);
+  });
+  it('shows a bow for a ranged weapon, by its weapon kind and not its name; a thrown melee weapon and one of unknown kind keep the sword', () => {
+    const sword = itemSymbol('weapon', null).src;
+    const bow = itemSymbol('bow', null).src;
+    expect(bow).not.toBe(sword);
+    expect(itemSymbol('weapon', null, { weaponRange: 'ranged' }).src).toBe(bow);
+    expect(itemSymbol('weapon', null, { properties: ['ammunition'] }).src).toBe(bow);
+    expect(itemSymbol('weapon', null, { subtype: 'Martial Melee', properties: ['finesse', 'thrown (20/60)'] }).src).toBe(sword);
+    expect(itemSymbol('weapon', null, { subtype: null, properties: [] }).src).toBe(sword);
+    expect(itemSymbol('gear', null, { weaponRange: 'ranged' }).src).toBe(itemSymbol('gear', null).src);
+    expect(carriedSymbol({ kind: 'weapon' }, { kind: 'weapon', rarity: null, weaponRange: 'ranged' }).src).toBe(bow);
+    expect(carriedSymbol({ kind: 'weapon', properties: ['ammunition'] }).src).toBe(bow);
   });
 });
 

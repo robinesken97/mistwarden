@@ -100,8 +100,8 @@ describe('the unarmed strike and Martial Arts rows', () => {
     inventory: [{ name: 'Shortsword', equipped: true }],
     attacks: [],
   });
-  /** The tags and classes a row is made of, without its words, the symbols' drawings and the "(equipped item)" tag only an item's row carries. */
-  const shape = (el: Element): string => el instanceof SVGElement ? 'svg' : `${el.tagName}.${el.className}(${[...el.children].filter((c) => c.textContent?.trim() !== '(equipped item)').map(shape).join(',')})`;
+  /** The tags and classes a row is made of, without its words and the symbols' drawings. */
+  const shape = (el: Element): string => el instanceof SVGElement ? 'svg' : `${el.tagName}.${el.className}(${[...el.children].map(shape).join(',')})`;
 
   it('the unarmed strike row is built like a weapon row, to the last class', () => {
     // A blowgun deals a flat 1 as the unarmed strike deals its flat number: both have no die on the damage (RollEntry), so the rows are alike.
@@ -171,7 +171,7 @@ describe('two-weapon fighting on the sheet', () => {
     render(<FifthEditionCharacterView character={pair()} onRoll={vi.fn()} />);
     const section = within(actions());
     expect(section.getByText(/Dagger \(Off-hand\)\./)).toBeInTheDocument();
-    expect(section.getByText(/Finesse, light, thrown \(20\/60\), bonus action\./)).toBeInTheDocument();
+    expect(section.getByText(/Finesse, light, thrown 20\/60 ft, bonus action\./)).toBeInTheDocument();
     // Strength 16 and proficiency +2: +5 to hit, and 1d4 with no +3.
     fireEvent.click(section.getByRole('button', { name: 'How Dagger (Off-hand) is worked out' }));
     const damageLine = [...actions().querySelectorAll('.parts-line')].find((p) => p.textContent!.includes('1d4') && p.querySelector('[data-term="die"]'))!;

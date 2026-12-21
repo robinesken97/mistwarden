@@ -164,8 +164,8 @@ describe('the print view', () => {
     expect([...rows].map((row) => [...row.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
       ['Fist', '+5', '1d1+3 bludgeoning', '—'],
       ['Shortsword' + 'finesse, light', '+5', '1d6+3 piercing', '5 ft'],
-      ['Dagger' + 'finesse, light, thrown (20/60)', '+5', '1d4+3 piercing', '5 ft'],
-      ['Dagger (Off-hand)' + 'finesse, light, thrown (20/60), bonus action', '+5', '1d4 piercing', '5 ft'],
+      ['Dagger' + 'finesse, light, thrown 20/60 ft', '+5', '1d4+3 piercing', '5 ft'],
+      ['Dagger (Off-hand)' + 'finesse, light, thrown 20/60 ft, bonus action', '+5', '1d4 piercing', '5 ft'],
       ['Unarmed Strike', '+5', '4 bludgeoning', '5 ft'],
     ]);
   });

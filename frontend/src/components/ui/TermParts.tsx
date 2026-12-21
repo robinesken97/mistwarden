@@ -13,11 +13,13 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
-  ArrowLeftRight, ArrowRightFromLine, Asterisk, BowArrow, CirclePlus, Crosshair, Footprints, HandsFolded, Heart, RedoDot, RefreshCcwDot,
-  Ruler, Shield, Sword, Tally5, WandSparkles, Weight, type LucideIcon,
+  ArrowLeftRight, ArrowRightFromLine, Asterisk, BowArrow, CirclePlus, Crosshair, Footprints, Heart, RedoDot, RefreshCcwDot,
+  Ruler, Shield, Sword, WandSparkles, Weight, type LucideIcon,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import featherUrl from '@/assets/library-icons/choice-feather.svg?url';
+import ammunitionUrl from '@/assets/library-icons/weapon-ammunition.svg?url';
+import twoHandedUrl from '@/assets/library-icons/weapon-two-handed.svg?url';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
@@ -48,8 +50,8 @@ const lucide = (Icon: LucideIcon, dim?: boolean) => <Icon aria-hidden="true" str
  */
 export const WEAPON_FACTS: Readonly<Record<string, LucideIcon | string>> = { // a string is a shipped picture's URL
   'melee weapon': Sword, 'ranged weapon': BowArrow, weapon: Sword,
-  ammunition: Tally5, finesse: Crosshair, heavy: Weight, light: featherUrl, loading: RefreshCcwDot, range: Ruler, reach: ArrowRightFromLine,
-  special: Asterisk, thrown: RedoDot, 'two-handed': HandsFolded, versatile: ArrowLeftRight,
+  ammunition: ammunitionUrl, finesse: Crosshair, heavy: Weight, light: featherUrl, loading: RefreshCcwDot, range: Ruler, reach: ArrowRightFromLine,
+  special: Asterisk, thrown: RedoDot, 'two-handed': twoHandedUrl, versatile: ArrowLeftRight,
   'bonus action': CirclePlus, magical: WandSparkles,
 };
 
