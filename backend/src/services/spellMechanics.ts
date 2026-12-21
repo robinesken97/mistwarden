@@ -8,7 +8,7 @@
  * outright (an import's, a GM's) is never replaced.
  *
  *   damage       "takes 8d6 fire damage" → "8d6 fire"; several, in order, joined by "; "
- *   saveAbility  "make a Dexterity saving throw" → "dexterity" (the first named)
+ *   saveAbility  "make a Dexterity saving throw" → "dexterity" (the first asked for)
  *   attackType   "ranged spell attack" → "ranged", "melee spell attack" → "melee"
  *   healing      "regains hit points equal to 1d8 + your spellcasting ability modifier" → "1d8+mod",
  *                "regains 4d8 + 15 hit points" → "4d8+15", "regain 70 hit points" → "70"
@@ -55,9 +55,15 @@ const DAMAGE_TYPES = 'acid|bludgeoning|cold|fire|force|lightning|necrotic|pierci
 const DICE = String.raw`\d+d\d+(?:\s*[+-]\s*\d+)?`;
 const DAMAGE = new RegExp(String.raw`\b(${DICE})\s+(?:points\s+of\s+)?(${DAMAGE_TYPES})\s+damage\b`, 'gi');
 const ABILITY = SAVE_ABILITIES.join('|');
-const SAVE = new RegExp(String.raw`\b(${ABILITY})\s+saving\s+throw|saving\s+throw\s+of\s+(${ABILITY})\b`, 'i');
+const SAVE = new RegExp(String.raw`\b(${ABILITY})\s+saving\s+throw|saving\s+throw\s+of\s+(${ABILITY})\b`, 'gi');
+// What stands before a save the text names and does not ask for on casting: one it only changes ("advantage on Dexterity saving
+// throws", "advantage on Strength, Dexterity, and Constitution saving throws", "makes all Wisdom saving throws with advantage"),
+// or one a creature may spend its action on later (Irresistible Dance).
+const NOT_ASKED = new RegExp(String.raw`(?:\b(?:dis)?advantage\s+on\s+(?:(?:${ABILITY})(?:\s+checks)?,?\s+(?:(?:and|or)\s+)?)*|\bmakes\s+all\s+|\bas\s+an\s+action,[^.]*\bcreature\s+makes\s+an?\s+)$`, 'i');
 const ATTACK = /\b(melee|ranged)\s+spell\s+attack/i;
-const PER_SLOT = new RegExp(String.raw`(?:increases?\s+by|roll\s+an\s+additional)\s+(${DICE})\s+for\s+(each|every\s+two)\s+(?:spell\s+)?slot\s+levels?\s+above`, 'i');
+// A wall says it its own way: "increases by 1d8 for each level of higher spell slot" (Wall of Fire), or names a second damage's step
+// before the "for each" (Wall of Ice: the first one is read, the damage as it appears).
+const PER_SLOT = new RegExp(String.raw`(?:increases?\s+by|roll\s+an\s+additional)\s+(${DICE})(?:,\s+and\s+the\s+damage\b[^,.]*?\bincreases\s+by\s+${DICE},)?\s+for\s+(each|every\s+two)\s+(?:(?:spell\s+)?slot\s+levels?\s+above|level\s+of\s+higher\s+spell\s+slot)`, 'i');
 // Healing: "regains (a number of) hit points equal to 1d8 + your spellcasting ability modifier", "regains 4d8 + 15 hit points", "regain 70 hit points".
 // A flat amount needs "hit points" in the plural, so "regains 1 hit point" (Goodberry, a ring's aura) is not a healing spell's roll.
 const HEAL_VERB = String.raw`(?:regains?|restor(?:es|ing))`;
@@ -126,7 +132,7 @@ export function parseSpellMechanics(description: string, higherLevelText?: strin
     if (LATER.test(body.slice(m.index + m[0].length))) delayedDamage ??= entry;
     else if (!damages.includes(entry)) damages.push(entry);
   }
-  const save = SAVE.exec(body);
+  const save = [...body.matchAll(SAVE)].find((m) => !NOT_ASKED.test(body.slice(0, m.index)));
   const slot = PER_SLOT.exec(higher) ?? PER_SLOT.exec(body);
   const cantrip = CANTRIP.exec(body) ?? CANTRIP.exec(higher);
   const healing = readHealing(body);

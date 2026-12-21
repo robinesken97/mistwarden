@@ -121,3 +121,13 @@ describe('the new fields in a stored spell', () => {
     expect(missingSpellMechanics({ ...older, damage: '4d4 acid; 2d4 acid' })).toEqual({ attackType: 'ranged', higherLevel: '1d4', castingTimeKind: 'action' });
   });
 });
+
+describe("the walls' own wording of what a higher slot adds", () => {
+  it('reads Wall of Fire', () => {
+    expect(parseSpellMechanics(seeded('A creature takes 5d8 fire damage.', 'When you cast this spell using a level spell slot 5 or more, the damage of the spell increases by 1d8 for each level of higher spell slot to 4.')).higherLevel).toBe('1d8');
+  });
+
+  it('reads the damage as it appears for Wall of Ice, not the later one', () => {
+    expect(parseSpellMechanics(seeded('A creature takes 10d6 cold damage.', 'When you cast this spell using a spell slot of 7th level or higher, the damage the wall deals when it appears increases by 2d6, and the damage from passing through the sheet of frigid air increases by 1d6, for each slot level above 6th.')).higherLevel).toBe('2d6');
+  });
+});

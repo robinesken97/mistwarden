@@ -17,7 +17,7 @@ import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, SPELL_SCOPE_LABELS, spellScope, type SpellScopeName } from '@/utils/spells';
 import { filledStructure, itemStructureOf } from '@/utils/rules/effects/itemFields';
 import { srdWeaponByName } from '@/utils/rules/effects/attacks';
-import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
+import { srdChargedItem, SRD_POTION_ROLLS } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
 import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
@@ -270,11 +270,6 @@ function baseWeightsOf(subtype: string | null): string | null {
 }
 
 /** A Library item's facts: its structured fields (read from its text where the backfill has not reached it), its AC with the bonus, an SRD wand's charges. */
-/** SRD 5.1 healing potions: the hit points each restores, the roll a Library potion row shows (the Library stores no use roll). */
-const SRD_POTION_ROLLS: Record<string, string> = {
-  'potion of healing': '2d4+2', 'potion of greater healing': '4d4+4', 'potion of superior healing': '8d4+8', 'potion of supreme healing': '10d4+20',
-};
-
 export function libraryItemFacts(i: ItemSummary): ItemFacts {
   const s = filledStructure(i, { ...i, properties: i.properties ?? [] });
   const armor = armorOf({ ...i, ...s });
@@ -514,16 +509,33 @@ const SRD_CLASS_ICONS: Record<string, ClassIconKey | 'cleric' | 'druid' | 'palad
   paladin: 'paladin', ranger: 'bow', rogue: 'rogue', sorcerer: 'flame', warlock: 'warlock', wizard: 'hat',
 };
 
+/** [left, right] air beside each class picture's ink, as fractions of its square (the SVG's geometry and half its stroke): a symbol before a word takes them off (OriginGlyph). A new class-*.svg needs a row. */
+export const CLASS_ICON_INK: Record<string, [number, number]> = {
+  axe: [0.039, 0.036], book: [0.037, 0.038], bow: [0.252, 0.172], cleric: [0.067, 0.067], dagger: [0.041, 0.041], druid: [0.074, 0.074],
+  fist: [0.134, 0.118], flame: [0.132, 0.117], gear: [0.034, 0.032], harp: [0.179, 0.154], hat: [0.047, 0.037], leaf: [0.073, 0.073],
+  paladin: [0.042, 0.042], rogue: [0.06, 0.06], shield: [0.105, 0.105], sigil: [0.211, 0.205], swords: [0.039, 0.04], tentacles: [0.044, 0.04], warlock: [0.083, 0.083],
+};
+
+/** The picture a class row shows: the one it names (an administrator's pick), else its SRD name's own; undefined for neither. */
+function classPictureKey(row: { name: string; icon?: string | null }): string | undefined {
+  return row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : SRD_CLASS_ICONS[row.name.trim().toLowerCase()];
+}
+
+/** The ink insets of classPicture's picture. */
+export function classPictureInk(row: { name: string; icon?: string | null }): [number, number] | undefined {
+  return CLASS_ICON_INK[classPictureKey(row) ?? ''];
+}
+
 /** A class row's symbol: the icon its row names if it is a known one, else its SRD name's own, else the generic class symbol. */
 export function classSymbol(row: { name: string; icon?: string | null }): { src: string; ring: string } {
   const generic = optionSymbol('class');
-  const key = row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : SRD_CLASS_ICONS[row.name.trim().toLowerCase()];
+  const key = classPictureKey(row);
   return { ...generic, src: (key && ICON_URLS[`class-${key}`]) || generic.src };
 }
 
 /** A class row's symbol picture: the one its row names (an administrator's pick), else its SRD name's own, whatever its source; undefined for neither, and the row then shows the generic line icon. */
 export function classPicture(row: { name: string; icon?: string | null }): string | undefined {
-  const key = row.icon && (CLASS_ICON_KEYS as readonly string[]).includes(row.icon) ? row.icon : SRD_CLASS_ICONS[row.name.trim().toLowerCase()];
+  const key = classPictureKey(row);
   return key ? ICON_URLS[`class-${key}`] : undefined;
 }
 

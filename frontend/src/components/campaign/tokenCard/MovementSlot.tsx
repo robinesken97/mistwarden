@@ -24,7 +24,7 @@
 
 import { useState } from 'react';
 import socket from '@/services/socket';
-import { movementRule, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
+import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, type MoveMode } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
 import { Block, BlockHeader, BlockRows, Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -60,17 +60,17 @@ export default function MovementSlot(props: TokenCardSlotProps) {
 const MOVE_LABEL: Record<MoveMode, string> = { climb: 'Climb', swim: 'Swim' };
 const MOVE_SPEED: Record<MoveMode, string> = { climb: 'climbing', swim: 'swimming' };
 
-function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, dashed, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
+function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
   // The speed the budget is made of: Dash gives it again, standing up costs half of it.
-  const speed = budgetFt === null ? null : dashed ? budgetFt / 2 : budgetFt;
+  const speed = budgetFt === null ? null : budgetFt / movementBudgetFt(1, { dashed, dashes });
   const left = budgetFt === null ? null : leftChip(budgetFt, movedFt);
   const canDash = interactive && (gmView || mayMove === true);
   const prone = (token.conditions ?? []).some((c) => c.trim().toLowerCase() === 'prone');
   // Said on the row before asking: the server checks the same (utils/movementCost.ts standUpRefusal).
-  const cannotStand = counted && speed !== null ? standUpRefusal(speed, { dashed, movementFt: movedFt }) : null;
+  const cannotStand = counted && speed !== null ? standUpRefusal(speed, { dashed, dashes, movementFt: movedFt }) : null;
   const send = async (ask: () => ReturnType<typeof socket.setEconomy>) => {
     setBusy(true);
     setRefused(null);
@@ -144,7 +144,7 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       <Row
         lead={<ActionDisc name="dash" />}
         title="Dash"
-        line={<Parts parts={dashRefusal ? [dashRefusal] : [dashed ? 'Action used' : 'Action', speed === null ? 'Double speed' : `${speed * 2} ft`]} />}
+        line={<Parts parts={dashRefusal ? [dashRefusal] : [dashed ? 'Action used' : 'Action', speed === null ? 'Double speed' : `${dashed ? budgetFt : speed * 2} ft`]} />}
         trailing={<Button variant="soft" className={SLOT_BUTTON} aria-label={dashed ? 'Undo Dash' : 'Use Dash'} disabled={!canDash || busy || !!dashRefusal} onClick={() => void (dashed ? undoDash() : takeDash())}>{dashed ? 'Undo' : 'Use'}</Button>}
       />
       {standRow}

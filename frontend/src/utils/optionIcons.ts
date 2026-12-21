@@ -17,9 +17,13 @@ import { ancestryDamageType } from '@/utils/rules/effects/res';
 
 export const SRD_SPECIES_NAMES = ['dragonborn', 'dwarf', 'elf', 'gnome', 'half-elf', 'half-orc', 'halfling', 'human', 'tiefling'] as const;
 
-/** An icon's key: "species:elf" for an SRD species by name, case and source aside, else the generic "species". */
+/** The SRD's four subraces, which a sheet's race names on their own: each takes its species' icon. */
+const SUBRACES: Record<string, string> = { 'high-elf': 'elf', 'hill-dwarf': 'dwarf', 'lightfoot-halfling': 'halfling', 'rock-gnome': 'gnome' };
+
+/** An icon's key: "species:elf" for an SRD species or subrace by name, case and source aside, else the generic "species". */
 export function optionIconKey(kind: OptionKind, name: string): string {
-  const slug = name.trim().toLowerCase().replace(/\s+/g, '-');
+  const typed = name.trim().toLowerCase().replace(/\s+/g, '-');
+  const slug = SUBRACES[typed] ?? typed;
   return kind === 'species' && (SRD_SPECIES_NAMES as readonly string[]).includes(slug) ? `${kind}:${slug}` : kind;
 }
 

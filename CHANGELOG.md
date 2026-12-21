@@ -7,6 +7,21 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (Spells tab)
 - The 5E sheet's Spells tab: save DC, attack, spellcasting ability and the prepared count are four tiles of one height; each level's head shows its slots as gems that can be spent and given back, and a level without a spell keeps its head with the slots and says so underneath. Spells are the shared list rows, in two columns on a wide sheet (read down the left column first), with time, range, save or attack and damage or healing on one line. The slot bar above the tab is gone on Spells and stays on Overview. Casting itself is unchanged.
 
+### Changed (class and species with their symbols)
+- 5E sheet head: species and each class stand as their own parts, each behind its symbol, with a short hairline between them instead of the comma ("Human | Paladin 5"). Screen readers hear the sentence as before.
+- Features & traits: the group heads show the symbol of their class, species, background or feats, and a class's level stands beside its name. The four SRD subraces (High Elf, Hill Dwarf, Lightfoot Halfling, Rock Gnome) show their species' symbol.
+
+### Fixed (rules numbers on the sheet and in the Library)
+- A long rest ends the temporary hit points a character holds (before what its features give as the rest ends).
+- A dwarf in heavy armor keeps its speed without the Strength the armor asks for.
+- A Potion of Healing (and the greater, superior and supreme ones) given or taken from the Library has its roll, so drinking it heals.
+- Haste, Heroes' Feast, Irresistible Dance, Beacon of Hope and Gaseous Form no longer ask for a saving throw they only give advantage or disadvantage on. Importing the SRD spells again corrects the stored ones.
+- Passive Perception, Investigation and Insight go up by 5 with advantage and down by 5 with disadvantage (conditions, exhaustion, features), on the sheet and in the GM's character overview. A campaign that keeps conditions on rolls by hand keeps the plain score.
+- Adding or taking back an option of a class choice (Favored Enemy and the like) keeps what was typed into the feature's entry.
+- A prone creature crawls: each foot of its movement costs 2 feet, as climbing or swimming without the speed does.
+- Casting with a higher spell slot no longer rolls damage for spells whose damage is no part of casting them (Dimension Door, Bestow Curse, Geas and the like).
+- Wall of Fire and Wall of Ice roll their extra damage in a higher slot. Importing the SRD spells again corrects the stored ones.
+
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
 
