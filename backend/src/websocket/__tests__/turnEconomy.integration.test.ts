@@ -292,6 +292,33 @@ describe('Grapple and Shove', () => {
     expect(await effects()).toHaveLength(0);
   });
 
+  it('rolls with the advantage, disadvantage and dice that apply, but tells nothing of an effect only the DM knows', async () => {
+    const put = (target: Record<string, string>, modifiers: unknown[], hidden = false) => prisma.activeEffect.create({ data: {
+      campaignId, ...target, hidden, effect: toJson({ name: 'Charm', source: { kind: 'spell', name: 'Charm' }, modifiers }),
+    } });
+    const poisoned = async () => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId }), tok('cultist', 2, { conditions: ['Poisoned'] }),
+    ]) } });
+    /** Both sides' dice as they are rolled. */
+    const rolls = async (attacker = '1d20+5') => {
+      const id = (await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).contest!.id;
+      const first = waitForEvent<{ expression: string }>(player, 'dice.rolled');
+      await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression: attacker });
+      const one = (await first).expression;
+      const second = waitForEvent<{ expression: string }>(gm, 'dice.rolled');
+      await call(gm, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: '1d20+2' });
+      return [one, (await second).expression];
+    };
+    await poisoned();
+    await put({ targetCharacterId: charId }, [{ kind: 'roll', on: { kind: 'check', ability: 'str' }, mode: 'adv' }, { kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 4 } }]);
+    await put({ targetTokenId: 'cultist' }, [{ kind: 'minusDice', target: 'check.all', dice: { count: 1, sides: 6 } }], true);
+    expect(await rolls()).toEqual(['2d20kh1+1d4+5', '2d20kl1+2']);
+    // Advantage from the table and disadvantage picked by hand cancel.
+    expect((await rolls('2d20kl1+5'))[0]).toBe('1d20+1d4+5');
+    await automation({ conditionsOnRolls: 'manual' });
+    expect(await rolls()).toEqual(['1d20+1d4+5', '1d20+2']);
+  });
+
   it('ends when the grappled creature is moved out of reach, not when the grappler moves', async () => {
     await automation({ effects: 'auto' });
     await contest('attacker');

@@ -56,6 +56,7 @@ import { readEffects, type AbilityKey, type DamageType, type DiceFormula, type E
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
+import type { Token } from '../websocket/shared';
 import { currentHpInPlay } from '../utils/characterHp';
 import type { TimePass } from '../validators/effects';
 import { heavyLoad, restMinutes, tableRulesOf } from '../utils/rules/tableRules';
@@ -328,6 +329,35 @@ export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect
   let score = -Infinity;
   for (const ability of abilities) {
     const r = await saveRoller(campaignId, row, ability, disadvantage ? [{ label: disadvantage, effect: 'dis' }] : []);
+/**
+ * A skill check a player sends as a d20 with its bonus (a contest, services/turnEconomy.ts), as the table's rules roll it: the
+ * dice effects add, and where `conditionsOnRolls` is auto the advantage or disadvantage of conditions, effects, exhaustion
+ * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects only the GM knows of do not count.
+ */
+export async function skillCheckExpression(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions'>, skill: string, ability: AbilityKey, expression: string): Promise<string> {
+  const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
+  if (!picked) return expression;
+  const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
+  const sheet = character?.data as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | undefined;
+  const [applied, table] = await Promise.all([
+    effectsOn(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, false),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true, trackEncumbrance: true } }),
+  ]);
+  const inForm = sheet && formOf(sheet);
+  const mods = inForm ? [...formSheetModifiers(sheet, inForm.mind), ...collectModifiers({ applied })] : collectModifiers({ sheet, applied });
+  const dice = rollDiceExpression(rollDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], mods, sheet));
+  if (conditionsOnRollsMode(table?.automation) !== 'auto') return `${picked}${dice}${bonus}`;
+  const conditions = sheet ? sheet.conditions : token.conditions;
+  const strength = sheet?.stats?.strength?.score;
+  const { mode, modifier } = rollModeFor({
+    kind: 'check', ability: abilityName(ability), conditions: Array.isArray(conditions) ? conditions : [], exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
+    chosenMode: /kh/i.test(picked) ? 'advantage' : /kl/i.test(picked) ? 'disadvantage' : 'normal',
+    heavyLoad: !!sheet && !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
+    extra: sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods),
+  });
+  return `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`;
+}
+
     // Advantage or disadvantage is worth about 3.3 on a d20 (the mean of the better of two rolls over one).
     const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier + (r.mode.mode === 'advantage' ? 3.3 : r.mode.mode === 'disadvantage' ? -3.3 : 0);
     if (s > score) [best, score] = [ability, s];

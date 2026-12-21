@@ -63,6 +63,7 @@ import { takeOffCondition } from './effectConditions';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '../utils/movementCost';
 import { rollForMember } from './dice';
+import { skillCheckExpression } from './effectClock';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
@@ -441,7 +442,7 @@ export async function rollContest(io: Server, actor: EconomyActor, data: Contest
   const sight = token.visible === false ? null : await playersSeeing(actor.campaignId, token.id);
   const kept = !!sight && !sight.every;
   const rolled = await rollForMember(io, actor, {
-    expression: data.expression,
+    expression: await skillCheckExpression(actor.campaignId, token, data.skill, data.skill === 'athletics' ? 'str' : 'dex', data.expression),
     characterName: token.name,
     purpose: `${skillName(data.skill)} (${contest.kind === 'grapple' ? 'Grapple' : 'Shove'})`,
     kind: 'check',
