@@ -7,6 +7,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (rules numbers on the sheet and in the Library)
 - A long rest ends the temporary hit points a character holds (before what its features give as the rest ends).
 - A second Dash in one turn (Cunning Action, Action Surge) adds the speed again.
+- A dwarf in heavy armor keeps its speed without the Strength the armor asks for.
 
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.

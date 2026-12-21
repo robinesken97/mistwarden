@@ -1775,7 +1775,7 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
 /**
  * The speed the sheet works out: the species' base speed (`baseSpeed`) less
  * 10 feet in body armor whose Strength requirement the character does not
- * meet (SRD 5.1, "Armor"), then exhaustion by the campaign's rule
+ * meet (SRD 5.1, "Armor"; not a dwarf), then exhaustion by the campaign's rule
  * (exhaustionSpeed: 2014 halves it at level 2 and makes it 0 at level 5, 2024
  * takes 5 feet a level). Without a rule, exhaustion is left out: the speed
  * stored, printed and edited is the character's own, and only the sheet
@@ -1794,7 +1794,9 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   const storedStrength = recOf(recOf(recOf(data).stats).strength).score;
   const strength = typeof storedStrength === 'number' ? sheetAbilityScore(data, 'strength', storedStrength) : storedStrength;
   const body = bestWorn(wornArmor(data), 'body');
-  const short = !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
+  // Heavy armor never slows a dwarf (SRD 5.1, Dwarf, Speed).
+  const dwarf = body?.kind === 'heavy' && /\bdwarf\b/i.test(String(recOf(data).race ?? ''));
+  const short = !dwarf && !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
   terms.push(...statTerms(['speed.walk'], mods, data));
   // Haste doubles, Slow halves, a Haste's lethargy stops it: after the bonuses, before exhaustion. A half rounds down to 5 feet.
