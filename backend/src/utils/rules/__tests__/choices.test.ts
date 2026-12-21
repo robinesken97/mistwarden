@@ -448,6 +448,20 @@ describe('a sheet from before the choice block: its listed entries are its picks
     expect(readChoicePicks(learned.choices)).toContainEqual({ feature: PACT, option: 'pact of the tome', spells: ['Light'] });
   });
 
+  it('a pick typed in a second entry of the feature can be taken back, its text kept', () => {
+    const enemy = 'class:ranger:favored enemy';
+    const second = { name: 'Favored Enemy (Undead)', description: 'My own note' };
+    for (const extra of [{ featuresAndTraits: ['Favored Enemy (Beasts)', second] }, { featuresAndTraits: ['Favored Enemy (Beasts)'], features: [second] }]) {
+      const data = sheet([{ name: 'Ranger', level: 6 }], extra);
+      const next = ok(unpickChoice(data, NO_ROWS, { feature: enemy, option: 'Undead' }));
+      expect(view(next, enemy)).toMatchObject({ open: 1, picked: [{ option: 'beasts' }] });
+      expect(JSON.stringify(next)).toContain('My own note');
+    }
+    // Listed only in the old field: the entry written for the sheet keeps what is left.
+    const old = sheet([{ name: 'Ranger', level: 6 }], { features: ['Favored Enemy (Beasts, Undead)'] });
+    expect(names(ok(unpickChoice(old, NO_ROWS, { feature: enemy, option: 'Undead' })))).toEqual(['Favored Enemy (Beasts)']);
+  });
+
   it('the names kept in the feature\'s own entry too, and a further pick keeps them', () => {
     const data = sheet([{ name: 'Ranger', level: 6 }], { featuresAndTraits: ['Favored Enemy (Humanoids: orcs, goblins)'] });
     const enemy = 'class:ranger:favored enemy';
