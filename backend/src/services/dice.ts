@@ -181,6 +181,12 @@ async function namedToOf(campaignId: string, tokenId: string): Promise<NamedTo> 
   return { list, all: list.length === members.length };
 }
 
+/** Whether every member of the campaign reads this character's sheet whole. */
+async function readByAll(campaignId: string, characterId: string): Promise<boolean> {
+  const row = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true } });
+  return !!row && sheetReadByAll(campaignId, row);
+}
+
 /**
  * Roll `data` (a DiceRollSchema payload) for `roller`, who the caller has
  * checked may roll (canRollDice). `rollerSocket` is the
@@ -311,8 +317,9 @@ export async function rollForMember(
   const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules')) ? token.characterId : null;
   const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
   let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
-  // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads, keeps it.
-  if (rerolls.length && (masked || sheet || !namedAll || audience?.shapeOnly.length)) {
+  // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
+  // where the roll names no character), keeps it.
+  if (rerolls.length && (masked || sheet || !namedAll || audience?.shapeOnly.length || (ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled!))))) {
     rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
   }
   // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.

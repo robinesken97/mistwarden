@@ -358,10 +358,10 @@ describe('reroll rules in a roll', () => {
     const map = await prisma.map.create({ data: { campaignId, name: 'Field', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, annotations: [], tokens: toJson([token]) } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: map.id } });
     const socket = await connect(gm);
-    const rolled = async (from: ClientSocket) => {
+    const rolled = async (from: ClientSocket, more: Record<string, unknown> = {}) => {
       diceShow(0.3, 0, 0.5);
       const heard = waitForEvent<Rolled>(from, 'dice.rolled');
-      expect((await roll(from, { kind: 'save', purpose: 'Dexterity Save', tokenId: token.id, mapId: map.id })).ok).toBe(true);
+      expect((await roll(from, { kind: 'save', purpose: 'Dexterity Save', tokenId: token.id, mapId: map.id, ...more })).ok).toBe(true);
       const answer = await heard;
       jest.restoreAllMocks();
       return answer;
@@ -373,6 +373,15 @@ describe('reroll rules in a roll', () => {
     const kept = await rolled(socket);
     expect(kept.breakdown.rolls[0].results).toEqual([11]);
     expect(JSON.stringify(kept)).not.toContain('Lucky');
+    // An NPC sheet's token by its public name: the players do not read the sheet, so not its rule either, a creature named in the roll or not.
+    const npc = await prisma.character.create({ data: { userId: gm.id, campaignId, name: 'Orvane', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet()) } });
+    await prisma.map.update({ where: { id: map.id }, data: { tokens: toJson([{ ...token, name: 'Guard', characterId: npc.id }]) } });
+    for (const named of [{ characterName: undefined }, { characterName: 'Orvane' }]) {
+      const guard = await rolled(socket, named);
+      expect(guard.breakdown.rolls[0].results).toEqual([11]);
+      expect(guard.purpose).toBe('Dexterity Save (Reroll: 1 → 11)');
+    }
+    await prisma.character.delete({ where: { id: npc.id } });
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
     await prisma.map.delete({ where: { id: map.id } });
   });
