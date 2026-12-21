@@ -201,7 +201,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     return {
       ...e,
       ...(spend && { [slot]: true }),
-      ...(data.action === 'dash' && { dashed: true }),
+      ...(data.action === 'dash' && { dashed: true, dashes: e.dashed ? (e.dashes ?? 1) + 1 : 1 }),
       ...(data.action === 'disengage' && { disengaged: true }),
       ...(data.action === 'ready' && { readied: { trigger: data.trigger! } }),
     };
@@ -307,6 +307,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     const next: TurnEconomy = { ...e, ...patch };
     const speed = speeds && e.dashed ? turnSpeed(speeds, e.moving) : null;
     if (speed !== null && next.movementFt > movementBudgetFt(speed, {})) return 'Already moved with it';
+    if (!next.dashed) delete next.dashes;
     if (readied === null) delete next.readied;
     if (moving === null) delete next.moving;
     else if (moving) next.moving = moving;

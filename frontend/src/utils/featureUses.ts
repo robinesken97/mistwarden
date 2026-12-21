@@ -149,7 +149,7 @@ export type CreatedSlotsHook = (sheet: FifthEditionCharacterData) => { sheet: Fi
  * is not refilled: the changes name the roll to make. A long rest also
  * ends concentration, and restores hit points to the
  * maximum (not under the table's `none` or `slow` long rest healing, where only Hit Dice spent heal), half the hit dice (rounded down, at least one, pool by pool in
- * the sheet's order), every spell slot, and takes one level of exhaustion.
+ * the sheet's order), every spell slot, takes one level of exhaustion and every temporary hit point.
  *
  * Pact slots kept apart (`spellcasting.pactSlots`) come back on either rest
  * (SRD 5.1 and 5.2, Warlock, Pact Magic). A sheet saved before keeps them
@@ -284,6 +284,12 @@ export function takeRest(
       changes.push(`Hit points ${sheet.hp.current} → ${sheet.hp.maximum}`);
       out.hp = { ...sheet.hp, current: sheet.hp.maximum };
     } else changes.push('Hit points stay as they are: Hit Dice heal');
+  }
+  // Temporary hit points last no longer than a long rest (SRD 5.1); a feature's new grant comes after.
+  if (sheet.hp && sheet.hp.temporary > 0) {
+    changes.push(`Temporary hit points ${sheet.hp.temporary} → 0`);
+    const { temporaryFrom: _mark, ...hp } = out.hp ?? sheet.hp;
+    out.hp = { ...hp, temporary: 0 };
   }
 
   const pools = sheet.hitDice ?? [];
