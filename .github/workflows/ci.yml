@@ -32,6 +32,13 @@ on:
 permissions:
   contents: read
 
+# Mistwarden, 2026-12-21: a push to a pull request cancels its run for the
+# commit before. A run of a push or a manual start has a group of its own, so
+# nothing on dev or main is ever cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Mistwarden, 2026-12-14: a pull request into dev that changes nothing but
   # frontend/src has no use for the backend jobs, which were the longest in the
