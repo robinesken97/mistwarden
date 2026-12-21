@@ -50,10 +50,10 @@ const end = (payload: object, characterId = aria) => call('gm', 'character.lasti
 const stored = async (id = aria): Promise<Sheet> => (await prisma.character.findUniqueOrThrow({ where: { id } })).data as unknown as Sheet;
 const held = async (id = aria) => ((await stored(id)).activeEffects ?? []).map((e) => e.id);
 const put = (agent: typeof gm, data: unknown, extra: object = {}, id = aria) => agent.put(`/api/characters/${id}`).send({ data, ...extra });
-/** Once a socket has had what was sent to it before now: a round trip of its own. */
+/** Once a socket has had what was sent to it before now: a round trip of its own. Not a state request: past five a second those go unanswered. */
 async function settled(who: keyof typeof sockets): Promise<void> {
-  const done = waitForEvent(sockets[who], 'effects.state');
-  sockets[who].emit('effects.request_state');
+  const done = waitForEvent(sockets[who], 'pong');
+  sockets[who].emit('ping');
   await done;
 }
 /** The hit points the player is sent for what their own socket sends. */
