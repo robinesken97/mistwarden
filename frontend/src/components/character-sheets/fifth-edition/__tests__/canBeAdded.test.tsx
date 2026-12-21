@@ -191,6 +191,17 @@ describe('a spell that adds dice and is not running', () => {
     expect(document.getElementById(button.getAttribute('aria-describedby')!)).toHaveTextContent('Cast is off');
   });
 
+  it('shows Branding Smite with the winged sword, before the cast and while it runs', () => {
+    const sheet = { ...paladin, spellcasting: { ...paladin.spellcasting, spells: [{ name: 'Branding Smite', level: 2, prepared: true }] } } as unknown as FifthEditionCharacterData;
+    const sword = () => addedTo('Dagger').getByRole('listitem').querySelector('[data-smite]');
+    draw(casting(), [], sheet);
+    expect(addedTo('Dagger').getByRole('button', { name: 'Cast Branding Smite' })).toBeTruthy();
+    expect(sword()).toBeTruthy();
+    draw(casting(), [{ ...mark, id: 'fx-brand', effect: { ...srdSpellEffect('Branding Smite')! } }], sheet);
+    expect(addedTo('Dagger').getByRole('switch', { name: 'Branding Smite on Dagger' })).toBeTruthy();
+    expect(sword()).toBeTruthy();
+  });
+
   it('is a switch once the spell runs, and the Cast button is gone', () => {
     draw(casting(), [favor]);
     const rows = addedTo('Unarmed Strike');

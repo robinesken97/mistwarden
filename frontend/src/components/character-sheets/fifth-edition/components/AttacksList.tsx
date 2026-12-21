@@ -162,6 +162,12 @@ const extraParts = (type: DamageType | null | undefined, dice: string | null, fa
 /** Both kinds of row stand in the same two trailing columns' width: the switch or the button, right-aligned. */
 const EXTRA_SLOT = 72;
 
+/** A spell's disc in this block, in its school's colour (grey where the sheet names none): a smite its winged sword, else the effect's symbol. */
+const ExtraDisc: React.FC<{ name: string; school?: string; icon: React.ComponentProps<typeof StateIcon>['name'] }> = ({ name, school, icon }) => {
+  const smite = smiteIcon(name);
+  return <SymbolDisc icon={smite} ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10">{smite ? undefined : <StateIcon name={icon} size={20} />}</SymbolDisc>;
+};
+
 /**
  * A running spell's rider on this attack (ride mock legend 3): the effect's symbol, the spell's name, under it the damage type, the rider's
  * dice and one key fact (the marked creature, or the time left), or in yellow why it is off; a switch at the right. On by default where the
@@ -179,7 +185,7 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
     <StaticLibraryRow
       data-attack-rider={rider.name}
       // The spell's symbol in a ring of its school's colour, grey where the sheet does not name the school (ride mock `.ring.r-div`).
-      symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>}
+      symbol={<ExtraDisc name={rider.name} school={school} icon={icon} />}
       name={<span className={CAP}>{rider.name}</span>}
       parts={extraParts(rider.type, dice, fact)}
       slots={[{ width: EXTRA_SLOT, center: true, node: <OnOff label={`${rider.name} on ${attackName}`} checked={on} onChange={onChange} /> }]}
@@ -230,7 +236,7 @@ const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({
   return (
     <StaticLibraryRow
       data-attack-castable={extra.name}
-      symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={knownStateIcon(extra.name) ?? 'boon'} size={20} /></SymbolDisc>}
+      symbol={<ExtraDisc name={extra.name} school={school} icon={knownStateIcon(extra.name) ?? 'boon'} />}
       name={<span className={CAP}>{extra.name}</span>}
       parts={extraParts(extra.type, extra.dice, 'Not running')}
       slots={[{ width: EXTRA_SLOT, center: true, node: button }]}

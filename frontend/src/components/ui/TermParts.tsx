@@ -21,7 +21,7 @@ import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { knownStateIcon } from '@/utils/tokenStates';
-import { classPicture, optionSymbol, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
+import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import DamageTypeIcon from './DamageTypeIcon';
@@ -75,6 +75,8 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   const state = knownStateIcon(label);
   if (kind === 'feature') {
     if (state) return { state };
+    const smite = smiteIcon(label);
+    if (smite) return { line: smite };
     const picture = featurePicture(key);
     return picture ? { picture } : null;
   }
