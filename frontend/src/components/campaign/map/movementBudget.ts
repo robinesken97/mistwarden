@@ -103,10 +103,10 @@ export function useMovePath(
   const x = token?.position.x;
   const y = token?.position.y;
   const size = token?.size;
-  // Climbing or swimming without the speed costs double, as the server counts it (services/movement.ts).
+  // Crawling, and climbing or swimming without the speed, cost double, as the server counts it (services/movement.ts).
   // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
   const statSpeed = token?.statBlock?.speed;
-  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') });
+  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions);
   return useMemo(
     () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly, size, slowed }, movedFt, budgetFt }),
     [x, y, size, feetPerSquare, diagonalRule, difficult, costly, slowed, movedFt, budgetFt],

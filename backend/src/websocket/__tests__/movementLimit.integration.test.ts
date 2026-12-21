@@ -184,6 +184,13 @@ describe('a move on the creature\'s own turn', () => {
     expect(moved('brann')).toBe(30);
   });
 
+  it('counts each foot twice for a prone creature, which can only crawl', async () => {
+    await patchToken('brann', { conditions: ['Prone'] });
+    expect(await drop(player, 'brann', { x: 5, y: 1 })).toContain('40 ft');
+    expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
+    expect(moved('brann')).toBe(30);
+  });
+
   it('takes the best of walking and flying, the effects on it, and 0 while grappled', async () => {
     fight('hawk');
     expect(await drop(gm, 'hawk', { x: 13, y: 12 })).toBeNull();

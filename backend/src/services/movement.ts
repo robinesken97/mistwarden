@@ -100,7 +100,7 @@ export async function reserveMove(tx: Prisma.TransactionClient, campaignId: stri
       difficult,
       costly: dear,
       size: token.size,
-      slowed: moveIsSlowed(moving, speeds),
+      slowed: moveIsSlowed(moving, speeds, token.conditions),
     }));
   let feet = 0;
   let turn = '';

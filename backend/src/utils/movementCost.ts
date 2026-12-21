@@ -44,8 +44,12 @@ export interface MoveRules {
 export type MoveMode = 'climb' | 'swim';
 export const MOVE_MODES: readonly MoveMode[] = ['climb', 'swim'];
 
-/** Whether a move in `mode` costs extra: climbing or swimming without the speed for it (SRD 5.1, Climbing, Swimming, Crawling). */
-export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?: number | null; swim?: number | null }): boolean {
+/**
+ * Whether each foot costs 1 extra: crawling, which is all a prone creature can do, or climbing or swimming without the
+ * speed for it (SRD 5.1, Climbing, Swimming, Crawling; Being Prone). `conditions`: the mover's token's.
+ */
+export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?: number | null; swim?: number | null }, conditions?: readonly string[] | null): boolean {
+  if (conditions?.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'prone')) return true;
   if (!mode) return false;
   const speed = speeds[mode];
   return !(typeof speed === 'number' && speed > 0);
