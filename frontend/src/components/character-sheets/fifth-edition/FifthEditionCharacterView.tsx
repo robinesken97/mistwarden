@@ -107,7 +107,6 @@ import type { Ability } from '@/utils/levelUp';
 import { DieIcon } from '@/components/ui/DieButton';
 import Tooltip from '@/components/ui/Tooltip';
 import { dieForExpression } from '@/utils/rollFormula';
-import { SAVE_ICON } from './components/skillIcons';
 import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
@@ -931,9 +930,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, proficient && 'bg-(--sheet-accent)')} />
-                <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[9.1rem]/save:block" />
-                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. It and the saving throw's symbol show only where the column (the button's width) holds them with 8 px at each side. */}
-                {rolls && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[9.1rem]/save:block" />}
+                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. It shows only where the column (the button's width) holds it with 8 px at each side. No saving throw symbol here: the pip and the word say it. */}
+                {rolls && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[7.8rem]/save:block" />}
                 <span className={CAP}>Save {formatModifier(worked.total)}</span>
               </>
             );
