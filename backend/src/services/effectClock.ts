@@ -52,7 +52,7 @@ import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
-import { readEffects, type AbilityKey, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type TurnHook } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type ContextTag, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
@@ -237,6 +237,17 @@ export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'tar
     .flatMap((r) => readEffects([r.effect]) ?? []);
 }
 
+/** What a save is against, as the tags features wait on (Gnome Cunning, Dwarven Resilience, Fey Ancestry, Brave); a tag nothing speaks for stays open. */
+export type SaveTags = Partial<Record<ContextTag, true>>;
+export function saveTags(from: { spell?: boolean; magic?: boolean; damage?: ReadonlyArray<string | null | undefined>; effect?: Pick<Effect, 'modifiers'> }): SaveTags {
+  const given = (from.effect?.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition as string] : []));
+  return {
+    ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }),
+    ...((from.damage?.includes('poison') || given.includes('poisoned')) && { vsPoison: true }),
+    ...Object.fromEntries(Object.entries(AURA_SAVE_CONDITIONS).flatMap(([condition, tag]) => (given.includes(condition) ? [[tag, true]] : []))),
+  };
+}
+
 /**
  * The row's target as it rolls a save: a 5E character from its sheet, a token
  * from its stat block, each with the table's effects on it counted. Null where
@@ -251,7 +262,7 @@ export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'tar
  * bonuses alike. Its conditions stay the sheet's. A form whose creature is gone
  * from the library is the GM's to roll.
  */
-export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey, more: RollModeReason[] = [], hiddenToo = true): Promise<SaveRoller | null> {
+export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey, more: RollModeReason[] = [], hiddenToo = true, tags: SaveTags = {}): Promise<SaveRoller | null> {
   const live = await effectsOn(campaignId, row, hiddenToo);
   const sel = { kind: 'save' as const, ability };
   if (row.targetCharacterId) {
@@ -267,7 +278,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
       heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
-      extra: [...sheetRollReasons(sheet, sel, mods), ...more],
+      extra: [...sheetRollReasons(sheet, sel, mods, tags), ...more],
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
     const form = inForm ? await formViewOf(sheet) : null;
@@ -288,7 +299,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const mods = collectModifiers({ applied: live });
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
-    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...rollReasons(sel, mods, {}), ...more] });
+    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...rollReasons(sel, mods, tags), ...more] });
     return {
       bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
       statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null },
@@ -319,17 +330,6 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
 }
 
 /**
- * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose
- * (services/combatEvents.ts): one it passes on its own first, then the highest bonus weighed with its roll mode (advantage
- * or disadvantage, `disadvantage` named by Heightened Spell included, about 3.3 either way), then one with no bonus (the GM's
- * call), one it fails on its own last; the first listed where they tie.
- */
-export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[], disadvantage?: string): Promise<AbilityKey> {
-  let best = abilities[0];
-  let score = -Infinity;
-  for (const ability of abilities) {
-    const r = await saveRoller(campaignId, row, ability, disadvantage ? [{ label: disadvantage, effect: 'dis' }] : []);
-/**
  * A skill check a player sends as a d20 with its bonus (a contest, services/turnEconomy.ts), as the table's rules roll it: the
  * dice effects add, and where `conditionsOnRolls` is auto the advantage or disadvantage of conditions, effects, exhaustion
  * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects only the GM knows of do not count.
@@ -358,6 +358,17 @@ export async function skillCheckExpression(campaignId: string, token: Pick<Token
   return `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`;
 }
 
+/**
+ * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose
+ * (services/combatEvents.ts): one it passes on its own first, then the highest bonus weighed with its roll mode (advantage
+ * or disadvantage, `disadvantage` named by Heightened Spell included, about 3.3 either way), then one with no bonus (the GM's
+ * call), one it fails on its own last; the first listed where they tie.
+ */
+export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[], disadvantage?: string, tags?: SaveTags): Promise<AbilityKey> {
+  let best = abilities[0];
+  let score = -Infinity;
+  for (const ability of abilities) {
+    const r = await saveRoller(campaignId, row, ability, disadvantage ? [{ label: disadvantage, effect: 'dis' }] : [], true, tags);
     // Advantage or disadvantage is worth about 3.3 on a d20 (the mean of the better of two rolls over one).
     const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier + (r.mode.mode === 'advantage' ? 3.3 : r.mode.mode === 'disadvantage' ? -3.3 : 0);
     if (s > score) [best, score] = [ability, s];
@@ -388,10 +399,11 @@ export async function rollRowSave(
    * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null. `audience`: the
    * players sent that creature, who read a save that would be public without `keptTo` (a character's own sheet, as its
    * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
+   * `tags`: what the save is against (saveTags).
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean } | null> {
-  const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : []);
+  const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : [], true, asked?.tags);
   if (!roller) return null;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
   if (roller.mode.autoFail) return { total: null, passed: false, named };
@@ -442,7 +454,9 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const owed = `make a ${label} saving throw, ${dcText}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
-  const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc);
+  const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
+    tags: saveTags({ spell: effect.source.kind === 'spell', magic: await sourceIsMagical(campaignId, effect.source), effect }),
+  });
   if (!saved) return tellIt(`${owed} (roll it by hand)`);
   const { total, passed, named } = saved;
   const said = `${label} saving throw, ${dcText}: ${total ?? (passed ? 'succeeds' : 'fails')}${named.length ? ` (${named.join(', ')})` : ''}`;

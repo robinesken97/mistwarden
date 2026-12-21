@@ -27,6 +27,7 @@ import { clearOffers } from '../../services/reactions';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { seenBy } from '../../services/effects';
 import * as damageHandlers from '../handlers/damage';
+import { SRD_SPECIES_FEATURES } from '../../utils/rules/effects/srdFeatures.species';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import type { Socket as ClientSocket } from 'socket.io-client';
 
@@ -264,6 +265,26 @@ describe('putting the effect on', () => {
     // Never twice.
     expect((await ask('gm', 'combat.apply', { eventId })).ok).toBe(false);
     expect(await rows()).toHaveLength(2);
+  });
+
+  it('rolls the save with what the target has against magic, poison, charm or fear, and without it where the save is against none', async () => {
+    const trait = (key: string) => ({ featuresAndTraits: [{ description: '', ...SRD_SPECIES_FEATURES[key], name: key.split(':')[2] }] });
+    const rolled = async (key: string, over: Record<string, unknown>) => {
+      await sheet(rogueId, { ...rogue(), ...trait(key) });
+      const { eventId, error } = await save('gm', { targetTokenIds: ['bob'], ...over });
+      expect(error).toBeUndefined();
+      expect(await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'roll' })).toMatchObject({ ok: true });
+      return (await prisma.diceRoll.findFirstOrThrow({ where: { campaignId, kind: 'save' }, orderBy: { rolledAt: 'desc' } })).expression.split('+')[0];
+    };
+    const poison = (type: string) => ({ spell: undefined, ability: 'con', damage: { expression: '1d4', parts: [{ expression: '1d4', type }] } });
+    expect(await rolled('species:gnome:gnome cunning', {})).toBe('2d20kh1');
+    expect(await rolled('species:gnome:gnome cunning', { spell: undefined })).toBe('1d20');
+    expect(await rolled('species:dwarf:dwarven resilience', poison('poison'))).toBe('2d20kh1');
+    expect(await rolled('species:dwarf:dwarven resilience', poison('fire'))).toBe('1d20');
+    expect(await rolled('species:halfling:brave', { spell: { name: 'Fear', slotLevel: 3 } })).toBe('2d20kh1');
+    expect(await rolled('species:halfling:brave', {})).toBe('1d20');
+    expect(await rolled('species:*:fey ancestry', { spell: { name: 'Charm Person', slotLevel: 1 } })).toBe('2d20kh1');
+    expect(await rolled('species:*:fey ancestry', {})).toBe('1d20');
   });
 
   it('puts the effect on a creature of the table only after the player\'s own save, never pending', async () => {
