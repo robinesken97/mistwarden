@@ -17,6 +17,7 @@ import type { ItemSummary } from '@/types/items';
 import { AttacksList } from '../components/AttacksList';
 import { dieTips } from '../components/attackParts';
 import { PrintSheet } from '../print/PrintSheet';
+import { itemSymbol } from '@/utils/libraryRowContent';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import storedSheet from '../../__tests__/storedSheets/5e.json';
 import minimalSheet from '../../__tests__/storedSheets/minimal/5e.json';
@@ -100,8 +101,8 @@ describe('the unarmed strike and Martial Arts rows', () => {
     inventory: [{ name: 'Shortsword', equipped: true }],
     attacks: [],
   });
-  /** The tags and classes a row is made of, without its words, the symbols' drawings and the "(equipped item)" tag only an item's row carries. */
-  const shape = (el: Element): string => el instanceof SVGElement ? 'svg' : `${el.tagName}.${el.className}(${[...el.children].filter((c) => c.textContent?.trim() !== '(equipped item)').map(shape).join(',')})`;
+  /** The tags and classes a row is made of, without its words and the symbols' drawings. */
+  const shape = (el: Element): string => el instanceof SVGElement ? 'svg' : `${el.tagName}.${el.className}(${[...el.children].map(shape).join(',')})`;
 
   it('the unarmed strike row is built like a weapon row, to the last class', () => {
     // A blowgun deals a flat 1 as the unarmed strike deals its flat number: both have no die on the damage (RollEntry), so the rows are alike.
@@ -164,6 +165,15 @@ describe('a library weapon with a +1 bonus reads the same on the sheet, the prin
   });
 });
 
+describe('the symbol before an attack', () => {
+  it('is the weapon\'s, never the bag, for an inventory row without a kind, and the bow\'s for a Dart', () => {
+    render(<FifthEditionCharacterView character={fighter({ inventory: [{ name: 'Longsword', equipped: true }, { name: 'Dart', equipped: true }] })} />);
+    const pictures = [...actions().querySelectorAll('.symbol-disc img')].map((img) => img.getAttribute('src'));
+    expect(pictures).toEqual(expect.arrayContaining([itemSymbol('weapon', null).src, itemSymbol('bow', null).src]));
+    expect(pictures).not.toContain(itemSymbol('', null).src);
+  });
+});
+
 describe('two-weapon fighting on the sheet', () => {
   const pair = (over: Record<string, unknown> = {}) => fighter({ inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }], ...over });
 
@@ -171,7 +181,7 @@ describe('two-weapon fighting on the sheet', () => {
     render(<FifthEditionCharacterView character={pair()} onRoll={vi.fn()} />);
     const section = within(actions());
     expect(section.getByText(/Dagger \(Off-hand\)\./)).toBeInTheDocument();
-    expect(section.getByText(/Finesse, light, thrown \(20\/60\), bonus action\./)).toBeInTheDocument();
+    expect(section.getByText(/Finesse, light, thrown 20\/60 ft, bonus action\./)).toBeInTheDocument();
     // Strength 16 and proficiency +2: +5 to hit, and 1d4 with no +3.
     fireEvent.click(section.getByRole('button', { name: 'How Dagger (Off-hand) is worked out' }));
     const damageLine = [...actions().querySelectorAll('.parts-line')].find((p) => p.textContent!.includes('1d4') && p.querySelector('[data-term="die"]'))!;
