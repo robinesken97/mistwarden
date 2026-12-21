@@ -17,7 +17,7 @@ export const TRAITS = ['magical', 'silvered', 'adamantine'] as const;
 export type Trait = (typeof TRAITS)[number];
 
 /** The weapon picked from the Item Library: its id, name, and what itemHit reads from it. */
-export interface HandWeapon { id: string; name: string; type: DamageType | null; traits: HitTraits }
+export interface HandWeapon { id: string; name: string; type: DamageType | null; traits: HitTraits; symbol?: { src: string; ring: string } }
 
 /**
  * What the hit is made with, as the server works it out (websocket/handlers/damage.ts

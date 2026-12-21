@@ -188,7 +188,7 @@ export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add i
         // The Library row's meta line (the ring is the rarity). No price: with it the line does not fit the 360 px dialog beside Add.
         parts: metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance })),
         group: capital(i.kind),
-        symbol: itemSymbol(i.kind, i.rarity),
+        symbol: itemSymbol(i.kind, i.rarity, i),
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
       onClose={onClose}
