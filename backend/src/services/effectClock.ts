@@ -42,10 +42,10 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
-import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
+import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { gmRoller, rollForMember, type CombatRoll, type DiceRoller } from './dice';
 import { firstDieIs } from '../utils/foretold';
 import { keptD20 } from '../utils/rules/combatResolve';
@@ -294,6 +294,27 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     };
   }
   return null;
+}
+
+/**
+ * A 5E character's death save: the bonuses to every saving throw, its sheet's and the table's effects' (Aura of Protection),
+ * no ability's; where `conditionsOnRolls` is auto, with the advantage (Beacon of Hope) or disadvantage (exhaustion 3) that applies.
+ */
+export async function deathSaveRoller(campaignId: string, character: { id: string; data: unknown }, hiddenToo: boolean): Promise<{ bonus: number; expression: string }> {
+  const [applied, table] = await Promise.all([
+    effectsOn(campaignId, { targetCharacterId: character.id, targetTokenId: null }, hiddenToo),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
+  ]);
+  const sheet = character.data as { conditions?: string[]; exhaustionLevel?: unknown };
+  const mods = collectModifiers({ sheet, applied });
+  const ruled = conditionsOnRollsMode(table?.automation) !== 'auto' ? null : rollModeFor({
+    kind: 'save', conditions: Array.isArray(sheet.conditions) ? sheet.conditions : [], exhaustion: sheet.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
+    // A death save is a saving throw tied to no ability.
+    extra: [...sheetRollReasons(sheet, { kind: 'death' }, mods), ...sheetRollReasons(sheet, { kind: 'save' }, mods)],
+  });
+  const bonus = deathSaveBonus(sheet, mods) + (ruled?.modifier ?? 0);
+  const d20 = ruled?.mode === 'advantage' ? '2d20kh1' : ruled?.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  return { bonus, expression: `${d20}${rollDiceExpression(rollDiceTerms(['save.all'], mods, sheet))}${bonus ? formatModifier(bonus) : ''}` };
 }
 
 /**

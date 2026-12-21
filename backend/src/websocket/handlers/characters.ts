@@ -40,12 +40,12 @@ import { rollForMember } from '../../services/dice';
 import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
 import { withConcentrationSave, type PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier, wearsAdamantine } from '../../utils/rules/fifthEdition';
-import { deathSaveBonus } from '../../utils/rules/effects';
+import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { campaignEffectsMode, inForce } from '../../services/effects';
 import { endSheetConcentration } from '../../services/sheetConcentration';
-import { saveRoller } from '../../services/effectClock';
+import { deathSaveRoller, saveRoller } from '../../services/effectClock';
 import { controlSavesOnDamage } from '../../services/effectControl';
 import { droppedToZero, mayNameAttacker, onReducedToZero, type KilledCreature } from '../../services/featureKill';
 import { damageThroughBuffers } from '../../utils/rules/effects/buffers';
@@ -1140,23 +1140,28 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: 'A death save is rolled on that character\'s turn' });
         return;
       }
-      // A saving throw like any: what features add to saves (Stone of Good Luck) counts, a hand-rolled d20 included.
-      const bonus = deathSaveBonus(character.data);
+      // A saving throw like any: what features and the table's effects add to saves (Stone of Good Luck, Aura of Protection)
+      // counts, a hand-rolled d20 included. Bonus dice, advantage and disadvantage are the server's roll only.
+      // An NPC's death save, that it is dying at all, is the GM's alone (services/sheetHp.ts).
+      const secret = !(await sheetReadByAll(socket.campaignId, character));
+      const save = await deathSaveRoller(socket.campaignId, character, secret && socket.role === 'GM');
+      let bonus = save.bonus;
       let d20: number;
       if (typeof byHand === 'number') {
         d20 = byHand;
       } else {
         const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-          expression: bonus ? `1d20${formatModifier(bonus)}` : '1d20', characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
-          // An NPC's death save, that it is dying at all, is the GM's alone (services/sheetHp.ts).
-          ...(!(await sheetReadByAll(socket.campaignId, character)) && { secret: true }),
+          expression: save.expression, characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
+          ...(secret && { secret: true }),
         }, socket);
         if (!rolled.ok) {
           if (turn === 'marked' || turn === 'owed') unmarkDeathSaveRolled(socket.campaignId, turn === 'owed' ? characterId : undefined);
           socket.emit('error', { message: rolled.error });
           return;
         }
-        d20 = rolled.roll.result - bonus;
+        // The natural d20 decides a 1 and a 20; everything else in the total is the bonus.
+        d20 = keptD20(rolled.roll.breakdown) ?? rolled.roll.result - bonus;
+        bonus = rolled.roll.result - d20;
       }
 
       const byHandRoll = typeof byHand === 'number';
@@ -1347,15 +1352,15 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const taken = await takeConcentrationSave(characterId);
       if (!taken) return;
       const d20 = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
+      const secret = (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true;
+      // The table's effects count (Bless, Aura of Protection), a form's save too; the sheet alone for a form gone from the library.
+      const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
         expression: `${d20}${save?.dice ?? ''}${formatModifier(save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
         characterName: character.name,
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
         label: `Concentration · DC ${taken.save.dc}`,
-      const secret = (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true;
-      // The table's effects count (Bless, Aura of Protection), a form's save too; the sheet alone for a form gone from the library.
-      const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
         // Checked by the roll's own schema (validators/dice.ts), as any roll's are. An NPC sheet's save, its name and
         // the DC its damage set, is the GM's alone (services/sheetHp.ts).
         tokenId: data.tokenId, mapId: data.mapId, secret,

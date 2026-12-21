@@ -211,6 +211,40 @@ describe('deathSave.roll', () => {
     expect(saves.successes + saves.failures).toBeGreaterThanOrEqual(roll.result === 20 ? 0 : 1);
   });
 
+  it('counts the table\'s effects (Aura of Protection, Bless, Beacon of Hope), exhaustion 3 and the switch for conditions on rolls', async () => {
+    const roll = async () => {
+      const owner = await connect('owner');
+      const rolled = waitForEvent<{ expression: string; result: number }>(owner, 'dice.rolled');
+      const result = waitForEvent<{ d20: number; proposed: Saves }>(owner, 'deathSave.result');
+      owner.emit('deathSave.roll', { characterId });
+      return { roll: await rolled, said: await result };
+    };
+    const on = (modifiers: unknown[], hidden = false) => prisma.activeEffect.create({ data: { campaignId, targetCharacterId: characterId, hidden, effect: toJson({ name: randomUUID(), source: { kind: 'manual', name: randomUUID() }, modifiers }) } });
+    try {
+      // Aura of Protection's bonus and a die, the die never part of the natural d20; a hidden effect stays the DM's.
+      await on([{ kind: 'bonus', target: 'save.all', amount: 3 }]);
+      await on([{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }]);
+      await on([{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 6 } }], true);
+      const plain = await roll();
+      expect(plain.roll.expression).toBe('1d20+1d4+3');
+      expect(plain.roll.result - plain.said.d20).toBeGreaterThanOrEqual(4);
+      expect(plain.said.d20).toBeLessThanOrEqual(20);
+
+      await setSheet(0);
+      await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet(0), exhaustionLevel: 3 }) } });
+      expect((await roll()).roll.expression).toBe('2d20kl1+1d4+3');
+      // Advantage on death saves against it: a normal roll.
+      await on([{ kind: 'roll', on: { kind: 'death' }, mode: 'adv' }]);
+      expect((await roll()).roll.expression).toBe('1d20+1d4+3');
+      await setSheet(0);
+      expect((await roll()).roll.expression).toBe('2d20kh1+1d4+3');
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { deathSaves: 'auto', conditionsOnRolls: 'manual' } } });
+      expect((await roll()).roll.expression).toBe('1d20+1d4+3');
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    }
+  });
+
   it('manual: logs the roll and reports it, and leaves the counters to the player', async () => {
     await setMode('manual');
     const owner = await connect('owner');
