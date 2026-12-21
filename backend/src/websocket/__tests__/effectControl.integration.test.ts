@@ -41,7 +41,7 @@ let gm: ClientSocket;
 let odo: ClientSocket;
 let ilse: ClientSocket;
 
-type Answer = { ok: boolean; error?: string; applied?: string[] };
+type Answer = { ok: boolean; error?: string; applied?: string[]; pending?: string[] };
 type View = { id: string; control?: { controlledBy: string | null; remainingRounds: number | null; endsOnDamage: boolean; returnsTo?: string | null }; canGiveBack?: true };
 const call = (socket: ClientSocket, event: string, payload?: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -163,6 +163,23 @@ describe('taking and giving back control', () => {
     await apply({ controlledBy: odoId });
     expect(await call(gm, 'effect.apply', { targets: [{ tokenId: 'captain' }], effect: dominate(), control: { controlledBy: ilseId } })).toMatchObject({ ok: false });
     expect(await controller()).toBe(odoId);
+  });
+
+  it('the same spell again without control, or accepted from a proposal, is refused while someone holds the creature', async () => {
+    const cast = { targets: [{ tokenId: 'captain' }], effect: dominate(), sourceCharacterId: heroId };
+    const first = (await call(gm, 'effect.apply', { ...cast, control: { controlledBy: odoId } })).applied![0];
+    await prisma.activeEffect.updateMany({ where: { campaignId }, data: { createdAt: new Date(Date.now() - 60_000) } });
+    const refused = { ok: false, error: 'An effect already controls that creature. End it or give it back first.' };
+    expect(await call(gm, 'effect.apply', cast)).toMatchObject(refused);
+    // Ilse proposes it from her own character: held for the DM, whose accept is refused, and it still waits.
+    const [proposal] = (await call(ilse, 'effect.apply', cast)).pending!;
+    expect(await call(gm, 'effect.accept', { id: proposal })).toMatchObject(refused);
+    expect(await controller()).toBe(odoId);
+    expect((await prisma.activeEffect.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } })).map((r) => [r.id, r.pending])).toEqual([[first, false], [proposal, true]]);
+    // Given back, the spell can be cast again.
+    expect(await call(odo, 'effect.giveBack', { id: first })).toMatchObject({ ok: true });
+    expect(await call(gm, 'effect.accept', { id: proposal })).toMatchObject({ ok: true });
+    expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
   });
 
   it('a row that sets no condition gives the creature back when it ends by itself', async () => {
