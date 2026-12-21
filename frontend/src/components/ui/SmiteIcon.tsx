@@ -3,8 +3,9 @@
 // SmiteIcon: the winged sword of a smite, Mistwarden's own drawing (the owner's choice, 21.12.), in the disc's ink.
 // A variation carries its sign at the lower right, below the wing: the sword is drawn smaller and higher to make
 // room. A damage type's sign is the app's own damage symbol in its colour; Improved Divine Smite has two chevrons,
-// Branding Smite a star in a ring. Which name gets which sign: utils/libraryRowContent.ts smiteSign. Under 20 px (beside a
-// word) a sign is about 7 px and not readable, so the sword stands plain there; only the two chevrons stay.
+// Branding Smite a star in a ring. Which name gets which sign: utils/libraryRowContent.ts smiteSign. Under 1.25rem (beside a
+// word) a sign is too small to read, so the sword stands plain there; only the two chevrons stay. In rem, so the same holds
+// from 1920 px, where the root size and with it the 18 px are a quarter larger.
 // ============================================
 
 import { cn } from '@/utils/cn';
@@ -26,9 +27,12 @@ const OWN_SIGNS: Record<'improved' | 'branding', { glyph: StateIconGlyph; colour
     colour: DAMAGE_COLOUR.radiant,
   },
 };
-// Two damage symbols are redrawn for the sign's size (about 11 px on a 40 px disc): thunder's three thin waves ran together, and
-// psychic's two solid halves read as one round blob (a wider gap and three folds cut into each).
+// Four damage symbols are redrawn for the sign's size (10 px on a 40 px disc): thunder's three thin waves ran together, psychic's
+// two solid halves read as one round blob (a wider gap and three folds cut into each), piercing's crossbow was a tangle and
+// slashing's sword a thin second sword (one arrow and one curved cut instead).
 const SMALL_DAMAGE: Partial<Record<DamageType, StateIconGlyph>> = {
+  piercing: { x: 0, y: 0, parts: [{ d: 'M22.5 1.5 18 20 14.5 9.5 4 6Z', solid: true }, { d: 'M14.5 9.5 3 21', w: 3.4 }] },
+  slashing: { x: 0, y: 0, parts: [{ d: 'M23 1C24.5 15 15 24.5 1 23 11 18.5 18.5 11 23 1Z', solid: true }] },
   thunder: { x: 0, y: 0, parts: [{ d: 'M5 8a6 6 0 0 1 0 8M11.5 4.5a11 11 0 0 1 0 15M18 1.5a15.5 15.5 0 0 1 0 21', w: 3.2 }] },
   psychic: {
     x: 0, y: 0,
@@ -41,15 +45,16 @@ export default function SmiteIcon({ sign, className }: { sign: SmiteSign; classN
   const small = sign === 'improved';
   return (
     <span aria-hidden="true" data-smite={sign || 'plain'} className={cn('@container relative block', className)}>
-      <svg viewBox="0 0 512 512" fill="currentColor" className="block size-full overflow-visible">
-        <g className={mark ? (small ? '[transform:translate(41px,-34px)_scale(.84)]' : '@min-[20px]:[transform:translate(41px,-34px)_scale(.84)]') : undefined}>
+      {/* Beside a word the sword with its chevrons sits high in its box: both move down until the ink of the two is centred. */}
+      <svg viewBox="0 4 512 512" fill="currentColor" className={cn('block size-full overflow-visible', small && '@max-[1.25rem]:translate-y-[4.5%]')}>
+        <g className={mark ? (small ? '[transform:translate(41px,-34px)_scale(.84)]' : '@min-[1.25rem]:[transform:translate(41px,-34px)_scale(.84)]') : undefined}>
           <path d={BLADE} />
           <path d={WING} />
           <path d={WING} transform="matrix(-1 0 0 1 512 0)" />
         </g>
       </svg>
-      {/* The sign's box: centred on (400, 418) of the sword's 512, 216 wide. */}
-      {mark && <GlyphIcon glyph={mark.glyph} className={cn('absolute', !small && 'hidden @min-[20px]:block', mark.colour)} style={{ left: '57%', top: '60.5%', width: '42.2%', height: '42.2%' }} />}
+      {/* The sign's box: centred on (383, 401) of the sword's 512, 192 wide: 2 px inside a 40 px disc's ring. */}
+      {mark && <GlyphIcon glyph={mark.glyph} className={cn('absolute', small ? '@max-[1.25rem]:translate-y-[12%]' : 'hidden @min-[1.25rem]:block', mark.colour)} style={{ left: '56.5%', top: '60%', width: '37.5%', height: '37.5%' }} />}
     </span>
   );
 }
