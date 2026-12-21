@@ -202,3 +202,10 @@ describe('an SRD wand picked from the library', () => {
     expect(staff).not.toHaveProperty('charges');
   });
 });
+
+describe('an SRD healing potion picked from the library', () => {
+  it('keeps the roll drinking it makes, which the library does not store', () => {
+    const potion = (name: string) => withLibraryItem([], item({ id: 'potion', name, kind: 'potion', subtype: null, damage: null, properties: [] }))[0].useRoll;
+    expect([potion('Potion of Healing'), potion('Potion of Supreme Healing'), potion('Potion of Flying')]).toEqual(['2d4+2', '10d4+20', undefined]);
+  });
+});
