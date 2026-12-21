@@ -456,7 +456,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).
     const lasts = metamagic.includes('Extended Spell') ? extendedDuration(duration) ?? duration : duration;
     // Overchannel rolls the damage with the cast (at its most), at the spell's own level too.
-    const raised = at !== null && (at > spell.level || overchannel) && linked?.damage
+    // Only damage a higher slot adds to: the rest (Dimension Door's mishap, Geas's later damage) is the die in the block.
+    const raised = at !== null && ((at > spell.level && upcastParsed(linked)) || overchannel) && linked?.damage
       ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel })[0] : undefined;
     const grown = raised && modifiedDamage([raised], spell, linked, at!, sheet, mods)[0];
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the Cast at block.

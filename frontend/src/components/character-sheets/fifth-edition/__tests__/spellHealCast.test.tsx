@@ -8,12 +8,13 @@ import type { SheetLive } from '../sheetLive';
 
 const HEAL = { id: 'h', name: 'Heal', level: 6, school: 'Evocation', classes: ['Cleric'], healing: '70', higherLevel: '10' };
 const CURE = { id: 'c', name: 'Cure Wounds', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8' };
+const DOOR = { id: 'd', name: 'Dimension Door', level: 4, school: 'Conjuration', classes: ['Cleric'], damage: '4d6 force' };
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'h' ? HEAL : row.librarySpellId ? CURE : null)) }),
+  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
 }));
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -104,6 +105,12 @@ describe('casting a healing spell', () => {
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     expect(picker).toHaveTextContent('70at 6th levelHealing. It is added with the cast.');
     expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
+  });
+  it('a higher slot rolls no damage with the cast where the damage does not grow (Dimension Door\'s mishap)', () => {
+    const { cast } = open([], { spells: [{ name: 'Dimension Door', level: 4, prepared: true, librarySpellId: 'd' }], slots: { 5: { total: 1, expended: 0 } }, name: 'Dimension Door' });
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Dimension Door' }));
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 5 }));
+    expect(cast.mock.calls[0][0].damage).toBeUndefined();
   });
   it('names nine levels by their number, so they fit one row', () => {
     const nine = Object.fromEntries([1, 2, 3, 4, 5, 6, 7, 8, 9].map((l) => [l, { total: 1, expended: 0 }]));
