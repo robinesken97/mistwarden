@@ -671,7 +671,9 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
   const abilityDamage = !b.offHand || b.offHand.ability || abilityKeyModifier(data, b.ability) < 0 ? [abilityTerm(data, b.ability)] : [];
   // A weapon with no dice (an unarmed strike, a blowgun) deals its number as a flat term, so the breakdown adds up.
   const flatBase = /d/i.test(b.dice) ? [] : [{ label: b.name, amount: Number(b.dice) }];
-  const damage = breakdown([...flatBase, ...abilityDamage, ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], mods, data)]);
+  // Dueling is "+2 to damage rolls with that weapon" (SRD 5.1): an unarmed strike, the base one or a feature's, is none.
+  const damageMods = sameName(b.name, UNARMED_STRIKE) ? mods.filter(({ modifier: m }) => !(m.kind === 'bonus' && m.when?.includes('oneMeleeWeaponOnly'))) : mods;
+  const damage = breakdown([...flatBase, ...abilityDamage, ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], damageMods, data)]);
   return {
     name: b.name,
     derivedFrom: b.origin,

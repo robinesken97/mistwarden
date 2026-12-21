@@ -20,7 +20,7 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Defense', source: { kind: 'feature', name: 'Defense' }, modifiers: [{ kind: 'bonus', target: 'ac', amount: 1, when: ['wearingArmor'] }] }],
   },
   // Dueling (Fighting Style; Fighter, Paladin, Ranger): +2 to damage rolls with a melee weapon in one hand and no other weapons.
-  // shortcut: a damage.melee bonus, so a feature's unarmed strike row gets it too while one such weapon is in use; split it once a bonus can name weapon rows only.
+  // shortcut: a damage.melee bonus that attacks.ts keeps off unarmed strikes; another feature's own attack still gets it, split once a bonus can name weapon rows only.
   'class:*:dueling': {
     effects: [{ name: 'Dueling', source: { kind: 'feature', name: 'Dueling' }, modifiers: [{ kind: 'bonus', target: 'damage.melee', amount: 2, when: ['oneMeleeWeaponOnly'] }] }],
   },

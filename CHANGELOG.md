@@ -5,6 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (LIVE 2 review)
+- Dueling no longer adds its +2 to an unarmed strike.
 - A Fighting Style, invocation, Pact Boon or similar option a sheet already lists as a feature counts as picked, so it cannot be taken a second time.
 
 ### Changed (a character in a form: the stat block is the sheet)
