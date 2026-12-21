@@ -16,6 +16,7 @@ import { CHALLENGE_RATINGS, armorOf } from '@/utils/rules/fifthEdition';
 import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, SPELL_SCOPE_LABELS, spellScope, type SpellScopeName } from '@/utils/spells';
 import { filledStructure, itemStructureOf } from '@/utils/rules/effects/itemFields';
+import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
@@ -469,12 +470,13 @@ export function spellSymbolRule(spell: SpellIconInput | string | null | undefine
 }
 
 /** What tells a weapon that is fired from one that is swung. */
-export interface WeaponSide { subtype?: string | null; properties?: readonly string[] | null; weaponRange?: string | null }
+export interface WeaponSide { name?: string | null; subtype?: string | null; properties?: readonly string[] | null; weaponRange?: string | null }
 
-/** A ranged weapon (a bow, crossbow, sling, blowgun): by the Library's weapon range, else what its subtype and properties say; never by its name. */
+/** A ranged weapon (a bow, crossbow, sling, blowgun): by the Library's weapon range, else what its subtype and properties say, else the SRD table by name, as its attack reads it. */
 export function isRangedWeapon(weapon: WeaponSide): boolean {
   const text = { kind: 'weapon', subtype: weapon.subtype ?? null, properties: weapon.properties ?? [], damage: null, armorClass: null, strengthReq: null, stealthDisadvantage: false };
-  return (weapon.weaponRange || itemStructureOf(text).weaponRange) === 'ranged';
+  const range = weapon.weaponRange || itemStructureOf(text).weaponRange;
+  return range ? range === 'ranged' : !!srdWeaponByName(weapon.name ?? '')?.ranged;
 }
 
 /** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour; a `weapon` known to be ranged shows the bow. */

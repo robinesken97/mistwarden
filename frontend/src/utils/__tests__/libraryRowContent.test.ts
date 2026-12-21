@@ -187,6 +187,9 @@ describe("a Library row's symbol", () => {
     expect(itemSymbol('gear', null, { weaponRange: 'ranged' }).src).toBe(itemSymbol('gear', null).src);
     expect(carriedSymbol({ kind: 'weapon' }, { kind: 'weapon', rarity: null, weaponRange: 'ranged' }).src).toBe(bow);
     expect(carriedSymbol({ kind: 'weapon', properties: ['ammunition'] }).src).toBe(bow);
+    // Nothing else says: the SRD table by name, as the row's attack reads it.
+    expect(carriedSymbol({ kind: 'weapon', name: 'Dart', properties: ['finesse', 'thrown'] }).src).toBe(bow);
+    expect(carriedSymbol({ kind: 'weapon', name: 'Dagger' }).src).toBe(sword);
   });
 });
 

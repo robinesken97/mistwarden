@@ -404,12 +404,12 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const show = (next: 'ask' | 'pick') => { single?.claim(); setStage(next); };
   // A cantrip casts straight from the row: one cast at a time, so a double click logs and rolls it once.
   const casting = usePending();
-  // Closing the window hands the focus back to the row's button, once that is visible again.
+  // Closing the window hands the focus back to the row's button, once that is visible again and, after a cast at once, enabled again.
   const trigger = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const close = () => { refocus.current = true; setStage(null); };
   useLayoutEffect(() => {
-    if (!refocus.current || picking || askingCast) return;
+    if (!refocus.current || picking || askingCast || casting.pending('cast')) return;
     refocus.current = false;
     trigger.current?.focus({ preventScroll: true });
   });

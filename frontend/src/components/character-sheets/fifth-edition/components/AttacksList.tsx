@@ -283,13 +283,14 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
   );
 };
 
-/** The symbol before an attack: its item's, as the Inventory draws it; without an item the fist for an Unarmed Strike, the weapon's for any other (a creature's, a typed one). */
+/** The symbol before an attack: its item's, as the Inventory draws it; without an item of a known kind the fist for an Unarmed Strike, the weapon's for any other (a creature's, a typed one). */
 function attackSymbol(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: AttacksListProps['linkedItems'], properties?: readonly string[]) {
   const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
   const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
   const at = found >= 0 ? found : inventory.findIndex(named);
-  if (at >= 0 && inventory[at]) return carriedSymbol(inventory[at], linked?.[at]);
-  const weapon = itemSymbol('weapon', null, { properties });
+  // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
+  if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]);
+  const weapon = itemSymbol('weapon', null, { name, properties });
   return name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase() ? { ...weapon, src: classPicture({ name: 'monk' })! } : weapon;
 }
 

@@ -17,6 +17,7 @@ import type { ItemSummary } from '@/types/items';
 import { AttacksList } from '../components/AttacksList';
 import { dieTips } from '../components/attackParts';
 import { PrintSheet } from '../print/PrintSheet';
+import { itemSymbol } from '@/utils/libraryRowContent';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import storedSheet from '../../__tests__/storedSheets/5e.json';
 import minimalSheet from '../../__tests__/storedSheets/minimal/5e.json';
@@ -161,6 +162,15 @@ describe('a library weapon with a +1 bonus reads the same on the sheet, the prin
     expect([...row.querySelectorAll('td')].slice(1, 3).map((td) => td.textContent)).toEqual(['+6', '1d8+4 slashing']);
     const labels = getCharacterRolls('FIFTH_EDITION', character.data, derived).combat.map((o) => o.label);
     expect(labels).toEqual(['Unarmed Strike (Attack +1)', 'Unarmed Strike (Damage 1)', 'Dueling blade (Attack +6)', 'Dueling blade (Damage 1d8+4)']);
+  });
+});
+
+describe('the symbol before an attack', () => {
+  it('is the weapon\'s, never the bag, for an inventory row without a kind, and the bow\'s for a Dart', () => {
+    render(<FifthEditionCharacterView character={fighter({ inventory: [{ name: 'Longsword', equipped: true }, { name: 'Dart', equipped: true }] })} />);
+    const pictures = [...actions().querySelectorAll('.symbol-disc img')].map((img) => img.getAttribute('src'));
+    expect(pictures).toEqual(expect.arrayContaining([itemSymbol('weapon', null).src, itemSymbol('bow', null).src]));
+    expect(pictures).not.toContain(itemSymbol('', null).src);
   });
 });
 
