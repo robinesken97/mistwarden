@@ -10,7 +10,7 @@ describe('inkRef', () => {
     expect(container.querySelector('svg')!.style.getPropertyValue('--ink-lead')).toBe('');
   });
 
-  it('sets the ink inset as a fraction of the icon width, less half the stroke', () => {
+  it('sets both ink insets as fractions of the icon width, less half the stroke', () => {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     svg.appendChild(path);
@@ -20,6 +20,7 @@ describe('inkRef', () => {
     Object.defineProperty(path, 'getBBox', { value: () => ({ x: 4, width: 10, height: 10 }) });
     inkRef(svg);
     expect(Number(svg.style.getPropertyValue('--ink-lead'))).toBeCloseTo((4 - 1) / 24, 5);
+    expect(Number(svg.style.getPropertyValue('--ink-tail'))).toBeCloseTo((24 - 14 - 1) / 24, 5);
     vi.restoreAllMocks();
   });
 

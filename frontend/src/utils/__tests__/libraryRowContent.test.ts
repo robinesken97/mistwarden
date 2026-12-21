@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   creatureLine, creatureSource, CR_WORDS, fromSources, importedSourceOptions, pickSource, sourceGroups, sourceHead, itemDisplayName, itemLine, itemMeta, libraryItemFacts, itemSourceTitle, sortLibrary, itemSource, itemSymbol, carriedSymbol, itemType, rangeInBrief, RARITY_WORDS, SCHOOL_WORDS, SCOPE_WORDS, shortSourceFilter, spellLine,
-  classPicture, classSymbol, optionSymbol, smiteIcon, spellSource, spellSymbol, spellSymbolPick, spellType, spellOwnSymbol, spellMarkOf, spellSymbolRule, SRD_SPELL_GLYPHS, tokenLine,
+  classPicture, CLASS_ICON_INK, classSymbol, optionSymbol, smiteIcon, spellSource, spellSymbol, spellSymbolPick, spellType, spellOwnSymbol, spellMarkOf, spellSymbolRule, SRD_SPELL_GLYPHS, tokenLine,
 } from '../libraryRowContent';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { ItemSummary } from '@/types/items';
@@ -444,6 +444,10 @@ describe('classPicture', () => {
     expect(pictures.every(Boolean)).toBe(true);
     expect(new Set(pictures).size).toBe(12);
     expect(classPicture({ name: ' WIZARD ' })).toBe(classPicture({ name: 'Wizard' }));
+  });
+  it('has the ink insets of every class picture (CLASS_ICON_INK)', () => {
+    const files = Object.keys(import.meta.glob('../../assets/library-icons/class-*.svg'));
+    expect(Object.keys(CLASS_ICON_INK).sort()).toEqual(files.map((file) => file.replace(/^.*\/class-|\.svg$/g, '')).sort());
   });
   it('gives an unknown name none, so the row shows the generic line icon', () => {
     for (const name of ['Homebrew Smith', '']) expect(classPicture({ name })).toBeUndefined();
