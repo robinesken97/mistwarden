@@ -13,11 +13,13 @@
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import {
-  ArrowLeftRight, ArrowRightFromLine, Asterisk, BowArrow, CirclePlus, Crosshair, Footprints, HandsFolded, Heart, RedoDot, RefreshCcwDot,
-  Ruler, Shield, Sword, Tally5, WandSparkles, Weight, type LucideIcon,
+  ArrowLeftRight, ArrowRightFromLine, Asterisk, BowArrow, CirclePlus, Crosshair, Footprints, Heart, RedoDot, RefreshCcwDot,
+  Ruler, Shield, Sword, WandSparkles, Weight, type LucideIcon,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import featherUrl from '@/assets/library-icons/choice-feather.svg?url';
+import ammunitionUrl from '@/assets/library-icons/weapon-ammunition.svg?url';
+import twoHandedUrl from '@/assets/library-icons/weapon-two-handed.svg?url';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
@@ -25,7 +27,7 @@ import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { knownStateIcon } from '@/utils/tokenStates';
-import { classPicture, optionSymbol, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
+import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import DamageTypeIcon from './DamageTypeIcon';
@@ -48,8 +50,8 @@ const lucide = (Icon: LucideIcon, dim?: boolean) => <Icon aria-hidden="true" str
  */
 export const WEAPON_FACTS: Readonly<Record<string, LucideIcon | string>> = { // a string is a shipped picture's URL
   'melee weapon': Sword, 'ranged weapon': BowArrow, weapon: Sword,
-  ammunition: Tally5, finesse: Crosshair, heavy: Weight, light: featherUrl, loading: RefreshCcwDot, range: Ruler, reach: ArrowRightFromLine,
-  special: Asterisk, thrown: RedoDot, 'two-handed': HandsFolded, versatile: ArrowLeftRight,
+  ammunition: ammunitionUrl, finesse: Crosshair, heavy: Weight, light: featherUrl, loading: RefreshCcwDot, range: Ruler, reach: ArrowRightFromLine,
+  special: Asterisk, thrown: RedoDot, 'two-handed': twoHandedUrl, versatile: ArrowLeftRight,
   'bonus action': CirclePlus, magical: WandSparkles,
 };
 
@@ -102,6 +104,8 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   const state = knownStateIcon(label);
   if (kind === 'feature') {
     if (state) return { state };
+    const smite = smiteIcon(label);
+    if (smite) return { line: smite };
     const picture = featurePicture(key);
     return picture ? { picture } : null;
   }

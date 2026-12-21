@@ -32,7 +32,7 @@ import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
   sheetModifiers, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
-import { attackDamageRoll, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
+import { attackDamageRoll, attackFacts, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
 import { ArmorNoCasting, castBlockOf, useSpellCast, type CastBlock } from './useSpellCast';
@@ -48,7 +48,7 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
-import { carriedSymbol, classPicture, itemSymbol, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import { carriedSymbol, classPicture, itemSymbol, smiteIcon, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
 import { featureSourceOf } from '@/utils/termElement';
 import type { RiderOption } from '@/utils/featureBlocks';
@@ -165,6 +165,12 @@ const extraParts = (type: DamageType | null | undefined, dice: string | null, fa
 /** Both kinds of row stand in the same two trailing columns' width: the switch or the button, right-aligned. */
 const EXTRA_SLOT = 72;
 
+/** A spell's disc in this block, in its school's colour (grey where the sheet names none): a smite its winged sword, else the effect's symbol. */
+const ExtraDisc: React.FC<{ name: string; school?: string; icon: React.ComponentProps<typeof StateIcon>['name'] }> = ({ name, school, icon }) => {
+  const smite = smiteIcon(name);
+  return <SymbolDisc icon={smite} ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10">{smite ? undefined : <StateIcon name={icon} size={20} />}</SymbolDisc>;
+};
+
 /**
  * A running spell's rider on this attack (ride mock legend 3): the effect's symbol, the spell's name, under it the damage type, the rider's
  * dice and one key fact (the marked creature, or the time left), or in yellow why it is off; a switch at the right. On by default where the
@@ -182,7 +188,7 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
     <StaticLibraryRow
       data-attack-rider={rider.name}
       // The spell's symbol in a ring of its school's colour, grey where the sheet does not name the school (ride mock `.ring.r-div`).
-      symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>}
+      symbol={<ExtraDisc name={rider.name} school={school} icon={icon} />}
       name={<span className={CAP}>{rider.name}</span>}
       parts={extraParts(rider.type, dice, fact)}
       slots={[{ width: EXTRA_SLOT, center: true, node: <OnOff label={`${rider.name} on ${attackName}`} checked={on} onChange={onChange} /> }]}
@@ -200,7 +206,8 @@ const slotNote = (damage: RiderOption['damage']) => ('label' in damage ? /\(([^)
 const AddRow: React.FC<{ option: RiderOption; added: boolean; attackName: string; onToggle: () => void }> = ({ option, added, attackName, onToggle }) => {
   const damage = 'expression' in option.damage ? option.damage : null;
   const owner = featureSourceOf(option.name)?.replace(/^class:/, '');
-  const picture = owner && classPicture({ name: owner });
+  // A smite keeps its winged sword (spellSymbol), not its class's picture.
+  const picture = !smiteIcon(option.name) && owner && classPicture({ name: owner });
   const fact = option.rider.oncePer === 'turn' ? 'Once per turn' : damage ? slotNote(option.damage) : undefined;
   return (
     <StaticLibraryRow
@@ -232,7 +239,7 @@ const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({
   return (
     <StaticLibraryRow
       data-attack-castable={extra.name}
-      symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={knownStateIcon(extra.name) ?? 'boon'} size={20} /></SymbolDisc>}
+      symbol={<ExtraDisc name={extra.name} school={school} icon={knownStateIcon(extra.name) ?? 'boon'} />}
       name={<span className={CAP}>{extra.name}</span>}
       parts={extraParts(extra.type, extra.dice, 'Not running')}
       slots={[{ width: EXTRA_SLOT, center: true, node: button }]}
@@ -276,26 +283,27 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
   );
 };
 
-/** The symbol before an attack: its item's, as the Inventory draws it; without an item the fist for an Unarmed Strike, the weapon's for any other (a creature's, a typed one). */
-function attackSymbol(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: AttacksListProps['linkedItems']) {
+/** The symbol before an attack: its item's, as the Inventory draws it; without an item of a known kind the fist for an Unarmed Strike, the weapon's for any other (a creature's, a typed one). */
+function attackSymbol(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: AttacksListProps['linkedItems'], properties?: readonly string[]) {
   const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
   const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
   const at = found >= 0 ? found : inventory.findIndex(named);
-  if (at >= 0 && inventory[at]) return carriedSymbol(inventory[at], linked?.[at]);
-  const weapon = itemSymbol('weapon', null);
+  // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
+  if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]);
+  const weapon = itemSymbol('weapon', null, { name, properties });
   return name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase() ? { ...weapon, src: classPicture({ name: 'monk' })! } : weapon;
 }
 
 const AttackEntry: React.FC<{
   symbol: { src: string; ring: string };
-  attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext;
+  attack: Omit<Attack, 'mode'>; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext;
   onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage']; casting?: RowCasting;
   mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
   /** The sheet, for what a feature's count reads (Brutal Critical by barbarian level) and for the dice a feature can add. */
   sheet?: unknown;
   /** A worked-out attack: its parts open on the arrow at its name. */
   open?: boolean; onToggle?: () => void;
-}> = ({ symbol, attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle }) => {
+}> = ({ symbol, attack, derived, crit = false, kill = false, hit = null, riders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle }) => {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
   const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
@@ -394,18 +402,17 @@ const AttackEntry: React.FC<{
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
         {derived && open
-          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage))), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage)], tips: dieTips(derived, shownRoll) }} lead={words} />
+          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), symbol.src === itemSymbol('bow', null).src ? 'bow' : 'weapon'), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage)], tips: dieTips(derived, shownRoll) }} lead={words} />
           : typesLine}
       </RollEntry>
     );
   };
-  const reach = attack.range == null ? '' : isMelee(attack) ? `, reach ${attack.range} ft.` : `, range ${attack.range} ft.`;
-  const properties = attack.properties?.filter(Boolean) ?? [];
+  const { label: far, distance, properties } = attackFacts(attack.range, attack.properties);
   // The stat block's sentence stays for a screen reader (the name, kind, reach, damage and notes); on screen its figures stand in the rolls.
   const sentence = (
     <>
-      <span className={NAME}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}.</span>{' '}
-      {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{reach}
+      <span className={NAME}>{itemDisplayName(attack.name)}.</span>{' '}
+      {attackKind(attack)} {formatBonus(attack.attackBonus)} to hit{distance && `, ${far.toLowerCase()} ${distance}.`}
       {attack.damageRoll && <> Hit: {formulaInWords(attack.damageRoll)}{attack.damageType ? ` ${attack.damageType}` : ''} damage.</>}
       {properties.length > 0 && <> {capital(properties.join(', '))}.</>}
       {attack.notes && <> {attack.notes}</>}
@@ -453,10 +460,10 @@ const AttackEntry: React.FC<{
         <div className="min-w-0 flex-1">
           <p className="sr-only">{sentence}</p>
           {/* The name as a row's title (16/20 bold), under it what the attack is as parts: kind, reach or range, properties. The figures are in the rolls. */}
-          <p aria-hidden="true" className={cn(NAME, 'text-base leading-5 [text-box:trim-both_cap_alphabetic]')}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}</p>
+          <p aria-hidden="true" className={cn(NAME, 'text-base leading-5 [text-box:trim-both_cap_alphabetic]')}>{itemDisplayName(attack.name)}</p>
           <FactsLine className="mt-3" parts={[
             <WeaponFact key="kind" word={attackKind(attack).replace(/( Attack)?:$/, '')} />,
-            ...(attack.range == null ? [] : [<WeaponFact key="range" word={`${isMelee(attack) ? 'Reach' : 'Range'} ${attack.range} ft`} />]),
+            ...(distance ? [<WeaponFact key="range" word={`${far} ${distance}`} />] : []),
             ...properties.map((property) => <WeaponFact key={property} word={capital(property)} />),
           ]} />
           {(attack.notes || notes.length > 0) && <Hint className="mt-3">{[attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ')}</Hint>}
@@ -580,15 +587,15 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, li
           {form?.actions}
           {list.length === 0 && derived.length === 0 && !form?.actions && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
-            <AttackEntry key={index} attack={attack} symbol={attackSymbol(attack.name, undefined, inventory ?? [], linkedItems)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
-              fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
+            <AttackEntry key={index} attack={attack} symbol={attackSymbol(attack.name, undefined, inventory ?? [], linkedItems, attack.properties)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
+              onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
           ))}
           {derived.map((attack) => {
             const key = `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`;
             return (
-              <AttackEntry key={key} attack={attack} derived={attack} symbol={attackSymbol(attack.name, attack.derivedFrom.inventoryIndex, inventory ?? [], linkedItems)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
+              <AttackEntry key={key} attack={attack} derived={attack} symbol={attackSymbol(attack.name, attack.derivedFrom.inventoryIndex, inventory ?? [], linkedItems, attack.properties)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
                 riders={attack.riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
-                fromItem={attack.derivedFrom.inventoryIndex !== undefined} open={openKeys.has(key)} onToggle={() => toggleKey(key)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
+                open={openKeys.has(key)} onToggle={() => toggleKey(key)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
             );
           })}
         </div>

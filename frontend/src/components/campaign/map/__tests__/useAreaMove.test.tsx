@@ -58,6 +58,27 @@ describe('useAreaMove', () => {
     expect(result.current.landing).toBeNull();
   });
 
+  it('paces the previews of a drag under the server ceiling and ends on the last point', async () => {
+    const moveArea = vi.fn(async (_data: AreaMoveRequest): Promise<AreaMoveAck> => answer(30));
+    const socket = { moveArea };
+    const { result } = renderHook(() => useAreaMove({ mapId: 'm', areaId: 'a1', anchor: { x: 1, y: 1 }, socket }));
+    await waitFor(() => expect(result.current.reach).toEqual(REACH));
+    await act(async () => { await result.current.go(); });
+    vi.useFakeTimers();
+    try {
+      moveArea.mockClear();
+      // A second of a finger's moves, one each 8 ms.
+      act(() => { result.current.tool.down?.(at(100, 1)); });
+      for (let i = 1; i <= 125; i++) await act(async () => { result.current.tool.move?.(at(100 + i, 1)); await vi.advanceTimersByTimeAsync(8); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(200); });
+      expect(moveArea.mock.calls.length).toBeGreaterThan(2);
+      expect(moveArea.mock.calls.length).toBeLessThanOrEqual(12);
+      expect(moveArea).toHaveBeenLastCalledWith({ mapId: 'm', areaId: 'a1', to: { x: 225, y: 1 }, preview: true });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('draws nothing where the area would not move', async () => {
     const stays = { moveArea: vi.fn(async (): Promise<AreaMoveAck> => answer(0, { stoppedBy: 'wall' })) };
     const { result } = renderHook(() => useAreaMove({ mapId: 'm', areaId: 'a1', anchor: { x: 1, y: 1 }, socket: stays }));

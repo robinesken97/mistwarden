@@ -24,6 +24,22 @@ export function listedAttacks(data: FifthEditionCharacterData, derived: readonly
 }
 
 /**
+ * An attack's distance and properties as they are said: each distance once and with its unit. A ranged attack carries "range 150/600" among
+ * its properties (the rules read it there, attackReach): that pair is its range, so it takes the single number's place.
+ */
+export function attackFacts(range: number | null | undefined, properties: readonly string[] = []): { label: 'Reach' | 'Range'; distance: string | null; properties: string[] } {
+  const reaches = range != null && range <= 10;
+  const all = properties.filter(Boolean);
+  const pair = reaches ? undefined : all.find((p) => /^range \d+\/\d+$/i.test(p));
+  const feet = pair?.slice('range '.length) ?? range;
+  return {
+    label: reaches ? 'Reach' : 'Range',
+    distance: feet == null ? null : `${feet} ft`,
+    properties: all.filter((p) => p !== pair).map((p) => p.replace(/^(range|thrown) \(?(?:range )?(\d+\/\d+)\)?$/i, '$1 $2 ft')),
+  };
+}
+
+/**
  * The worked-out attacks of a sheet, given the library item each inventory row links to (useLinkedItems); without links, the SRD weapon table alone.
  * `applied` are the table's effects on the character (useEffectsOfCharacter): their riders (Hunter's Mark, Divine Favor) join each row,
  * on or off against `target`, each with its effect row's id (`effectId`), to move its mark (effect.mark) or end it once spent (attackDamage `spent`).

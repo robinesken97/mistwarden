@@ -13,7 +13,7 @@ import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import TermParts, { TermName } from '@/components/ui/TermParts';
 import { NOT_PROFICIENT } from '@/utils/breakdownText';
 import { damageRiderOptions } from '@/utils/featureBlocks';
-import { featureSourceOf } from '@/utils/termElement';
+import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
 import { attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
@@ -57,11 +57,11 @@ function dieTerm(roll: string): BreakdownTerm[] {
 
 /**
  * A damage line's terms: the roll's die, then what the flat part is made of, then what the switched-on options add. A weapon with no die
- * (an unarmed strike) starts with its flat number, written without a plus.
+ * (an unarmed strike) starts with its flat number, written without a plus; `symbol` is that weapon's (a blowgun's bow).
  */
-export function damageTerms(roll: string, flat: readonly BreakdownTerm[], options: readonly BreakdownTerm[] = []): BreakdownTerm[] {
+export function damageTerms(roll: string, flat: readonly BreakdownTerm[], options: readonly BreakdownTerm[] = [], symbol: ItemKindSymbol = 'weapon'): BreakdownTerm[] {
   const die = dieTerm(roll);
-  const base = die.length === 0 && flat[0] ? [{ kind: 'item' as const, key: 'weapon', ...flat[0], base: true as const }, ...flat.slice(1)] : flat;
+  const base = die.length === 0 && flat[0] ? [{ kind: 'item' as const, key: symbol, ...flat[0], base: true as const }, ...flat.slice(1)] : flat;
   return [...die, ...base, ...options];
 }
 

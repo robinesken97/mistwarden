@@ -157,6 +157,13 @@ describe('deriveAttacks', () => {
     });
   });
 
+  it('Dueling adds to the one melee weapon, never to an unarmed strike (SRD: "damage rolls with that weapon")', () => {
+    const duelist = sheet([equipped('Longsword')], { featuresAndTraits: ['Fighting Style: Dueling'] });
+    expect(deriveAll(duelist).map((r) => r.damageRoll)).toEqual(['1d8+5', '4']);
+    const monk = sheet([equipped('Shortsword')], { stats: scores(10, 16), classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: ['Fighting Style: Dueling'] });
+    expect(deriveAll(monk).map((r) => r.damageRoll)).toEqual(['1d6+5', '1d6+3']);
+  });
+
   describe('Martial Arts', () => {
     const monkSheet = (level: number, inventory: unknown[] = [], extra: Record<string, unknown> = {}) =>
       ({ level, proficiencyBonus: 3, stats: scores(10, 16), classes: [{ name: 'Monk', level }], inventory, ...extra });

@@ -76,6 +76,13 @@ describe('every term of a calculation has a symbol', () => {
     expect(featureSourceOf('Nothing Of The Kind')).toBeUndefined();
   });
 
+  it('gives a smite its winged sword, not its class picture', () => {
+    for (const label of ['Divine Smite', 'Improved Divine Smite']) {
+      expect(symbolSpec({ label, amount: 0, kind: 'feature', key: 'class:paladin' })).toHaveProperty('line');
+    }
+    expect(symbolSpec({ label: 'Sneak Attack', amount: 0, kind: 'feature', key: 'class:rogue' })).toHaveProperty('picture');
+  });
+
   it('keeps the words of the list free of any element that has a symbol', () => {
     expect(NO_SYMBOL).toEqual(['Base', 'Other', 'Spellcasting ability']);
   });

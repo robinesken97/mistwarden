@@ -153,6 +153,12 @@ describe('Wild Shape', () => {
     expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
   });
 
+  it('at druid 20 (Archdruid) takes any number of forms: no use is spent, none left is no bar', async () => {
+    await reset(20, 2);
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    expect((await sheetOf(druid)).featuresAndTraits?.[0].uses?.used).toBe(2);
+  });
+
   it('refuses a creature of a library source the campaign does not list, as one that is not there', async () => {
     const tag = `custom:hidden-${runId}`;
     await prisma.librarySource.create({ data: { tag, edition: '2014' } });

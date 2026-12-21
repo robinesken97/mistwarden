@@ -74,6 +74,7 @@ The pictures in the repository are Mistwarden's own work, except the token and L
 - `docs/screenshots/atmosphere.png`, `docs/screenshots/character-sheet-5e.png`, `docs/screenshots/dashboard.png`, `docs/screenshots/fog-lighting.png`, `docs/screenshots/gm-tools.png`, `docs/screenshots/gm-view-menu.png`, `docs/screenshots/library.png`, `docs/screenshots/map-table.png`, `docs/screenshots/phone-layout.png`, `docs/screenshots/scenes.png`, `docs/screenshots/stat-blocks.png`, `docs/screenshots/tablet-layout.png`: screenshots of Mistwarden showing the practice campaign above (2026-12-06; the Dashboard shows an empty campaign of its own), with a crypt hall map drawn for the fog and lighting shot, a night picture made from its courtyard and music tracks synthesised for them, both Mistwarden's own work; the token symbols in them are from game-icons.net, credited below; the Wolf's stat block is SRD 5.1 material, credited in [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md)
 - `docs/mockups/gm-overview/current-390.png`, `docs/mockups/gm-overview/current-820.png`, `docs/mockups/gm-overview/current-1440.png`, `docs/mockups/gm-overview/mockup-390.png`, `docs/mockups/gm-overview/mockup-820.png`, `docs/mockups/gm-overview/mockup-1440.png`, `docs/mockups/gm-overview/built-390.png`, `docs/mockups/gm-overview/built-1440.png`, `docs/mockups/gm-overview/built-points-390.png` and `docs/mockups/gm-overview/built-points-1440.png`: screenshots of the Party overview (`GmCharacterOverviewModal`) and of its mockup `docs/mockups/gm-overview.html`, Mistwarden's own work (2026-12-12), with invented characters, SRD 5.1 classes and conditions, credited in [GAME_CONTENT_NOTICES.md](GAME_CONTENT_NOTICES.md)
 - `frontend/src/pages/dev/themes/dungeon.svg` and `frontend/src/pages/dev/themes/meadow.svg`: the dungeon and meadow grounds of the theme check page `/dev/themes-table` (development builds only), plain shapes drawn as SVG, Mistwarden's own work (2026-12-20)
+- `frontend/src/components/ui/SmiteIcon.tsx`: the winged sword of a smite with its chevrons and star, Mistwarden's own drawing (2026-12-21), written as SVG in the component; its damage-type signs are the app's own damage symbols
 
 ### Token symbols
 
@@ -188,6 +189,9 @@ In the Library, a spell is drawn with a symbol of its own where it has one (the 
 | `frontend/src/assets/library-icons/option-condition.svg` | heart-beats | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-feat.svg` | laurel-crown | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-species.svg` | woman-elf-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/item-bow.svg` | bow-arrow | Icons by Delapouite from game-icons.net, CC BY 3.0, lines thickened and re-centred |
+| `frontend/src/assets/library-icons/weapon-ammunition.svg` | – | Mistwarden's own drawing (2026-12-21) |
+| `frontend/src/assets/library-icons/weapon-two-handed.svg` | two-handed-sword | by Akaru44, shared in [game-icons/icons issue 635](https://github.com/game-icons/icons/issues/635) and offered to game-icons.net in [pull request 863](https://github.com/game-icons/icons/pull/863) (not merged there); used with credit, removed on request |
 
 ### Choice symbols
 

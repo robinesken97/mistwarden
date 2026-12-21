@@ -292,3 +292,17 @@ describe('entering and leaving along a path', () => {
     expect(feetInside(walker, A, [mid, B], circle, touch, 'footprint')).toBe(0);
   });
 });
+
+describe('a side under a square (Tiny; Medium on a 10-ft map)', () => {
+  // An area from the grid line x = 3 (pixel 150) to the right.
+  const beside: AreaOutline = { kind: 'polygon', points: [{ x: 150, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 1000 }, { x: 150, y: 1000 }] };
+  const at = (x: number) => tok('t', x * G, 500, 0.5);
+
+  it('is not hit by an area it only borders, between squares too', () => {
+    expect([2, 2.5].map((x) => areaHitsToken(beside, touch, at(x), 'touch'))).toEqual([false, false]);
+  });
+
+  it('is hit once it stands in a square of the area', () => {
+    expect([2.75, 3, 3.5].map((x) => areaHitsToken(beside, touch, at(x), 'touch'))).toEqual([true, true, true]);
+  });
+});

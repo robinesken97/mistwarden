@@ -200,7 +200,9 @@ export function featureLimits(sheet: unknown, rows: readonly MappingRow[]): { li
   const found = transformingMappings(sheet, rows);
   const limits = widestLimits(found.map(({ mapping }) => limitsAtLevel(mapping.transform!, sheetClassLevel(sheet, mapping.transform!.class))));
   if (!limits) return null;
-  return { limits, spends: found.find(({ mapping }) => mapping.uses)?.name ?? null };
+  const spends = found.find(({ mapping }) => mapping.uses)?.name ?? null;
+  // Archdruid (SRD 5.1, Druid 20): Wild Shape an unlimited number of times.
+  return { limits, spends: spends === 'wild shape' && sheetClassLevel(sheet, 'druid') >= 20 ? null : spends };
 }
 
 /** `sheet` with one use of the feature named `name` (as a mapping key holds it) spent, or why not. */

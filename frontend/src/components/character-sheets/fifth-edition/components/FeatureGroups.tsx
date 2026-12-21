@@ -30,7 +30,7 @@ import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rule
 import { cn } from '@/utils/cn';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
-import { classPicture } from '@/utils/libraryRowContent';
+import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import { optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { CAP, SHEET_ROWS } from '../sheetStyle';
@@ -59,9 +59,11 @@ const LONG_PRESS_MS = 500;
 const PROSE_INK = '[&_.prose-notes]:text-ink! [&_.prose-notes]:leading-5!';
 const BODY = `mb-2.5 ml-13 text-sm leading-5 text-ink ${PROSE_INK}`;
 
-/** The ring of a group's rows: a class's own symbol (a subclass shows its class's), else the origin's line icon. */
-function FeatureSymbol({ group }: { group: FeatureGroup }) {
+/** The ring of a group's rows: a smite's sword, else a class's own symbol (a subclass shows its class's), else the origin's line icon. */
+function FeatureSymbol({ group, name }: { group: FeatureGroup; name: string }) {
   const ring = RING[group.kind];
+  const smite = smiteIcon(name);
+  if (smite) return <SymbolDisc icon={smite} ring={ring} className="size-10" />;
   if (group.kind === 'Class' || group.kind === 'Subclass') {
     const picture = classPicture({ name: group.kind === 'Class' ? group.name : group.ofClass ?? '' });
     return picture ? <SymbolDisc src={picture} ring={ring} className="size-10" /> : <OptionIcon kind="class" name={group.name} ring={ring} />;
@@ -173,7 +175,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   const level = feature.origin?.level;
   const parts = [...(level ? [`Level ${level}`] : []), ...(chooser ? [chooser.part] : [])];
   return (
-    <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} />} name={feature.name} parts={parts} slots={slots}
+    <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {open && (
         <BlockStack id={panelId} className={BODY}>

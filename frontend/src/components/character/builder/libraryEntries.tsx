@@ -62,7 +62,7 @@ export function ItemEntry({ campaignId, name, origin, showWeight = true }: { cam
   const item = libraryItem(useCampaignItemsQuery(campaignId, true).data ?? [], name);
   return (
     <Entry origin={origin} name={itemDisplayName(name)}
-      symbol={item ? <RarityRing kind={item.kind} rarity={item.rarity} /> : <SymbolDisc {...itemSymbol('', null)} className="size-10" />}
+      symbol={item ? <RarityRing item={item} /> : <SymbolDisc {...itemSymbol('', null)} className="size-10" />}
       typeLabel={item ? itemType(item.rarity).label : undefined} line={item ? itemLine(item) : NO_LINE}>
       {item ? <ItemDescription campaignId={campaignId} item={item} showWeight={showWeight} /> : 'Not in the Item Library.'}
     </Entry>
@@ -83,7 +83,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
     <li className={cn('border-l-[3px] border-t border-t-ink/12 first:border-t-0', ACCENT.extra)}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-3 p-3 pb-2 text-left hover:bg-brand/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-        {row ? <RarityRing kind={row.kind} rarity={row.rarity} className="size-10 shrink-0" /> : <SymbolDisc {...itemSymbol('', null)} className="size-10 shrink-0" />}
+        {row ? <RarityRing item={row} className="size-10 shrink-0" /> : <SymbolDisc {...itemSymbol('', null)} className="size-10 shrink-0" />}
         <span className="min-w-0 flex-1">
           <span className="block text-[1rem] leading-5 font-semibold wrap-anywhere text-ink">{itemDisplayName(item.name)}</span>
           {row && <span className="sr-only">{itemType(row.rarity).label}</span>}

@@ -101,7 +101,7 @@ export const asSentence = (words: string): string => (/[.!?]$/.test(words.trim()
 const refuse = (error: string): ForcedMoveOutcome => ({ ok: false, error: asSentence(error) });
 
 /** Wall types a body cannot pass: a wall, a closed or locked door, a window. An open door lets it through. */
-const BLOCKS_BODY = new Set(['wall', 'door-closed', 'door-locked', 'window']);
+export const BLOCKS_BODY = new Set(['wall', 'door-closed', 'door-locked', 'window']);
 
 const cross = (o: Pt, a: Pt, b: Pt) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
 

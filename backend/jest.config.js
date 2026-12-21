@@ -52,16 +52,20 @@ module.exports = {
   // The packages in ESM_ONLY are compiled to CommonJS for the tests, so the
   // tests check codes and identify files with the real libraries.
   //
-  // tsconfig.json's "module": "node20" is one ts-jest compiles as CommonJS,
-  // and it warns about that on every file (code 151002) unless isolatedModules
-  // is on. isolatedModules would compile each file on its own, so a dynamic
-  // import() would stay a native import, which Jest cannot load without
-  // --experimental-vm-modules. The warning is turned off instead.
+  // ts-jest only transpiles (isolatedModules): type-checking every file again
+  // in every worker took most of a run's CPU, and `tsc --noEmit` (CI's Backend
+  // checks, over src/ with its tests) does it once. module "commonjs", not
+  // tsconfig.json's "node20": compiling one file on its own, node20 keeps a
+  // dynamic import() native, which Jest cannot load without
+  // --experimental-vm-modules.
   transform: {
-    '^.+\\.tsx?$': ['ts-jest', { diagnostics: { ignoreCodes: [151002] } }],
+    '^.+\\.tsx?$': [
+      'ts-jest',
+      { tsconfig: { module: 'commonjs', isolatedModules: true }, diagnostics: false },
+    ],
     [`/node_modules/(${ESM_ONLY})/.+\\.js$`]: [
       'ts-jest',
-      { tsconfig: { allowJs: true, module: 'commonjs', target: 'ES2022' }, diagnostics: false },
+      { tsconfig: { allowJs: true, module: 'commonjs', target: 'ES2022', isolatedModules: true }, diagnostics: false },
     ],
   },
   // A package is judged by the innermost node_modules it sits in: npm nests
