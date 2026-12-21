@@ -66,7 +66,7 @@ describe('the prepared count', () => {
     render(<FifthEditionCharacterView character={wizard([spell('Shield', 1, { prepared: true })])} />);
     await spellsTab();
     expect(screen.queryByRole('button', { name: /prepared/ })).toBeNull();
-    expect(document.querySelector('[data-prepared-count]')).toHaveTextContent('1 / 1 prepared');
+    expect(document.querySelector('[data-prepared-count]')).toHaveTextContent('Prepared1 / 1');
   });
 });
 

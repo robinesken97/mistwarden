@@ -1192,11 +1192,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {renderTiles()}
       {renderAbilities()}
       {renderDeathSaves()}
-      {/* The tabs, and under them on a row of its own the slots strip: chips, the same structure at every width. */}
+      {/* The tabs, and under them on a row of its own the slots strip: chips, the same structure at every width. The Spells tab shows and spends the slots at its level heads instead. */}
       {/* 24 px of ink from the tab row to what is under it: the strip's own top air, or (no strip) the grid's 16 and 12 more: the first head's 20 px symbol rises 4 px over its box. */}
-      <div className={cn('@container', !(hasSpellcasting(data) && data.spellcasting) && 'mb-3')}>
+      <div className={cn('@container', !(shownTab !== 'spells' && hasSpellcasting(data) && data.spellcasting) && 'mb-3')}>
         <SheetTabs id={sheetTabsId} tabs={tabs} active={shownTab} onSelect={setActiveTab} variant="sheet" />
-        {hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
+        {shownTab !== 'spells' && hasSpellcasting(data) && data.spellcasting && <SpellSlotStrip spellcasting={data.spellcasting} live={live} />}
       </div>
       {/* The container the open tab lays out against (`@min-[…]:`). Not the
           root's: a container holds position: fixed descendants, and the roll

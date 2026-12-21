@@ -287,22 +287,20 @@ describe('the 5E sheet on a phone', () => {
     expect(classes(row.parentElement)).toContain('columns-1');
   });
 
-  it('puts the spell save DC and attack side by side, and a spell row\'s tags in its opened part on a phone', async () => {
+  it('lays the spell tiles two to a row on a phone, and a spell row is the shared row with its tags beside the name', async () => {
     await viewOn('Spells');
-    const tiles = above(screen.getByText('Spell Save DC'), ['grid']);
-    expect(classes(tiles)).toContain('grid-cols-2');
-    // Two tiles fill the row at every width: no four-column grid that would leave half of it empty.
-    expect(classes(tiles).some((c) => c.includes('grid-cols-4'))).toBe(false);
-    expect(tiles.children).toHaveLength(2);
-    const row = screen.getByText('Shield').closest('li')!.firstElementChild!;
-    expect(classes(row)).toContain('grid-cols-[2.5rem_minmax(0,1fr)_var(--chev)]');
-    expect(classes(row).some((c) => c.startsWith('@min-[40rem]:grid-cols-['))).toBe(true);
+    const tiles = document.querySelector('[data-spell-tiles]')!;
+    expect(classes(tiles)).toContain(tiles.children.length === 3 ? 'grid-cols-3' : 'grid-cols-2');
+    // Four in one row only from a sheet wide enough for them.
+    expect(classes(tiles).some((c) => c === 'grid-cols-4')).toBe(false);
+    const row = screen.getByText('Shield').closest('li')!;
+    expect(classes(row)).toEqual(expect.arrayContaining(['row', 'row-lead']));
   });
 
   it("wraps a level's slot marks", async () => {
     const { container } = await viewOn('Spells');
-    const marks = container.querySelector('[data-slot]')!.parentElement;
-    expect(classes(marks)).toEqual(expect.arrayContaining(['flex-wrap']));
+    const marks = container.querySelector('[data-slot]')!.closest('[role=group], [role=img]');
+    expect(classes(marks)).toContain('flex-wrap');
   });
 
   it('lists the coins five to a row, and an item row with its count in a column of its own at every width', async () => {

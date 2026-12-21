@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Spells tab)
+- The 5E sheet's Spells tab: save DC, attack, spellcasting ability and the prepared count are four tiles of one height; each level's head shows its slots as gems that can be spent and given back, and a level without a spell is one quiet line with its slots. Spells are the shared list rows, in two columns on a wide sheet (read down the left column first), with time, range, save or attack and damage or healing on one line. The slot bar above the tab is gone on Spells and stays on Overview. Casting itself is unchanged.
+
 ### Changed (calculation look B)
 - Attacks: every attack starts with its weapon's symbol in the ring the Inventory shows it with, and each fact under the name (melee or ranged, reach or range, every weapon property) and a "Two-handed" damage line has a symbol of its own.
 - Casting: the window under a spell ends with Cancel and Cast side by side, the row's Cast button steps aside while it is open, its questions and the Spend charges question end the same way, and Escape cancels.

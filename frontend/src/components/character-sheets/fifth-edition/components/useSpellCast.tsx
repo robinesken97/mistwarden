@@ -358,7 +358,7 @@ export function UpcastLine({ words, trim }: { words: string; trim?: boolean }) {
  * The Cast button: style B's soft button (Button variant soft: 44 px, radius 10, the fill, 16 px semibold) as wide as its slot. While its
  * window is open it is invisible and keeps the slot: the window's footer finishes the cast (owner 21.12.).
  */
-const CAST_BUTTON = 'inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-fill px-1 text-base font-semibold text-ink whitespace-nowrap enabled:hover:bg-fill-on transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+const CAST_BUTTON = 'inline-flex h-11 w-14 shrink-0 items-center justify-center rounded-[10px] bg-fill px-1 text-base font-semibold text-ink whitespace-nowrap enabled:hover:bg-fill-on transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 /**
  * Worn armor the character is not proficient with (SRD 5.1, "Armor": no spellcasting; rules/fifthEdition.ts unproficientArmor),
  * as the Equipment slots rule takes it: Auto turns the Cast buttons off, Suggest asks before a cast, Manual only says it.
@@ -515,5 +515,5 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={close} />}
     </>
   );
-  return { button, panel, upcast };
+  return { button, panel, upcast, preview, /** Whether the panel draws anything (the armor question or the Cast at block). */ panelOpen: !!live && (askingCast || picking) };
 }

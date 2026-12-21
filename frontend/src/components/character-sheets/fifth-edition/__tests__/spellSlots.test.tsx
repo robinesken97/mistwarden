@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { SpellcastingBlock, columnPlaces } from '../components/SpellcastingBlock';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -29,8 +29,9 @@ function slots(level1: { total: number; expended: number }) {
 
 describe('the Spells tab', () => {
   it('draws a spellcasting block with an ability and nothing else', () => {
-    render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', cantrips: [] })} />);
-    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toHaveTextContent('WIS 0 prepared');
+    const { container } = render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', cantrips: [] })} />);
+    expect(container.querySelector('[data-spell-tile="ability"]')).toHaveTextContent('SpellcastingWIS');
+    expect(container.querySelector('[data-spell-tile="prepared"]')).toHaveTextContent('Prepared0');
     expect(screen.getByText('No spells recorded')).toBeInTheDocument();
   });
 
@@ -38,7 +39,7 @@ describe('the Spells tab', () => {
     const { container } = render(
       <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} />
     );
-    expect(screen.getByText('999 of 1000 left')).toBeInTheDocument();
+    expect(screen.getByText('999 of 1000', { exact: false })).toBeInTheDocument();
     expect(container.querySelectorAll('[data-slot]').length).toBe(0);
   });
 
@@ -46,36 +47,20 @@ describe('the Spells tab', () => {
     const { container } = render(
       <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 1 }), spells: [] })} />
     );
-    expect(screen.getByText('3 of 4 left')).toBeInTheDocument();
+    expect(screen.getByText('3 of 4', { exact: false })).toBeInTheDocument();
     expect(container.querySelectorAll('[data-slot]').length).toBe(4);
   });
 
-  it('r14h: the close-gem look draws the same gems without words and names what is left in its group', () => {
+  it('keeps a level without a spell in reach: one quiet line with its slots, no head', () => {
     const { container } = render(
-      <SpellcastingBlock levelHead={{ slots: 'group' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 4 }), spells: [] })} />
+      <SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 0 }), spells: [] })} />
     );
-    expect(screen.queryByText(/left$/)).toBeNull();
-    expect(container.querySelectorAll('[data-slot]').length).toBe(4);
-    // Read-only gems are bare marks: the 7 px gap gives the buttons' 23 px pitch (8 px of ink between).
-    expect(screen.getByRole('img', { name: 'Level 1 slots: 0 of 4 slots left.' })).toHaveClass('gap-1.75');
-  });
-
-  it('r14h-2: the wide-gem look spaces read-only gems 32 px apart (17.5 px of ink) and the used gem keeps the 65 % outline', () => {
-    const { container } = render(
-      <SpellcastingBlock levelHead={{ slots: 'group', gems: 'wide' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 4, expended: 4 }), spells: [] })} />
-    );
-    expect(screen.getByRole('img', { name: 'Level 1 slots: 0 of 4 slots left.' })).toHaveClass('gap-[17.5px]');
-    expect(container.querySelector('[data-slot=used] path')).toHaveClass('stroke-(--sheet-accent)/65');
-  });
-
-  it('r14h: a total too large to draw keeps its count as words in the close-gem look', () => {
-    render(<SpellcastingBlock levelHead={{ slots: 'after' }} spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 1000, expended: 1 }), spells: [] })} />);
-    expect(screen.getByText('999 of 1000 left')).toBeInTheDocument();
+    expect(container.querySelector('[data-empty-level]')).toHaveTextContent('1st level,2 of 2,no spell prepared');
   });
 
   it('never shows fewer than none left', () => {
     render(<SpellcastingBlock spellcasting={block({ ability: 'Wisdom', slots: slots({ total: 2, expended: 3 }), spells: [] })} />);
-    expect(screen.getByText('0 of 2 left')).toBeInTheDocument();
+    expect(screen.getByText('0 of 2', { exact: false })).toBeInTheDocument();
   });
 });
 
@@ -132,5 +117,13 @@ describe('spell slots in the editor', () => {
     fireEvent.change(total, { target: { value: '2' } });
     fireEvent.blur(total);
     expect(screen.getAllByLabelText('Used')[0]).toHaveValue(2);
+  });
+});
+
+describe('the order of a level in two columns', () => {
+  it('runs down the left column first, which takes the odd one', () => {
+    expect(columnPlaces(5)).toEqual([{ col: 1, row: 1 }, { col: 1, row: 3 }, { col: 1, row: 5 }, { col: 2, row: 1 }, { col: 2, row: 3 }]);
+    expect(columnPlaces(1)).toEqual([{ col: 1, row: 1 }]);
+    expect(columnPlaces(0)).toEqual([]);
   });
 });

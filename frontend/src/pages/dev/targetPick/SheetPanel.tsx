@@ -7,7 +7,7 @@
 // description block, SpellDetails), with a description written for the page.
 // ============================================
 
-import { useEffect, useMemo, useState, type ComponentProps } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
@@ -55,7 +55,7 @@ const LIVE = { cast: noop, slotsOnCast: 'auto', concentrationMode: 'suggest', ma
 const click = (selector: string) => (document.querySelector(selector) as HTMLElement | null)?.click();
 
 /** `plain` (r14h, ?plain): no spell's block opened, for the level-head pictures; `scroll`: the rail scrolled to the 1st level's head (a phone's short rail), else it stays at its top so a checker reads every box in view. `spent`: levels whose slots are all used (?spent=3,4). */
-export default function SheetPanel({ spell, opened = false, plain = false, scroll = false, spent = [], levelHead }: { spell: SpellKey; opened?: boolean; plain?: boolean; scroll?: boolean; spent?: number[]; levelHead?: ComponentProps<typeof SpellcastingBlock>['levelHead'] }) {
+export default function SheetPanel({ spell, opened = false, plain = false, scroll = false, spent = [] }: { spell: SpellKey; opened?: boolean; plain?: boolean; scroll?: boolean; spent?: number[] }) {
   const client = useQueryClient();
   const [ready] = useState(() => {
     client.setQueryData(queryKeys.campaignSpells(SHEET_CAMPAIGN), LIBRARY);
@@ -98,7 +98,7 @@ export default function SheetPanel({ spell, opened = false, plain = false, scrol
   }, [spell, opened, plain, scroll]);
   return (
     <div style={sheetAccentVariables(undefined)} className="px-4 pb-4 pt-4">
-      {ready && <SpellcastingBlock spellcasting={spellcasting as never} character={SHEET} levelHead={levelHead} campaignId={SHEET_CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
+      {ready && <SpellcastingBlock spellcasting={spellcasting as never} character={SHEET} campaignId={SHEET_CAMPAIGN} live={LIVE} onRollAttack={noop} onRollDamage={noop} />}
       <div data-mock-spacer="" aria-hidden="true" />
     </div>
   );

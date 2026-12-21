@@ -92,7 +92,7 @@ describe('death saves', () => {
 });
 
 describe('spell slots', () => {
-  it('marks a slot left as used and a used one as free, in the header and the strip', async () => {
+  it('marks a slot left as used and a used one as free, at the level heads', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
@@ -100,7 +100,7 @@ describe('spell slots', () => {
     expect(l.markSlot).toHaveBeenLastCalledWith(1, true);
     await userEvent.click(screen.getByRole('button', { name: 'Level 1 slot 2 of 2, used: free it' }));
     expect(l.markSlot).toHaveBeenLastCalledWith(1, false);
-    await userEvent.click(screen.getByRole('button', { name: 'Level 3 slot 1, spent' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Level 3 slot 1 of 2, used: free it' }));
     expect(l.markSlot).toHaveBeenLastCalledWith(3, false);
   });
 });
@@ -144,8 +144,8 @@ describe('the slots strip: chips with pips, a number past eight', () => {
     const both = fifthEditionCharacter({ spellcasting: { ability: 'charisma', spells: [{ name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true }], slots: { '1': { total: 4, expended: 0 }, '3': { total: 2, expended: 0 } }, pactSlots: { total: 2, level: 3, expended: 1 } } });
     render(<FifthEditionCharacterView character={both} live={l} />);
     await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    expect(screen.getByText('1 of 2 pact left')).toBeInTheDocument();
-    expect(screen.getByText('2 of 2 left')).toBeInTheDocument();
+    expect(screen.getByText('1 of 2 pact')).toBeInTheDocument();
+    expect(screen.getByText('2 of 2')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Pact slot 1 of 2, left: mark it used' }));
     expect(l.markSlot).toHaveBeenLastCalledWith('pact', true);
   });

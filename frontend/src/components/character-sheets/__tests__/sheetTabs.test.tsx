@@ -182,7 +182,7 @@ describe("the 5E sheet's two tabs", () => {
     for (const old of [/Combat/, /Inventory/, /Features/, /Biography/]) expect(screen.queryByRole('tab', { name: old })).toBeNull();
   });
 
-  it('count the spells on the Spells tab, and show the slots left in a strip of their own on either tab', () => {
+  it('count the spells on the Spells tab, and show the slots left in a strip on Overview, at the level heads on Spells', () => {
     render(<FifthEditionCharacterView character={caster()} />);
     expect(screen.getByRole('tab', { name: /^Spells/ })).toHaveTextContent(/^Spells2$/);
     const first = screen.getByRole('img', { name: 'Level 1 slots: 3 of 4 left' });
@@ -195,7 +195,7 @@ describe("the 5E sheet's two tabs", () => {
     expect(gem('Level 1 slots: 3 of 4 left')).toContain('fill-(--sheet-accent)');
     expect(gem('Level 2 slots: 0 of 2 left')).toContain('fill-none');
     fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-    expect(document.querySelector('[data-slot-strip]')).not.toBeNull();
+    expect(document.querySelector('[data-slot-strip]')).toBeNull();
   });
 
   it('lays the chips out as left-aligned, wrapping chips of natural width at every width', () => {
