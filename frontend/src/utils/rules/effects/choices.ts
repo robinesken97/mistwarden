@@ -372,7 +372,7 @@ function optionMapping(r: Resolved, name: string, rows: readonly MappingRow[]) {
 }
 
 /** The features list with the picks of `r` written: the option's own entry added, or the feature's entry named for its picks. */
-function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: readonly ChoicePick[], rows: readonly MappingRow[], change: { add?: ChoiceOption; remove?: ChoiceOption }): unknown[] {
+function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: readonly ChoicePick[], rows: readonly MappingRow[], change: { add?: ChoiceOption; remove?: ChoiceOption; detail?: string }): unknown[] {
   const list = featureList(sheet);
   const origin: FeatureOrigin = { kind: r.kind, owner: r.className && r.kind === 'class' ? r.className : r.owner, ...(r.kind !== 'species' && { level: r.classLevel }) };
   if ((r.choice.write ?? 'entry') === 'entry') {
@@ -391,9 +391,10 @@ function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: reado
   const names = mine.map((p) => `${byId.get(p.option) ?? p.option}${p.detail ? `: ${plainDetail(p.detail)}` : ''}`);
   const base = mappingName(r.choice.name);
   const at = list.findIndex((raw) => mappingName(entryName(raw)) === base);
-  // What was typed into the entry beside its options stays: its parts that name none and are no piece of a pick's text.
-  const texts = mine.flatMap((p) => plainDetail(p.detail ?? '').split(',')).map((t) => t.trim());
-  const before = at < 0 ? '' : entryName(change.remove ? unlisted(list[at], r, change.remove.name) : list[at]);
+  // What was typed into the entry beside its options stays: its parts that name none and are no piece of a pick's text (the
+  // one taken back too, `change.detail`).
+  const texts = [...mine.map((p) => p.detail), change.detail].flatMap((d) => plainDetail(d ?? '').split(',')).map((t) => t.trim());
+  const before = at < 0 ? '' : entryName(list[at]);
   const typed = (/\(([^()]*)\)\W*$/.exec(before)?.[1].split(',') ?? []).map((part) => part.trim())
     .filter((part) => part && !byId.has(optionId(part.split(':')[0])) && !texts.includes(part));
   const parts = [...names, ...typed];
@@ -464,7 +465,7 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   const old = !Array.isArray(sheet.features) ? {} : { features: (r.choice.write ?? 'entry') === 'entry'
     ? sheet.features.filter((raw) => !namesOption(raw, option.name))
     : sheet.features.map((raw) => unlisted(raw, r, option.name)) };
-  const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option }) };
+  const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], picks[at].spells ?? []), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option, detail: picks[at].detail }) };
   return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
 }
 
