@@ -7,7 +7,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AttacksList } from '../components/AttacksList';
+import { AttacksList, type SheetCasting } from '../components/AttacksList';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import type { SheetLive } from '../sheetLive';
+import { fifthEditionCharacter } from './fifthEditionFixture';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
@@ -74,34 +77,101 @@ describe('the Can be added block', () => {
   });
 });
 
-describe('a spell that adds dice and is not running', () => {
-  const paladin = { ...rogue, class: 'Paladin', classes: [{ name: 'Paladin', level: 5 }], featuresAndTraits: [], spellcasting: { slots: { 1: { total: 4, expended: 0 } }, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] } } as unknown as FifthEditionCharacterData;
-  const favor: EffectView = { ...mark, id: 'fx-favor', effect: { ...srdSpellEffect('Divine Favor')! } };
-  const draw = (applied: EffectView[], onCast?: (spell: string) => void) => {
-    cleanup();
-    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(paladin, [], { applied })} applied={applied} turn={{ data: paladin }} onCast={onCast} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
-  };
+const paladin = {
+  ...rogue, class: 'Paladin', classes: [{ name: 'Paladin', level: 5 }], featuresAndTraits: [],
+  spellcasting: { ability: 'Charisma', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: 'Fireball', level: 3, prepared: true }] },
+} as unknown as FifthEditionCharacterData;
+const liveStub = () => ({ cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'suggest', concentrate: vi.fn() }) as unknown as SheetLive;
+const addedTo = (weapon: string) => within(screen.getByRole('list', { name: `Can be added on ${weapon}` }));
 
-  it('has a Cast button, in the switch\'s slot, and no switch; pressing it asks the sheet to cast the spell', async () => {
-    const onCast = vi.fn();
-    draw([], onCast);
-    const rows = within(screen.getByRole('list', { name: 'Can be added on Unarmed Strike' }));
+describe('a spell that adds dice and is not running', () => {
+  const favor: EffectView = { ...mark, id: 'fx-favor', effect: { ...srdSpellEffect('Divine Favor')! } };
+  const sheetList = (casting?: SheetCasting, applied: EffectView[] = [], sheet = paladin) => (
+    <AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied })} applied={applied} turn={{ data: sheet }} casting={casting} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />
+  );
+  const draw = (...args: Parameters<typeof sheetList>) => { cleanup(); return render(sheetList(...args)); };
+  const casting = (live = liveStub()): SheetCasting => ({ live, campaignId: null });
+
+  it('has a Cast button, in the switch\'s slot, that opens the cast window under the weapon and casts there', async () => {
+    const live = liveStub();
+    draw(casting(live));
+    const rows = addedTo('Unarmed Strike');
     expect(rows.queryByRole('switch')).toBeNull();
     await userEvent.click(rows.getByRole('button', { name: 'Cast Divine Favor' }));
-    expect(onCast).toHaveBeenCalledWith('Divine Favor');
+    expect(live.cast).not.toHaveBeenCalled();
+    const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
+    expect(picker.closest('[data-attack-castable]')).toBe(rows.getByRole('listitem'));
+    await userEvent.click(within(picker).getByRole('radio', { name: '2nd' }));
+    await userEvent.click(rows.getByRole('button', { name: 'Cast Divine Favor' }));
+    expect(live.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Divine Favor', slotLevel: 2, spend: true }));
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
     // Only a spell with a rider on weapon damage: no row for Fireball.
     expect(rows.queryByText('Fireball')).toBeNull();
   });
 
+  it('opens one window at a time: the same spell stands under every weapon', async () => {
+    draw(casting());
+    await userEvent.click(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
+    await userEvent.click(addedTo('Unarmed Strike').getByRole('button', { name: 'Cast Divine Favor' }));
+    expect(document.querySelectorAll('[data-cast-picker]')).toHaveLength(1);
+    expect(addedTo('Unarmed Strike').getByText('Cast at')).toBeTruthy();
+    expect(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' })).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('does not keep a slot level chosen that was spent elsewhere meanwhile', async () => {
+    const same = casting();
+    const view = draw(same);
+    await userEvent.click(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
+    await userEvent.click(screen.getByRole('radio', { name: '2nd' }));
+    const spent = { ...paladin, spellcasting: { ...paladin.spellcasting, slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 2 } } } } as FifthEditionCharacterData;
+    view.rerender(sheetList(same, [], spent));
+    expect(screen.getByRole('radio', { name: '1st' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('asks before the cast in armor the character is not proficient with, and Auto turns the button off', async () => {
+    const armored = { ...paladin, inventory: [...paladin.inventory!, { name: 'Plate', equipped: true }], proficiencies: { armor: 'Light armor', weapons: '' } } as unknown as FifthEditionCharacterData;
+    const live = liveStub();
+    draw(casting(live), [], armored);
+    await userEvent.click(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
+    expect(screen.getByText(/Cast anyway\?/)).toBeTruthy();
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    draw(casting({ ...live, equipSlots: 'auto' }), [], armored);
+    const button = addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' });
+    expect(button).toBeDisabled();
+    expect(document.getElementById(button.getAttribute('aria-describedby')!)).toHaveTextContent('Cast is off');
+  });
+
   it('is a switch once the spell runs, and the Cast button is gone', () => {
-    draw([favor], vi.fn());
-    const rows = within(screen.getByRole('list', { name: 'Can be added on Unarmed Strike' }));
+    draw(casting(), [favor]);
+    const rows = addedTo('Unarmed Strike');
     expect(rows.getByRole('switch', { name: 'Divine Favor on Unarmed Strike' })).toBeTruthy();
     expect(rows.queryByRole('button', { name: 'Cast Divine Favor' })).toBeNull();
   });
 
-  it('has no Cast row where the sheet cannot cast (no handler)', () => {
-    draw([]);
+  it('has no Cast row where the sheet cannot cast (read only)', () => {
+    draw();
     expect(screen.queryByRole('button', { name: /^Cast / })).toBeNull();
+  });
+});
+
+describe('casting from the weapon on the sheet', () => {
+  const character = fifthEditionCharacter({ class: 'Paladin', classes: paladin.classes, level: 5, inventory: paladin.inventory, spellcasting: paladin.spellcasting });
+  const cast = async (live: SheetLive, button: () => HTMLElement) => {
+    await userEvent.click(button());
+    await userEvent.click(screen.getByRole('radio', { name: '2nd' }));
+    await userEvent.click(button());
+    return vi.mocked(live.cast).mock.lastCall![0];
+  };
+
+  it('stays on its tab and asks for the same cast as the Spells tab does', async () => {
+    const live = liveStub();
+    render(<FifthEditionCharacterView character={character} live={live} />);
+    const tab = screen.getByRole('tab', { selected: true }).textContent;
+    const here = await cast(live, () => addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe(tab);
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    const there = await cast(live, () => screen.getByRole('button', { name: 'Cast Divine Favor' }));
+    expect(here).toEqual(there);
+    expect(live.cast).toHaveBeenCalledTimes(2);
   });
 });

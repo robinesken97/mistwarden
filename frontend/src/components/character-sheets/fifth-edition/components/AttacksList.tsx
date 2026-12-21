@@ -30,11 +30,14 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaInWords } from '@/utils/rollFormula';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
-  type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
+  sheetModifiers, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { useLibraryReadable, useLinkedItems } from './LibraryLink';
+import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
+import { ArmorNoCasting, castBlockOf, useSpellCast, type CastBlock } from './useSpellCast';
+import type { SheetLive } from '../sheetLive';
+import type { SpellSummary } from '@/types/spells';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
 import { effectLeft } from '@/utils/effectView';
 import { effectState, knownStateIcon } from '@/utils/tokenStates';
@@ -63,6 +66,11 @@ import ElementIcon from '@/components/ui/ElementIcon';
 import StandardActions, { StandardActionParts, TurnSlotWords } from './StandardActions';
 
 type Attack = FifthEditionAttack;
+
+/** What the Cast rows need beside the sheet, as the Spells tab is given it: the taps, the campaign (its library and edition) and a form's word on casting. */
+export interface SheetCasting { live: SheetLive; campaignId: string | null; edition?: string; outOfUse?: { note: React.ReactNode; off: boolean } }
+/** The same as one list hands it to its rows: the rule on the buttons, the dice's roll, and the one row whose window is open. */
+type RowCasting = SheetCasting & { block: CastBlock | null; onRollDamage?: AttacksListProps['onRollDamage']; owner: string | null; claim: (row: string) => void };
 
 interface AttacksListProps {
   attacks: Attack[];
@@ -99,8 +107,8 @@ interface AttacksListProps {
   turn?: { data: FifthEditionCharacterData; characterId?: string | null; target?: { tokenId?: string; name: string } };
   /** The sheet's modifiers with the table's effects (sheetAttackModifiers): the options offered on each attack and the lines said with it. */
   mods?: readonly SourcedModifier[];
-  /** Starts the sheet's cast flow for a spell (opens it on the Spells tab); absent, a spell that is not running has no Cast row. */
-  onCast?: (spell: string) => void;
+  /** Casting from a weapon's block, in place; absent (read only, not a caster), a spell that is not running has no Cast row. */
+  casting?: SheetCasting;
   /** The character, to put Reckless on it; without one (or a table) Reckless Attack is not offered. */
   characterId?: string | null;
   /** The attacks of a form's stat block: the creature's actions and reactions that are no attack, written out, stand first in each section. The standard actions are then a section of their own (StandardActionsSection). */
@@ -206,21 +214,37 @@ const AddRow: React.FC<{ option: RiderOption; added: boolean; attackName: string
 };
 
 /**
- * A spell that adds dice to this weapon's damage while it runs, not running yet: its symbol, name, damage type, dice, and a Cast button that
- * starts the sheet's own cast flow for it (the Spells tab's Cast at block). Once the spell runs the row is a switch (RiderRow).
+ * A spell that adds dice to this weapon's damage while it runs, not running yet: its symbol, name, damage type, dice, and the Spells tab's own
+ * Cast button, which opens its cast flow under this row (useSpellCast). Once the spell runs the row is a switch (RiderRow).
  */
-const CastRow: React.FC<{ extra: CastableExtra; context: RiderContext; onCast: () => void }> = ({ extra, context, onCast }) => {
+interface CastRowProps { extra: CastableExtra; context: RiderContext; sheet: FifthEditionCharacterData; casting: RowCasting }
+const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({ extra, context, sheet, casting, linked }) => {
+  const id = React.useId();
   const school = context.schoolOf?.(extra.name);
+  const { button, panel } = useSpellCast({
+    spell: extra.spell, linked, spellcasting: sheet.spellcasting ?? {}, sheet, live: casting.live, held: sheet.concentration ?? null, mods: sheetModifiers(sheet),
+    castBlock: casting.block, characterLevel: sheet.level ?? 1, campaignId: casting.campaignId, onRollDamage: casting.onRollDamage,
+    single: { mine: casting.owner === id, claim: () => casting.claim(id) },
+  });
   return (
     <StaticLibraryRow
       data-attack-castable={extra.name}
       symbol={<SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={knownStateIcon(extra.name) ?? 'boon'} size={20} /></SymbolDisc>}
       name={<span className={CAP}>{extra.name}</span>}
       parts={extraParts(extra.type, extra.dice, 'Not running')}
-      slots={[{ width: EXTRA_SLOT, center: true, node: <Button variant="soft" className="w-18" aria-label={`Cast ${extra.name}`} onClick={onCast}>Cast</Button> }]}
-    />
+      slots={[{ width: EXTRA_SLOT, center: true, node: <span className="w-18">{button}</span> }]}
+    >
+      {panel}
+    </StaticLibraryRow>
   );
 };
+/** The library spell is read only for a linked row, as the Spells tab does, so a sheet without a campaign never asks the server. */
+const LinkedCastRow: React.FC<CastRowProps> = (props) => {
+  const { linked } = useLinkedSpells(props.casting.campaignId, [props.extra.spell]);
+  return <CastRowBody {...props} linked={linked[0]} />;
+};
+const CastRow: React.FC<CastRowProps> = (props) =>
+  useLibraryReadable(props.casting.campaignId) && props.extra.spell.librarySpellId ? <LinkedCastRow {...props} /> : <CastRowBody {...props} linked={null} />;
 
 /** The mock's grey ring (RollSituationRows `.r-gry`). */
 const GREY_RING = '#8d8b96';
@@ -251,13 +275,13 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
 
 const AttackEntry: React.FC<{
   attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext;
-  onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage']; onCast?: (spell: string) => void;
+  onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage']; casting?: RowCasting;
   mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
   /** The sheet, for what a feature's count reads (Brutal Critical by barbarian level) and for the dice a feature can add. */
   sheet?: unknown;
   /** A worked-out attack: its parts open on the arrow at its name. */
   open?: boolean; onToggle?: () => void;
-}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, onRollAttack, onRollDamage, onCast, mods, reckless, sheet, open = false, onToggle }) => {
+}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle }) => {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
   const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
@@ -287,8 +311,8 @@ const AttackEntry: React.FC<{
   // The class features the roll menu adds that this weapon allows, with the ones the player pressed Add on: their dice go on the next damage roll of this weapon (any line), then the buttons read Add again.
   const menu = derived ? addableRiders(derived, sheet as FifthEditionCharacterData | undefined) : [];
   const [added, setAdded] = React.useState<string[]>([]);
-  // A spell with a rider that is not running: cast it (the Spells tab's flow), then it is a switch above.
-  const castable = onCast ? castableExtras(sheet as FifthEditionCharacterData | undefined, shown.map((r) => r.name)) : [];
+  // A spell with a rider that is not running: cast it here (the Spells tab's flow), then it is a switch above.
+  const castable = casting ? castableExtras(sheet as FifthEditionCharacterData | undefined, shown.map((r) => r.name), casting.edition) : [];
   const addedDamage = menu.filter((o) => added.includes(o.name)).flatMap((o) => ('expression' in o.damage ? [{ name: o.name, damage: o.damage }] : []));
 
   /** A damage line's roll (its type: its own, the one its label names, else the attack's) with the riders that are on (the player's switches), after a natural 20 every die twice. */
@@ -463,7 +487,7 @@ const AttackEntry: React.FC<{
             {shown.map((r) => (
               <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
             ))}
-            {castable.map((c) => <CastRow key={c.name} extra={c} context={riderContext} onCast={() => onCast!(c.name)} />)}
+            {castable.map((c) => <CastRow key={c.name} extra={c} context={riderContext} sheet={sheet as FifthEditionCharacterData} casting={casting!} />)}
           </ul>
         </RowGroup>
       )}
@@ -483,7 +507,7 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
 /** "A", "A or B", "A, B or C". */
 export const orList = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], opened, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse, onCast }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], opened, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse, casting }) => {
   const list = attacks ?? [];
   // Which worked-out attacks are opened to their parts. The sheet keeps it across a tab or a form page; a list on its own keeps it while it is mounted.
   const [ownKeys, setOwnKeys] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -525,6 +549,14 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
       return token ? tokenDisplayName(token) : undefined;
     },
   };
+  // One Cast window at a time: the same spell stands under every weapon.
+  const [castOwner, setCastOwner] = React.useState<string | null>(null);
+  const castBlockId = React.useId();
+  const castNoteId = React.useId();
+  const castBlock = casting ? castBlockOf(turn?.data, casting.live, castBlockId, casting.outOfUse?.off ? { id: castNoteId } : undefined) : null;
+  const rowCasting: RowCasting | undefined = casting && { ...casting, block: castBlock, onRollDamage: rollsDamage, owner: castOwner, claim: setCastOwner };
+  // What a form or armor says of casting stands once under the title, where there is a Cast row at all.
+  const offersCast = !!casting && castableExtras(turn?.data, riders.flatMap((r) => (r.effectId ? [r.name] : [])), casting.edition).length > 0;
   // Out of a fight (and on a sheet without a campaign) the standard actions are this one line; in a fight the turn card takes its place.
   const standardLine = <StandardActionParts />;
   return (
@@ -533,19 +565,21 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
         <SheetHead icon={Sword}>Actions</SheetHead>
         {/* 12 px of ink under the title's hairline, as above it (index.css .sheet-title + *). */}
         {outOfUse && <div className="mb-6">{outOfUse.note}</div>}
+        {offersCast && casting!.outOfUse && <div id={castNoteId} className="mb-6">{casting!.outOfUse.note}</div>}
+        {offersCast && castBlock && castBlock.id !== castNoteId && <ArmorNoCasting block={castBlock} />}
         <div className={cn(outOfUse && OUT_OF_USE, outOfUse?.off && '[&_button:disabled]:cursor-not-allowed! [&_button:disabled]:opacity-50')}>
           {form?.actions}
           {list.length === 0 && derived.length === 0 && !form?.actions && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
             <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
-              fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} onCast={onCast} />
+              fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
           ))}
           {derived.map((attack) => {
             const key = `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`;
             return (
               <AttackEntry key={key} attack={attack} derived={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
                 riders={attack.riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
-                fromItem={attack.derivedFrom.inventoryIndex !== undefined} open={openKeys.has(key)} onToggle={() => toggleKey(key)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} onCast={onCast} />
+                fromItem={attack.derivedFrom.inventoryIndex !== undefined} open={openKeys.has(key)} onToggle={() => toggleKey(key)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
             );
           })}
         </div>

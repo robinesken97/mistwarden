@@ -313,8 +313,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [xpOpen, setXpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
-  // A Cast button on an attack's "Can be added" block: the Spells tab opens on that spell's own Cast button (SpellcastingBlock startCast).
-  const [castFor, setCastFor] = useState<{ spell: string; at: number } | null>(null);
   const [notesOpen, setNotesOpen] = useState(false);
   const [poolsOpen, setPoolsOpen] = useState(false);
   const sheetTabsId = useId();
@@ -337,6 +335,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // On the form's page every check, save, skill and attack is the form's.
   const fighting = useGameStore((s) => s.combat.active && s.combat.combatants.some((c) => c.characterId === character.id));
   const data = useMemo(() => (form && formView ? withForm(stored, formView) : stored), [stored, form, formView]);
+  // SRD 5.1, Druid: Beast Spells. The one feature that casts in a form the mind is kept in.
+  const beastSpells = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
+  // Casting has its own lock, not the Equipment slots rule's: a form refuses a new cast (SRD 5.1) unless the campaign's rule or Beast Spells lets it through.
+  const castRefused = onOwnPage && !castInForm && !beastSpells;
+  // What a form says of casting on the own page, for the Spells tab and a weapon's Cast rows alike.
+  const castOutOfUse = onOwnPage && !castInForm ? { note: <Hint>{castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast druid spells that need no material component.`}</Hint>, off: castRefused } : undefined;
   // The library rows the sheet's names point at, for the feature groups; the groups fall back to the SRD table while it loads or if it fails.
   const origins = originNames(data);
   const originLibrary = useFeatureOriginsQuery(origins, character.campaignId ?? null, origins.classes.length > 0 || !!origins.race || !!origins.background).data;
@@ -1053,7 +1057,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id}
-            onCast={live && !onOwnPage && hasSpellcasting(data) ? (spell) => { setCastFor({ spell, at: Date.now() }); setActiveTab('spells'); } : undefined}
+            casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
           <section>
@@ -1086,17 +1090,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // ── Spells ──
   // A character who casts, or whose features give a spell without a slot (a Tiefling fighter's Infernal Legacy).
   const innateCount = innateEntries(data).length;
-  // SRD 5.1, Druid: Beast Spells. The one feature that casts in a form the mind is kept in.
-  const beastSpells = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
-  // Casting has its own lock, not the Equipment slots rule's: a form refuses a new cast (SRD 5.1) unless the campaign's rule or Beast Spells lets it through.
-  const castRefused = onOwnPage && !castInForm && !beastSpells;
   const showsSpells = hasSpellcasting(data) || innateCount > 0;
   const renderSpellsTab = () => (
     // `data.spellcasting` is an object on every sheet, including a barbarian's;
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     showsSpells ? (
-      <SpellcastingBlock outOfUse={onOwnPage && !castInForm ? { note: <Hint>{castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast druid spells that need no material component.`}</Hint>, off: castRefused } : undefined} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} startCast={castFor} onCastStarted={() => setCastFor(null)} />
+      <SpellcastingBlock outOfUse={castOutOfUse} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )

@@ -20,6 +20,7 @@ import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { ItemSummary, ItemTemplate } from '@/types/items';
+import type { SpellSummary, SpellTemplate } from '@/types/spells';
 import type { EffectView } from '@/types/effects';
 import type { socketClient } from '@/services/socket';
 import { useGameStore } from '@/stores/gameStore';
@@ -105,6 +106,12 @@ const effectOn = (id: string, name: string, modifiers: unknown[]): EffectView =>
   effect: { name, source: { kind: 'spell', name }, modifiers, duration: { rounds: 10 } },
 } as unknown as EffectView);
 const pool = (cls: string, die: string, maximum: number, remaining: number) => ({ class: cls, die, maximum, remaining });
+/** The library rows of the attacks-cast paladin's spells (their texts in short, own words), and the sheet rows linked to them. */
+const SPELLS = [
+  { id: 'favor', name: 'Divine Favor', level: 1, school: 'Evocation', classes: ['Paladin'], castingTime: '1 bonus action', range: 'Self', duration: 'Concentration, up to 1 minute', concentration: true },
+  { id: 'mark', name: "Hunter's Mark", level: 1, school: 'Divination', classes: ['Ranger'], castingTime: '1 bonus action', range: '90 feet', duration: 'Concentration, up to 1 hour', concentration: true },
+].map((spell) => ({ ...spell, updatedAt: '2026-12-01T00:00:00.000Z' })) as unknown as SpellSummary[];
+const linkedRow = ({ id, name, level, concentration }: SpellSummary) => ({ name, level, concentration, prepared: true, librarySpellId: id, libraryAppliedId: id, librarySyncedAt: '2026-12-02T00:00:00.000Z' });
 /** The six vital tiles in the states a sheet can reach; reached by ?state= only. */
 const TILE_SAMPLES: Sample[] = [
   { id: 'caster', caption: 'A wizard: the Spells tab of the sheet (the section heads)', inventory: KNIGHT, data: { class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], spellcasting: {
@@ -128,7 +135,7 @@ const TILE_SAMPLES: Sample[] = [
   { id: 'attacks-cast', caption: 'A 5th-level paladin: Divine Favor and Hunter\'s Mark prepared, none running', weapons: 'Simple weapons, martial weapons',
     inventory: [row('long1', on), row('dagger', { ...on, quantity: 1 }), row('plate'), ...PACK],
     data: { class: 'Paladin', level: 5, classes: [{ name: 'Paladin', level: 5 }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
-      spellcasting: { ability: 'Charisma', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: "Hunter's Mark", level: 1, prepared: true }] } } },
+      spellcasting: { ability: 'Charisma', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells: SPELLS.map(linkedRow) } } },
   { id: 'conditioned', caption: 'Two conditions and exhaustion level 2 (Proficiencies & senses)', inventory: KNIGHT, data: { conditions: ['Poisoned', 'Prone'], exhaustionLevel: 2, speedMode: 'computed', baseSpeed: 30 } },
   { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
     { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },
@@ -178,6 +185,8 @@ const STORED = new Map([...SAMPLES, ...TILE_SAMPLES].map((sample) => [sample.id,
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   listCampaignItems: async () => ITEMS,
+  listCampaignSpells: async () => SPELLS,
+  getCampaignSpell: async (_campaign: string | null, id: string): Promise<SpellTemplate> => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A sample text.' } as SpellTemplate),
   getCampaignItem: async (_campaign: string | null, id: string): Promise<ItemTemplate> => ({ ...ITEMS.find((i) => i.id === id)!, description: null } as ItemTemplate),
   getCharacter: async (id: string) => ({ character: STORED.get(id)! }),
   updateCharacter: async (id: string, { data }: { data: Character['data'] }) => {
