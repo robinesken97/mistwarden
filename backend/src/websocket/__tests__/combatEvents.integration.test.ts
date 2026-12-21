@@ -730,6 +730,28 @@ describe('a save with an area', () => {
     await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
     expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'fail' });
   });
+
+  it('rolls a halfling\'s natural 1 again (Lucky) where the server rolls the save, never a d20 its player rolled at the table', async () => {
+    const lucky = { ...sheet('Aldra'), featuresAndTraits: [{ name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['save'], atMost: 1 } }] };
+    await prisma.character.update({ where: { id: pcId }, data: { data: toJson(lucky) } });
+    const ones = jest.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      const saved = async (answer: (eventId: string) => Promise<{ ok: boolean }>) => {
+        const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 39 });
+        await until(() => !!last('alice', eventId!), 'the event');
+        expect(await answer(eventId!)).toMatchObject({ ok: true });
+        await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+        const rollId = last('gm', eventId!)!.targets[0].roll!.rollId;
+        return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: rollId! } })).purpose;
+      };
+      expect(await saved((eventId) => ask('gm', 'combat.resolve', { eventId }))).toContain('(Lucky: 1 → 1)');
+      expect(await saved((eventId) => ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' }))).toContain('(Lucky: 1 → 1)');
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { dice: 'table' } } });
+      expect(await saved((eventId) => ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'face', face: 1 }))).not.toContain('Lucky');
+    } finally {
+      ones.mockRestore();
+    }
+  });
 });
 
 describe('another player\'s character in a resolved event', () => {

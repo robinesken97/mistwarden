@@ -310,9 +310,11 @@ export async function rollForMember(
   // A roll for a token bound to a sheet is that character's, where the roller may spend for it: the server's saves and contests, the roll pickers.
   const tokenSheet = !rerollsBy && !dieAlone && token?.characterId && !(await spendRefusal(roller, token.characterId, 'reroll rules')) ? token.characterId : null;
   const ruled = dieAlone || rerollRefusal ? null : rerollsBy ?? tokenSheet;
-  // The rule's name goes out with the roll: a creature the table may not name, or whose sheet not everybody reads, keeps it.
-  const rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true)
-    .filter((r) => !(givenD20 !== undefined && r.sides === 20)).map((r) => (masked || sheet || !namedAll ? { ...r, reason: 'Reroll' } : r)) : [];
+  let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
+  // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads, keeps it.
+  if (rerolls.length && (masked || sheet || !namedAll || audience?.shapeOnly.length)) {
+    rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
+  }
   // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.
   const parts = parsed.data.weapon ? soundDamageParts(parsed.data.damageParts, parsed.data.expression) : null;
   const ownDice = parts ? (parts[0].expression.match(/\d*d\d+/gi) ?? []).length : Infinity;

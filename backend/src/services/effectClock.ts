@@ -48,6 +48,7 @@ import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { gmRoller, rollForMember, type CombatRoll, type DiceRoller } from './dice';
 import { firstDieIs } from '../utils/foretold';
+import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
@@ -220,6 +221,7 @@ async function saveDc(campaignId: string, row: HookRow, dc: SaveAction['save']['
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
 interface SaveRoller {
   bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string;
+  /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
   /**
    * A plain creature's (a stat block, no sheet): its roll tells its save bonus, so it is the GM's and its controller's
@@ -287,7 +289,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
       ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)!.value
       : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total;
     return {
-      bonus, dice, mode, characterName: character.name,
+      bonus, dice, mode, characterName: character.name, characterId: character.id,
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }
@@ -427,6 +429,8 @@ export async function rollRowSave(
   // numbers (playersSeeTargetNumbers): the label goes to every member the roll goes to.
   const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
   const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
+  // Its reroll rules, where `by` may use them: a roll for another player's character is made plainly, never refused. A d20 rolled at the table stands.
+  const ownRules = roller.characterId !== undefined && asked?.face === undefined && !(await spendRefusal(by, roller.characterId, 'reroll rules'));
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
@@ -435,6 +439,7 @@ export async function rollRowSave(
     kind: 'save',
     label: `${effectName} · ${dcText}`,
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
+    ...(ownRules && { characterId: roller.characterId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...(secret && { secret: true }),
   }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience);
