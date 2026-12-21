@@ -454,6 +454,11 @@ export function itemSymbol(kind: string, rarity: string | null): { src: string; 
   return { src: ICON_URLS[`item-${kind}`] ?? ICON_URLS.item, ring: itemType(rarity).color };
 }
 
+/** A carried item's symbol, the same in the Inventory, its place and its attack: the linked library item's kind, the row's own rarity first (a variant links to its plain base). */
+export function carriedSymbol(item: { kind?: string | null; rarity?: string | null }, linked?: { kind?: string | null; rarity?: string | null } | null): { src: string; ring: string } {
+  return itemSymbol(linked?.kind ?? item.kind ?? '', item.rarity ?? linked?.rarity ?? null);
+}
+
 // ── Options: what the character builder offers, browsed in the Library ──
 
 export type OptionKind = 'species' | 'class' | 'background' | 'feat' | 'condition';

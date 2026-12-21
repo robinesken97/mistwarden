@@ -12,7 +12,10 @@
 // ============================================
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Footprints, Heart, Ruler, Shield, type LucideIcon } from 'lucide-react';
+import {
+  ArrowLeftRight, ArrowRightFromLine, Asterisk, Balloon, BowArrow, CirclePlus, Footprints, HandsFolded, Heart, RedoDot, Ruler,
+  Scissors, Shield, Sword, Tally5, Timer, WandSparkles, Weight, type LucideIcon,
+} from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
@@ -37,6 +40,29 @@ const SOLO: Partial<Record<NonNullable<BreakdownTerm['kind']>, LucideIcon>> = {
 };
 
 const lucide = (Icon: LucideIcon, dim?: boolean) => <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL, dim && 'opacity-50')} />;
+
+/**
+ * The one table of an attack's facts that are words: its kind and the SRD weapon properties, each with the symbol that stands
+ * before it wherever it is written as a fact. A range in feet takes the ruler, the distance's symbol.
+ */
+export const WEAPON_FACTS: Readonly<Record<string, LucideIcon>> = {
+  'melee weapon': Sword, 'ranged weapon': BowArrow, weapon: Sword,
+  ammunition: Tally5, finesse: Scissors, heavy: Weight, light: Balloon, loading: Timer, range: Ruler, reach: ArrowRightFromLine,
+  special: Asterisk, thrown: RedoDot, 'two-handed': HandsFolded, versatile: ArrowLeftRight,
+  'bonus action': CirclePlus, magical: WandSparkles,
+};
+
+/** A fact's symbol by its first words ("Thrown (20/60)" is Thrown's); none for a word outside the table. */
+export function weaponFactIcon(word: string): LucideIcon | undefined {
+  const lower = word.trim().toLowerCase();
+  return Object.entries(WEAPON_FACTS).find(([name]) => lower === name || lower.startsWith(`${name} `))?.[1];
+}
+
+/** A fact as an inline part: its symbol and word, never apart. A word without a symbol stays the word. */
+export function WeaponFact({ word }: { word: string }) {
+  const Icon = weaponFactIcon(word);
+  return Icon ? <span className="whitespace-nowrap">{lucide(Icon)}{word}</span> : <>{word}</>;
+}
 
 /** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
 export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability'];

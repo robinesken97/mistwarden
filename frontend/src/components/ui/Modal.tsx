@@ -100,6 +100,16 @@ export const DIALOG_ACTIONS = cn(
   'sm:not-in-data-[narrow]:justify-end sm:not-in-data-[narrow]:*:grow-0 sm:not-in-data-[narrow]:*:basis-auto sm:not-in-data-[narrow]:*:min-w-24 sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row'
 );
 
+/**
+ * DIALOG_ACTIONS for a window inside a row (the cast window), judged by its own width (an `@container` above it), not the screen's:
+ * narrow, the buttons share the row and a third stacks them; from 32 rem (an md dialog) they stand at the right. The top air is the
+ * dialogs' footer air. Buttons as siblings, the primary last.
+ */
+export const WINDOW_ACTIONS = cn(
+  'flex flex-wrap gap-u12 pt-u16 sm:pt-u24 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] *:px-u8 has-[>:nth-child(3)]:flex-col',
+  '@lg:justify-end @lg:*:grow-0 @lg:*:basis-auto @lg:*:min-w-24 @lg:has-[>:nth-child(3)]:flex-row',
+);
+
 /** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
 export function ModalLead({ children, className, id }: { children: React.ReactNode; className?: string; id?: string }) {
   return <Hint id={id} className={cn('modal-lead', className)}>{children}</Hint>;

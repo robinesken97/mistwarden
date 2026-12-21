@@ -23,14 +23,14 @@
 import React from 'react';
 import { ChevronDown, Play, Sword } from 'lucide-react';
 import { DiceFigure, FactsLine, Parts, addableRiders, castableExtras, type CastableExtra, damageTerms, dieTips, optionTerm, riderDiceOf, toHitTerms } from './attackParts';
-import { TermName } from '@/components/ui/TermParts';
+import { WeaponFact } from '@/components/ui/TermParts';
 import type { FifthEditionAttack, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaInWords } from '@/utils/rollFormula';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
-  sheetModifiers, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
+  sheetModifiers, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -48,7 +48,8 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
-import { classPicture, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import { carriedSymbol, classPicture, itemSymbol, spellSymbol, spellType } from '@/utils/libraryRowContent';
+import type { ItemSummary } from '@/types/items';
 import { featureSourceOf } from '@/utils/termElement';
 import type { RiderOption } from '@/utils/featureBlocks';
 import Button from '@/components/ui/Button';
@@ -76,6 +77,8 @@ interface AttacksListProps {
   attacks: Attack[];
   /** For Opportunity Attack: a melee attack named as an item counts while that item is equipped. */
   inventory?: FifthEditionInventoryItem[];
+  /** The library items the inventory rows link to, in their order: a linked weapon's symbol before its attack. */
+  linkedItems?: readonly (ItemSummary | null)[];
   /**
    * Rolls the attack, a d20 test the sheet's Roll mode applies to. Omit
    * outside campaign context; the dice then only show.
@@ -273,7 +276,18 @@ const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: s
   );
 };
 
+/** The symbol before an attack: its item's, as the Inventory draws it; without an item the fist for an Unarmed Strike, the weapon's for any other (a creature's, a typed one). */
+function attackSymbol(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: AttacksListProps['linkedItems']) {
+  const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
+  const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
+  const at = found >= 0 ? found : inventory.findIndex(named);
+  if (at >= 0 && inventory[at]) return carriedSymbol(inventory[at], linked?.[at]);
+  const weapon = itemSymbol('weapon', null);
+  return name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase() ? { ...weapon, src: classPicture({ name: 'monk' })! } : weapon;
+}
+
 const AttackEntry: React.FC<{
+  symbol: { src: string; ring: string };
   attack: Omit<Attack, 'mode'>; fromItem: boolean; derived?: DerivedAttack; crit?: boolean; kill?: boolean; hit?: { then: 'roll' | 'offer'; at: number } | null; riders: AttackRider[]; riderContext: RiderContext;
   onRollAttack?: AttacksListProps['onRollAttack']; onRollDamage?: AttacksListProps['onRollDamage']; casting?: RowCasting;
   mods: readonly SourcedModifier[]; reckless?: { on: boolean; refused: string | null; set: (on: boolean) => void };
@@ -281,7 +295,7 @@ const AttackEntry: React.FC<{
   sheet?: unknown;
   /** A worked-out attack: its parts open on the arrow at its name. */
   open?: boolean; onToggle?: () => void;
-}> = ({ attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle }) => {
+}> = ({ symbol, attack, fromItem, derived, crit = false, kill = false, hit = null, riders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle }) => {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
   const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
@@ -366,7 +380,7 @@ const AttackEntry: React.FC<{
     // Inline, not a flex row: the roll entry trims its second line to its capitals, which a flex row's words escape (they stood 4 px low).
     const typesLine = (label || types.length > 0) ? (
       <span>
-        {label && <><span className="mr-1">{label}</span>{' '}</>}
+        {label && <><span className="mr-1"><WeaponFact word={label} /></span>{' '}</>}
         {types.map((t, i) => <React.Fragment key={t}><span className={i < types.length - 1 ? 'mr-1' : undefined}><TypeName type={t} /></span>{i < types.length - 1 && ' '}</React.Fragment>)}
       </span>
     ) : null;
@@ -437,22 +451,24 @@ const AttackEntry: React.FC<{
   ];
   return (
     <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3">
-      <div className="relative flex items-start gap-3">
+      {/* The ring in the roll tiles' 44 px column, the text in theirs; the text block and the chevron centre on the ring (rules §2). */}
+      <div className="relative flex items-center gap-3">
+        <span className="grid w-11 shrink-0 place-items-center"><SymbolDisc {...symbol} className="size-10" /></span>
         <div className="min-w-0 flex-1">
           <p className="sr-only">{sentence}</p>
           {/* The name as a row's title (16/20 bold), under it what the attack is as parts: kind, reach or range, properties. The figures are in the rolls. */}
           <p aria-hidden="true" className={cn(NAME, 'text-base leading-5 [text-box:trim-both_cap_alphabetic]')}>{itemDisplayName(attack.name)}{fromItem && <span className="font-medium text-ink-secondary"> (equipped item)</span>}</p>
           <FactsLine className="mt-3" parts={[
-            attackKind(attack).replace(/( Attack)?:$/, ''),
-            ...(attack.range == null ? [] : [<TermName key="range" term={{ label: `${isMelee(attack) ? 'Reach' : 'Range'} ${attack.range} ft`, amount: 0, kind: 'distance' }} />]),
-            ...properties.map(capital),
+            <WeaponFact key="kind" word={attackKind(attack).replace(/( Attack)?:$/, '')} />,
+            ...(attack.range == null ? [] : [<WeaponFact key="range" word={`${isMelee(attack) ? 'Reach' : 'Range'} ${attack.range} ft`} />]),
+            ...properties.map((property) => <WeaponFact key={property} word={capital(property)} />),
           ]} />
           {(attack.notes || notes.length > 0) && <Hint className="mt-3">{[attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ')}</Hint>}
         </div>
         {derived && (
           // The tap area is 44 px and invisible. Hover and focus change the arrow's colour only: a fill would be ink above the title's capitals, and the row's air to its hairline is measured to ink.
           <button type="button" aria-expanded={open} aria-label={`How ${itemDisplayName(attack.name)} is worked out`} onClick={onToggle} data-attack-auto
-            className="-mt-4 -mr-3 grid size-11 shrink-0 place-items-center text-ink-muted hover:text-ink focus-visible:text-brand-ink focus-visible:outline-none">
+            className="-my-0.5 -mr-3 grid size-11 shrink-0 place-items-center text-ink-muted hover:text-ink focus-visible:text-brand-ink focus-visible:outline-none">
             <ChevronDown aria-hidden="true" className={cn('size-5 transition-transform', open && 'rotate-180')} />
           </button>
         )}
@@ -504,7 +520,7 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
 /** "A", "A or B", "A, B or C". */
 export const orList = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], opened, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse, casting }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, linkedItems, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], opened, critFor = null, killFor = null, hitFor = null, applied = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse, casting }) => {
   const list = attacks ?? [];
   // Which worked-out attacks are opened to their parts. The sheet keeps it across a tab or a form page; a list on its own keeps it while it is mounted.
   const [ownKeys, setOwnKeys] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -568,13 +584,13 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, on
           {form?.actions}
           {list.length === 0 && derived.length === 0 && !form?.actions && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
-            <AttackEntry key={index} attack={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
+            <AttackEntry key={index} attack={attack} symbol={attackSymbol(attack.name, undefined, inventory ?? [], linkedItems)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
               fromItem={(inventory ?? []).some((item) => item.equipped && item.name.trim().toLowerCase() === attack.name.trim().toLowerCase())} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
           ))}
           {derived.map((attack) => {
             const key = `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`;
             return (
-              <AttackEntry key={key} attack={attack} derived={attack} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
+              <AttackEntry key={key} attack={attack} derived={attack} symbol={attackSymbol(attack.name, attack.derivedFrom.inventoryIndex, inventory ?? [], linkedItems)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
                 riders={attack.riders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
                 fromItem={attack.derivedFrom.inventoryIndex !== undefined} open={openKeys.has(key)} onToggle={() => toggleKey(key)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
             );
@@ -637,7 +653,7 @@ type SheetAttacksProps = Omit<AttacksListProps, 'derived'> & { data: FifthEditio
 const LinkedAttacks: React.FC<SheetAttacksProps> = ({ data, campaignId, characterId, ...props }) => {
   const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
   const target = useAttackTarget(characterId);
-  return <AttacksList {...props} derived={sheetDerivedAttacks(data, linked, { applied: props.applied, target })}
+  return <AttacksList {...props} linkedItems={linked} derived={sheetDerivedAttacks(data, linked, { applied: props.applied, target })}
     riders={sheetRiders(data, { applied: props.applied, target })} schoolOf={(name) => sheetSpellSchool(data, name)} turn={{ data, characterId, target }}
     mods={sheetAttackModifiers(data, props.applied)} characterId={characterId} />;
 };

@@ -1121,6 +1121,10 @@ select:not([multiple], [size]) {
 .slot-quantity:has([role=combobox]) { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
 /* The slot's width is the row's inline --slots. */
 .library-row-slots:has(> .library-row-cell > .slot-quantity input) { --slots: 4rem !important; }
+/* Under an attack, whose roll tiles are 44 px: a row's ring stands centred in a column as wide, so rings, tiles and text stand on the attack's two lines; --row-text is where that text starts. */
+[data-attack-entry] { --row-text: 3.5rem; }
+[data-attack-entry] .library-row-static.library-row-slots { grid-template-columns: 2.75rem minmax(0, 1fr) var(--slots,); }
+[data-attack-entry] .library-row-symbol { justify-self: center; }
 /* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
 .row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
 .row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }

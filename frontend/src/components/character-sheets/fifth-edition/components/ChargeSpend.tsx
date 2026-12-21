@@ -10,7 +10,7 @@
 // first (Spend or Just roll, as Cast at asks for a slot), by hand never.
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
 import type { FeatureUses } from '@/utils/featureEntries';
 import { chargedUseRoll, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
@@ -22,6 +22,7 @@ import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import RollEntry from '@/components/ui/RollEntry';
+import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { sheetRoll } from '../../useSheetRolls';
 import type { SheetLive } from '../sheetLive';
 
@@ -31,19 +32,30 @@ const COUNTS = Array.from({ length: MOST }, (_, i) => String(i + 1));
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** Suggest's question before charges are taken off (as Cast at asks for a slot): Spend, or Just roll without spending. Also one-tap Use's. */
+/** The focus back on the control a SpendAsk replaced, once that is drawn again (`find` reads it from the page). */
+export function useFocusBack(asking: boolean, find: () => HTMLElement | null | undefined) {
+  const was = useRef(asking);
+  useLayoutEffect(() => {
+    if (was.current && !asking) find()?.focus({ preventScroll: true });
+    was.current = asking;
+  });
+}
+
+/** Suggest's question before charges are taken off (as Cast at asks for a slot): Spend, or Just roll without spending. Also one-tap Use's. Its footer is the cast window's. */
 export function SpendAsk({ count, onBack, onAnswer }: { count: number; onBack: () => void; onAnswer: (spend: boolean) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
+  const question = `Spend ${plural(count, 'charge')}?`;
   return (
-    <Block data-spend-ask>
-      <div className="flex h-3 items-center justify-between gap-2">
-        <BlockHeader as="div">{`Spend ${plural(count, 'charge')}?`}</BlockHeader>
-        <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={onBack}>Back</Button>
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="soft-accent" onClick={() => onAnswer(true)}>Spend</Button>
+    <div ref={box} data-spend-ask role="group" aria-label={question} tabIndex={-1} className="@container outline-none"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onBack(); } }}>
+      <BlockHeader as="div">{question}</BlockHeader>
+      <div className={WINDOW_ACTIONS}>
+        <Button variant="soft" onClick={onBack}>Back</Button>
         <Button variant="soft" onClick={() => onAnswer(false)}>Just roll</Button>
+        <Button variant="soft-accent" onClick={() => onAnswer(true)}>Spend</Button>
       </div>
-    </Block>
+    </div>
   );
 }
 
@@ -58,6 +70,8 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
   const roll = () => { const choice = chargeSpendChoice(mode); if (choice === 'ask') setAsking(true); else spendAndRoll(choice === 'spend'); };
   const type = item.useRollType;
   const hintId = `charge-spend-${index}`;
+  // The die stands in the roll entry after the charges' block.
+  useFocusBack(asking, () => document.getElementById(hintId)?.closest('[data-charge-spend]')?.nextElementSibling?.querySelector('button'));
 
   if (asking) return <SpendAsk count={n} onBack={() => setAsking(false)} onAnswer={spendAndRoll} />;
 
