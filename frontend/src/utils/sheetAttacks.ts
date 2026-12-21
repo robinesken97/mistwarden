@@ -70,13 +70,18 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
  * expression, the purpose with its damage types and rider dice in the bracketed line for the log's header and chips
  * (rollKinds.ts rollParts: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)"), then `label`
  * (a further damage line's, "Two-handed") and Critical, the typed parts the roll carries (`damageParts`), and the one-hit
- * riders the hit spends (their effects end).
+ * riders the hit spends (their effects end). `added` are the dice the player put on this roll (Sneak Attack): written like
+ * the riders', and not doubled by a critical hit yet (the later round).
  */
 export function attackDamageRoll(
   attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
-  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string } = {},
+  options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string; added?: ReadonlyArray<DamageRollPart & { label: string }> } = {},
 ): { expression: string; purpose: string; damageParts: DamageRollPart[]; spent: AttackRider[] } {
-  const { expression, parts, spent } = attackDamage(attack, options);
+  const rolled = attackDamage(attack, options);
+  const added = (options.added ?? []).map((a) => ({ ...a, type: a.type ?? rolled.parts[0].type }));
+  const parts = [...rolled.parts, ...added];
+  const expression = [rolled.expression, ...added.map((a) => a.expression)].join('+');
+  const { spent } = rolled;
   const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
   const riders = parts.slice(1).map((p) => `${p.label} +${p.expression}`);
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;

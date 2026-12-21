@@ -16,7 +16,7 @@ import { damageRiderOptions } from '@/utils/featureBlocks';
 import { featureSourceOf } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
-import { canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
+import { attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
@@ -84,10 +84,14 @@ export function dieTips(a: Pick<DerivedAttack, 'dieFrom' | 'source' | 'derivedFr
 /** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. */
 export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage) : []);
 
-/** The class features the roll menu adds that this weapon allows (Sneak Attack needs a finesse or a ranged weapon): one row each in the weapon's "Can be added" block. */
-export const addableRiders = (a: Pick<DerivedAttack, 'properties' | 'range' | 'riders'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) => o.name !== 'Sneak Attack' || canSneakAttack(a));
+/**
+ * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
+ * finesse or a ranged weapon, Divine Smite and Improved Divine Smite a melee weapon attack (a thrown melee weapon's row is its melee attack).
+ */
+export const addableRiders = (a: Pick<DerivedAttack, 'properties' | 'range' | 'riders'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) =>
+  (o.name !== 'Sneak Attack' || canSneakAttack(a)) && (!o.name.endsWith('Divine Smite') || attackFits(a, 'melee')));
 
-/** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hex) and is not running: the "Cast" row of the weapon's block. */
+/** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hunter's Mark) and is not running: the "Cast" row of the weapon's block. */
 export interface CastableExtra { name: string; /** The sheet's own row of it. */ spell: FifthEditionSpell; /** The dice it adds, without the sign. */ dice: string; type: DamageType | null }
 
 /**

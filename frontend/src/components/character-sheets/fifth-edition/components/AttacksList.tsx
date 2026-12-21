@@ -50,7 +50,7 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import StateIcon from '@/components/ui/StateIcon';
 import { classPicture, spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { featureSourceOf } from '@/utils/termElement';
-import { withRiders, type RiderOption } from '@/utils/featureBlocks';
+import type { RiderOption } from '@/utils/featureBlocks';
 import Button from '@/components/ui/Button';
 import { Hint } from '@/components/ui/Block';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -319,11 +319,8 @@ const AttackEntry: React.FC<{
   const rolledLine = (roll: string, label: string | undefined, type: string | undefined) => {
     const forRoll = { name: attack.name, damageRoll: roll, damageType: type || readDamageType(label) || attack.damageType || '', riders: [...shown, ...optionRiders] };
     const on = Object.fromEntries(shown.map((r) => [r.name, isOn(r)]));
-    const base = attackDamageRoll(forRoll, { on, critical: crit, critDice, label });
-    if (addedDamage.length === 0) return base;
-    // The slot a rider spends is the later round's: it is cut here, so the sheet withRiders returns (slots spent) is not kept.
-    const out = withRiders(sheet as never, base.expression, base.purpose, addedDamage.map((a) => ({ ...a.damage, slotLevel: undefined })));
-    return { ...base, expression: out.expression, purpose: out.purpose, damageParts: [...base.damageParts, ...addedDamage.map((a) => ({ expression: a.damage.expression.slice(1), type: a.damage.type ?? base.damageParts[0]?.type }))] };
+    // The slot a rider spends is the later round's: its dice only, and its name without the slot, so the log's bracket stays one.
+    return attackDamageRoll(forRoll, { on, critical: crit, critDice, label, added: addedDamage.map((a) => ({ label: a.name, expression: a.damage.expression.slice(1), type: a.damage.type ?? null })) });
   };
   const rollDamage = (rolled: ReturnType<typeof attackDamageRoll>) => {
     onRollDamage!(rolled.expression, rolled.purpose, rolled.damageParts);

@@ -14,6 +14,7 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
+import { rollKindLabel, rollParts } from '@/utils/rollKinds';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -60,7 +61,7 @@ describe('the Can be added block', () => {
     expect(rows.getByRole('button', { name: 'Undo Sneak Attack on Dagger' })).toBeTruthy();
     expect(rows.getByText('Added to the next roll')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d4+4+3d6' }));
-    expect(onRollDamage).toHaveBeenLastCalledWith('1d4+4+3d6', 'Dagger Damage (piercing) + Sneak Attack', [{ expression: '1d4+4', type: 'piercing' }, { expression: '3d6', type: 'piercing' }]);
+    expect(onRollDamage).toHaveBeenLastCalledWith('1d4+4+3d6', 'Dagger Damage (piercing, Sneak Attack +3d6)', [{ expression: '1d4+4', type: 'piercing' }, { expression: '3d6', type: 'piercing' }]);
     // The roll cleared it: Add again, the next roll has the weapon's dice alone.
     expect(rows.getByRole('button', { name: 'Add Sneak Attack to Dagger' })).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Damage 1d4+4' }));
@@ -83,6 +84,41 @@ const paladin = {
 } as unknown as FifthEditionCharacterData;
 const liveStub = () => ({ cast: vi.fn(), slotsOnCast: 'auto', concentrationMode: 'suggest', concentrate: vi.fn() }) as unknown as SheetLive;
 const addedTo = (weapon: string) => within(screen.getByRole('list', { name: `Can be added on ${weapon}` }));
+
+describe('dice added to a damage roll', () => {
+  const feature = (name: string) => ({ name, description: '', ...srdFeatureBlocks(name) });
+  const smiter = (level: number, weapon: string, features: string[]) => ({ ...paladin, level, classes: [{ name: 'Paladin', level }], inventory: [{ name: weapon, equipped: true }], featuresAndTraits: features.map(feature) }) as unknown as FifthEditionCharacterData;
+  const draw = (sheet: FifthEditionCharacterData, onRollDamage = vi.fn()) => {
+    cleanup();
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet)} turn={{ data: sheet }} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    return onRollDamage;
+  };
+
+  it.each([
+    ['Sneak Attack', rogue, 'Dagger', ['piercing'], ['Sneak Attack +3d6'], ['piercing', 'piercing']],
+    ['Divine Smite', smiter(5, 'Longsword', ['Divine Smite']), 'Longsword', ['slashing', 'radiant'], ['Divine Smite +2d8'], ['slashing', 'radiant']],
+    ['Improved Divine Smite', smiter(11, 'Longsword', ['Improved Divine Smite']), 'Longsword', ['slashing', 'radiant'], ['Improved Divine Smite +1d8'], ['slashing', 'radiant']],
+  ])('%s keeps the roll a damage roll, its types split', async (name, sheet, weapon, types, terms, partTypes) => {
+    const onRollDamage = draw(sheet);
+    await userEvent.click(addedTo(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }));
+    await userEvent.click(screen.getAllByRole('button', { name: /^Damage / })[0]);
+    const [, purpose, parts] = onRollDamage.mock.lastCall!;
+    const { kind, label } = rollKindLabel({ purpose });
+    expect(kind).toBe('damage');
+    expect(rollParts(kind, label)).toMatchObject({ what: weapon, damageTypes: types, terms: terms.map((text) => ({ text })) });
+    expect(parts.map((p: { type: string }) => p.type)).toEqual(partTypes);
+  });
+
+  it('Divine Smite only on a melee weapon attack: not on a longbow, on a thrown weapon\'s melee attack', () => {
+    const features = ['Divine Smite', 'Improved Divine Smite'];
+    draw(smiter(11, 'Longbow', features));
+    const bow = screen.queryByRole('list', { name: 'Can be added on Longbow' });
+    expect(bow && within(bow).queryByText(/Divine Smite/)).toBeFalsy();
+    draw(smiter(11, 'Javelin', features));
+    expect(addedTo('Javelin').getByRole('button', { name: 'Add Divine Smite to Javelin' })).toBeTruthy();
+    expect(addedTo('Javelin').getByRole('button', { name: 'Add Improved Divine Smite to Javelin' })).toBeTruthy();
+  });
+});
 
 describe('a spell that adds dice and is not running', () => {
   const favor: EffectView = { ...mark, id: 'fx-favor', effect: { ...srdSpellEffect('Divine Favor')! } };
@@ -107,6 +143,17 @@ describe('a spell that adds dice and is not running', () => {
     expect(document.querySelector('[data-cast-picker]')).toBeNull();
     // Only a spell with a rider on weapon damage: no row for Fireball.
     expect(rows.queryByText('Fireball')).toBeNull();
+  });
+
+  it('gives the Cast button the main action\'s fill while a press finishes the cast', async () => {
+    draw(casting());
+    const button = () => addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' });
+    expect(button()).toHaveClass('bg-fill');
+    await userEvent.click(button());
+    expect(button()).toHaveClass('bg-accent', 'text-accent-text');
+    expect(button()).not.toHaveClass('bg-fill');
+    await userEvent.click(button());
+    expect(button()).toHaveClass('bg-fill');
   });
 
   it('opens one window at a time: the same spell stands under every weapon', async () => {
