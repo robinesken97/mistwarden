@@ -864,8 +864,10 @@ also does what self-hosters run and a developer usually does not:
   its own, which Prisma empties: the command is in the workflow, and the
   scratch database is the one "Running Migrations" above creates, named by
   `SHADOW_DATABASE_URL`.
-- **Collects test coverage** in both projects and shows it in the job
-  summary, per folder under `src/`. A report only: no threshold fails yet.
+- **Collects test coverage** in both projects on a push or a manual start and
+  shows it in the job summary, per folder under `src/`. A report only: no
+  threshold fails yet. A pull request's run leaves it out, as it is slow, and
+  a new push to a pull request cancels the run of the commit before.
 - **Builds both production images** with `docker compose build`, after
   reading `docker-compose.yml` with the example settings, then starts the
   stack and runs the browser smoke tests against it (see Browser smoke tests

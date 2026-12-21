@@ -39,6 +39,11 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Coverage has no threshold and is only a report, and collecting it is slow, so
+# a pull request runs without it. A push to dev or main collects it.
+env:
+  COVERAGE: ${{ github.event_name != 'pull_request' }}
+
 jobs:
   # Mistwarden, 2026-12-14: a pull request into dev that changes nothing but
   # frontend/src has no use for the backend jobs, which were the longest in the
@@ -98,10 +103,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
-      # `npm test` is watch mode and would hang the runner. Coverage is
-      # collected as a report, shown in the job summary, with no threshold yet.
-      - run: npx vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=json-summary
+      # `npm test` is watch mode and would hang the runner. Coverage, when it
+      # is collected (COVERAGE above), is shown in the job summary.
+      - run: npx vitest run ${{ env.COVERAGE == 'true' && '--coverage --coverage.reporter=text-summary --coverage.reporter=json-summary' || '' }}
       - name: Coverage summary
+        if: env.COVERAGE == 'true'
         run: python3 ../scripts/coverage-summary.py Frontend coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
       # Mistwarden, 2026-12-04: the panel geometry sweep's rules, each run on a
       # made-up panel that breaks it, so a rule that stops catching anything
@@ -236,8 +242,9 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
-      - run: npx jest --shard=${{ matrix.shard }}/${{ strategy.job-total }} --coverage --coverageReporters=text-summary --coverageReporters=json-summary
+      - run: npx jest --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
       - name: Coverage summary
+        if: env.COVERAGE == 'true'
         run: python3 ../scripts/coverage-summary.py "Backend ${{ matrix.shard }}/${{ strategy.job-total }}" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
   # Mistwarden, 2026-12-14: the backend tests that read the frontend's files
@@ -278,8 +285,9 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
-      - run: npx jest --runTestsByPath $(grep -vE '^(#|$)' cross-project-tests.txt) --coverage --coverageReporters=text-summary --coverageReporters=json-summary
+      - run: npx jest --runTestsByPath $(grep -vE '^(#|$)' cross-project-tests.txt) ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
       - name: Coverage summary
+        if: env.COVERAGE == 'true'
         run: python3 ../scripts/coverage-summary.py "Backend cross-project" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
 
   # Mistwarden, 2026-11-27: the MCP server in mcp/, which runs on the GM's
