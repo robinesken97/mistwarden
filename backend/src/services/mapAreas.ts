@@ -24,7 +24,7 @@ import { SIGHT_EFFECTS, followAnchor, frameOf, syncZones } from './areaZones';
 import { dropStaleCrossings } from './areaTriggers';
 // A cycle (effects.ts imports areaZones.ts, which imports this file), used at call time only.
 import { seenBy } from './effects';
-import { concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
+import { anotherAreaOfSpellLies, concentrationRefusal, endConcentrationOfAreas } from './areaConcentration';
 import { readTokens } from '../utils/prisma-json';
 import { turnEndStand } from '../utils/areaGeometry';
 import { areaSpells, dispelPlan, dispelledRefusal } from './spellLight';
@@ -435,7 +435,9 @@ export async function removeArea(actor: AreaActor, mapId: string, areaId: string
     areaSentTo(reader, removed) ? { event: 'area:removed', data: { mapId, areaId, ...labels(actor) } satisfies AreaRemovedBroadcast } : null
   );
   await afterAreasChanged(actor.campaignId, mapId, changesSight(removed));
-  await bestEffort('areas.concentration', () => endConcentrationOfAreas(actor.campaignId, [removed]));
+  await bestEffort('areas.concentration', async () => {
+    if (!(await anotherAreaOfSpellLies(actor.campaignId, removed))) await endConcentrationOfAreas(actor.campaignId, [removed]);
+  });
   return { ok: true };
 }
 

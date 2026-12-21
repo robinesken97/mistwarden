@@ -5,6 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (LIVE 2 review)
+- Erasing one of several areas of one spell (a Dancing Light, one line of a wall) keeps the concentration and the others; erasing the last one ends it.
 - A token dragged round a locked door through an open way is no longer refused as walking through it.
 - A creature smaller than a square is no longer hit by an area that only borders it.
 - A druid of level 20 (Archdruid) takes Wild Shape any number of times.
