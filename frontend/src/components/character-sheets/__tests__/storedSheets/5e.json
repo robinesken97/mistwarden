@@ -766,6 +766,24 @@
           "mode": "dis"
         }
       ]
+    },
+    {
+      "id": "effect-2",
+      "name": "name 3194",
+      "source": "source 3195",
+      "until": "manual",
+      "modifiers": [
+        {
+          "kind": "conditionImmunity",
+          "conditions": [
+            "charmed"
+          ]
+        }
+      ],
+      "lasting": {
+        "ends": "removeCurse",
+        "givenAt": "2026-12-21T10:00:00.000Z"
+      }
     }
   ],
   "foretoldRolls": [

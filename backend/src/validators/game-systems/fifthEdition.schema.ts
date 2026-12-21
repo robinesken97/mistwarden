@@ -552,7 +552,7 @@ const activeEffectSchema = z.object({
   // Mistwarden (2026-12-13): a penalty that wears off, 1 per long rest (Raise Dead).
   fades: z.literal(true).optional(),
   // Mistwarden (2026-12-21): a lasting change the DM gave (rules/effects/lasting.ts); only the DM's save adds or removes one (utils/lastingChanges.ts).
-  lasting: z.object({ ends: z.enum(LASTING_ENDS), givenAt: z.iso.datetime() }).optional(),
+  lasting: z.object({ ends: z.enum(LASTING_ENDS), givenAt: shortText.refine((at) => z.iso.datetime().safeParse(at).success, 'Not a date and time') }).optional(),
 });
 
 /** One class and its level (Mistwarden, 2026-12-06). */
