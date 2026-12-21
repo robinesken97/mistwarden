@@ -129,7 +129,8 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
   if (damage) {
     sent.damage = {
       applied: damage.applied,
-      ...(damage.half && { half: true }),
+      // Half on a failed save is the creature's own doing (Evasion): told where its defenses are.
+      ...(damage.half && (target.outcome === 'success' || showDefenses) && { half: true }),
       ...(applied && (showDefenses || hp) && { amount: damage.amount }),
       ...(showDefenses && { defenses: damage.defenses }),
     };

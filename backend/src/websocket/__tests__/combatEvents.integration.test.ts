@@ -859,6 +859,28 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(halved.targets[0]).toMatchObject({ outcome: 'success', damage: { amount: 10, half: true } });
   });
 
+  it('Evasion: a Dexterity save for half takes nothing on a success and half on a failure, and only that save', async () => {
+    const put = tokens().map((t) => (t.id === 'orc' ? { ...t, statBlock: { ...block, traits: [{ name: 'Evasion', description: '' }] } } : t));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(put) } });
+    const taken = async (tokenId: string, dc: number, over: Record<string, unknown> = {}) => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: [tokenId], ability: 'dex', dc, spell: { name: 'Meteor' }, damage: { expression: '1d1+19' }, ...over });
+      if (tokenId === 'bob') await ask('gm', 'combat.resolve', { eventId });
+      await until(() => last('gm', eventId!)?.stage === 'resolved' && last('alice', eventId!)?.stage === 'resolved', 'the resolved event');
+      return { gm: last('gm', eventId!)!.targets[0].damage, alice: last('alice', eventId!)!.targets[0].damage };
+    };
+    expect((await taken('orc', 1)).gm).toBeUndefined();
+    const failed = await taken('orc', 40);
+    expect(failed.gm).toMatchObject({ amount: 10, half: true });
+    // A player who is not told the orc's defenses is not told of its trait.
+    expect(failed.alice).not.toHaveProperty('half');
+    expect((await taken('orc', 40, { onSuccess: 'none' })).gm).toMatchObject({ amount: 20 });
+    expect((await taken('orc', 40, { ability: 'con' })).gm).toMatchObject({ amount: 20 });
+    for (const [level, amount] of [[6, 20], [7, 10]]) {
+      await prisma.character.update({ where: { id: bobPcId }, data: { data: toJson({ ...sheet('Brannoc'), classes: [{ name: 'Rogue', level }] }) } });
+      expect((await taken('bob', 40)).gm).toMatchObject({ amount });
+    }
+  });
+
   it('reads only spell rows the campaign\'s library lists: never another campaign\'s nor a hidden source\'s; its own beats the SRD\'s', async () => {
     const other = await prisma.campaign.create({ data: { name: `Other ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } });
     // A 2024 source: the campaign's policy (2014-only by default) does not list it.

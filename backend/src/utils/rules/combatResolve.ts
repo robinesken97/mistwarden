@@ -56,9 +56,11 @@ export function halveParts(parts: readonly HitPart[]): HitPart[] {
  * The damage a target takes before its defenses, by its outcome: all of it on a hit or a failed save, none on a miss,
  * half or none on a passed save (`onSuccess`), all where the outcome is the GM's call (null: proposed, never applied
  * alone). Half comes first; the defenses act on what is left (SRD: resistance after every other modifier).
+ * `evasion` (SRD 5.1, rogue and monk 7): where a success would halve, it takes nothing on one and half on a failure.
  */
-export function damageForOutcome(parts: readonly HitPart[], outcome: CombatOutcome | null, onSuccess: 'half' | 'none'): { parts: HitPart[]; half: boolean } | null {
+export function damageForOutcome(parts: readonly HitPart[], outcome: CombatOutcome | null, onSuccess: 'half' | 'none', evasion = false): { parts: HitPart[]; half: boolean } | null {
   if (outcome === 'miss') return null;
+  if (evasion && onSuccess === 'half' && outcome !== null) return outcome === 'fail' ? { parts: halveParts(parts), half: true } : null;
   if (outcome === 'success') return onSuccess === 'half' ? { parts: halveParts(parts), half: true } : null;
   return { parts: parts.map((p) => ({ ...p })), half: false };
 }

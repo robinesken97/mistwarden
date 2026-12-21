@@ -9,6 +9,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Death saves count the table's bonuses to every saving throw (Aura of Protection, Bless) and roll with disadvantage from exhaustion 3 or advantage (Beacon of Hope), where conditions on rolls are automatic. A d20 typed in by hand takes the fixed bonuses only.
 - The checks of Grapple and Shove roll with the advantage, disadvantage and bonus dice that apply to each side (conditions, effects, exhaustion, a heavy load), where conditions on rolls are automatic.
 - Saves the server rolls count what they are against: Gnome Cunning on a spell, Dwarven Resilience on poison, Fey Ancestry on a charm, Brave on fear.
+- Evasion counts: a rogue or monk of level 7, or a creature with the trait, takes nothing on a passed Dexterity save for half damage and half on a failed one.
 
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
