@@ -55,6 +55,7 @@ import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
+import { lockedDoorRefusal } from '../websocket/handlers/walls';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
@@ -2545,9 +2546,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
 
       // A player walks no token through a locked door; the GM may (services/doorLocks.ts).
-      if (requested && !isGM && lockedDoorCrossed(storedWalls(fresh.wallSegments), tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh))) {
-        return { status: 403, error: 'Forbidden', message: DOOR_LOCKED };
-      }
+      const door = requested && !isGM ? lockedDoorCrossed(storedWalls(fresh.wallSegments), tokenCentre(current, fresh), tokenCentre({ ...current, position: requested }, fresh)) : null;
+      if (door) return { status: 403, error: 'Forbidden', message: DOOR_LOCKED, door };
 
       // Metadata is merged into what the token already holds, so the size
       // limit has to be checked against the result. Checking only the
@@ -2639,7 +2639,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       releaseMove(reserved);
       throw err;
     });
-    if (!('done' in written)) return sendRefusal(res, written);
+    if (!('done' in written)) {
+      const door = 'door' in written ? written.door : undefined;
+      return sendRefusal(res, door ? { ...written, message: await lockedDoorRefusal(mapId, campaignId, membership.role, userId, door) } : written);
+    }
     const { token: updatedToken, map: updatedMap, sheet: updatedSheet, moves, hpBefore } = written.done;
     resendSoonIfCurrent(campaignId, mapId);
     if (updatedSheet) await afterSheetConditions(campaignId, updatedSheet, userId);
@@ -2946,7 +2949,7 @@ async function findMapInCampaign(
 /** A player's move past the creature's speed, thrown inside a token edit so nothing of it is kept. */
 class PastSpeed extends Error {}
 
-type LockedEdit<T> = { status: number; error: string; message: string } | { done: T };
+type LockedEdit<T> = { status: number; error: string; message: string; door?: WallSegment } | { done: T };
 
 const MAP_GONE = { status: 404, error: 'Not Found', message: 'Map not found' } as const;
 const GEOMETRY = { width: true, height: true, gridSize: true } as const;
