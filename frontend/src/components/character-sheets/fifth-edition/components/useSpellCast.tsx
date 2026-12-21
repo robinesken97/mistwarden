@@ -180,7 +180,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
           <Block>
             <div className="flex h-3 items-center justify-between gap-2">
               <BlockHeader as="div" icon={WandSparkles}>Cast at</BlockHeader>
-              <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={onClose}>Cancel</Button>
+              <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={onClose}>Cancel</Button>
             </div>
             <ChoiceSegments label={`Spell slot for ${spell.name}`} hideLabel value={chosen} options={options} onChange={setChosen} describedBy={note ? noteId : undefined}
               disabledValues={levels.filter(({ left: n }) => blocked(n)).map(({ level: l }) => String(l))} />
@@ -244,7 +244,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
         <Block>
           <div className="flex h-3 items-center justify-between gap-2">
             <BlockHeader as="div" icon={WandSparkles}>Spend a use of {spell.name}?</BlockHeader>
-            <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={onClose}>Cancel</Button>
+            <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={onClose}>Cancel</Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="soft-accent" onClick={() => afterSlot(null, true)}>Spend use</Button>
@@ -256,7 +256,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
         <Block>
           <div className="flex h-3 items-center justify-between gap-2">
             <BlockHeader as="div" icon={WandSparkles}>Spend a {levelName(step.level).replace(' level', '-level')} slot?</BlockHeader>
-            <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={() => setStep({ kind: 'level' })}>Back</Button>
+            <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={() => setStep({ kind: 'level' })}>Back</Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="soft-accent" onClick={() => afterSlot(step.level, true)}>Spend slot</Button>
@@ -268,7 +268,7 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
         <Block>
           <div className="flex h-3 items-center justify-between gap-2">
             <BlockHeader as="div" icon={WandSparkles}>End concentration on {held?.spell}?</BlockHeader>
-            <Button variant="soft-ghost" className="-my-4 -mr-4" onClick={() => (asksOnly ? onClose() : innate ? setStep({ kind: 'use' }) : setStep({ kind: 'level' }))}>{asksOnly ? 'Cancel' : 'Back'}</Button>
+            <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={() => (asksOnly ? onClose() : innate ? setStep({ kind: 'use' }) : setStep({ kind: 'level' }))}>{asksOnly ? 'Cancel' : 'Back'}</Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="soft-accent" onClick={() => send(step.level, step.spend, false)}>End it</Button>
