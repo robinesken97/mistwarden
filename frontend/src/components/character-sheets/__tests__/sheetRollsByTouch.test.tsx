@@ -199,13 +199,15 @@ describe('the rows', () => {
     fifthEdition();
 
     const save = screen.getByRole('button', { name: /^Dexterity Save/ }).closest('[data-roll]');
-    // The bonus's breakdown first, then how to roll.
-    expect(save?.getAttribute('title')).toMatch(/^Dexterity .* = [+-]\d+\nClick: roll {2}\| {2}Right-click or press and hold: Advantage \/ Disadvantage$/);
+    // The parts of the bonus show in the styled hover tip (RollPartsTip), so there is no native title on it.
+    expect(save?.getAttribute('title')).toBeNull();
+    expect(save?.getAttribute('data-roll-parts')).toContain('Dexterity');
     expect(save?.className.split(/\s+/)).toEqual(expect.arrayContaining(['select-none', '[-webkit-touch-callout:none]']));
     for (const row of document.querySelectorAll('[data-roll]')) {
       expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['select-none', '[-webkit-touch-callout:none]']));
       // A vital tile has a styled tooltip instead (vitalTiles.test.tsx).
       if (row.querySelector('[data-tile-label]')) continue;
+      if (row.hasAttribute('data-roll-parts')) continue;
       expect(row.getAttribute('title')).toMatch(/(^|\n)Click: roll {2}\| {2}Right-click or press and hold: /);
     }
     expect(document.querySelectorAll('[data-roll]').length).toBeGreaterThanOrEqual(6 + 6 + 18);

@@ -17,7 +17,7 @@
  * state of its own; this holds the open menu.
  */
 
-import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
 import { waitsOnContext } from '@/utils/rules/effects/evaluate';
@@ -29,6 +29,7 @@ import type { AttackReach } from '@/utils/rules/effects/attacks';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
 import { readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
+import { RollPartsTip } from './RollPartsTip';
 
 /** Roll at the table, a damage roll with its typed parts; resolves whether the roll was made, when the host can tell. */
 export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
@@ -54,7 +55,8 @@ export function rollTarget(expression: string, purpose: string, gameSystem: stri
     ...(breakdown ? { 'data-roll-breakdown': breakdown } : {}),
     // The same numbers as parts with their symbols, which the menu draws in place of the sentence.
     ...(workings ? { 'data-roll-parts': workingsAttribute(workings) } : {}),
-    title: breakdown ? `${breakdown}\n${hint}` : hint,
+    // Where the parts are given, a styled tooltip draws them on hover (useSheetRolls); no plain title beside it.
+    title: workings ? undefined : breakdown ? `${breakdown}\n${hint}` : hint,
   };
 }
 
@@ -114,6 +116,10 @@ export interface SheetRollRootProps {
   onPointerUp?: (event: PointerEvent<Element>) => void;
   onPointerCancel?: (event: PointerEvent<Element>) => void;
   onContextMenu?: (event: MouseEvent<Element>) => void;
+  onPointerOver?: (event: PointerEvent<Element>) => void;
+  onPointerOut?: (event: PointerEvent<Element>) => void;
+  onFocus?: (event: FocusEvent<Element>) => void;
+  onBlur?: (event: FocusEvent<Element>) => void;
 }
 
 export interface SheetRolls {
@@ -152,6 +158,21 @@ export function useSheetRolls(
   dice?: { rows: (purpose: string, expression: string) => DieRow[]; use: (use: DieUse, expression: string, purpose: string) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
+  // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip): its element, after a short delay.
+  const [tip, setTip] = useState<{ el: HTMLElement; workings: RollWorkings } | null>(null);
+  const tipEl = useRef<HTMLElement | null>(null);
+  const tipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const hideTip = () => { clearTimeout(tipTimer.current); tipEl.current = null; setTip(null); };
+  const aim = (from: EventTarget | null) => {
+    const el = from instanceof Element ? from.closest<HTMLElement>('[data-roll-parts]') : null;
+    if (el === tipEl.current) return;
+    hideTip();
+    const workings = el && readWorkings(el.dataset.rollParts);
+    if (!el || !workings) return;
+    tipEl.current = el;
+    tipTimer.current = setTimeout(() => setTip({ el, workings }), 400);
+  };
+  useEffect(() => () => clearTimeout(tipTimer.current), []);
 
   const roll = (...given: Parameters<SheetRollHandler>) => {
     setOpen(null);
@@ -165,6 +186,7 @@ export function useSheetRolls(
 
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
+    hideTip();
     const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack, rollParts } = target.dataset;
     if (expression === undefined || purpose === undefined) return;
     const attack = readAttack(rollAttack);
@@ -175,7 +197,11 @@ export function useSheetRolls(
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
 
   const rootProps: SheetRollRootProps = onRoll ? {
-    onPointerDown: press.onPointerDown,
+    onPointerDown: (event) => { hideTip(); press.onPointerDown(event); },
+    onPointerOver: (event) => { if (event.pointerType === 'mouse') aim(event.target); },
+    onPointerOut: (event) => { if (event.relatedTarget instanceof Element ? event.relatedTarget.closest('[data-roll-parts]') !== tipEl.current : true) hideTip(); },
+    onFocus: (event) => { if (event.target instanceof Element && event.target.matches(':focus-visible')) aim(event.target); },
+    onBlur: hideTip,
     onPointerMove: press.onPointerMove,
     onPointerUp: press.onPointerUp,
     onPointerCancel: press.onPointerCancel,
@@ -231,5 +257,12 @@ export function useSheetRolls(
     />
   ) : null;
 
-  return { roll, rollTest, rootProps, menu };
+  const labels = getModeLabels(gameSystem);
+  const withTip = (
+    <>
+      {menu}
+      {tip && !open && <RollPartsTip anchor={tip.el} workings={tip.workings} hint={`Click to roll. Right-click or press and hold for ${labels.advantage.toLowerCase()} or ${labels.disadvantage.toLowerCase()}.`} />}
+    </>
+  );
+  return { roll, rollTest, rootProps, menu: withTip };
 }
