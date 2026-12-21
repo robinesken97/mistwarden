@@ -405,15 +405,9 @@ export async function rollRowSave(
    */
   asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean } | null> {
-  const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : [], true, asked?.tags);
+  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : [], hiddenToo, asked?.tags);
+  let roller = await rollerWith(true);
   if (!roller) return null;
-  const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
-  if (roller.mode.autoFail) return { total: null, passed: false, named };
-  if (roller.mode.autoSuccess) return { total: null, passed: true, named };
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
-  if (!campaign) return null;
-  // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
-  const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   // A plain creature's save outside a combat event (a trigger's, a zone's, a turn hook's) is a secret roll, made as its
   // controlling player's where a player controls it: the GMs get it (dice.rolled.secret), that player too, live and in
   // the dice history (logVisibility.ts rollsVisibleTo), and no one else. A hidden row (a hidden trigger's, a hidden
@@ -425,9 +419,20 @@ export async function rollRowSave(
   const secret = row.hidden || roller.secret === true || keptToController;
   const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
   if (!by) return null;
+  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  // A save a player reads leaves GM-only effects out whole; one the GMs alone read (a creature's) counts them.
+  const read = by.role !== 'GM' || !!audience?.sentTo.length
+    || (asked?.combat ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);
+  if (read) roller = await rollerWith(false) ?? roller;
+  const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
+  if (roller.mode.autoFail) return { total: null, passed: false, named };
+  if (roller.mode.autoSuccess) return { total: null, passed: true, named };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
+  if (!campaign) return null;
+  // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
+  const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   // The DC is named in the label only where the roll reaches the GMs alone, or the campaign shows players the target
   // numbers (playersSeeTargetNumbers): the label goes to every member the roll goes to.
-  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
   const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
   // Its reroll rules, where `by` may use them: a roll for another player's character is made plainly, never refused. A d20 rolled at the table stands.
   const ownRules = roller.characterId !== undefined && asked?.face === undefined && !(await spendRefusal(by, roller.characterId, 'reroll rules'));

@@ -4,10 +4,12 @@
  * with the feature's name, advantage on the initiative roll, and the note of a
  * roll that holds only in a context the sheet cannot know.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { getCharacterRolls } from '@/utils/characterRolls';
+import { useGameStore } from '@/stores/gameStore';
+import type { EffectView } from '@/types/effects';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const view = (overrides: Record<string, unknown>, automation: unknown = {}) => {
@@ -51,6 +53,45 @@ describe('the dice effects add to a d20 test', () => {
     fireEvent.click(screen.getByTitle('Wisdom').closest('button')!);
     fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
     expect(onRoll.mock.calls.map((c) => /1d4/.test(c[0]))).toEqual([true, true, false]);
+  });
+});
+
+describe('a GM-only effect of the table', () => {
+  const initial = useGameStore.getState();
+  afterEach(() => useGameStore.setState(initial, true));
+  const NOTE = 'A hidden effect is not counted, the roll is public.';
+  const sheet = fifthEditionCharacter();
+  /** The rolls of a check, a save, a skill and initiative, and what a save's menu says, with Hex-like dice, a flat bonus and disadvantage on them. */
+  const rolled = (hidden: boolean, secret?: boolean) => {
+    const dice = { count: 1, sides: 4 };
+    const modifiers = [{ kind: 'minusDice', target: 'save.all', dice }, { kind: 'minusDice', target: 'check.all', dice }, { kind: 'bonus', target: 'save.wis', amount: 7 },
+      { kind: 'bonus', target: 'initiative', amount: 7 }, { kind: 'roll', on: { kind: 'save' }, mode: 'dis' }];
+    const effect = { id: 'e1', targetCharacterId: sheet.id, pending: false, ...(hidden && { hidden: true }), effect: { name: 'Hex', source: { kind: 'spell', name: 'Hex' }, modifiers } };
+    useGameStore.setState({ effects: [effect as unknown as EffectView] });
+    const onRoll = vi.fn();
+    const { unmount } = render(<FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
+    const save = screen.getByRole('button', { name: /^Wisdom Save/ });
+    fireEvent.click(screen.getByTitle('Wisdom').closest('button')!);
+    fireEvent.click(save);
+    fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /Roll initiative/ }));
+    const said = JSON.parse(save.getAttribute('data-roll-parts')!).hints as string[];
+    unmount();
+    return { rolls: onRoll.mock.calls.map((c) => c.slice(0, 2).join(' ')), said };
+  };
+
+  it('is in no public roll: no dice, no bonus, no disadvantage; the GM reads that it was left out', () => {
+    expect(rolled(false).rolls.join()).toMatch(/-1d4/);
+    const open = rolled(true);
+    expect(open.rolls.join()).not.toMatch(/1d4|2d20|Hex/);
+    expect(open.rolls.join()).not.toMatch(/\+7/);
+    expect(open.said).toEqual([NOTE]);
+  });
+
+  it('counts where the roll is secret, and an open one counts always; neither has the note', () => {
+    expect(rolled(true, true).rolls).toEqual(rolled(false).rolls);
+    expect(rolled(true, true).said).toEqual([]);
+    expect(rolled(false).said).toEqual([]);
   });
 });
 

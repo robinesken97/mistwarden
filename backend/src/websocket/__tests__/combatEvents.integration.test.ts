@@ -759,6 +759,23 @@ describe('a save with an area', () => {
       ones.mockRestore();
     }
   });
+
+  it('leaves a GM-only effect out of a save a player reads, its dice and its bonus alike; a creature\'s save only the GMs read counts it', async () => {
+    const hex = { name: 'Hex', source: { kind: 'spell', name: 'Hex' }, modifiers: [{ kind: 'minusDice', target: 'save.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'save.all', amount: 7 }, { kind: 'roll', on: { kind: 'save' }, mode: 'dis' }] };
+    const base = { campaignId, effect: toJson(hex), hidden: true };
+    await prisma.activeEffect.createMany({ data: [{ ...base, targetCharacterId: pcId }, { ...base, targetTokenId: 'orc' }] });
+    try {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'orc'], ability: 'dex', dc: 39 });
+      await ask('gm', 'combat.resolve', { eventId });
+      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+      const [pc, orc] = await Promise.all(last('gm', eventId!)!.targets.map((t) => prisma.diceRoll.findUniqueOrThrow({ where: { id: t.roll!.rollId! } })));
+      expect(pc.expression).toMatch(/^1d20[+-]\d+$/);
+      expect(pc.expression).not.toContain('+8');
+      expect(orc.expression).toMatch(/^2d20kl1-1d4\+/);
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    }
+  });
 });
 
 describe('another player\'s character in a resolved event', () => {

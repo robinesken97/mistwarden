@@ -7,6 +7,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { Character, CampaignMembership } from '@/types';
+import { useGameStore } from '@/stores/gameStore';
+import type { Token } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
 const rollDice = vi.fn();
@@ -20,8 +22,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 }));
 vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new Error('Forbidden')) } }));
 vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string) => void }) => (
-    <button type="button" onClick={() => onRoll?.('1d20+3', 'Perception')}>Perception</button>
+  FifthEditionCharacterView: ({ onRoll, rollRules }: { onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean } }) => (
+    <button type="button" data-secret={rollRules?.secret} onClick={() => onRoll?.('1d20+3', 'Perception')}>Perception</button>
   ),
 }));
 
@@ -54,5 +56,19 @@ describe('rolls from a character sheet', () => {
     await act(async () => { fireEvent.click(screen.getByText('Perception')); });
     expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+3', tokenId: 'tok-1', mapId: 'map-1' }));
     expect(rollDice.mock.calls[0][0]).not.toHaveProperty('secret');
+  });
+
+  // Which decides whether the GM-only effects the GM holds count in the numbers (FifthEditionCharacterView rolledMods).
+  it('tell the sheet whether they are secret: asked for, or for a hidden token', () => {
+    const initial = useGameStore.getState();
+    const secret = (props: { secretRolls?: boolean }, visible: boolean) => {
+      useGameStore.setState({ tokens: { 'tok-1': { id: 'tok-1', visible } as unknown as Token } });
+      const { unmount } = render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} rollToken={{ tokenId: 'tok-1', mapId: 'map-1' }} {...props} onClose={() => {}} />);
+      const said = screen.getByText('Perception').dataset.secret;
+      unmount();
+      return said;
+    };
+    expect([secret({}, true), secret({}, false), secret({ secretRolls: true }, true)]).toEqual(['false', 'true', 'true']);
+    useGameStore.setState(initial, true);
   });
 });
