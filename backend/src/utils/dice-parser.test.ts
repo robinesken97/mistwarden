@@ -536,3 +536,24 @@ describe('totals the dice log can store', () => {
     if (total !== null) expect(result.total).toBe(total);
   });
 });
+
+/** A rule that rolls a d20 again (Lucky) with advantage or disadvantage: one of the two dice only (SRD 5.1, "Advantage and Disadvantage"). */
+describe('a reroll on a d20 rolled with advantage or disadvantage', () => {
+  const faces = (sides: number, ...values: number[]) => () => ((values.shift() ?? 1) - 0.5) / sides;
+  const ones = (sides: number, value: number) => (value === 1 ? `d${sides}` : null);
+
+  it.each([['2d20kh1', 12], ['2d20kl1', 1], ['3d20kh1', 12]] as const)('rolls one of the dice of %s again', (expression, total) => {
+    const result = rollDice(expression, faces(20, 1, 12, 1, 1, 1), ones);
+    expect(result.rolls[0].rerolls).toHaveLength(1);
+    expect(result.total).toBe(total);
+  });
+
+  it('still rolls the second die again where only that one shows a 1', () => {
+    expect(rollDice('2d20kl1', faces(20, 15, 1, 9), ones).rolls[0]).toMatchObject({ results: [15, 9], rerolls: [{ index: 1, from: 1, to: 9 }] });
+  });
+
+  it('still rolls every die of a damage roll again', () => {
+    expect(rollDice('2d6', faces(6, 1, 4, 1, 5), ones).rolls[0]).toMatchObject({ results: [4, 5] });
+    expect(rollDice('3d6kh2', faces(6, 1, 4, 1, 5, 1, 6), ones).rolls[0].rerolls).toHaveLength(3);
+  });
+});
