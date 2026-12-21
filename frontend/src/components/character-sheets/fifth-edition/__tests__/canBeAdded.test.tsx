@@ -18,6 +18,9 @@ import { rollKindLabel, rollParts } from '@/utils/rollKinds';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
+/** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
+const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
+
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
 
 const rogue = {
@@ -141,22 +144,27 @@ describe('a spell that adds dice and is not running', () => {
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     expect(picker.closest('[data-attack-castable]')).toBe(rows.getByRole('listitem'));
     await userEvent.click(within(picker).getByRole('radio', { name: '2nd' }));
-    await userEvent.click(rows.getByRole('button', { name: 'Cast Divine Favor' }));
+    await userEvent.click(footCast());
     expect(live.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Divine Favor', slotLevel: 2, spend: true }));
     expect(document.querySelector('[data-cast-picker]')).toBeNull();
     // Only a spell with a rider on weapon damage: no row for Fireball.
     expect(rows.queryByText('Fireball')).toBeNull();
   });
 
-  it('gives the Cast button the main action\'s fill while a press finishes the cast', async () => {
-    draw(casting());
+  it('takes the row\'s button out of sight while the window is open, and ends it with Cancel and Cast', async () => {
+    const live = liveStub();
+    draw(casting(live));
     const button = () => addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' });
-    expect(button()).toHaveClass('bg-fill');
     await userEvent.click(button());
-    expect(button()).toHaveClass('bg-accent', 'text-accent-text');
-    expect(button()).not.toHaveClass('bg-fill');
-    await userEvent.click(button());
-    expect(button()).toHaveClass('bg-fill');
+    expect(button()).toHaveClass('invisible');
+    const window = within(document.querySelector('[data-cast-picker]') as HTMLElement);
+    expect(window.getAllByRole('button', { name: /^(Cancel|Cast)$/ }).map((b) => b.textContent)).toEqual(['Cancel', 'Cast']);
+    expect(document.activeElement).toBe(document.querySelector('[data-cast-picker]'));
+    await userEvent.keyboard('{Escape}');
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    expect(button()).not.toHaveClass('invisible');
+    expect(document.activeElement).toBe(button());
+    expect(live.cast).not.toHaveBeenCalled();
   });
 
   it('opens one window at a time: the same spell stands under every weapon', async () => {
@@ -220,7 +228,7 @@ describe('casting from the weapon on the sheet', () => {
   const cast = async (live: SheetLive, button: () => HTMLElement) => {
     await userEvent.click(button());
     await userEvent.click(screen.getByRole('radio', { name: '2nd' }));
-    await userEvent.click(button());
+    await userEvent.click(footCast());
     return vi.mocked(live.cast).mock.lastCall![0];
   };
 

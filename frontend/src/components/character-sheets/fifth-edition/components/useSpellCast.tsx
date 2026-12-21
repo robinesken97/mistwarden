@@ -6,7 +6,7 @@
  * rules ask after it. Moved out of SpellcastingBlock.
  */
 
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Users, WandSparkles } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
@@ -14,6 +14,7 @@ import ElementIcon from '@/components/ui/ElementIcon';
 import TogglePill from '@/components/ui/TogglePill';
 import { AutomationHint, Block, BlockHeader, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, StatusPill, damageTypeName, type StatusPillTone } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor } from '@/utils/sheetMechanics';
 import { spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
@@ -100,18 +101,19 @@ const levelWord = (level: number, many: boolean) => (many ? String(level) : leve
 /**
  * "Cast at" (approved heal-chip mock, round 7): the slot as a one-of-N toggle over the width (a level with none left
  * greyed, Ritual where the spell has it), what is left and what a higher slot adds; the heal the cast rolls as a die
- * and its formula, its terms as chips with what they come from, and the Automation tile that decides it. The row's
- * Cast button casts at the chosen level (`commit`); Cancel closes. Then the questions the rules ask, as before:
+ * and its formula, its terms as chips with what they come from, and the Automation tile that decides it. It ends with a
+ * footer like a dialog's (owner 21.12.): Cancel and Cast (at the chosen level). Then the questions the rules ask, as before,
+ * their buttons in the same footer:
  * spend the slot (suggest mode) and end the concentration held (suggest mode, for a concentration spell). A cantrip
  * comes here only for the second question. A spell a feature gives without a slot (`innate`) asks to spend its own
  * use instead of a slot (suggest mode, where it has a count) and then the second question.
  */
-function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, preview, cantrip, innate, commit, onFinishes, healsOther, onHealsOther, onRollDamage, onClose, upcast, targets }: {
+function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, preview, cantrip, innate, healsOther, onHealsOther, onRollDamage, onClose, upcast, targets }: {
   /** What a higher slot adds (upcastWords), null where nothing is known. */ upcast: string | null;
   /** The targets a cast at the spell's level has and how many more per slot level, read from its text (Hold Person 1 + 1); null where not known. */ targets: { base: number; per: number; kind: string } | null;
   spell: Spell; linked: SpellSummary | null; spellcasting: Spellcasting; sheet?: FifthEditionCharacterData; live: SheetLive; held: FifthEditionConcentration | null;
   build: (slotLevel: number | null, spend: boolean, keepConcentration: boolean, options?: CastOptions) => CastRequest; preview: (slotLevel: number | null) => CastPreview;
-  cantrip: boolean; innate?: { asksUse: boolean }; commit: React.MutableRefObject<(() => void) | null>; /** Whether the row's Cast button finishes the cast now. */ onFinishes: (on: boolean) => void; healsOther: boolean; onHealsOther: (on: boolean) => void; onRollDamage?: SheetRollHandler; onClose: () => void;
+  cantrip: boolean; innate?: { asksUse: boolean }; healsOther: boolean; onHealsOther: (on: boolean) => void; onRollDamage?: SheetRollHandler; onClose: () => void;
 }) {
   const noteId = useId();
   const mode = spendsOnCast(live.slotsOnCast);
@@ -138,9 +140,10 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
   const send = (slotLevel: number | null, spend: boolean, keep = false) => { live.cast(build(slotLevel, spend, keep, { metamagic: picked, overchannel: overchanneled })); onClose(); };
   const afterSlot = (level: number | null, spend: boolean) => (asksToEnd ? setStep({ kind: 'concentration', level, spend }) : send(level, spend));
   const choose = (level: number) => (mode === 'ask' ? setStep({ kind: 'slot', level }) : afterSlot(level, mode === 'spend'));
-  const finishes = step.kind === 'level' && !!chosen;
-  commit.current = finishes ? () => (chosen === 'ritual' ? afterSlot(null, false) : choose(Number(chosen))) : null;
-  useLayoutEffect(() => onFinishes(finishes), [finishes, onFinishes]);
+  const commit = () => (chosen === 'ritual' ? afterSlot(null, false) : choose(Number(chosen)));
+  // Focus goes into the window when it opens, and again when a question replaces what was focused.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus({ preventScroll: true }), [step.kind]);
   const level = chosen && chosen !== 'ritual' ? Number(chosen) : null;
   const shown = preview(level);
   const heal = shown.heal;
@@ -174,14 +177,12 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
   // With nothing else in the window the note belongs to the slot's block, 12 px under it; after rolls and options it stands apart.
   const alone = count === null && !fitting.length && !overchannels && !heal && !shown.damage.length;
   return (
-    <div data-cast-picker className="@container mt-4 pb-3 ml-13 text-sm text-ink">
-      {step.kind === 'level' && (
+    <div data-cast-picker ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container mt-4 pb-3 ml-[var(--row-text,3.25rem)] text-sm text-ink outline-none"
+      onKeyDown={(e) => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); onClose(); } }}>
+      {step.kind === 'level' && (<>
         <BlockStack>
           <Block>
-            <div className="flex h-3 items-center justify-between gap-2">
-              <BlockHeader as="div" icon={WandSparkles}>Cast at</BlockHeader>
-              <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={onClose}>Cancel</Button>
-            </div>
+            <BlockHeader as="div" icon={WandSparkles}>Cast at</BlockHeader>
             <ChoiceSegments label={`Spell slot for ${spell.name}`} hideLabel value={chosen} options={options} onChange={setChosen} describedBy={note ? noteId : undefined}
               disabledValues={levels.filter(({ left: n }) => blocked(n)).map(({ level: l }) => String(l))} />
             {note && <Hint id={noteId}>{note}</Hint>}
@@ -239,43 +240,51 @@ function CastPicker({ spell, linked, spellcasting, sheet, live, held, build, pre
           ))}
           {!alone && automation}
         </BlockStack>
-      )}
-      {step.kind === 'use' && (
-        <Block>
-          <div className="flex h-3 items-center justify-between gap-2">
-            <BlockHeader as="div" icon={WandSparkles}>Spend a use of {spell.name}?</BlockHeader>
-            <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={onClose}>Cancel</Button>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="soft-accent" onClick={() => afterSlot(null, true)}>Spend use</Button>
-            <Button variant="soft" onClick={() => afterSlot(null, false)}>Just log it</Button>
-          </div>
-        </Block>
-      )}
-      {step.kind === 'slot' && (
-        <Block>
-          <div className="flex h-3 items-center justify-between gap-2">
-            <BlockHeader as="div" icon={WandSparkles}>Spend a {levelName(step.level).replace(' level', '-level')} slot?</BlockHeader>
-            <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={() => setStep({ kind: 'level' })}>Back</Button>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="soft-accent" onClick={() => afterSlot(step.level, true)}>Spend slot</Button>
-            <Button variant="soft" onClick={() => afterSlot(step.level, false)}>Just log it</Button>
-          </div>
-        </Block>
-      )}
-      {step.kind === 'concentration' && (
-        <Block>
-          <div className="flex h-3 items-center justify-between gap-2">
-            <BlockHeader as="div" icon={WandSparkles}>End concentration on {held?.spell}?</BlockHeader>
-            <Button variant="soft-ghost" className="-my-4 -mr-3 px-3!" onClick={() => (asksOnly ? onClose() : innate ? setStep({ kind: 'use' }) : setStep({ kind: 'level' }))}>{asksOnly ? 'Cancel' : 'Back'}</Button>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="soft-accent" onClick={() => send(step.level, step.spend, false)}>End it</Button>
-            <Button variant="soft" onClick={() => send(step.level, step.spend, true)}>Keep it</Button>
-          </div>
-        </Block>
-      )}
+        <div className={WINDOW_ACTIONS}>
+          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button variant="soft-accent" disabled={!chosen} onClick={commit}>Cast</Button>
+        </div>
+      </>)}
+      {step.kind === 'use' && (<>
+        <BlockHeader as="div" icon={WandSparkles}>Spend a use of {spell.name}?</BlockHeader>
+        <div className={WINDOW_ACTIONS}>
+          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button variant="soft" onClick={() => afterSlot(null, false)}>Just log it</Button>
+          <Button variant="soft-accent" onClick={() => afterSlot(null, true)}>Spend use</Button>
+        </div>
+      </>)}
+      {step.kind === 'slot' && (<>
+        <BlockHeader as="div" icon={WandSparkles}>Spend a {levelName(step.level).replace(' level', '-level')} slot?</BlockHeader>
+        <div className={WINDOW_ACTIONS}>
+          <Button variant="soft" onClick={() => setStep({ kind: 'level' })}>Back</Button>
+          <Button variant="soft" onClick={() => afterSlot(step.level, false)}>Just log it</Button>
+          <Button variant="soft-accent" onClick={() => afterSlot(step.level, true)}>Spend slot</Button>
+        </div>
+      </>)}
+      {step.kind === 'concentration' && (<>
+        <BlockHeader as="div" icon={WandSparkles}>End concentration on {held?.spell}?</BlockHeader>
+        <div className={WINDOW_ACTIONS}>
+          <Button variant="soft" onClick={() => (asksOnly ? onClose() : innate ? setStep({ kind: 'use' }) : setStep({ kind: 'level' }))}>{asksOnly ? 'Cancel' : 'Back'}</Button>
+          <Button variant="soft" onClick={() => send(step.level, step.spend, true)}>Keep it</Button>
+          <Button variant="soft-accent" onClick={() => send(step.level, step.spend, false)}>End it</Button>
+        </div>
+      </>)}
+    </div>
+  );
+}
+
+/** The armor question before a cast in suggest mode, its buttons in the cast window's footer. */
+function ArmorAsk({ name, reason, onCast, onClose }: { name: string; reason: string; onCast: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => box.current?.focus({ preventScroll: true }), []);
+  return (
+    <div ref={box} role="group" aria-label={`Cast ${name}`} tabIndex={-1} data-cast-confirm className="@container mt-3 pb-3 pl-[var(--row-text,3.25rem)] outline-none"
+      onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
+      <Hint className="text-ink">{reason}. Cast anyway?</Hint>
+      <div className={WINDOW_ACTIONS}>
+        <Button variant="soft" onClick={onClose}>Cancel</Button>
+        <Button variant="soft-accent" onClick={onCast}>Cast</Button>
+      </div>
     </div>
   );
 }
@@ -346,11 +355,10 @@ export function UpcastLine({ words, trim }: { words: string; trim?: boolean }) {
 }
 
 /**
- * The Cast button: style B's soft button (Button variant soft: 44 px, radius 10, the fill, 16 px semibold) as wide as its slot. While the
- * Cast at block is open and a press finishes the cast it has the main action's fill (soft-accent); while the block asks a question, whose
- * own buttons finish it, only its word is in the accent (mock `.btn.on`). Written out, as the colours change with the state.
+ * The Cast button: style B's soft button (Button variant soft: 44 px, radius 10, the fill, 16 px semibold) as wide as its slot. While its
+ * window is open it is invisible and keeps the slot: the window's footer finishes the cast (owner 21.12.).
  */
-const CAST_BUTTON = 'inline-flex h-11 w-full items-center justify-center rounded-[10px] px-1 text-base font-semibold whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
+const CAST_BUTTON = 'inline-flex h-11 w-full items-center justify-center rounded-[10px] bg-fill px-1 text-base font-semibold text-ink whitespace-nowrap enabled:hover:bg-fill-on transition-colors disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 /**
  * Worn armor the character is not proficient with (SRD 5.1, "Armor": no spellcasting; rules/fifthEdition.ts unproficientArmor),
  * as the Equipment slots rule takes it: Auto turns the Cast buttons off, Suggest asks before a cast, Manual only says it.
@@ -396,9 +404,15 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const show = (next: 'ask' | 'pick') => { single?.claim(); setStage(next); };
   // A cantrip casts straight from the row: one cast at a time, so a double click logs and rolls it once.
   const casting = usePending();
-  // The Cast at block's cast at the level chosen there: the row's Cast button runs it while the block is open.
-  const commit = useRef<(() => void) | null>(null);
-  const [finishes, setFinishes] = useState(false);
+  // Closing the window hands the focus back to the row's button, once that is visible again and, after a cast at once, enabled again.
+  const trigger = useRef<HTMLButtonElement>(null);
+  const refocus = useRef(false);
+  const close = () => { refocus.current = true; setStage(null); };
+  useLayoutEffect(() => {
+    if (!refocus.current || picking || askingCast || casting.pending('cast')) return;
+    refocus.current = false;
+    trigger.current?.focus({ preventScroll: true });
+  });
   // Blessed Healer: the player says the spell heals another creature (the sheet knows no target).
   const [healsOther, setHealsOther] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
@@ -481,11 +495,11 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const cantripAsks = !!live && (spell.level === 0 || !!innate) && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
   const castsAtOnce = (spell.level === 0 || !!innate) && !cantripAsks && !innateAsks;
   const noUseLeft = !!innate?.uses && innateLeft === 0 && spendMode === 'spend';
-  const castNow = () => (castsAtOnce ? void casting.run('cast', () => live?.cast(build(null, !!innate && spendMode === 'spend', false))) : picking ? commit.current?.() : show('pick'));
-  const pressCast = () => (castBlock?.mode === 'suggest' && !picking ? show('ask') : castNow());
+  const castNow = () => (castsAtOnce ? void casting.run('cast', () => live?.cast(build(null, !!innate && spendMode === 'spend', false))) : show('pick'));
+  const pressCast = () => (castBlock?.mode === 'suggest' ? show('ask') : castNow());
 
   const button = live ? (
-    <button type="button" aria-expanded={!castsAtOnce ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, picking && finishes ? 'bg-accent text-accent-text enabled:hover:bg-accent-hover' : `bg-fill enabled:hover:bg-fill-on ${picking ? 'text-accent-ink' : 'text-ink'}`)}
+    <button ref={trigger} type="button" aria-expanded={!castsAtOnce ? picking : undefined} aria-label={`Cast ${spell.name}`} className={cn(CAST_BUTTON, (picking || askingCast) && 'invisible')}
       disabled={castBlock?.mode === 'auto' || casting.pending('cast') || noUseLeft} title={noUseLeft ? 'No use left' : undefined} aria-describedby={castBlock?.id}
       onClick={pressCast}>
       <span className={CAP}>Cast</span>
@@ -495,14 +509,10 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     <>
       {reads && linked && <HigherTextRead campaignId={campaignId ?? null} spellId={linked.id} onRead={setReadDescription} />}
       {live && askingCast && castBlock && (
-        <div role="group" aria-label={`Cast ${spell.name}`} data-cast-confirm className="flex flex-wrap items-center gap-2 pb-2.5 pl-13">
-          <p className="mr-auto text-sm text-ink">{castBlock.reason}. Cast anyway?</p>
-          <Button variant="soft" onClick={() => { setStage(null); castNow(); }}>Cast</Button>
-          <Button variant="soft" onClick={() => setStage(null)}>Cancel</Button>
-        </div>
+        <ArmorAsk name={spell.name} reason={castBlock.reason} onCast={() => { close(); castNow(); }} onClose={close} />
       )}
-      {live && picking && <CastPicker upcast={upcast} targets={targets} spell={spell} linked={linked} spellcasting={spellcasting} sheet={sheet} live={live} held={held} build={build} preview={preview} cantrip={spell.level === 0} innate={innate ? { asksUse: innateAsks } : undefined} commit={commit} onFinishes={setFinishes}
-        healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={() => setStage(null)} />}
+      {live && picking && <CastPicker upcast={upcast} targets={targets} spell={spell} linked={linked} spellcasting={spellcasting} sheet={sheet} live={live} held={held} build={build} preview={preview} cantrip={spell.level === 0} innate={innate ? { asksUse: innateAsks } : undefined}
+        healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage} onClose={close} />}
     </>
   );
   return { button, panel, upcast };

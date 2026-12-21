@@ -25,7 +25,7 @@ import { equipProficiency } from '@/utils/equipProficiency';
 import { equipKindOf } from '@/utils/equipChange';
 import type { EquipChange } from '@/utils/rules/equipCosts';
 import { inventoryFacts } from '@/utils/libraryRows';
-import { itemDisplayName, itemMeta, itemSymbol, type MetaPart } from '@/utils/libraryRowContent';
+import { carriedSymbol, itemDisplayName, itemMeta, type MetaPart } from '@/utils/libraryRowContent';
 import { cn } from '@/utils/cn';
 import { metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
@@ -90,8 +90,6 @@ function placeGroups(places: EquipPlaces): Array<{ title: string; rows: PlaceRow
     alike('worn', 'Also worn'),
   ];
 }
-
-const symbolOf = (row: InventoryItem, linked: Linked) => itemSymbol(linked?.kind ?? row.kind ?? '', row.rarity ?? linked?.rarity ?? null);
 
 /**
  * The one fact a place shows of its item: a weapon's dice (`both`: held in two hands, a versatile one's larger die), an AC, what else
@@ -221,7 +219,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
       ...(item ? [stateOf(row.place, item, itemLinked)] : [row.place === 'off' && bothHands && 'Both hands in use']).filter(Boolean),
       ...metaNodes(fact ? [fact] : []),
     ];
-    const symbol = item && <SymbolDisc {...symbolOf(item, itemLinked)} className="size-10" />;
+    const symbol = item && <SymbolDisc {...carriedSymbol(item, itemLinked)} className="size-10" />;
     const name = item ? itemDisplayName(item.name) : 'Nothing';
     if (!live) return <StaticLibraryRow key={row.name} data-place={row.place} className="relative" symbol={<>{symbol}{badge}</>} name={name} parts={parts} slots={[]} />;
 
@@ -264,7 +262,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
               const option = byValue.get(value);
               return (
                 <span aria-hidden="true" className="grid size-5 shrink-0 place-items-center">
-                  {option ? <img src={symbolOf(inventory[option.index], linked[option.index]).src} alt="" className="size-5" /> : <X className="size-5 text-ink-muted" />}
+                  {option ? <img src={carriedSymbol(inventory[option.index], linked[option.index]).src} alt="" className="size-5" /> : <X className="size-5 text-ink-muted" />}
                 </span>
               );
             }}

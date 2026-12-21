@@ -4,10 +4,13 @@
  * rolls the bonus and names it in the log line, and so does the damage a higher slot rolls on the cast.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
 import type { SheetLive } from '../sheetLive';
+
+/** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
+const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
 
 const FIREBALL = { id: 'f', name: 'Fireball', level: 3, school: 'Evocation', classes: ['Sorcerer', 'Wizard'], damage: '8d6 fire', higherLevel: '1d6', saveAbility: 'dexterity' };
 
@@ -56,7 +59,7 @@ describe('a spell chip with Empowered Evocation', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     fireEvent.click(screen.getByRole('radio', { name: '4th' }));
     expect(screen.getByRole('button', { name: 'Roll damage 9d6+5 fire for Fireball' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    fireEvent.click(footCast());
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ damage: { expression: '9d6+5', purpose: 'Fireball Damage (4th level, Empowered Evocation +5)', damageParts: [{ expression: '9d6+5', type: 'fire' }] } }));
   });
 });

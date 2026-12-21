@@ -32,7 +32,7 @@ import { collectSheetFeatures } from '@/utils/featureEntries';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { inspirationCount } from '@/utils/inspiration';
-import { listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { attackFacts, listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
 import type { DerivedAttack } from '@/utils/rules/effects';
 
@@ -181,11 +181,13 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
               <table className="pp-table">
                 <thead><tr><th>Weapon</th><th>Hit</th><th>Damage</th><th>Range</th></tr></thead>
                 <tbody>
-                  {attacks.map((attack, idx) => (
+                  {attacks.map((attack, idx) => {
+                    const { distance, properties } = attackFacts(attack.range, attack.properties);
+                    return (
                     <tr key={idx}>
                       <td>
                         {itemDisplayName(attack.name)}
-                        {attack.properties && attack.properties.length > 0 && <div className="pp-muted">{attack.properties.join(', ')}</div>}
+                        {properties.length > 0 && <div className="pp-muted">{properties.join(', ')}</div>}
                         {attack.notes && <div className="pp-muted">{attack.notes}</div>}
                       </td>
                       <td>{formatModifier(attack.attackBonus)}</td>
@@ -195,9 +197,10 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                           <div key={i} className="pp-muted">+ {[extra.damageRoll, extra.damageType, extra.label && `(${extra.label})`].filter(Boolean).join(' ')}</div>
                         ))}
                       </td>
-                      <td>{attack.range != null ? `${attack.range} ft` : '—'}</td>
+                      <td>{distance ?? '—'}</td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             ) : (

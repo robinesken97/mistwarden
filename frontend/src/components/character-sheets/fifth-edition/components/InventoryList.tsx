@@ -23,7 +23,7 @@ import type { ItemSummary } from '@/types/items';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { inventoryParts, libraryChanged, noSemicolons } from '@/utils/libraryRows';
-import { itemDisplayName, itemKindWord, itemSymbol } from '@/utils/libraryRowContent';
+import { carriedSymbol, itemDisplayName, itemKindWord } from '@/utils/libraryRowContent';
 import { effectiveSort, entryKind, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { cn } from '@/utils/cn';
@@ -34,7 +34,7 @@ import Button from '@/components/ui/Button';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
 import QuantitySelect from '@/components/ui/QuantitySelect';
 import { Select } from '@/components/ui/Select';
-import ChargeSpend, { SpendAsk } from './ChargeSpend';
+import ChargeSpend, { SpendAsk, useFocusBack } from './ChargeSpend';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { PlaceItemArea } from './PlaceSpellArea';
 import { makesArea } from '@/utils/itemAreas';
@@ -172,8 +172,8 @@ const ItemRow: React.FC<{
   // Suggest asks before one-tap Use takes a charge off, as the Spend charges die does (ChargeSpend).
   const [askingUse, setAskingUse] = useState(false);
   const panelId = useId();
-  // A variant links to its plain base ("+1 Chain Mail" to Chain Mail): the row's own rarity rings it.
-  const symbol = itemSymbol(linked?.kind ?? item.kind ?? '', item.rarity ?? linked?.rarity ?? null);
+  useFocusBack(askingUse, () => document.getElementById(panelId)?.querySelector<HTMLElement>('button[aria-label^="Use "]'));
+  const symbol = carriedSymbol(item, linked);
   const charges = readFeatureUses(item.charges);
   const chargeCount = chargesLine(item);
   const quantity = item.quantity ?? 1;

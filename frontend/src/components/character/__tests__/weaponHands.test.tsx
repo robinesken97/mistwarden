@@ -4,7 +4,8 @@
  * off at Auto, asks at Suggest; a weapon gives an attack only while it is held.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { SpellcastingBlock } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
@@ -59,6 +60,16 @@ describe('armor without proficiency', () => {
     expect(cast).toHaveAccessibleDescription(/Not proficient with Leather, so no spellcasting/);
     fireEvent.click(cast);
     expect(live.cast).not.toHaveBeenCalled();
+  });
+  it('gives the focus back to the row\'s button after a cantrip cast anyway, by keyboard', async () => {
+    const live = spells('suggest');
+    screen.getByRole('button', { name: 'Cast Fire Bolt' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.tab();
+    await userEvent.tab();
+    await userEvent.keyboard('{Enter}');
+    expect(live.cast).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cast Fire Bolt' })).toHaveFocus());
   });
   it('asks before a cast at Suggest', () => {
     const live = spells('suggest');

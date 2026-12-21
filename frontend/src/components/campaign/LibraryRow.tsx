@@ -19,7 +19,7 @@ import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE_WORDS, shortSourceFilter, sourceGroups, sourceHead, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType, type SourceGroup } from '@/utils/libraryRowContent';
+import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE_WORDS, shortSourceFilter, sourceGroups, sourceHead, type WeaponSide, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType, type SourceGroup } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, type SpellScopeName } from '@/utils/spells';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { separators } from '@/utils/libraryRowMeta';
@@ -92,11 +92,11 @@ export interface ItemRowProps {
 }
 
 /** An item's 40 px symbol, ringed in its rarity's colour: the ring is the rarity's only mark in a row, so it names it in a tooltip (the row names it to a screen reader, `rarity`). */
-export function RarityRing({ kind, rarity, className = 'size-10' }: { kind: string; rarity: string | null; className?: string }) {
-  const { label } = itemType(rarity);
+export function RarityRing({ item, className = 'size-10' }: { item: WeaponSide & { kind: string; rarity: string | null }; className?: string }) {
+  const { label } = itemType(item.rarity);
   return (
     <Tooltip content={label}>
-      <SymbolDisc {...itemSymbol(kind, rarity)} className={className} />
+      <SymbolDisc {...itemSymbol(item.kind, item.rarity, item)} className={className} />
     </Tooltip>
   );
 }
