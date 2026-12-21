@@ -14,7 +14,7 @@ import { Feather, Footprints, GraduationCap, HeartPulse, Leaf, Mountain, ScrollT
 import { SymbolDisc } from './TokenSymbol';
 import { OPTION_RING, choiceSymbol, optionIconKey, optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import { classPicture, type OptionKind } from '@/utils/libraryRowContent';
-import { inkRef } from '@/components/ui/inkInset';
+import { inkRef, pictureInkRef } from '@/components/ui/inkInset';
 import { cn } from '@/utils/cn';
 
 type Icon = ComponentType<{ className?: string; strokeWidth?: number; ref?: Ref<SVGSVGElement> }>;
@@ -42,22 +42,23 @@ const ICONS: Record<string, Icon> = {
 export const optionIcon = (kind: OptionKind, name: string): Icon => ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
 
 /** A library symbol as a plain 20 px glyph in the surrounding text colour (a title tile's, a sub-header's), its picture used as a mask: one ink with the line icons beside it. */
-export function SymbolGlyph({ src, className = 'size-5' }: { src: string; className?: string }) {
+export function SymbolGlyph({ src, className = 'size-5', ref }: { src: string; className?: string; ref?: Ref<HTMLSpanElement> }) {
   const mask = `url("${src}") center / contain no-repeat`;
-  return <span aria-hidden="true" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
+  return <span ref={ref} aria-hidden="true" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
 }
 
 /**
- * A species', class', background's or feat's symbol inline before its word (rules §5): 18 px, centred on the word's capitals, its ink
- * starting where the box would (the line icons' inset is taken off). A class shows its Library symbol, anything else the line icon of
- * its Options row.
+ * A species', class', background's or feat's symbol inline before its word (rules §5): 18 px, centred on the word's capitals. The
+ * insets of its ink in the box are taken off on both sides, so every symbol starts on the text line and stands equally far from its
+ * word. A class shows its Library symbol, anything else the line icon of its Options row.
  */
 export function OriginGlyph({ kind, name }: { kind: OptionKind; name: string }) {
-  const box = cn('mr-1 inline-block size-[1.125rem]', '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]');
+  const box = cn('inline-block size-[1.125rem]', 'ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(.25rem_-_var(--ink-tail,0)*1.125rem)]',
+    '[vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]');
   const src = kind === 'class' ? classPicture({ name }) : undefined;
-  if (src) return <SymbolGlyph src={src} className={box} />;
+  if (src) return <SymbolGlyph ref={pictureInkRef(src)} src={src} className={box} />;
   const Glyph = ICONS[optionIconKey(kind, name)] ?? ICONS[kind];
-  return <Glyph ref={inkRef} strokeWidth={1.8} className={cn(box, 'ml-[calc(var(--ink-lead,0)*-1.125rem)]')} />;
+  return <Glyph ref={inkRef} strokeWidth={1.8} className={box} />;
 }
 
 /**
