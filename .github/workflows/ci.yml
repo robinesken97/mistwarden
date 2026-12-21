@@ -242,7 +242,15 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx prisma migrate deploy
-      - run: npx jest --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
+      # Mistwarden, 2026-12-21: what ts-jest transpiled in an earlier run. Jest
+      # names each entry by the file's content and the settings, so an old
+      # entry is never used for changed code.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/.jest-cache
+          key: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-${{ github.sha }}
+          restore-keys: jest-${{ matrix.shard }}-${{ hashFiles('backend/package-lock.json') }}-
+      - run: npx jest --cacheDirectory=.jest-cache --shard=${{ matrix.shard }}/${{ strategy.job-total }} ${{ env.COVERAGE == 'true' && '--coverage --coverageReporters=text-summary --coverageReporters=json-summary' || '' }}
       - name: Coverage summary
         if: env.COVERAGE == 'true'
         run: python3 ../scripts/coverage-summary.py "Backend ${{ matrix.shard }}/${{ strategy.job-total }}" coverage/coverage-summary.json >> "$GITHUB_STEP_SUMMARY"
