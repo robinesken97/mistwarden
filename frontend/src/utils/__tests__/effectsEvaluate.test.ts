@@ -45,6 +45,22 @@ describe('statTerms: bonus', () => {
   });
 });
 
+describe('the same spell from two casters counts once', () => {
+  const speed = (amount: number, extra: Partial<Effect> = {}): Effect => ({ ...effect('Longstrider', { kind: 'bonus', target: 'speed.walk', amount }), duration: { rounds: 600 }, ...extra });
+  it.each<[string, Effect[], number[]]>([
+    ['the same strength', [speed(10), speed(10)], [10]],
+    ['the higher slot, first', [speed(15, { spellLevel: 3 }), speed(10, { spellLevel: 2 })], [15]],
+    ['the higher slot, last', [speed(10, { spellLevel: 2 }), speed(15, { spellLevel: 3 })], [15]],
+    ['one that is off hides nothing', [speed(10), speed(15, { spellLevel: 9, off: true })], [10]],
+    ['another spell adds', [speed(10), speed(5, { name: 'Other' })], [10, 5]],
+    ['a lasting change, with no duration, adds', [speed(-5, { duration: undefined }), speed(-5, { duration: undefined })], [-5, -5]],
+    ['a feature adds', [speed(10, { source: { kind: 'feature', name: 'Gift' } }), speed(10, { source: { kind: 'feature', name: 'Gift' } })], [10, 10]],
+    ['two marks on two creatures', [speed(1, { markTargetId: 'a' }), speed(1, { markTargetId: 'b' })], [1, 1]],
+  ])('%s', (_name, applied, expected) => {
+    expect(statTerms(['speed.walk'], mods(...applied), sheet()).map((t) => t.amount)).toEqual(expected);
+  });
+});
+
 describe('set: a base of its own against the usual one and against armor', () => {
   const ac = (over: Record<string, unknown>, ...modifiers: Modifier[]) => fifthEditionArmorClassBreakdown(sheet(over), mods(effect('Test', ...modifiers))).total;
   const set = (value: number, ifHigher = true): Modifier => ({ kind: 'set', target: 'ac', value, plusAbility: 'dex', ...(ifHigher && { ifHigher: true }), when: ['noBodyArmor'] });

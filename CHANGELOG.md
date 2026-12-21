@@ -18,6 +18,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Form sheet, round 11: the form's page lists its values (Armor Class, Speed, Initiative, Senses, Type) beside a hit point box that fills its height with a larger figure and bar; the abilities the form gives are marked in the palette's teal (their cells on a quiet tint; all six in a Polymorph, STR, DEX and CON in a Wild Shape), with one sentence under them naming the form and the character. The own page says "While you are a Black Bear, its AC, Speed, Initiative, STR, DEX and CON count." The "Click to roll. Right-click or long-press" line is gone from every 5E sheet (the menu and the tooltips stay). Tab row to sheet is 24 px of air with and without the spell slot strip, and the form's Conditions row has no label of its own.
 - Sheet, round 10: Exhaustion is a fact row of its own (its symbol, the level, 0 muted) on the normal sheet and in a form's Conditions section; the Conditions head takes the condition symbol. A fact row with a 14 px symbol keeps its 12 px of air to the symbol's top and bottom. Standard actions out of a fight are inline parts with the turn card's symbols (the rows' gist as tooltip), and the sentence under Reactions names action, bonus and reaction with theirs. The slot strip under the tabs stands 40 px above the next head. The condition symbol's ink sits on the middle of the capitals. Dev sample data carry item weights and kinds.
 
+### Fixed (the same spell does not stack)
+- The same spell cast again by the same caster takes the place of its effect on the target, instead of a second one that counted too (Longstrider twice gave +20 feet). From two casters both stay on the target and the one cast with the higher slot counts (SRD 5.1, Combining Magical Effects). Features, items and changes with no duration still add up.
+
 ### Fixed (5E sheet)
 - Safari no longer leaves an empty stretch under a short sheet with skills in two columns.
 
