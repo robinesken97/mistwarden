@@ -20,7 +20,7 @@
  */
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
-import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, statTerms, type SourcedModifier } from './effects/evaluate';
+import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
 import { srdMappingByName } from './effects/srdFeatures';
 import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
@@ -327,8 +327,8 @@ export const PASSIVE_BASE = 10;
  * once. Derive the bonus once, then pass it here.
  *
  * Advantage on the check adds 5 and disadvantage subtracts 5 (SRD 5.1,
- * "Passive Checks"). Those are situational rather than properties of the sheet,
- * so they are not applied here.
+ * "Passive Checks"). Those are situational, so they are not applied here:
+ * fifthEditionPassiveBreakdown adds them.
  */
 export function passiveScore(totalBonus: number): number {
   if (!Number.isFinite(totalBonus)) return PASSIVE_BASE;
@@ -345,11 +345,32 @@ export const PASSIVE_SKILLS = ['perception', 'investigation', 'insight'] as cons
 
 /**
  * A skill's passive score on this sheet: 10, the skill's breakdown, the
- * `passive.<skill>` bonuses features give (Observant-style +5), and `extra`,
- * the sheet's own typed bonus.
+ * `passive.<skill>` bonuses features give (Observant-style +5), `extra`, the
+ * sheet's own typed bonus, and 5 more or less for advantage or disadvantage
+ * on the check: from the conditions, exhaustion and features that hold without
+ * being told, where the campaign counts conditions on rolls (`auto`).
  */
-export function fifthEditionPassiveBreakdown(data: unknown, skill: string, extra = 0, mods: readonly SourcedModifier[] = sheetModifiers(data)): Breakdown {
-  const more = (PASSIVE_SKILLS as readonly string[]).includes(skill) ? statTerms([`passive.${skill}` as StatTarget], mods, data) : [];
+export function fifthEditionPassiveBreakdown(
+  data: unknown,
+  skill: string,
+  extra = 0,
+  mods: readonly SourcedModifier[] = sheetModifiers(data),
+  table: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[] } = {},
+): Breakdown {
+  const more = (PASSIVE_SKILLS as readonly string[]).includes(skill) ? [...statTerms([`passive.${skill}` as StatTarget], mods, data)] : [];
+  const definition = findSkill(skill);
+  if (definition && conditionsOnRollsMode(table.automation) === 'auto') {
+    const sheet = recOf(data);
+    const { mode } = rollModeFor({
+      kind: 'check',
+      ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(definition.ability)],
+      conditions: [...(Array.isArray(sheet.conditions) ? sheet.conditions : []), ...(table.tokenConditions ?? [])],
+      exhaustion: sheet.exhaustionLevel,
+      exhaustionRule: exhaustionRuleOf(table.rules),
+      extra: sheetRollReasons(data, { kind: 'check', ability: definition.ability, skill: definition.key }, mods),
+    });
+    if (mode !== 'normal') more.push(mode === 'advantage' ? { label: 'Advantage', amount: 5 } : { label: 'Disadvantage', amount: -5 });
+  }
   return passiveBreakdown(fifthEditionSkillBreakdown(data, skill, mods), extra, more);
 }
 

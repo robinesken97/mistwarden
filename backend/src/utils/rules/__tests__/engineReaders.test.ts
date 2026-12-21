@@ -100,6 +100,25 @@ describe('passive scores', () => {
   });
 });
 
+describe('passive scores with advantage and disadvantage', () => {
+  const keen = feature('Keen Eyes', { kind: 'roll', on: { kind: 'check', ability: 'wis', skill: 'perception' }, mode: 'adv' });
+  const passive = (data: unknown, table?: Parameters<typeof fifthEditionPassiveBreakdown>[4]) =>
+    fifthEditionPassiveBreakdown(data, 'perception', 0, undefined, table).total - fifthEditionPassiveBreakdown(sheet(), 'perception').total;
+
+  it('adds 5 for advantage and takes 5 for disadvantage, and both cancel', () => {
+    expect(passive(sheet({}, keen))).toBe(5);
+    expect(passive(sheet({ conditions: ['poisoned'] }))).toBe(-5);
+    expect(passive(sheet({ exhaustionLevel: 1 }))).toBe(-5);
+    expect(passive(sheet(), { tokenConditions: ['poisoned'] })).toBe(-5);
+    expect(passive(sheet({ conditions: ['poisoned'] }, keen))).toBe(0);
+  });
+
+  it('leaves conditions out where the campaign keeps them by hand', () => {
+    expect(passive(sheet({ conditions: ['poisoned'] }), { automation: { conditionsOnRolls: 'manual' } })).toBe(0);
+    expect(passive(sheet({ exhaustionLevel: 1 }), { rules: { exhaustion: '2024-stacking' } })).toBe(0);
+  });
+});
+
 describe('temporary hit points from features', () => {
   const vigor = (on: 'rest' | 'longRest' | 'rageStart' | 'turnStart', amount: number) => feature(`Vigor ${on}`, { kind: 'tempHp', amount, on });
 
