@@ -18,6 +18,9 @@ import { rollKindLabel, rollParts } from '@/utils/rollKinds';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
+/** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
+const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
+
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
 
 const rogue = {
@@ -100,6 +103,9 @@ describe('dice added to a damage roll', () => {
     ['Improved Divine Smite', smiter(11, 'Longsword', ['Improved Divine Smite']), 'Longsword', ['slashing', 'radiant'], ['Improved Divine Smite +1d8'], ['slashing', 'radiant']],
   ])('%s keeps the roll a damage roll, its types split', async (name, sheet, weapon, types, terms, partTypes) => {
     const onRollDamage = draw(sheet);
+    // A smite's row keeps the winged sword, not its class's picture.
+    const row = addedTo(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }).closest('li')!;
+    expect(!!row.querySelector('[data-smite]')).toBe(name.endsWith('Smite'));
     await userEvent.click(addedTo(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }));
     await userEvent.click(screen.getAllByRole('button', { name: /^Damage / })[0]);
     const [, purpose, parts] = onRollDamage.mock.lastCall!;
@@ -138,22 +144,27 @@ describe('a spell that adds dice and is not running', () => {
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     expect(picker.closest('[data-attack-castable]')).toBe(rows.getByRole('listitem'));
     await userEvent.click(within(picker).getByRole('radio', { name: '2nd' }));
-    await userEvent.click(rows.getByRole('button', { name: 'Cast Divine Favor' }));
+    await userEvent.click(footCast());
     expect(live.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Divine Favor', slotLevel: 2, spend: true }));
     expect(document.querySelector('[data-cast-picker]')).toBeNull();
     // Only a spell with a rider on weapon damage: no row for Fireball.
     expect(rows.queryByText('Fireball')).toBeNull();
   });
 
-  it('gives the Cast button the main action\'s fill while a press finishes the cast', async () => {
-    draw(casting());
+  it('takes the row\'s button out of sight while the window is open, and ends it with Cancel and Cast', async () => {
+    const live = liveStub();
+    draw(casting(live));
     const button = () => addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' });
-    expect(button()).toHaveClass('bg-fill');
     await userEvent.click(button());
-    expect(button()).toHaveClass('bg-accent', 'text-accent-text');
-    expect(button()).not.toHaveClass('bg-fill');
-    await userEvent.click(button());
-    expect(button()).toHaveClass('bg-fill');
+    expect(button()).toHaveClass('invisible');
+    const window = within(document.querySelector('[data-cast-picker]') as HTMLElement);
+    expect(window.getAllByRole('button', { name: /^(Cancel|Cast)$/ }).map((b) => b.textContent)).toEqual(['Cancel', 'Cast']);
+    expect(document.activeElement).toBe(document.querySelector('[data-cast-picker]'));
+    await userEvent.keyboard('{Escape}');
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    expect(button()).not.toHaveClass('invisible');
+    expect(document.activeElement).toBe(button());
+    expect(live.cast).not.toHaveBeenCalled();
   });
 
   it('opens one window at a time: the same spell stands under every weapon', async () => {
@@ -188,6 +199,17 @@ describe('a spell that adds dice and is not running', () => {
     expect(document.getElementById(button.getAttribute('aria-describedby')!)).toHaveTextContent('Cast is off');
   });
 
+  it('shows Branding Smite with the winged sword, before the cast and while it runs', () => {
+    const sheet = { ...paladin, spellcasting: { ...paladin.spellcasting, spells: [{ name: 'Branding Smite', level: 2, prepared: true }] } } as unknown as FifthEditionCharacterData;
+    const sword = () => addedTo('Dagger').getByRole('listitem').querySelector('[data-smite]');
+    draw(casting(), [], sheet);
+    expect(addedTo('Dagger').getByRole('button', { name: 'Cast Branding Smite' })).toBeTruthy();
+    expect(sword()).toBeTruthy();
+    draw(casting(), [{ ...mark, id: 'fx-brand', effect: { ...srdSpellEffect('Branding Smite')! } }], sheet);
+    expect(addedTo('Dagger').getByRole('switch', { name: 'Branding Smite on Dagger' })).toBeTruthy();
+    expect(sword()).toBeTruthy();
+  });
+
   it('is a switch once the spell runs, and the Cast button is gone', () => {
     draw(casting(), [favor]);
     const rows = addedTo('Unarmed Strike');
@@ -206,7 +228,7 @@ describe('casting from the weapon on the sheet', () => {
   const cast = async (live: SheetLive, button: () => HTMLElement) => {
     await userEvent.click(button());
     await userEvent.click(screen.getByRole('radio', { name: '2nd' }));
-    await userEvent.click(button());
+    await userEvent.click(footCast());
     return vi.mocked(live.cast).mock.lastCall![0];
   };
 

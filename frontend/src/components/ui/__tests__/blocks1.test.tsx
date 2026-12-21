@@ -111,7 +111,7 @@ describe('price', () => {
 describe('price in a row', () => {
   it('shows the price with no rarity pill; inside the row button the coin is decoration, no tab stop, and a press opens the row', async () => {
     const onToggle = vi.fn();
-    render(<ul><ItemRow symbol={<RarityRing kind="weapon" rarity="rare" />} name="Flame Tongue" parts={['Weapon']} rarity="Rare" price={<Price costCp={500000} />} expanded={false} onToggle={onToggle} /></ul>);
+    render(<ul><ItemRow symbol={<RarityRing item={{ kind: "weapon", rarity: "rare" }} />} name="Flame Tongue" parts={['Weapon']} rarity="Rare" price={<Price costCp={500000} />} expanded={false} onToggle={onToggle} /></ul>);
     const row = screen.getByRole('button', { name: /Flame Tongue/ });
     expect(row.querySelector('.library-row-type')).toBeNull();
     expect(row.querySelector('.library-row-price')).toHaveTextContent('5k gp');

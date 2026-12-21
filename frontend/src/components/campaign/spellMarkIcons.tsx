@@ -11,6 +11,7 @@ import {
 import type { ComponentType } from 'react';
 import StateIcon from '@/components/ui/StateIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import SmiteIcon, { type SmiteSign } from '@/components/ui/SmiteIcon';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { SpellMark } from '@/utils/spellMarks';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
@@ -156,3 +157,6 @@ export const spellMarkDiscIcon = (mark: Exclude<SpellMark, `glyph:${string}`>): 
 
 /** A spell's damage type (its coloured symbol, as everywhere else damage is shown) as the disc's `icon`. */
 export const damageDiscIcon = (type: DamageType): DiscIcon => iconOf(`damage:${type}`, () => function DamageDiscIcon() { return <DamageTypeIcon type={type} size={20} />; });
+
+/** A smite's winged sword (components/ui/SmiteIcon) as the disc's `icon`: it takes the disc's size, unlike the two above. */
+export const smiteDiscIcon = (sign: SmiteSign): DiscIcon => iconOf(`smite:${sign}`, () => function SmiteDiscIcon({ className }) { return <SmiteIcon sign={sign} className={className} />; });

@@ -12,8 +12,14 @@
 // ============================================
 
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { Footprints, Heart, Ruler, Shield, type LucideIcon } from 'lucide-react';
+import {
+  ArrowLeftRight, ArrowRightFromLine, Asterisk, BowArrow, CirclePlus, Crosshair, Footprints, Heart, RedoDot, RefreshCcwDot,
+  Ruler, Shield, Sword, WandSparkles, Weight, type LucideIcon,
+} from 'lucide-react';
 import type { ComponentType } from 'react';
+import featherUrl from '@/assets/library-icons/choice-feather.svg?url';
+import ammunitionUrl from '@/assets/library-icons/weapon-ammunition.svg?url';
+import twoHandedUrl from '@/assets/library-icons/weapon-two-handed.svg?url';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
 import { NOT_PROFICIENT, termsText } from '@/utils/breakdownText';
@@ -21,7 +27,7 @@ import Tooltip from './Tooltip';
 import { formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { knownStateIcon } from '@/utils/tokenStates';
-import { classPicture, optionSymbol, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
+import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import DamageTypeIcon from './DamageTypeIcon';
@@ -37,6 +43,29 @@ const SOLO: Partial<Record<NonNullable<BreakdownTerm['kind']>, LucideIcon>> = {
 };
 
 const lucide = (Icon: LucideIcon, dim?: boolean) => <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL, dim && 'opacity-50')} />;
+
+/**
+ * The one table of an attack's facts that are words: its kind and the SRD weapon properties, each with the symbol that stands
+ * before it wherever it is written as a fact. A range in feet takes the ruler, the distance's symbol.
+ */
+export const WEAPON_FACTS: Readonly<Record<string, LucideIcon | string>> = { // a string is a shipped picture's URL
+  'melee weapon': Sword, 'ranged weapon': BowArrow, weapon: Sword,
+  ammunition: ammunitionUrl, finesse: Crosshair, heavy: Weight, light: featherUrl, loading: RefreshCcwDot, range: Ruler, reach: ArrowRightFromLine,
+  special: Asterisk, thrown: RedoDot, 'two-handed': twoHandedUrl, versatile: ArrowLeftRight,
+  'bonus action': CirclePlus, magical: WandSparkles,
+};
+
+/** A fact's symbol by its first words ("Thrown (20/60)" is Thrown's); none for a word outside the table. */
+export function weaponFactIcon(word: string): LucideIcon | string | undefined {
+  const lower = word.trim().toLowerCase();
+  return Object.entries(WEAPON_FACTS).find(([name]) => lower === name || lower.startsWith(`${name} `))?.[1];
+}
+
+/** A fact as an inline part: its symbol and word, never apart. A word without a symbol stays the word. */
+export function WeaponFact({ word }: { word: string }) {
+  const Icon = weaponFactIcon(word);
+  return Icon ? <span className="whitespace-nowrap">{typeof Icon === 'string' ? <PictureIcon src={Icon} /> : lucide(Icon)}{word}</span> : <>{word}</>;
+}
 
 /** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
 export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability'];
@@ -75,6 +104,8 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   const state = knownStateIcon(label);
   if (kind === 'feature') {
     if (state) return { state };
+    const smite = smiteIcon(label);
+    if (smite) return { line: smite };
     const picture = featurePicture(key);
     return picture ? { picture } : null;
   }
@@ -160,7 +191,8 @@ export default function TermParts({ terms, before, after, className, center, tip
     <p className={cn('parts-line parts-ink text-sm', center && 'parts-center', className)}>
       <span className="sr-only">{termsText(terms)}</span>
       <span ref={line} className="library-row-parts" aria-hidden="true">
-        {before != null && <span>{before}</span>}
+        {/* A list of the caller's own stands as parts of its own, a hairline between two. */}
+        {[before].flat().map((part, i) => part != null && <span key={`before-${i}`}>{part}</span>)}
         {terms.map((term, i) => <span key={`${term.label}-${i}`}>{tips?.[term.label] ? <Tooltip content={tips[term.label]} tap><TermPart term={term} /></Tooltip> : <TermPart term={term} />}</span>)}
         {after?.map((part, i) => <span key={`after-${i}`}>{part}</span>)}
       </span>
@@ -169,10 +201,10 @@ export default function TermParts({ terms, before, after, className, center, tip
 }
 
 /** Parts of the caller's own as one line, a short hairline between two (a note: "[symbol] Reliable Talent | [d20] at least 10"). */
-export function PartsLine({ parts, className }: { parts: readonly ReactNode[]; className?: string }) {
+export function PartsLine({ parts, className, spoken }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean }) {
   return (
     <p className={cn('parts-line text-sm', className)}>
-      <span className="library-row-parts" aria-hidden="true">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+      <span className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
     </p>
   );
 }

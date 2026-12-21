@@ -1,10 +1,13 @@
 // Added for Mistwarden on 2026-12-14.
 /** A healing spell cast from the Spells tab hands the sheet its heal roll (dice at the slot, ability modifier, Disciple of Life, Supreme Healing). */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
 import type { SheetLive } from '../sheetLive';
+
+/** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
+const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
 
 const HEAL = { id: 'h', name: 'Heal', level: 6, school: 'Evocation', classes: ['Cleric'], healing: '70', higherLevel: '10' };
 const CURE = { id: 'c', name: 'Cure Wounds', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8' };
@@ -41,7 +44,7 @@ function open(features: string[], { mode = 'auto', spells, slots, name = 'Cure W
 function castAt(features: string[], level: string, mode = 'auto') {
   const { cast } = open(features, { mode });
   fireEvent.click(screen.getByRole('radio', { name: level }));
-  fireEvent.click(screen.getByRole('button', { name: 'Cast Cure Wounds' }));
+  fireEvent.click(footCast());
   return cast;
 }
 
@@ -66,7 +69,7 @@ describe('casting a healing spell', () => {
     expect(screen.getByText('Healing. Tap the die to roll it.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Roll healing 2d8+3+4 for Cure Wounds' }));
     expect(roll).toHaveBeenCalledWith('2d8+3+4', 'Cure Wounds Healing (2nd level, WIS +3, Disciple of Life +4)');
-    fireEvent.click(screen.getByRole('button', { name: 'Cast Cure Wounds' }));
+    fireEvent.click(footCast());
     expect(cast.mock.calls[0][0].heal).toBeUndefined();
   });
   it('shows the roll at the chosen slot: the dice, the summed terms, the chips and what Disciple of Life adds', () => {
@@ -83,11 +86,11 @@ describe('casting a healing spell', () => {
   it('Blessed Healer: the caster regains its terms only when the player says the spell heals another creature', () => {
     const { cast } = open(['Blessed Healer']);
     expect(screen.getByText('Blessed Healer: you regain 3 HP as well.')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Cast Cure Wounds' }));
+    fireEvent.click(footCast());
     expect(cast.mock.calls[0][0].heal.healsOther).toBeUndefined();
     fireEvent.click(screen.getByRole('button', { name: 'Cast Cure Wounds' }));
     fireEvent.click(screen.getByRole('switch', { name: 'Heals another creature' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Cast Cure Wounds' }));
+    fireEvent.click(footCast());
     expect(cast.mock.calls[1][0].heal).toMatchObject({ healsOther: true, selfTerms: [{ label: 'Blessed Healer', amount: 3 }] });
   });
   it('a spell with no heal dice keeps the slot choice, with no die and no chips', () => {

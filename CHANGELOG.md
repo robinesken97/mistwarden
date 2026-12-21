@@ -4,8 +4,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
-### Added (lasting changes on a character: the server and the rules)
-- The DM can give a 5E character a lasting change over the API: a lowered hit point maximum, an ability score lowered or set, a resistance or an immunity, each with its source, how it ends (a long rest, Greater Restoration, Remove Curse, or by hand) and when it was given. Current hit points never exceed the lowered maximum, a maximum of 0 is told to the DM, and a player's save, a copy, an export and an import keep them. The screen for it follows.
+### Changed (a smite's symbol)
+- Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.
 
 ### Changed (continuous integration)
 - The same checks in less time: a new push cancels a pull request's older run, coverage is collected on pushes only, the backend tests are transpiled without a second type check, and the frontend's tests run in two shards beside its other checks.
@@ -23,9 +23,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Security: `mysql2`, which the `prisma` command line tool brings along (Mistwarden itself uses PostgreSQL only), is pinned to 3.26.1 (GHSA-f763-mv98-7rv9).
 
 ### Changed (calculation look B)
+- Attacks: every attack starts with its weapon's symbol in the ring the Inventory shows it with, and each fact under the name (melee or ranged, reach or range, every weapon property) and a "Two-handed" damage line has a symbol of its own.
+- Casting: the window under a spell ends with Cancel and Cast side by side, the row's Cast button steps aside while it is open, its questions and the Spend charges question end the same way, and Escape cancels.
 - Attacks: a spell that adds damage dice and is not running (Divine Favor, Hunter's Mark) has "Cast" in the weapon's "Can be added" block, which opens the Spells tab's cast window right there: slot or ritual, casting options, the questions the rules ask. One window at a time, no jump to the other tab. A slot spent elsewhere meanwhile no longer stays chosen. Divine Smite and Improved Divine Smite say their damage type (radiant). While the window is open, the button that finishes the cast is filled.
 - Attacks: "Can be added" is one block under each weapon, closed or opened, a row of its own for every extra that can come on top of the damage (symbol, name, damage type, dice, one key fact). A running spell's rider (Divine Favor, Hunter's Mark) keeps its switch; a feature (Sneak Attack, Divine Smite) has Add, which puts its dice on the weapon's next damage roll, and Undo until then. Nothing appears twice (the "Riders" block and the Hunter's Mark entry in the old line are gone). Divine Smite and Improved Divine Smite stand only under melee weapon attacks, and dice that were added leave the roll a damage roll with its types. The last line of parts keeps 12 px of ink to the next hairline, symbols included.
 - Attacks on the sheet and on a form's page: an arrow at the weapon's name opens how each roll is worked out, as parts on one line (ability, proficiency or "Not proficient", the weapon's own bonus, other bonuses, dice from effects such as Bless); damage starts with its type and die. What is open stays open while the sheet is on. "Can be added" is a row of its own per weapon. The calculator button and the text box are gone from the attacks; "Make manual" moved into Edit as "Own values" under Attacks & Spellcasting. On hover, abilities, saves, skills and initiative show the same parts in a styled tip (touch keeps the press-and-hold roll menu).
+- A ranged weapon (bow, crossbow, sling, blowgun) shows a bow instead of a sword in its ring wherever the item is listed. An attack says its range once, with the unit ("Range 150/600 ft", a thrown weapon "thrown 20/60 ft", on the print sheet too), and no longer says "(equipped item)" behind the name. The properties Ammunition and Two-handed have new symbols.
+- The save buttons under the abilities no longer spill out on middle widths: six columns start only where they fit, the buttons drop the shield, the cube shows wherever the button holds it, and two rows stand further apart.
 
 ### Changed (a character in a form: the stat block is the sheet)
 - The 5E sheet of a character in a Wild Shape or Polymorph opens on the form: its picture and name, its hit points with the character's own in a quiet line, its stat block at the sheet's width. Saves, skills and attacks are the sheet's own parts and roll like them, with the values the rules work out (the better of the druid's and the beast's). The character's own sheet is one tap beside it and says once, at the Equipment and the Spells, what is out of use. Shown on the dev page `/dev/transform`; no sheet in the app passes a form yet.
@@ -46,6 +50,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (5E sheet)
 - Safari no longer leaves an empty stretch under a short sheet with skills in two columns.
+
+### Added (lasting changes on a character: the server and the rules)
+- The DM can give a 5E character a lasting change over the API: a lowered hit point maximum, an ability score lowered or set, a resistance or an immunity, each with its source, how it ends (a long rest, Greater Restoration, Remove Curse, or by hand) and when it was given. Current hit points never exceed the lowered maximum, a maximum of 0 is told to the DM, and a player's save, a copy, an export and an import keep them. The screen for it follows.
 
 ### Added (the terms of a worked-out value know what they are)
 - A breakdown's terms carry a `kind` (ability, proficiency, expertise, skill, save, die, damage type, AC, HP, speed, distance, spell, item, effect, condition) and a `key`, filled where the terms are made (skills, saves, initiative, spell DC and attack, Armor Class, attacks, effect bonuses), in both copies of the rules files. New `ui/TermParts` draws terms as inline parts with their symbols (the ability's short name, the proficiency, skill and save symbols, a condition's pictogram) and keeps today's sentence as its accessible name. No number changes and nothing on screen uses it yet.

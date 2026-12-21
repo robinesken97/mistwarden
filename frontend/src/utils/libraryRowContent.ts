@@ -15,12 +15,14 @@ import { ITEM_KINDS, type ItemSummary } from '@/types/items';
 import { CHALLENGE_RATINGS, armorOf } from '@/utils/rules/fifthEdition';
 import { priceInBrief } from '@/utils/itemCost';
 import { levelInWords, SPELL_SCOPE_LABELS, spellScope, type SpellScopeName } from '@/utils/spells';
-import { filledStructure } from '@/utils/rules/effects/itemFields';
+import { filledStructure, itemStructureOf } from '@/utils/rules/effects/itemFields';
+import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { srdChargedItem } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
 import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
-import { damageDiscIcon, spellMarkDiscIcon } from '@/components/campaign/spellMarkIcons';
+import { damageDiscIcon, smiteDiscIcon, spellMarkDiscIcon } from '@/components/campaign/spellMarkIcons';
+import type { SmiteSign } from '@/components/ui/SmiteIcon';
 import type { DiscSymbol } from '@/utils/optionIcons';
 
 /** A row's source, for a screen reader only: a book's tag, "SRD", "Server" or, for the campaign's own entry (`own`), "Campaign". */
@@ -401,10 +403,26 @@ export interface SpellIconInput {
   element?: string | null;
 }
 /** What chose a spell's symbol, before it is drawn: a glyph file `src`, or (`damage`) the damage type's own symbol, or (`mark`) an existing icon that fits the spell (utils/spellMarks.ts). */
-export interface SpellSymbolPick { src: string; ring: string; tier?: SpellTier; damage?: DamageType; mark?: Exclude<SpellMark, `glyph:${string}`> }
+export interface SpellSymbolPick { src: string; ring: string; tier?: SpellTier; damage?: DamageType; mark?: Exclude<SpellMark, `glyph:${string}`>; smite?: SmiteSign }
 /** What a spell's disc is given (components/campaign/TokenSymbol SymbolDisc): the same `DiscSymbol` a choice's option has, with its family `tier`; a mark or damage type arrives as `icon`. */
 export type SpellSymbolSpec = DiscSymbol & { tier?: SpellTier };
-/** What chose a spell's symbol, in the order tried: its own glyph, an existing icon by name, healing, the type of its damage or of its area's element, else its school. */
+// ── Smites: the winged sword (components/ui/SmiteIcon) ──
+
+/** The SRD smites with a sign of their own; '' is the plain sword. */
+const SMITE_SIGNS: Record<string, SmiteSign> = { 'divine smite': '', 'improved divine smite': 'improved', 'branding smite': 'branding' };
+/** A smite's sign: an SRD smite's own, else, for any other "... Smite", its damage `type`'s (the plain sword without one); undefined for a name that is no smite. */
+export function smiteSign(name: string | null | undefined, type?: DamageType): SmiteSign | undefined {
+  const key = spellKey(name);
+  if (Object.prototype.hasOwnProperty.call(SMITE_SIGNS, key)) return SMITE_SIGNS[key];
+  return / smite$/.test(key) ? type ?? '' : undefined;
+}
+/** The symbol of a smite known by its name alone (a feature's row), as the disc's `icon`; undefined for any other name. */
+export function smiteIcon(name: string | null | undefined): DiscSymbol['icon'] {
+  const sign = smiteSign(name);
+  return sign === undefined ? undefined : smiteDiscIcon(sign);
+}
+
+/** What chose a spell's symbol, in the order tried: its own glyph, an existing icon by name (a smite's sword too), healing, the type of its damage or of its area's element, else its school. */
 export type SpellSymbolRule = 'glyph' | 'icon' | 'healing' | 'damage' | 'area' | 'school';
 
 const DAMAGE_WORDS: readonly string[] = DAMAGE_TYPES;
@@ -423,6 +441,8 @@ function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): 
   if (own) return { spec: { ...school, ...own }, rule: 'glyph' };
   const icon = spellMarkOf(input.name);
   if (icon) return { spec: { ...school, ...icon }, rule: 'icon' };
+  const smite = smiteSign(input.name, damageTypeOf(input)?.type);
+  if (smite !== undefined) return { spec: { ...school, smite }, rule: 'icon' };
   if (input.healing) return { spec: { ...school, src: ICON_URLS['glyph-hospital-cross'] ?? school.src }, rule: 'healing' };
   const damage = damageTypeOf(input);
   return damage ? { spec: { ...school, damage: damage.type }, rule: damage.rule } : { spec: school, rule: 'school' };
@@ -430,7 +450,7 @@ function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): 
 
 /**
  * What chose a spell's symbol, in the order tried: its own glyph by SRD name (with its family tier), else an existing icon that fits it by name
- * (spellMarks.ts), else by what it does (healing: a cross; damage: the damage type's symbol), else its school's glyph (sparkles without one). A bare
+ * (spellMarks.ts), else a smite's winged sword, else by what it does (healing: a cross; damage: the damage type's symbol), else its school's glyph (sparkles without one). A bare
  * school gives the school's, as every caller without a spell at hand (a pick, a grey ring with `null`) does.
  */
 export function spellSymbolPick(spell: SpellIconInput | string | null | undefined): SpellSymbolPick {
@@ -439,8 +459,8 @@ export function spellSymbolPick(spell: SpellIconInput | string | null | undefine
 
 /** A spell's symbol for the disc, ringed in its school's colour (`spellSymbolPick`'s choice, a mark or damage type turned into the disc's `icon`). */
 export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
-  const { mark, damage, ...rest } = spellSymbolPick(spell);
-  const icon = mark ? spellMarkDiscIcon(mark) : damage ? damageDiscIcon(damage) : undefined;
+  const { mark, damage, smite, ...rest } = spellSymbolPick(spell);
+  const icon = smite !== undefined ? smiteDiscIcon(smite) : mark ? spellMarkDiscIcon(mark) : damage ? damageDiscIcon(damage) : undefined;
   return icon ? { ...rest, icon } : rest;
 }
 
@@ -449,9 +469,26 @@ export function spellSymbolRule(spell: SpellIconInput | string | null | undefine
   return resolveSpellSymbol(spell).rule;
 }
 
-/** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour. */
-export function itemSymbol(kind: string, rarity: string | null): { src: string; ring: string } {
-  return { src: ICON_URLS[`item-${kind}`] ?? ICON_URLS.item, ring: itemType(rarity).color };
+/** What tells a weapon that is fired from one that is swung. */
+export interface WeaponSide { name?: string | null; subtype?: string | null; properties?: readonly string[] | null; weaponRange?: string | null }
+
+/** A ranged weapon (a bow, crossbow, sling, blowgun): by the Library's weapon range, else what its subtype and properties say, else the SRD table by name, as its attack reads it. */
+export function isRangedWeapon(weapon: WeaponSide): boolean {
+  const text = { kind: 'weapon', subtype: weapon.subtype ?? null, properties: weapon.properties ?? [], damage: null, armorClass: null, strengthReq: null, stealthDisadvantage: false };
+  const range = weapon.weaponRange || itemStructureOf(text).weaponRange;
+  return range ? range === 'ranged' : !!srdWeaponByName(weapon.name ?? '')?.ranged;
+}
+
+/** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour; a `weapon` known to be ranged shows the bow. */
+export function itemSymbol(kind: string, rarity: string | null, weapon?: WeaponSide | null): { src: string; ring: string } {
+  const shown = kind === 'weapon' && weapon && isRangedWeapon(weapon) ? 'bow' : kind;
+  return { src: ICON_URLS[`item-${shown}`] ?? ICON_URLS.item, ring: itemType(rarity).color };
+}
+
+type CarriedFacts = WeaponSide & { kind?: string | null; rarity?: string | null };
+/** A carried item's symbol, the same in the Inventory, its place and its attack: the linked library item's kind, the row's own rarity first (a variant links to its plain base). */
+export function carriedSymbol(item: CarriedFacts, linked?: CarriedFacts | null): { src: string; ring: string } {
+  return itemSymbol(linked?.kind ?? item.kind ?? '', item.rarity ?? linked?.rarity ?? null, linked ?? item);
 }
 
 // ── Options: what the character builder offers, browsed in the Library ──

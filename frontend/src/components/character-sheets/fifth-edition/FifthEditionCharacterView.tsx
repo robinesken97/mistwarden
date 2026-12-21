@@ -107,7 +107,6 @@ import type { Ability } from '@/utils/levelUp';
 import { DieIcon } from '@/components/ui/DieButton';
 import Tooltip from '@/components/ui/Tooltip';
 import { dieForExpression } from '@/utils/rollFormula';
-import { SAVE_ICON } from './components/skillIcons';
 import { usePending } from '@/hooks/usePending';
 import {
   ENTRY_NAME,
@@ -893,7 +892,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const renderAbilities = () => data.stats && (
     <div>
       <div className="@container rounded-xl border border-(--sheet-accent)/25 bg-(--sheet-accent-bg) p-3">
-        <div className={'grid grid-cols-3 gap-x-2 gap-y-3 @min-[34rem]:grid-cols-6'}>
+        {/* Six columns from where pip and words fit a save button; under 20rem the columns reach 4 px into the card's padding. */}
+        <div className={'grid grid-cols-3 gap-x-2 gap-y-6 @max-[20rem]:-mx-1 @max-[20rem]:gap-x-1 @min-[42rem]:grid-cols-6'}>
           {ABILITIES.map(([label, fullName, key]) => {
             const stat = data.stats[key];
             if (!stat) return null;
@@ -925,19 +925,18 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 <span className={cn('text-lg leading-[1.2] lining-nums tabular-nums', taken ? 'text-check-ink' : 'text-ink')}>{stat.score} <span className={taken ? undefined : 'text-ink-secondary'}>({formatModifier(stat.modifier)})</span></span>
               </>
             );
-            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border px-1 text-sm whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
+            const pill = cn('flex min-h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border px-1 text-sm @max-[6.5rem]/save:gap-1 whitespace-nowrap tabular-nums pointer-coarse:min-h-11 pointer-coarse:text-base',
               proficient ? 'border-(--sheet-accent) font-semibold text-ink' : 'border-ink/15 text-ink');
             const saveContent = worked && (
               <>
                 <span aria-hidden="true" className={cn(PIP, proficient && 'bg-(--sheet-accent)')} />
-                <SAVE_ICON aria-hidden="true" className="hidden size-3.5 shrink-0 text-ink-secondary @min-[34rem]:block" />
-                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. The phone leaves it out, and the saving throw's symbol with it (a 98 px pill has no room for a second one). */}
-                {rolls && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[34rem]:block" />}
+                {/* A cube, not the dice mark: its ink is centred on the glyph box, so it sits on the pip's and the words' line. It shows only where the column (the button's width) holds it with 8 px at each side. No saving throw symbol here: the pip and the word say it. */}
+                {rolls && <Box aria-hidden="true" className="hidden size-[13px] shrink-0 opacity-55 @min-[7.8rem]/save:block" />}
                 <span className={CAP}>Save {formatModifier(worked.total)}</span>
               </>
             );
             return (
-              <div key={key} data-taken={form ? (taken ? 'form' : 'own') : undefined} className={cn('flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE,)}>
+              <div key={key} data-taken={form ? (taken ? 'form' : 'own') : undefined} className={cn('@container/save flex min-w-0 flex-col gap-2.5', replaced && OUT_OF_USE,)}>
                 {rolls ? (
                   <button type="button" className={cn('flex flex-col items-center gap-0.5 rounded-lg py-1.5', ROLLABLE)}
                     onClick={() => rollTest(check, `${fullName} Check`, { kind: 'check', ability: key })} {...rollTarget(check, `${fullName} Check`, character.gameSystem, withNotes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', { kind: 'check', ability: abilityKey }) || undefined, undefined, workingsOf(checkWorked, { kind: 'check', ability: abilityKey }))}>
