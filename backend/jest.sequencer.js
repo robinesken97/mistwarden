@@ -3,7 +3,7 @@
  *
  * 1. The tests listed in cross-project-tests.txt are left out of every shard.
  *    CI runs them in their own always-on job, so they still run when a pull
- *    request touches only frontend/src and the sharded jobs are skipped.
+ *    request skips the sharded jobs ("Changed paths" in ci.yml).
  * 2. The rest are dealt out largest file first, each to the shard holding the
  *    least so far. The default hands every shard the same NUMBER of files by
  *    a hash of the path, which put 1444 s of test time in one shard and 634 s

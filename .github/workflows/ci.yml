@@ -46,15 +46,17 @@ env:
 
 jobs:
   # Mistwarden, 2026-12-14: a pull request into dev that changes nothing but
-  # frontend/src has no use for the backend jobs, which were the longest in the
-  # run. Everything else runs them: a push to dev or main, a manual start, any
-  # pull request into main (the gate before a release is deployed) and any
-  # change outside frontend/src. Anything that goes wrong here (no diff, an
-  # unreadable one, a path not listed) runs them too: only 'true' skips.
+  # frontend/src, CHANGELOG.md and THIRD_PARTY_CREDITS.md has no use for the
+  # backend jobs, which were the longest in the run. Everything else runs them:
+  # a push to dev or main, a manual start, any pull request into main (the gate
+  # before a release is deployed) and any change to another file. Anything that
+  # goes wrong here (no diff, an unreadable one, a path not listed) runs them
+  # too: only 'true' skips.
   #
   # Skipped: Backend checks and the Backend tests shards. The backend tests
-  # that read frontend files (backend/cross-project-tests.txt) are in
-  # Cross-project checks, which always runs.
+  # that read one of the files above (backend/cross-project-tests.txt) are in
+  # Cross-project checks, which always runs; crossProjectTests.test.ts fails for
+  # a reader that is not on that list.
   changes:
     name: Changed paths
     runs-on: ubuntu-24.04
@@ -77,7 +79,7 @@ jobs:
               skip=true
               while IFS= read -r file; do
                 case "$file" in
-                  frontend/src/*) ;;
+                  frontend/src/*|CHANGELOG.md|THIRD_PARTY_CREDITS.md) ;;
                   *) skip=false; echo "runs the backend jobs: $file"; break ;;
                 esac
               done <<< "$files"

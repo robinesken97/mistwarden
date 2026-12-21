@@ -904,6 +904,12 @@ shards. ts-jest only transpiles (`backend/jest.config.js`), so a type error in
 a backend test is found by `npx tsc --noEmit` (`Backend checks`), not by
 `npx jest`.
 
+A pull request into `dev` that changes nothing but `frontend/src`,
+`CHANGELOG.md` and `THIRD_PARTY_CREDITS.md` skips `Backend checks` and the
+shards. The backend tests that read those files are listed in
+`backend/cross-project-tests.txt` and run in `Cross-project checks`, which
+always runs.
+
 Every action the workflow uses is pinned to a commit, with its version in a
 comment, and `.github/dependabot.yml` asks for a weekly pull request into
 `dev` for each project's minor and patch updates (grouped), the actions and
