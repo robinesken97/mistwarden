@@ -65,6 +65,8 @@ export interface ModalProps {
    * titleAside even without it.
    */
   titleBelow?: React.ReactNode;
+  /** A line under the title of the plain, left-aligned head. */
+  subtitle?: string;
   /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
   /** Off for a phone sheet opened over another sheet (the Party dock), which already shows its grab handle. */
@@ -109,6 +111,39 @@ export const WINDOW_ACTIONS = cn(
   'flex flex-wrap gap-u12 pt-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] *:px-u8 has-[>:nth-child(3)]:flex-col has-[>:nth-child(3)]:*:basis-auto',
   '@lg:justify-end @lg:*:grow-0 @lg:*:basis-auto @lg:*:min-w-24 @lg:has-[>:nth-child(3)]:flex-row',
 );
+
+/**
+ * A plain head's title: the icon tile, the title, and under it a line about it (`subtitle`, the cast window's level: title and line
+ * stand together on the tile's middle). A popover that is headed like a dialog draws it itself.
+ */
+export function DialogHeading({ icon: Icon, iconInk, title, subtitle, titleId, titleIcon, titleRef, baselineRef }: {
+  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string; titleId?: string; titleIcon?: React.ReactNode;
+  titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
+}) {
+  const heading = (
+    <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words text-xl font-semibold text-brand-ink font-heading',
+      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : cn('leading-7 sm:text-2xl sm:leading-8', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5'), titleIcon != null && 'flex items-start gap-u8')}>
+      {titleIcon ? (<>
+        {/* As tall as the title's first line, so the icon sits on its middle. */}
+        <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
+        <span className="min-w-0">{title}</span>
+      </>) : title}
+      {/* Zero-size, on the last line's baseline: where the title's ink ends. */}
+      <span ref={baselineRef} aria-hidden="true" className="inline-block size-0" />
+    </h2>
+  );
+  return (
+    <div data-modal-head="" className="flex gap-u12 min-w-0 items-start">
+      {Icon && <TitleTile icon={Icon} ink={iconInk} />}
+      {subtitle ? (
+        <div className="flex min-h-10 min-w-0 flex-col justify-center gap-3">
+          {heading}
+          <p className="text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]">{subtitle}</p>
+        </div>
+      ) : heading}
+    </div>
+  );
+}
 
 /** The text under a dialog's head that says what it asks (14/20 muted, ink to ink 24 px from the head above and 24 to what follows; index.css .modal-lead). */
 export function ModalLead({ children, className, id }: { children: React.ReactNode; className?: string; id?: string }) {
@@ -181,6 +216,7 @@ export default function Modal({
   fitContent = false,
   panelClassName,
   titleBelow,
+  subtitle,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -330,18 +366,7 @@ export default function Modal({
               <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
-                <div data-modal-head="" className="flex gap-u12 min-w-0 items-start">
-                  {Icon && <TitleTile icon={Icon} ink={iconInk} />}
-                  <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words text-xl leading-7 sm:text-2xl sm:leading-8 font-semibold text-brand-ink font-heading', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5', titleIcon != null && 'flex items-start gap-u8')}>
-                    {titleIcon ? (<>
-                      {/* As tall as the title's first line, so the icon sits on its middle. */}
-                      <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
-                      <span className="min-w-0">{title}</span>
-                    </>) : title}
-                    {/* Zero-size, on the last line's baseline: where the title's ink ends. */}
-                    <span ref={baselineRef} aria-hidden="true" className="inline-block size-0" />
-                  </h2>
-                </div>
+                <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
                 {/* 44 px for every pointer, its middle on the title's first line: with a tile the tile's middle (-2 px), else below sm a 28 px line
                     8 px down and from sm up the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}

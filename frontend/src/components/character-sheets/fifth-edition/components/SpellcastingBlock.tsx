@@ -269,7 +269,7 @@ const PREPARE_PILL = cn(SHEET_PILL, 'w-24 shrink-0 min-h-8 px-1 whitespace-nowra
  * sheet has at its narrowest (never the page); the 44 px target reaches 12 px into the gap before it. In two columns every px of the
  * facts counts: the box stands 8 px closer to Cast and the target reaches past it, into the gutter or the sheet's 24 px.
  */
-const SPELL_EXPAND = 'relative -my-1.5 -mr-3 grid h-11 w-8 place-items-center rounded-[10px] text-ink-secondary after:absolute after:inset-y-0 after:right-0 after:-left-3 hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent) @min-[64.5rem]:-ml-2 @min-[64.5rem]:after:-left-1 @min-[64.5rem]:after:-right-2';
+const SPELL_EXPAND = 'relative -my-1.5 -mr-3 max-sm:-mr-2 grid h-11 w-8 max-sm:w-7 max-sm:after:-right-1 place-items-center rounded-[10px] text-ink-secondary after:absolute after:inset-y-0 after:right-0 after:-left-3 hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent) @min-[64.5rem]:-ml-2 @min-[64.5rem]:after:-left-1 @min-[64.5rem]:after:-right-2';
 
 /**
  * Two columns from 64.5 rem of sheet (the full 1100 px sheet, a scrollbar taken off): below it a row with all its facts
@@ -298,7 +298,8 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   // A cantrip's growth keeps its own line; a levelled spell says what a higher slot adds in its Upcast line (box and Cast at).
   const higher = spell.level === 0 ? higherLevelLine(spell, linked?.higherLevel) : null;
   const parsedUpcast = upcastParsed(linked);
-  const { button, panel, preview, upcast, offReason } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage });
+  const unprepared = spell.level > 0 && prepares && !isPrepared(spell);
+  const { button, panel, preview, upcast, offReason } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage, unprepared });
   // The row's facts, whole parts with short hairlines between them: time, range, save or attack, damage or healing, then the
   // spell's state. The dice are what a cast at the spell's own level rolls (an innate spell's level where it has one).
   const cast = preview(innate?.level ?? null);
@@ -311,7 +312,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
     { key: 'duration', node: !linked && duration ? duration.toLowerCase() : null },
     { key: 'source', node: innate?.source ?? null },
     { key: 'uses', node: innate ? (innateLeft === null ? 'at will' : `${innateLeft} of ${innate.uses!.max} left`) : null },
-    { key: 'unprepared', node: spell.level > 0 && prepares && !isPrepared(spell) ? 'not prepared' : null },
+    { key: 'unprepared', node: unprepared ? 'not prepared' : null },
     // In prepare mode the pill already says it.
     { key: 'always', node: spell.level > 0 && spell.alwaysPrepared && !preparing ? 'always prepared' : null },
   ].filter((fact) => !!fact.node);
@@ -355,7 +356,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
         // A hairline over every row but the first of its column (rules §2); the second column's first row is the list's middle.
         className={cn('border-t border-(--row-rule) @min-[64.5rem]:col-start-(--col) @min-[64.5rem]:row-start-(--row)', first && 'border-t-0!', place.row === 1 && '@min-[64.5rem]:border-t-0!')}
         lead={<SymbolDisc {...spellSymbol({ ...spell, ...linked, school: linked?.school ?? spell.school })} className="size-10" />}
-        title={<span className={cn(spell.level > 0 && prepares && !isPrepared(spell) && 'text-ink-secondary')}><SpellName spell={spell} /></span>}
+        title={<span className={cn(unprepared && 'text-ink-secondary')}><SpellName spell={spell} /></span>}
         line={facts.length > 0 ? <span className="library-row-parts">{facts.map(({ key, node, whole }) => <span key={key} data-fact={key} className={cn(whole && 'whitespace-nowrap')}>{node}</span>)}</span> : undefined}
         trailing={
           <>

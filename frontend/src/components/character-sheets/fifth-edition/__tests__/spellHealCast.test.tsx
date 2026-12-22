@@ -76,14 +76,15 @@ describe('casting a healing spell', () => {
     fireEvent.click(footCast());
     expect(cast.mock.calls[0][0].heal).toBeUndefined();
   });
-  it('shows the roll at the chosen slot: the dice, the summed terms, the chips and what Disciple of Life adds', () => {
+  it('shows the roll at the chosen slot: the dice, the summed terms, their parts and what Disciple of Life adds', () => {
     open(['Disciple of Life', 'Supreme Healing'], { mode: 'manual' });
     pick(2);
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     expect(picker).toHaveTextContent('2d8 + 7');
     // The level is said once, by the window's head.
-    expect(picker.textContent!.match(/2nd level/g)).toHaveLength(1);
-    for (const chip of ['WIS +3', 'Disciple of Life +4', 'Supreme Healing, maximised']) expect(screen.getByText(chip)).toBeInTheDocument();
+    expect(screen.getByRole('dialog').textContent!.match(/2nd level/g)).toHaveLength(1);
+    // The parts of the flat number are named in one line, not in chips.
+    expect(picker.querySelector('.parts-line .sr-only')).toHaveTextContent('Wisdom +3 + Disciple of Life +4');
     expect(picker).toHaveTextContent('Disciple of Life adds 2 plus the slot level to each healing spell, here 2 + 2. Supreme Healing counts every die at its highest.');
   });
   it('Blessed Healer: the caster regains its terms only when the player says the spell heals another creature', async () => {

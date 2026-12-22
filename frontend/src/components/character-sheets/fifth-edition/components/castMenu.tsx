@@ -3,7 +3,7 @@
  * what the spell does at it, and what is left. One press casts. A higher slot that adds nothing says so and is offered like any other.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { cn } from '@/utils/cn';
 import { CAP } from '../sheetStyle';
 
@@ -16,8 +16,20 @@ export interface CastRow {
   left: string;
 }
 
-export default function CastMenu({ name, rows, onChoose }: { name: string; rows: CastRow[]; onChoose: (choice: CastRow['choice']) => void }) {
+export default function CastMenu({ name, note, rows, onChoose }: { name: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; onChoose: (choice: CastRow['choice']) => void }) {
+  const noteId = useId();
+  // Columns only for what some row has: a symbol keeps its own, beside the words, so every symbol stands on one line down the menu. The words
+  // stay on the middle (a track as wide as the symbol's mirrors it), the two 1fr tracks take the room of the phone sheet.
+  const symbols = rows.some((row) => row.what?.symbol);
   const list = useRef<HTMLDivElement>(null);
+  // WebKit keeps the width it measured while the cells were still empty (words arriving in a subgrid do not resize its parent):
+  // have it measure again, before the popover is placed by that width.
+  useLayoutEffect(() => {
+    const grid = list.current!;
+    grid.style.columnGap = '0';
+    void grid.offsetWidth;
+    grid.style.columnGap = '';
+  });
   // Also when a question's Back brings the menu again, not only when the window opens.
   useEffect(() => list.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus({ preventScroll: true }), []);
   const onKeyDown = (e: React.KeyboardEvent) => {
@@ -32,25 +44,26 @@ export default function CastMenu({ name, rows, onChoose }: { name: string; rows:
     items[to]?.focus();
   };
   return (
-    // One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets.
-    <div ref={list} role="menu" aria-label={`Cast ${name}`} data-cast-menu="" onKeyDown={onKeyDown}
-      // In the phone sheet the row text stands on the head's lines, and the fill reaches past them.
-      // The minimum width holds "same effect" beside "1 pact left": WebKit's first layout sizes the menu too narrow for it and breaks the words.
-      className="grid min-w-80 grid-cols-[0_auto_minmax(0,1fr)_auto_0] gap-x-3 max-sm:-mx-3">
-      {rows.map((row, i) => (
-        <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
-          // The second click of a double click is not a second choice.
-          onClick={(e) => { if (e.detail <= 1) onChoose(row.choice); }}
-          className="col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) max-sm:min-h-11 pointer-coarse:min-h-11 [[data-side=top]_&]:[order:var(--flipped)]">
-          <span className={cn('col-start-2 text-start whitespace-nowrap lining-nums', CAP)}>{row.label}</span>
-          {/* The words stand on the column's middle; their symbol hangs left of them in a slot of its own, with an empty one opposite. */}
-          <span className="grid min-w-0 grid-cols-[1.125rem_auto_1.125rem] items-center justify-center gap-x-1.5 text-sm leading-5 text-ink-secondary">
-            <span className="flex justify-center">{row.what?.symbol}</span>
-            <span className={cn('min-w-0 text-center text-balance [font-variant-numeric:lining-nums]', CAP)}>{row.what?.text}</span>
-          </span>
-          <span className={cn('justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', CAP)}>{row.left}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      {/* 24 px of ink to the first row's words, which sit lower in a 44 px row. */}
+      {note && <p id={noteId} className={cn('mb-0.5 px-3 pt-3 pb-3 text-sm text-warning-ink max-sm:mb-0 max-sm:px-0 max-sm:pb-2 pointer-coarse:mb-0 pointer-coarse:pb-2', CAP)}>{note}</p>}
+      {/* One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets. */}
+      <div ref={list} role="menu" aria-label={`Cast ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown}
+        // In the phone sheet the row text stands on the head's lines, and the fill reaches past them.
+        className={cn('grid gap-x-1.5 max-sm:-mx-3', symbols ? 'grid-cols-[0_auto_1fr_1.125rem_auto_1.125rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
+        {rows.map((row, i) => (
+          <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
+            // The second click of a double click is not a second choice.
+            onClick={(e) => { if (e.detail <= 1) onChoose(row.choice); }}
+            className="col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) max-sm:min-h-11 pointer-coarse:min-h-11 [[data-side=top]_&]:[order:var(--flipped)]">
+            <span className={cn('col-start-2 mx-1.5 text-start whitespace-nowrap lining-nums', CAP)}>{row.label}</span>
+            {symbols && <span className="col-start-4 flex justify-center text-ink-secondary">{row.what?.symbol}</span>}
+            {/* The words stand on their column's middle, on one line: only a sentence wraps (WebKit broke "same effect" in a menu sized too narrow). */}
+            <span className={cn('text-center text-sm leading-5 text-ink-secondary [font-variant-numeric:lining-nums]', symbols ? 'col-start-5' : 'col-start-3', typeof row.what?.text === 'string' && row.what.text.length > 24 ? 'max-w-56 justify-self-center text-balance' : 'whitespace-nowrap', CAP)}>{row.what?.text}</span>
+            <span className={cn('mx-1.5 justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', symbols ? 'col-start-8' : 'col-start-4', CAP)}>{row.left}</span>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }
