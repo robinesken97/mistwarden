@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (group heads)
 - A group inside a card or dialog has one head everywhere: a line, the word, a line, with its symbol, count or note beside the word; 28 px above it and 16 px to its first row, and no other line between groups. Menus keep their plain heads.
 
+### Internal (the new log)
+- The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
+
 ### Fixed (long rest and a raised maximum)
 - A long rest at the table fills the hit points to the maximum the server knows: an effect that raises it (Aid), also one the DM hides, no longer leaves the character short.
 
