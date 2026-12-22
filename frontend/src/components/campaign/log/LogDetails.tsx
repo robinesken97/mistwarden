@@ -141,9 +141,9 @@ function RollDetails({ of, roll, notes, label }: { of: keyof typeof WORDS; roll:
             <span className={cn('mr-1', CAP)}>{of === 'save' && abilities.length ? `${abilities.map((a) => a.toUpperCase()).join(' or ')} save` : label ?? WORDS[of]}</span>
             {d20
               ? <span className={CAP}>{d20.value}{bonus !== 0 && ` ${signed(bonus)}`}</span>
-              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} />}
+              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} className="-my-[0.3125rem]" />}
             <span className={CAP}>= {roll.total}</span>
-            {type && <><DamageTypeIcon type={type} size={14} /><Hidden>{damageTypeName(type)}</Hidden></>}
+            {type && <><DamageTypeIcon type={type} size={14} className="-my-0.5" /><Hidden>{damageTypeName(type)}</Hidden></>}
           </div>
           {!d20 && dice.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1"><Dice dice={dice} size={32} /></div>
@@ -160,10 +160,13 @@ export default function LogDetails({ details, label }: { details: LogDetailsData
   if (details.kind === 'roll') return <RollDetails of={details.of} roll={details.roll} notes={details.notes} label={label} />;
   const { toHit, damage, slot, notes } = details;
   return (
-    <div className="relative after:absolute after:top-0 after:right-[5.125rem] after:bottom-3 after:w-px after:bg-hairline @max-[23.125rem]/log:after:right-20">
-      {toHit && <LedgerLine kind="hit" roll={toHit} />}
-      {damage && <LedgerLine kind="damage" roll={damage} />}
+    <>
+      {/* The line runs through the ledger only, never through a sentence under it. */}
+      <div data-log-ledger="" className="relative after:absolute after:top-0 after:right-[5.125rem] after:bottom-3 after:w-px after:bg-hairline @max-[23.125rem]/log:after:right-20">
+        {toHit && <LedgerLine kind="hit" roll={toHit} />}
+        {damage && <LedgerLine kind="damage" roll={damage} />}
+      </div>
       <Sentences notes={notes} lines={[...(slot ? [`Cast at ${slot}.`] : []), ...extras(toHit), ...extras(damage)]} className="pr-2 pb-3 pl-14 @max-[23.125rem]/log:pl-12" />
-    </div>
+    </>
   );
 }

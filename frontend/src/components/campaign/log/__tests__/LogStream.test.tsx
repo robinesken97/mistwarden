@@ -112,6 +112,12 @@ describe('the log rows', () => {
     expect(container.querySelector('[data-ledger="damage"] [data-log-tail]')).toHaveTextContent(/[+-] \d/);
   });
 
+  it('leaves the sentence under a ledger outside the part its line runs through', () => {
+    const { container } = render(<LogStream blocks={STATES} defaultOpen={openable(STATES)} />);
+    expect(container.querySelector('[data-log-ledger]')).toBeInTheDocument();
+    expect(container.querySelector('[data-log-ledger] [data-log-notes]')).toBeNull();
+  });
+
   it('sums a turn without a plus before healing', () => {
     const { container } = render(<LogStream blocks={EVENING} />);
     expect(container.querySelector('[data-log-group="tamsin"] [data-log-sum="heal"]')).toHaveTextContent(/^7 healing$/);

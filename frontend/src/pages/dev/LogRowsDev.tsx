@@ -29,7 +29,7 @@ export default function LogRowsDev() {
   }, [theme]);
 
   return (
-    <main className="flex min-h-screen flex-wrap items-start justify-center gap-6 bg-canvas py-4 text-ink">
+    <main className="flex min-h-page flex-wrap items-start justify-center gap-6 bg-canvas py-4 text-ink">
       {one('w', WIDTHS).flatMap((width) => one('set', SETS).map((set) => (
         <section key={`${width}-${set}`} aria-label={`${set} at ${width}`} data-sample={`${set}-${width}`} className={`max-w-full rounded-2xl bg-surface py-3 ${WIDTHS[width]}`}>
           <LogStream blocks={SETS[set]} defaultOpen={query.get('open') === 'all' ? openable(SETS[set]) : undefined} />

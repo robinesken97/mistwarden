@@ -56,13 +56,13 @@ const longsword = row('brann-longsword', creature('Bandit'), 'Bandit', {
   second: [weapon('Longsword')],
   middle: die(15, 22, 'to hit', undefined, { mode: 'advantage' }),
   result: damage(17, ['slashing']),
-  details: attack(roll([term([d(20, 15), d(20, 8, 'dropped')], 7)], 22, null, 'advantage'), roll([term([d(8, 7), d(8, 5)], 5, 'slashing')], 17)),
+  details: attack(roll([term([d(20, 15), d(20, 9, 'dropped')], 7)], 22, null, 'advantage'), roll([term([d(8, 7), d(6, 5)], 5, 'slashing')], 17)),
 });
 const critical = row('brann-critical', creature('Bandit'), 'Bandit', {
   states: [DOWN], second: [weapon('Longsword')], tint: 'critical',
   middle: die(20, 27, 'Critical', 'critical', {}, 'critical'),
   result: damage(24, ['slashing']),
-  details: attack(toHit(20, 7, 'critical'), roll([term([d(8, 8), d(8, 3), d(8, 6), d(8, 2)], 5, 'slashing')], 24)),
+  details: attack(toHit(20, 7, 'critical'), roll([term([d(8, 6), d(8, 4), d(6, 5), d(6, 4)], 5, 'slashing')], 24)),
 });
 const fumble = row('brann-fumble', creature('Bandit Captain'), 'Bandit Captain', {
   second: [weapon('Dagger')], tint: 'fumble',
@@ -207,7 +207,7 @@ export const STATES: LogBlock[] = [
     entry('cancelled', [bandit('cancelled', { second: [{ kind: 'spell', name: 'Magic Missile', tone: 'harms' }], middle: null })], { status: { kind: 'cancelled', name: 'Counterspell', by: { text: 'Kesh' } } }),
     entry('auto-critical', [bandit('auto-critical', {
       states: [{ kind: 'killed', text: 'killed', status: 'set', dmOnly: false }], tint: 'critical', middle: die(12, 19, 'Critical', undefined, {}, 'critical'), result: damage(21, ['slashing']),
-      details: attack(toHit(12, 7), roll([term([d(8, 5), d(8, 6)], 5, 'slashing')], 16), [{ kind: 'automatic', result: 'critical', reason: 'paralyzed', dmOnly: false }]),
+      details: attack(toHit(12, 7), roll([term([d(8, 5), d(8, 6), d(8, 2), d(8, 3)], 5, 'slashing')], 21), [{ kind: 'automatic', result: 'critical', reason: 'paralyzed', dmOnly: false }]),
     })]),
     entry('who', [bandit('other', { result: word('Miss', 'danger') })], { who: { text: 'Kesh' } }),
   ]),

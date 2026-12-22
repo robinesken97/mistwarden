@@ -200,7 +200,7 @@ function Result({ result }: { result: LogResult }) {
   return (
     <>
       {PAUSE}
-      <span data-log-figure="" className={cn('flex h-6 items-center text-xl font-bold lining-nums', !applied ? 'text-ink-muted' : of === 'heal' ? 'text-success-ink' : 'text-ink')}>{value}</span>
+      <span data-log-figure="" className={cn('flex h-3.5 items-center text-xl font-bold lining-nums', !applied ? 'text-ink-muted' : of === 'heal' ? 'text-success-ink' : 'text-ink')}>{value}</span>
       {of === 'total' && <><Hidden> </Hidden><span className={cn(CAP, 'text-sm font-semibold text-ink-muted')}>total</span></>}
       {of === 'heal' && <><Heart aria-hidden="true" fill="currentColor" className="-my-px size-3.5 text-success-ink" /><Hidden> healing</Hidden></>}
       {of === 'damage' && types.length === 1 && <><DamageTypeIcon type={types[0].type} size={14} className="-my-px" /><Hidden> {damageTypeName(types[0].type)} damage</Hidden></>}
