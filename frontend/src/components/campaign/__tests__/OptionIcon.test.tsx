@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import OptionIcon, { choiceDisc, optionIcon } from '../OptionIcon';
-import { OPTION_RING, SRD_SPECIES_NAMES, choiceSymbol } from '@/utils/optionIcons';
+import { CHOICE_RING, SRD_SPECIES_NAMES, choiceSymbol } from '@/utils/optionIcons';
 
 describe('optionIcon', () => {
   it('gives each SRD species an icon of its own, none the generic one', () => {
@@ -39,9 +39,9 @@ describe('OptionIcon', () => {
 });
 
 describe('choiceDisc', () => {
-  it("a species' choice has the species' icon in the Species ring, an unknown species the generic one; its dragons stay dragons", () => {
+  it("a species' choice has the species' icon in the grey ring, an unknown species the generic one; its dragons stay dragons", () => {
     const key = 'species:dragonborn:draconic ancestry';
-    expect(choiceDisc(undefined, key)).toMatchObject({ icon: optionIcon('species', 'Dragonborn'), ring: OPTION_RING.species });
+    expect(choiceDisc(undefined, key)).toMatchObject({ icon: optionIcon('species', 'Dragonborn'), ring: CHOICE_RING });
     expect(choiceDisc(undefined, 'species:moss folk:testing bloom').icon).toBe(optionIcon('species', 'Unknown'));
     expect(choiceDisc(undefined, key, 'Red')).toEqual(choiceSymbol(undefined, key, 'Red'));
   });

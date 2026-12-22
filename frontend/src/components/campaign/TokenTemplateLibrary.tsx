@@ -436,7 +436,7 @@ function TemplateRow({
             className="w-8 h-8 rounded-full object-cover shrink-0 border border-moss-green/20"
           />
         ) : (
-          <TokenSymbol icon={statBlockIcon(template.statBlock) ?? 'person'} type={template.type} disposition={template.disposition} />
+          <TokenSymbol icon={statBlockIcon(template.statBlock)} name={template.name} type={template.type} disposition={template.disposition} />
         )}
 
         <div className="flex-1 min-w-0">

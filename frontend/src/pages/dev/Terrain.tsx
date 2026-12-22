@@ -78,7 +78,7 @@ const SPELLS = [
   spell('web', 'Web', 2, { shape: 'cube', sizeFt: 20 }, 'Concentration, up to 1 hour'),
 ];
 const SPIKE_AOE = spellAoE(SPELLS[0])!;
-const WAND_AOE = itemAreaAoE('Wand of Web', SPELLS, itemSymbol('', 'uncommon'))!.aoe;
+const WAND_AOE = itemAreaAoE('Wand of Web', SPELLS, itemSymbol(''))!.aoe;
 
 const INVENTORY: FifthEditionInventoryItem[] = [
   { name: 'Wand of Web', quantity: 1, rarity: 'uncommon', charges: { max: 7, used: 1, recharge: 'dawn', rechargeRoll: '1d6+1' } },

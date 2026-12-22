@@ -418,7 +418,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
         <Block>
           <FieldLabel as="div">Base {noun}</FieldLabel>
           <LibraryField aria-describedby={hintId} onClick={onPickBase} placeholder={`Choose a base ${noun}`}
-            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base.rarity, base)} className="size-10" />} name={base ? itemDisplayName(base.name) : undefined} parts={base ? baseParts(base) : []} />
+            symbol={base && <SymbolDisc {...itemSymbol(base.kind, base)} className="size-10" />} name={base ? itemDisplayName(base.name) : undefined} parts={base ? baseParts(base) : []} />
           <Hint id={hintId}>Opens the item picker. {noun === 'armor' ? 'The base gives the armor type and AC.' : 'The base gives the damage.'}</Hint>
         </Block>
       )}
@@ -461,7 +461,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
       )}
       query={{ isLoading: false, isError: false, error: null }}
       total={fitting.length}
-      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), priceInBrief(i.costCp)].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i.rarity, i) }))}
+      rows={shown.map((i) => ({ id: i.id, name: itemDisplayName(i.name), parts: [...metaNodes(itemMeta(libraryItemFacts(i)).slice(-1)), priceInBrief(i.costCp)].filter(Boolean), group: groupOf(i), symbol: itemSymbol(i.kind, i) }))}
       action="Use"
       chosenId={chosenId}
       onPick={(id) => { onPick(fitting.find((i) => i.id === id)!); return ''; }}

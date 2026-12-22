@@ -20,7 +20,7 @@ import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest
 import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
-import { tokenIcon } from '../tokenSymbols';
+import { fillSymbolDisc, tokenIcon, tokenLetter } from '../tokenSymbols';
 import { themeRgb } from '../themeRgb';
 import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
@@ -293,8 +293,8 @@ function drawDownMarker(ctx: CanvasRenderingContext2D, zoom: number, geom: Token
 }
 
 /** Map units the disposition ring adds round a token's outline (drawn further down): pog 3, top-down 1.5, full-art none (a stripe inside). */
-function dispositionRingWidth(token: Token, hasSprite: boolean, displayMode: string, zoom: number): number {
-  if (hasSprite || effectiveTypeOf(token) !== TokenType.NPC || !token.disposition || displayMode === 'full-art') return 0;
+function dispositionRingWidth(token: Token, pictureless: boolean, displayMode: string, zoom: number): number {
+  if (pictureless || effectiveTypeOf(token) !== TokenType.NPC || !token.disposition || displayMode === 'full-art') return 0;
   return displayMode === 'pog' ? Math.max(3, 3 / zoom) : Math.max(1.5, 1.5 / zoom);
 }
 
@@ -388,8 +388,8 @@ export function placeholderColor(token: Token): string {
 
 /**
  * A token with no picture (Mistwarden, 2026-11-27): its symbol's sprite,
- * ringed in the colour its kind or disposition gives; until the sprite is
- * made, or for a token whose identity is masked, its letter on that colour.
+ * or without one (no symbol, not made yet, identity masked) its letter on the
+ * same dark disc; ringed in the colour its kind or disposition gives.
  */
 function drawPictureless(
   ctx: CanvasRenderingContext2D,
@@ -401,31 +401,27 @@ function drawPictureless(
 ): void {
   if (sprite) {
     ctx.drawImage(sprite, centerX - radius, centerY - radius, radius * 2, radius * 2);
-    const ring = radius * 0.09;
-    ctx.lineWidth = ring;
-    ctx.strokeStyle = placeholderColor(token);
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius - ring / 2, 0, Math.PI * 2);
-    ctx.stroke();
-    // A dark edge outside the ring, so a red ring holds on a red map.
-    ctx.lineWidth = radius * 0.025;
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
-    ctx.beginPath();
-    ctx.arc(centerX, centerY, radius - ctx.lineWidth / 2, 0, Math.PI * 2);
-    ctx.stroke();
-    return;
+  } else {
+    fillSymbolDisc(ctx, centerX, centerY, radius);
+    const fontSize = Math.max(12, radius * 1.0);
+    ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(tokenLetter(token.name), centerX, centerY + fontSize * 0.04);
   }
+  const ring = radius * 0.09;
+  ctx.lineWidth = ring;
+  ctx.strokeStyle = placeholderColor(token);
   ctx.beginPath();
-  ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
-  ctx.fillStyle = placeholderColor(token);
-  ctx.fill();
-  const initial = (token.name || '?').charAt(0).toUpperCase();
-  const fontSize = Math.max(12, radius * 1.0);
-  ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(initial, centerX, centerY + fontSize * 0.04);
+  ctx.arc(centerX, centerY, radius - ring / 2, 0, Math.PI * 2);
+  ctx.stroke();
+  // A dark edge outside the ring, so a red ring holds on a red map.
+  ctx.lineWidth = radius * 0.025;
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
+  ctx.beginPath();
+  ctx.arc(centerX, centerY, radius - ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.stroke();
 }
 
 /**
@@ -552,10 +548,11 @@ export function drawTokens(
    * whose identity this viewer is sent masked: an obscured token they do not
    * control, which is drawn with a question mark.
    */
-  const spriteFor = (token: Token, hasPicture: boolean): HTMLCanvasElement | undefined =>
-    hasPicture || (token.obscured === true && !isGM && !state.isOwnToken(token))
-      ? undefined
-      : state.symbolSprites.get(tokenIcon(token, state.classIcons));
+  const spriteFor = (token: Token, hasPicture: boolean): HTMLCanvasElement | undefined => {
+    if (hasPicture || (token.obscured === true && !isGM && !state.isOwnToken(token))) return undefined;
+    const icon = tokenIcon(token, state.classIcons);
+    return icon ? state.symbolSprites.get(icon) : undefined;
+  };
   const isSelected = (id: string) => state.selectedTokenId === id || state.selectedTokenIds?.has(id) === true;
   const pointedAt = (id: string) => state.hoverTokenId === id || isSelected(id);
   // A Tiny token pointed at or selected shows its whole display over every other token: drawn in a pass of its own, last.
@@ -706,7 +703,7 @@ export function drawTokens(
     const selected = isSelected(token.id);
     const active = state.currentTurnTokenId === token.id;
     // Only the token's own border (its disposition ring) lies inside the rings; the GM's marks and the badges hang over them.
-    const rimWidth = dispositionRingWidth(token, !!sprite, displayMode, zoom);
+    const rimWidth = dispositionRingWidth(token, !tokenImg, displayMode, zoom);
     const turnBase = selected ? selectionReach(rimWidth, zoom) : rimWidth;
     const reach = TURN_REACH / zoom;
     if (active) {
@@ -721,9 +718,9 @@ export function drawTokens(
 
     // Disposition ring (NPC tokens) — pog: solid ring; top-down: subtle ring;
     // full-art: bottom border stripe
-    // A symbol token carries its ring already.
+    // A token with no picture carries its ring already (drawPictureless).
     const effectiveType = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
-    if (!sprite && effectiveType === TokenType.NPC && token.disposition) {
+    if (tokenImg && effectiveType === TokenType.NPC && token.disposition) {
       const ringColor = hueColour(
         token.disposition === TokenDisposition.HOSTILE  ? TOKEN_HUES.hostile :
         token.disposition === TokenDisposition.FRIENDLY ? TOKEN_HUES.friendly :

@@ -1,12 +1,13 @@
 // Added for Mistwarden on 2026-12-12.
 import { describe, it, expect } from 'vitest';
 import { readdirSync } from 'node:fs';
-import { choiceSymbol, optionIconKey, optionSymbol, OPTION_RING, SRD_SPECIES_NAMES } from '../optionIcons';
+import { choiceSymbol, optionIconKey, optionSymbol, optionRing, SRD_SPECIES_NAMES } from '../optionIcons';
 import { spellSymbol } from '../libraryRowContent';
 import { optionSymbolOfFeature } from '@/components/character-sheets/fifth-edition/components/FeatureGroups';
 import type { ChoiceView } from '../rules/effects';
 import type { FeatureEntry } from '../featureEntries';
 import { SRD_CHOICE_FEATURES } from '../rules/effects/srdFeatures.choices';
+import { KIND_RING } from '../spellKinds';
 
 describe('optionIconKey', () => {
   it('finds each SRD species by name', () => {
@@ -34,8 +35,10 @@ describe('optionIconKey', () => {
     for (const kind of ['class', 'background', 'feat', 'condition'] as const) expect(optionIconKey(kind, 'Wizard')).toBe(kind);
   });
 
-  it('has a ring colour for each tab, all different', () => {
-    expect(new Set(Object.values(OPTION_RING)).size).toBe(Object.keys(OPTION_RING).length);
+  it('rings every tab grey but a condition, which says what it does', () => {
+    for (const kind of ['species', 'class', 'background', 'feat'] as const) expect(optionRing(kind, 'Poisoned')).toBe(KIND_RING.plain);
+    expect(optionRing('condition', 'Poisoned')).toBe(KIND_RING.harms);
+    expect(optionRing('condition', 'Invisible')).toBe(KIND_RING.plain);
   });
 });
 
@@ -101,12 +104,10 @@ describe('option symbols', () => {
     for (const key of ['class:ranger:fighting style', 'class:paladin:fighting style', 'subclass:champion:additional fighting style']) expect(optionSymbol(key, 'Archery')).toEqual(archery);
   });
 
-  it('draws a spell’s option in its school’s ring, the others in the class ring', () => {
+  it('draws every option in the grey ring of a class feature, a spell’s glyph too', () => {
     const INV = 'class:warlock:eldritch invocations';
-    expect(optionSymbol(INV, 'Minions of Chaos')?.ring).toBe(spellSymbol('conjuration').ring);
-    expect(optionSymbol(INV, 'Armor of Shadows')?.ring).toBe(spellSymbol('abjuration').ring);
-    expect(optionSymbol(INV, 'Chains of Carceri')?.ring).toBe(spellSymbol('enchantment').ring);
-    expect(optionSymbol(INV, 'Eldritch Spear')?.ring).toBe(choiceSymbol('warlock').ring);
+    for (const name of ['Minions of Chaos', 'Armor of Shadows', 'Eldritch Spear']) expect(optionSymbol(INV, name)?.ring, name).toBe(KIND_RING.plain);
+    expect(choiceSymbol('warlock').ring).toBe(KIND_RING.plain);
   });
 
   it('draws a dragon as its damage symbol on a disc in its colour, dark on the light ones', () => {

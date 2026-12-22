@@ -21,6 +21,7 @@ import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
+import { stateRingKind } from '@/utils/spellKinds';
 import { STATE_KIND_TONE } from '../tokenCard/stateTone';
 import { cn } from '@/utils/cn';
 
@@ -63,7 +64,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
               <span className="flex flex-nowrap items-center gap-1">
                 {states.slice(0, ICONS_SHOWN).map((state) => (
                   <Tooltip key={`${state.kind}:${state.name}`} content={state.name}>
-                    <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[state.kind].badge)}>
+                    <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[stateRingKind(state)])}>
                       <StateIcon name={state.icon} size={12} />
                     </span>
                   </Tooltip>
@@ -80,7 +81,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
               node: badge && (
                 // The disc and its count side by side in one box: the count is not text inside the disc, it hangs at its lower right.
                 <span className="relative size-6.5">
-                  <span className={cn('grid size-full place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[badge.kind].badge)}>
+                  <span className={cn('grid size-full place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[stateRingKind(states.find((s) => badge.count === 1 && s.kind === badge.kind) ?? { name: '', kind: badge.kind })])}>
                     <StateIcon name={badge.icon} size={20} />
                   </span>
                   {badge.count > 1 && (

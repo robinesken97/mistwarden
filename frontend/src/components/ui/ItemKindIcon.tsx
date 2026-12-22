@@ -22,7 +22,7 @@ export type { ItemKindSymbol };
 
 /** A library symbol as a mask of `box` px in the text colour, its ink centred and filling 96 % of the box (rem, so it grows with the 1920 px root size). */
 export function symbolMask(kind: ItemKindSymbol, box = 24): CSSProperties {
-  const src = `url("${(kind === 'condition' ? optionSymbol('condition') : itemSymbol(kind, null)).src}")`;
+  const src = `url("${(kind === 'condition' ? optionSymbol('condition') : itemSymbol(kind)).src}")`;
   const [x, y, w, h] = ICON_INK[kind];
   const side = Math.max(w, h) * 1.04;
   const rem = (units: number) => `${((units * box) / side / 16).toFixed(4)}rem`;

@@ -223,8 +223,8 @@ describe('the symbol before an attack', () => {
   it('is the weapon\'s, never the bag, for an inventory row without a kind, and the bow\'s for a Dart', () => {
     render(<FifthEditionCharacterView character={fighter({ inventory: [{ name: 'Longsword', equipped: true }, { name: 'Dart', equipped: true }] })} />);
     const pictures = [...actions().querySelectorAll('.symbol-disc img')].map((img) => img.getAttribute('src'));
-    expect(pictures).toEqual(expect.arrayContaining([itemSymbol('weapon', null).src, itemSymbol('bow', null).src]));
-    expect(pictures).not.toContain(itemSymbol('', null).src);
+    expect(pictures).toEqual(expect.arrayContaining([itemSymbol('weapon').src, itemSymbol('bow').src]));
+    expect(pictures).not.toContain(itemSymbol('').src);
   });
 });
 

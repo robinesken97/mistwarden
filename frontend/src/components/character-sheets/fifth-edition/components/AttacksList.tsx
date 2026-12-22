@@ -59,6 +59,7 @@ import type { RiderOption } from '@/utils/featureBlocks';
 import { castLevels, riderTurn, riderUsed, ownTurnRider, spendsOnCast } from '@/utils/sheetMechanics';
 import { creatureTypeWord, riderDamage } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
+import { KIND_RING } from '@/utils/spellKinds';
 import SlotAdd from './SlotAdd';
 import { holdEarlyPress, justShown } from './justShown';
 import Button from '@/components/ui/Button';
@@ -187,7 +188,7 @@ const EXTRA_SLOT = 72;
 /** A rider that holds against one marked creature, with no mark set: off until there is one or the player switches it on. */
 const lacksMark = (rider: AttackRider, view: EffectView | undefined) => !!rider.reasonOff && !rider.markTargetId && !view?.marked;
 
-/** A spell's disc in this block, in its school's colour (grey where the sheet names none): a smite its winged sword, else the effect's symbol. */
+/** A spell's disc in this block, ringed in what it does (grey where nothing says): a smite its winged sword, else the effect's symbol. */
 const ExtraDisc: React.FC<{ name: string; spell?: SpellSymbolSpec; icon: React.ComponentProps<typeof StateIcon>['name'] }> = ({ name, spell, icon }) => {
   // A spell's disc is the Spells tab's, symbol and ring; anything else on the block has its own glyph in the grey ring.
   if (spell) return <SymbolDisc {...spell} className="size-10" />;
@@ -368,7 +369,7 @@ const CastRow: React.FC<CastRowProps> = (props) =>
   useLibraryReadable(props.casting.campaignId) && props.extra.spell.librarySpellId ? <LinkedCastRow {...props} /> : <CastRowBody {...props} linked={null} />;
 
 /** The mock's grey ring (RollSituationRows `.r-gry`). */
-const GREY_RING = '#8d8b96';
+const GREY_RING = KIND_RING.plain;
 /** A signed number with a true minus sign, for UI text ("−5 to hit"). */
 const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
 
@@ -404,7 +405,7 @@ function attackSymbol(name: string, index: number | undefined, inventory: readon
   const at = found >= 0 ? found : inventory.findIndex(named);
   // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
   if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]);
-  const weapon = itemSymbol('weapon', null, { name, properties });
+  const weapon = itemSymbol('weapon', { name, properties });
   return name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase() ? { ...weapon, src: classPicture({ name: 'monk' })! } : weapon;
 }
 
@@ -574,7 +575,7 @@ const AttackEntry: React.FC<{
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
         {derived && open
-          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), symbol.src === itemSymbol('bow', null).src ? 'bow' : 'weapon'), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, shownRoll) }} lead={words} />
+          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), symbol.src === itemSymbol('bow').src ? 'bow' : 'weapon'), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, shownRoll) }} lead={words} />
           : typesLine}
       </RollEntry>
     );
