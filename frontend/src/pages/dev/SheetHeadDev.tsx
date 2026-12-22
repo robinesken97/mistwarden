@@ -86,7 +86,7 @@ const turnMenu = (slot: TurnSlotId): FlatMenuItem[] => slot === 'movement'
   : [command('use', 'Use'), command('undo', 'Undo last'), command('add', 'Add one')];
 
 /** A part the owner puts between the head's own: 12 under what is above it. */
-const Sentence = ({ children }: { children: string }) => <p className="mt-3 text-sm text-ink-muted">{children}</p>;
+const Sentence = ({ children }: { children: string }) => <p className={cn('mt-3 text-sm text-ink-muted', INK)}>{children}</p>;
 
 function Marks({ label, filled, mark: Mark, tone }: { label: string; filled: number; mark: LucideIcon; tone: string }) {
   return (
@@ -94,7 +94,7 @@ function Marks({ label, filled, mark: Mark, tone }: { label: string; filled: num
       <span className={INK}>{label}</span>
       <span className="flex gap-1.5">{[0, 1, 2].map((i) => (
         <i key={i} className={cn('flex size-4.5 items-center justify-center rounded-full', i < filled ? tone : 'ring-[1.5px] ring-ink/30 ring-inset')}>
-          {i < filled && <Mark className="size-3" strokeWidth={3} aria-hidden="true" />}
+          {i < filled && <Mark className="size-3" strokeWidth={6} aria-hidden="true" />}
         </i>
       ))}</span>
     </span>
@@ -104,7 +104,7 @@ function Marks({ label, filled, mark: Mark, tone }: { label: string; filled: num
 const deathSaves = (
   <>
     {/* The sketch's primary button: a lilac fill with the glyph's dark ink. */}
-    <button type="button" className={cn('mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-brand-ink text-base font-semibold', ON_BRAND)}>
+    <button type="button" className={cn('mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-brand-ink text-sm font-semibold', ON_BRAND)}>
       <DieIcon face={20} size={22} className="text-current!" /><span className={INK}>Death save</span>
     </button>
     <div className="mt-3 flex items-center justify-between">

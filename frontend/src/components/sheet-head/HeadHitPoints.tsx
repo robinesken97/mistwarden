@@ -12,7 +12,7 @@ import { cn } from '@/utils/cn';
 import { INK, PRESS, type HeadButtonProps } from './types';
 import InkIcon from './InkIcon';
 
-const WORD_TONE = { Dying: 'text-danger-ink', Stable: 'text-info-ink', Dead: 'text-ink-muted' } as const;
+const WORD_TONE = { Dying: 'text-ring-harm', Stable: 'text-info-ink', Dead: 'text-ink-muted' } as const;
 
 interface HeadHitPointsProps {
   current: number;
@@ -48,13 +48,10 @@ export default function HeadHitPoints({ current, max, temp = 0, word, right, onP
         ) : (
           <div role="img" aria-label={said} className={line}>{figures}</div>
         )}
-        {/* No height of their own: centred on the figure's capitals, whatever stands in them. */}
-        {(word || right) && (
-          <div className="ml-auto flex h-0 items-center gap-4 self-center">
-            {word && <span className={cn('text-xl font-bold', WORD_TONE[word], INK)}>{word}</span>}
-            {right}
-          </div>
-        )}
+        {/* The word stands on the figure's baseline. */}
+        {word && <span className={cn('ml-auto text-xl font-bold', WORD_TONE[word], INK)}>{word}</span>}
+        {/* No height of its own: centred on the figure's capitals, whatever stands in it. */}
+        {right && <div className={cn('flex h-0 items-center gap-4 self-center', word ? 'ml-2' : 'ml-auto')}>{right}</div>}
       </div>
       {max !== undefined && <HpBar hp={{ current, max, temp }} fill={headBarFill(current, max)} className={cn(HEAD_BAR, 'mt-[0.65625rem] h-1.5')} />}
     </div>
