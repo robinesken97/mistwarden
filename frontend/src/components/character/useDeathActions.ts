@@ -25,7 +25,7 @@ export function revived(sheet: Sheet, spell: string, id: string, rule?: Exhausti
   const back = reviveSheet(sheet, spell, id);
   const next = diedOfExhaustion(sheet.exhaustionLevel) ? { ...back, exhaustionLevel: 5 } : back;
   const hp = next.hp!;
-  return { ...next, hp: { ...hp, current: Math.min(hp.current, exhaustionHitPointMaximum(hp.maximum, next.exhaustionLevel, rule)) } };
+  return { ...next, hp: { ...hp, current: Math.max(1, Math.min(hp.current, exhaustionHitPointMaximum(hp.maximum, next.exhaustionLevel, rule))) } };
 }
 
 export interface DeathActions {

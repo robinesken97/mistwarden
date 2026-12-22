@@ -75,8 +75,8 @@ export interface TurnEconomy {
   taken?: TakenMove[];
 }
 
-/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether ki paid for it (the client spends and returns the ki), and for a Disengage the feet moved when it was taken. */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number }
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki (the client spends and returns the ki), and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** Nothing spent. */
 export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });
@@ -84,7 +84,7 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for, the count of free weapon changes and what paid for a Dash: the table sees the action spent, not the plan. */
+/** The economy without what a readied action waits for, the count of free weapon changes and what a Dash cost: the table sees the action spent, not the plan. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
   const { readied: _readied, weaponChanges: _weaponChanges, taken: _taken, ...rest } = economy;
   return rest;

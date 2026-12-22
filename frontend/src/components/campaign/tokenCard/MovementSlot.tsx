@@ -192,7 +192,7 @@ function DashRow({ dashed, actionUsed, disabled, distance, onUse, onUndo, bonus 
     <Row
       lead={<ActionDisc name="dash" />}
       title="Dash"
-      line={<Parts parts={[...(refusal ? [refusal] : [dashed || actionUsed ? 'Action used' : 'Action', distance])]} />}
+      line={<Parts parts={[...(refusal ? [refusal] : [actionUsed ? 'Action used' : 'Action', distance])]} />}
       trailing={ways && !disabled
         ? <MoveButton name="Dash" move={ways.move} actionOff={actionUsed} bonusOff={ways.off} back={dashed ? { word: 'Undo', run: onUndo } : undefined}
             onTake={(asBonus) => (asBonus ? ways.onTake() : onUse())} className={SLOT_BUTTON} />

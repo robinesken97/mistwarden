@@ -54,6 +54,11 @@ describe('the save', () => {
     expect(back).toMatchObject({ exhaustionLevel: 5, hp: { current: 15 } });
   });
 
+  it('brings back with at least 1 hit point where exhaustion halves a maximum of 1', () => {
+    const back = revived(sheet(0, 3, 0, { exhaustionLevel: 4, hp: { current: 0, maximum: 1, temporary: 0 } }), 'True Resurrection', 'a');
+    expect(back.hp?.current).toBe(1);
+  });
+
   it('says in the log what was saved, and nothing where the save was refused', async () => {
     const say = vi.fn(async () => {});
     let saved = true;

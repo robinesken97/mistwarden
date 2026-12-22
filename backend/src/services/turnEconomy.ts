@@ -202,7 +202,7 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     const move = data.action === 'dash' || data.action === 'disengage'
       ? {
           action: data.action, ...(slot === 'bonus' && { bonus: true as const }), ...(spend && { spent: true as const }), ...(data.ki && { ki: true as const }),
-          ...(data.action === 'disengage' && { movementFt: e.movementFt }),
+          ...(data.action === 'disengage' && { movementFt: e.movementFt, at: { ...found.token.position } }),
         }
       : null;
     return {
@@ -292,19 +292,25 @@ async function standUp(io: Server, actor: EconomyActor, token: Token, settings: 
   return changed;
 }
 
-/** The economy with its last `action` taken back and the slot that one marked free again; a refusal where the sender's count is stale. */
-function takeBack(e: TurnEconomy, { action, of }: { action: TakenMove['action']; of: number }): TurnEconomy | string {
+/**
+ * The economy with its last `action` taken back and the slot that one marked free again, and whether it had cost ki; a
+ * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted.
+ */
+function takeBack(e: TurnEconomy, { action, of }: { action: TakenMove['action']; of: number }, standsAt?: TakenMove['at']): { economy: TurnEconomy; ki?: true } | string {
   const taken = e.taken ?? [];
   const actions = taken.map((t) => t.action);
   const at = actions.lastIndexOf(action);
   if (at < 0 || actions.filter((a) => a === action).length !== of) return 'Already taken back.';
   const gone = taken[at];
-  // What was walked since went without opportunity attacks: the Disengage has done its work.
-  if (gone.movementFt !== undefined && e.movementFt > gone.movementFt) return 'Already moved while disengaged.';
+  // What was walked since went without opportunity attacks: the Disengage has done its work. Where the movement is counted
+  // the square tells (standing up costs feet and leaves no square), else the feet.
+  const walked = standsAt && gone.at
+    ? standsAt.x !== gone.at.x || standsAt.y !== gone.at.y
+    : gone.movementFt !== undefined && e.movementFt > gone.movementFt;
+  if (walked) return 'Already moved while disengaged.';
   const next: TurnEconomy = { ...e, taken: taken.filter((_, i) => i !== at), ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
-  if (action === 'disengage') return { ...next, disengaged: of > 1 };
   const dashes = (e.dashes ?? 1) - 1;
-  return { ...next, dashed: dashes > 0, dashes };
+  return { economy: action === 'disengage' ? { ...next, disengaged: of > 1 } : { ...next, dashed: dashes > 0, dashes }, ...(gone.ki && { ki: true as const }) };
 }
 
 /** The record after a change by hand: a dropped Dash or Disengage forgets it, a slot given back is not freed a second time. */
@@ -315,7 +321,7 @@ function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolea
 }
 
 /** Change the economy by hand. `surprised` is the DM's, and marks the combatant rather than its turn. */
-export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy }>> {
+export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy; ki?: true }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
   const { readied, moving, surprised, undo, ...patch } = data.patch;
@@ -328,16 +334,18 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     return { ok: true, economy: entry ? economyOf(entry) : freshEconomy() };
   }
   const dropsDash = patch.dashed === false || undo?.action === 'dash';
-  const settings = patch.movementFt !== undefined || patch.dashed !== undefined || dropsDash ? await campaignSettings(actor.campaignId) : null;
+  const settings = patch.movementFt !== undefined || patch.dashed !== undefined || undo ? await campaignSettings(actor.campaignId) : null;
   const counted = !!settings && movementRule(settings.automation) === 'auto';
   if (counted && patch.movementFt !== undefined && actor.role !== 'GM') return refuse('Only the DM can change the feet moved');
   // Dash doubles the budget, so a player gets it from the action (economy.use), never by hand.
   if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
   const speeds = counted && dropsDash ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
+  let ki: true | undefined;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
-    const back = undo ? takeBack(e, undo) : e;
+    const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined) : { economy: e };
     if (typeof back === 'string') return back;
-    const next: TurnEconomy = { ...back, ...patch };
+    ({ ki } = back);
+    const next: TurnEconomy = { ...back.economy, ...patch };
     const speed = speeds && e.dashed ? turnSpeed(speeds, e.moving) : null;
     if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) return 'Already moved with it';
     if (!next.dashed) delete next.dashes;
@@ -353,7 +361,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   await resendInitiativeState(io, actor.campaignId);
   // Marked on its own turn: the turn prompt is said now.
   if (surprised && getState(actor.campaignId).currentTokenId === data.tokenId) await promptSurprise(io, actor.campaignId);
-  return changed;
+  return { ...changed, ...(ki && { ki }) };
 }
 
 /** Mark a combatant of the fight surprised, or not. */

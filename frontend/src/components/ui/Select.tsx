@@ -50,6 +50,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   optionIcon?: (value: string) => React.ReactNode;
   /** What stands at an option's right in place of its `data-hint`: a symbol and a value, centred in one column (MenuPanel value). */
   optionValue?: (value: string) => React.ReactNode;
+  /** A muted second line in an option's row (MenuPanel line). */
+  optionLine?: (value: string) => string | undefined;
   /**
    * The closed button is a whole list row (index.css ROWS .select-row): `display` draws its symbol and text, on the list's
    * lines, the chevron ends on its right line, and the rounded highlight and the menu reach 12 px past both.
@@ -113,7 +115,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, row: asRow, menuColumns, note, menuLook, onPick, asButton, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, note, menuLook, onPick, asButton, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -370,7 +372,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : !onPick && i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, action: row.action, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : !onPick && i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, action: row.action, icon: optionIcon?.(row.value), value: optionValue?.(row.value), line: optionLine?.(row.value) }))}
           aria-multiselectable={multiple || undefined}
           // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
           onKeyDown={(e) => {

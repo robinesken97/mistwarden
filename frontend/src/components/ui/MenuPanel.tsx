@@ -42,6 +42,8 @@ export interface MenuItem {
   value?: React.ReactNode;
   /** A symbol before the words (a damage type's). */
   icon?: React.ReactNode;
+  /** A muted second line under the words: what this way does besides. */
+  line?: string;
   /** Words the search field also finds, never drawn (a book's tag, when the row shows only its title). */
   match?: string;
   /** A row that stands for its whole group (the source filter's "2014 books"): drawn as the sub-header, under the group's hairline. */
@@ -363,7 +365,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onPointerMove={(e) => !it.disabled && i !== active && !(label['aria-multiselectable'] && e.pointerType === 'touch') && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
-                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  // Two lines (both trimmed to their ink) keep the air a one-line row has over and under its words, which a break counts on.
+                  it.line ? 'py-3 pointer-coarse:py-4' : 'py-1.5',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
                   grouped && UNDER_HEADS,
@@ -383,6 +387,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <span className="flex min-w-0 items-center gap-2">
                     {it.icon}
                     <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', CAP)}>{it.label}</span>
+                  </span>
+                ) : it.line ? (
+                  <span className="flex min-w-0 flex-col gap-3">
+                    <span className={CAP}>{it.label}</span>
+                    <span className={cn('text-sm text-ink-muted', CAP)}>{it.line}</span>
                   </span>
                 ) : (
                   // Beside a tag the words are one of two text parts: the cap band, as the tag's (x-height only for a lone word by a dot).

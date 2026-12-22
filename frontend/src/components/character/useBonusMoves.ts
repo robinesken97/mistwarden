@@ -79,6 +79,9 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   };
 
   const offline = 'Not connected to server.';
+  const CHECK = 'Check the ki left.';
+  /** 1 ki back; false where the sheet could not be saved. */
+  const refunded = () => shiftKi(1).then(() => true, () => false);
 
   const take = (action: BonusAction, bonus: boolean) => once(action, async () => {
     const ki = bonus && !!moves[action]?.ki;
@@ -86,13 +89,13 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
       // Without the table's socket the turn cannot be marked: nothing is spent, or it goes back at once.
       if (!socket.isConnected()) throw new Error(offline);
       await shiftKi(-1);
-      if (!socket.isConnected()) { await shiftKi(1); throw new Error(offline); }
+      if (!socket.isConnected()) throw new Error(await refunded() ? offline : `${offline} ${CHECK}`);
     }
     const answer: EconomyAck & { local?: boolean } = await socket.takeStandardAction({ tokenId, action, ...(bonus && { slot: 'bonus' as const }), ...(ki && { ki: true as const }) });
     if (answer.ok) return;
     // No answer: the turn may be marked, so the ki stays spent and the player looks.
-    if (ki && !answer.local) await shiftKi(1);
-    say(ki && answer.local ? `${answer.error} Check the ki left.` : answer.error);
+    const unsure = ki && (answer.local || !await refunded());
+    say(unsure ? `${answer.error} ${CHECK}` : answer.error);
   });
 
   /** The last one taken back; `without` where nothing is on record (set by hand, or a fight from before the record). */
@@ -102,8 +105,9 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     // Else a ki move reads as a lost answer: "Check the ki left." for nothing sent.
     if (ki && !socket.isConnected()) throw new Error(offline);
     const answer: EconomyAck & { local?: boolean } = await socket.setEconomy({ tokenId, patch: mine.length ? { undo: { action, of: mine.length } } : without });
-    if (!answer.ok) say(ki && answer.local ? `${answer.error} Check the ki left.` : answer.error);
-    else if (ki) await shiftKi(1);
+    if (!answer.ok) say(ki && answer.local ? `${answer.error} ${CHECK}` : answer.error);
+    // What the server took back, not what this screen showed: a second device may have taken the move anew without ki.
+    else if (answer.ki && !await refunded()) say(`The ki was not returned. ${CHECK}`);
   });
 
   return {

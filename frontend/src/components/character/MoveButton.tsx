@@ -4,7 +4,7 @@
  * Cunning Action or Step of the Wind. It opens a menu with what each costs; a way that cannot be taken is grey with why.
  * The last one taken is taken back from the menu's last row.
  */
-import { useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { Select } from '@/components/ui/Select';
 import type { BonusMove } from '@/utils/bonusMoves';
 
@@ -25,12 +25,22 @@ export default function MoveButton({ name, move, actionOff, bonusOff, back, onTa
   className?: string;
 }) {
   const openedAt = useRef(0);
+  const word = useRef<HTMLSpanElement>(null);
+  // Picking can put another button in this place (Active, Undo): the focus goes there, else it falls to the page.
+  useLayoutEffect(() => () => {
+    const button = word.current?.closest('button');
+    if (!button || button !== document.activeElement) return;
+    const slot = button.parentElement;
+    queueMicrotask(() => slot?.querySelector('button')?.focus({ preventScroll: true }));
+  }, []);
   const cost = bonusOff ?? (move.ki ? `1 ki, ${move.ki.left} left` : '');
   const values: Record<string, string> = { action: actionOff ? 'Used' : '', bonus: cost };
   return (
-    <Select asButton aria-label={`Use ${name}`} display="Use" value="" className={className}
+    <Select asButton aria-label={`Use ${name}`} display={<span ref={word} className={CAP}>Use</span>} value="" className={className}
       disabled={actionOff && bonusOff === 'Used' && !back}
-      note={move.ki ? 'Step of the Wind also doubles your jump distance.' : undefined}
+      optionLine={(way) => (way === 'bonus' && move.ki ? 'Jump distance doubled' : undefined)}
+      // At a row's right end: the menu's right edge on the button's.
+      menuLook={{ align: 'end' }}
       optionValue={(way) => values[way] && <span className={CAP}>{values[way]}</span>}
       onClick={() => { openedAt.current = Date.now(); }}
       onChange={() => undefined}

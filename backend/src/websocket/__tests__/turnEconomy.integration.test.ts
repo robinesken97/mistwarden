@@ -114,7 +114,15 @@ afterAll(async () => {
 describe('the turn economy', () => {
   it('is cleared at the combatant\'s own turn start, and sent with the order', async () => {
     await start();
-    const sent = waitForEvent<CombatState>(player, 'initiative.state');
+    // The state of the start itself may still be on its way: wait for one with the Dash.
+    const sent = new Promise<CombatState>((resolve) => {
+      const take = (state: CombatState) => {
+        if (!state.combatants.find((c) => c.tokenId === 'brann')?.economy?.dashed) return;
+        player.off('initiative.state', take);
+        resolve(state);
+      };
+      player.on('initiative.state', take);
+    });
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
     expect((await sent).combatants.find((c) => c.tokenId === 'brann')?.economy).toMatchObject({ action: true, dashed: true });
     expect((await call(gm, 'economy.set', { tokenId: 'brann', patch: { reaction: true, movementFt: 30 } })).economy)
@@ -215,14 +223,34 @@ describe('taking a Dash or Disengage back', () => {
 
   it('keeps a Disengage once it was walked with, not for steps taken before it', async () => {
     await start();
-    const walked = (movementFt: number) => call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt } });
-    await walked(10);
+    await move('brann', 2);
     await use({ slot: 'bonus', ki: true }, 'disengage');
-    expect((await undo(1, 'disengage')).ok).toBe(true);
+    expect(await undo(1, 'disengage')).toMatchObject({ ok: true, ki: true });
     await use({ slot: 'bonus', ki: true }, 'disengage');
-    await walked(15);
+    await move('brann', 4);
     expect(await undo(1, 'disengage')).toEqual({ ok: false, error: 'Already moved while disengaged.' });
     expect(economy('brann')).toMatchObject({ bonus: true, disengaged: true });
+    // Put back on the square it was taken on (the DM's correction), it counts as not walked.
+    await move('brann', 2);
+    expect((await undo(1, 'disengage')).ok).toBe(true);
+  });
+
+  it('counts standing up as no walk, and by hand compares the feet', async () => {
+    const sheet = (more: object) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 }, ...more }) } });
+    await sheet({ speed: 30 });
+    await start();
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId, conditions: ['prone'] })]) } });
+    await use({ slot: 'bonus' }, 'disengage');
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).economy!.movementFt).toBeGreaterThan(0);
+    // This one cost no ki.
+    const back = await undo(1, 'disengage');
+    expect(back.ok).toBe(true);
+    expect(back).not.toHaveProperty('ki');
+    await automation({ movement: 'manual' });
+    await use({ slot: 'bonus' }, 'disengage');
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 45 } });
+    expect(await undo(1, 'disengage')).toEqual({ ok: false, error: 'Already moved while disengaged.' });
+    await sheet({});
   });
 
   it('is the player\'s own token only, and the record goes to nobody else', async () => {

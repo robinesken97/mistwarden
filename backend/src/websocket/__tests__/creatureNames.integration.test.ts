@@ -220,7 +220,7 @@ it('a roll for a token out of a player\'s sight names it in the history no more 
 });
 
 describe('a line in the chat said for a sheet', () => {
-  const LINES = ['uses Spell Scroll (Fireball)', 'casts Fireball', 'uses Potion of Healing: healed 7', 'uses Lay on Hands: 5 HP'];
+  const LINES = ['uses Spell Scroll (Fireball)', 'casts Fireball', 'uses Potion of Healing: healed 7', 'uses Lay on Hands: 5 HP', 'is now stable'];
   const say = async (who: Who, line: string, context: object) => {
     const said = await ask(who, 'chat.message', { content: line, type: 'PLAYER', sheet: context });
     expect(said).toMatchObject({ ok: true });
@@ -259,6 +259,20 @@ describe('a line in the chat said for a sheet', () => {
     for (const who of ['alice', 'bob'] as const) {
       expect(await read(who, id)).toEqual(nothing);
       expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain('Fireball');
+    }
+  });
+
+  // Stabilize and Revive from a sheet the DM opened from the members' list: no token goes with the line.
+  it('of a death button goes to the GM alone from the list while the creature\'s token is hidden', async () => {
+    await place([warden({ visible: false })]);
+    for (const line of ['is now stable', 'is revived with Raise Dead']) {
+      const from = new Date();
+      const id = await say('gm', line, { characterId: npcId });
+      expect(await read('gm', id)).toEqual(both(`${NPC} ${line}`));
+      for (const who of ['alice', 'bob'] as const) {
+        expect(await read(who, id)).toEqual(nothing);
+        expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toMatch(TELLS);
+      }
     }
   });
 

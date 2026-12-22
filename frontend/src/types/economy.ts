@@ -37,8 +37,8 @@ export interface TurnEconomy {
   taken?: TakenMove[];
 }
 
-/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether ki paid for it, and for a Disengage the feet moved when it was taken. */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number }
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki, and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
 export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 'ready' | 'search' | 'useObject';
@@ -56,7 +56,7 @@ export interface EconomyUseRequest {
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
-  /** 1 ki paid for it (Step of the Wind): kept on the record so taking it back returns it. */
+  /** It cost 1 ki (Step of the Wind): kept on the record so taking it back returns it. */
   ki?: true;
 }
 
@@ -76,7 +76,8 @@ export interface EconomySetRequest {
   };
 }
 
-export type EconomyAck = { ok: true; economy: TurnEconomy } | { ok: false; error: string };
+/** `ki`: the move an `undo` took back had cost ki, so it goes back to the sheet. */
+export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true } | { ok: false; error: string };
 
 /**
  * `economy.equip`: a change of equipment, charged as the campaign's rules say

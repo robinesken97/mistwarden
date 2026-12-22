@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-22.
 /** Cunning Action and Step of the Wind in a fight: the one Use and its menu on the turn card's rows and on the token card, ki spent once, the last Dash taken back. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, cleanup, waitFor } from '@testing-library/react';
+import { act, render, screen, cleanup, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import StandardActions from '../components/StandardActions';
@@ -102,7 +102,9 @@ describe('the turn card', () => {
     card();
     await open();
     expect(option(/^Bonus action/)).toHaveTextContent('1 ki, 3 left');
-    expect(screen.getByText('Step of the Wind also doubles your jump distance.')).toBeInTheDocument();
+    // What Step of the Wind does besides stands in its row, not as a loose sentence under both ways.
+    expect(option(/^Bonus action/)).toHaveTextContent('Jump distance doubled');
+    expect(option(/^Action/)).not.toHaveTextContent('Jump');
     expect(screen.queryByRole('combobox', { name: 'Use Hide' })).toBeNull();
     await userEvent.click(option(/^Bonus action/));
     await waitFor(() => expect(socket.takeStandardAction).toHaveBeenCalledWith({ tokenId: 'brann', action: 'dash', slot: 'bonus', ki: true }));
@@ -194,6 +196,56 @@ describe('the turn card', () => {
     expect(used()).toBe(1);
   });
 
+  it('says to check the ki where it could not be given back', async () => {
+    const down = new Error('Network Error');
+    const spendThenFail = () => api.updateCharacter.mockImplementationOnce(async () => ({ character: { id: 'char', data: monk(1), updatedAt: 'later' } })).mockRejectedValueOnce(down);
+    const said = (words: string) => waitFor(() => expect(showToast).toHaveBeenCalledWith(words, 'error'));
+    socket.isConnected.mockReturnValueOnce(true).mockReturnValue(false);
+    spendThenFail();
+    card();
+    await pick();
+    await said('Not connected to server. Check the ki left.');
+    cleanup();
+    socket.isConnected.mockReset().mockReturnValue(true);
+    socket.takeStandardAction.mockResolvedValue({ ok: false, error: 'The bonus action is used this turn.' });
+    spendThenFail();
+    card();
+    await pick();
+    await said('The bonus action is used this turn. Check the ki left.');
+    cleanup();
+    fight({ bonus: true, dashed: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true, ki: true }] });
+    socket.setEconomy.mockResolvedValue({ ok: true, ki: true });
+    api.updateCharacter.mockRejectedValueOnce(down);
+    card();
+    await pick(/^Take back/);
+    await said('The ki was not returned. Check the ki left.');
+  });
+
+  it('gives back the ki the server took back, not what a second device still shows', async () => {
+    sheets.current = monk(1);
+    fight({ bonus: true, dashed: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true, ki: true }] });
+    card();
+    await pick(/^Take back/);
+    await waitFor(() => expect(socket.setEconomy).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.updateCharacter).not.toHaveBeenCalled();
+    cleanup();
+    fight({ bonus: true, dashed: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true }] });
+    socket.setEconomy.mockResolvedValue({ ok: true, ki: true });
+    card();
+    await pick(/^Take back/);
+    await waitFor(() => expect(used()).toBe(0));
+  });
+
+  it('leaves the focus on the button that takes the menu\'s place', async () => {
+    sheets.current = rogue;
+    fight({ action: true });
+    card();
+    await pick();
+    act(() => fight({ action: true, bonus: true, dashed: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true }] }));
+    await waitFor(() => expect(screen.getByRole('button', { name: /is active/ })).toHaveFocus());
+  });
+
   it('locks each move by itself: a Disengage right after a Dash still counts', async () => {
     sheets.current = rogue;
     card();
@@ -205,6 +257,7 @@ describe('the turn card', () => {
   it('reads Active once neither way is left, and takes the last Dash back from the slot that took it, with its ki', async () => {
     sheets.current = monk(1);
     fight({ action: true, bonus: true, dashed: true, dashes: 2, taken: taken(true) });
+    socket.setEconomy.mockResolvedValue({ ok: true, ki: true });
     card();
     const active = await screen.findByRole('button', { name: 'Dash as a bonus action is active. Take it back' });
     expect(screen.queryByRole('combobox', { name: 'Use Dash' })).toBeNull();
@@ -248,7 +301,10 @@ describe('the token card', () => {
     expect(used()).toBe(1);
     cleanup();
     fight({ bonus: true, dashed: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true, ki: true }] });
+    socket.setEconomy.mockResolvedValue({ ok: true, ki: true });
     block();
+    // The action is free: only the bonus action is used.
+    expect(screen.queryByText('Action used')).toBeNull();
     await pick(/^Undo/);
     await waitFor(() => expect(used()).toBe(0));
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { undo: { action: 'dash', of: 1 } } });
