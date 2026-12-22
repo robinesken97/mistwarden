@@ -354,7 +354,7 @@ export default function EditMapModal({
   );
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Edit scene" icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal open={isOpen} onClose={handleClose} title="Edit scene" subtitle={map.name} icon={MapPin} size="xl" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}
@@ -366,7 +366,6 @@ export default function EditMapModal({
             )}
             {/* Body: it scrolls, between the header and the Modal's footer */}
             <div className={aligning ? 'hidden' : 'flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-6'}>
-              <p className="text-xs text-ink-muted -mt-4 truncate">{map.name}</p>
               {error && (
                 <div role="alert" className="p-3 bg-danger/10 border border-danger/20 rounded-lg text-danger-ink text-sm">
                   {error}

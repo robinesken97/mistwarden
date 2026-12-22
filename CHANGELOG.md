@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the sketches' lilac, dialog heads, switches)
 - The default theme's lilac fill is a shade lighter (186 175 230) with night-blue words on it. Other themes and saved colours are unchanged.
+- Dialogs: a line under the head, 16 px of padding at every width, buttons with 14 px words with a mouse and 16 on touch.
 
 ### Added (the head of the new sheet and stat block)
 - One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.

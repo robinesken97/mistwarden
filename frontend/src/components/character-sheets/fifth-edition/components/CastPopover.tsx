@@ -7,7 +7,7 @@
 import { useLayoutEffect, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react';
 import { WandSparkles } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import Modal, { DialogHeading } from '@/components/ui/Modal';
+import Modal, { DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
 import { placeByAnchor } from '@/components/ui/anchorPanel';
 import { DiscContent } from '@/components/campaign/TokenSymbol';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
@@ -66,7 +66,7 @@ function Floating({ anchor, title, subtitle, symbol, menu, onClose, children }: 
       <div aria-hidden="true" data-cast-backdrop="" className="fixed inset-0 z-100" onClick={onClose} />
       <div ref={panel} role="dialog" aria-label={title}
         className={cn('fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', menu ? 'w-max p-1.5' : 'w-[22rem] p-u16')}>
-        {!menu && <div className="mb-u24"><DialogHeading icon={headIcon(symbol)} title={title} subtitle={subtitle} /></div>}
+        {!menu && <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'mb-u16')}><DialogHeading icon={headIcon(symbol)} title={title} subtitle={subtitle} /></div>}
         {children}
       </div>
     </>

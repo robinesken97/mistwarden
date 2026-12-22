@@ -16,7 +16,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
-import { CLOSE_BUTTON, DIALOG_ACTIONS } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_ACTIONS, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useTableLayout } from '@/contexts/LayoutContext';
@@ -124,8 +124,8 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             </div>
           )}
           <form onSubmit={(e) => { void submit(e); }} className="contents">
-            {/* 24 px of ink from the tile to the first label: the dialog's 8 px gap and 16 more. */}
-            <div className="mb-u16 flex min-h-10 items-center gap-u12">
+            {/* 16 px of ink from the head's line to the first label: the dialog's 8 px gap and 8 more. */}
+            <div data-modal-head-box="" className={cn('flex min-h-10 items-center gap-u12', DIALOG_HEAD_LINE, 'mb-u8')}>
               <TitleTile icon={Copy} />
               <h2 id={titleId} className={cn('min-w-0 flex-1 leading-6', CARD_TITLE_CLASS)}>{TEXT[kind].title}</h2>
               <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
