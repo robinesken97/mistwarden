@@ -8,6 +8,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.
 
+### Added (feature pools on the sheet)
+- Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
+- A creature holds one Bardic Inspiration die at a time: a second one is refused before a use is spent. The holder or the GM can remove a given die unrolled in the roll menu (`POST /api/characters/:id/granted-dice/spend` with `drop: true`), also with conditions on rolls set to manual, and a rest clears the dice of Bardic Inspiration, Guidance and Resistance.
+- A die given by a creature names its giver only where every member of the campaign may read the giver's sheet, else it is from "Unknown creature".
+- The dialog behind "Give" says which die it gives, for how long and how many uses are left, and who already holds an inspiration die (`inspirationDie` on the campaign's character roster, for those who may read the sheet). The "Slots" menu lists only the slot levels the character has.
+- A select's menu opens at full height where the screen has room; one that has to scroll ends under a whole row and fades where there is more.
+
 ### Fixed (an ended effect ends its concentration)
 - When the last effect of a concentration spell ends, the caster's concentration on it ends too, and damage asks for no more saves, where the effect is the whole spell (Bless, Hold Person). It stays while another creature or an area still has the spell, and for a spell that goes on without a creature in it (Web, Entangle, Hunter's Mark, Branding Smite, Faerie Fire, Mislead, Pass without Trace) or that the SRD effects do not hold by concentration (Heat Metal, Eyebite). A spell's full duration, Dispel Magic and a long rest end it for every spell.
 

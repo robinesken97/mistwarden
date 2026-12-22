@@ -43,6 +43,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
    * words; a screen reader hears the button's aria-label and this short form.
    */
   display?: React.ReactNode;
+  /** A menu of things to do, not of values: every pick calls this and none is checked. */
+  onPick?: (value: string) => void;
   /** A symbol before each option's words, in the menu and on the closed button (DamageTypeSelect's damage types). */
   optionIcon?: (value: string) => React.ReactNode;
   /** What stands at an option's right in place of its `data-hint`: a symbol and a value, centred in one column (MenuPanel value). */
@@ -105,7 +107,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, row: asRow, menuColumns, note, menuLook, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, row: asRow, menuColumns, note, menuLook, onPick, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -169,6 +171,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     setOpen(false);
     if (panelRef.current?.contains(document.activeElement)) buttonRef.current?.focus(); // chosen from the search field
     if (!select || !row || row.disabled) return;
+    if (onPick) { onPick(select.options[index].value); return; }
     if (select.selectedIndex !== index) {
       select.selectedIndex = index;
       select.dispatchEvent(new Event('change', { bubbles: true }));
@@ -355,7 +358,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : !onPick && i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
           aria-multiselectable={multiple || undefined}
           // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
           onKeyDown={(e) => {

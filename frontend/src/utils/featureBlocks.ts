@@ -14,7 +14,7 @@
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { DiceRollEvent } from '@/types';
-import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureUses, type FeatureEntry, type FeatureRecharge } from '@/utils/featureEntries';
 import {
   extraD20Expression,
   grantDieSides,
@@ -57,7 +57,7 @@ export interface PoolView extends Placed {
   remaining: number;
   used: number;
   typed: boolean;
-  recharge: string;
+  recharge: FeatureRecharge;
 }
 
 /** The sheet's pools, in the order of its features. */
@@ -109,11 +109,14 @@ export function grantOptions(sheet: Sheet): GrantOption[] {
   });
 }
 
+/** A die granted to the sheet, at the index a roll spends it by. */
+export type HeldDie = GrantedDie & { index: number };
+
 /** The dice granted to the sheet, each with the index a roll spends it by. */
-export const heldGrantedDice = (sheet: Sheet): Array<GrantedDie & { index: number }> => readGrantedDice(sheet).map((d, index) => ({ ...d, index }));
+export const heldGrantedDice = (sheet: Sheet): HeldDie[] => readGrantedDice(sheet).map((d, index) => ({ ...d, index }));
 
 /** What `dice.roll` carries to add granted die `index` to a roll of `characterId`'s and spend it. */
-export function grantedDieFields(characterId: string, die: GrantedDie & { index: number }, alone = false): Pick<DiceRollEvent, 'grantedDie'> {
+export function grantedDieFields(characterId: string, die: HeldDie, alone = false): Pick<DiceRollEvent, 'grantedDie'> {
   return { grantedDie: { characterId, index: die.index, die: die.die, from: die.from, featureName: die.featureName, ...(alone && { alone: true as const }) } };
 }
 
@@ -153,7 +156,7 @@ export function dieRollKind(purpose: string): RerollRollKind | null {
 /** What a roll-menu row spends, as the host's roll needs it. */
 export type DieUse =
   | { type: 'die'; index: number; name: string; do: DieDo; sides?: number }
-  | { type: 'granted'; die: GrantedDie & { index: number } }
+  | { type: 'granted'; die: HeldDie }
   | { type: 'extraD20'; index: number; name: string };
 
 /** A row the roll menu lists under its modes: what it does to the roll, and what it spends. */
@@ -161,6 +164,8 @@ export interface DieRow {
   key: string;
   label: string;
   use: DieUse;
+  /** On a granted die: the words of the button that gives it up unrolled. */
+  drop?: string;
 }
 
 const left = (n: number | undefined) => (n === undefined ? '' : `, ${n} left`);
@@ -181,7 +186,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({
-    key: `granted-${d.index}`, label: `Add d${d.die} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d },
+    key: `granted-${d.index}`, label: `Add d${d.die} (${d.featureName} from ${d.from})`, use: { type: 'granted', die: d }, drop: `Remove the d${d.die} (${d.featureName} from ${d.from})`,
   }));
   const extra = extraD20Expression(expression) !== null && kind !== 'damage'
     ? extraD20Options(sheet, kind).map((o): DieRow => ({ key: `extra-${o.index}`, label: `Extra d20 (${o.name}, ${o.usesLeft} left)`, use: { type: 'extraD20', index: o.index, name: o.name } }))

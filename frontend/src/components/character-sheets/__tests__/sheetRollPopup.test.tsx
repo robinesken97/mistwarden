@@ -275,9 +275,9 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
   const stroke = { name: 'Stroke of Luck', description: '', uses: { max: 1, used: 0, recharge: 'short' }, die: { do: 'set20', on: ['check'], whose: 'own' } };
   const spare = { name: 'Spare Roll', description: '', uses: { max: 2, used: 1, recharge: 'long' }, reroll: { type: 'extraD20', on: ['check', 'save'] } };
   const withFeatures = (rules: Record<string, unknown> = {}) => fifthEditionCharacter({ featuresAndTraits: [luck, stroke], grantedDice: [{ die: 4, from: 'Cleo', featureName: 'Guidance', on: ['check'] }], ...rules });
-  const open = (character: Character, name: RegExp | string, rollRules?: Record<string, unknown>) => {
+  const open = (character: Character, name: RegExp | string, rollRules?: Record<string, unknown>, onDropDie?: () => void) => {
     const rollWithDie = vi.fn();
-    render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} rollWithDie={rollWithDie} rollRules={rollRules} />);
+    render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} rollWithDie={rollWithDie} rollRules={rollRules} onDropDie={onDropDie} />);
     fireEvent.contextMenu(typeof name === 'string' ? screen.getByText(name) : screen.getByRole('button', { name }), at(40, 40));
     return rollWithDie;
   };
@@ -327,6 +327,24 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     for (const hint of hints) expect(popup()).toHaveAccessibleDescription(new RegExp(hint));
   });
 
+  it('still gives up a held die where conditions on rolls are kept by hand, and rolls none', () => {
+    const onDropDie = vi.fn();
+    open(withFeatures(), 'Athletics', { automation: { conditionsOnRolls: 'manual' } }, onDropDie);
+    expect(rows()).toEqual(['']); // the X alone: the die's row is no button
+    expect(document.querySelector('[data-roll-dice]')).toHaveTextContent('Add d4 (Guidance from Cleo)Roll it at the table. The X removes it.');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the d4 (Guidance from Cleo)' }));
+    expect(onDropDie).toHaveBeenCalledWith(expect.objectContaining({ die: 4, from: 'Cleo', index: 0 }));
+  });
+
+  it('takes the second click of a double click on the X for no second die', () => {
+    const onDropDie = vi.fn();
+    open(withFeatures(), 'Athletics', undefined, onDropDie);
+    const x = screen.getByRole('button', { name: 'Remove the d4 (Guidance from Cleo)' });
+    fireEvent.click(x, { detail: 1 });
+    fireEvent.click(x, { detail: 2 });
+    expect(onDropDie).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves the popup as it was for a sheet with nothing to add', () => {
     open(fifthEditionCharacter(), 'Athletics');
     expect(document.querySelector('[data-roll-dice]')).toBeNull();
@@ -339,5 +357,16 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add d8 (Pool, 3 left)' }));
     expect(onDie).toHaveBeenCalledWith('a');
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it('gives up a held die without a roll, on its row alone', () => {
+    const onDropDie = vi.fn();
+    const onClose = vi.fn();
+    render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Stealth Check" gameSystem="FIFTH_EDITION" onRoll={vi.fn()}
+      dice={[{ key: 'a', label: 'Add d8 (Pool, 3 left)' }, { key: 'granted-0', label: 'Add d4 (Guidance from Cleo)', drop: 'Remove the d4 (Guidance from Cleo)' }]} onDie={vi.fn()} onDropDie={onDropDie} onClose={onClose} />);
+    expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the d4 (Guidance from Cleo)' }));
+    expect(onDropDie).toHaveBeenCalledWith('granted-0');
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
