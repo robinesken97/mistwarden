@@ -200,10 +200,12 @@ export default function CharacterSheetViewerModal({
     spendHitDie: canRoll && socket
       ? (index: number) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) }))
       : undefined,
-    // A cast is said in the chat, never as a roll: no dice log entry, sound, roll mode or secret handling.
+    // A cast is said in the chat, never as a roll: no dice log entry, sound or roll mode. The server names the creature
+    // and sends the line where this sheet's rolls go.
     logLine: canRoll && socket
       ? async (text: string) => (await socket.sendChatMessage({
-        content: `${publicName ?? character.name} ${text}`,
+        content: text,
+        sheet: { characterId: character.id, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
         type: MessageType.PLAYER,
         clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       })).ok
@@ -212,7 +214,7 @@ export default function CharacterSheetViewerModal({
     // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.
     rollTotal: canRoll && socket
       ? async (expression, purpose, damageParts) => {
-        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+        const total = await rollForTotal(socket, tableRoll, { expression, purpose, damageParts, sheetId: character.id, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
         return secretRolls ? null : total;
       }
       : undefined,
@@ -254,8 +256,8 @@ export default function CharacterSheetViewerModal({
   // the sheet leaves it to the editor.
   const modalRef = useFocusTrap(true, showEditor || actions.dialogOpen ? undefined : onClose);
 
-  // The reroll rules of a 5E sheet's features count (Halfling Lucky); the server refuses the field for another system.
-  const rollsFor = character.gameSystem === 'FIFTH_EDITION' ? { characterId: character.id } : {};
+  // Whose sheet it is, for the server to name it by. The reroll rules of a 5E sheet's features count (Halfling Lucky); the server refuses the field for another system.
+  const rollsFor = { sheetId: character.id, ...(character.gameSystem === 'FIFTH_EDITION' && { characterId: character.id }) };
 
   // Handle click-to-roll: rolls at the table, and says so when refused.
   // Named so the panel heads the entry with the character whose sheet this

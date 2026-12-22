@@ -463,7 +463,7 @@ export default function CampaignRoster() {
           }
           anchorX={rollPicker.x}
           anchorY={rollPicker.y}
-          onRoll={(expression, purpose, characterName, damageParts) => tableRoll({ expression, purpose, characterName, damageParts })}
+          onRoll={(expression, purpose, characterName, damageParts) => tableRoll({ expression, purpose, sheetId: rollPicker.characterId, characterName, damageParts })}
           onClose={() => setRollPicker(null)}
         />
       )}
