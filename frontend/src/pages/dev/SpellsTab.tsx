@@ -6,6 +6,8 @@
 //   ?who=cleric (default, level 9, 25 spells), paladin (two spells), wizard (level 20), warlock (pact slots, innate spells),
 //   states (unprepared, always prepared, typed spells without data, a very long name), none (no spell at all)
 //   &reader     the read-only sheet
+//   &spent=1,2  those slot levels used up, for the Cast menu without them
+//   &slots=suggest|manual  the campaign's Spell slots on cast, for the window's questions
 // Spell names are SRD 5.1 (the typed ones invented), the texts short and in own words.
 // ============================================
 
@@ -134,11 +136,28 @@ const SHEETS: Record<string, Record<string, unknown>> = {
 const data = { characterName: 'Brann', race: 'Human', speed: 30, hp: { maximum: 66, current: 66, temporary: 0 }, ...(SHEETS[WHO] ?? SHEETS.cleric) } as unknown as FifthEditionCharacterData;
 let stored = { id: 'brann', name: 'Brann', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: CAMPAIGN, updatedAt: '1', data } as unknown as Character;
 
+for (const level of (QUERY.get('spent') ?? '').split(',')) {
+  const slot = (data.spellcasting?.slots as Record<string, { total: number; expended: number }> | undefined)?.[level];
+  if (slot) slot.expended = slot.total;
+}
+
+// What a higher slot adds where the library's own fields do not say: targets in words, else dice by the fields, else nothing.
+const HIGHER: Record<string, string> = {
+  Bless: 'you can target one additional creature for each slot level above 1st',
+  'Hold Person': 'you can target one additional humanoid for each slot level above 2nd',
+};
+const higherText = (s: SpellSummary) => (HIGHER[s.name] ?? (s.higherLevel ? 'a higher slot adds to it' : undefined));
+
 // Dev only: the API answered from the sample data.
 Object.assign(api, {
   listCampaignItems: async () => [],
   listCampaignSpells: async () => LIBRARY,
-  getCampaignSpell: async (_c: string | null, id: string): Promise<SpellTemplate> => ({ ...LIBRARY.find((s) => s.id === id)!, description: 'Pale figures circle you out to 15 feet and slow every enemy inside to half speed. A creature that enters the area or starts its turn there makes a Wisdom saving throw, taking 3d8 radiant damage on a failure and half as much on a success.\n\n**At Higher Levels.** A higher slot adds to it.' } as SpellTemplate),
+  getCampaignSpell: async (_c: string | null, id: string): Promise<SpellTemplate> => {
+    const found = LIBRARY.find((s) => s.id === id)!;
+    const higher = higherText(found);
+    const text = 'Pale figures circle you out to 15 feet and slow every enemy inside to half speed. A creature that enters the area or starts its turn there makes a Wisdom saving throw, taking 3d8 radiant damage on a failure and half as much on a success.';
+    return { ...found, description: higher ? `${text}\n\n**At Higher Levels.** When you cast this with a higher slot, ${higher}.` : text } as SpellTemplate;
+  },
   getCharacter: async () => ({ character: stored }),
   updateCharacter: async (_id: string, patch: { data: Character['data'] }) => { stored = { ...stored, data: patch.data, updatedAt: String(Number(stored.updatedAt) + 1) } as Character; return { character: stored }; },
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),
@@ -147,7 +166,7 @@ Object.assign(api, {
 
 export default function SpellsTab() {
   const [character, setCharacter] = useState(stored);
-  const [campaign] = useState(() => ({ id: CAMPAIGN, automation: {} }) as never);
+  const [campaign] = useState(() => ({ id: CAMPAIGN, automation: QUERY.has('slots') ? { slotsOnCast: QUERY.get('slots') } : {} }) as never);
   const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !QUERY.has('reader'), isGm: false, socket: null });
   // The sheet opens on its Overview; this page is about the Spells tab.
   useEffect(() => {

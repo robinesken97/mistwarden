@@ -12,9 +12,10 @@ import api from '@/services/api';
 import ElementIcon from '@/components/ui/ElementIcon';
 import TogglePill from '@/components/ui/TogglePill';
 import { AutomationHint, Block, BlockHeader, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, StatusPill, damageTypeName, type StatusPillTone } from '@/components/ui';
-import CastPopover from './CastPopover';
+import CastPopover, { PHONE } from './CastPopover';
 import CastMenu, { type CastRow } from './castMenu';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
@@ -120,6 +121,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, armor, hea
   onAnswer: (answer?: { spend?: boolean; keep?: boolean }) => void;
 }) {
   const id = useId();
+  const phone = useMediaQuery(PHONE);
   // Focus goes to the window when it opens, and again when a question replaces what was focused.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), [step]);
@@ -139,7 +141,10 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, armor, hea
     <div data-cast-picker data-cast-confirm={step === 'armor' || undefined} data-autofocus ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container text-sm text-ink outline-none">
       <BlockStack>
         {/* The armor's reason is a sentence, the other questions are the window's head. */}
-        {step === 'armor' ? <Hint className="text-ink">{question}</Hint> : <BlockHeader as="div" icon={WandSparkles}>{question}</BlockHeader>}
+        {/* In the phone sheet the spell's name is the head already: the question is its sub-header. */}
+        {step === 'armor' ? <Hint className="text-ink">{question}</Hint>
+          : phone ? <p className="text-base/5 font-semibold text-accent-ink">{question}</p>
+          : <BlockHeader as="div" icon={WandSparkles}>{question}</BlockHeader>}
         {step === 'slot' && automation}
         {step === 'options' && (<>
           {options && (
@@ -177,7 +182,8 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, armor, hea
           {automation}
         </>)}
       </BlockStack>
-      <div className={WINDOW_ACTIONS}>
+      {/* 4 px on top of the row window's 12: as much air above the buttons as below them, the card's 16. */}
+      <div className={`mt-1 ${WINDOW_ACTIONS}`}>
         <Button variant="soft" onClick={back.go}>{back.label}</Button>
         {step === 'use' || step === 'slot' ? (<>
           <Button variant="soft" onClick={() => onAnswer({ spend: false })}>Just log it</Button>

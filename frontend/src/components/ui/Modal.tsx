@@ -106,7 +106,7 @@ export const DIALOG_ACTIONS = cn(
  * as under the buttons to the next row's hairline (a row's air, not a dialog's). Buttons as siblings, the primary last.
  */
 export const WINDOW_ACTIONS = cn(
-  'flex flex-wrap gap-u12 pt-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] *:px-u8 has-[>:nth-child(3)]:flex-col',
+  'flex flex-wrap gap-u12 pt-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] *:px-u8 has-[>:nth-child(3)]:flex-col has-[>:nth-child(3)]:*:basis-auto',
   '@lg:justify-end @lg:*:grow-0 @lg:*:basis-auto @lg:*:min-w-24 @lg:has-[>:nth-child(3)]:flex-row',
 );
 

@@ -14,7 +14,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
 
 /** Modal's phoneSheet breakpoint: below it the window is a sheet. */
-const PHONE = '(max-width: 639px)';
+export const PHONE = '(max-width: 639px)';
 
 interface CastPopoverProps {
   anchor: React.RefObject<HTMLElement | null>;
