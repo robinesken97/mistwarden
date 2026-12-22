@@ -116,6 +116,14 @@ describe('preset theme contrast', () => {
       expect(ratio, `${theme.name}: brand-text (${label}) on brand (${theme.colors.brand}) = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT);
     });
 
+    // The badges and counts of the sheet head fill with brand-ink, the brand as it reads on the page.
+    it('on-brand label meets AA against the brand-ink fill', () => {
+      const label = derived['--rgb-on-brand'];
+      const fill = derived['--rgb-brand-ink'];
+      const ratio = contrastRatioChannels(label, fill);
+      expect(ratio, `${theme.name}: on-brand (${label}) on brand-ink (${fill}) = ${ratio.toFixed(2)}:1`).toBeGreaterThanOrEqual(AA_TEXT);
+    });
+
     // Brand buttons hover to brand-hover, the fill moved away from its label.
     it('brand button label meets AA on the hovered fill', () => {
       const label = derived['--rgb-brand-text'];
