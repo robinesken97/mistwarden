@@ -11,6 +11,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A spell cast again within five seconds at another level counts, where it was taken for the first cast sent twice.
 - The rows under "Can be added" keep their place and height when a spell starts running.
 
+### Changed (class and species with their symbols)
+- 5E sheet head: species and each class stand as their own parts, each behind its symbol, with a short hairline between them instead of the comma ("Human | Paladin 5"). Screen readers hear the sentence as before.
+- Features & traits: the group heads show the symbol of their class, species, background or feats, and a class's level stands beside its name. The four SRD subraces (High Elf, Hill Dwarf, Lightfoot Halfling, Rock Gnome) show their species' symbol.
+
 ### Fixed (rules numbers on the sheet and in the Library)
 - A long rest ends the temporary hit points a character holds (before what its features give as the rest ends).
 - A dwarf in heavy armor keeps its speed without the Strength the armor asks for.

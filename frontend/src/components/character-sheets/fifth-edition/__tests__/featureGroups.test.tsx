@@ -40,7 +40,7 @@ describe('the groups', () => {
     show();
     expect(within(section()).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Class: Wizard', 'Subclass: School of Evocation', 'Species: Elf', 'Feats', 'Other features']);
     const wizard = within(section()).getByRole('group', { name: 'Class: Wizard' });
-    expect(wizard).toHaveTextContent('Wizard 7');
+    expect(wizard).toHaveTextContent(/Wizard\s*7/);
     // The link is a chip naming the kind, once per group.
     expect(within(wizard).getByRole('button', { name: /^Wizard: description/ })).toHaveTextContent('Class');
     expect(section()).not.toHaveTextContent('in the class library');

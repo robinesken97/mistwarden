@@ -33,6 +33,7 @@ import { ActiveEffects } from './components/ActiveEffects';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { ConcentrationTile, SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
+import { IdentityLine } from './components/IdentityLine';
 import { FeaturesSection } from './components/FeatureGroups';
 import HeadButton from './components/HeadButton';
 import { SheetHead } from './components/SheetHead';
@@ -276,13 +277,6 @@ const ROLLABLE = 'cursor-pointer select-none [-webkit-touch-callout:none] hover:
 const PORTRAIT = 'h-22.5 w-18 shrink-0 rounded-xl border border-(--sheet-accent)/50 @min-[40rem]:h-30 @min-[40rem]:w-24';
 const SMALL_BUTTON = 'inline-flex min-h-7 min-w-7 items-center justify-center rounded-lg border border-ink/20 px-2.5 text-[13px] font-medium text-ink hover:bg-(--sheet-accent-bg) disabled:cursor-not-allowed disabled:opacity-40 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)';
 
-/** "Wizard 6 (Evocation) / Fighter 1", from the class levels where the sheet keeps them, else its class line. */
-function classLine(data: FifthEditionCharacterData): string {
-  const classes = (data.classes ?? []).filter((c) => c?.name);
-  if (classes.length === 0) return [data.class, data.level ? `${data.level}` : ''].filter(Boolean).join(' ');
-  return classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ');
-}
-
 /** The class of the most levels (the first of equals); the class line's own text, without levels, on a sheet with no class split. */
 function highestClass(data: FifthEditionCharacterData): string {
   const classes = (data.classes ?? []).filter((c) => c?.name);
@@ -488,7 +482,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       data.playerName ? `Player: ${data.playerName}` : null,
       showXp ? `XP ${xp.toLocaleString('en-US')}${next !== null ? ` / ${next.toLocaleString('en-US')}` : ''}` : null,
     ].filter(Boolean);
-    const identity = [data.race, classLine(data), data.alignment].filter((part) => part && `${part}`.trim()).join(', ');
     // Shown as Yes while points are off, even if a count is kept from when they were on.
     const inspiration = inspirationAsPoints ? inspirationCount(data.inspiration) : Math.min(1, inspirationCount(data.inspiration));
     const undoable = !!onUndoLevelUp && (data.levelUps?.length ?? 0) > 0;
@@ -543,7 +536,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 </div>
               )}
               {!form && <>
-              {identity && <p className="mt-0.5 text-[1rem] text-ink-secondary">{identity}</p>}
+              <IdentityLine data={data} />
               {meta.length > 0 && (
                 <p className="mt-1.5 text-[13px] text-ink-secondary">
                   {meta.map((part, i) => <React.Fragment key={i}>{i > 0 && ' · '}<span>{part}</span></React.Fragment>)}

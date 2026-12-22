@@ -146,6 +146,13 @@ const TILE_SAMPLES: Sample[] = [
     { name: 'Ability Score Increase', description: 'Each ability score goes up by 1.', origin: { kind: 'species', owner: 'Human' } },
     { name: 'Alert', description: 'Always on the lookout for danger.', origin: { kind: 'feat', owner: 'Alert' } },
   ] } },
+  { id: 'multiclass', caption: 'Two classes: the head\'s parts and every kind of group in Features', inventory: KNIGHT, data: { background: 'Acolyte', classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 2 }], featuresAndTraits: [
+    { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },
+    { name: 'Arcane Recovery', description: 'Get back some spell slots on a short rest.', origin: { kind: 'class', owner: 'Wizard', level: 1 } },
+    { name: 'Ability Score Increase', description: 'Each ability score goes up by 1.', origin: { kind: 'species', owner: 'Human' } },
+    { name: 'Shelter of the Faithful', description: 'Your temple gives you shelter.', origin: { kind: 'background', owner: 'Acolyte' } },
+    { name: 'Alert', description: 'Always on the lookout for danger.', origin: { kind: 'feat', owner: 'Alert' } },
+  ] } },
   { id: 'hd-full', caption: 'Hit Dice full', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 5, 5)] } },
   { id: 'hd-empty', caption: 'Hit Dice spent', inventory: KNIGHT, data: { hitDice: [pool('Fighter', 'd10', 5, 0)] } },
   { id: 'hd-two', caption: 'Two Hit Die pools', inventory: KNIGHT, data: { classes: [{ name: 'Fighter', level: 3 }, { name: 'Wizard', level: 2 }], hitDice: [pool('Fighter', 'd10', 3, 2), pool('Wizard', 'd6', 2, 1)] } },
