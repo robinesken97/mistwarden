@@ -175,10 +175,10 @@ interface RiderContext {
   mark?: { name: string; busy: boolean; refused: string | null; put: (effectId: string) => void };
 }
 
-/** "Piercing" with its symbol, then the dice with theirs, then one key fact: the second line of every row of the "Can be added" block. */
+/** The dice with their damage symbol behind them (a type without dice: symbol and word), then one key fact: the second line of every row of the "Can be added" block. */
 const extraParts = (type: DamageType | null | undefined, dice: string | null, fact: React.ReactNode, /** A higher slot or the target adds to these dice. */ more = false): React.ReactNode[] => [
-  type ? <TypeName key="type" type={type} /> : null,
-  dice ? <span key="dice" className="whitespace-nowrap"><DiceFigure dice={dice} />{more && <span className="font-semibold text-ink">+</span>}</span> : null,
+  type && !dice ? <TypeName key="type" type={type} /> : null,
+  dice ? <span key="dice" className="whitespace-nowrap"><DiceFigure dice={dice} type={type} size={18} />{more && <span className="font-medium text-ink-muted">+</span>}</span> : null,
   fact,
 ].filter(Boolean);
 
@@ -293,7 +293,7 @@ const AddRow: React.FC<{
     if (levels && (levels.length > 1 || mode === 'ask' || unsure)) { setByHand(undefined); return setAsking(true); }
     onAdd({ level: levels?.[0]?.level ?? option.slotLevel, spend: !!levels && mode === 'spend' });
   };
-  const symbolAt = (type: string | undefined) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={18} named />; };
+  const symbolAt = (type: string | undefined) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={20} named />; };
   return (
     <StaticLibraryRow
       data-attack-addable={option.name}
