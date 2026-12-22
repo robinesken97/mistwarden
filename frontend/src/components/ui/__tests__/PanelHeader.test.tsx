@@ -31,7 +31,7 @@ it('shows a count of 0 and leaves it out when there is none', () => {
 
 it('is the side column’s 52-px row', () => {
   const { container } = render(<PanelHeader title="Dice" />);
-  expect(classesOf(container.firstElementChild!)).toContain('h-13');
+  expect(classesOf(container.firstElementChild!)).toContain('min-h-13');
 });
 
 it('is the tall header with an icon: the icon hidden from screen readers, the title the heading, the line under it', () => {

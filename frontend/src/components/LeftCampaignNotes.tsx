@@ -24,6 +24,7 @@ import { leftCampaignFilename, leftCampaignMarkdown } from '@/utils/leftCampaign
 import { savedRollDetail } from '@/utils/savedRolls';
 import type { LeftCampaignDetail, LeftCampaignSummary, PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 const count = (n: number, one: string, many: string) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -32,7 +33,7 @@ function NoteText({ campaignId, note }: { campaignId: string; note: PersonalNote
   const { data, error } = useQuery(leftCampaignNoteQuery(campaignId, note));
   return (
     <>
-      <h3 className="text-base font-semibold text-brand-ink mb-2 wrap-break-word">{note.title}</h3>
+      <h3 className={`${CARD_TITLE_CLASS} mb-2 wrap-break-word`}>{note.title}</h3>
       {error ? (
         <p role="alert" className="text-sm text-danger-ink">
           {apiErrorMessage(error) ?? 'Failed to load this note.'}
@@ -182,7 +183,7 @@ function LeftCampaignDialog({ campaign, onClose }: { campaign: LeftCampaignSumma
 
           {detail.macros.length > 0 && (
             <div>
-              <h3 className="text-sm font-semibold text-brand-ink mb-2">Saved rolls</h3>
+              <h3 className={`${CARD_TITLE_CLASS} mb-2`}>Saved rolls</h3>
               <ul className="space-y-1 text-sm">
                 {detail.macros.map((macro) => (
                   <li key={macro.id} className="flex flex-wrap items-baseline gap-x-2">
@@ -212,7 +213,7 @@ export default function LeftCampaignNotes() {
         <div className="p-2 rounded-lg bg-moss-green/10">
           <NotebookPen className="w-6 h-6 text-brand-ink" aria-hidden="true" />
         </div>
-        <h2 id="left-campaign-notes-heading" className="text-xl font-semibold text-brand-ink font-heading">
+        <h2 id="left-campaign-notes-heading" className={CARD_TITLE_CLASS}>
           Notes From Campaigns You Have Left
         </h2>
       </div>

@@ -43,7 +43,7 @@ interface AtmospherePanelProps {
 /** The head: the shared tall panel head (tile, title, line under it) with the dialogs' X; its 24 px sides are the body's, so the tile starts on the body's left line and the X's ink ends on its right line; it names the dialog. The line's own -5 px bottom margin is dropped so the tile and the X stand on the middle of the two lines' ink. */
 function AtmosphereHead({ subtitle }: { subtitle: string }) {
   const titleId = useSlideOverTitleId();
-  return <PanelHeader icon={Cloud} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream px-6! [&_p]:mb-0" />;
+  return <PanelHeader icon={Cloud} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream px-6!" />;
 }
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {

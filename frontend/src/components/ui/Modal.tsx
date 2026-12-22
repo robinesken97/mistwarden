@@ -15,7 +15,9 @@ import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import TitleTile from './TitleTile';
+import { PartsLine } from './TermParts';
 import { Hint } from './Block';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -65,8 +67,8 @@ export interface ModalProps {
    * titleAside even without it.
    */
   titleBelow?: React.ReactNode;
-  /** A line under the title of the plain, left-aligned head. */
-  subtitle?: string;
+  /** A line under the title of the plain, left-aligned head; several parts are set apart by short hairlines. */
+  subtitle?: string | readonly string[];
   /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
   /** Off for a phone sheet opened over another sheet (the Party dock), which already shows its grab handle. */
@@ -112,20 +114,23 @@ export const WINDOW_ACTIONS = cn(
   '@lg:justify-end @lg:*:grow-0 @lg:*:basis-auto @lg:*:min-w-24 @lg:has-[>:nth-child(3)]:flex-row',
 );
 
+/** The head sketch's second line: 8 px on each side of the hairline between two parts (the shared row line has 8 and 7). */
+const HEAD_PARTS = '[&_.library-row-parts>*+*]:pl-[1.0625rem]! [&_.library-row-parts>*+*]:before:left-u8!';
+
 /**
  * A plain head's title: the icon tile, the title, and under it a line about it (`subtitle`, the cast window's level: title and line
  * stand together on the tile's middle). A popover that is headed like a dialog draws it itself.
  */
 export function DialogHeading({ icon: Icon, iconInk, title, subtitle, titleId, titleIcon, titleRef, baselineRef }: {
-  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string; titleId?: string; titleIcon?: React.ReactNode;
+  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string | readonly string[]; titleId?: string; titleIcon?: React.ReactNode;
   titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
 }) {
   const heading = (
-    <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words text-xl font-semibold text-brand-ink font-heading',
-      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : cn('leading-7 sm:text-2xl sm:leading-8', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5'), titleIcon != null && 'flex items-start gap-u8')}>
+    <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words', CARD_TITLE_CLASS,
+      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : cn('leading-7', Icon ? 'py-1.5' : 'mt-2'), titleIcon != null && 'flex items-start gap-u8')}>
       {titleIcon ? (<>
         {/* As tall as the title's first line, so the icon sits on its middle. */}
-        <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
+        <span aria-hidden="true" className="flex h-7 shrink-0 items-center">{titleIcon}</span>
         <span className="min-w-0">{title}</span>
       </>) : title}
       {/* Zero-size, on the last line's baseline: where the title's ink ends. */}
@@ -138,7 +143,9 @@ export function DialogHeading({ icon: Icon, iconInk, title, subtitle, titleId, t
       {subtitle ? (
         <div className="flex min-h-10 min-w-0 flex-col justify-center gap-3">
           {heading}
-          <p className="text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]">{subtitle}</p>
+          {typeof subtitle === 'string'
+            ? <p className="text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>
+            : <PartsLine spoken parts={subtitle} className={HEAD_PARTS} />}
         </div>
       ) : heading}
     </div>
@@ -153,14 +160,14 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
 /**
  * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink. The 44 px box is the hit area and keeps
  * the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing scrolls sideways), and
- * the glyph's ink (the icon's 3.9 px of margin counted) ends on the right head line, where the footer's buttons end. The hover fill and the
+ * the 20 px icon's box ends on the right head line, where the footer's buttons end (the approved head sketch, 22.12.). The hover fill and the
  * keyboard ring (focus-visible only) belong to the icon, not to the box (Robin 19.12., "Delete this scene": the fill ran to the card's edge):
- * the svg is a 32 px square (Robin 20.12.: 7 px of padding round the 18 px icon, 3 px of negative right margin keep the glyph where it was), so both
- * stand centred on the glyph, 14 px from a dialog's edge and 6 px from a side panel's (the owner chose that from a picture), whatever the box's own position.
+ * the svg is a 32 px square (Robin 20.12.: 6 px of padding round the 20 px icon, 2 px of right margin put the icon on the head line), so both
+ * stand centred on the glyph, 11 px from a dialog's edge (400 wide) and more than 8 px from a side panel's (the owner chose that from a picture), whatever the box's own position.
  */
 const CLOSE_BASE = cn(
-  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
-  '[&>svg]:box-content [&>svg]:p-[0.4375rem] [&>svg]:-mr-[0.1875rem] [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
+  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-muted transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
+  '[&>svg]:box-content [&>svg]:size-5 [&>svg]:[stroke-width:1.92] [&>svg]:p-[0.375rem] [&>svg]:mr-0.5 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
 export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
@@ -345,7 +352,7 @@ export default function Modal({
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
                       {/* The tile 12 px from the title, as in the plain head: the row's gap (8, 10 from sm) and the rest as its margin. */}
                       {Icon && <TitleTile icon={Icon} ink={iconInk} className="mr-u4 sm:mr-0.5" />}
-                      <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
+                      <h2 id={titleId} className={cn('shrink-0 whitespace-nowrap leading-[1.625rem]', CARD_TITLE_CLASS)}>{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
                     {titleBelow != null && <div className={cn('mt-u12 flex flex-wrap items-center justify-center gap-u8', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>{titleBelow}</div>}
@@ -368,14 +375,14 @@ export default function Modal({
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
                 <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
-                {/* 44 px for every pointer, its middle on the title's first line: with a tile the tile's middle (-2 px), else below sm a 28 px line
+                {/* 44 px for every pointer, its middle on the title's first line: with a tile on the tile's middle (with a second line 2 px over it, as the approved head sketch draws it, 22.12.), else below sm a 28 px line
                     8 px down and from sm up the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
                 <button
                   data-modal-x=""
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
+                  className={cn(CLOSE_BUTTON, Icon && (subtitle ? '-mt-1' : '-my-0.5'))}
                   aria-label="Close dialog"
                 >
                   <X className="size-[1.125rem]" aria-hidden="true" />

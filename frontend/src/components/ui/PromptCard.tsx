@@ -4,8 +4,8 @@
 // two buttons: a reaction (opportunity attack, Shield, Ready) or the DM's
 // trigger prompt (Resolve / Skip). Its title has the TitleTile before it (18.12.). Mocks: reaction.body and trig-item.body
 // (`.card.rx`), as round 5 left it: the card surface with the hairline border
-// and a deep shadow (r5 G2 took the accent rim away), the dialog title 20/26
-// (24 from 640 px) in a 44 px head, a countdown ring at the head's right when
+// and a deep shadow (r5 G2 took the accent rim away), the card title
+// (PanelHeader's CARD_TITLE_CLASS) beside the tile, a countdown ring at the head's right when
 // the prompt runs out; the lead line 16/20 (who in the accent, what bold:
 // FeedLine's Who and What), a muted 14/20 line 12 px of ink under it (the row's text block), then the one
 // library row the prompt is about, then two equal buttons, the main action
@@ -21,6 +21,7 @@ import { cn } from '@/utils/cn';
 import Button from './Button';
 import { RowText } from './Row';
 import TitleTile from './TitleTile';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -85,9 +86,9 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
       aria-label={label ?? title}
       className={cn('float-edge flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
-      <div className="flex h-10 items-center gap-3">
+      <div className="flex min-h-10 items-center gap-3">
         <TitleTile icon={icon} />
-        <h2 className={cn('m-0 min-w-0 flex-1 font-heading text-xl leading-[26px] font-bold text-ink sm:text-2xl', CAP)}>{title}</h2>
+        <h2 className={cn('m-0 min-w-0 flex-1 break-words leading-[26px]', CARD_TITLE_CLASS, CAP)}>{title}</h2>
         {countdown && <Countdown {...countdown} />}
       </div>
       {/* The lead and its note: the row's text block (ui/Row RowText), title 16/20 over the note 14/20, 12 px of ink apart. 20 px of
