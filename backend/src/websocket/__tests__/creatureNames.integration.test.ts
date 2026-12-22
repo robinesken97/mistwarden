@@ -219,6 +219,31 @@ it('a roll for a token out of a player\'s sight names it in the history no more 
   expect(await rollsOf('bob', id)).toMatchObject([{ characterName: UNKNOWN }]);
 });
 
+describe('a GM\'s roll from a sheet the players read as "Unknown creature"', () => {
+  type Named = Roll & { realName?: string };
+  const read = async (who: Who, id: string) => [live<Named>(who, id)[0], (await rollsOf(who, id))[0] as Named];
+
+  it.each(['sheetId', 'characterId'])('carries the sheet\'s name for the GM alone, so it shows as hidden (by %s)', async (by) => {
+    await place([]);
+    const id = await roll('gm', NPC, { [by]: npcId });
+    for (const copy of await read('gm', id)) expect(copy).toMatchObject({ characterName: NPC, realName: NPC });
+    for (const who of ['alice', 'bob'] as const) {
+      for (const copy of await read(who, id)) {
+        expect(copy.characterName).toBe(UNKNOWN);
+        expect(copy).not.toHaveProperty('realName');
+        expect(JSON.stringify(copy)).not.toContain(NPC);
+        expect(JSON.stringify(copy)).not.toContain('veiled');
+      }
+    }
+  });
+
+  it('carries none where the players read the same name', async () => {
+    await place([]);
+    const id = await roll('gm', 'Aldra', { sheetId: pcId });
+    for (const who of WHO) for (const copy of await read(who, id)) expect(copy.realName ?? null).toBeNull();
+  });
+});
+
 describe('a line in the chat said for a sheet', () => {
   const LINES = ['uses Spell Scroll (Fireball)', 'casts Fireball', 'uses Potion of Healing: healed 7', 'uses Lay on Hands: 5 HP'];
   const say = async (who: Who, line: string, context: object) => {

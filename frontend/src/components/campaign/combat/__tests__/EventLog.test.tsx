@@ -202,25 +202,19 @@ describe('what a row says (r2)', () => {
     expect(eventIn(log, 'ev-hit').head).not.toHaveTextContent('No damage rolled');
   });
 
-  it('keeps every total of a list with events on the result column', async () => {
-    const withEvents = await liveDiceTab('gm');
-    const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-figure]')].map((e) => e.className);
-    expect(trailing(withEvents).length).toBeGreaterThan(0);
-    // The cards' numbers take the list's box, the events' column is placed from the same pair (the list sets both).
-    for (const className of trailing(withEvents)) expect(className).toContain('var(--roll-box');
-    const list = withEvents.querySelector<HTMLElement>('[data-roll-log]')!;
-    expect(list.style.getPropertyValue('--roll-box')).not.toBe('');
-    expect(list.style.getPropertyValue('--log-result')).not.toBe('');
-    expect(withEvents.firstElementChild).toHaveClass('@container');
-  });
-
-  it('leaves an ordinary list as it was: no result column with no event in it, so names keep their width', async () => {
-    const log = await diceTab('gm');
-    act(() => { for (const roll of sampleRolls('gm').filter((r) => !r.combatEventId)) table.rolled!(roll); });
-    const cards = log.querySelectorAll<HTMLElement>('[data-dice-card] [data-figure]');
-    expect(cards.length).toBeGreaterThan(0);
-    // The column's width is the list's to set: without events it is unset and the number takes its own.
-    expect(log.querySelector('[style*="--roll-result"]')).toBeNull();
+  // jsdom lays nothing out: what holds the one middle is one column width, taken by cards and events alike, and nothing that shifts either.
+  it("puts the cards' numbers and words and the events' column on one middle", async () => {
+    const log = await liveDiceTab('gm');
+    const list = log.querySelector<HTMLElement>('[data-roll-log]')!;
+    expect(list.style.getPropertyValue('--log-column')).toBe('5.0625rem');
+    expect(list.className).toContain('[&_.row-trail]:[--roll-result:var(--log-column)]');
+    expect(list.className).not.toMatch(/translate|-mr-/);
+    const figures = [...log.querySelectorAll('[data-dice-card] [data-figure]')];
+    expect(figures.length, 'figures').toBeGreaterThan(0);
+    for (const figure of figures) expect(figure.className).toContain('w-(--log-column');
+    const columns = [...log.querySelectorAll('[data-combat-event] .row-trail > span')];
+    expect(columns.length, 'columns').toBeGreaterThan(0);
+    for (const column of columns) expect(column.className).toContain('w-[var(--roll-result');
     expect(log.firstElementChild).toHaveClass('@container');
   });
 

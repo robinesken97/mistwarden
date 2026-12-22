@@ -34,7 +34,12 @@ it('shows an attack and its damage as one card: the number to hit under the name
   const c = card(roll('a1', 12), damage());
   expect(c.querySelector('[data-dice-line="to-hit"]')).toHaveTextContent('15 to hit');
   expect(figure(c)).toHaveTextContent('11');
-  expect(figure(c).querySelector('[data-figure-word]')).toHaveTextContent('slashing + fire');
+  const word = figure(c).querySelector('[data-figure-word]')!;
+  expect(word).toHaveTextContent('slashing + fire');
+  // On the number's middle, broken where it is too long: nothing shifts it.
+  expect(word.getAttribute('class')).toContain('col-span-3 ');
+  expect(word.getAttribute('class')).toContain('text-center');
+  expect(word.getAttribute('style')).toBeNull();
   expect(c.querySelector('[data-dice]')).toBeNull();
   await userEvent.click(screen.getByRole('button', { name: /show the dice/ }));
   expect(c.querySelectorAll('[data-dice-block]')).toHaveLength(2);
@@ -61,9 +66,27 @@ it('says its own time once opened, and opens by a press on its words but not by 
   const c = card(roll('a1', 12, { timestamp: new Date(Date.now() - 3 * 60_000).toISOString() }));
   expect(c).not.toHaveTextContent('3m ago');
   const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'Flame' } as Selection);
-  fireEvent.click(screen.getByText('Flame Tongue'));
+  fireEvent.click(screen.getByText('Flame Tongue'), { detail: 1 });
   expect(c.querySelector('[data-dice]')).toBeNull();
   selection.mockRestore();
   await userEvent.click(screen.getByText('Flame Tongue'));
   expect(c.querySelector('[data-dice]')).toHaveTextContent('3m ago');
+});
+
+it('opens by the keyboard whatever is selected, and a card with no dice to show still opens for its time', async () => {
+  const c = card(roll('f1', 0, { kind: 'damage', label: 'Flame Tongue', expression: '5', result: 5, breakdown: { expression: '5', total: 5, formula: '', rolls: [{ type: 'modifier', value: 5 }] } as never }));
+  const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'elsewhere' } as Selection);
+  screen.getByRole('button', { name: /show the dice/ }).focus();
+  await userEvent.keyboard('{Enter}');
+  expect(c.querySelector('[data-dice]')).toHaveTextContent('just now');
+  expect(c.querySelector('[data-dice-block]')).toBeNull();
+  selection.mockRestore();
+});
+
+it("shows a spell attack's symbol where no weapon goes by the name, and the sword for a weapon", () => {
+  const symbol = (label: string) => card(roll('a1', 12, { label })).querySelector('[data-dice-line="name"]')!.firstElementChild!;
+  for (const spell of ['Fire Bolt', 'Spiritual Weapon', 'Spell attack']) expect(symbol(spell).getAttribute('class')).toMatch(/text-ink\b|bg-ink\b/);
+  for (const weapon of ['Longsword', 'Flame Tongue', 'Longbow', 'Bite', 'Claws', 'Unarmed Strike', 'Sun Blade', 'Slam', 'Tail']) {
+    expect(symbol(weapon).getAttribute('class'), weapon).not.toMatch(/text-ink(\s|$)|bg-ink\b/);
+  }
 });

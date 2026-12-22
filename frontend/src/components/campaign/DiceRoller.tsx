@@ -175,6 +175,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   const liveDuringRead = useRef<Set<string> | null>(null);
   /** A roll arrived below while the reader was scrolled up. */
   const [newBelow, setNewBelow] = useState(false);
+  // An entry at the log's end that the reader has not been down to: the hint stands until they are.
+  const unseenEndRef = useRef(false);
 
   /**
    * End the "Rolling…" state. The roll coming back as `dice.rolled` ends it,
@@ -640,7 +642,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
     if (card && newestIsMine) {
       bringIntoView(container, card);
       wasAtBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 50;
-      setNewBelow(false);
+      if (!unseenEndRef.current) setNewBelow(false);
       return;
     }
     if (card && !wasAtBottomRef.current) {
@@ -648,11 +650,13 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
       return;
     }
     if (!wasAtBottomRef.current && !newestIsMine) {
+      unseenEndRef.current = true;
       setNewBelow(true);
       return;
     }
     container.scrollTo({ top: container.scrollHeight });
     wasAtBottomRef.current = true;
+    unseenEndRef.current = false;
     setNewBelow(false);
   }, [newestRollKey, newestIsMine]);
   // An event's entry grows in place as its saves come in: a reader at the bottom stays there.
@@ -680,10 +684,11 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   const jumpToNewest = () => {
     const container = rollsContainerRef.current;
     if (!container) return;
-    const card = newestRollKey === null ? null : olderCard(container, newestRollKey);
+    const card = newestRollKey === null || unseenEndRef.current ? null : olderCard(container, newestRollKey);
     if (card) bringIntoView(container, card);
     else container.scrollTo({ top: container.scrollHeight });
     wasAtBottomRef.current = !card;
+    unseenEndRef.current = false;
     setNewBelow(false);
   };
 
@@ -698,6 +703,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
     const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 50;
     if (atBottom) {
       wasAtBottomRef.current = true;
+      unseenEndRef.current = false;
       setNewBelow(false);
     } else if (container.scrollTop < lastScrollTopRef.current) {
       wasAtBottomRef.current = false;

@@ -3,7 +3,8 @@
 
 import { motion } from 'framer-motion';
 import { Dices } from 'lucide-react';
-import { Formula } from '@/components/campaign/DiceResult';
+import { Formula, stamp } from '@/components/campaign/DiceResult';
+import Tooltip from '@/components/ui/Tooltip';
 import SpellAndLevel, { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { What } from '@/components/ui/FeedLine';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
@@ -16,7 +17,7 @@ import { lineRoll } from './lineRoll';
 /** The filler of a cast at a level, " (3rd level)": the level alone. */
 const CAST_LEVEL = /^\s*\((\d+(?:st|nd|rd|th) level)\)$/;
 
-export default function LineCard({ text, who, named }: { text: string; who?: string; /** Set where the line is someone else's than the head of its group says. */ named?: string }) {
+export default function LineCard({ text, who, named, timestamp }: { text: string; who?: string; /** Set where the line is someone else's than the head of its group says. */ named?: string; timestamp: string }) {
   const p = logParts(text, who);
   const verb = p?.[1]?.text.trim();
   const what = p?.[2]?.text;
@@ -36,11 +37,11 @@ export default function LineCard({ text, who, named }: { text: string; who?: str
       data-log-line
       className={cn(CARD, 'py-4')}
     >
-      <div className="flex items-start gap-u12">
-        <div className="flex min-w-0 flex-1 flex-col gap-u12">
+      <div className="flex items-center gap-u12">
+        <div className="flex min-w-0 flex-1 flex-col gap-u16">
           {who && <span className="sr-only">{who}</span>}
           {/* Who did it stands in the head above; here only where it is someone else. */}
-          <div className="flex min-h-4 flex-col justify-center">
+          <Tooltip content={stamp(timestamp)} tap className="min-h-4 flex-col justify-center">
             <div data-line-what className={cn('text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}>
               {named && <><span className="font-semibold text-brand-ink">{named}</span>{' '}</>}
               {p && verb && what && spellLevel ? (
@@ -53,7 +54,7 @@ export default function LineCard({ text, who, named }: { text: string; who?: str
                 </>
               ) : who && text.startsWith(who) ? text.slice(who.length).trim() : text}
             </div>
-          </div>
+          </Tooltip>
           {expression && <div className={cn('text-base leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}><Formula text={displayExpression(expression)} /></div>}
         </div>
         {rolled && <Figure symbol={<Dices aria-hidden="true" strokeWidth={1.8} className="size-4 text-ink-muted" />} value={<><span className="sr-only">= </span>{rolled.total}</>} />}

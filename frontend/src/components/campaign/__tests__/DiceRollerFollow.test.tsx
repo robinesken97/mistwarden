@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { DiceRolledEvent } from '@/types';
 
 vi.mock('framer-motion', () => ({
@@ -179,6 +180,22 @@ describe('the dice log following new rolls', () => {
     act(() => live.deliver!(damageOfFirst('me')));
     await waitFor(() => expect(list.scrollTop).toBe(700));
     expect(scrolls).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('keeps the hint for an unseen entry at the end, and its button leading there, when damage lands in a card above', async () => {
+    await showHistory(10);
+    const spy = cardAbove();
+    const list = rollList();
+    scrollUp(list, 600);
+    act(() => live.deliver!(roll(11)));
+    await screen.findByText('Attack 11');
+    // The reader's own damage takes them to its card: the other's roll at the end is still unseen.
+    act(() => live.deliver!({ ...damageOfFirst('me'), id: 'roll-52' }));
+    await waitFor(() => expect(list.scrollTop).toBe(700));
+    act(() => live.deliver!({ ...damageOfFirst(), id: 'roll-53' }));
+    await userEvent.click(screen.getByRole('button', { name: /newest|new/i }));
+    expect(scrolls).toHaveBeenCalled();
     spy.mockRestore();
   });
 });

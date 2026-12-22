@@ -10,6 +10,7 @@ import Tooltip from '@/components/ui/Tooltip';
 import { Who } from '@/components/ui/FeedLine';
 import { useGameStore } from '@/stores/gameStore';
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import d20Twenty from '@/assets/library-icons/d20-twenty.svg';
 import d20One from '@/assets/library-icons/d20-one.svg';
@@ -23,23 +24,17 @@ export const CAP = '[text-box:trim-both_cap_alphabetic]';
 export const CARD = 'rounded-xl bg-surface px-4 text-ink';
 
 /**
- * The right column of an entry: the symbol in a slot of its own, the number in a box of one width (--roll-box, set by the list) that ends
- * on the card's content line, so the numbers of the log share one vertical line. The word for the number stands under the middle of symbol
- * and number; a long one moves left until it reaches no more than 8 px past the content line.
+ * The right column of an entry, one width for the list (--log-column) ending on the card's inset: the number in a box of one width
+ * (--roll-box) on the column's middle, the symbol in a slot of its own left of it, the word for the number centred under it and broken
+ * where it is longer than the column.
  */
 export function Figure({ symbol, value, word }: { symbol?: ReactNode; value: ReactNode; word?: ReactNode }) {
   return (
-    <span data-figure className="flex w-[calc(1.25rem+var(--roll-box,1.75rem))] shrink-0 flex-col">
-      {/* The row is the name line's 16 px, so the number stands on the name whatever its symbol. */}
-      <span className="flex h-4 items-center">
-        <span className="mr-u4 flex w-4 shrink-0 flex-col items-center">{symbol}</span>
-        <span data-number className={cn('flex w-(--roll-box,1.75rem) justify-center text-xl leading-6 font-extrabold lining-nums', CAP)}>{value}</span>
-      </span>
-      {word && (
-        <span className="mt-u12 flex justify-center">
-          <span data-figure-word className={cn('shrink-0 text-sm leading-5 whitespace-nowrap text-ink-muted', CAP)} style={{ translate: 'calc(-1 * max(0px, 50% - 1.125rem - var(--roll-box, 1.75rem) / 2))' }}>{word}</span>
-        </span>
-      )}
+    <span data-figure className="grid w-(--log-column,5.0625rem) shrink-0 grid-cols-[minmax(0,1fr)_var(--roll-box,1.9375rem)_minmax(0,1fr)] items-center">
+      {/* The row is one 16 px symbol; two symbols over each other make it taller, never reach out of it. */}
+      <span className="mr-1.5 flex min-h-4 w-4 flex-col items-center justify-center justify-self-end">{symbol}</span>
+      <span data-number className={cn('self-center text-center text-xl leading-6 font-extrabold lining-nums', CAP)}>{value}</span>
+      {word && <span data-figure-word className={cn('col-span-3 mt-u12 text-center text-sm leading-5 text-ink-muted', CAP)}>{word}</span>}
     </span>
   );
 }
@@ -74,7 +69,9 @@ const Portrait = ({ src, type, disposition }: { src: string; type: string; dispo
  */
 function HeadRing({ name, tokenId, picture }: { name: string; tokenId?: string; picture?: string }) {
   const token = useGameStore((s) => {
-    if (tokenId) return (s.tokens[tokenId] as Token | undefined)?.name === name ? (s.tokens[tokenId] as Token) : undefined;
+    // By its id a token without a public name goes by the name it is logged under ("Unknown creature").
+    const named = tokenId ? (s.tokens[tokenId] as Token | undefined) : undefined;
+    if (tokenId) return named && tokenDisplayName(named) === name ? named : undefined;
     // Outside a fight no token is named by id: the one on the map by that name, none where two share it.
     const same = Object.values(s.tokens as Record<string, Token>).filter((t) => t.name === name);
     return same.length === 1 ? same[0] : undefined;

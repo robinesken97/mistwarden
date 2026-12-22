@@ -54,6 +54,8 @@ export interface EventEntryProps {
   form?: LogForm | 'auto';
   /** The time after the name, as every entry of the live logs has it. */
   time?: boolean;
+  /** Where a list leaves that line out (its head over the entry says who): the time as a tooltip on what was done. */
+  timeTip?: boolean;
   /** What stands in the dice' place where no damage was rolled (a dev page's "Paralyzed on a fail": no event says it). */
   noDamage?: ReactNode;
   /** A variant, not decided (?amount=middle): in the wide form the amount on the row's middle, its marks' line mirrored above it. Off: on the column's top line, as approved. */
@@ -168,7 +170,7 @@ const VALUE_LINES = cn(SEP, 'flex flex-col items-stretch justify-center gap-(--r
 /** The last column ends on the card's content line, its figures flush there (TotalOnLine, Robin 19.12., A4: "rechtsbündig"). */
 const LAST = cn(VALUE_LINES, 'text-2xl');
 /** An entry with no total keeps the column as wide as the others' (its track is auto): an unseen total of the list's width, no hairline. */
-const NO_TOTAL = <div aria-hidden="true" className={cn(LAST, 'invisible')}><TotalOnLine>{''}</TotalOnLine></div>;
+const NO_TOTAL = <div aria-hidden="true" data-last="" className={cn(LAST, 'invisible')}><TotalOnLine>{''}</TotalOnLine></div>;
 const EMPTY = <div aria-hidden="true" />;
 
 /** A creature by the name the viewer is sent; the GM's own name of one kept from the table in its place, marked as the dice log marks it (DiceResult). */
@@ -262,7 +264,7 @@ function againstParts(against: CombatEventHead['against'], rows: readonly Combat
 
 interface PartProps { form: LogForm; lineGrid: boolean }
 
-function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rolls }: PartProps & { head: CombatEventHead; rows: readonly CombatTargetRow[]; dice: DamageDice | null; time: boolean; noDamage?: ReactNode; inHead: boolean; rolls: readonly DiceRolledEvent[] }) {
+function HeadRow({ head, rows, dice, time, timeTip, noDamage, form, lineGrid, inHead, rolls }: PartProps & { head: CombatEventHead; rows: readonly CombatTargetRow[]; dice: DamageDice | null; time: boolean; timeTip: boolean; noDamage?: ReactNode; inHead: boolean; rolls: readonly DiceRolledEvent[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const damage = head.damage;
   // attackInHead: the attacker's d20 line, its total and the outcome of its one target are the head's.
@@ -279,7 +281,9 @@ function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rol
       </div>
       {/* Robin 18.12. (03): the spell and its level on one line, what the save asks and the roll's dice on the line below. The level never
           stands alone on a line (brief 13b, Meteor Swarm on the iPad rail): it is glued to the name's last word (SpellAndLevel). */}
-      <div className="row-line text-base"><Parts parts={[<Deed key="deed" head={head} mode={d20?.mode} />]} /></div>
+      <div className="row-line text-base">{timeTip
+        ? <Tooltip content={stamp(head.createdAt)} tap className="block"><Parts parts={[<Deed key="deed" head={head} mode={d20?.mode} />]} /></Tooltip>
+        : <Parts parts={[<Deed key="deed" head={head} mode={d20?.mode} />]} />}</div>
       {facts.length > 0 && <div className="row-line text-sm"><Parts parts={facts} /></div>}
       {/* Z3: until the DM applies the result, the log says so once, on the head. */}
       {head.notApplied && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}
@@ -311,14 +315,14 @@ function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rol
           <>
             <div className={cn(SEP, 'col-span-2 flex flex-col justify-center gap-y-(--row-l2)')}>{d20?.dice}{boxes}</div>
             <div className={VALUE}><Outcome row={rows[0]} /></div>
-            <div className={LAST}><TotalOnLine>{head.roll.total}</TotalOnLine></div>
+            <div data-last="" className={LAST}><TotalOnLine>{head.roll.total}</TotalOnLine></div>
           </>
         ) : (
           <>
         {/* No hairline beside a cell with nothing in it (a spell with no damage). */}
         {boxes ? <div className={cn(SEP, 'col-span-3 flex items-center', onLines && 'items-start')}>{boxes}</div> : <div className="col-span-3" aria-hidden="true" />}
         {damage ? (
-          <div className={cn(LAST, onLines && 'justify-start')}>
+          <div data-last="" className={cn(LAST, onLines && 'justify-start')}>
             {sums.map(({ type, amount }, i) => <SumOnLine key={type ?? i} type={type} amount={amount} />)}
             <TotalOnLine type={totalType} className={sums.length ? AFTER_SUMS : undefined}>{damage.total}</TotalOnLine>
           </div>
@@ -416,7 +420,7 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
           ? <div className={VALUE_LINES}>{amount && <DamageOnLine damage={amount} type={type} middle={amountMiddle} />}{conditions.map((c) => <Fragment key={c.name}><Condition condition={c.name} words={columns.conditions} />{c.notSet && <span className="flex justify-center">{NOT_SET}</span>}</Fragment>)}</div>
           : row.noEffect && !(attack && row.outcome === 'miss') ? <div className={VALUE}><span className={cn('text-base leading-5 text-ink-muted', CAP)}>No effect</span></div> : EMPTY}
         {inHead ? EMPTY : <div className={VALUE}><Outcome row={row} /></div>}
-        {d20 ? <div className={LAST}><TotalOnLine>{d20.total}</TotalOnLine></div> : NO_TOTAL}
+        {d20 ? <div data-last="" className={LAST}><TotalOnLine>{d20.total}</TotalOnLine></div> : NO_TOTAL}
       </div>
     );
   }
@@ -476,7 +480,7 @@ export default function EventEntry({ form = 'narrow', ...props }: EventEntryProp
   );
 }
 
-function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, noDamage, amountMiddle = false, attackInHead = false, lineGrid = false }: Omit<EventEntryProps, 'form'> & { form: LogForm }) {
+function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, timeTip = false, noDamage, amountMiddle = false, attackInHead = false, lineGrid = false }: Omit<EventEntryProps, 'form'> & { form: LogForm }) {
   const { head, rows } = combatEventRows(event, { viewerIsGm });
   const inHead = attackInHead && head.against?.kind === 'ac' && rows.length === 1 && head.roll !== null;
   // Narrow: each value column is its figure box with the symbol's slot on both sides (brief 13b: the figure on the column's line), the damage
@@ -485,7 +489,7 @@ function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, 
   const widths = form === 'narrow' ? narrowWidths(columns) : { '--dmg-digits': `${columns.amountDigits}ch` };
   return (
     <div data-row="" data-combat-event={event.id} className={cn(form === 'narrow' && '@container')} style={widths as CSSProperties}>
-      <HeadRow head={head} dice={eventDamageDice(event, rolls)} rows={rows} time={time} noDamage={noDamage} form={form} lineGrid={lineGrid} inHead={inHead} rolls={rolls} />
+      <HeadRow head={head} dice={eventDamageDice(event, rolls)} rows={rows} time={time} timeTip={timeTip} noDamage={noDamage} form={form} lineGrid={lineGrid} inHead={inHead} rolls={rolls} />
       {/* With the attack in the head, a row with neither damage nor condition (a miss) would be a bare name: it is left out. */}
       {rows.filter((row) => !inHead || row.damage?.amount != null || row.consequences.some((c) => c.kind === 'condition')).map((row) => <TargetRow key={row.key} row={row} head={head} rolls={rolls} columns={columns} form={form} amountMiddle={amountMiddle} inHead={inHead} />)}
     </div>

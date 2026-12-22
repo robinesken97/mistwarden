@@ -4,6 +4,7 @@
 
 import { it, expect } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import RollLogList from '../RollLogList';
 import type { LogSource } from '../model';
 import { useGameStore } from '@/stores/gameStore';
@@ -37,6 +38,33 @@ it('keeps the cards that stay as they are when the oldest entry drops off and a 
   expect(after).toHaveLength(50);
   after.slice(0, 49).forEach((node, i) => expect(node).toBe(before[i + 1]));
   expect(container.querySelector('[data-log-head]')).toBe(head);
+});
+
+it('keeps the heads that stay when the whole first group drops off, and when rows move within their minutes', () => {
+  const items = [item(1), item(2, { characterName: 'Kestrel' }), item(3, { characterName: 'Kestrel' }), item(9), item(16)];
+  const { container, rerender } = render(list(items));
+  const heads = () => [...container.querySelectorAll('[data-log-head]')];
+  const before = heads();
+  expect(before).toHaveLength(4);
+  rerender(list(items.slice(1)));
+  expect(heads()).toHaveLength(3);
+  heads().forEach((node, i) => expect(node).toBe(before[i + 1]));
+  rerender(list(items.slice(2)));
+  heads().forEach((node, i) => expect(node).toBe(before[i + 1]));
+});
+
+it("tells a sheet line's time on the line", async () => {
+  const { container } = render(list([{ kind: 'line', key: 'l', text: 'Maren casts Bless', timestamp: new Date().toISOString(), who: 'Maren' }]));
+  await userEvent.click(container.querySelector('[data-line-what]')!);
+  expect(screen.getByRole('tooltip')).toHaveTextContent('just now');
+});
+
+it('finds the ring of a creature players are not named to by the name it is logged under', () => {
+  const token = { id: 't7', name: '', imageUrl: '/mask.png', type: 'npc', disposition: 'hostile', characterId: null } as Token;
+  act(() => useGameStore.setState({ tokens: { t7: token } }));
+  const { container } = render(list([item(1, { characterName: 'Unknown creature', fight: { round: 1, turn: null, tokenId: 't7' } })]));
+  expect(container.querySelector('[data-log-head] img')).toHaveAttribute('src', '/mask.png');
+  act(() => useGameStore.setState({ tokens: {} }));
 });
 
 it('is a list for a screen reader, and a damage roll brings the number as a new node', () => {
