@@ -244,7 +244,8 @@ function ActionSection({ title, items, list, kind, onRoll, creature }: {
     ];
   };
   return (
-    <div>
+    // A note under the last entry keeps 24 px of ink to the next heading.
+    <div className="not-last:has-[>div>div:last-child>[data-note]]:pb-3">
       <div className="flex items-center gap-2 font-bold text-warning-ink uppercase tracking-wide border-b border-warning/20 pb-0.5 mb-1">
         {title}
         {list === 'legendaryActions' && creature?.legendaryCount}
@@ -266,7 +267,7 @@ function ActionSection({ title, items, list, kind, onRoll, creature }: {
                 // Three with the GM's among them stand in one row where they fit, so the card does not grow by a row for one.
                 {...(gm?.buttons.length && buttons.length > 2 ? { className: 'flex flex-wrap gap-2 py-1 *:flex-auto *:px-2' } : {})}
               />
-              {gm?.note && <div className="text-ink-muted">{gm.note}</div>}
+              {gm?.note && <div data-note className="mt-1 text-ink-muted">{gm.note}</div>}
             </div>
           );
         })}
