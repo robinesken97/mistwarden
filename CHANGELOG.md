@@ -7,6 +7,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (feature pools on the sheet)
 - Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
 
+### Added (what a roll belongs to)
+- A roll keeps what it belongs to, for the dice log to come: damage from the sheet, the roll menu, the inventory and a creature's card names the attack it follows, an attack says whether it is a critical hit (from 19 with Improved Critical), and a roll in a running fight carries the round, whose turn it is and the token that rolled. Players are told a turn as the turn order names it to them, never a hidden creature's. Older rolls and older clients keep working.
+- The dice log says a die that was rolled again and why ("Lucky: 1 → 14"), which only the stored roll knew.
+
 ### Fixed (extra dice on attacks)
 - A critical hit also doubles the dice put on the damage roll from "Can be added" (Sneak Attack, Divine Smite); flat bonuses stay as they are.
 - With Improved Critical (or Superior Critical), a 19 (or 18) on a weapon attack is a critical hit: the sheet offers the critical damage, as for a 20. A spell attack still needs a 20, on the sheet and in the combat log.

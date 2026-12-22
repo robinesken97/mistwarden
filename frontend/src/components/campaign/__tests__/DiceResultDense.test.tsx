@@ -6,7 +6,7 @@
  * for a token kept from the table names the token, marked hidden.
  */
 
-import { it, expect, vi } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, within } from '@testing-library/react';
 import { createElement } from 'react';
 import DiceResult from '../DiceResult';
@@ -228,4 +228,26 @@ it('still shows the total of a roll stored without its dice', () => {
   const entry = renderDense(roll({ breakdown: {} as DiceRolledEvent['breakdown'] }));
   expect(parts(entry).total).toHaveTextContent('18');
   expect(parts(entry).expr).toHaveTextContent('1d20 + 5');
+});
+
+/** A die a feature rolled again stands in the purpose alone, and the log draws the label: it is said from the roll's dice. */
+describe('a die rolled again', () => {
+  const lucky = (over: Partial<DiceRolledEvent>) => roll({
+    kind: 'attack', label: 'Longsword', purpose: 'Longsword Attack (Lucky: 1 → 14)',
+    breakdown: { expression: '1d20', formula: '14', total: 14, rolls: [{ type: 'dice', notation: '1d20', count: 1, sides: 20, results: [14], kept: [14], total: 14, rerolls: [{ index: 0, from: 1, to: 14, reason: 'Lucky' }] }] },
+    ...over,
+  });
+  const text = (r: DiceRolledEvent) => render(<LayoutProvider compact={false}><DiceResult roll={r} isCurrentUser dense /></LayoutProvider>).container.textContent ?? '';
+
+  it('is said once, with its reason', () => {
+    expect(text(lucky({})).split('Lucky: 1 → 14')).toHaveLength(2);
+  });
+
+  it('is not said twice where the label read off the purpose holds it', () => {
+    expect(text(lucky({ kind: null, label: null })).split('Lucky: 1 → 14')).toHaveLength(2);
+  });
+
+  it('is not there for a roll without one', () => {
+    expect(text(roll())).not.toContain('→');
+  });
 });
