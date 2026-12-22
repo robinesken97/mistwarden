@@ -293,12 +293,12 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               {heading !== undefined && (compact ? (
                 // The group break (GROUP_HEAD).
                 <div aria-hidden="true" className={cn(GROUP_HEAD, SUB_TO_ROW[look?.subGap ?? 12], i === firstShown ? (search ? cn(GROUP_LINE, 'mt-4') : 'pt-1.5') : cn(GROUP_LINE, AFTER_ROW))}>
-                  <BlockHeader as="div" tone="sub" size={16}>{heading}</BlockHeader>
+                  <BlockHeader as="div" tone="menu" size={16}>{heading}</BlockHeader>
                 </div>
               ) : (
                 // A group's name, the sub-header (ui/Block); its 32 px height is the gap above the group.
                 <div aria-hidden="true" className="col-span-full flex h-8 items-end px-3 pb-2">
-                  <BlockHeader as="div" tone="sub">{heading}</BlockHeader>
+                  <BlockHeader as="div" tone="menu">{heading}</BlockHeader>
                 </div>
               ))}
               {(it.head ? search || i !== firstShown : it.action && i !== firstShown) && <div aria-hidden="true" className={cn(ROW_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
