@@ -1769,6 +1769,8 @@ export interface DiceRollEvent {
   /** The token rolled for, on its map: the server names the roll by it. */
   tokenId?: string;
   mapId?: string;
+  /** The sheet the roll is made from, of any game system: the server gives its name only to who may know it (`characterId` below is the reroll rules'). */
+  sheetId?: string;
   /** A foretold d20 of this character spent as the roll's d20: the server checks the sheet holds it and takes it out. */
   foretold?: { characterId: string; value: number };
   /**
@@ -1853,7 +1855,12 @@ export interface ChatMessageEvent {
   clientId?: string;
   /** Whisper the message to this member alone, by user id. */
   recipientId?: string;
+  /** What this sheet did, `content` being the words without its name: the server names it and decides who is sent it. */
+  sheet?: ChatSheetContext;
 }
+
+/** The sheet a chat line is said for, the token it was opened from, and whether its rolls are secret. */
+export interface ChatSheetContext { characterId: string; tokenId?: string; mapId?: string; secret?: boolean }
 
 /** The server's answer to a `chat.message` sent with an acknowledgement. */
 export type ChatMessageAck = { ok: true; id: string } | { ok: false; error: string };

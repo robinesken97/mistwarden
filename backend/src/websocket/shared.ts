@@ -435,6 +435,11 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many requests for a form at once. Wait a moment, then try again.',
   },
+  // Reads the whole creature library: once as the list opens.
+  'character.form.options': {
+    windows: [{ limit: 5, windowMs: SECOND }],
+    refusal: 'Too many requests for forms at once. Wait a moment, then try again.',
+  },
   'time.pass': gmEvent('time passes'),
   // The turn economy (Mistwarden, 2026-12-14): a tap each on the turn card, a reaction card or a contest.
   'economy.use': gmEvent('actions'),
