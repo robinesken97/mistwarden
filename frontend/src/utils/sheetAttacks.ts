@@ -16,6 +16,8 @@ import { rollDiceExpression, rollDiceTerms, type SourcedModifier } from '@/utils
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
+import { spellSymbol, spellSymbolRule, type SpellSymbolSpec } from '@/utils/libraryRowContent';
+import type { SpellSummary } from '@/types/spells';
 
 /** An attack as the sheet lists it, stored or worked out: what the print view, the PDF and the roll picker read of both. */
 export type AttackRow = Pick<FifthEditionAttack, 'name' | 'attackBonus' | 'damageRoll' | 'damageType' | 'range' | 'properties' | 'notes' | 'additionalDamage'>;
@@ -113,10 +115,18 @@ export function attackRollDice(attack: Pick<AttackRow, 'range' | 'properties'>, 
   return rollDiceExpression(rollDiceTerms([`attack.${attackFits(attack, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, data));
 }
 
-/** A spell's school as the sheet's spell list names it (a spell of the player's own; a library spell's is read from the library), by name. */
-export function sheetSpellSchool(data: FifthEditionCharacterData, name: string): string | undefined {
+/**
+ * A spell's symbol by name as the Spells tab draws it (SpellcastingBlock): the sheet's row, with its library spell's school and damage where
+ * `linked` (one entry for each row) was read. None for a name that is no row of the sheet and says nothing on its own: the caller keeps its glyph.
+ */
+export function sheetSpellSymbol(data: FifthEditionCharacterData, name: string, linked?: readonly (SpellSummary | null)[]): SpellSymbolSpec | undefined {
+  const rows = data.spellcasting?.spells ?? [];
   const key = spellKey(name);
-  return data.spellcasting?.spells?.find((spell) => spell.name && spellKey(spell.name) === key)?.school || undefined;
+  const at = rows.findIndex((spell) => spell.name && spellKey(spell.name) === key);
+  const row = rows[at];
+  const link = linked?.[at];
+  if (!row && spellSymbolRule({ name }) === 'school') return undefined;
+  return spellSymbol({ ...(row ?? { name }), ...link, school: link?.school ?? row?.school });
 }
 
 /** The sheet with a worked-out attack written into its attacks as a manual row. Throws where the list is full. */

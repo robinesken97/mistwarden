@@ -20,6 +20,7 @@ vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefin
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => <p>Library changed notice</p>,
   useLibraryReadable: () => true,
+  SpellSymbols: ({ children }: { children: (symbolOf: () => undefined) => unknown }) => children(() => undefined),
   useLinkedSpells: (_campaign: unknown, rows: Array<{ byName?: string }>) => ({ linked: rows.map((row) => (row.byName ? SRD[row.byName.toLowerCase()] ?? null : null)) }),
 }));
 

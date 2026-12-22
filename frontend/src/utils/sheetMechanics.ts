@@ -12,6 +12,7 @@ import type {
   FifthEditionCharacterData,
   FifthEditionConcentration,
   FifthEditionInventoryItem,
+  FifthEditionRiderUse,
   FifthEditionSpellSlot,
 } from '@/types/game-systems/fifthEdition';
 import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChange } from '@/utils/rules/hitPoints';
@@ -24,6 +25,7 @@ import { XP_BY_LEVEL } from '@/utils/characterBuilder';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 import { isRaging } from '@/utils/rules/effects/turn';
 import { canEquip } from '@/utils/libraryRows';
+import type { CombatState } from '@/types';
 import type { ItemSummary } from '@/types/items';
 
 import {
@@ -321,6 +323,36 @@ export function sheetAfterCast(sheet: Sheet, level: number, spend: boolean): She
 
 /** What a cast does to the slot in each automation mode: spends it, asks first, or leaves it. */
 export const spendsOnCast = (mode: SlotAutomation): 'spend' | 'ask' | 'leave' => (mode === 'auto' ? 'spend' : mode === 'suggest' ? 'ask' : 'leave');
+
+// --- What damage rolls used of the sheet's feature riders (Mistwarden, 2026-12-22) ---
+
+/** A use as a damage roll hands it over: `spend` the slot level it takes, none where the slot stays. */
+export type RiderSpend = FifthEditionRiderUse & { spend?: number };
+/** The sheet keeps the last ones only (the backend's limit, fifthEdition.schema.ts riderUses). */
+const RIDER_USES_MAX = 20;
+
+/** The uses written to the sheet and their slots spent, each use once by its `id` (a lost answer and a second try spend nothing twice). Throws where the slot is gone. */
+export function recordRiderUses(sheet: Sheet, uses: readonly RiderSpend[]): Sheet {
+  return uses.reduce((out, { spend, ...use }) => {
+    if ((out.riderUses ?? []).some((u) => u.id === use.id)) return out;
+    const spent = spend === undefined ? out : sheetAfterCast(out, spend, true);
+    return { ...spent, riderUses: [...(spent.riderUses ?? []), use].slice(-RIDER_USES_MAX) };
+  }, sheet);
+}
+
+/** The turn a once-per-turn use counts in: the fight's turn now where the character fights in it, else null (reset by hand). */
+export const riderTurn = (combat: Pick<CombatState, 'active' | 'turnId' | 'combatants'>, characterId: string | null | undefined): string | null =>
+  combat.active && !!characterId && combat.combatants.some((c) => c.characterId === characterId) ? combat.turnId ?? null : null;
+
+/** Whether the rider's last use was in this turn (null: outside a fight). */
+export function riderUsed(sheet: Pick<Sheet, 'riderUses'>, name: string, turn: string | null): boolean {
+  const last = [...(sheet.riderUses ?? [])].reverse().find((u) => u.name === name);
+  return !!last && (last.turn ?? null) === turn;
+}
+
+/** The rider's uses of this turn taken back. */
+export const resetRiderUse = (sheet: Sheet, name: string, turn: string | null): Sheet =>
+  ({ ...sheet, riderUses: (sheet.riderUses ?? []).filter((u) => u.name !== name || (u.turn ?? null) !== turn) });
 
 /** The item row at `index`, checked to be the one the player tapped; the inventory may have changed since. */
 function itemNamed(sheet: Sheet, index: number, name: string): FifthEditionInventoryItem {

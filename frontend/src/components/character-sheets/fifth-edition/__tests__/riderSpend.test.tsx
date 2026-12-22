@@ -1,0 +1,218 @@
+// Added for Mistwarden on 2026-12-22.
+/**
+ * What a damage roll uses of the sheet's feature riders: Divine Smite's slot goes with the roll (not with Add), once;
+ * Sneak Attack counts once a turn, in a fight by the server's turn, outside one until Reset.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as React from 'react';
+import { act, render, screen, within, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { AttacksList } from '../components/AttacksList';
+import { ToastProvider } from '@/contexts/ToastContext';
+import type { SheetLive } from '../sheetLive';
+import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { recordRiderUses, resetRiderUse, type RiderSpend } from '@/utils/sheetMechanics';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
+import { useGameStore } from '@/stores/gameStore';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
+
+const feature = (name: string) => ({ name, description: '', ...srdFeatureBlocks(name) });
+const base = { attacks: [], level: 5, proficiencyBonus: 3, stats: { dexterity: { score: 18 }, strength: { score: 16 } } };
+const slots = (one: [number, number], two: [number, number]) => ({ 1: { total: one[0], expended: one[1] }, 2: { total: two[0], expended: two[1] } });
+const paladin = (spell = slots([4, 0], [2, 0])) => ({
+  ...base, class: 'Paladin', classes: [{ name: 'Paladin', level: 5 }], inventory: [{ name: 'Longsword', equipped: true }],
+  featuresAndTraits: [feature('Divine Smite')], spellcasting: { ability: 'Charisma', slots: spell, spells: [] },
+}) as unknown as FifthEditionCharacterData;
+const rogue = {
+  ...base, class: 'Rogue', classes: [{ name: 'Rogue', level: 5 }], inventory: [{ name: 'Dagger', equipped: true }], featuresAndTraits: [feature('Sneak Attack')],
+} as unknown as FifthEditionCharacterData;
+
+type Target = { tokenId: string; name: string; creatureType?: string; masked?: boolean };
+let stored: FifthEditionCharacterData;
+/** A save from another screen. */
+let write: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
+const record = vi.fn<(uses: readonly RiderSpend[]) => void>();
+/** The sheet as useSheetActions holds it: a use is written and the list drawn again; `answer` stands for the save. */
+function Sheet({ start, mode = 'auto', onRollDamage, target, answer }: {
+  start: FifthEditionCharacterData; mode?: 'auto' | 'suggest' | 'manual'; onRollDamage: () => void; target?: Target; answer?: () => Promise<boolean>;
+}) {
+  const [sheet, setSheet] = React.useState(start);
+  stored = sheet;
+  write = setSheet;
+  const live = {
+    slotsOnCast: mode,
+    recordRiders: async (uses: readonly RiderSpend[]) => {
+      record(uses);
+      if (answer && !(await answer())) return false;
+      setSheet((now) => recordRiderUses(now, uses));
+      return true;
+    },
+    resetRider: (name: string, turn: string | null) => setSheet((now) => resetRiderUse(now, name, turn)),
+  } as unknown as SheetLive;
+  return <AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet)} turn={{ data: sheet, characterId: 'me', target }} characterId="me" live={live} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />;
+}
+const draw = (props: Partial<React.ComponentProps<typeof Sheet>> = {}) => {
+  const onRollDamage = vi.fn();
+  render(<Sheet start={paladin()} onRollDamage={onRollDamage} {...props} />, { wrapper: ToastProvider });
+  return onRollDamage;
+};
+const row = (weapon: string) => within(screen.getByRole('list', { name: `Can be added on ${weapon}` }));
+const add = (name = 'Divine Smite', weapon = 'Longsword') => userEvent.click(row(weapon).getByRole('button', { name: `Add ${name} to ${weapon}` }));
+const pick = (level: number) => userEvent.click(document.querySelector(`[data-cast-row="${level}"]`) as HTMLElement);
+const damage = (expression: string) => userEvent.click(screen.getByRole('button', { name: `Damage ${expression}` }));
+const left = (level: 1 | 2) => stored.spellcasting!.slots![level]!.total - stored.spellcasting!.slots![level]!.expended;
+const fight = (turnId: string, characterId = 'me') => act(() => useGameStore.setState({
+  combat: { active: true, round: 1, currentTokenId: 't', turnId, combatants: [{ tokenId: 't', characterId }] } as never,
+}));
+
+const initial = useGameStore.getState();
+beforeEach(() => { cleanup(); record.mockClear(); });
+afterEach(() => act(() => useGameStore.setState(initial, true)));
+
+describe('Divine Smite on a weapon', () => {
+  it('spends the picked slot with the damage roll, not with Add, once', async () => {
+    const onRollDamage = draw();
+    await add();
+    await pick(2);
+    expect(record).not.toHaveBeenCalled();
+    expect(row('Longsword').getByText('2nd-level slot')).toBeTruthy();
+    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
+    await damage('1d8+3+3d8');
+    expect(onRollDamage).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(1);
+    expect([left(1), left(2)]).toEqual([4, 1]);
+    // The next roll has the weapon's dice alone and spends nothing.
+    await damage('1d8+3');
+    expect([left(1), left(2)]).toEqual([4, 1]);
+    expect(row('Longsword').queryByText(/Used/)).toBeNull();
+  });
+
+  it('spends nothing when Undo comes before the roll', async () => {
+    draw();
+    await add();
+    await pick(1);
+    await userEvent.click(row('Longsword').getByRole('button', { name: 'Undo Divine Smite on Longsword' }));
+    await damage('1d8+3');
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('takes the only level left without a menu, and says so when no slot is left', async () => {
+    draw({ start: paladin(slots([4, 3], [2, 2])) });
+    await add();
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
+    await damage('1d8+3+2d8');
+    expect(left(1)).toBe(0);
+    expect(row('Longsword').getByText('No slot left')).toBeTruthy();
+    expect((row('Longsword').getByRole('button', { name: 'Add Divine Smite to Longsword' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('rolls once and spends once on a double tap while the save is on its way', async () => {
+    let done!: (ok: boolean) => void;
+    const onRollDamage = draw({ answer: () => new Promise((resolve) => { done = resolve; }) });
+    await add();
+    await pick(1);
+    await damage('1d8+3+2d8');
+    await damage('1d8+3+2d8');
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(onRollDamage).not.toHaveBeenCalled();
+    await act(async () => done(true));
+    expect(onRollDamage).toHaveBeenCalledTimes(1);
+    expect(left(1)).toBe(3);
+  });
+
+  it('keeps the use and rolls nothing when the save fails; the next try hands over the same id', async () => {
+    let ok = false;
+    const onRollDamage = draw({ answer: () => Promise.resolve(ok) });
+    await add();
+    await pick(1);
+    await damage('1d8+3+2d8');
+    expect(onRollDamage).not.toHaveBeenCalled();
+    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
+    ok = true;
+    await damage('1d8+3+2d8');
+    expect(onRollDamage).toHaveBeenCalledTimes(1);
+    expect(record.mock.calls[1][0][0].id).toBe(record.mock.calls[0][0][0].id);
+  });
+
+  it('asks on suggest, and keeps the slot where the player says so', async () => {
+    const onRollDamage = draw({ mode: 'suggest' });
+    await add();
+    await pick(1);
+    expect(screen.getByText('Spend a 1st-level slot?')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Keep slot' }));
+    await damage('1d8+3+2d8');
+    expect(onRollDamage).toHaveBeenCalledTimes(1);
+    expect(left(1)).toBe(4);
+    await add();
+    await pick(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
+    await damage('1d8+3+2d8');
+    expect(left(1)).toBe(3);
+  });
+
+  it('by hand offers every level and spends none', async () => {
+    draw({ mode: 'manual', start: paladin(slots([4, 4], [2, 2])) });
+    await add();
+    await pick(2);
+    await damage('1d8+3+3d8');
+    expect([left(1), left(2)]).toEqual([0, 0]);
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an undead', { tokenId: 'z', name: 'Zombie', creatureType: 'undead' }, '1d8+3+3d8'],
+    ['a humanoid', { tokenId: 'z', name: 'Bandit', creatureType: 'humanoid' }, '1d8+3+2d8'],
+    ['a creature the player may not name', { tokenId: 'z', name: 'Unknown', creatureType: 'undead', masked: true }, '1d8+3+2d8'],
+  ])('against %s rolls the dice the target allows', async (_, target, expression) => {
+    draw({ target, start: paladin(slots([4, 0], [0, 0])) });
+    await add();
+    await damage(expression);
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Sneak Attack, once per turn', () => {
+  const sneak = () => add('Sneak Attack', 'Dagger');
+  const addButton = () => row('Dagger').queryByRole('button', { name: 'Add Sneak Attack to Dagger' });
+  const reset = () => userEvent.click(row('Dagger').getByRole('button', { name: 'Reset Sneak Attack on Dagger' }));
+
+  it('in a fight is used until the turn passes, also after a reload', async () => {
+    fight('t1');
+    draw({ start: rogue });
+    await sneak();
+    await damage('1d4+4+3d6');
+    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
+    expect(addButton()).toBeNull();
+    const saved = stored;
+    cleanup();
+    draw({ start: saved });
+    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
+    fight('t2');
+    expect(row('Dagger').getByText('Once per turn')).toBeTruthy();
+    expect(addButton()).toBeTruthy();
+  });
+
+  it('outside a fight, or for a character who is not in it, stays used until Reset', async () => {
+    fight('t1', 'someone else');
+    draw({ start: rogue });
+    await sneak();
+    await damage('1d4+4+3d6');
+    expect(row('Dagger').getByText('Used')).toBeTruthy();
+    await reset();
+    expect(addButton()).toBeTruthy();
+    expect(stored.riderUses).toEqual([]);
+  });
+
+  it('leaves out of the roll a use another screen made meanwhile', async () => {
+    fight('t1');
+    const onRollDamage = draw({ start: rogue });
+    await sneak();
+    act(() => write((sheet) => recordRiderUses(sheet, [{ id: 'other', name: 'Sneak Attack', turn: 't1' }])));
+    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
+    await damage('1d4+4');
+    expect(onRollDamage).toHaveBeenCalledTimes(1);
+    expect(record).not.toHaveBeenCalled();
+  });
+});

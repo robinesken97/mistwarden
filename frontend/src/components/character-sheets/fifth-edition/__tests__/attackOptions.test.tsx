@@ -96,6 +96,17 @@ describe('Reckless Attack', () => {
     expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-reckless');
   });
 
+  it('held back as a GM-only effect, its switch is off and not to press: no second one is put on', async () => {
+    socket.emitEffectApply.mockClear();
+    render(list(barbarian, { characterId: 'char-barb', heldBack: [recklessView], onRollAttack: vi.fn() }));
+    const toggle = screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toBeDisabled();
+    expect(toggle.closest('li')).toHaveTextContent('Hidden, not counted in open rolls.');
+    await userEvent.click(toggle);
+    expect(socket.emitEffectApply).not.toHaveBeenCalled();
+  });
+
   it('says on its row why the table refused it', async () => {
     socket.emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'A creature carries at most 20 effects' } as never);
     render(list(barbarian, { characterId: 'char-barb', onRollAttack: vi.fn() }));

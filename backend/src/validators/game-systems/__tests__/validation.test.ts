@@ -667,3 +667,18 @@ describe('Game Systems Validation', () => {
     });
   });
 });
+
+describe('5E riderUses (what damage rolls used of feature riders)', () => {
+  const uses = (riderUses: unknown) => fifthEditionCharacterDataSchema.shape.riderUses.safeParse(riderUses);
+
+  it('keeps the uses through a save, and a sheet without them loads unchanged', () => {
+    const list = [{ id: 'a', name: 'Sneak Attack', turn: 't1' }, { id: 'b', name: 'Divine Smite' }];
+    expect(uses(list)).toMatchObject({ success: true, data: list });
+    expect(uses(undefined)).toMatchObject({ success: true, data: undefined });
+  });
+
+  it('refuses a use without an id and more than twenty', () => {
+    expect(uses([{ name: 'Sneak Attack' }]).success).toBe(false);
+    expect(uses(Array.from({ length: 21 }, (_, i) => ({ id: `u${i}`, name: 'Sneak Attack' }))).success).toBe(false);
+  });
+});

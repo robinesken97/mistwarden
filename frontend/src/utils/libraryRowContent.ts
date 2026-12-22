@@ -369,7 +369,8 @@ function spellFamily(key: string, table: Record<string, unknown>, tiers: typeof 
   const base = m && [m[2], `lesser ${m[2]}`].find((name) => table[name]);
   return base ? [base, m[1] as SpellTier] : null;
 }
-const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+// An iPad types a curly apostrophe: "Hunter’s Mark" is the same spell.
+const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');
 
 /** The glyph a spell's name earns, with its tier. The dice log's cast lines read this alone (PlayRollLog.tsx), so it knows glyph files only; `spellMarkOf` has the other symbols. */
 export function spellOwnSymbol(name: string | null | undefined): { src: string; tier?: SpellTier } | null {

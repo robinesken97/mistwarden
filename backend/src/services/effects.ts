@@ -641,6 +641,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
       const id = randomUUID();
       (isPending ? pending : applied).push(id);
       if (!isPending) created.push(id);
+      const replacedHere = replaced.filter((r) => ('characterId' in t ? r.targetCharacterId === t.characterId : r.targetTokenId === t.tokenId));
       return {
         id,
         campaignId: member.campaignId,
@@ -651,9 +652,10 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
         concentrationOf: holder,
         clockTokenId,
         remainingRounds: rounds,
-        hidden: gm && data.hidden === true,
+        // The DM's cast over a hidden row stays hidden: casting it again from the sheet's spell list does not reveal it.
+        hidden: gm && (data.hidden === true || replacedHere.some((r) => r.hidden)),
         pending: isPending,
-        effect: { ...effect, ...keptMark(effect, replaced.filter((r) => ('characterId' in t ? r.targetCharacterId === t.characterId : r.targetTokenId === t.tokenId))) } as unknown as Prisma.InputJsonValue,
+        effect: { ...effect, ...keptMark(effect, replacedHere) } as unknown as Prisma.InputJsonValue,
         ...(data.control && {
           control: { controlledBy: data.control.controlledBy, ...(data.control.returnsTo !== undefined && { returnsTo: data.control.returnsTo }), endsOnDamage: data.control.endsOnDamage === true },
           controlRounds: data.control.rounds ?? null,

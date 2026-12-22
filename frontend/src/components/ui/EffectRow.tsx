@@ -21,7 +21,7 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import Button from './Button';
 import Tooltip from './Tooltip';
 import { cn } from '@/utils/cn';
-import type { SpellTier } from '@/utils/libraryRowContent';
+import type { SpellSymbolSpec, SpellTier } from '@/utils/libraryRowContent';
 
 /** One action in a slot: a soft button, 64 px wide. */
 export interface EffectRowAction {
@@ -42,6 +42,8 @@ export interface EffectRowProps {
   icon: ReactNode;
   /** The ring's colour (a school's or class's, libraryRowContent; grey for none). */
   ring: string;
+  /** A spell's whole disc (libraryRowContent spellSymbol), in place of `icon` and `ring`. */
+  disc?: SpellSymbolSpec;
   /** A spell family's higher tier, drawn on the ring (SymbolDisc). */
   tier?: SpellTier;
   name: string;
@@ -56,11 +58,11 @@ export interface EffectRowProps {
   className?: string;
 }
 
-export default function EffectRow({ icon, ring, tier, name, parts, chips, actions, slotWidth = 64, className }: EffectRowProps) {
+export default function EffectRow({ icon, ring, disc, tier, name, parts, chips, actions, slotWidth = 64, className }: EffectRowProps) {
   return (
     <StaticLibraryRow
       className={className}
-      symbol={<SymbolDisc ring={ring} tier={tier} className="size-10">{icon}</SymbolDisc>}
+      symbol={disc ? <SymbolDisc {...disc} className="size-10" /> : <SymbolDisc ring={ring} tier={tier} className="size-10">{icon}</SymbolDisc>}
       name={name}
       parts={parts ?? []}
       extra={chips}

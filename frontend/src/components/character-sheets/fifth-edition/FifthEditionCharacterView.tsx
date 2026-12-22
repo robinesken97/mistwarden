@@ -22,8 +22,9 @@ import { SheetAttacksList, StandardActionsSection } from './components/AttacksLi
 import { formStatBlock, withForm, type SheetForm } from './sheetForm';
 import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { sheetSpellSchool, attackRollDice } from '@/utils/sheetAttacks';
-import { critRangeOf, deriveAttacks, isCriticalHit, sheetModifiers } from '@/utils/rules/effects';
+import { attackRollDice } from '@/utils/sheetAttacks';
+import { SpellSymbols } from './components/LibraryLink';
+import { critRangeOf, deriveAttacks, isCriticalHit } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { keptD20 } from '@/utils/rollKinds';
 import type { DiceRolledEvent } from '@/types';
@@ -374,7 +375,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // The attack whose last roll was a critical hit: its damage chips roll the critical hit until one of them is rolled.
   // Its name is one stored, an equipped item's (a weapon worked out from the sheet), or a feature's attack.
   const [critFor, setCritFor] = useState<string | null>(null);
-  const derivedRows = deriveAttacks(data, sheetModifiers(data));
+  // With the effects on the character: the attack a spell gives (Spiritual Weapon) is one of them.
+  const derivedRows = deriveAttacks(data, rolledMods);
   const attackNames = [
     ...(data.attacks ?? []).map((a) => a.name),
     ...(data.inventory ?? []).filter((row) => row.equipped).map((row) => row.name),
@@ -439,7 +441,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // A skill's check names its skill and ability, for what features give it (Reliable Talent, Supreme Sneak); a custom skill (a tool) its name;
   // an ability's check its ability. The roll menu reads the same, so its die rolls what a click rolls.
   // A spell attack uses the casting ability: a heavy load (encumbrance variant) does not hinder it.
-  const spellAttackTest = (purpose: string): RollTest | undefined => ((data.spellcasting?.spells ?? []).some((sp) => purpose === attackPurpose(sp.name) || purpose.startsWith(`${attackPurpose(sp.name)} (`)) ? { kind: 'attack', spellAttack: true } : undefined);
+  const spellAttackTest = (purpose: string): RollTest | undefined => ([...(data.spellcasting?.spells ?? []), ...derivedRows.filter((row) => row.spellAttack)].some((sp) => purpose === attackPurpose(sp.name) || purpose.startsWith(`${attackPurpose(sp.name)} (`)) ? { kind: 'attack', spellAttack: true } : undefined);
   const checkTest = (purpose: string): RollTest | undefined => {
     const skill = FIFTH_EDITION_SKILLS.find((s) => `${s.label} Check` === purpose);
     if (skill) return { kind: 'check', ability: FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(skill.ability)], skill: skill.key };
@@ -1025,7 +1027,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   /** The section's one action, at the right of its header. */
   const conditionsEdit = live && <HeadButton icon={conditionsOpen ? Check : Pencil} label={conditionsOpen ? 'Done' : 'Edit'} aria-expanded={conditionsOpen} onClick={() => setConditionsOpen(!conditionsOpen)} />;
   const activeEffects = () => (
-    <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} prepares={fifthEditionPreparedMax(data, rollRules?.edition).prepares} schoolOf={(name) => sheetSpellSchool(data, name)} />
+    <SpellSymbols campaignId={character.campaignId ?? null} data={data}>
+      {(symbolOf) => <ActiveEffects effects={data.activeEffects ?? []} live={live} applied={tableEffects} characterId={character.id} spellcasting={data.spellcasting} prepares={fifthEditionPreparedMax(data, rollRules?.edition).prepares} symbolOf={symbolOf} />}
+    </SpellSymbols>
   );
 
   // ── Overview ──
@@ -1068,6 +1072,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id}
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
+            live={live}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
           <section>

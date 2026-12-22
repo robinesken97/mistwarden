@@ -6,7 +6,7 @@
  * read-only, as for a player reading another's sheet.
  */
 import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
-import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
+import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type RiderSpend, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
 import type { DamageRollPart, DamageType, HitTraits, Metamagic } from '@/utils/rules/effects';
@@ -83,6 +83,10 @@ export interface SheetLive {
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
   setInnateUsed?: (key: string, used: number) => void;
   slotsOnCast: SlotAutomation;
+  /** What a damage roll uses of feature riders (Sneak Attack's turn, Divine Smite's slot), saved before a roll that spends; false where refused. */
+  recordRiders?: (uses: readonly RiderSpend[]) => Promise<boolean>;
+  /** A rider used this turn (null: outside a fight) is free again. */
+  resetRider?: (name: string, turn: string | null) => void;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;
   /** Whether the player is asked if this cast's effect on the caster starts (the Effects rule on suggest). */

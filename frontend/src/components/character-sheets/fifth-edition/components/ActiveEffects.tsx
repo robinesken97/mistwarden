@@ -48,7 +48,7 @@ import { DISPEL_MAGIC, dispelCastLeft, forgetDispelCast } from '@/utils/spellTur
 import { isPrepared } from '@/utils/rules/fifthEdition';
 import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems/fifthEdition';
 import StateIcon from '@/components/ui/StateIcon';
-import { spellSymbol, spellType } from '@/utils/libraryRowContent';
+import { spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
 import { marksTarget } from '@/utils/castEffect';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_ROWS } from '../sheetStyle';
@@ -92,7 +92,7 @@ const timeLeft = (view: EffectView) => (view.remainingRounds !== null ? `${view.
 /** Whether an effect marks a creature (Hunter's Mark): Move puts the mark on another. */
 const marks = (view: EffectView) => marksTarget(view.effect);
 
-export function ActiveEffects({ effects, live, applied = [], characterId, schoolOf, spellcasting, prepares = true }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null; /** A spell's school by name, for its symbol's colour. */ schoolOf?: (spell: string) => string | undefined; /** The sheet's spells and slots, for whether and at what level Dispel Magic is cast. */ spellcasting?: Spellcasting; /** The character prepares spells (fifthEditionPreparedMax): Dispel Magic must be prepared; a caster who knows its spells needs it only on the list. */ prepares?: boolean }) {
+export function ActiveEffects({ effects, live, applied = [], characterId, symbolOf, spellcasting, prepares = true }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null; /** A spell's symbol by name, as the Spells tab draws it. */ symbolOf?: (spell: string) => SpellSymbolSpec | undefined; /** The sheet's spells and slots, for whether and at what level Dispel Magic is cast. */ spellcasting?: Spellcasting; /** The character prepares spells (fifthEditionPreparedMax): Dispel Magic must be prepared; a caster who knows its spells needs it only on the list. */ prepares?: boolean }) {
   const [adding, setAdding] = useState(false);
   const inFlight = usePending();
   // The effect Dispel Magic is being cast on, while its slot level is chosen.
@@ -192,7 +192,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
             const parts = view.pending ? ['Waiting for the DM'] : markedOn ? [markedOn] : [timeLeft(view), source !== view.effect.name ? source : undefined];
             return (
               <Fragment key={view.id}>
-                <EffectRow icon={symbol(effectState(view).icon, spellType(schoolOf?.(source))?.color)} ring={GREY_RING}
+                <EffectRow icon={symbol(effectState(view).icon)} ring={GREY_RING} disc={view.effect.source.kind === 'spell' ? symbolOf?.(source) : undefined}
                   name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
                 {dispelling?.view.id === view.id && (
                   // The spell list's Cast at choice (SpellcastingBlock CastPicker), for the slot Dispel Magic is cast with; under its row, in the text column.
@@ -221,9 +221,9 @@ export function ActiveEffects({ effects, live, applied = [], characterId, school
   );
 }
 
-/** The rows' ring: grey, the symbol in its spell school's colour inside it (ride mock, Active Effects `.ring.r-gry` with `.s-div`). */
+/** The ring of a row that is no spell's: grey. */
 const GREY_RING = spellSymbol(null).ring;
-const symbol = (icon: ReturnType<typeof effectState>['icon'], colour?: string) => <span style={colour ? { color: colour } : undefined}><StateIcon name={icon} size={20} /></span>;
+const symbol = (icon: ReturnType<typeof effectState>['icon']) => <StateIcon name={icon} size={20} />;
 
 /** A hand-typed effect's symbol: the table's own where it knows the name (Mage Armor is not, Bless is), else a neutral one. */
 function handState(name: string) {

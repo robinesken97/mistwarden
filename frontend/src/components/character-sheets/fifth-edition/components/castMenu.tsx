@@ -16,7 +16,7 @@ export interface CastRow {
   left: string;
 }
 
-export default function CastMenu({ name, note, rows, onChoose }: { name: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; onChoose: (choice: CastRow['choice']) => void }) {
+export default function CastMenu({ name, verb = 'Cast', note, rows, onChoose }: { name: string; /** What a row does with it. */ verb?: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; onChoose: (choice: CastRow['choice']) => void }) {
   const noteId = useId();
   // Columns only for what some row has: a symbol keeps its own, beside the words, so every symbol stands on one line down the menu. The words
   // stay on the middle (a track as wide as the symbol's mirrors it), the two 1fr tracks take the room of the phone sheet.
@@ -48,7 +48,7 @@ export default function CastMenu({ name, note, rows, onChoose }: { name: string;
       {/* 24 px of ink to the first row's words, which sit lower in a 44 px row. */}
       {note && <p id={noteId} className={cn('mb-0.5 px-3 pt-3 pb-3 text-sm text-warning-ink max-sm:mb-0 max-sm:px-0 max-sm:pb-2 pointer-coarse:mb-0 pointer-coarse:pb-2', CAP)}>{note}</p>}
       {/* One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets. */}
-      <div ref={list} role="menu" aria-label={`Cast ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown}
+      <div ref={list} role="menu" aria-label={`${verb} ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown}
         // In the phone sheet the row text stands on the head's lines, and the fill reaches past them.
         className={cn('grid gap-x-1.5 max-sm:-mx-3', symbols ? 'grid-cols-[0_auto_1fr_1.125rem_auto_1.125rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
         {rows.map((row, i) => (

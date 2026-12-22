@@ -412,7 +412,7 @@ const bestAbility = (data: unknown, keys: readonly AbilityKey[]): AbilityKey =>
 const bonusDice = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> => rollDiceTerms(targets, mods, data);
 
 export const RIDER_OFF_NOT_MARKED = 'Off: not the marked target';
-export const RIDER_OFF_NO_TARGET = 'No target selected.';
+export const RIDER_OFF_NO_TARGET = 'No target selected';
 
 /** The riders the sheet's effects carry, worked out without a slot, against `target` where one is picked. */
 export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): AttackRider[] {

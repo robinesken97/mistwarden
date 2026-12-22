@@ -82,8 +82,8 @@ export function dieTips(a: Pick<DerivedAttack, 'dieFrom' | 'source' | 'derivedFr
   return dice && from && faceOf(dice) in DIE_GLYPHS ? { [dice]: `Die from ${from}.` } : undefined;
 }
 
-/** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. */
-export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage) : []);
+/** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. A smite without a slot left stays, to say so. */
+export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damageRiderOptions(sheet as never).filter((o) => 'expression' in o.damage || o.rider.slot) : []);
 
 /**
  * The class features the roll menu adds that this weapon allows: one row each in the weapon's "Can be added" block. SRD 5.1: Sneak Attack needs a
