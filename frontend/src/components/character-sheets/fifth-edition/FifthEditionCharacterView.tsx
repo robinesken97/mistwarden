@@ -1196,7 +1196,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <div className="grid gap-4 @min-[40rem]:grid-cols-2">
             {parts.map(([title, body]) => (
               <div key={title}>
-                <BlockHeader as="h4" tone="sub" className="mb-3">{title}</BlockHeader>
+                <BlockHeader as="h4" tone="sub">{title}</BlockHeader>
                 {body}
               </div>
             ))}

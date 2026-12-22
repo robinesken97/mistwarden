@@ -6,12 +6,13 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bomb, Sparkles, Undo2, Wand2, X } from 'lucide-react';
+import { ArrowRight, Bomb, ShieldCheck, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import RolledDie from '@/components/ui/RolledDie';
 import DiceTerm from '@/components/ui/DiceTerm';
 import RollEntry from '@/components/ui/RollEntry';
+import CastMenu from '@/components/character-sheets/fifth-edition/components/castMenu';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import StateIcon from '@/components/ui/StateIcon';
@@ -34,6 +35,7 @@ import { FeedLine, What, Who } from '@/components/ui/FeedLine';
 import DiceResult from '@/components/campaign/DiceResult';
 import HealChipSample from './HealChipSample';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { OriginGlyph } from '@/components/campaign/OptionIcon';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ButtonRow, CardButton } from '@/components/campaign/map/cardParts';
 import { drawMapTip, type MapTipTone } from '@/components/campaign/map/mapTip';
@@ -125,6 +127,28 @@ function PickerSample() {
   );
 }
 
+/** The group heads of the approved sketches (sheet, then log), in their column (384 px, 16 inset), to lay one over the other. */
+function HeadSample() {
+  const heads = [
+    ...['Attacks', 'Actions', 'Reactions', 'Skills'].map((t) => <BlockHeader tone="sub">{t}</BlockHeader>),
+    <BlockHeader tone="sub" end="Level 5"><OriginGlyph kind="class" name="Paladin">Paladin</OriginGlyph></BlockHeader>,
+    <BlockHeader tone="sub">Rest</BlockHeader>,
+    <BlockHeader tone="sub">Senses and proficiencies</BlockHeader>,
+    <BlockHeader tone="sub" size={14} icon={<svg viewBox="1 3 22 18" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3 w-[.9167rem]"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>}>Abilities</BlockHeader>,
+    <BlockHeader tone="sub" size={14} icon={ShieldCheck}>Saves</BlockHeader>,
+    <BlockHeader tone="sub">Outside a fight</BlockHeader>,
+    <BlockHeader tone="sub">Round 2</BlockHeader>,
+  ];
+  return (
+    <main className="flex min-h-page flex-col items-start bg-canvas p-4 text-ink">
+      <div className="flex w-96 flex-col bg-paper px-4">
+        {/* The log's column is 372 px wide, the sheet's 352. */}
+        {heads.map((head, i) => <div key={i} data-head className={`py-2 [&>.group-head]:m-0! ${i > 8 ? '-mx-2.5' : ''}`}>{head}</div>)}
+      </div>
+    </main>
+  );
+}
+
 export default function BlocksGallery() {
   const [type, setType] = useState<DamageType>('bludgeoning');
   const [arrows, setArrows] = useState(12);
@@ -135,11 +159,26 @@ export default function BlocksGallery() {
   const [darkness, setDarkness] = useState(false);
   if (new URLSearchParams(window.location.search).has('picker')) return <main className="min-h-page bg-canvas"><PickerSample /></main>;
   if (new URLSearchParams(window.location.search).has('heal')) return <HealChipSample />;
+  if (new URLSearchParams(window.location.search).has('heads')) return <HeadSample />;
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="w-full max-w-[85rem]">
       <h1 className="font-heading text-xl font-semibold">Shared blocks</h1>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
+        {/* The content of the approved dice sketch (wuerfel-text A), to lay over it: a 368 px card body, so not on a phone. The level choice is inert, so it takes no focus. */}
+        <div className="max-md:hidden">
+          <SettingsCard title="Dice terms as sketched" note="The damage line and the level choice">
+            <div className="flex w-92 max-w-full flex-col gap-6 bg-surface">
+              <div data-sample="dice-single"><RollEntry expression="1d8+3" headline="1d8 + 3" label="Damage, Longsword" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }]} /></div>
+              <div data-sample="dice-two"><RollEntry expression="1d8+3+3d8" headline="1d8 + 3 + 3d8" label="Damage, Longsword and Divine Smite" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }]} /></div>
+              <div data-sample="dice-level" inert>
+                <CastMenu name="Divine Smite" verb="Add" onChoose={() => {}}
+                  rows={[1, 2].map((level) => ({ choice: level, label: level === 1 ? '1st level' : '2nd level', left: '', what: { text: <DiceTerm groups={[{ expression: `${level + 1}d8` }]} />, after: <DamageTypeIcon type="radiant" size={20} named /> } }))} />
+              </div>
+            </div>
+          </SettingsCard>
+        </div>
+
         <SettingsCard title="Damage types" note="Each symbol in its colour, beside its word">
           <div className="flex flex-wrap gap-x-4 gap-y-3">
             {DAMAGE_TYPES.map((t) => (
@@ -186,7 +225,7 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Dice terms" note="One group, a flat modifier, two groups, with their sources, a fixed damage">
           <div className="flex flex-col items-start gap-4 [&>*]:[text-box:trim-both_cap_alphabetic]">
-            <DiceTerm groups={[{ expression: '2d6', type: 'fire' }]} />
+            <DiceTerm groups={[{ expression: '2d6', type: 'fire' }]} size={18} />
             <DiceTerm groups={[{ expression: '1d20+7' }]} />
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing' }, { expression: '3d8', type: 'radiant' }]} size={18} />
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite' }]} />
@@ -266,7 +305,7 @@ export default function BlocksGallery() {
           </ul>
         </SettingsCard>
 
-        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, sub-headers in the accent without one. 12 px inside a block, 24 px between blocks">
+        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, group heads between two lines. 12 px inside a block, 24 px between blocks">
           <BlockStack>
             <Block>
               <BlockHeader icon={Wand2}>Spell</BlockHeader>

@@ -290,8 +290,8 @@ export default function DiceMacroManager({
             </ul>
           )}
 
-          {/* Add a new one: a ruled group (index.css ROWS), 16 px of ink on each side of its hairline. */}
-          <div className="row-group row-group-ruled">
+          {/* Add a new one: a group of its own under its head. */}
+          <div className="row-group">
             <BlockHeader as="div" tone="sub">Add a roll</BlockHeader>
             <div className="flex flex-col gap-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

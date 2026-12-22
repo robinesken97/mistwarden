@@ -26,6 +26,7 @@ import {
   type ProficiencyKind,
   type ProficiencyRow,
 } from './statBlockProficiency';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface ProficiencyEditorProps {
   statBlock: NpcStatBlock;
@@ -171,7 +172,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
   const handleRemoveCustom = (key: string) => onChange(removeCustomSkill(statBlock, key));
 
   return (
-    <div className="space-y-3 pl-1">
+    <div className="space-y-3">
       {/* Proficiency bonus — shown with its source so the derived numbers below
           are never a mystery. */}
       <div className="rounded-ui border border-hairline bg-parchment/40 px-2 py-1.5">
@@ -213,11 +214,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
       </div>
 
       <section>
-        <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-gray">
-            Saving Throws
-          </h4>
-        </div>
+        <BlockHeader tone="sub" as="h4">Saving Throws</BlockHeader>
         {saveRows.map((row) => (
           <ProficiencyRowItem
             key={row.key}
@@ -230,11 +227,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
       </section>
 
       <section>
-        <div className="mb-1 flex items-center justify-between">
-          <h4 className="text-xs font-semibold uppercase tracking-wide text-stone-gray">
-            Skills
-          </h4>
-        </div>
+        <BlockHeader tone="sub" as="h4">Skills</BlockHeader>
         {skillRows.map((row) => (
           <ProficiencyRowItem
             key={row.key}

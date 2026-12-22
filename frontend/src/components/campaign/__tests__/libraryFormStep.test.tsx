@@ -101,10 +101,10 @@ function liveScreen(start: 'narrow' | 'wide') {
 
 const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 
-/** The form's heading row, which holds its own X where it has one. */
-const headingRow = (name: string) => screen.getByRole('heading', { name }).parentElement as HTMLElement;
-/** The form itself: the box its heading row sits in. */
-const form = (name: string) => headingRow(name).parentElement;
+/** The form's group head: the words between their two lines, nothing else (a button there pushes them off the middle). */
+const head = (name: string) => screen.getByRole('heading', { name }).closest('.group-head') as HTMLElement;
+/** The form itself: the box its head sits in. */
+const form = (name: string) => head(name).parentElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -145,8 +145,7 @@ describe('the Creature Library on a narrow screen', () => {
     expect(screen.getByText('Boss Bat')).not.toBeVisible();
     // Hidden by a class of its own too, so the base styles' [hidden] rule is not needed.
     expect(classes(screen.getByPlaceholderText('Search creatures').closest('[hidden]'))).toEqual(['hidden']);
-    // Back to the list does what the form's X does, so the step has no X.
-    expect(within(headingRow('Create Custom Creature')).queryByRole('button')).toBeNull();
+    expect(within(head('Create Custom Creature')).queryByRole('button')).toBeNull();
     expect(classes(form('Create Custom Creature'))).toEqual(expect.arrayContaining(['flex-1', 'min-h-0']));
     expect(classes(form('Create Custom Creature'))).not.toContain('max-h-[70vh]');
 
@@ -235,10 +234,11 @@ describe('the Creature Library on a wide screen', () => {
     expect(classes(form('Create Custom Creature'))).not.toContain('flex-1');
   });
 
-  it("keeps the form's own X, named Close form, which closes it", async () => {
+  it('closes the form by its Cancel, its head holding no button', async () => {
     await openCreatureLibrary();
     await userEvent.click(screen.getByRole('button', { name: 'New creature' }));
-    await userEvent.click(within(headingRow('Create Custom Creature')).getByRole('button', { name: 'Close form' }));
+    expect(within(head('Create Custom Creature')).queryByRole('button')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(screen.queryByRole('heading', { name: 'Create Custom Creature' })).toBeNull();
   });
@@ -292,7 +292,7 @@ describe('Token Templates on a narrow screen', () => {
     expect(screen.getByPlaceholderText('Search templates')).not.toBeVisible();
     expect(screen.getByText('Treasure Chest')).not.toBeVisible();
     expect(classes(screen.getByPlaceholderText('Search templates').closest('[hidden]'))).toEqual(['hidden']);
-    expect(within(headingRow('New Token Template')).queryByRole('button')).toBeNull();
+    expect(within(head('New Token Template')).queryByRole('button')).toBeNull();
     expect(classes(form('New Token Template'))).toEqual(expect.arrayContaining(['flex-1', 'min-h-0']));
     expect(classes(form('New Token Template'))).not.toContain('max-h-[60vh]');
 
@@ -344,13 +344,14 @@ describe('Token Templates on a wide screen', () => {
     expect(screen.queryByTitle('Edit template')).toBeNull();
   });
 
-  it("keeps the form its border, its height cap and its own X, named Close form, which closes it", async () => {
+  it('keeps the form its border and its height cap, and closes it by its Cancel', async () => {
     await openTemplates();
     await userEvent.click(screen.getByRole('button', { name: 'New template' }));
 
     expect(classes(form('New Token Template'))).toEqual(expect.arrayContaining(['border-t', 'max-h-[60vh]', 'overflow-y-auto']));
     expect(classes(form('New Token Template'))).not.toContain('flex-1');
-    await userEvent.click(within(headingRow('New Token Template')).getByRole('button', { name: 'Close form' }));
+    expect(within(head('New Token Template')).queryByRole('button')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('heading', { name: 'New Token Template' })).toBeNull();
   });
 

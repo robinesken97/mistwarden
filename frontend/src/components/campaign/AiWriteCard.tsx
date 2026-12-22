@@ -26,6 +26,7 @@ import { useDismiss } from './TopBarMenu';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
 import '@/styles/note-markdown.css';
+import { CARD_TITLE_CLASS, TITLE_FACE } from '@/components/ui/PanelHeader';
 
 export type AiKind = 'npc' | 'read-aloud' | 'note';
 
@@ -137,7 +138,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
       </button>
       {preview && (
         <section aria-label="Preview" className="max-h-60 shrink-0 overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-ink/5 px-3 py-2">
-          <h4 className="m-0 font-heading text-base leading-6 font-semibold text-brand-ink">Preview · {preview.title}</h4>
+          <h4 className={cn('m-0 text-base leading-6', TITLE_FACE)}>Preview · {preview.title}</h4>
           {/* A heading the title is made of is not said twice. */}
           <div className="note-markdown text-sm text-ink"><Markdown>{preview.text.replace(/^#{1,6} [^\n]*\n+/, '')}</Markdown></div>
         </section>
@@ -187,7 +188,7 @@ function Card({ open, onClose, children }: { open: boolean; onClose: () => void;
     >
       <div className="flex min-h-10 items-center gap-u12 pt-u16">
         <TitleTile icon={Wand} />
-        <h3 className="m-0 min-w-0 flex-1 truncate font-heading text-lg leading-6 font-bold text-brand-ink">AI writing help</h3>
+        <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>AI writing help</h3>
         <button type="button" onClick={onClose} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>

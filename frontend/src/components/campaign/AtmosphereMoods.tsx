@@ -120,7 +120,7 @@ export function MoodGrid({ campaignId, moods, error, reload }: {
 
   return (
     <section>
-      <div className="mb-3 flex items-center justify-between gap-u8">
+      <div className="group-head-row">
         <BlockHeader tone="sub">Moods</BlockHeader>
         {moods && moods.length > 0 && (
           <button

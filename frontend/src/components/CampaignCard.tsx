@@ -18,6 +18,7 @@ import { CampaignRole } from '@/types';
 import type { Campaign, CampaignStatus } from '@/types';
 import { Users, Calendar, Crown, Eye, Gamepad2, KeyRound, Trash2 } from 'lucide-react';
 import GameSystemBadge from './common/GameSystemBadge';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 interface CampaignCardProps {
   campaign: Campaign;
@@ -157,8 +158,7 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
       </div>
 
       {/* Campaign Name */}
-      <h3 className={`text-xl font-semibold text-brand-ink mb-2 ${mayDelete ? 'pr-28' : 'pr-20'}
-                     group-hover:text-spirit-ink transition-colors`}>
+      <h3 className={`${CARD_TITLE_CLASS} mb-2 break-words ${mayDelete ? 'pr-28' : 'pr-20'}`}>
         {campaign.name}
       </h3>
 

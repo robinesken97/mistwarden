@@ -92,7 +92,7 @@ export function StaleSaveDialog({
       {nothingToCarry && <Hint className="mt-4">Everything you changed is already in the newest version.</Hint>}
 
       {(applied.length > 0 || withNewPicture) && (
-        <RowGroup title="Your changes" className="row-group-ruled">
+        <RowGroup title="Your changes">
           <div className={cn('max-h-48 overflow-y-auto', conflicts.length === 0 && '-mb-3')}>
             {applied.map((edit) => (
               <Row key={edit.path.join('.')} title={describePath(edit.path, merged)} line={describeValue(edit.mine)} />
@@ -103,7 +103,7 @@ export function StaleSaveDialog({
       )}
 
       {conflicts.length > 0 && (
-        <RowGroup title="Changed in both places" note="These were changed by you and in the newest version. Choose which to keep." className="row-group-ruled">
+        <RowGroup title="Changed in both places" note="These were changed by you and in the newest version. Choose which to keep.">
           {conflicts.map((conflict, i) => {
             const key = conflict.path.join('.');
             return (

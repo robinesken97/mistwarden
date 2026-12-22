@@ -8,7 +8,6 @@ import { statBlockIcon } from '@/utils/tokenIcons';
 import TokenSymbol from './TokenSymbol';
 import { useState, useEffect, useCallback, useRef, type RefObject } from 'react';
 import {
-  X,
   Loader2,
   Stamp,
   Pencil,
@@ -45,6 +44,7 @@ import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { BlockHeader } from '@/components/ui/Block';
 import { Select } from '@/components/ui/Input';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
@@ -723,17 +723,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[60vh]'
       )}
     >
-      <div className="flex items-center justify-between">
-        <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-brand-ink uppercase tracking-wide">
-          {isEdit ? 'Edit Template' : 'New Token Template'}
-        </h3>
-        {/* As a step, Back to the list above the form does this. */}
-        {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="text-stone-gray hover:text-ink p-0.5">
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
+      <BlockHeader tone="sub" ref={headingRef} tabIndex={-1} className="[--sub-above:1rem]">{isEdit ? 'Edit Template' : 'New Token Template'}</BlockHeader>
 
       {formError && (
         <div className="text-xs text-danger-ink bg-danger/10 rounded-sm px-2 py-1">{formError}</div>

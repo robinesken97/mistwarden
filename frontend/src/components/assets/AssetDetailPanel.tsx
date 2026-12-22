@@ -35,6 +35,7 @@ import { Row } from '@/components/ui/Row';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 interface AssetDetailPanelProps {
   asset: Asset;
@@ -249,7 +250,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
         <div className="sticky top-0 z-10 bg-surface border-b border-hairline py-6 pl-6 pr-4">
           <div className="flex items-start justify-between">
             <div className="flex-1 min-w-0">
-              <SlideOverTitle className="text-2xl font-bold text-brand-ink mb-1 truncate">
+              <SlideOverTitle className={`${CARD_TITLE_CLASS} mb-1 break-words`}>
                 {currentAsset.name}
               </SlideOverTitle>
               <div className="flex items-center gap-2 flex-wrap">

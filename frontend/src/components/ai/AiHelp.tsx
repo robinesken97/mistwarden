@@ -20,6 +20,7 @@ import TitleTile from '@/components/ui/TitleTile';
 import { CAP, EX } from '@/components/ui/SettingsBlocks';
 import { Tag } from '@/components/ui/SettingsBlocks';
 import type { AiDraftResult, AiHelpStatus } from '@/types/aiHelp';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** The help's state for a campaign: null while it loads, `failed` when this member cannot use it at all (a spectator, an old server). */
 export function useAiHelpStatus(campaignId: string | null | undefined) {
@@ -147,7 +148,7 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
     return (
       <section aria-label={title} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
         <div className="flex min-h-6 items-center justify-between gap-3">
-          <h4 className="text-base font-semibold leading-6 text-ink">{title}</h4>
+          <h4 className={cn('leading-6', CARD_TITLE_CLASS)}>{title}</h4>
           <Tag>Draft by AI</Tag>
         </div>
         <Textarea
@@ -171,7 +172,7 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
   return (
     <section aria-label={title} aria-busy={busy} className="flex flex-col gap-3 rounded-xl bg-ink/5 p-4">
       <div className="flex min-h-10 items-center justify-between gap-u12">
-        <h4 className="flex min-w-0 items-center gap-u12 text-base font-semibold leading-6 text-ink"><TitleTile icon={Sparkles} className="bg-canvas!" />{title}</h4>
+        <h4 className={cn('flex min-w-0 items-center gap-u12 leading-6', CARD_TITLE_CLASS)}><TitleTile icon={Sparkles} className="bg-canvas!" />{title}</h4>
         <button type="button" onClick={onClose} aria-label="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}><X className="size-[1.125rem]" aria-hidden="true" /></button>
       </div>
       <fieldset disabled={busy} className={cn('m-0 flex min-w-0 flex-col gap-3 border-0 p-0', busy && 'opacity-60')}>

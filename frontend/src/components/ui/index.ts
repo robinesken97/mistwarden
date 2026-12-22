@@ -17,7 +17,7 @@ export { default as Price, CoinIcon, COIN_NAMES, type Coin, type PriceProps } fr
 export { default as QuantitySelect, type QuantitySelectProps } from './QuantitySelect';
 export { default as AutomationHint, type AutomationHintProps } from './AutomationHint';
 export { default as IconButton, type IconButtonProps, type IconButtonTone } from './IconButton';
-export { PanelHeader, SectionHeader, type PanelHeaderProps, type SectionHeaderProps } from './PanelHeader';
+export { PanelHeader, type PanelHeaderProps } from './PanelHeader';
 export { default as ListRow, type ListRowProps } from './ListRow';
 export { default as StatusPill, type StatusPillProps, type StatusPillTone } from './StatusPill';
 export { SettingsPage, SettingsCard, SettingsRow, SettingsSegRow, SettingsSplitRow, SettingsField, OnOff, PAGE_PAD, CAP, EX, FIELD, type SettingsTab } from './SettingsBlocks';

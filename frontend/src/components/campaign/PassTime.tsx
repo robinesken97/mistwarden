@@ -49,7 +49,7 @@ export default function PassTime({ rules }: { rules?: unknown }) {
     <button key={step.label} type="button" aria-label={step.name} className={`${BUTTON} ${span}`} disabled={passing.pending()} onClick={() => pass(step)}><span className={CAP}>{step.label}</span></button>
   );
   return (
-    <RowGroup data-pass-time="" title="Pass time" className="row-group-ruled">
+    <RowGroup data-pass-time="" title="Pass time">
       <div className="grid grid-cols-6 gap-2">
         {MINUTES.map((step) => button(step, 'col-span-2'))}
         {RESTS.map((step) => button(step, 'col-span-3'))}

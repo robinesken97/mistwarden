@@ -20,13 +20,14 @@ import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import { PHONE_SHEET_EDGES } from '@/constants/layout';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { useStatBlockCards } from './statCardSlots';
 import { useCreatureParts } from './creatureParts';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 interface StatBlockCardsProps {
   /** A phone: one sheet on the dock. */
@@ -66,13 +67,13 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
       <BottomSheet
         open
         title={tokenDisplayName(first.token)}
+        subtitle={squareOf(first.token)}
         height={height}
         onHeightChange={setHeight}
         onClose={() => { close(first.token.id); setHeight('half'); }}
         edges={PHONE_SHEET_EDGES}
       >
         <Block className="px-4 pb-4">
-          <Hint>{squareOf(first.token)}</Hint>
           {body(first.token, first.statBlock)}
         </Block>
       </BottomSheet>
@@ -152,7 +153,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
         <Row
           flush
           className="min-w-0 flex-1"
-          title={<h3 className="contents font-heading text-lg leading-6 font-bold text-brand-ink">{name}</h3>}
+          title={<h3 className={cn('contents leading-6', CARD_TITLE_CLASS)}>{name}</h3>}
           line={square}
           trailing={<>
             {pinned !== null && (
