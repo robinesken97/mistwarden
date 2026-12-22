@@ -189,6 +189,21 @@ describe('the GM\'s cards', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('counts only what an Apply that failed halfway left, also where the event comes with a reload', () => {
+    const [orc, imp] = resolved().targets;
+    const landed = { ...orc, damage: { ...orc.damage!, applied: true } };
+    store().eventArrived(resolved({ targets: [landed, imp] }));
+    gm();
+    expect(button('Apply 28 damage')).toBeEnabled();
+    // Everything landed, only the event was not closed.
+    act(() => store().eventArrived(resolved({ targets: [landed, { ...imp, damage: { ...imp.damage!, applied: true } }] })));
+    expect(button('Done')).toBeEnabled();
+    expect(screen.getByRole('region')).not.toHaveTextContent('The app sets nothing here');
+    const heal = (applied: boolean) => ({ amount: 12, applied });
+    act(() => { store().reset(); store().eventArrived(event({ stage: 'resolved', against: null, damage: undefined, onSuccess: undefined, spell: undefined, kind: 'heal', heal: { rollId: null, total: 12 }, targets: [{ creature: creature('orc', 'Grak'), heal: heal(true) }, { creature: creature('imp', 'Imp'), heal: heal(false) }] })); });
+    expect(button('Apply 12 healing')).toBeEnabled();
+  });
+
   it('Later puts a result away as one button that brings it back', async () => {
     store().eventArrived(resolved());
     gm();

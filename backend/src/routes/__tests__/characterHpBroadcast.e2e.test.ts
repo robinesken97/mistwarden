@@ -45,8 +45,10 @@ jest.mock('../../websocket/utils', () => ({
 // The hit points go to whoever may read them (services/sheetHp.ts, its own tests); here, what the route sends.
 jest.mock('../../services/sheetHp', () => ({
   ...jest.requireActual('../../services/sheetHp'),
-  emitToSheetHpReaders: jest.fn(async (_io: unknown, campaignId: string, _characterId: string, event: string, payloadFor: (reader: object) => unknown) => {
-    mockBroadcasts.push({ campaignId, event, data: payloadFor({}) });
+  emitHitPoints: jest.fn(async (_io: unknown, campaignId: string, characterId: string) => {
+    const { hitPointsSent } = jest.requireActual<typeof import('../../services/sheetHp')>('../../services/sheetHp');
+    const hp = (await hitPointsSent(campaignId, [await prisma.character.findUniqueOrThrow({ where: { id: characterId } })]))(characterId, false);
+    mockBroadcasts.push({ campaignId, event: 'character.hp.updated', data: { characterId, hp } });
   }),
 }));
 

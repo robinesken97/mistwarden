@@ -209,7 +209,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
   );
 }
 
-/** A spell's damage roll as the typed part it carries: each damage entry is a roll of its own. */
+/** A damage entry as the typed part its roll carries. */
 export const typedPart = (part: Pick<DamagePart, 'expression' | 'type'>): DamageRollPart[] => [{ expression: part.expression, type: readDamageType(part.type) }];
 
 /** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
@@ -392,9 +392,11 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).
     const lasts = metamagic.includes('Extended Spell') ? extendedDuration(duration) ?? duration : duration;
     // Overchannel rolls the damage with the cast (at its most), at the spell's own level too.
-    const raised = at !== null && (at > spell.level || overchannel) && linked?.damage && !NO_DAMAGE_ON_CAST.has(linked.name)
-      ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel })[0] : undefined;
-    const grown = raised && modifiedDamage([raised], spell, linked, at!, sheet, mods)[0];
+    const entries = at !== null && (at > spell.level || overchannel) && linked?.damage && !NO_DAMAGE_ON_CAST.has(linked.name)
+      ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel }) : [];
+    // Entries that add up are one roll, a typed part each (as combatRequests sends them); else they are alternatives and the first rolls.
+    const raised = damageAddsUp(spell.name) ? entries : entries.slice(0, 1);
+    const grown = raised.length ? modifiedDamage(raised, spell, linked, at!, sheet, mods) : null;
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the cast window.
     const healed = live?.slotsOnCast === 'auto' ? healAt(at) : null;
     return {
@@ -407,7 +409,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
         purpose: healed.purpose, ...(healsOther && healed.selfTerms.length ? { healsOther: true } : {}),
       } } : {}), ritual: !innate && slotLevel === null && spell.level > 0, spend: innate ? spend && !!innate.uses : spend,
       ...(innate ? { innate: { key: innate.key, source: innate.source, level: innate.level } } : {}),
-      ...(grown ? { damage: { expression: grown.expression, purpose: damagePurpose(spell.name, [levelName(at!), ...grown.terms.map(spellTermText)].join(', ')), damageParts: typedPart(grown) } } : {}),
+      ...(grown ? { damage: { expression: grown.map((p) => p.expression).join('+'), purpose: damagePurpose(spell.name, [levelName(at!), ...grown.flatMap((p) => p.terms).map(spellTermText)].join(', ')), damageParts: grown.flatMap(typedPart) } } : {}),
       ...(spell.concentration ? { concentration: { spell: spell.name, ...(spell.librarySpellId ? { librarySpellId: spell.librarySpellId } : {}), ...(lasts ? { duration: lasts } : {}) }, keepConcentration } : {}),
     };
   };
