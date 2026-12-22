@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useState } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { Character, Token } from '@/types';
-import type { EffectApplyAck, EffectApplyRequest } from '@/types/effects';
+import type { EffectApplyAck, EffectApplyRequest, EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { useGameStore } from '@/stores/gameStore';
@@ -21,9 +21,11 @@ const data = (expended = 0) => ({
   spellcasting: { slots: { '1': { total: 4, expended }, '3': { total: 2, expended: 0 } } },
 }) as unknown as FifthEditionCharacterData;
 
-function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean } = {}) {
+function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean; gm?: boolean } = {}) {
   /** What happened, in order. */
   const order: string[] = [];
+  /** The chat lines, each with whether it went to the DMs only. */
+  const lines: [string, boolean][] = [];
   let stored = { id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data: data(opts.expended) } as unknown as Character;
   mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
   mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => { order.push('saved'); stored = { ...stored, data: body.data } as unknown as Character; return { character: stored }; });
@@ -32,8 +34,8 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
   const hook = renderHook(() => {
     const [held, setCharacter] = useState(stored);
     return useSheetActions({
-      character: held, setCharacter, canEdit: true, isGm: false, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation } as never,
-      logLine: async () => { order.push('said'); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; },
+      character: held, setCharacter, canEdit: true, isGm: !!opts.gm, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation } as never,
+      logLine: async (text, secret) => { order.push('said'); lines.push([text, !!secret]); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; },
       socket: opts.noTable ? null : socket as never,
     });
   });
@@ -41,7 +43,7 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
     await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
   };
   const asks = () => hook.result.current.sheetProps.live!.effectAsks!({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
-  return { hook, order, emitEffectApply, cast, asks, problem: () => hook.result.current.sheetProblem };
+  return { hook, order, lines, emitEffectApply, cast, asks, problem: () => hook.result.current.sheetProblem };
 }
 const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
 const select = (t: Token) => useGameStore.setState({ tokens: { [t.id]: t }, selectedTokenId: t.id });
@@ -143,5 +145,53 @@ describe('a caster-only spell cast from the sheet', () => {
     const { cast, emitEffectApply } = setup({ answer: { ok: false, error: 'No answer from the server.', local: true } });
     await cast(mark);
     expect(emitEffectApply).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a spell the DM runs hidden, cast again from the sheet', () => {
+  const run = (name: string, over: Partial<EffectView> = {}) => useGameStore.getState().setEffects([{
+    id: 'fx', targetCharacterId: 'c1', sourceCharacterId: 'c1', concentrationOf: 'c1', hidden: true, pending: false,
+    effect: { name, source: { kind: 'spell', name }, modifiers: [], concentration: true }, ...over,
+  } as unknown as EffectView]);
+  const bless = { name: 'Bless', concentration: { spell: 'Bless' } };
+
+  it("stays hidden (Hunter's Mark): the new effect and the chat line are the DM's alone, though the save ends the old row first", async () => {
+    run("Hunter's Mark");
+    const { cast, emitEffectApply, lines } = setup({ gm: true });
+    mocks.updateCharacter.mockImplementationOnce(async (_id: string, body: { data: FifthEditionCharacterData }) => {
+      useGameStore.getState().setEffects([]);
+      return { character: { id: 'c1', data: body.data, updatedAt: 'v2' } };
+    });
+    await cast(mark);
+    expect(emitEffectApply.mock.calls[0][0].hidden).toBe(true);
+    expect(lines.map((l) => l[1])).toEqual([true]);
+  });
+
+  it('keeps the chat line of a Bless it holds on others to the DMs', async () => {
+    run('Bless', { targetCharacterId: 'ally' });
+    const { cast, emitEffectApply, lines } = setup({ gm: true });
+    await cast(bless);
+    expect(emitEffectApply).not.toHaveBeenCalled();
+    expect(lines.map((l) => l[1])).toEqual([true]);
+  });
+
+  it('does not name the hidden spell it ends to the players', async () => {
+    run('Bless', { targetCharacterId: 'ally' });
+    const { cast, lines } = setup({ gm: true });
+    await cast(bless);
+    await cast(mark);
+    expect(lines.slice(1)).toEqual([[expect.stringContaining('ends concentration on'), true], [expect.stringContaining("Hunter's Mark"), false]]);
+  });
+
+  it.each<[string, Partial<EffectView>, boolean]>([
+    ['the running spell is not hidden', { hidden: undefined }, true],
+    ["another caster's spell is the hidden one", { sourceCharacterId: 'c2', concentrationOf: 'c2' }, true],
+    ['a player casts', {}, false],
+  ])('stays public where %s', async (_what, over, gm) => {
+    run("Hunter's Mark", over);
+    const { cast, emitEffectApply, lines } = setup({ gm });
+    await cast(mark);
+    expect(emitEffectApply.mock.calls[0][0]).not.toHaveProperty('hidden');
+    expect(lines.map((l) => l[1])).toEqual([false]);
   });
 });

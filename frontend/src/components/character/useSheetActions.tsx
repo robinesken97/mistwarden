@@ -32,6 +32,7 @@ import { applyRollMode } from '@/utils/rollModes';
 import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
+import { spellKey } from '@/utils/rules/effects/srdSpells';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
@@ -77,7 +78,8 @@ export interface SheetActionsOptions {
   /** Off the table (the play page with none joined): the page rolls the die and the spend and healing are a saved change to the sheet. `spendHitDie` wins where given. */
   hitDiceBySave?: boolean;
   /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
-  logLine?: (text: string) => Promise<boolean>;
+  /** `secret`: the line of a spell that runs hidden, for the DMs only (the chat's `sheet.secret`). */
+  logLine?: (text: string, secret?: boolean) => Promise<boolean>;
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
   rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
   /**
@@ -296,8 +298,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // Said in the log or chat once a change is saved, never inside it; a refusal is said where the sheet shows its problems, after what already stands there.
-  const say = async (text: string, failed = 'The change was saved but could not be posted to the chat.') => {
-    if (logLine && !(await logLine(text).catch(() => false))) {
+  const say = async (text: string, failed = 'The change was saved but could not be posted to the chat.', secret?: boolean) => {
+    if (logLine && !(await (secret ? logLine(text, true) : logLine(text)).catch(() => false))) {
       setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
     }
   };
@@ -356,13 +358,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // asked before (effectAsks).
   const effectsRule = withAutomationDefaults(automation as CampaignAutomation | null | undefined).effects;
   const effectOf = (request: CastRequest) => (effectsRule === 'manual' || request.noEffect ? undefined : casterEffect(request, mappings));
-  const putInForce = async (request: CastRequest): Promise<string | null> => {
+  const putInForce = async (request: CastRequest, hidden: boolean): Promise<string | null> => {
     const effect = effectOf(request);
     if (!effect) return null;
     if (!socket) return `${request.name} was cast. No table is joined, so its effect is not applied.`;
     const markTarget = marksTarget(effect) && attackTarget
       ? attackTarget.characterId ? { characterId: attackTarget.characterId } : { tokenId: attackTarget.tokenId! } : undefined;
-    const payload = { targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect };
+    const payload = { targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect, ...(hidden && { hidden }) };
     let answer = await socket.emitEffectApply({ ...payload, ...(markTarget && { markTarget }) });
     // The mark may be what was refused (a creature the player may not name): the spell runs without it, and its row asks for a target.
     if (!answer.ok && !answer.local && markTarget) answer = await socket.emitEffectApply(payload);
@@ -371,8 +373,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       : `${request.name} was cast, but its effect did not start: ${answer.error.replace(/\.?$/, '.')}`;
   };
 
+  // The DM's spell that runs hidden stays so when cast again: the save ends the old rows first, so the server finds nothing to take it from.
+  const runsHidden = (spell: string) => isGm && useGameStore.getState().effects.some((e) => e.hidden
+    && (e.concentrationOf ?? e.sourceCharacterId) === character.id && spellKey(e.effect.source.name) === spellKey(spell));
+
   const cast = (request: CastRequest) => {
     const held = sheetNow.concentration ?? null;
+    const hidden = runsHidden(request.name);
+    const endsHidden = !!held && runsHidden(held.spell);
     // The turn's spell rules (utils/spellTurn.ts): a warning, never a refusal.
     const turn = castTurnKey(useGameStore.getState().combat, character.id);
     const turnCast = { level: request.spellLevel, slot: request.slotLevel !== null && !request.ritual, cost: request.cost ?? null };
@@ -415,13 +423,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         // The effect row's Dispel right after is this cast: it spends no second slot (utils/spellTurn.ts).
         if (spends && request.name === DISPEL_MAGIC) noteDispelCast(character.id, request.slotLevel!);
         // After the save, which ends the effects of the concentration held before (the same spell's too), and before any dice.
-        const notInForce = await putInForce(request);
+        const notInForce = await putInForce(request, hidden);
         if (notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
-        if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell));
+        if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
         const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
         const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
         const rolls = [damage && rollText(damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
-        await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.');
+        await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.', hidden);
         // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
         // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
         // save owed for hit points lost, routes/characters.ts withConcentrationSave). The use counts in the same change as that damage, so a

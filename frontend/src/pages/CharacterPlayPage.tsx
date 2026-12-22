@@ -181,13 +181,13 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
     ownsCharacter: character.userId === me.id,
     socket: canRoll && joined ? socket : null,
     // A cast is a line in the roll log, and at a campaign's table in its chat as well (never a roll).
-    logLine: async (text) => {
+    logLine: async (text, secret) => {
       rolls.addLine(`${character.name} ${text}`, character.name);
       if (!campaignId) return true;
       if (!socket || !joined) return false;
       return (await socket.sendChatMessage({
         content: text,
-        sheet: { characterId: character.id },
+        sheet: { characterId: character.id, ...(secret && { secret }) },
         type: MessageType.PLAYER,
         clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       })).ok;
