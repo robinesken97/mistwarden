@@ -199,6 +199,20 @@ describe('the GM\'s cards', () => {
     expect(within(screen.getByRole('region')).queryByText('not set')).toBeNull();
   });
 
+  it('healing and an effect that wait: what Apply does, no save and no attack', () => {
+    const heal = (withheld?: 'undead') => ({ amount: 12, applied: false, ...(withheld && { withheld }) });
+    const plain = { stage: 'resolved' as const, against: null, damage: undefined, onSuccess: undefined, spell: undefined };
+    store().eventArrived(event({ ...plain, kind: 'heal', heal: { rollId: null, total: 12 }, targets: [{ creature: creature('orc', 'Grak'), heal: heal() }, { creature: creature('imp', 'Zombie'), heal: heal('undead') }] }));
+    gm();
+    const card = screen.getByRole('region', { name: 'Healing, result' });
+    expect(card).toHaveTextContent(/Maren heals Grak and Zombie/);
+    expect(card).toHaveTextContent('Not healed: undead.');
+    expect(button('Apply 12 healing')).toBeEnabled();
+    act(() => { store().reset(); store().eventArrived(event({ ...plain, kind: 'effect', spell: { id: null, name: 'Bless', slotLevel: 1 }, targets: ['orc', 'imp'].map((id) => ({ creature: creature(id, id), consequences: [{ kind: 'effect', name: 'Bless', status: 'proposed' }] })) as CombatTargetSent[] })); });
+    expect(button('Apply Bless to 2')).toBeEnabled();
+    expect(screen.getByRole('region', { name: 'Bless, result' })).not.toHaveTextContent(/fail|save|attack/i);
+  });
+
   it('says what was not set after Apply, until Done, after a reload too', async () => {
     store().eventArrived(held('applied', 'proposed'));
     const { unmount } = gm();

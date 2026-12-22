@@ -88,6 +88,17 @@ describe('casting through the sheet actions', () => {
     expect(logLine).toHaveBeenLastCalledWith('regains 4 HP (Blessed Healer)');
   });
 
+  it('neither rolls nor logs a heal the server rolled, and still gives the caster Blessed Healer\'s own', async () => {
+    const heal = { expression: '2d8+7', purpose: 'Cure Wounds Healing', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 4 }], healsOther: true, onServer: true };
+    const rollTotal = vi.fn(async () => 18);
+    const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 20, current: 10, temporary: 0 } }), rollTotal });
+    act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Cure Wounds', spellLevel: 1, slotLevel: 2, ritual: false, spend: false, heal, onServer: true }); });
+    await flush();
+    expect(rollTotal).not.toHaveBeenCalled();
+    expect(srv.data().hp?.current).toBe(14);
+    expect(logLine.mock.calls).toEqual([['casts Cure Wounds (2nd level)'], ['regains 4 HP (Blessed Healer)']]);
+  });
+
   it('logs a cantrip and a ritual without touching the sheet', async () => {
     const { hook, logLine } = setup();
     act(() => { void hook.result.current.sheetProps.live!.cast({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false }); });

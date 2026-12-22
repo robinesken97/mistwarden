@@ -116,8 +116,14 @@ const CombatSaveRequestSchema = z.object({
   .refine((r) => r.targetTokenIds.length > 0 || r.area !== undefined, { error: 'A save needs a target or an area' })
   .refine((r) => !r.abilities || r.abilities.includes(r.ability), { error: 'The ability must be one of the abilities' });
 
-/** `combat.request`: an attack on one target, or saves of several. */
-export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema]);
+const plainRequest = { mapId: id, actorTokenId: id, casting: casting.optional(), secret: z.boolean().optional() };
+const someTokenIds = tokenIds.refine((ids) => ids.length > 0, { error: 'Pick a target first' });
+const CombatHealRequestSchema = z.object({ kind: z.literal('heal'), ...plainRequest, targetTokenIds: someTokenIds, heal: z.object({ expression }).strict(), spell: spell.optional() }).strict();
+const CombatEffectRequestSchema = z.object({ kind: z.literal('effect'), ...plainRequest, targetTokenIds: someTokenIds, spell }).strict();
+const CombatCastRequestSchema = z.object({ kind: z.literal('cast'), ...plainRequest, targetTokenIds: tokenIds, spell }).strict();
+
+/** `combat.request`: an attack on one target, saves of several, or a cast with neither (healing, an effect, a cast only told). */
+export const CombatRequestSchema = z.discriminatedUnion('kind', [CombatAttackRequestSchema, CombatSaveRequestSchema, CombatHealRequestSchema, CombatEffectRequestSchema, CombatCastRequestSchema]);
 
 /** `combat.save`: a pending save answered (CombatSaveAnswer). */
 export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
@@ -192,7 +198,7 @@ const target = z.object({
     unread: z.array(z.string().max(500)).max(20).optional(),
     secret: z.literal(true).optional(),
   }).strict().optional(),
-  heal: z.object({ amount, applied: z.boolean() }).strict().optional(),
+  heal: z.object({ amount, applied: z.boolean(), withheld: z.enum(['undead', 'construct']).optional() }).strict().optional(),
   consequences: consequences.optional(),
   reactions: reactions.optional(),
   pending: z.literal(true).optional(),
@@ -220,6 +226,7 @@ export const CombatEventSchema = z.object({
     total: amount,
     traits: traits.optional(),
   }).strict().optional(),
+  heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   weapon: weapon.optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),

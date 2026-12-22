@@ -32,7 +32,10 @@ import type { DamageRollPart } from './damageParts';
 import type { AbilityKey, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
 
-/** The word the log names an entry by. A spell cast is `cast` whether it asks for a save or makes an attack; `against` says which. */
+/**
+ * The word the log names an entry by. A spell that asks for a save or makes an attack is `cast`; `against` says which. A cast with neither
+ * is `heal` (it gives hit points back), `effect` (it leaves its effect) or `cast` (nothing the server does), by its request; `against` is null.
+ */
 export const COMBAT_EVENT_KINDS = ['attack', 'save', 'check', 'damage', 'heal', 'effect', 'cast'] as const;
 export type CombatEventKind = (typeof COMBAT_EVENT_KINDS)[number];
 
@@ -102,10 +105,21 @@ export interface CombatDamageTaken {
   secret?: true;
 }
 
-/** Hit points given back. `amount` withheld as `CombatDamageTaken.amount` is (a capped heal tells the hit points). */
+/** The healing rolled, once for every target. Public, as the damage is: the dice are on the table. */
+export interface CombatHealRolled {
+  rollId: string | null;
+  total: number;
+}
+
+/**
+ * Hit points given back: the healing rolled until it is `applied`, then what the target gained (its maximum caps it).
+ * `amount` withheld as `CombatDamageTaken.amount` is (a capped heal tells the hit points).
+ */
 export interface CombatHealTaken {
   amount: number;
   applied: boolean;
+  /** GMs only: the server gives it none, for most healing has no effect on such a creature; the GM's to give by hand. */
+  withheld?: 'undead' | 'construct';
 }
 
 /**
@@ -235,6 +249,7 @@ export interface CombatEvent {
   /** An attack's d20 roll (or a lone check's). */
   roll?: CombatRoll;
   damage?: CombatDamageRolled;
+  heal?: CombatHealRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
   /** The weapon an attack is made with, by the name the sheet gives it (the log: "attacks with Longsword"). Sent as the spell's name is: a secret event's to its actor's controller and the GMs only. */
@@ -280,7 +295,8 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
 
 /**
  * The event as one viewer is sent it. A DC is withheld from a player except on their own target's save and on their own
- * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all.
+ * cast (the DC is on their sheet). An event whose targets are all left out for a viewer is not sent to that viewer at all;
+ * one with no targets (a `cast`) goes to who is sent its actor's token, and to the actor's controller.
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
@@ -372,7 +388,35 @@ export interface CombatSaveRequest {
   secret?: boolean;
 }
 
-export type CombatRequest = CombatAttackRequest | CombatSaveRequest;
+/** What a cast without an attack or a save shares: who casts, at whom, with what. The slot is the sheet's cast path's to spend. */
+interface CombatPlainRequest {
+  mapId: string;
+  actorTokenId: string;
+  targetTokenIds: string[];
+  casting?: CombatCasting;
+  secret?: boolean;
+}
+
+/** A client asks the server to heal: one roll, the same for each target (one at least). `spell` absent: a potion or a feature. Where the spells table has an effect for the spell too (Aid), it goes on with it. */
+export interface CombatHealRequest extends CombatPlainRequest {
+  kind: 'heal';
+  heal: { expression: string };
+  spell?: { id?: string; name: string; slotLevel?: number };
+}
+
+/** A client asks the server to put a spell's effect on each target (one at least; Bless): the spells table's, for this slot. */
+export interface CombatEffectRequest extends CombatPlainRequest {
+  kind: 'effect';
+  spell: { id?: string; name: string; slotLevel?: number };
+}
+
+/** A cast the server only tells (Misty Step): no roll, nothing on anybody, targets or none. */
+export interface CombatCastRequest extends CombatPlainRequest {
+  kind: 'cast';
+  spell: { id?: string; name: string; slotLevel?: number };
+}
+
+export type CombatRequest = CombatAttackRequest | CombatSaveRequest | CombatHealRequest | CombatEffectRequest | CombatCastRequest;
 
 /**
  * A cast's options (castingOptions.ts), each checked by the server against the actor's sheet and the spell's row:

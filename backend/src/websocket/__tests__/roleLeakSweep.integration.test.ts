@@ -1314,6 +1314,91 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
 });
 
 /**
+ * Casts with neither an attack nor a save (`heal`, `effect`, `cast`), asked by the GM: Aldra heals Bob's rogue, the orc and
+ * the hidden creature with one roll; the hidden creature then puts Shield of Faith on the orc and makes a cast with no
+ * target. Members are sent what was rolled, never what the orc gained (its hit points are nobody's to read), nothing of the
+ * hidden creature, not even that one target more was healed, and nothing at all of the cast.
+ */
+describe('healing, an effect and a cast only told, a hidden creature among them', () => {
+  // The orc is GAINED below its maximum, under what is rolled: the number is its hit points.
+  const GAINED = 613;
+  const GAINED_FORMS: Forms = { 'json amount': new RegExp(`"amount":${GAINED}\\b`) };
+  const told = {} as Record<Who, Array<[string, unknown]>>;
+  let heal = '', effect = '', cast = '';
+  /** What this stretch adds for a player: the healing rolled, whether each creature was healed, a player character's gain, and the orc's Shield of Faith; `condition` is the Fear before it, which a reload in its round sends again. */
+  const ALLOWED_PLAIN: Record<string, string[]> = {
+    'combat.event': [
+      'against', 'heal.rollId', 'heal.total', 'spell.slotLevel', 'targets[].heal.amount', 'targets[].heal.applied', 'actor.masked',
+      'targets[].consequences[].kind', 'targets[].consequences[].name', 'targets[].consequences[].status', 'targets[].consequences[].condition',
+    ],
+    'effects.state': [
+      'effects[].canAccept', 'effects[].canEnd', 'effects[].concentration', 'effects[].effect.concentration', 'effects[].effect.duration.rounds',
+      'effects[].effect.modifiers[].amount', 'effects[].effect.modifiers[].kind', 'effects[].effect.modifiers[].target', 'effects[].effect.modifiers[].value', 'effects[].effect.name',
+      'effects[].effect.source.kind', 'effects[].effect.source.name', 'effects[].effect.spellLevel', 'effects[].effect.tone', 'effects[].id', 'effects[].pending',
+      'effects[].remainingRounds', 'effects[].sourceCharacterId', 'effects[].targetTokenId',
+    ],
+  };
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, hp: { current: 5000, max: 5000 + GAINED, temp: 0 } } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    // Told on purpose (`secret: false`): by itself a hidden creature's event is the GM's alone.
+    const plain = { mapId, actorTokenId: HIDDEN_TOKEN, targetTokenIds: ['orc'], secret: false };
+    const asked = [
+      await ask('gm', 'combat.request', { ...plain, kind: 'heal', actorTokenId: 'pc', targetTokenIds: ['bob', 'orc', HIDDEN_TOKEN], heal: { expression: '1d1+899' }, spell: { name: 'Mass Heal', slotLevel: 9 } }),
+      await ask('gm', 'combat.request', { ...plain, kind: 'effect', spell: { name: 'Shield of Faith', slotLevel: 1 } }),
+      await ask('gm', 'combat.request', { ...plain, kind: 'cast', targetTokenIds: [], spell: { name: 'Misty Step', slotLevel: 2 } }),
+    ];
+    for (const reply of asked) expect(reply).toMatchObject({ ok: true });
+    [heal, effect, cast] = asked.map((reply) => reply.eventId!);
+    await until(() => [heal, effect, cast].every((id) => last('gm', id)?.stage === 'applied'), 'the three casts');
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('effects.request_state'); sockets[who].emit('reactions.request_state'); }
+    await barrier();
+    for (const who of WHO) told[who] = [...heard[who]];
+  });
+
+  it('heals all three, and sends the GM every form the checks below look for', () => {
+    expect(last('gm', heal)!.targets.map((t) => t.heal)).toEqual([{ amount: expect.any(Number), applied: true }, { amount: GAINED, applied: true }, { amount: expect.any(Number), applied: true }]);
+    const gm = JSON.stringify(told.gm);
+    expect(found(gm, GAINED_FORMS)).toEqual(every(GAINED_FORMS));
+    // Nothing here names its sheet, not to the GM either.
+    expect(found(gm, HIDDEN_FORMS)).toEqual(['token name', 'token id']);
+  });
+
+  it.each(MEMBERS)('%s receives no event and no field outside their allowlist', (who) => {
+    const allowed = ALLOWED(false)[who];
+    for (const [event, list] of Object.entries(ALLOWED_PLAIN)) allowed[event] = new Set([...(allowed[event] ?? []), ...list]);
+    expect(outsideAllowlist(told[who], allowed)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is sent the healing on the two creatures they see, the effect by an unknown creature and nothing of the cast', (who) => {
+    const healed = combatEvents(told[who], heal).at(-1)!;
+    expect(healed).toMatchObject({ kind: 'heal', heal: { total: 900 } });
+    expect(healed.targets.map((t) => (t.creature as { tokenId?: string }).tokenId)).toEqual(['bob', 'orc']);
+    expect(healed.targets[1].heal).toEqual({ applied: true });
+    const put = combatEvents(told[who], effect).at(-1)!;
+    expect(put.kind).toBe('effect');
+    expect(put.actor).toEqual({ masked: true, name: 'Unknown creature' });
+    expect(put).not.toHaveProperty('spell');
+    expect(combatEvents(told[who], cast)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of the hidden creature, of what the orc gained or of the cast', (who) => {
+    const all = JSON.stringify(told[who]);
+    expect(found(all, HIDDEN_FORMS)).toEqual([]);
+    expect(found(all, GAINED_FORMS)).toEqual([]);
+    expect(all).not.toMatch(/Misty Step/);
+  });
+});
+
+/**
  * Hunter's Mark on Alice's wizard, its mark put by the GM on the creature no player is sent (services/effects.ts projectEffects):
  * Alice, who owns the caster, learns that a mark is set (`marked`), and nobody but the GM whose it is.
  */

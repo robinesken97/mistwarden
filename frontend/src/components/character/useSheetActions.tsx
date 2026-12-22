@@ -478,8 +478,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         if (notInForce) setSheetProblem([warning, notInForce].filter(Boolean).join(' '));
         if (held && concentrates && held.spell !== request.name) await say(lineText('ends concentration on', held.spell), undefined, endsHidden);
         const total = damage ? await rolled(damage.expression, damage.purpose, damage.damageParts) : null;
-        const healTotal = request.heal ? await rolled(request.heal.expression, request.heal.purpose) : null;
-        const rolls = [damage && rollText(damage.expression, total), request.heal && `heals ${rollText(request.heal.expression, healTotal)}`].filter(Boolean).join(' · ');
+        const heal = request.heal?.onServer ? undefined : request.heal;
+        const healTotal = heal ? await rolled(heal.expression, heal.purpose) : null;
+        const rolls = [damage && rollText(damage.expression, total), heal && `heals ${rollText(heal.expression, healTotal)}`].filter(Boolean).join(' · ');
         await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.', hidden);
         // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
         // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
