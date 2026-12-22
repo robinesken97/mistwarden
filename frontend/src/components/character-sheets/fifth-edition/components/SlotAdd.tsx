@@ -5,6 +5,7 @@
  * stand under it as a switch: on where the app knows the target's type, else set by hand (the players are not sent it).
  */
 
+import { spellSymbol } from '@/utils/libraryRowContent';
 import { useState, type RefObject } from 'react';
 import { levelName, remainingSlots, spendsOnCast } from '@/utils/sheetMechanics';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -51,7 +52,7 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, onAdd
     </div>
   );
   return (
-    <CastPopover anchor={anchor} title={name} subtitle={level === null ? undefined : levelName(level)} menu={level === null} shows={level === null ? 'menu' : 'slot'} onClose={onClose}>
+    <CastPopover anchor={anchor} title={name} symbol={spellSymbol({ name })} subtitle={level === null ? undefined : levelName(level)} menu={level === null} shows={level === null ? 'menu' : 'slot'} onClose={onClose}>
       {level === null ? (
         <>
           <CastMenu name={name} verb="Add" rows={levels.map((l) => ({ choice: l.level, label: levelName(l.level), what: what(l.level), left: leftAt(l.level, l.left) }))}
@@ -62,7 +63,7 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, onAdd
         <div data-autofocus role="group" aria-label={`Add ${name}`} tabIndex={-1} className="text-sm text-ink outline-none">
           <BlockStack>
             <p className="text-base/5 font-semibold text-accent-ink [text-box:trim-both_cap_alphabetic]">Spend a {slotName}?</p>
-            <AutomationHint ruleKey="slotsOnCast" stop><span className="whitespace-nowrap">Spends 1 of {left} {slotName}s</span> with the damage roll. The app asks first.</AutomationHint>
+            <AutomationHint ruleKey="slotsOnCast" stop><span className="whitespace-nowrap">Spends one {slotName} of {left}</span> with the damage roll. The app asks first.</AutomationHint>
             {switchRow}
           </BlockStack>
           <div className={`mt-1 ${WINDOW_ACTIONS}`}>

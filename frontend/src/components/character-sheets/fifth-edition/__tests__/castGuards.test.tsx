@@ -185,6 +185,6 @@ describe('cast guards', () => {
     const window = screen.getByRole('dialog', { name: 'Cast Fireball' });
     expect(within(window).getByRole('heading', { name: 'Cast Fireball' })).toBeInTheDocument();
     expect(within(window).getByText('4th level')).toBeInTheDocument();
-    expect(picker()).toHaveTextContent('Spends 1 of 1 4th-level slots. Automation, Spell slots on cast.');
+    expect(picker()).toHaveTextContent('Spends one 4th-level slot of 1. Automation, Spell slots on cast.');
   });
 });

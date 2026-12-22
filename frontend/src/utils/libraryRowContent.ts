@@ -423,8 +423,11 @@ export type SpellSymbolRule = 'glyph' | 'icon' | 'healing' | 'damage' | 'area' |
 
 const DAMAGE_WORDS: readonly string[] = DAMAGE_TYPES;
 /** The type of a spell's first damage entry ("8d6 fire"), else its area's element; null for neither (a "water" or "none" element has no damage symbol). */
+/** A spell whose damage rides on weapon hits and stands in no damage field: its symbol is that type's by name, also where only the name is known (the log). */
+export const spellNameDamage = (name: string | null | undefined): DamageType | null => (name?.trim().toLowerCase() === 'divine favor' ? 'radiant' : null);
+
 function damageTypeOf(spell: SpellIconInput): { type: DamageType; rule: 'damage' | 'area' } | null {
-  const fromDamage = damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t));
+  const fromDamage = spellNameDamage(spell.name) ?? damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t));
   const word = fromDamage ?? (spell.element ?? '').toLowerCase();
   return DAMAGE_WORDS.includes(word) ? { type: word as DamageType, rule: fromDamage ? 'damage' : 'area' } : null;
 }

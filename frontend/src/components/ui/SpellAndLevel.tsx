@@ -4,11 +4,13 @@
 // so the sheet's roll log and the dev page's log words a cast with one implementation.
 // ============================================
 
+import { createElement } from 'react';
 import { WandSparkles } from 'lucide-react';
 import { What } from './FeedLine';
 import { ICON_ON_CAPS_16 } from './DcPart';
 import { cn } from '@/utils/cn';
-import { smiteSign, spellOwnSymbol } from '@/utils/libraryRowContent';
+import { smiteSign, spellNameDamage, spellOwnSymbol } from '@/utils/libraryRowContent';
+import { damageDiscIcon } from '@/components/campaign/spellMarkIcons';
 import SmiteIcon from './SmiteIcon';
 
 /** A cast's spell as the line shows it: its own glyph in the text colour (a mask, so the light scheme keeps it), the wand for a spell with none by name (the line has only the name). */
@@ -16,6 +18,9 @@ export function CastSymbol({ name, className }: { name: string; className: strin
   const own = spellOwnSymbol(name);
   const smite = own ? undefined : smiteSign(name);
   if (smite !== undefined) return <SmiteIcon sign={smite} className={cn(className, 'text-ink')} />;
+  const damage = spellNameDamage(name);
+  // One component per damage type, made once (spellMarkIcons.tsx), so it is created as an element, not named in the markup.
+  if (damage) return createElement(damageDiscIcon(damage), { className: cn(className, 'text-ink') });
   if (!own) return <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(className, 'text-ink')} />;
   const mask = { maskImage: `url("${own.src}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' } as const;
   return <span aria-hidden="true" className={cn(className, 'bg-ink')} style={{ ...mask, WebkitMaskImage: mask.maskImage, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center' }} />;

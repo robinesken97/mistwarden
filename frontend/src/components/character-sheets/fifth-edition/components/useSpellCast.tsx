@@ -5,6 +5,7 @@
  * there is a choice (castMenu), then what still needs an answer (CastQuestions).
  */
 
+import { spellSymbol } from '@/utils/libraryRowContent';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { CircleStar, Heart } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -135,7 +136,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
     <AutomationHint ruleKey="slotsOnCast" stop>
       {mode === 'leave' ? 'Slots and rolls are kept by hand.'
         : level === null ? (choice === 'ritual' ? 'A ritual: no slot is spent.' : 'No slot is spent.')
-        : <><span className="whitespace-nowrap">Spends 1 of {left} {slotName}s.</span>{mode === 'ask' && ' The app asks first.'}</>}
+        : <><span className="whitespace-nowrap">Spends one {slotName} of {left}.</span>{mode === 'ask' && ' The app asks first.'}</>}
     </AutomationHint>
   );
   // The window's head names the spell and the level; a question of its own stands under it.
@@ -565,7 +566,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     <>
       {reads && linked && <HigherTextRead campaignId={campaignId ?? null} spellId={linked.id} onRead={setReadDescription} />}
       {live && at && (
-        <CastPopover anchor={trigger} title={`Cast ${spell.name}`} menu={at.step === 'menu'} shows={at.step} onClose={close}
+        <CastPopover anchor={trigger} title={`Cast ${spell.name}`} symbol={spellSymbol({ ...spell, ...linked, school: linked?.school ?? spell.school })} menu={at.step === 'menu'} shows={at.step} onClose={close}
           subtitle={at.step === 'menu' ? undefined : at.choice === 'ritual' ? 'Ritual' : spell.level === 0 ? 'Cantrip' : levelName(slotLevelOf(at.choice) ?? innate?.level ?? spell.level)}>
           {at.step === 'menu' ? <CastMenu name={spell.name} note={unprepared ? 'Not prepared.' : undefined} rows={rows()} onChoose={(choice) => advance(choice, null)} /> : questions(at.step, at.choice)}
         </CastPopover>

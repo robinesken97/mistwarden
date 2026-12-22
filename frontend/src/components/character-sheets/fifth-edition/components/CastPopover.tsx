@@ -9,9 +9,11 @@ import { WandSparkles } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import Modal, { DialogHeading } from '@/components/ui/Modal';
 import { placeByAnchor } from '@/components/ui/anchorPanel';
+import { DiscContent } from '@/components/campaign/TokenSymbol';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
+import type { DiscSymbol } from '@/utils/optionIcons';
 import { holdEarlyPress, justShown } from './justShown';
 
 /** Modal's phoneSheet breakpoint: below it the window is a sheet. */
@@ -21,6 +23,8 @@ interface CastPopoverProps {
   anchor: React.RefObject<HTMLElement | null>;
   /** Names the window, and heads it (the menu at the button has no head of its own). */
   title: string;
+  /** The symbol of the row the window opened from, shown in the head; the wand without one. */
+  symbol?: Pick<DiscSymbol, 'src' | 'icon' | 'damage'>;
   /** The line under the head's title: the level of a window of questions. */
   subtitle?: string;
   /** The menu of levels: as wide as its rows. A window of questions is 22 rem. */
@@ -35,9 +39,13 @@ const keep = (e: SyntheticEvent) => e.stopPropagation();
 /** A held Enter presses nothing more: the window moves the focus on to the next control while the key is still down. */
 const once = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
 
+/** The row's glyph inside the head's tile, at the tile's 20 px; `symbol-disc` only so a light theme paints a picture dark (index.css). */
+const headIcon = (symbol: CastPopoverProps['symbol']) => (symbol
+  ? <span className="symbol-disc grid size-[30px] place-items-center"><DiscContent {...symbol} /></span> : WandSparkles);
+
 type WindowProps = Omit<CastPopoverProps, 'shows'>;
 
-function Floating({ anchor, title, subtitle, menu, onClose, children }: WindowProps) {
+function Floating({ anchor, title, subtitle, symbol, menu, onClose, children }: WindowProps) {
   // The menu and the questions focus themselves as they appear; the trap keeps that.
   const panel = useFocusTrap(true, onClose, { keepFocusInside: true });
   // Placed again on every draw (the steps and the read description change its height), and when the page scrolls or resizes.
@@ -58,7 +66,7 @@ function Floating({ anchor, title, subtitle, menu, onClose, children }: WindowPr
       <div aria-hidden="true" data-cast-backdrop="" className="fixed inset-0 z-100" onClick={onClose} />
       <div ref={panel} role="dialog" aria-label={title}
         className={cn('fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', menu ? 'w-max p-1.5' : 'w-[22rem] p-u16')}>
-        {!menu && <div className="mb-u24"><DialogHeading icon={WandSparkles} title={title} subtitle={subtitle} /></div>}
+        {!menu && <div className="mb-u24"><DialogHeading icon={headIcon(symbol)} title={title} subtitle={subtitle} /></div>}
         {children}
       </div>
     </>
@@ -75,7 +83,7 @@ export default function CastPopover({ shows, ...props }: CastPopoverProps) {
     <FloatingLayer>
       <div className="contents" onClickCapture={holdEarlyPress} onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={once}>
         {phone
-          ? <Modal open onClose={props.onClose} title={props.title} subtitle={props.subtitle} icon={WandSparkles} size="sm" phoneSheet layer="overlay">{props.children}</Modal>
+          ? <Modal open onClose={props.onClose} title={props.title} subtitle={props.subtitle} icon={headIcon(props.symbol)} size="sm" phoneSheet layer="overlay">{props.children}</Modal>
           : <Floating {...props} />}
       </div>
     </FloatingLayer>

@@ -103,6 +103,8 @@ describe('Reckless Attack', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(toggle).toBeDisabled();
     expect(toggle.closest('li')).toHaveTextContent('Hidden, not counted in open rolls.');
+    // The switch still says what it does: the reason comes after the facts, as a part of its own.
+    expect(toggle.closest('li')!.textContent).toMatch(/Advantage.*Attacks on you too.*Hidden, not counted in open rolls\./);
     await userEvent.click(toggle);
     expect(socket.emitEffectApply).not.toHaveBeenCalled();
   });

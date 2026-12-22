@@ -7,6 +7,8 @@ import { ActiveEffects } from '../components/ActiveEffects';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { sheetDerivedAttacks, sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { spellSymbol } from '@/utils/libraryRowContent';
+import { damageDiscIcon } from '@/components/campaign/spellMarkIcons';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import type { EffectView } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
@@ -47,6 +49,16 @@ describe('sheetSpellSymbol', () => {
 });
 
 describe('the same symbol everywhere', () => {
+  it("shows Divine Favor as its damage's sun, the log's cast line too, though only the name is known there", () => {
+    expect(spellSymbol({ name: 'Divine Favor', school: 'evocation' }).icon).toBe(damageDiscIcon('radiant'));
+    const Sun = damageDiscIcon('radiant');
+    const sun = render(<Sun className="size-4 text-ink" />).container.innerHTML;
+    cleanup();
+    expect(render(<CastSymbol name="Divine Favor" className="size-4" />).container.innerHTML).toBe(sun);
+    cleanup();
+    expect(render(<CastSymbol name="Homebrew Spell" className="size-4" />).container.querySelector('.lucide-wand-sparkles')).toBeTruthy();
+  });
+
   it.each([['Divine Favor', 'evocation'], ['Hunter\u2019s Mark', 'divination']])('under the weapon: %s as on the Spells tab', (name, school) => {
     const applied = [running(name)];
     render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied })} applied={applied} symbolOf={symbolOf} turn={{ data: sheet }} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);

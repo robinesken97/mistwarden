@@ -191,6 +191,10 @@ describe('Divine Smite on a weapon', () => {
     await add();
     await pick(1);
     expect(screen.getByText('Spend a 1st-level slot?')).toBeTruthy();
+    // The window's head carries the row's symbol, the winged sword, not the wand of a cast.
+    const tile = screen.getByRole('dialog').querySelector('[data-title-tile]')!;
+    expect(tile.querySelector('.lucide-wand-sparkles')).toBeNull();
+    expect(tile.querySelector('svg')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Keep slot' }));
     await damage('1d8+3+2d8');
     expect(onRollDamage).toHaveBeenCalledTimes(1);

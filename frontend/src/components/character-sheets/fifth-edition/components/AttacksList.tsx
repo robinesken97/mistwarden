@@ -30,7 +30,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaInWords } from '@/utils/rollFormula';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
-  RIDER_OFF_NO_TARGET, sheetModifiers, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
+  RIDER_OFF_NO_TARGET, sheetModifiers, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
@@ -38,7 +38,7 @@ import { castTurnKey } from '@/utils/spellTurn';
 import { attackDamageRoll, attackFacts, attackRollDice, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { SpellSymbols, useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
-import { ArmorNoCasting, castBlockOf, rollHeadline, useSpellCast, type CastBlock } from './useSpellCast';
+import { ArmorNoCasting, castBlockOf, useSpellCast, type CastBlock } from './useSpellCast';
 import type { SheetLive } from '../sheetLive';
 import type { SpellSummary } from '@/types/spells';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
@@ -368,11 +368,13 @@ const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
  */
 const OptionRow: React.FC<{ offer: AttackOptionOffer; on: boolean; attackName: string; held?: boolean; refused?: string | null; onChange: (on: boolean) => void }> = ({ offer, on, attackName, held = false, refused, onChange }) => {
   const off = held ? HELD : refused;
-  const parts = off ? [<span key="off" className="text-warning-ink">{off}</span>] : [
+  // The reason it is off comes after what it does, which stays said.
+  const parts = [
     ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
     ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
     // Each part fits one line at 360 px.
     ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
+    ...(off ? [<span key="off" className="text-warning-ink">{off}</span>] : []),
   ];
   return (
     <StaticLibraryRow
