@@ -32,6 +32,7 @@ import Button from '@/components/ui/Button';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { Select } from '@/components/ui/Input';
 import { Block } from '@/components/ui/Block';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 type ViewMode = 'grid' | 'list';
 type FolderScope = 'all' | 'global' | 'user' | 'campaign';
@@ -351,7 +352,7 @@ export default function AssetLibraryPage() {
         ) : toast?.type === 'error' && filteredAssets.length === 0 ? (
           <div className="bg-parchment/50 border border-danger/20 rounded-xl p-12 text-center">
             <AlertCircle className="w-12 h-12 mx-auto mb-4 text-danger-ink" />
-            <h2 className="text-lg font-semibold text-brand-ink mb-2">Failed to load assets</h2>
+            <h2 className={`${CARD_TITLE_CLASS} mb-2`}>Failed to load assets</h2>
             <p className="text-stone-gray mb-6 text-sm">Check your connection and try again.</p>
             <Button onClick={() => assetsQuery.refetch()}>
               Try Again
@@ -360,7 +361,7 @@ export default function AssetLibraryPage() {
         ) : filteredAssets.length === 0 ? (
           <div className="bg-parchment/50 border border-moss-green/20 rounded-xl p-12 text-center">
             <FolderOpen className="w-16 h-16 mx-auto mb-4 text-stone-gray/30" />
-            <h2 className="text-xl font-semibold text-brand-ink mb-2">No assets found</h2>
+            <h2 className={`${CARD_TITLE_CLASS} mb-2`}>No assets found</h2>
             <p className="text-stone-gray mb-6">
               {searchQuery || selectedTags.length > 0
                 ? 'Try adjusting your search or filters.'

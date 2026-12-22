@@ -27,6 +27,7 @@ import CharacterTemplateEditorModal from '@/components/character/CharacterTempla
 import ImportCharacterModal from '@/components/character/ImportCharacterModal';
 import CheckChip from '@/components/ui/CheckChip';
 import { Select } from '@/components/ui/Input';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /**
  * A template's sheet as a new character starts from it. A Horror d100
@@ -254,7 +255,7 @@ export default function CharacterTemplatesPage() {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <h2 className="font-semibold text-brand-ink truncate">{template.name}</h2>
+                    <h2 className={`${CARD_TITLE_CLASS} break-words`}>{template.name}</h2>
                     <p className="text-xs text-warm-gray truncate">
                       {template.gameSystem
                         ? isGameSystem(template.gameSystem) ? GAME_SYSTEM_SHORT_LABELS[template.gameSystem] : UNSUPPORTED_SYSTEM_LABEL

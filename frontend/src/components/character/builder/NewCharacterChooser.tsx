@@ -20,6 +20,7 @@ import { cn } from '@/utils/cn';
 import { GameSystem, type Campaign } from '@/types';
 import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export type StartWay = 'guided' | 'blank' | 'import';
 
@@ -64,7 +65,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
         className="flex max-h-[95dvh] w-full max-w-[840px] flex-col gap-5 overflow-y-auto rounded-[14px] border border-float-edge bg-surface p-7 text-ink max-sm:rounded-b-none max-sm:border-b-0 max-sm:p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h1 id="new-character-title" className="font-heading text-2xl font-bold leading-[1.2]">New character</h1>
+            <h1 id="new-character-title" className={cn('leading-6', CARD_TITLE_CLASS)}>New character</h1>
             <p className="mt-1 text-sm text-ink-muted">How do you want to start?</p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className={CLOSE_BUTTON}>

@@ -71,6 +71,7 @@ import { isTypingInto } from '@/components/campaign/map/typingTarget';
 import { useMotionExit } from '@/utils/motion';
 import { cn } from '@/utils/cn';
 import { sheetOpened, type SheetEntry } from './sheetHistory';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export type SheetHeight = 'half' | 'full';
 
@@ -383,7 +384,7 @@ export function BottomSheet({ open, title, icon: Icon, height, onClose, onHeight
               id={titleId}
               tabIndex={-1}
               data-autofocus=""
-              className="min-w-0 flex-1 truncate font-heading text-lg font-bold text-brand-ink focus:outline-hidden"
+              className={cn('min-w-0 flex-1 break-words focus:outline-hidden', CARD_TITLE_CLASS)}
             >
               {title}
             </h2>

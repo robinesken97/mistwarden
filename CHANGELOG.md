@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (titles)
+- Every dialog, panel, prompt and card title is set in the text face, full ink, 20 px, with a muted second line under it; the small type beside titles, in the chat and in section heads is 14 px.
+
 ### Changed (dice)
 - One set of dice everywhere (dicefont by Franco Ponticelli, CC BY 3.0), and a dice term reads the same in rows, buttons and details: count and modifier bold, the die quieter, the damage symbol right behind the dice it belongs to.
 

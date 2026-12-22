@@ -15,7 +15,9 @@ import { X, type LucideIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 import TitleTile from './TitleTile';
+import { PartsLine } from './TermParts';
 import { Hint } from './Block';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export type ModalSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -65,8 +67,8 @@ export interface ModalProps {
    * titleAside even without it.
    */
   titleBelow?: React.ReactNode;
-  /** A line under the title of the plain, left-aligned head. */
-  subtitle?: string;
+  /** A line under the title of the plain, left-aligned head; several parts are set apart by short hairlines. */
+  subtitle?: string | readonly string[];
   /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
   /** Off for a phone sheet opened over another sheet (the Party dock), which already shows its grab handle. */
@@ -117,15 +119,15 @@ export const WINDOW_ACTIONS = cn(
  * stand together on the tile's middle). A popover that is headed like a dialog draws it itself.
  */
 export function DialogHeading({ icon: Icon, iconInk, title, subtitle, titleId, titleIcon, titleRef, baselineRef }: {
-  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string; titleId?: string; titleIcon?: React.ReactNode;
+  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string | readonly string[]; titleId?: string; titleIcon?: React.ReactNode;
   titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
 }) {
   const heading = (
-    <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words text-xl font-semibold text-brand-ink font-heading',
-      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : cn('leading-7 sm:text-2xl sm:leading-8', Icon ? 'py-1.5 sm:py-1' : 'mt-2 sm:mt-1.5'), titleIcon != null && 'flex items-start gap-u8')}>
+    <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words', CARD_TITLE_CLASS,
+      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : cn('leading-7', Icon ? 'py-1.5' : 'mt-2'), titleIcon != null && 'flex items-start gap-u8')}>
       {titleIcon ? (<>
         {/* As tall as the title's first line, so the icon sits on its middle. */}
-        <span aria-hidden="true" className="flex h-7 sm:h-8 shrink-0 items-center">{titleIcon}</span>
+        <span aria-hidden="true" className="flex h-7 shrink-0 items-center">{titleIcon}</span>
         <span className="min-w-0">{title}</span>
       </>) : title}
       {/* Zero-size, on the last line's baseline: where the title's ink ends. */}
@@ -138,7 +140,9 @@ export function DialogHeading({ icon: Icon, iconInk, title, subtitle, titleId, t
       {subtitle ? (
         <div className="flex min-h-10 min-w-0 flex-col justify-center gap-3">
           {heading}
-          <p className="text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]">{subtitle}</p>
+          {typeof subtitle === 'string'
+            ? <p className="text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>
+            : <PartsLine spoken parts={subtitle} />}
         </div>
       ) : heading}
     </div>
@@ -345,7 +349,7 @@ export default function Modal({
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
                       {/* The tile 12 px from the title, as in the plain head: the row's gap (8, 10 from sm) and the rest as its margin. */}
                       {Icon && <TitleTile icon={Icon} ink={iconInk} className="mr-u4 sm:mr-0.5" />}
-                      <h2 id={titleId} className="shrink-0 whitespace-nowrap text-xl sm:text-2xl leading-[1.625rem] font-bold text-ink font-heading">{title}</h2>
+                      <h2 id={titleId} className={cn('shrink-0 whitespace-nowrap leading-[1.625rem]', CARD_TITLE_CLASS)}>{title}</h2>
                       {titleAside != null && <div className="inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0 overflow-hidden whitespace-nowrap">{titleAside}</div>}
                     </div>
                     {titleBelow != null && <div className={cn('mt-u12 flex flex-wrap items-center justify-center gap-u8', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>{titleBelow}</div>}

@@ -34,6 +34,7 @@ import { DetailsStep, EquipmentStep, SpellsStep } from './gearSteps';
 import { showsItemWeight } from '@/utils/encumbrance';
 import { Pill } from './ui';
 import { withSubclassCasting } from '@/utils/levelUp';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 type StepId = 'species' | 'class' | 'background' | 'abilities' | 'skills' | 'equipment' | 'spells' | 'details';
 type StepState = 'done' | 'current' | 'open' | 'skipped';
@@ -209,7 +210,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
           <div className="flex items-center gap-2 py-3 sm:hidden">
             <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="min-w-0 flex-1">
-              <div className="truncate font-heading text-[19px] font-bold leading-[1.15]">{step.label}</div>
+              <div className={cn('break-words leading-6', CARD_TITLE_CLASS)}>{step.label}</div>
               <div className="truncate text-[13px] text-ink-muted">Step {index + 1} of {STEPS.length}{state.species ? ` · ${state.species.subspecies || state.species.name}` : ''}</div>
             </div>
             <button type="button" aria-label="All steps" aria-expanded={stepsOpen} onClick={() => setStepsOpen((o) => !o)} className={cn(FRAME_BUTTON, 'text-sm px-3')}><List className="size-4" aria-hidden="true" />Steps</button>
@@ -217,7 +218,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
           <div className="grid h-16 grid-cols-[100px_minmax(0,1fr)_100px] items-center max-sm:hidden lg:h-[72px] lg:grid-cols-[140px_minmax(0,1fr)_140px] xl:grid-cols-[160px_minmax(0,1fr)_160px]">
             <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11 justify-self-start')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="flex min-w-0 items-center justify-self-center gap-2.5 whitespace-nowrap">
-              <h1 className="flex h-[26px] shrink-0 items-center font-heading text-[22px] font-bold leading-none lg:text-2xl">New character</h1>
+              <h1 className={cn('flex h-[26px] shrink-0 items-center leading-none', CARD_TITLE_CLASS)}>New character</h1>
               <span className="sr-only">: </span>
               <span className="flex min-w-0 items-center gap-2.5 overflow-hidden">{pills}</span>
             </div>

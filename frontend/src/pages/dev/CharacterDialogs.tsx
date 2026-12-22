@@ -9,6 +9,7 @@
 //   c=import   state: (none: drop area) | preview | conflict | notice | error; ?mode=template
 //   c=stale    state: (none: carried changes and two conflicts) | nothing | picture | template
 //   c=campaign state: (none: Create Campaign) | error
+//   c=give    Bardic Inspiration, with the content of the approved head sketch (koepfe-icons, "Neu 2")
 //   c=invitation  state: (none) | long (a long campaign name) | empty (no characters to bring)
 // Names are invented.
 // ============================================
@@ -24,6 +25,9 @@ import NewCharacterModal from '@/components/character/NewCharacterModal';
 import { StaleSaveDialog } from '@/components/character/StaleSaveDialog';
 import CreateCampaignModal from '@/components/CreateCampaignModal';
 import InvitationModal from '@/components/campaign/InvitationModal';
+import GiveDie from '@/components/character-sheets/fifth-edition/components/GiveDie';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { classPicture } from '@/utils/libraryRowContent';
 import campaignService from '@/services/campaign.service';
 
 const QUERY = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
@@ -54,6 +58,8 @@ stub.listCampaigns = async () => {
 };
 stub.listCharacters = async () => ({ characters: STATE === 'empty' ? [] : [CHARACTER, { ...CHARACTER, id: 'ch2', name: 'Rowan Vale' }, { ...CHARACTER, id: 'ch3', name: 'Tamsin of the Long Road, Keeper of the Lantern Gate' }] });
 (campaignService as unknown as Record<string, unknown>).createCampaign = async () => { throw new Error('The campaign could not be created.'); };
+const member = (id: string, name: string) => ({ role: 'PLAYER', characters: [{ id, name, gameSystem: 'FIFTH_EDITION', tokenImageUrl: null }] });
+stub.getCampaignCharacters = async () => ({ roster: [member('maren', 'Maren'), member('ysolde', 'Ysolde')] });
 stub.getStarterSheet = async () => ({ data: {} });
 stub.createCharacter = async () => { throw new Error('Character name is already taken.'); };
 
@@ -102,6 +108,9 @@ function Dialog() {
     return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} />;
   }
   if (WHICH === 'import') return <Import />;
+  if (WHICH === 'give') {
+    return <GiveDie campaignId="c1" selfId="me" name="Bardic Inspiration" die={6} uses={{ max: 3, used: 1 } as never} icon={<SymbolGlyph src={classPicture({ name: 'Bard' })!} />} onGive={async () => null} onClose={noop} />;
+  }
   if (WHICH === 'campaign') return <CreateCampaignModal isOpen onClose={noop} onSuccess={noop} />;
   if (WHICH === 'invitation') {
     const invitation = { id: 'i1', campaignId: 'c1', userId: 'u1', status: 'PENDING', createdAt: '', expiresAt: null, campaign: { ...CAMPAIGNS[0], name: STATE === 'long' ? CAMPAIGNS[3].name : CAMPAIGNS[0].name, gm: { displayName: 'Arlo' } } };

@@ -17,6 +17,7 @@ import { formatDateTime, formatFileSize } from '@/utils/format';
 import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { OrphanedFilesDeletion, OrphanedFilesReport } from '@/types';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 const plural = (count: number, one: string, many: string) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
 
@@ -86,7 +87,7 @@ export default function OrphanedFilesPanel() {
     <section className="mt-6" aria-labelledby="orphaned-files-heading">
       <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
         <div className="max-w-2xl">
-          <h3 id="orphaned-files-heading" className="text-base font-semibold text-brand-ink flex items-center gap-2">
+          <h3 id="orphaned-files-heading" className={`${CARD_TITLE_CLASS} flex items-center gap-2`}>
             <FileX className="w-4 h-4" aria-hidden="true" />
             Leftover Files
           </h3>

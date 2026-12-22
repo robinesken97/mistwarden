@@ -33,6 +33,7 @@ import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { SHEET_WIDTH, SheetBackdrop, useSheet, useSheetMotion } from './BottomSheet';
 import SheetMenuRows, { SHEET_ROW, pressRow } from './SheetMenuRows';
 import { BlockHeader } from '@/components/ui/Block';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export interface ActionSheetProps {
   open: boolean;
@@ -136,11 +137,11 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
           <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-ui-lg border border-float-edge bg-surface-light shadow-2xl', open && 'pointer-events-auto')}>
             <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-4 py-3">
               {leading}
-              <div className="min-w-0 flex-1">
-                <h2 id={titleId} className="truncate font-heading text-lg font-bold text-brand-ink">
+              <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center gap-3">
+                <h2 id={titleId} className={cn('break-words leading-6 [text-box:trim-both_cap_alphabetic]', CARD_TITLE_CLASS)}>
                   {title}
                 </h2>
-                {subtitle && <p className="truncate text-xs text-ink-muted">{subtitle}</p>}
+                {subtitle && <p className="-my-1 truncate py-1 text-xs text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>}
               </div>
             </div>
 

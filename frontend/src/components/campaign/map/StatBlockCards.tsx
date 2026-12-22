@@ -26,6 +26,7 @@ import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockView
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { useStatBlockCards } from './statCardSlots';
 import { useCreatureParts } from './creatureParts';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 interface StatBlockCardsProps {
   /** A phone: one sheet on the dock. */
@@ -151,7 +152,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
         <Row
           flush
           className="min-w-0 flex-1"
-          title={<h3 className="contents font-heading text-lg leading-6 font-bold text-brand-ink">{name}</h3>}
+          title={<h3 className={cn('contents leading-6', CARD_TITLE_CLASS)}>{name}</h3>}
           line={square}
           trailing={<>
             {pinned !== null && (

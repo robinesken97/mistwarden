@@ -19,6 +19,7 @@ import { PREREQUISITES } from '@/components/character-sheets/fifth-edition/level
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { BigStepper, CARD, DotList, SECTION, SECTION_LABEL, Tile } from './ui';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -188,7 +189,7 @@ function AsideHead({ ring, title, sub }: { ring?: React.ReactNode; title: string
     <div className="flex items-center gap-3">
       {ring}
       <div className="min-w-0 flex-1">
-        <div className="truncate font-heading text-[22px] font-bold leading-[1.1] text-ink">{title}</div>
+        <div className={cn('break-words leading-6', CARD_TITLE_CLASS)}>{title}</div>
         <div className="mt-1.5 truncate text-[13px] text-ink-muted">{sub}</div>
       </div>
     </div>

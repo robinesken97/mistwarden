@@ -20,6 +20,7 @@ import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
 import { BlockHeader } from '@/components/ui/Block';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** A caption above its control: the shared field label (SettingsBlocks FieldLabel), 12 px of ink over the control (the card's gap); a value may sit at its right. */
 export function Caption({ children, value, slider = false, id }: { children: ReactNode; value?: ReactNode; slider?: boolean; id?: string }) {
@@ -423,7 +424,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         {/* The head as the spell area card's: the title's tile, then the X, whose box ends on the card's edge (CLOSE_BUTTON) and whose fill keeps 9 px from it. */}
         <div className="flex items-center gap-u12">
           {Icon && <TitleTile icon={Icon} />}
-          <h3 className="m-0 min-w-0 flex-1 truncate font-heading text-lg leading-6 font-bold text-brand-ink">{title}</h3>
+          <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>
           <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5')}>
             <X className="size-[1.125rem]" aria-hidden="true" />
           </button>

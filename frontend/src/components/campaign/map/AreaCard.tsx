@@ -38,6 +38,7 @@ import { areaStyle } from './layers/drawAreas';
 import { areaSizeLabel } from './layers/drawOverlays';
 import AreaMoveControls from './AreaMoveControls';
 import type { AreaMove } from './useAreaMove';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -114,7 +115,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
     >
       <div className="flex min-h-10 items-center gap-3">
         <TitleTile icon={Zap} />
-        <h2 className={cn('m-0 min-w-0 flex-1 break-words font-heading text-xl leading-[26px] font-bold text-ink', CAP)}>{areaTitle(area)}</h2>
+        <h2 className={cn('m-0 min-w-0 flex-1 break-words leading-[26px]', CARD_TITLE_CLASS, CAP)}>{areaTitle(area)}</h2>
         <button type="button" aria-label="Close" onClick={onClose} className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>

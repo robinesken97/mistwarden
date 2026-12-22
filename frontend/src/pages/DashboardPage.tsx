@@ -31,6 +31,7 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { gameSystemName } from '@/constants/game-systems';
 import { AboutButton } from '@/components/common/AboutDialog';
 import { OwnPlaylists } from '@/components/campaign/AtmosphereMusic';
+import { CARD_TITLE_CLASS, TITLE_FACE } from '@/components/ui/PanelHeader';
 
 export default function DashboardPage() {
   const { user, logout } = useAuth();
@@ -189,7 +190,7 @@ export default function DashboardPage() {
                     <User className="w-6 h-6 text-brand-ink" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                    <h2 className={CARD_TITLE_CLASS}>
                       Your Characters
                     </h2>
                     <p className="text-sm text-warm-gray">
@@ -287,7 +288,7 @@ export default function DashboardPage() {
                     <FolderOpen className="w-6 h-6 text-brand-ink" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                    <h2 className={CARD_TITLE_CLASS}>
                       Asset Library
                     </h2>
                     <p className="text-sm text-warm-gray">
@@ -329,7 +330,7 @@ export default function DashboardPage() {
                     <BookOpen className="w-6 h-6 text-brand-ink" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                    <h2 className={CARD_TITLE_CLASS}>
                       Documents
                     </h2>
                     <p className="text-sm text-warm-gray">
@@ -371,7 +372,7 @@ export default function DashboardPage() {
                     <FileText className="w-6 h-6 text-brand-ink" />
                   </div>
                   <div className="min-w-0">
-                    <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                    <h2 className={CARD_TITLE_CLASS}>
                       Character Templates
                     </h2>
                     <p className="text-sm text-warm-gray">Shared starter sheets</p>
@@ -412,7 +413,7 @@ export default function DashboardPage() {
                   <Mail className="w-6 h-6 text-brand-ink" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                  <h2 className={CARD_TITLE_CLASS}>
                     Pending Invitations
                   </h2>
                   <p className="text-sm text-warm-gray">
@@ -428,7 +429,7 @@ export default function DashboardPage() {
                     className="p-4 rounded-lg bg-parchment/50 border border-moss-green/20 hover:border-moss-green/40 transition-colors cursor-pointer"
                     onClick={() => setSelectedInvitation(invitation)}
                   >
-                    <h3 className="font-semibold text-brand-ink mb-1">
+                    <h3 className={`${TITLE_FACE} mb-1`}>
                       {invitation.campaign?.name}
                     </h3>
                     {invitation.campaign?.description && (
@@ -454,7 +455,7 @@ export default function DashboardPage() {
           <section>
             {/* Wraps on a phone: the heading and three buttons are wider than 375 px. */}
             <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
-              <h2 className="text-2xl font-semibold text-brand-ink font-heading">
+              <h2 className={CARD_TITLE_CLASS}>
                 Your Campaigns
               </h2>
               <div className="flex items-center gap-2">
@@ -516,7 +517,7 @@ export default function DashboardPage() {
                   <div className="mb-4 inline-block p-4 rounded-full bg-moss-green/10">
                     <img src={mascotUrl} alt="" className="w-12 h-12 object-contain" />
                   </div>
-                  <h3 className="text-xl font-semibold text-brand-ink mb-2">
+                  <h3 className={`${CARD_TITLE_CLASS} mb-2`}>
                     No campaigns yet
                   </h3>
                   <p className="text-warm-gray mb-6">
@@ -555,7 +556,7 @@ export default function DashboardPage() {
                 <ListMusic className="w-6 h-6 text-brand-ink" />
               </div>
               <div>
-                <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                <h2 className={CARD_TITLE_CLASS}>
                   Your Playlists
                 </h2>
                 <p className="text-sm text-warm-gray">
@@ -572,7 +573,7 @@ export default function DashboardPage() {
           {/* Campaign Stats (if campaigns exist) */}
           {!loading && campaigns.length > 0 && (
             <section className="glass-panel p-6">
-              <h3 className="text-lg font-semibold text-brand-ink mb-4">
+              <h3 className={`${CARD_TITLE_CLASS} mb-4`}>
                 Quick Stats
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
