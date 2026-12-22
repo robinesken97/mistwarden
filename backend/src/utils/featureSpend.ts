@@ -17,7 +17,7 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { ownerStillIn } from './characterCampaign';
 import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from './featureEntries';
-import { addGrantedDie, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
+import { addGrantedDie, dieActionSides, dieRollsNone, grantDieSides, grantedDieFits, readGrantedDice, sameGrantedDie, spendGrantedDie, type DieAction, type GrantedDie } from './rules/fifthEdition';
 import { dieCostAfter, spellDie } from './rules/effects/dice';
 import type { AutomationMode } from './rules/hitPoints';
 
@@ -70,15 +70,18 @@ const sheetOf = (character: Character): Record<string, unknown> =>
  * row's lock: refused when the sheet no longer holds that very die there
  * (spent in another tab, or never granted), or when it names the rolls it
  * fits (a cantrip's die) and `kind`, the roll's, is not one (left out: it is
- * given up, not rolled). Runs in the
+ * given up, not rolled) or when the sheet holds another number of like dice
+ * than `copies`, the number the caller saw. Runs in the
  * caller's transaction; the caller has checked who may (spendRefusal).
  */
-export async function takeGrantedDie(tx: Prisma.TransactionClient, characterId: string, index: number, die: GrantedDie, kind?: string | null): Promise<Spent> {
+export async function takeGrantedDie(tx: Prisma.TransactionClient, characterId: string, index: number, die: GrantedDie, kind?: string | null, copies?: number): Promise<Spent> {
   const fresh = (await lockAndRead(tx, [characterId])).get(characterId);
   if (!fresh) return notHere;
   const sheet = sheetOf(fresh);
   const held = readGrantedDice(sheet);
   if (kind !== undefined && held[index] && !grantedDieFits(held[index], kind)) return refused(`The ${held[index].featureName} die is not for this roll`);
+  // Two like dice are one die to `spendGrantedDie`: a drop sent twice from one view must not take both.
+  if (copies !== undefined && held.filter((d) => sameGrantedDie(d, die)).length !== copies) return refused('That die was already removed.');
   const spent = spendGrantedDie(held, index, die);
   if ('problem' in spent) return refused(spent.problem);
   const { grantedDice: _old, ...rest } = sheet;

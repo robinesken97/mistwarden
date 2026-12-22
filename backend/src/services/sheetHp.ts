@@ -194,22 +194,12 @@ export async function tokenNamesSentTo(
 }
 
 /**
- * What a die `giverId` gives is said to be from on `recipientId`'s sheet: the giver's name where every member who reads
- * that sheet reads the giver's too. Otherwise the name of a token bound to the giver, where all the others are sent the
- * same one, else "Unknown creature": the sheet holds one name for all its readers.
+ * What a die `giverId` gives is said to be from: the giver's name where every member of the campaign may read the giver's
+ * sheet (a PC), else "Unknown creature". The name is stored with the die and outlives who reads the recipient's sheet now.
  */
-export async function dieGiverName(campaignId: string, giverId: string, recipientId: string): Promise<string> {
-  const [sheets, members] = await Promise.all([
-    prisma.character.findMany({ where: { id: { in: [giverId, recipientId] }, campaignId }, select: { id: true, name: true, userId: true, npc: true } }),
-    prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
-  ]);
-  const giver = sheets.find((s) => s.id === giverId);
-  const recipient = sheets.find((s) => s.id === recipientId);
-  if (!giver || !recipient) return UNKNOWN_CREATURE;
-  const rule = await sheetReadRule(campaignId, sheets, members);
-  const others = members.filter((r) => rule.whole(r, recipient) && !rule.whole(r, giver));
-  const names = others.length ? new Set((await tokenNamesSentTo(campaignId, others, giverId)).values()) : new Set([giver.name]);
-  return (names.size === 1 ? [...names][0] : UNKNOWN_CREATURE).trim().slice(0, 100) || UNKNOWN_CREATURE;
+export async function dieGiverName(campaignId: string, giverId: string): Promise<string> {
+  const giver = await prisma.character.findFirst({ where: { id: giverId, campaignId }, select: { id: true, name: true, userId: true, npc: true } });
+  return (giver && (await sheetReadByAll(campaignId, giver)) && giver.name.trim().slice(0, 100)) || UNKNOWN_CREATURE;
 }
 
 /**

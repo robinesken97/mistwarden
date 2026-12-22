@@ -302,6 +302,12 @@ describe('ki counted by its uses beside its pool', () => {
     expect(read({ ...moved, pool: { ...moved.pool, used: 0 } }).pool?.used).toBe(0);
   });
 
+  it('reads the uses as unspent beside a pool already counted, so no later give back or rest moves them', () => {
+    const counted = read(ki(3, 1));
+    expect([counted.uses?.used, counted.pool?.used]).toEqual([0, 1]);
+    expect(read({ ...counted, pool: { ...counted.pool, used: 0 } }).pool?.used).toBe(0);
+  });
+
   it('leaves a pool already counted, and any other feature', () => {
     expect(read(ki(3, 1)).pool?.used).toBe(1);
     expect(read({ ...ki(3, 0), name: 'Tides of Luck' }).pool?.used).toBe(0);

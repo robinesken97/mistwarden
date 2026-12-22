@@ -129,6 +129,7 @@ describe('giving a die', () => {
     const row = await screen.findByRole('button', { name: /Brom/ });
     expect(row).toBeDisabled();
     expect(row).toHaveTextContent('Holds a d8 from Ysolde');
+    expect(row).toHaveClass('row-off');
     expect(screen.getByRole('dialog')).toHaveTextContent('Gives a d6 for 10 minutes, 2 of 3 uses left.');
   });
 

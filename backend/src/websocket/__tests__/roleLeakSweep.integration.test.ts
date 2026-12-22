@@ -1297,8 +1297,8 @@ describe('a roll for a creature some member is not sent', () => {
 });
 
 /**
- * A die the GM's NPC sheet gives (character.die.grant) says who it is from on the sheet that holds it: the name the readers of
- * that sheet know the creature by, never the sheet's own.
+ * A die the GM's NPC sheet gives (character.die.grant) says who it is from on the sheet that holds it: the giver's name only
+ * where every member may read the giver's sheet, else nobody's, whoever reads the recipient's now.
  */
 describe('a die given by a creature whose sheet the players do not read', () => {
   const feature = (max: number) => ({ name: 'Bardic Inspiration', description: '', uses: { max, used: 0, recharge: 'long' }, grant: { die: 8 } });
@@ -1306,15 +1306,15 @@ describe('a die given by a creature whose sheet the players do not read', () => 
     const { data } = await prisma.character.findUniqueOrThrow({ where: { id } });
     await prisma.character.update({ where: { id }, data: { data: toJson({ ...(data as Record<string, unknown>), ...change }) } });
   };
-  const given = async (wardenShown: boolean) => {
+  const given = async (wardenShown: boolean, recipientId = wizardId) => {
     await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens().map((t) => (t.id === 'warden' ? { ...t, visible: wardenShown } : t))) } });
     await setData(npcId, { featuresAndTraits: [feature(3)] });
-    await setData(wizardId, { grantedDice: undefined });
+    await setData(recipientId, { grantedDice: undefined });
     await barrier();
     for (const who of WHO) heard[who] = [];
-    expect(await ask('gm', 'character.die.grant', { fromCharacterId: npcId, featureIndex: 0, featureName: 'Bardic Inspiration', toCharacterId: wizardId })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'character.die.grant', { fromCharacterId: npcId, featureIndex: 0, featureName: 'Bardic Inspiration', toCharacterId: recipientId })).toMatchObject({ ok: true });
     await barrier();
-    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { grantedDice: unknown[] };
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: recipientId } })).data as { grantedDice: unknown[] };
     return stored.grantedDice;
   };
   let before: { map: unknown; npc: unknown; wizard: unknown };
@@ -1328,7 +1328,14 @@ describe('a die given by a creature whose sheet the players do not read', () => 
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before.wizard) } });
   });
 
-  it.each([[true, 'Warden'], [false, 'Unknown creature']])('with its token shown: %s, it is from %s', async (shown, from) => {
+  it('keeps no name on a sheet no member reads, which the GM may share later', async () => {
+    const hidden = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
+    expect(await given(false, hiddenSheetId)).toEqual([{ die: 8, from: 'Unknown creature', featureName: 'Bardic Inspiration' }]);
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(hidden) } });
+  });
+
+  it.each([true, false])('with its token shown: %s, it is from nobody', async (shown) => {
+    const from = 'Unknown creature';
     expect(await given(shown)).toEqual([{ die: 8, from, featureName: 'Bardic Inspiration' }]);
     for (const who of MEMBERS) {
       expect(JSON.stringify(heard[who])).not.toContain(NPC_NAME);

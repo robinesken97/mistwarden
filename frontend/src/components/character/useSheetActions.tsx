@@ -29,7 +29,7 @@ import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } fro
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
-import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
+import { fifthEditionSaveBreakdown, formatModifier, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
@@ -641,7 +641,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     } : undefined,
     onDropDie: canEdit ? (die) => {
       setSheetProblem(null);
-      api.dropGrantedDie(character.id, die).then(({ character: saved }) => { keepOwner(saved); onCharacterChanged?.(saved); }, (error: unknown) => {
+      // How many like dice this view shows: the server drops none where it holds another number (a double tap, another device).
+      const copies = readGrantedDice(character.data).filter((d) => sameGrantedDie(d, die)).length;
+      api.dropGrantedDie(character.id, die, copies).then(({ character: saved }) => { keepOwner(saved); onCharacterChanged?.(saved); }, (error: unknown) => {
         setSheetProblem(saveProblem(error, 'The die could not be removed.'));
         reload();
       });

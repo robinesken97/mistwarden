@@ -1199,8 +1199,8 @@ class ApiClient {
   }
 
   /** Takes a granted die whose time is over off the sheet, without a roll. */
-  async dropGrantedDie(id: string, { index, die, from, featureName }: { index: number; die: number; from: string; featureName: string }): Promise<{ character: Character }> {
-    const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, die, from, featureName, drop: true });
+  async dropGrantedDie(id: string, { index, die, from, featureName }: { index: number; die: number; from: string; featureName: string }, copies: number): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, die, from, featureName, drop: true, copies });
     return response.data;
   }
 

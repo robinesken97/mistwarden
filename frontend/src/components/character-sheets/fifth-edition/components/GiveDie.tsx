@@ -11,7 +11,7 @@ import { RowGroup, RowText } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 import type { FeatureUses } from '@/utils/featureEntries';
 import type { GiveRefusal } from '@/components/character/useFeaturePools';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import api from '@/services/api';
 import { isInspirationDie } from '@/utils/rules/fifthEdition';
 import type { DieFace } from '@/utils/rollFormula';
@@ -66,11 +66,13 @@ export default function GiveDie({ campaignId, selfId, name, die, uses, icon, onG
             const held = inspiration ? c.inspirationDie : undefined;
             return (
               <div key={c.id} data-row-item="">
-                <button type="button" disabled={giving || lost || !!held} onClick={() => void give(c.id)} className="row row-lead row-fill w-full text-left hover:before:bg-moss-green/10">
+                <button type="button" disabled={giving || lost || !!held} onClick={() => void give(c.id)} className={cn('row row-lead row-fill w-full text-left hover:before:bg-moss-green/10 disabled:hover:before:bg-transparent', held && 'row-off')}>
                   <span className="row-ring">
                     <CombatantPicture entry={{ name: c.name, imageUrl: c.tokenImageUrl ?? '', type: 'player', disposition: null, characterId: c.id }} down={false} slot decorative />
                   </span>
-                  <RowText title={c.name} line={held && `Holds a d${held.die} from ${held.from}`} />
+                  <RowText title={c.name} line={held && (
+                    <>Holds a <span className="whitespace-nowrap"><DieIcon face={held.die as DieFace} size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />d{held.die}</span> from {held.from}</>
+                  )} />
                 </button>
               </div>
             );

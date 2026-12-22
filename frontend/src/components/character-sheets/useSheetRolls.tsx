@@ -154,9 +154,9 @@ export function useSheetRolls(
   /**
    * What the sheet's features, granted dice and extra d20s can add to a roll (Mistwarden, 2026-12-13): `rows` are the menu's rows for a roll of
    * a kind (featureBlocks.ts dieRows), `use` rolls one of them for the Normal roll the menu was opened on,
-   * `drop` gives up a granted die unrolled. Absent: no rows.
+   * `drop` gives up a granted die unrolled; without `use` that is all the rows do. Absent: no rows.
    */
-  dice?: { rows: (purpose: string, expression: string) => DieRow[]; use: (use: DieUse, expression: string, purpose: string) => void; drop?: (die: HeldDie) => void }
+  dice?: { rows: (purpose: string, expression: string) => DieRow[]; use?: (use: DieUse, expression: string, purpose: string) => void; drop?: (die: HeldDie) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
   // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip): its element, after a short delay.
@@ -248,7 +248,7 @@ export function useSheetRolls(
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
       rules={rules}
       dice={dieRows}
-      onDie={(key) => { const row = dieRows.find((r) => r.key === key); if (row) { setOpen(null); dice?.use(row.use, open.expression, open.purpose); } }}
+      onDie={dice?.use && ((key) => { const row = dieRows.find((r) => r.key === key); if (row) { setOpen(null); dice.use!(row.use, open.expression, open.purpose); } })}
       onDropDie={dice?.drop && ((key) => { const row = dieRows.find((r) => r.key === key); if (row?.use.type === 'granted') dice.drop!(row.use.die); })}
       foretold={foretold && foretold.values.length > 0 && FORETOLD_D20.test(open.expression.trim()) ? foretold.values : undefined}
       onForetold={(value) => { setOpen(null); foretold?.use(value, open.expression, open.purpose); }}

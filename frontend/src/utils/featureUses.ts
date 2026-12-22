@@ -9,7 +9,7 @@
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureUses, settleKi, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type GrantedDie } from '@/utils/rules/fifthEdition';
 import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie } from '@/utils/rules/effects';
@@ -176,7 +176,9 @@ export function takeRest(
 
   const restored: string[] = [];
   if (Array.isArray(sheet.featuresAndTraits)) {
-    out.featuresAndTraits = sheet.featuresAndTraits.map((entry) => {
+    out.featuresAndTraits = sheet.featuresAndTraits.map((stored) => {
+      // Before anything is given back: old Ki uses must not survive into the refilled pool.
+      const entry = settleKi(stored);
       const uses = typeof entry === 'object' && entry ? readFeatureUses(entry.uses) : undefined;
       if (typeof entry !== 'object' || !uses || uses.used === 0 || !RESETS[kind].includes(uses.recharge)) return entry;
       restored.push(`${entry.name} (${uses.used})`);

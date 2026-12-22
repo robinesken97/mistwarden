@@ -89,3 +89,27 @@ describe('wholeRows', () => {
     expect(wholeRows([40], 30, 7)).toBe(30);
   });
 });
+
+describe('a menu that scrolls or has group heads', () => {
+  const menu = () => screen.getByRole('listbox');
+
+  it('scrolls the row the keys are on clear of the 48 px fade', () => {
+    render(<Menu items={ROLLS} />);
+    expect(menu()).toHaveClass('scroll-py-12');
+  });
+
+  it('fades the foot of a two-column menu that has more under it', () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+    render(<Menu items={ROLLS} columns={2} />);
+    expect(menu().className).toContain('mask-image');
+    expect(menu()).toHaveClass('scroll-py-12');
+  });
+
+  it('starts a row fill under a group head below the head on a touch screen, the row still 44 px', () => {
+    const { rerender } = render(<Menu items={ROLLS.map((r) => ({ ...r, group: 'Weapons' }))} look={{ compact: true }} />);
+    expect(screen.getByRole('option', { name: /^Club/ })).toHaveClass('pointer-coarse:border-y-6', 'pointer-coarse:py-0', 'pointer-coarse:min-h-11', 'pointer-coarse:bg-clip-padding');
+    rerender(<Menu items={ROLLS} look={{ compact: true }} />);
+    expect(screen.getByRole('option', { name: /^Club/ })).not.toHaveClass('pointer-coarse:border-y-6');
+  });
+});

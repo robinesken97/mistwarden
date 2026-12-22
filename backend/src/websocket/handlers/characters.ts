@@ -1039,7 +1039,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * when one is passed: `{ ok: true, die, warning? }` (a second die by the
    * same feature and giver is added, with a warning; a second Bardic Inspiration
    * die is refused, whoever gave the first) or `{ ok: false, error }`. `from` is
-   * the name every reader of the recipient's sheet may know the giver by.
+   * the giver's name where every member may read its sheet, else "Unknown creature".
    * Both sheets go out as `character.updated`.
    */
   socket.on('character.die.grant', async (data: unknown, ackArg?: unknown) => {
@@ -1067,7 +1067,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         refuse(refused.error);
         return;
       }
-      const from = await dieGiverName(socket.campaignId, fromCharacterId, toCharacterId);
+      const from = await dieGiverName(socket.campaignId, fromCharacterId);
       const granted = bySpell ? await grantSpellDie(fromCharacterId, spell, toCharacterId, from) : await grantDie(fromCharacterId, featureIndex as number, featureName as string, toCharacterId, from);
       if (!granted.ok) {
         refuse(granted.error);

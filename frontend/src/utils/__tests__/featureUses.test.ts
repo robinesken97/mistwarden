@@ -4,6 +4,8 @@
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { addFeaturesWithUses, knownFeatureUses, setFeatureUsed, takeRest } from '../featureUses';
+import { changeFeaturePool } from '../featureBlocks';
+import { collectSheetFeatures } from '../featureEntries';
 import { levelUp, undoLastLevelUp, type LibraryClass } from '../levelUp';
 
 const score = (s: number) => ({ score: s, modifier: Math.floor((s - 10) / 2) });
@@ -161,5 +163,18 @@ describe('takeRest', () => {
     expect(takeRest(one, 'long').sheet.hitDice?.[0].remaining).toBe(1);
     expect(takeRest(sheet(), 'long').changes).toEqual([]);
     expect(takeRest(sheet(), 'long').sheet).toEqual(sheet());
+  });
+});
+
+describe('ki once counted by its uses, its pool already in use', () => {
+  const old = sheet({ featuresAndTraits: [{ name: 'Ki', description: '', uses: { max: 5, used: 3, recharge: 'long' }, pool: { max: 5, used: 1, recharge: 'short' } }] } as Partial<FifthEditionCharacterData>);
+  const spent = (s: FifthEditionCharacterData) => collectSheetFeatures(s)[0].pool?.used;
+
+  it('keeps the point that is given back', () => {
+    expect(spent(changeFeaturePool(old, 0, 'Ki', { restore: 1 }).sheet)).toBe(0);
+  });
+
+  it('stays whole after a short rest, though the old uses come back on a long one', () => {
+    expect(spent(takeRest(old, 'short').sheet)).toBe(0);
   });
 });

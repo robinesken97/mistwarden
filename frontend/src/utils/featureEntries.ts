@@ -126,19 +126,29 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
 }
 
 /**
+ * Ki was once counted by its uses beside its pool. What was spent there moves
+ * into an untouched pool, once; beside a pool already in use it only reads
+ * unspent, so no later give back or rest can move it there.
+ */
+export function settleKi<T>(entry: T): T {
+  if (!entry || typeof entry !== 'object') return entry;
+  const { name, uses, pool } = entry as Record<string, unknown>;
+  const spent = readFeatureUses(uses);
+  const held = pool === undefined ? undefined : readFeaturePool(pool);
+  if (!spent?.used || !held || typeof name !== 'string' || baseFeatureName(name) !== 'ki') return entry;
+  return { ...entry, uses: { ...spent, used: 0 }, pool: { ...held, used: held.used || spent.used } };
+}
+
+/**
  * `{ uses, foretold, pool, grant, reroll, rider, die, cost, effects, origin, blocksMode }` for whichever the record
  * has in usable form, else nothing, so an entry without them is written as it
  * always was. One that does not read (a hand-edited file) is left out.
  */
 function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'origin' | 'blocksMode'> {
-  let uses = readFeatureUses(record.uses);
+  const settled = settleKi(record);
+  const uses = readFeatureUses(settled.uses);
   const foretold = readForetold(record.foretold);
-  let pool = record.pool === undefined ? undefined : readFeaturePool(record.pool);
-  // Ki was once counted by its uses beside an untouched pool: what was spent there moves into the pool, once, as the uses then read unspent.
-  if (uses && pool && uses.used > 0 && pool.used === 0 && typeof record.name === 'string' && baseFeatureName(record.name) === 'ki') {
-    pool = { ...pool, used: uses.used };
-    uses = { ...uses, used: 0 };
-  }
+  const pool = settled.pool === undefined ? undefined : readFeaturePool(settled.pool);
   const grant = record.grant === undefined ? undefined : readFeatureGrant(record.grant);
   const reroll = record.reroll === undefined ? undefined : readRerollRule(record.reroll);
   const rider = record.rider === undefined ? undefined : readDamageRider(record.rider);

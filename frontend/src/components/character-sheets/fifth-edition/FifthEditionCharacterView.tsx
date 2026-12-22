@@ -453,8 +453,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
     conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: rolledMods, characterId: character.id, testOf: (purpose) => spellAttackTest(purpose) ?? checkTest(purpose), heavyLoad: heavy,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
-  // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
-  rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie, drop: onDropDie } : undefined);
+  // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes),
+  // and the menu lists only the held dice, to give one up (a Bardic Inspiration die would otherwise block the next one for good).
+  conditionsOnRollsMode(rollRules?.automation) !== 'manual'
+    ? rollWithDie && { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie, drop: onDropDie }
+    : onDropDie && { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression).filter((r) => r.use.type === 'granted'), drop: onDropDie });
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, spellAttackTest(purpose) ?? ATTACK);
   // A spell's attack and an item's Attack button send the d20 and the bonus: the dice effects add (Bless, Bane) go behind the d20 here.
   const rollAttackWith = (dice: string, expression: string, purpose: string) => rollAttack(expression.replace('1d20', `1d20${dice}`), purpose);

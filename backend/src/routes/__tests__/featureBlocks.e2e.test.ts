@@ -309,6 +309,15 @@ describe('spending a granted die in a roll', () => {
     expect(await heldDice()).toBeUndefined();
   });
 
+  it('drops one of two like dice where the same view drops one twice', async () => {
+    const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
+    await setSheets(fighterSheet([guidance, guidance]));
+    const drop = () => fighterOwner.agent.post(`/api/characters/${fighterId}/granted-dice/spend`).set('X-Requested-With', 'XMLHttpRequest').send({ index: 0, ...guidance, copies: 2, drop: true });
+    expect((await drop()).status).toBe(200);
+    expect((await drop()).status).toBe(400);
+    expect(await heldDice()).toEqual([guidance]);
+  });
+
   it('is dropped unrolled by the owner or the GM, a Guidance die too, and by nobody else', async () => {
     const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
     await setSheets(fighterSheet([INSPIRATION, guidance]));

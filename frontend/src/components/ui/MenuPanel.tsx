@@ -118,6 +118,11 @@ const SUB_TO_ROW = {
 const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
 /** 'apart': a row's highlight 2 px inside it (a transparent border), so two highlighted rows stand 4 px apart; the row stays 32 (44) px. */
 const APART = 'border-y-2 border-transparent bg-clip-padding';
+/**
+ * A menu with group heads, on a touch screen: a 44 px row's highlight 6 px inside it, so it starts under the head's words and
+ * not on them; the row stays 44 and its corners 8.
+ */
+const UNDER_HEADS = 'pointer-coarse:border-y-6 pointer-coarse:border-transparent pointer-coarse:bg-clip-padding pointer-coarse:py-0 pointer-coarse:rounded-[8px_/_14px]';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
 /** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
@@ -223,7 +228,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
     return (
       <FloatingLayer>
         <div
-          ref={panelRef}
+          ref={scrollRef}
           id={id}
           role="listbox"
           data-select-menu=""
@@ -235,7 +240,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             e.stopPropagation();
           }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed left-0 top-0 z-100 grid grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
+          className={cn('fixed left-0 top-0 z-100 grid scroll-py-12 grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', scrollFade(more, { axis: 'y' }))}
         >
           {items.map((it, i) => (
             <div
@@ -288,6 +293,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
     if (open.length) onActive(open[to]);
   };
   const inset = look?.inset === 12;
+  const grouped = compact && items.some((it) => it.group !== undefined);
   const firstShown = items.findIndex(shown);
   let lastGroup: string | undefined;
   const panel = (
@@ -313,7 +319,9 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
-          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5',
+          inset ? 'p-3' : 'p-1.5',
+          // Clear of the 48 px fade a floating menu draws at an end with more past it.
+          inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',
           !inline && scrollFade(more, { axis: 'y' })
         )}
       >
@@ -358,6 +366,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
+                  grouped && UNDER_HEADS,
                   // A lone word by a dot: word, dot and check stand on the baseline, each as tall as what it is centred on (x-height, x-height, capitals).
                   lone ? 'items-end' : 'items-center',
                   search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,

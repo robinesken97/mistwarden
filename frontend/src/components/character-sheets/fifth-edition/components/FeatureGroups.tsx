@@ -113,7 +113,7 @@ function UsesPill({ name, uses, onSet, unit = 'use' }: { name: string; uses: Fea
   const giveBack = () => { if (uses.used > 0) onSet(uses.used - 1); };
   const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
   return (
-    <Tooltip content={`Tap to spend a ${unit}, hold to get one back.`}>
+    <Tooltip content={`Press to spend a ${unit}.\nHold to get one back.`}>
       <button type="button" aria-disabled={left === 0 || undefined} aria-label={`Spend a ${unit} of ${name}, ${left} of ${uses.max} left`} aria-keyshortcuts="Backspace"
         className={cn(look, 'z-10 cursor-pointer touch-manipulation select-none [-webkit-touch-callout:none] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[\'\'] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}
         onPointerDown={() => { held.current = false; stop(); timer.current = setTimeout(() => { held.current = true; giveBack(); }, LONG_PRESS_MS); }}
@@ -289,7 +289,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   // Given from the chooser's slot; no uses left stops it.
   const give = feature.grant ? poolActions?.give : undefined;
   const spent = !!give && !!feature.uses && feature.uses.used >= feature.uses.max;
-  const giver = give && { node: <Button type="button" variant="soft" className="w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined };
+  const giver = give && { node: <Button type="button" variant="soft" className="-my-2 w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined };
   // Font of Magic sits where the sorcery points are counted.
   const slotMenu = points && poolActions && !pooledAbove && isSorcery(feature.name)
     ? { node: <SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} />, part: undefined } : undefined;
