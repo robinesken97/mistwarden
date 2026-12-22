@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (a higher slot rolls every damage of a spell)
+- Flame Strike and Ice Storm cast with a higher slot or with Overchannel roll both damage types as one roll, not only the first one.
+
 ### Changed (the map above an open dock)
 - With the dock open, Fit map, zooming by button or key, stepping to a token and the selected token's action bar use the part of the map above the dock.
 - Zooming out never zooms in after the dock is closed, and a dragged DM tools card goes back to where it was dropped once the dock no longer pushes it away.
