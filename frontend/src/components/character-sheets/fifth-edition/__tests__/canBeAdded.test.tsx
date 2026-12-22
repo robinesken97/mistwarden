@@ -76,6 +76,14 @@ describe('the Can be added block', () => {
     expect(screen.getByRole('button', { name: 'Damage 1d4+4' })).toBeTruthy();
   });
 
+  it('after a natural 20 the added dice are rolled twice, as the row says', async () => {
+    const onRollDamage = vi.fn();
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(rogue)} turn={{ data: rogue }} critFor="Dagger" onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    await userEvent.click(within(dagger()).getByRole('button', { name: 'Add Sneak Attack to Dagger' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Crit damage 2d4+4+6d6' }));
+    expect(onRollDamage).toHaveBeenLastCalledWith('2d4+4+6d6', 'Dagger Damage (piercing, Sneak Attack +6d6, Critical)', [{ expression: '2d4+4', type: 'piercing' }, { expression: '6d6', type: 'piercing' }]);
+  });
+
   it('the opened weapon shows the same block, still once', () => {
     list(vi.fn(), [mark], true);
     expect(within(dagger()).getAllByRole('listitem')).toHaveLength(2);

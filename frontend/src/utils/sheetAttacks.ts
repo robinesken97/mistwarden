@@ -11,7 +11,7 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamage, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
@@ -88,14 +88,14 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
  * (rollKinds.ts rollParts: "Longbow Damage (piercing, radiant, Hunter's Mark +1d6, Divine Favor +1d4)"), then `label`
  * (a further damage line's, "Two-handed") and Critical, the typed parts the roll carries (`damageParts`), and the one-hit
  * riders the hit spends (their effects end). `added` are the dice the player put on this roll (Sneak Attack): written like
- * the riders', and not doubled by a critical hit yet (the later round).
+ * the riders', and doubled like theirs on a critical hit.
  */
 export function attackDamageRoll(
   attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
   options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string; added?: ReadonlyArray<DamageRollPart & { label: string }> } = {},
 ): { expression: string; purpose: string; damageParts: DamageRollPart[]; spent: AttackRider[] } {
   const rolled = attackDamage(attack, options);
-  const added = (options.added ?? []).map((a) => ({ ...a, type: a.type ?? rolled.parts[0].type }));
+  const added = (options.added ?? []).map((a) => ({ ...a, expression: options.critical ? critExpression(a.expression) : a.expression, type: a.type ?? rolled.parts[0].type }));
   const parts = [...rolled.parts, ...added];
   const expression = [rolled.expression, ...added.map((a) => a.expression)].join('+');
   const { spent } = rolled;
