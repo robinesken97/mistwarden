@@ -17,6 +17,8 @@
  *   on that spell as a failed save ends it (endConcentrationOfAreas). One
  *   erased by hand does so only as the last main area of the spell
  *   (anotherAreaOfSpellLies).
+ *   The last effect it held, however it ended, does the same
+ *   (endConcentrationOfEffects).
  * - A spell cast again from the sheet while its concentration is held starts
  *   it afresh (a new `startedAt`): the areas of the cast before end when that
  *   sheet is saved (areasOfRecast, PUT /characters/:id). Not when the map
@@ -31,11 +33,12 @@
  *   (permanentAtClockEnd).
  */
 
-import type { MapArea, Prisma } from '@prisma/client';
+import type { ActiveEffect, MapArea, Prisma } from '@prisma/client';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { endSheetConcentration } from './sheetConcentration';
+import { sheetReadByAll } from './sheetHp';
 import logger from '../utils/logger';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import type { Server } from 'socket.io';
@@ -102,9 +105,14 @@ export async function effectsOfConcentration(campaignId: string, characterId: st
   const rows = await prisma.activeEffect.findMany({ where: { campaignId, concentrationOf: characterId }, select: { id: true, effect: true } });
   return rows.filter((r) => {
     if (ofThisCast.has(r.id)) return false;
-    const effect = r.effect as { name?: unknown; source?: { name?: unknown } } | null;
-    return holdsArea(before, { spellId: null, label: String(effect?.source?.name ?? effect?.name ?? '') || null }, null);
+    return holdsEffect(before, r.effect);
   }).map((r) => r.id);
+}
+
+/** Whether this sheet concentrates on the spell an effect row names. */
+function holdsEffect(sheet: unknown, stored: unknown): boolean {
+  const effect = stored as { name?: unknown; source?: { name?: unknown } } | null;
+  return holdsArea(sheet, { spellId: null, label: String(effect?.source?.name ?? effect?.name ?? '') || null }, null);
 }
 
 const CAST_SAVE_MS = 30_000;
@@ -218,6 +226,36 @@ export async function endConcentrationOfAreas(campaignId: string, areas: Readonl
       if (ended) await emitCharacterUpdated(campaignId, character, { characterId: character.id, tokensChanged: false });
     } catch (error) {
       logger.warn('A caster\'s concentration was not ended with its area; the change stands', { err: error, campaignId, characterId: area.concentrationOf });
+    }
+  }
+}
+
+/**
+ * These effects have just ended, by any path: each caster's concentration ends with the last one it held, as above. Not
+ * while another effect of the spell stands (a proposal still waiting too) or a main area of it lies, and only the
+ * concentration on that cast: one started after the effect, or on another spell, is left alone. A proposal that never came
+ * into force ends nothing, nor does a hidden effect on a sheet the players read: its end would show there.
+ * shortcut: a cast is told by its start (the player's clock) against the effect's (ours), 30 seconds of slack; link the row to its cast if two ever fall closer.
+ */
+export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveEffect, 'campaignId' | 'concentrationOf' | 'pending' | 'hidden' | 'createdAt' | 'effect'>>): Promise<void> {
+  for (const row of rows) {
+    if (!row.concentrationOf || row.pending) continue;
+    const { campaignId, concentrationOf: characterId } = row;
+    try {
+      const caster = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
+      if (caster?.gameSystem !== 'FIFTH_EDITION') continue;
+      const holds = (data: unknown): boolean => {
+        const sheet = sheetAsRead('FIFTH_EDITION', data as Prisma.JsonValue);
+        return holdsEffect(sheet, row.effect) && !(time(heldOf(sheet)?.startedAt) > row.createdAt.getTime() + CAST_SAVE_MS);
+      };
+      if (!holds(caster.data) || (row.hidden && (await sheetReadByAll(campaignId, caster)))) continue;
+      const sheet = sheetAsRead('FIFTH_EDITION', caster.data);
+      if ((await effectsOfConcentration(campaignId, characterId, sheet)).length > 0) continue;
+      if ((await areasLetGoWhere(campaignId, characterId, sheet, true)).some((a) => !isCompanionArea(a))) continue;
+      const { character, ended } = await endSheetConcentration(campaignId, characterId, holds);
+      if (ended) await emitCharacterUpdated(campaignId, character, { characterId, tokensChanged: false });
+    } catch (error) {
+      logger.warn('A caster\'s concentration was not ended with its last effect; the change stands', { err: error, campaignId, characterId });
     }
   }
 }

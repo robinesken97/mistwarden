@@ -43,14 +43,16 @@ import { resendEffects } from './effects';
 // A cycle too (areaZones.ts imports effects.ts), used at call time only.
 import { aurasAfterEffects } from './areaZones';
 import { effectGivesAura } from '../utils/rules/effects/aura';
+// A cycle (areaConcentration.ts reaches this file), used at call time only.
+import { endConcentrationOfEffects } from './areaConcentration';
 
 /** What an ended row must still say for its conditions to come off, and the control it gave to go back (services/effectControl.ts). */
 /** `remainingRounds` (Mistwarden, 2026-12-18): at 0, its rounds ran out, which a form reads (services/transform.ts). */
-export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control' | 'hidden' | 'effect'> & { remainingRounds?: number | null };
-export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true, remainingRounds: true } as const;
+export type EndedRow = Pick<ActiveEffect, 'id' | 'campaignId' | 'targetCharacterId' | 'targetTokenId' | 'setConditions' | 'control' | 'hidden' | 'effect' | 'concentrationOf' | 'pending' | 'createdAt'> & { remainingRounds?: number | null };
+export const ENDED_ROW_SELECT = { id: true, campaignId: true, targetCharacterId: true, targetTokenId: true, setConditions: true, control: true, hidden: true, effect: true, remainingRounds: true, concentrationOf: true, pending: true, createdAt: true } as const;
 
-/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run, a form to end, an aura to take off. */
-export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || givesAura(row);
+/** Whether an ended row still has something to do once its transaction commits: conditions to clear, control to give back, an end hook to run, a form to end, an aura to take off, a concentration to end. */
+export const endsWithWork = (row: EndedRow): boolean => row.setConditions.length > 0 || row.control !== null || endHookEffect(row) !== null || isFormRow(row) || givesAura(row) || row.concentrationOf !== null;
 
 /** Whether an ended row gave its creature an aura (a generic aura from a spell): the map's zones are worked out again once it is gone. */
 const givesAura = (row: Pick<EndedRow, 'effect'>): boolean => { const e = readEffects([row.effect])?.[0]; return !!e && effectGivesAura(e); };
@@ -157,14 +159,14 @@ const onTarget = (row: Pick<ActiveEffect, 'campaignId' | 'targetCharacterId' | '
  * to send the effects' state again; [] where nothing was written.
  */
 export async function takeOffCondition(campaignId: string, target: { characterId: string | null; tokenId: string }, condition: string): Promise<string[]> {
-  const ended: string[] = [];
+  const ended: EndedRow[] = [];
   const key = condition.toLowerCase();
   const change: Change = async (tx, have) => {
     const where = target.characterId ? { targetCharacterId: target.characterId } : { targetTokenId: target.tokenId };
-    const rows = await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...where }, select: { id: true, effect: true } });
-    const giving = rows.filter((r) => effectConditions(readEffects([r.effect])?.[0]).includes(key)).map((r) => r.id);
+    const rows = await tx.activeEffect.findMany({ where: { campaignId, pending: false, ...where }, select: ENDED_ROW_SELECT });
+    const giving = rows.filter((r) => effectConditions(readEffects([r.effect])?.[0]).includes(key));
     const after = giving.length
-      ? async (t: Prisma.TransactionClient) => { await t.activeEffect.deleteMany({ where: { id: { in: giving } } }); ended.push(...giving); }
+      ? async (t: Prisma.TransactionClient) => { await t.activeEffect.deleteMany({ where: { id: { in: giving.map((r) => r.id) } } }); ended.push(...giving); }
       : undefined;
     return { next: have.filter((c) => c.toLowerCase() !== key), after };
   };
@@ -172,7 +174,8 @@ export async function takeOffCondition(campaignId: string, target: { characterId
   // A character whose sheet is not 5E keeps its conditions on the token.
   const written = await onTarget(row, change);
   if (!written && target.characterId && ended.length === 0) await onToken(campaignId, target.tokenId, change);
-  return ended;
+  await endConcentrationOfEffects(ended);
+  return ended.map((r) => r.id);
 }
 
 /**
@@ -217,10 +220,13 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
  * Rows that have just ended, by any path: take off their targets the
  * conditions each set, unless another effect in force there gives the same
  * one, which then holds it (see the head of this file). The control a row
- * gave goes back too (services/effectControl.ts), every end path being here.
+ * gave goes back too (services/effectControl.ts), every end path being here,
+ * and the caster's concentration ends with the last effect it held.
+ * `concentration: false`: the caller has settled it, or the spell goes on.
  */
-export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean } = {}): Promise<void> {
+export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false } = {}): Promise<void> {
   await releaseControl(rows);
+  if (opts.concentration !== false) await endConcentrationOfEffects(rows);
   // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // An aura that ended with its effect (its concentration, its duration) takes its zone rows with it (services/areaZones.ts).

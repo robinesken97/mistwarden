@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (an ended effect ends its concentration)
+- When the last effect of a concentration spell ends (ended by hand, dispelled, its time run out, a save made, its creature gone), the caster's concentration on it ends too, and damage asks for no more saves. It stays while another creature or an area still has the spell, for Hunter's Mark, whose mark can move, and for Branding Smite once its damage is dealt.
+
 ### Fixed (small numbers of the 5E rules)
 - Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
 - Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). A hidden Hunter's Mark keeps its row under the weapon, its switch off. The sheet's roll menu tells the DM where one was left out. Secret rolls count them.
