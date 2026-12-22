@@ -23,6 +23,8 @@ import { TEST_PASSWORD, createTestUser } from '../../__tests__/helpers/db';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { toJson } from '../../utils/prisma-json';
+import { fifthEditionSaveBreakdown, formatModifier } from '../../utils/rules/fifthEdition';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(20000);
 
@@ -119,6 +121,33 @@ describe('a save owed for damage', () => {
 });
 
 describe('concentration.roll', () => {
+  it('counts the table\'s effects on the character (Bless, Bane), and never tells a player of a hidden one', async () => {
+    const effect = (spell: string) => toJson(srdSpellEffect(spell));
+    await prisma.activeEffect.createMany({ data: [
+      { campaignId, targetCharacterId: characterId, effect: effect('bane') },
+      { campaignId, targetCharacterId: characterId, effect: toJson({ name: 'Unseen curse', source: { kind: 'manual', name: 'Unseen curse' }, modifiers: [{ kind: 'minusDice', target: 'save.all', dice: { count: 1, sides: 6 } }] }), hidden: true },
+    ] });
+    await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }, { dc: 10, damage: 4 }]), activeEffects: [] });
+    const bonus = formatModifier(fifthEditionSaveBreakdown(await stored(), 'constitution').total);
+    const owner = await connect('owner');
+    const rolled = waitForEvent<{ expression: string }>(owner, 'dice.rolled');
+    owner.emit('concentration.roll', { characterId, mode: 'advantage' });
+    expect((await rolled).expression).toBe(`2d20kh1-1d4${bonus}`);
+    const gm = await connect('gm');
+    const secret = waitForEvent<{ expression: string }>(gm, 'dice.rolled');
+    const unseen = expectNoEvent(owner, 'dice.rolled');
+    gm.emit('concentration.roll', { characterId, secret: true });
+    expect((await secret).expression).toBe(`1d20-1d4-1d6${bonus}`);
+    await unseen;
+    // A player's own secret roll is sent back to them: without the hidden effect.
+    await setSheet({ ...sheet(30, [{ dc: 10, damage: 4 }]), activeEffects: [] });
+    const own = waitForEvent<{ expression: string }>(owner, 'dice.rolled');
+    owner.emit('concentration.roll', { characterId, secret: true });
+    expect((await own).expression).toBe(`1d20-1d4${bonus}`);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+  });
+
   it('rolls the oldest once, logs it, and says the result to the owner and the DM only', async () => {
     await setSheet(sheet(30, [{ dc: 10, damage: 4 }]));
     const [owner, tab, other] = [await connect('owner'), await connect('owner'), await connect('other')];

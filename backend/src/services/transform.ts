@@ -568,7 +568,7 @@ export async function formViewOf(sheet: unknown, applied: readonly Effect[] = []
   const form = formOf(sheet);
   const creature = await formCreatureOf(sheet);
   if (!form || !creature) return null;
-  const mods = [...formSheetModifiers(sheet, form.mind), ...collectModifiers({ applied })];
+  const mods = formSheetModifiers(sheet, form.mind, applied);
   return formView(sheet, creature, { mind: form.mind, keepsProficiencies: form.mind === 'own' }, sheetProficiencyBonus(sheet), mods);
 }
 
@@ -576,10 +576,11 @@ export async function formViewOf(sheet: unknown, applied: readonly Effect[] = []
  * What of a sheet still counts on a creature in a form (its Armor Class, saves and defenses; services/combatEvents.ts,
  * effectClock.ts saveRoller): the effects on the creature itself (the sheet's own active effects, source kind `manual`:
  * Shield of Faith, Barkskin) always; where the form keeps its mind (Wild Shape) its features too, all but its items
- * (gear that merges into the form is the GM's call). The table's effects (ActiveEffect rows) are the caller's to add.
+ * (gear that merges into the form is the GM's call). With them the table's effects `applied`, in the same call: a spell
+ * on the sheet by hand and on the table counts once.
  */
-export function formSheetModifiers(sheet: unknown, mind: StoredForm['mind']): SourcedModifier[] {
-  return collectModifiers({ sheet }).filter((m) => m.source.kind === 'manual' || (mind === 'own' && m.source.kind !== 'item'));
+export function formSheetModifiers(sheet: unknown, mind: StoredForm['mind'], applied?: readonly Effect[]): SourcedModifier[] {
+  return collectModifiers({ sheet, applied, mind });
 }
 
 /**
