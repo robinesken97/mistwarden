@@ -20,6 +20,7 @@ import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { srdChargedItem, SRD_POTION_ROLLS } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
+import { KIND_RING, spellKey, spellKind } from '@/utils/spellKinds';
 import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
 import { damageDiscIcon, smiteDiscIcon, spellMarkDiscIcon } from '@/components/campaign/spellMarkIcons';
 import type { SmiteSign } from '@/components/ui/SmiteIcon';
@@ -315,7 +316,7 @@ const ICON_URLS: Record<string, string> = Object.fromEntries(
     .map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.svg'.length), url as string]),
 );
 
-// ── Types: a spell's school, an item's rarity, one colour for its pill and its symbol's ring ──
+// ── Types: a spell's school, an item's rarity, one colour for its pill (the symbol's ring says what it does, utils/spellKinds) ──
 
 const GREY = '#8d8b96';
 const SCHOOL_COLOURS: Record<string, string> = {
@@ -347,7 +348,7 @@ export type SpellTier = 'greater' | 'mass';
 
 /**
  * SRD 5.1 spell names (lower case) to the glyph file (assets/library-icons/glyph-<name>.svg) that is theirs. Names only from the SRD; a spell not
- * here is drawn by what it does, then by its school. shortcut: about 25 of the ~320 SRD spells so far, the rest in the same table when the owner approves the look.
+ * here is drawn by what it does, then by its school. shortcut: under 40 of the ~320 SRD spells so far, the rest in the same table when the owner approves the look.
  */
 export const SRD_SPELL_GLYPHS: Record<string, string> = {
   'fireball': 'fire-bomb', 'fire bolt': 'fire-ray', 'lightning bolt': 'lightning-branches', 'magic missile': 'arrow-cluster',
@@ -356,6 +357,8 @@ export const SRD_SPELL_GLYPHS: Record<string, string> = {
   'counterspell': 'cancel', 'bless': 'prayer', 'sleep': 'night-sleep', 'misty step': 'teleport', 'revivify': 'heart-wings',
   'cure wounds': 'hand-bandage', 'healing word': 'healing', 'heal': 'health-increase', 'lesser restoration': 'lotus',
   'invisibility': 'invisible-face', 'hold person': 'imprisoned',
+  'produce flame': 'fire-spell-cast', 'flaming sphere': 'burning-meteor', 'call lightning': 'lightning-storm', 'ray of frost': 'frozen-arrow',
+  'disintegrate': 'disintegrate', 'forcecage': 'bird-cage', 'scorching ray': 'three-burning-balls', 'faerie fire': 'aura',
 };
 /** A family's higher spell whose name has no "Mass" or "Greater" in front: the base spell and its tier. */
 const SPELL_TIERS: Record<string, [base: string, SpellTier]> = { 'hold monster': ['hold person', 'greater'] };
@@ -370,8 +373,6 @@ function spellFamily(key: string, table: Record<string, unknown>, tiers: typeof 
   return base ? [base, m[1] as SpellTier] : null;
 }
 // An iPad types a curly apostrophe: "Hunter’s Mark" is the same spell.
-const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');
-
 /** The glyph a spell's name earns, with its tier. The dice log's cast lines read this alone (PlayRollLog.tsx), so it knows glyph files only; `spellMarkOf` has the other symbols. */
 export function spellOwnSymbol(name: string | null | undefined): { src: string; tier?: SpellTier } | null {
   const family = spellFamily(spellKey(name), SRD_SPELL_GLYPHS, SPELL_TIERS);
@@ -397,6 +398,8 @@ export interface SpellIconInput {
   damage?: string | null;
   healing?: string | null;
   element?: string | null;
+  attackType?: string | null;
+  saveAbility?: string | null;
 }
 /** What chose a spell's symbol, before it is drawn: a glyph file `src`, or (`damage`) the damage type's own symbol, or (`mark`) an existing icon that fits the spell (utils/spellMarks.ts). */
 export interface SpellSymbolPick { src: string; ring: string; tier?: SpellTier; damage?: DamageType; mark?: Exclude<SpellMark, `glyph:${string}`>; smite?: SmiteSign }
@@ -435,7 +438,7 @@ function damageTypeOf(spell: SpellIconInput): { type: DamageType; rule: 'damage'
 function resolveSpellSymbol(spell: SpellIconInput | string | null | undefined): { spec: SpellSymbolPick; rule: SpellSymbolRule } {
   const input = typeof spell === 'string' || !spell ? { school: spell } : spell;
   const key = (input.school ?? '').trim().toLowerCase();
-  const school = { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: spellType(key)?.color ?? GREY };
+  const school = { src: ICON_URLS[`spell-${key}`] ?? ICON_URLS.spell, ring: KIND_RING[spellKind(input)] };
   const own = spellOwnSymbol(input.name);
   if (own) return { spec: { ...school, ...own }, rule: 'glyph' };
   const icon = spellMarkOf(input.name);
@@ -456,7 +459,7 @@ export function spellSymbolPick(spell: SpellIconInput | string | null | undefine
   return resolveSpellSymbol(spell).spec;
 }
 
-/** A spell's symbol for the disc, ringed in its school's colour (`spellSymbolPick`'s choice, a mark or damage type turned into the disc's `icon`). */
+/** A spell's symbol for the disc, ringed in what it does (`spellSymbolPick`'s choice, a mark or damage type turned into the disc's `icon`). */
 export function spellSymbol(spell: SpellIconInput | string | null | undefined): SpellSymbolSpec {
   const { mark, damage, smite, ...rest } = spellSymbolPick(spell);
   const icon = smite !== undefined ? smiteDiscIcon(smite) : mark ? spellMarkDiscIcon(mark) : damage ? damageDiscIcon(damage) : undefined;
@@ -478,25 +481,21 @@ export function isRangedWeapon(weapon: WeaponSide): boolean {
   return range ? range === 'ranged' : !!srdWeaponByName(weapon.name ?? '')?.ranged;
 }
 
-/** An item's symbol by its kind (a bag for any other), ringed in its rarity's colour; a `weapon` known to be ranged shows the bow. */
-export function itemSymbol(kind: string, rarity: string | null, weapon?: WeaponSide | null): { src: string; ring: string } {
+/** An item's symbol by its kind (a bag for any other), in a grey ring; a `weapon` known to be ranged shows the bow. */
+export function itemSymbol(kind: string, weapon?: WeaponSide | null): { src: string; ring: string } {
   const shown = kind === 'weapon' && weapon && isRangedWeapon(weapon) ? 'bow' : kind;
-  return { src: ICON_URLS[`item-${shown}`] ?? ICON_URLS.item, ring: itemType(rarity).color };
+  return { src: ICON_URLS[`item-${shown}`] ?? ICON_URLS.item, ring: KIND_RING.plain };
 }
 
-type CarriedFacts = WeaponSide & { kind?: string | null; rarity?: string | null };
-/** A carried item's symbol, the same in the Inventory, its place and its attack: the linked library item's kind, the row's own rarity first (a variant links to its plain base). */
+type CarriedFacts = WeaponSide & { kind?: string | null };
+/** A carried item's symbol, the same in the Inventory, its place and its attack: the linked library item's kind. */
 export function carriedSymbol(item: CarriedFacts, linked?: CarriedFacts | null): { src: string; ring: string } {
-  return itemSymbol(linked?.kind ?? item.kind ?? '', item.rarity ?? linked?.rarity ?? null, linked ?? item);
+  return itemSymbol(linked?.kind ?? item.kind ?? '', linked ?? item);
 }
 
 // ── Options: what the character builder offers, browsed in the Library ──
 
 export type OptionKind = 'species' | 'class' | 'background' | 'feat' | 'condition';
-
-const OPTION_RINGS: Record<OptionKind, string> = {
-  species: '#7fbf5b', class: '#5b9be0', background: '#c79a62', feat: '#e0c04f', condition: '#e0604f',
-};
 
 /** A feat's type pill: one that raises an ability score by 1 is a half-feat (the +1 is its `abilityBonus`). */
 export function featType(halfFeat: boolean): RowType {
@@ -532,9 +531,8 @@ export function classPictureInk(row: { name: string; icon?: string | null }): [n
 
 /** A class row's symbol: the icon its row names if it is a known one, else its SRD name's own, else the generic class symbol. */
 export function classSymbol(row: { name: string; icon?: string | null }): { src: string; ring: string } {
-  const generic = optionSymbol('class');
   const key = classPictureKey(row);
-  return { ...generic, src: (key && ICON_URLS[`class-${key}`]) || generic.src };
+  return { src: (key && ICON_URLS[`class-${key}`]) || optionSymbol('class').src, ring: KIND_RING.plain };
 }
 
 /** A class row's symbol picture: the one its row names (an administrator's pick), else its SRD name's own, whatever its source; undefined for neither, and the row then shows the generic line icon. */
@@ -543,9 +541,9 @@ export function classPicture(row: { name: string; icon?: string | null }): strin
   return key ? ICON_URLS[`class-${key}`] : undefined;
 }
 
-/** An option's symbol, ringed in its kind's colour (a feat's in its type's). */
-export function optionSymbol(kind: OptionKind, halfFeat = false): { src: string; ring: string } {
-  return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item, ring: kind === 'feat' ? featType(halfFeat).color : OPTION_RINGS[kind] };
+/** An option kind's picture; its ring is utils/optionIcons optionRing's. */
+export function optionSymbol(kind: OptionKind): { src: string } {
+  return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item };
 }
 
 // ── Every value a column may show, measured once for the tab (useLibraryColumns) ──

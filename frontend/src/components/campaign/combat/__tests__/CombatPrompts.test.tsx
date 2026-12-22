@@ -83,6 +83,13 @@ describe('the player\'s save prompt', () => {
     expect(screen.queryByRole('region')).toBeNull();
   });
 
+  it('letters the own symbol by the prompt\'s name where no token is on screen', () => {
+    useGameStore.setState({ tokens: {} });
+    store().promptArrived(PROMPT);
+    player();
+    expect(screen.getByRole('region', { name: 'Saving throw' }).querySelector('.symbol-disc')).toHaveTextContent('G');
+  });
+
   it('names no DC when the campaign keeps it from players', () => {
     store().promptArrived({ ...PROMPT, dc: null });
     player();

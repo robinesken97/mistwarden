@@ -42,7 +42,7 @@ export function TokenSheetPicture({ token, imageSrc }: { token: Token; imageSrc?
   }
   // Mistwarden, 2026-11-27: the symbol the map draws; a masked token keeps its question mark.
   if (!(token.obscured && !token.name)) {
-    return <TokenSymbol icon={tokenIcon(token, classIcons)} type={token.type} disposition={token.disposition} className="size-10" />;
+    return <TokenSymbol icon={tokenIcon(token, classIcons)} name={token.name} type={token.type} disposition={token.disposition} className="size-10" />;
   }
   return (
     <div

@@ -61,6 +61,7 @@ import { hpInPlay } from '@/utils/characterHp';
 import { hitDiceMaximum, hitDieExpression } from '@/utils/hitDice';
 import { dieForExpression, type DieFace } from '@/utils/rollFormula';
 import { conditionState, type StateKind } from '@/utils/tokenStates';
+import { KIND_RING } from '@/utils/spellKinds';
 import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem } from '@/constants/game-systems';
 import type { Character, GmOverviewCharacter } from '@/types';
@@ -159,7 +160,7 @@ const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-in
 const STATE_SYMBOL = 'mr-1.5 inline-block [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
 
 /** An action row's symbol: the grey ring of the roll's situation rows (RollSituationRows), the symbol in white. */
-const ACTION_RING = '#8d8b96';
+const ACTION_RING = KIND_RING.plain;
 
 /** A section: a sub-header over its content, a hairline over it (16 px of ink either side) as every group of rows. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {

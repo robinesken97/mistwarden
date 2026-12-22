@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 // ============================================
 // Which line icon an Options row gets (components/campaign/OptionIcon.tsx draws
-// it) and the ring colour of each tab. The nine SRD species have an icon each,
+// it) and the colour of its ring. The nine SRD species have an icon each,
 // found by name whatever the row's source (an imported book's "Elf" too); every
 // other name has its tab's generic one. Classes keep the Library's class
 // symbols (utils/libraryRowContent.ts, classPicture). The symbols of a class
@@ -12,6 +12,8 @@
 import type { ComponentType } from 'react';
 import { CopyPlus, type LucideIcon } from 'lucide-react';
 import { classSymbol, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
+import { KIND_RING, stateRingKind } from '@/utils/spellKinds';
+import { conditionState } from '@/utils/tokenStates';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { ancestryDamageType } from '@/utils/rules/effects/res';
 
@@ -27,13 +29,11 @@ export function optionIconKey(kind: OptionKind, name: string): string {
   return kind === 'species' && (SRD_SPECIES_NAMES as readonly string[]).includes(slug) ? `${kind}:${slug}` : kind;
 }
 
-/** The ring of each tab's rows. */
-export const OPTION_RING: Record<OptionKind, string> = {
-  species: '#6f9a5a', class: '#8a6fc9', background: '#4f9aa8', feat: '#c9a24f', condition: '#c9605a',
-};
+/** The ring of a tab's row: a condition's says what it does (Invisible is neither), every other kind's is grey. */
+export const optionRing = (kind: OptionKind, name: string) => KIND_RING[kind === 'condition' ? stateRingKind(conditionState(name)) : 'plain'];
 
-/** The ring of a choice's symbol: the sheet's class rows' (FeatureGroups RING.Class), so a feature's row and its picker's rows are one look. */
-export const CHOICE_RING = 'var(--color-info-ink)';
+/** The ring of a choice's symbol: a class feature's grey, the sheet's feature rows' (FeatureGroups), so a feature's row and its picker's rows are one look. */
+export const CHOICE_RING = KIND_RING.plain;
 
 
 /** What the disc of a choice's option draws (components/campaign/TokenSymbol SymbolDisc): a picture, or a line icon or damage symbol in the current colour. `tint` fills the disc (a dragon's). */

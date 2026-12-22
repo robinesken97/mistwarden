@@ -61,7 +61,7 @@ interface Row {
   parts?: React.ReactNode[];
   /** The group the row is listed under ("Level 3", "Armor"); the caller sorts the rows by group, a group's rows come together under its first. */
   group?: string;
-  /** The Library's symbol for it (kind or school, ringed in rarity or school colour). */
+  /** The Library's symbol for it (kind or school, ringed in what it does). */
   symbol?: SpellSymbolSpec;
   /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
   details?: React.ReactNode;
@@ -185,10 +185,10 @@ export function ItemPicker({ campaignId, onClose, onDone, onPick, title = 'Add i
       rows={shown.map((i) => ({
         id: i.id,
         name: itemDisplayName(i.name),
-        // The Library row's meta line (the ring is the rarity). No price: with it the line does not fit the 360 px dialog beside Add.
+        // The Library row's meta line. No price: with it the line does not fit the 360 px dialog beside Add.
         parts: metaNodes(itemMeta(libraryItemFacts(i), { weight: trackEncumbrance })),
         group: capital(i.kind),
-        symbol: itemSymbol(i.kind, i.rarity, i),
+        symbol: itemSymbol(i.kind, i),
       }))}
       onPick={(id) => onPick(items.find((i) => i.id === id)!)}
       onClose={onClose}

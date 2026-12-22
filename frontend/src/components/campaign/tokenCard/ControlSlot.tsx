@@ -43,7 +43,7 @@ export default function ControlSlot({ token, gmView, interactive }: TokenCardSlo
       <BlockHeader tone="sub" as="div">Controlling</BlockHeader>
       <ul aria-label="Controlling">
         <StaticLibraryRow
-          symbol={<TokenSymbol icon={tokenIcon(token, classIcons)} type={token.type} disposition={token.disposition} className="size-10" />}
+          symbol={<TokenSymbol icon={tokenIcon(token, classIcons)} name={token.name} type={token.type} disposition={token.disposition} className="size-10" />}
           name={name}
           parts={held.control.endsOnDamage ? [<span key="dmg" className="text-warning-ink">Ends on damage</span>] : []}
           slots={[{

@@ -199,7 +199,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
       className={`${size} rounded-ui object-cover border-2 border-warm-amber/50 shrink-0`}
     />
   ) : !(token.obscured && !token.name) ? (
-    <TokenSymbol icon={tokenIcon(token, classIcons)} type={token.type} disposition={token.disposition} className={size} />
+    <TokenSymbol icon={tokenIcon(token, classIcons)} name={token.name} type={token.type} disposition={token.disposition} className={size} />
   ) : (
     <div
       className={`${size} rounded-ui border-2 border-warm-amber/50 shrink-0 flex items-center justify-center text-2xl font-semibold text-white`}
