@@ -1786,6 +1786,8 @@ export interface DiceRollEvent {
   dieAction?: { characterId: string; featureIndex: number; featureName: string };
   /** A damage roll's typed parts, in the order of the expression: joined with "+" they are the expression, or the server drops them. */
   damageParts?: DamageRollPart[];
+  /** A damage roll's: the attack roll it belongs to (hooks/useTableRoll.ts). The server drops one that is no such roll of the sender's. */
+  attackRollId?: string;
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
@@ -1822,6 +1824,14 @@ export interface DiceRolledEvent {
   realName?: string | null;
   /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
   combatEventId?: string;
+  /** A damage roll's: the attack roll it is the damage of. */
+  attackRollId?: string;
+  /** An attack roll that is a critical hit by its creature's range, as the server read it; a combat event's attack says so in the event. */
+  critical?: true;
+  /** The lowest d20 that is a critical hit, where a feature says less than 20: to GMs and the roller only. */
+  critMin?: number;
+  /** The fight the roll was made in, absent outside one: `turn` as the turn order named it then, null where it named nobody; `tokenId` the token that rolled, where this reader is sent it by name. */
+  fight?: { round: number; turn: { tokenId: string; name: string; /** GM only. */ realName?: string } | null; tokenId?: string };
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {

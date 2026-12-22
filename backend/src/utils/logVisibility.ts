@@ -22,7 +22,7 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).
  */
 export interface RollAudience { sentTo: string[]; shapeOnly: string[] }
-const AUDIENCE_KEYS = ['sentTo', 'shapeOnly', 'namedTo', 'alsoNames'] as const;
+const AUDIENCE_KEYS = ['sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight'] as const;
 
 export function rollAudience(breakdown: unknown): RollAudience {
   const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;
@@ -54,6 +54,50 @@ export function rollNamedTo(breakdown: unknown): string[] | null {
 export function unnamedTo(roll: { userId: string | null; breakdown: unknown }, viewerId: string | undefined, isGM: boolean): boolean {
   const named = rollNamedTo(roll.breakdown);
   return !!named && !isGM && (!viewerId || (viewerId !== roll.userId && !named.includes(viewerId)));
+}
+
+/** The fight a roll was made in, as stored (services/rollFight.ts): `toldTurn` is each member's name for whose turn it is, `toldToken` who is told the token that rolled. */
+export interface StoredFight {
+  round: number;
+  /** As in front of the table; `realName` where that hides the token's own. Null for no turn, or a token gone. */
+  turn: { tokenId: string; name: string; realName?: string } | null;
+  toldTurn: Record<string, string>;
+  tokenId?: string;
+  toldToken?: string[];
+}
+
+/** What a roll keeps in its `breakdown` beside the dice (services/dice.ts). Absent on a roll from before 2026-12-22. */
+export interface StoredRollFacts {
+  /** A damage roll's: the attack roll it is the damage of. */
+  attackRollId?: string;
+  /** An attack roll that is a critical hit, and the lowest d20 that is one where a feature says less than 20. */
+  critical?: true;
+  critMin?: number;
+  fight?: StoredFight;
+}
+
+/** The same as one member is sent it, live (`dice.rolled`) and from the history, beside the breakdown and never in it. */
+export interface RollFacts {
+  attackRollId?: string;
+  critical?: true;
+  /** GMs and the roller only: it tells a feature of the creature. */
+  critMin?: number;
+  /** `turn` is null where the turn order names nobody to this member; `realName` goes to GMs only. */
+  fight?: { round: number; turn: { tokenId: string; name: string; realName?: string } | null; tokenId?: string };
+}
+
+export function rollFactsSentTo(roll: { userId: string | null; breakdown: unknown }, viewerId: string | undefined, isGM: boolean): RollFacts {
+  const { attackRollId, critical, critMin, fight } = (roll.breakdown && typeof roll.breakdown === 'object' ? roll.breakdown : {}) as StoredRollFacts;
+  const facts: RollFacts = {
+    ...(attackRollId && { attackRollId }),
+    ...(critical && { critical }),
+    ...(critMin && (isGM || (!!viewerId && viewerId === roll.userId)) && { critMin }),
+  };
+  if (!fight) return facts;
+  const told = viewerId !== undefined && Object.hasOwn(fight.toldTurn, viewerId) ? fight.toldTurn[viewerId] : undefined;
+  const turn = isGM ? fight.turn : fight.turn && told !== undefined ? { tokenId: fight.turn.tokenId, name: told } : null;
+  const token = fight.tokenId && (isGM || (!!viewerId && !!fight.toldToken?.includes(viewerId))) ? { tokenId: fight.tokenId } : {};
+  return { ...facts, fight: { round: fight.round, turn, ...token } };
 }
 
 /** A letter, digit or underscore in any script: what a name must not touch on either side to count as a whole word. */
