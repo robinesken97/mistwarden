@@ -44,8 +44,6 @@ it('draws a disabled item dimmed, with its label, and runs nothing from it', () 
   expect(run).not.toHaveBeenCalled();
 });
 
-// Only on a touch screen, whose items are 44 pixels: a scrolling menu would
-// cut the sides off a keyboard's focus ring, and a mouse's menu fits.
 it('keeps a danger entry red in the panel look, and a plain one in ink', () => {
   const run = vi.fn();
   render(<CharacterContextMenu x={10} y={10} onClose={vi.fn()} look="panel" items={[
@@ -59,6 +57,17 @@ it('keeps a danger entry red in the panel look, and a plain one in ink', () => {
   expect(classes('Use')).not.toContain('text-stone-gray');
 });
 
+// A spent slot's "Use" is disabled and cannot take the cursor.
+it('puts the cursor on the first entry that can be pressed', () => {
+  render(<CharacterContextMenu x={10} y={10} autoFocus onClose={vi.fn()} items={[
+    { kind: 'command', id: 'use', label: 'Use', disabled: true, run: vi.fn() },
+    { kind: 'command', id: 'undo', label: 'Undo last', run: vi.fn() },
+  ]} />);
+  expect(screen.getByRole('button', { name: 'Undo last' })).toHaveFocus();
+});
+
+// Only on a touch screen, whose items are 44 pixels: a scrolling menu would
+// cut the sides off a keyboard's focus ring, and a mouse's menu fits.
 it('stays within the screen on a touch screen, scrolling inside, however tall it is', () => {
   render(
     <CharacterContextMenu

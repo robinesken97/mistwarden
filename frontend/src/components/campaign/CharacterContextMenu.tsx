@@ -76,7 +76,7 @@ export default function CharacterContextMenu({
   // Once placed, and so visible: a hidden button cannot take the cursor.
   const placed = pos !== null;
   useEffect(() => {
-    if (autoFocus && placed) menuRef.current?.querySelector<HTMLButtonElement>('button')?.focus();
+    if (autoFocus && placed) menuRef.current?.querySelector<HTMLButtonElement>('button:enabled')?.focus();
   }, [autoFocus, placed]);
 
   // Close on click outside

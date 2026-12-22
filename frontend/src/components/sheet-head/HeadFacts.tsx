@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-22.
-/** Up to five facts in one row (AC, Speed or Walk, Fly, Swim, Initiative, Proficiency): figure over symbol and word, flush left and right. */
+/** Up to five facts in one row (AC, Speed or Walk, Fly, Swim, Initiative, Proficiency): figure over symbol and word, flush left and right. Of exactly three, the middle one stands on the row's middle. */
 
 import type { ReactNode } from 'react';
 import { cn } from '@/utils/cn';
@@ -21,7 +21,7 @@ export interface HeadFact {
 
 export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
   return (
-    <div data-head-facts className="mt-[1.0125rem] flex justify-between gap-2">
+    <div data-head-facts className={cn('mt-[1.0125rem] gap-2', facts.length === 3 ? 'grid grid-cols-[1fr_auto_1fr] [&>:first-child]:justify-self-start [&>:last-child]:justify-self-end' : 'flex justify-between')}>
       {facts.map(({ id, figure, word, icon, label, buttonProps }, index) => {
         const said = label ?? `${word} ${figure}`;
         const content = (
