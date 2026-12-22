@@ -904,7 +904,7 @@ describe('the beasts a character may become', () => {
     const answer = await options('alice', druidId);
     expect(answer.ok).toBe(true);
     expect(mine(answer)).toEqual([named('Imported Marten'), named('Marten')]);
-    expect(Object.keys(answer).sort()).toEqual(['ok', 'options']);
+    expect(Object.keys(answer).sort()).toEqual(['limit', 'ok', 'options']);
     for (const row of answer.options!) expect(Object.keys(row).sort()).toEqual(FIELDS);
     expect(JSON.stringify(answer)).not.toContain(MARK);
   });

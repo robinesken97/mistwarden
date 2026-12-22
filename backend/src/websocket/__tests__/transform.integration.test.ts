@@ -21,6 +21,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
 import { withStoredForm } from '../../services/transform';
 import { getState, setState } from '../initiativeState';
+import { emitCharacterUpdated } from '../utils';
 
 jest.setTimeout(30000);
 
@@ -335,6 +336,7 @@ describe('Wild Shape and a druid who cannot act (SRD 5.1)', () => {
     ['at 0 hit points', { hp: { current: 0, maximum: 27, temporary: 0 } }, /0 hit points/],
     ['unconscious', { conditions: ['unconscious'] }, /unconscious/],
     ['incapacitated by another condition', { conditions: ['paralyzed'] }, /paralyzed/],
+    ['dead of exhaustion', { exhaustionLevel: 6 }, /dead/],
   ])('does not start %s, for the owner or the GM: no use spent, no form', async (_how, change, why) => {
     await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...(await sheetOf(druid)), ...change }) } });
     for (const who of [owner, gm]) {
@@ -356,6 +358,15 @@ describe('Wild Shape and a druid who cannot act (SRD 5.1)', () => {
     expect((sheet as { conditions?: string[] }).conditions).toEqual(['unconscious']);
     expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
     expect((await rows()).map((r) => (r.effect as { name: string }).name)).toEqual(['Test unconscious']);
+  });
+
+  it('ends by itself when the druid dies of exhaustion', async () => {
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const ended = waitForEvent<Record<string, unknown>>(gm, 'character.form.ended');
+    const row = await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...(await sheetOf(druid)), exhaustionLevel: 6 }) } });
+    await emitCharacterUpdated(campaignId, row, {});
+    expect(await ended).toEqual({ characterId: druid, name: `Wolf ${runId}`, reason: 'ended' });
+    expect((await sheetOf(druid)).hp.form).toBeUndefined();
   });
 
   it.each([
@@ -407,7 +418,7 @@ describe('character.form.options', () => {
 
   it('lists the beasts the druid may become now, by challenge and then name; more with its level', async () => {
     made.push((await beast(`Adder ${runId}`, '1/4', 2, '30 ft.', null)).id);
-    expect(await options(owner)).toEqual({ ok: true, options: [
+    expect(await options(owner)).toEqual({ ok: true, limit: { maxCr: 0.5, types: ['beast'], noSpeeds: ['fly'] }, options: [
       { id: made[0], name: `Adder ${runId}`, challengeRating: '1/4', creatureType: 'Medium beast', speed: '30 ft.' },
       { id: wolf, name: `Wolf ${runId}`, challengeRating: '1/4', creatureType: 'Medium beast', speed: '40 ft.' },
     ] });
@@ -428,6 +439,32 @@ describe('character.form.options', () => {
     // The newer print is no beast: the older one of the name does not come back for it.
     await prisma.creatureTemplate.update({ where: { id: newer.id }, data: { creatureType: 'Medium celestial' } });
     expect(await wolves()).toEqual([]);
+  });
+
+  it('lists two books\' beasts that read the same once, and two that differ twice', async () => {
+    const book = async (speed: string) => {
+      const row = await beast(`Stag ${runId}`, '1/4', 9, speed, null);
+      made.push(row.id);
+      await prisma.creatureTemplate.update({ where: { id: row.id }, data: { source: `custom:${row.id}` } });
+    };
+    const stags = async () => (await options(owner)).options?.filter((o) => o.name.startsWith('Stag'));
+    await book('40 ft.');
+    await book('40 ft.');
+    expect(await stags()).toHaveLength(1);
+    await book('50 ft.');
+    expect((await stags())?.map((o) => o.speed).sort()).toEqual(['40 ft.', '50 ft.']);
+  });
+
+  it('keeps the library\'s beast where the campaign\'s own of the name cannot be taken', async () => {
+    const library = await beast(`Ox ${runId}`, '1/4', 15, '30 ft.', null);
+    const own = await beast(`Ox ${runId}`, '5', 60, '30 ft.', null);
+    made.push(library.id, own.id);
+    await prisma.creatureTemplate.update({ where: { id: own.id }, data: { campaignId, source: 'homebrew' } });
+    const oxen = async () => (await options(gm)).options?.filter((o) => o.name.startsWith('Ox')).map((o) => o.id);
+    expect(await oxen()).toEqual([library.id]);
+    // One that can be taken stands for the name.
+    await prisma.creatureTemplate.update({ where: { id: own.id }, data: { challengeRating: '1/4' } });
+    expect(await oxen()).toEqual([own.id]);
   });
 
   it('answers a character without such a feature with why', async () => {
