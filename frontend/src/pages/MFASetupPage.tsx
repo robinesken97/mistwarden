@@ -240,7 +240,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
 
             {/* QR Code */}
             <div className="flex justify-center">
-              <div className="p-3 bg-white rounded-xl border border-moss-green/20 inline-block">
+              <div className="p-3 bg-white rounded-xl border border-hairline inline-block">
                 <img src={qrCodeUrl} alt="MFA QR Code" className="w-48 h-48" />
               </div>
             </div>
@@ -248,7 +248,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
             {/* Manual Secret Key */}
             <Block>
               <FieldLabel as="div">Manual entry key</FieldLabel>
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-parchment/60 border border-moss-green/15">
+              <div className="flex items-center gap-2 p-3 rounded-lg bg-parchment/60 border border-hairline">
                 <code className="flex-1 text-sm font-mono text-brand-ink break-all">{secret}</code>
                 <button
                   onClick={copySecret}
@@ -378,11 +378,11 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
                   Copy failed. Select the codes and copy them by hand.
                 </p>
               )}
-              <div className="grid grid-cols-2 gap-2 p-4 rounded-lg bg-parchment/60 border border-moss-green/15">
+              <div className="grid grid-cols-2 gap-2 p-4 rounded-lg bg-parchment/60 border border-hairline">
                 {backupCodes.map((code, i) => (
                   <code
                     key={i}
-                    className="text-sm font-mono text-brand-ink text-center py-1.5 px-2 rounded-sm bg-paper/60 border border-moss-green/10"
+                    className="text-sm font-mono text-brand-ink text-center py-1.5 px-2 rounded-sm bg-paper/60 border border-hairline"
                   >
                     {code}
                   </code>

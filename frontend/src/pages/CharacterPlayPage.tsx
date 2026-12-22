@@ -214,7 +214,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       </div>
       <PlayRollLog entries={rolls.entries} events={campaignId ? events : undefined} viewerIsGm={role === 'GM'} userId={me.id} sheetName={character.name} gmUserIds={gmUserIds} where={where} problem={actions.sheetProblem} onClear={campaignId ? undefined : rolls.clear} />
       {/* The sheet's breakpoints are container queries on its own width: the dialog's width and padding, so it lays out as it does there. */}
-      <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
+      <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-hairline bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
         <InstanceLibraryContext.Provider value={!campaignId}>
           <CharacterSheetErrorBoundary key={character.id} resetKey={character.updatedAt}>
             <FifthEditionCharacterView

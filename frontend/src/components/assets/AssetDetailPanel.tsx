@@ -253,11 +253,11 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 {currentAsset.name}
               </SlideOverTitle>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-moss-green/20 rounded-md text-sm text-stone-gray">
+                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-hairline rounded-md text-sm text-stone-gray">
                   {getTypeIcon()}
                   {currentAsset.type}
                 </span>
-                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-moss-green/20 rounded-md text-sm text-stone-gray">
+                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-hairline rounded-md text-sm text-stone-gray">
                   {scopeIcon(currentAsset.scope)}
                   {assetScopeLabel(currentAsset.scope)}
                 </span>
