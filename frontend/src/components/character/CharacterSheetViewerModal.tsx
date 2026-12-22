@@ -200,10 +200,12 @@ export default function CharacterSheetViewerModal({
     spendHitDie: canRoll && socket
       ? (index: number) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) }))
       : undefined,
-    // A cast is said in the chat, never as a roll: no dice log entry, sound, roll mode or secret handling.
+    // A cast is said in the chat, never as a roll: no dice log entry, sound or roll mode. The server names the creature
+    // and sends the line where this sheet's rolls go.
     logLine: canRoll && socket
       ? async (text: string) => (await socket.sendChatMessage({
-        content: `${publicName ?? character.name} ${text}`,
+        content: text,
+        sheet: { characterId: character.id, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
         type: MessageType.PLAYER,
         clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       })).ok

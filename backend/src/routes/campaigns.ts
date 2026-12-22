@@ -2121,7 +2121,7 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const formattedMessages = page.map((row) => gmLineFor(row, isGm)).map((msg) => ({
+    const formattedMessages = page.map((row) => gmLineFor(row, isGm, userId)).map((msg) => ({
         id: msg.id,
         userId: msg.userId,
         userName: msg.user?.displayName || null,
@@ -2297,18 +2297,21 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
     const reader = { userId, role: req.campaignMembership?.role };
     const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
+    const readsSheet = (breakdown: unknown) => {
+      const sheet = rollSheet(breakdown);
+      return !!sheet && (isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c)));
+    };
     const shown = (breakdown: unknown, characterName: string | null, unnamed: boolean) => {
       const sheet = rollSheet(breakdown);
       if (!sheet) return { breakdown: withoutAudience(breakdown), characterName };
       const { sheet: _kept, ...rest } = withoutAudience(breakdown as Record<string, unknown>);
-      const whole = !unnamed && (isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c)));
-      return { breakdown: rest, characterName: whole ? sheet.name : characterName };
+      return { breakdown: rest, characterName: !unnamed && readsSheet(breakdown) ? sheet.name : characterName };
     };
 
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
     const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => {
-      const sent = rollAsSentTo(roll, userId, isGM);
+      const sent = rollAsSentTo(roll, userId, isGM, readsSheet(roll.breakdown));
       return {
         id: roll.id,
         userId: sent.anonymous ? null : roll.userId,

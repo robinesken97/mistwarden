@@ -247,7 +247,7 @@ describe('a character in a campaign', () => {
     await waitFor(() => expect(mocks.rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Aldra', purpose: expect.stringContaining('Save') })));
     await user.click(screen.getByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
-    await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'Aldra casts Fire Bolt' })));
+    await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'casts Fire Bolt', sheet: { characterId: expect.any(String) } })));
     expect(mocks.getDiceRolls).toHaveBeenCalledWith('camp-1', { limit: 30 });
   });
 

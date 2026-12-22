@@ -187,6 +187,26 @@ export async function tokenNamesSentTo(
 }
 
 /**
+ * What each member, GMs aside, is told of the creature acting from this sheet now, under their user id: `whole` where they
+ * may read the sheet, else the name of its token as they are sent it (tokenNamesSentTo; "Unknown creature" for one sent
+ * as a shape). No entry for a member sent no token of it, who is told nothing it does (services/dice.ts, services/chat.ts).
+ */
+export async function creatureToldTo(campaignId: string, sheet: HpSheet, tokenId?: string): Promise<Map<string, { whole: boolean; name: string }>> {
+  const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
+  const rule = await sheetReadRule(campaignId, [sheet], members);
+  const names = await tokenNamesSentTo(campaignId, members, sheet.id, { tokenId });
+  const seen = await seenBy(campaignId, members);
+  const told = new Map<string, { whole: boolean; name: string }>();
+  for (const member of members) {
+    const s = seen.get(member.userId);
+    const whole = rule.whole(member, sheet);
+    const sent = [...(s?.sent ?? [])].some((id) => (tokenId ? id === tokenId : s!.raw.get(id)?.characterId === sheet.id));
+    if (whole || sent) told.set(member.userId, { whole, name: names.get(member.userId) ?? UNKNOWN_CREATURE });
+  }
+  return told;
+}
+
+/**
  * A membership row as `reader` is sent it: the sheets it lists only where the
  * rule above lets them read them whole. Given `readable` (the ids the rule
  * lets them read), exactly those; without, by the member's role (a PLAYER

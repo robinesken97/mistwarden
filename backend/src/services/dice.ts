@@ -78,7 +78,7 @@ import { DiceRollSchema } from '../validators/dice';
 import { readTokens } from '../utils/prisma-json';
 import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
-import { readerOf, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
+import { readerOf, creatureToldTo, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
 import { rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 import { seenBy } from './effects';
@@ -188,9 +188,10 @@ export type DiceOutcome =
  * The token a roll is made for, as stored, or undefined when there is none
  * this roller may name: a GM any token on a map of the campaign, anyone else
  * only one they are sent. An id they are not sent is treated as no id, so the
- * roll cannot tell them it exists or is hidden.
+ * roll cannot tell them it exists or is hidden. `shown`: whether its map is
+ * the one the table is on.
  */
-async function rolledToken(roller: DiceRoller, tokenId: string | null | undefined, mapId: string | null | undefined) {
+export async function rolledToken(roller: DiceRoller, tokenId: string | null | undefined, mapId: string | null | undefined) {
   if (!tokenId || !mapId) return undefined;
   const map = await prisma.map.findUnique({
     where: { id: mapId },
@@ -198,9 +199,11 @@ async function rolledToken(roller: DiceRoller, tokenId: string | null | undefine
   });
   if (!map || map.campaignId !== roller.campaignId || !canReadMap(roller.role, mapId, map.campaign.currentMapId)) return undefined;
   const token = readTokens(map.tokens).find((t) => t.id === tokenId);
-  if (!token || roller.role === 'GM') return token;
+  if (!token) return undefined;
+  const found = { token, shown: mapId === map.campaign.currentMapId };
+  if (roller.role === 'GM') return found;
   const spiritVisible = await getSpiritVisibility(roller.campaignId, roller.userId);
-  return filterTokensByRole([token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? token : undefined;
+  return filterTokensByRole([token], roller.role ?? 'PLAYER', spiritVisible, roller.userId).length > 0 ? found : undefined;
 }
 
 /** The members (GMs aside) sent a creature by name, and whether that is every member now. */
@@ -215,6 +218,29 @@ async function namedToOf(campaignId: string, tokenId: string): Promise<NamedTo> 
   const seen = await seenBy(campaignId, members);
   const list = members.filter((m) => seen.get(m.userId)?.tokenIds.has(tokenId) === true).map((m) => m.userId);
   return { list, all: list.length === members.length };
+}
+
+type SheetRow = { id: string; userId: string; name: string };
+const SHEET_ROW = { id: true, userId: true, name: true } as const;
+
+/** The first of these sheets not every member reads whole: the creature a roll keeps the name of. */
+async function keptSheet(campaignId: string, rows: readonly SheetRow[]): Promise<SheetRow | null> {
+  for (const row of rows) if (!(await sheetReadByAll(campaignId, row))) return row;
+  return null;
+}
+
+/**
+ * What a name alone says of whose roll it is, where a GM's client sends neither a token nor a character: the sheet of that
+ * name not every member reads, or that only tokens the table may not name bear it. A name a member knows (a player
+ * character's, a token's on the map shown) or that nothing here bears is the GM's own word and stays.
+ */
+async function creatureNamed(campaignId: string, name: string): Promise<{ sheet: SheetRow | null; kept: boolean }> {
+  const rows = await prisma.character.findMany({ where: { campaignId, name: { equals: name, mode: 'insensitive' } }, select: SHEET_ROW, orderBy: { id: 'asc' } });
+  for (const row of rows) if (await sheetReadByAll(campaignId, row)) return { sheet: null, kept: false };
+  if (rows.length) return { sheet: rows[0], kept: false };
+  const maps = await prisma.map.findMany({ where: { campaignId, tokens: { array_contains: [{ name }] } }, select: { id: true, tokens: true, campaign: { select: { currentMapId: true } } } });
+  const known = maps.some((m) => m.id === m.campaign.currentMapId && readTokens(m.tokens).some((t) => t.name === name && tokenPublicName(t) !== UNKNOWN_CREATURE));
+  return { sheet: null, kept: maps.length > 0 && !known };
 }
 
 /** Whether every member of the campaign reads this character's sheet whole. */
@@ -287,40 +313,49 @@ export async function rollForMember(
     throw error;
   }
 
-  const token = await rolledToken(roller, tokenId, mapId);
+  const token = (await rolledToken(roller, tokenId, mapId))?.token;
+  // Every character the roll carries, whichever field names it: one not every member reads keeps its name. A GM's client may
+  // send none of them, only a name.
+  const carried = [token?.characterId, parsed.data.characterId, foretold?.characterId, dieAction?.characterId, extraD20?.characterId, grantedDie?.characterId].filter((id): id is string => !!id);
+  const rows = carried.length ? await prisma.character.findMany({ where: { id: { in: carried }, campaignId: roller.campaignId }, select: SHEET_ROW }) : [];
+  rows.sort((a, b) => carried.indexOf(a.id) - carried.indexOf(b.id));
+  const typed = parsed.data.characterName?.trim();
+  const named = !token && !rows.length && typed && roller.role === 'GM' && !parsed.data.secret ? await creatureNamed(roller.campaignId, typed) : null;
+  const sheet = named?.sheet ?? await keptSheet(roller.campaignId, rows);
+  const sheetRow = sheet ?? rows[0] ?? null;
   // The placeholder where the table may not know the token, and the name
   // itself, read off the token, for the GM. The client's label otherwise.
-  const masked = characterRollPublicName(token, roller.userId);
+  const masked = characterRollPublicName(token, roller.userId) ?? (named?.kept ? UNKNOWN_CREATURE : undefined);
   const characterName = masked ?? parsed.data.characterName ?? null;
-  const realName = masked && token?.name ? token.name : null;
+  const realName = (masked && (token ? token.name : typed)) || null;
   // The purpose and label are sent to the table too: a client that put the
   // kept name into them ("Goblin Initiative") gets the placeholder there.
   const redact = (text: string | null | undefined) => (text && realName ? text.split(realName).join(masked) : text) || null;
   // What the roll spent, after what it is for: "Longsword Attack (Foretold 17) (+d8 Bardic Inspiration from Lia)".
-  const spentText = [
+  // `whole` names the feature; who may not read the sheet it is on is told the dice alone.
+  const spentText = (whole: boolean) => [
     ...(foretold ? [`Foretold ${foretold.value}`] : []),
-    ...(extraD20 ? [`Extra d20: ${extraD20.featureName}`] : []),
-    ...(grantedDie ? [`+d${grantedDie.die} ${grantedDie.featureName} from ${grantedDie.from}`] : []),
-    ...(action ? [action.do === 'set20' ? `The d20 counts as 20: ${action.name}` : action.do === 'reroll' ? `Rerolled: ${action.name}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}d${action.sides} ${action.name}`] : []),
+    ...(extraD20 ? [`Extra d20${whole ? `: ${extraD20.featureName}` : ''}`] : []),
+    ...(grantedDie ? [`+d${grantedDie.die}${whole ? ` ${grantedDie.featureName} from ${grantedDie.from}` : ''}`] : []),
+    ...(action ? [action.do === 'set20' ? `The d20 counts as 20${whole ? `: ${action.name}` : ''}` : action.do === 'reroll' ? `Rerolled${whole ? `: ${action.name}` : ''}, the new roll counts` : `${action.do === 'add' ? '+' : '-'}d${action.sides}${whole ? ` ${action.name}` : ''}`] : []),
+    ...(rerolled.length ? [rerollLogText(rerolled)] : []),
   ];
   const label = redact(parsed.data.label);
-  const sheetRow = !masked && characterName && (token?.characterId ?? parsed.data.characterId)
-    ? await prisma.character.findFirst({ where: { id: (token?.characterId ?? parsed.data.characterId)!, campaignId: roller.campaignId }, select: { id: true, userId: true } })
-    : null;
-  const sheet = sheetRow && !(await sheetReadByAll(roller.campaignId, sheetRow)) ? sheetRow : null;
   const storedName = sheet ? (token ? tokenPublicName(token) : UNKNOWN_CREATURE) : characterName;
   // A hidden token's roll would tell the table something hidden acts: secret
-  // unless the roller said otherwise (Mistwarden, 2026-12-04).
-  const secret = parsed.data.secret ?? token?.visible === false;
+  // unless the roller said otherwise (Mistwarden, 2026-12-04). So is a GM's roll from the sheet of a creature no member is sent.
+  const secret = parsed.data.secret
+    ?? (token?.visible === false || (!!sheet && !combat && roller.role === 'GM' && (await creatureToldTo(roller.campaignId, sheet, token?.id)).size === 0));
   // Who may read the creature's name (namedToOf); a secret roll goes to its roller and the GMs, and a GM's own public roll
-  // that is no combat roll goes out as the GM made it.
+  // that is no combat roll goes out as the GM made it, but one from a sheet some member may not read.
   // A player character every member reads keeps its name where its token may be named in public (its sheet's name goes out).
   const pcByAll = !!token && !!sheetRow && !sheet && token.characterId === sheetRow.id && tokenPublicName(token) !== UNKNOWN_CREATURE;
-  const namedRead = token && !secret && !pcByAll && (combat || roller.role !== 'GM')
+  const namedRead = token && !secret && !pcByAll && (combat || sheet || roller.role !== 'GM')
     ? combat?.audience.namedTo?.(token.id) ?? await namedToOf(roller.campaignId, token.id)
     : null;
   // Stored even where every member is on it, for who joins later; sent to the room then.
-  const namedTo = namedRead?.list ?? null;
+  // The sheet's owner reads its name wherever its token is.
+  const namedTo = namedRead ? [...new Set([...namedRead.list, ...(sheet && !combat ? [sheet.userId] : [])])] : null;
   const namedAll = namedRead?.all ?? true;
 
   const user = await prisma.user.findUnique({
@@ -367,8 +402,13 @@ export async function rollForMember(
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value, at) ?? null
     : undefined);
   const rerolled = rollResult.rolls.flatMap((r) => r.rerolls ?? []);
-  if (rerolled.length) spentText.push(rerollLogText(rerolled));
-  const purpose = redact(spentText.length ? `${parsed.data.purpose ?? 'Roll'}${spentText.map((t) => ` (${t})`).join('')}` : parsed.data.purpose);
+  const purposeFor = (whole: boolean) => {
+    const spent = spentText(whole);
+    return redact(spent.length ? `${parsed.data.purpose ?? 'Roll'}${spent.map((t) => ` (${t})`).join('')}` : parsed.data.purpose);
+  };
+  const purpose = purposeFor(true);
+  // The same words for who may not read the sheet whole: without its name, and without its features'.
+  const { characterName: _named, ...sheetWords } = withoutNames({ characterName: null, purpose: purposeFor(false), label }, [sheet?.name, characterName], storedName ?? undefined);
 
   const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction ? undefined : parsed.data.damageParts);
 
@@ -385,7 +425,7 @@ export async function rollForMember(
   if (moment) facts.fight = await storedFight(roller.campaignId, moment, {
     userId: roller.userId, tokenId: token?.id, characterId: madeFor, namedTo: (namedRead ?? (token && combat?.audience.namedTo?.(token.id)))?.list,
   });
-  const audienceKept = { ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) };
+  const audienceKept = { ...(sheet && { sheet: { characterId: sheet.id, name: characterName ?? sheet.name, ...sheetWords } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) };
   if (kind === 'damage' && parsed.data.attackRollId) {
     const attackRollId = await attackOf(parsed.data.attackRollId, {
       campaignId: roller.campaignId, userId: roller.userId, secret, characterName: storedName || null, realName, combatEventId: combat?.combatEventId ?? null, breakdown: audienceKept,
@@ -482,21 +522,23 @@ export async function rollForMember(
   // Everyone else's copy goes without the key at all.
   const gmData: RollSent = realName ? { ...rollData, realName } : rollData;
   const sockets = sheet ? await campaignSockets(io, roller.campaignId) : undefined;
-  // The name each reader is sent for a roll from a sheet they may not read whole.
-  let nameFor: ((reader: HpReader) => string | null) | undefined;
+  // The name and words each reader is sent for a roll from a sheet they may not read whole.
+  let wordsFor: ((reader: HpReader) => Pick<RollSent, 'characterName'> & Partial<Pick<RollSent, 'purpose' | 'label'>>) | undefined;
   if (sheet && sockets) {
     const readers = [...sockets.map(readerOf), { userId: roller.userId, role: roller.role }];
     const rule = await sheetReadRule(roller.campaignId, [sheet], readers);
     const names = await tokenNamesSentTo(roller.campaignId, readers.filter((r) => !rule.whole(r, sheet)), sheet.id, { tokenId: token?.id });
-    nameFor = (reader) => (rule.whole(reader, sheet) ? characterName : names.get(reader.userId ?? '') ?? UNKNOWN_CREATURE);
+    wordsFor = (reader) => (rule.whole(reader, sheet)
+      ? { characterName: characterName ?? sheet.name }
+      : { ...sheetWords, characterName: names.get(reader.userId ?? '') ?? UNKNOWN_CREATURE });
   }
   // A roll sent to members by sight (`audience`) is no secret to them, the roller included, whatever the GM's audit copy says;
   // one sent only as a shape names neither the creature nor who controls it (utils/logVisibility.ts rollAsSentTo).
   const toMembers = secret && !!audience && audience.sentTo.length > 0;
   const copyFor = (reader: HpReader): RollSent => {
     const copy = { ...(reader.role === 'GM' ? gmData : rollData), ...rollFactsSentTo({ userId: roller.userId, breakdown: facts }, reader.userId, reader.role === 'GM') };
-    const named = nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
-    if (namedTo && !namedAll && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName, ...(combat?.alsoNames ?? [])]);
+    const named = { ...copy, ...wordsFor?.(reader) };
+    if (namedTo && !namedAll && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName, sheet?.name, ...(combat?.alsoNames ?? [])]);
     if (!toMembers || reader.role === 'GM') return named;
     const shape = !!reader.userId && reader.userId !== roller.userId && audience!.shapeOnly.includes(reader.userId);
     return { ...named, secret: false, ...(shape && { characterName: UNKNOWN_CREATURE, userId: null, userName: null }) };
@@ -531,7 +573,7 @@ export async function rollForMember(
       const reader = readerOf(s);
       if (reader.role === 'GM' || combat.audience(reader.userId, reader.role)) s.emit('dice.rolled', copyFor(reader));
     }
-  } else if (!realName && !nameFor && (!namedTo || namedAll) && !facts.fight && !facts.critMin) {
+  } else if (!realName && !wordsFor && (!namedTo || namedAll) && !facts.fight && !facts.critMin) {
     // Normal roll - broadcast to all campaign members, who all read the same of it
     io.to(roller.campaignId).emit('dice.rolled', copyFor({ userId: undefined, role: undefined }));
   } else {

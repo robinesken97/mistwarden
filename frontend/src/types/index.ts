@@ -1853,7 +1853,12 @@ export interface ChatMessageEvent {
   clientId?: string;
   /** Whisper the message to this member alone, by user id. */
   recipientId?: string;
+  /** What this sheet did, `content` being the words without its name: the server names it and decides who is sent it. */
+  sheet?: ChatSheetContext;
 }
+
+/** The sheet a chat line is said for, the token it was opened from, and whether its rolls are secret. */
+export interface ChatSheetContext { characterId: string; tokenId?: string; mapId?: string; secret?: boolean }
 
 /** The server's answer to a `chat.message` sent with an acknowledgement. */
 export type ChatMessageAck = { ok: true; id: string } | { ok: false; error: string };

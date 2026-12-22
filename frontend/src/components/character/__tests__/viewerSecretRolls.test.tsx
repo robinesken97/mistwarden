@@ -11,16 +11,23 @@ import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
+const said = vi.hoisted(() => ({ logLine: undefined as ((text: string) => Promise<boolean>) | undefined }));
 const rollDice = vi.fn();
+const sendChatMessage = vi.fn();
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => ({
-    socket: { rollDice: (roll: unknown) => rollDice(roll), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() },
+    socket: { rollDice: (roll: unknown) => rollDice(roll), sendChatMessage: (line: unknown) => sendChatMessage(line), emitHitDiceSpend: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() },
   }),
 }));
 vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new Error('Forbidden')) } }));
+// The line every sheet action says goes through the hook's `logLine`: said here by itself, without a cast.
+vi.mock('../useSheetActions', async (original) => {
+  const real = await original<typeof import('../useSheetActions')>();
+  return { ...real, useSheetActions: (options: Parameters<typeof real.useSheetActions>[0]) => { said.logLine = options.logLine; return real.useSheetActions(options); } };
+});
 vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
   FifthEditionCharacterView: ({ onRoll, rollRules }: { onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean } }) => (
     <button type="button" data-secret={rollRules?.secret} onClick={() => onRoll?.('1d20+3', 'Perception')}>Perception</button>
@@ -70,5 +77,15 @@ describe('rolls from a character sheet', () => {
     };
     expect([secret({}, true), secret({}, false), secret({ secretRolls: true }, true)]).toEqual(['false', 'true', 'true']);
     useGameStore.setState(initial, true);
+  });
+
+  // Who is sent the line, and under which name, is the server's to decide (backend services/chat.ts).
+  it('and the lines it says in the chat go with the sheet, its token and secret, without the name', async () => {
+    sendChatMessage.mockResolvedValue({ ok: true, id: 'line-1' });
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} publicName="Someone hooded" rollToken={{ tokenId: 'tok-1', mapId: 'map-1' }} secretRolls onClose={() => {}} />);
+    await act(async () => { expect(await said.logLine!('casts Fireball')).toBe(true); });
+    expect(sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({
+      content: 'casts Fireball', sheet: { characterId: 'char-1', tokenId: 'tok-1', mapId: 'map-1', secret: true },
+    }));
   });
 });
