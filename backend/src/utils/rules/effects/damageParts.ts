@@ -14,7 +14,7 @@ import type { HitPart } from './res';
 /** One typed part of a damage roll, in the order of the expression; `type` null where it is not known. */
 export interface DamageRollPart { expression: string; type: DamageType | null }
 
-const MAX_PARTS = 8;
+export const MAX_PARTS = 8;
 /** The dice parser's limit for a whole expression. */
 const MAX_LENGTH = 200;
 

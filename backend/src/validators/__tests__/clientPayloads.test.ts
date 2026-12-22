@@ -8,7 +8,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { ZodType } from 'zod';
-import { CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
+import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
 import { ReactionResolveSchema } from '../economy';
 import { FormCharacterSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
@@ -20,6 +20,7 @@ const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../
 const SCHEMAS: Record<string, ZodType> = {
   'combat.request': CombatRequestSchema,
   'combat.save': CombatSaveAnswerSchema,
+  'combat.damage': CombatDamageAnswerSchema,
   'combat.resolve': CombatEventIdSchema,
   'combat.apply': CombatEventIdSchema,
   'reaction.resolve': ReactionResolveSchema,

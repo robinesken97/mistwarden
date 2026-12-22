@@ -4,7 +4,8 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { castWithTargets, usesCombatEvents } from '@/utils/combatCast';
+import { additionSpends, castWithTargets, damageWithAdditions, usesCombatEvents, type HitAddition } from '@/utils/combatCast';
+import { recordRiderUses } from '@/utils/sheetMechanics';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
 import type { CombatRequestAck } from '@/services/socket';
@@ -126,5 +127,53 @@ describe('usesCombatEvents', () => {
     expect(usesCombatEvents(null, true)).toBe(true);
     expect(usesCombatEvents({ attackDamage: 'manual' }, true)).toBe(false);
     expect(usesCombatEvents({ attackDamage: 'auto' }, false)).toBe(false);
+  });
+});
+
+describe('damageWithAdditions', () => {
+  const hit = { id: '0b8f4c1e-6a51-4f0e-9d0a-3f1f5b3a2c11', damageQuestion: { turnId: 'turn-of-the-hit' } };
+  const added: HitAddition[] = [
+    { name: 'Divine Smite', expression: '+2d8', type: 'radiant', spend: 1, versus: { types: ['undead', 'fiend'], answer: false } },
+    { name: 'Sneak Attack', expression: '3d6', type: null, once: true },
+    { name: 'Hunter\'s Mark', expression: '+1d6', type: null },
+  ];
+
+  it('sends the dice without their leading plus, then records the slot and the once-per-turn use in the turn of the hit', async () => {
+    const send = vi.fn(async () => ({ ok: true as const }));
+    const record = vi.fn(async () => true);
+    expect(await damageWithAdditions(send, record, hit, added)).toEqual({ ok: true, spent: true });
+    expect(send).toHaveBeenCalledWith({
+      eventId: hit.id,
+      additions: [
+        { name: 'Divine Smite', expression: '2d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: false } },
+        { name: 'Sneak Attack', expression: '3d6', type: null },
+        { name: 'Hunter\'s Mark', expression: '1d6', type: null },
+      ],
+    });
+    expect(record.mock.calls).toEqual([[[
+      { id: `${hit.id}:0:Divine Smite`, name: 'Divine Smite', spend: 1 },
+      { id: `${hit.id}:1:Sneak Attack`, name: 'Sneak Attack', turn: 'turn-of-the-hit' },
+    ]]]);
+  });
+
+  it('records nothing where the answer is refused, and nothing where nothing costs anything', async () => {
+    const record = vi.fn(async () => true);
+    expect(await damageWithAdditions(async () => ({ ok: false, error: 'That attack is not waiting for its damage' }), record, hit, added)).toEqual({ ok: false, error: 'That attack is not waiting for its damage' });
+    expect(await damageWithAdditions(async () => ({ ok: true }), record, hit, [added[2]])).toEqual({ ok: true, spent: true });
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('gives a second save the same ids, each its own and at most 64 characters, so the sheet spends a slot once', async () => {
+    const long = [added[0], { ...added[0], name: 'Divine Smite against the undead of the old barrow' }, { ...added[0], name: 'Divine Smite against the undead of the old keep' }];
+    const record = vi.fn(async () => false);
+    expect(await damageWithAdditions(async () => ({ ok: true }), record, hit, long)).toEqual({ ok: true, spent: false });
+    const uses = additionSpends(hit, long);
+    expect(record).toHaveBeenCalledWith(uses);
+    expect(new Set(uses.map((u) => u.id)).size).toBe(3);
+    expect(Math.max(...uses.map((u) => u.id.length))).toBeLessThanOrEqual(64);
+    const sheet = { spellcasting: { slots: { 1: { total: 4, expended: 0 } } } } as unknown as Parameters<typeof recordRiderUses>[0];
+    const once = recordRiderUses(sheet, uses);
+    expect(once.spellcasting?.slots?.[1]?.expended).toBe(3);
+    expect(recordRiderUses(once, uses)).toEqual(once);
   });
 });

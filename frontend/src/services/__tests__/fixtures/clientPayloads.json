@@ -161,6 +161,39 @@
       "choice": "fail"
     }
   ],
+  "combat.damage": [
+    {
+      "eventId": "event-1",
+      "additions": []
+    },
+    {
+      "eventId": "event-1",
+      "additions": [
+        {
+          "name": "Divine Smite",
+          "expression": "2d8",
+          "type": "radiant"
+        },
+        {
+          "name": "Divine Smite",
+          "expression": "1d8",
+          "type": "radiant",
+          "versus": {
+            "types": [
+              "undead",
+              "fiend"
+            ],
+            "answer": true
+          }
+        },
+        {
+          "name": "Sneak Attack",
+          "expression": "3d6",
+          "type": null
+        }
+      ]
+    }
+  ],
   "combat.resolve": [
     {
       "eventId": "event-1"
