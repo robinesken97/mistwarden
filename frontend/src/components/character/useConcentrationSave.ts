@@ -64,23 +64,25 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
     return () => { socket.off('concentration.result', said); };
   }, [socket, characterId]);
 
+  const ask = () => { socket?.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); };
   const roll = table
-    ? () => { setResult(null); socket!.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); }
+    ? () => { setResult(null); ask(); }
     : local?.roll && mayRoll && owed && dc !== undefined // without its DC only the server can judge it
       ? () => { void local.roll!({ dc }, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
       : undefined;
 
-  // Auto: the owner's page rolls it as soon as it shows it, once for each save owed. Two pages of the owner's asking
-  // at once is harmless: the server takes the save off as it rolls, and a request that finds none does nothing.
-  const owedKey = owed ? `${concentration?.pendingSaves?.length}:${owed.dc}:${owed.damage}` : null;
-  const asked = useRef<string | null>(null);
+  // Auto: the owner's page rolls it as soon as it shows it. At a table it asks once for each read of the sheet that owes one, since
+  // two saves can look the same (a hidden one has no numbers), and asking too often is harmless: the server takes the save off as it
+  // rolls, and a request that finds none does nothing, so the result shown stays. The page's own roll is made once for each save.
+  const owing = !owed ? null : table ? concentration : `${concentration?.pendingSaves?.length}:${owed.dc}:${owed.damage}`;
+  const asked = useRef<typeof owing>(null);
   useEffect(() => {
-    if (!owedKey) { asked.current = null; return; }
-    if (mode !== 'auto' || !ownsCharacter || !roll || asked.current === owedKey) return;
-    asked.current = owedKey;
-    roll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each save owed
-  }, [owedKey, mode, ownsCharacter]);
+    if (!owing) { asked.current = null; return; }
+    if (mode !== 'auto' || !ownsCharacter || !roll || asked.current === owing) return;
+    asked.current = owing;
+    if (table) ask(); else roll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each read or save owed
+  }, [owing, mode, ownsCharacter]);
 
   return {
     check: owed ? { ...owed, spell } : result,

@@ -210,10 +210,10 @@ describe('a concentration save owed at a joined table', () => {
     const srv = server(sheet({ concentration: { ...fly, pendingSaves: [opts.save ?? { dc: 12, damage: 25 }] } }));
     const hook = renderHook(() => {
       const [held, setCharacter] = useState(() => character(srv.data()));
-      return useSheetActions({
+      return Object.assign(useSheetActions({
         character: held, setCharacter, canEdit: true, isGm: false, ownsCharacter: !opts.notOwner, socket: socket as never, rollTotal: vi.fn(),
         campaign: { id: 'camp', automation: { concentration: opts.mode ?? 'suggest' } } as never,
-      });
+      }), { set: setCharacter });
     });
     return { hook, socket, handlers };
   }
@@ -247,6 +247,17 @@ describe('a concentration save owed at a joined table', () => {
     const auto = table({ save: { hidden: true }, mode: 'auto' });
     await flush();
     expect(auto.socket.emitConcentrationRoll).toHaveBeenCalledTimes(1);
+  });
+  it('auto asks again for a second hidden save that looks like the first, and a late read of the first keeps its result', async () => {
+    const { hook, socket, handlers } = table({ save: { hidden: true }, mode: 'auto' });
+    const read = (pendingSaves: Array<{ hidden: true }>) => act(() => hook.result.current.set(character(sheet({ concentration: { ...fly, pendingSaves } }))));
+    await flush();
+    expect(socket.emitConcentrationRoll).toHaveBeenCalledTimes(1);
+    act(() => handlers.get('concentration.result')!({ characterId: 'c1', spell: 'Fly', total: 15, passed: true, ended: false } as never));
+    read([{ hidden: true }]);
+    expect(socket.emitConcentrationRoll).toHaveBeenCalledTimes(2);
+    read([]);
+    expect(hook.result.current.sheetProps.live!.concentrationCheck).toMatchObject({ spell: 'Fly', result: { total: 15, passed: true } });
   });
 });
 
