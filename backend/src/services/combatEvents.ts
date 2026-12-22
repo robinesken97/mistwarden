@@ -1123,6 +1123,11 @@ async function applyEvent(io: Server, campaignId: string, event: CombatEvent): P
 async function giveHealing(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget): Promise<void> {
   const { heal, creature } = target;
   if (!heal || heal.applied || heal.withheld) return;
+  // Another token of a character healed by this event: the same hit points, given once.
+  if (creature.characterId && event.targets.some((t) => t !== target && t.heal?.applied && t.creature.characterId === creature.characterId)) {
+    target.heal = { amount: 0, applied: true };
+    return;
+  }
   try {
     const done = heal.amount === 0 ? { gained: 0 }
       : creature.characterId ? await changeCharacterHitPoints(io, campaignId, creature.characterId, heal.amount)

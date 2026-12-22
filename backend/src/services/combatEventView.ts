@@ -163,7 +163,9 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
     sent.damage = { applied, half: true };
   }
   // As the damage: whether it went on is told where the hit points are, else read from the stage. `amount` is what it gained, so none where it gained nothing.
-  if (heal) sent.heal = { applied: viewer.readsHp(id) ? heal.applied : applied, ...(hp && heal.applied && { amount: heal.amount }) };
+  // A creature the server withholds it from reads as one that gained nothing: why is the GMs' to know.
+  const given = heal?.withheld ? { applied, amount: 0 } : heal;
+  if (given) sent.heal = { applied: viewer.readsHp(id) ? given.applied : applied, ...(hp && given.applied && { amount: given.amount }) };
   // Never an empty list: it would say that something waits for the GM (a drop to 0) or is kept from them.
   const followed = consequences ? consequencesFor(hp, applied && viewer.seesDown(id), consequences) : [];
   if (followed.length > 0) sent.consequences = followed;

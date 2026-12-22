@@ -8,6 +8,7 @@
  * damage with the request, so the sheet's cast is sent without `damage` (else it would roll and log it twice), and as
  * `onServer`, so the sheet puts no effect in force beside the event's. A `heal` request rolls the healing too: the
  * sheet's is marked `onServer` and not rolled, but what the caster regains by it (Blessed Healer) stays the sheet's.
+ * A `cast` request is only told (Blur): the sheet's cast goes on whole, its damage and its effect on the caster.
  * A spell of several attacks (rays) sends the later ones with the first one's group: spent once for the group.
  *
  * Not atomic: a sheet that refuses the spend after the server took the request (its last slot spent meanwhile in
@@ -37,7 +38,7 @@ export async function castWithTargets(
   if (!first) return { ok: false, error: 'Pick a target first' };
   const answer = await send(first);
   if (!answer.ok) return answer;
-  await cast({ ...spell, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }), onServer: true });
+  await cast(first.kind === 'cast' ? spell : { ...spell, damage: undefined, ...(first.kind === 'heal' && spell.heal && { heal: { ...spell.heal, onServer: true } }), onServer: true });
   const eventIds = [answer.eventId];
   for (const request of rest) {
     const more = await send(request.kind === 'attack' && answer.groupId ? { ...request, groupId: answer.groupId } : request);

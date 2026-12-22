@@ -395,7 +395,7 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
   const name = (
     <>
       <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>
-      {row.heal?.withheld && <div className="row-line text-sm text-ink-muted">Not healed: {row.heal.withheld}.</div>}
+      {(row.heal?.withheld || row.heal?.failed) && <div className="row-line text-sm text-ink-muted">Not healed{row.heal.withheld && `: ${row.heal.withheld}`}.</div>}
     </>
   );
   // "SAVE [symbol] DEX": the kind word in its ink and the ability, inline on one baseline. No DC or Armor Class: it stands once, in the head.

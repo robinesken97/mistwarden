@@ -60,6 +60,13 @@ describe('castWithTargets', () => {
     expect(cast.mock.lastCall![0].heal).toEqual(heal);
   });
 
+  it('leaves a cast only told to the sheet whole: its damage, its effect on the caster', async () => {
+    const { cast } = sheetPath();
+    const send = vi.fn(async (): Promise<CombatRequestAck> => ({ ok: true, eventId: 'e1', groupId: null }));
+    await castWithTargets(send, cast, spell, [{ kind: 'cast', mapId: 'map-1', actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } }]);
+    expect(cast.mock.lastCall![0]).toEqual(spell);
+  });
+
   it('sends the request before it spends', async () => {
     const order: string[] = [];
     await castWithTargets(async () => { order.push('send'); return { ok: true, eventId: 'e1', groupId: null }; }, async () => { order.push('spend'); }, spell, [ray('orc')]);

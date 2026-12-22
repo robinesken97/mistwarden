@@ -187,8 +187,8 @@ export interface CombatTargetRow {
   ac: number | null;
   cover: { label: string; amount: number } | null;
   damage: RowDamage | null;
-  /** `withheld`: the server gives such a creature no healing by itself (GMs only are sent it). */
-  heal: { amount: number | null; applied: boolean; withheld?: 'undead' | 'construct' } | null;
+  /** `withheld`: the server gives such a creature no healing by itself (GMs only are sent it). `failed`, for a GM: the event is applied and the healing did not go on (no hit points kept, the sheet gone). */
+  heal: { amount: number | null; applied: boolean; withheld?: 'undead' | 'construct'; failed?: true } | null;
   /** What followed, the kinds this client knows only (a later one shows nothing). */
   consequences: CombatConsequence[];
   /**
@@ -228,7 +228,7 @@ function saveAbility(event: CombatEventSent, t: CombatTargetSent): AbilityKey | 
 export const notSetOn = (stage: CombatEventStage, c: CombatConsequence): boolean => stage === 'applied' && c.status === 'proposed' && (c.kind === 'condition' || c.kind === 'effect');
 
 export interface RowOptions {
-  /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there). */
+  /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there), and healing that did not go on is said. */
   viewerIsGm?: boolean;
 }
 
@@ -260,7 +260,7 @@ export function targetRow(event: CombatEventSent, t: CombatTargetSent, index: nu
     ac: typeof t.ac === 'number' ? t.ac : null,
     cover: t.cover ?? null,
     damage,
-    heal: t.heal ? { amount: t.heal.amount ?? null, applied: t.heal.applied, ...(t.heal.withheld && { withheld: t.heal.withheld }) } : null,
+    heal: t.heal ? { amount: t.heal.amount ?? null, applied: t.heal.applied, ...(t.heal.withheld ? { withheld: t.heal.withheld } : opts.viewerIsGm && event.stage === 'applied' && !t.heal.applied && { failed: true as const }) } : null,
     consequences,
     noEffect: opts.viewerIsGm === true && !creature.masked && settled && wentItsWay && nothing,
     passedBy: t.passedBy ?? null,

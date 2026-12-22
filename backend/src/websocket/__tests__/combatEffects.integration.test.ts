@@ -610,6 +610,15 @@ describe('healing, an effect and a cast only told', () => {
     expect(await hpOf(rogueId)).toMatchObject({ current: 8 });
   });
 
+  it('heals a character once where two of its tokens are named, and marks a token that keeps no hit points as not healed', async () => {
+    await hurt(rogueId, rogue(), { current: 100 });
+    await put([...tokens().map((t) => (t.id === 'orc' ? { ...t, hp: null } : t)), { ...tokens()[1], id: 'bob2', position: { x: 5, y: 1 } }]);
+    const { eventId } = await plain('gm', 'heal', { ...EIGHT, targetTokenIds: ['bob', 'bob2', 'orc'] });
+    expect(await hpOf(rogueId)).toMatchObject({ current: 108 });
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'applied' });
+    expect(last('gm', eventId!)!.targets.map((t) => t.heal)).toEqual([{ amount: 8, applied: true }, { amount: 0, applied: true }, { amount: 8, applied: false }]);
+  });
+
   it('waits for the GM where a player asks, heals once, and tells the amount only to who reads the hit points', async () => {
     await orcs(10);
     const { eventId } = await plain('alice', 'heal', { ...EIGHT, targetTokenIds: ['pc', 'orc'] });

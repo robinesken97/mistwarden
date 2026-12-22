@@ -258,9 +258,9 @@ describe('a cast with neither an attack nor a save', () => {
   const plain = (more: Partial<CombatEventSent>): CombatEventSent => ({
     id: 'p1', kind: 'cast', stage: 'applied', groupId: null, actor: { tokenId: 'maren', mapId: 'm1', name: 'Maren' }, against: null, targets: [], round: 1, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z', ...more,
   });
-  const draw = (event: CombatEventSent, form: 'narrow' | 'wide') => {
+  const draw = (event: CombatEventSent, form: 'narrow' | 'wide', viewerIsGm = true) => {
     cleanup();
-    render(<EventEntry event={event} rolls={[]} columns={combatColumns([event])} viewerIsGm form={form} />);
+    render(<EventEntry event={event} rolls={[]} columns={combatColumns([event])} viewerIsGm={viewerIsGm} form={form} />);
     return [...document.querySelectorAll('[data-log-entry]')].map((el) => el.textContent);
   };
   it.each(['narrow', 'wide'] as const)('is a plain line, never a save or an attack (%s)', (form) => {
@@ -273,6 +273,13 @@ describe('a cast with neither an attack nor a save', () => {
     const told = draw(plain({ spell: { id: null, name: 'Misty Step', slotLevel: 2 } }), form);
     expect(told).toEqual([expect.stringMatching(/casts.*Misty Step.*2nd level/)]);
     for (const text of [...healed, ...masked, ...told]) expect(text).not.toMatch(/saving throw|attack|DM's call/i);
+  });
+
+  it('tells the DM alone that healing did not go on, once the event is applied', () => {
+    const lost = plain({ kind: 'heal', heal: { rollId: 'r', total: 12 }, targets: [{ creature: { tokenId: 'orc', mapId: 'm1', name: 'Orc' }, heal: { applied: false, amount: 12 } }] });
+    expect(draw(lost, 'narrow')[1]).toContain('Not healed.');
+    expect(draw({ ...lost, stage: 'resolved' }, 'narrow')[1]).not.toContain('Not healed');
+    expect(draw(lost, 'narrow', false)[1]).not.toContain('Not healed');
   });
 });
 

@@ -80,6 +80,12 @@ describe('projectCombatEvent: a cast with neither an attack nor a save', () => {
     expect(JSON.stringify(sent)).not.toMatch(/withheld|undead|Lurker|lurker|fx1/);
     const reads = projectCombatEvent(plain('heal'), player({ readsHp: (id) => id === 'bob' }))!;
     expect(reads.targets.map((t) => t.heal)).toEqual([{ amount: 8471, applied: true }, { applied: true }]);
+    // Who reads the hit points of the creature it is withheld from is sent what a creature at its maximum gives.
+    const full = plain('heal');
+    full.targets[1].heal = { amount: 0, applied: true };
+    const orcs = player({ readsHp: (id) => id === 'orc' });
+    expect(projectCombatEvent(plain('heal'), orcs)!.targets[1].heal).toEqual({ amount: 0, applied: true });
+    expect(projectCombatEvent(plain('heal'), orcs)).toEqual(projectCombatEvent(full, orcs));
     // Waiting for the GM: no amount yet, whoever asks.
     const waits = projectCombatEvent({ ...plain('heal'), stage: 'resolved' }, player({ readsHp: () => true, controlsActor: true }))!;
     expect(JSON.stringify(waits)).not.toMatch(/8471|withheld/);
