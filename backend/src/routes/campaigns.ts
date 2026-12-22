@@ -50,7 +50,7 @@ import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { membershipForReader, readableSheetIds, rollSheetsRead, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
-import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { gmRealName, messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -2311,7 +2311,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
         secret: sent.secret,
         timestamp: roll.rolledAt.toISOString(),
         // The token's own name behind a placeholder is the GM's alone.
-        ...(isGM ? { realName: roll.realName } : {}),
+        ...(isGM ? { realName: gmRealName(roll) } : {}),
         ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
         ...rollFactsSentTo(roll, userId, isGM),
       };

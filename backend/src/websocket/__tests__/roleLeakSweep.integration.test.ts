@@ -1461,6 +1461,30 @@ describe('what an NPC\'s sheet rolls and says', () => {
       for (const id of made4.hidden) expect(text).not.toContain(id);
     }
   });
+
+  it('with no token left, marks the name behind "Unknown creature" for the GM alone', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const made = await ask('gm', 'dice.roll', { expression: '1d20', kind: 'check', characterId: npcId, characterName: NPC_NAME, purpose: `${NPC_NAME} Athletics`, label: NPC_NAME });
+    await barrier();
+    const history = async (who: Who) => {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      return ((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ id: string; realName?: string }> }).rolls;
+    };
+    for (const who of WHO) {
+      const copies = [...heard[who].filter(([e]) => e.startsWith('dice.rolled')).map(([, p]) => p as { id?: string; realName?: string }), ...(await history(who))].filter((c) => c.id === made.id);
+      expect(copies.length).toBeGreaterThan(1);
+      for (const copy of copies) {
+        if (who === 'gm') expect(copy.realName).toBe(NPC_NAME);
+        else {
+          expect(copy).not.toHaveProperty('realName');
+          expect(JSON.stringify(copy)).not.toMatch(FORMS.npcName!);
+        }
+      }
+    }
+  });
 });
 
 /**

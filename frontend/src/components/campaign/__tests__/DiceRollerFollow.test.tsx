@@ -10,6 +10,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { DiceRolledEvent } from '@/types';
 
 vi.mock('framer-motion', () => ({
@@ -151,5 +152,50 @@ describe('the dice log following new rolls', () => {
     act(() => live.deliver!(roll(51, 'me')));
     await screen.findByText('Attack 51');
     await waitFor(() => expect(scrolls).toHaveBeenCalled());
+  });
+
+  /** The damage of the oldest roll, an attack: it joins that card, above what is in view. */
+  const damageOfFirst = (userId?: string) => ({ ...roll(51, userId), purpose: 'Attack 51 Damage', kind: 'damage', attackRollId: 'roll-2' });
+  const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => null }) as DOMRect;
+  const cardAbove = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.dataset.logIds?.split(' ').includes('roll-2') ? rect(-300, -200) : rect(0, 400);
+  });
+
+  it('says nothing is below when the damage lands in a card above the reader', async () => {
+    await showHistory(50);
+    const spy = cardAbove();
+    scrollUp(rollList(), 600);
+    act(() => live.deliver!(damageOfFirst()));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByRole('button', { name: /newest|new/i })).toBeNull();
+    expect(scrolls).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("brings the card of the reader's own damage into view, not the end of the log", async () => {
+    await showHistory(50);
+    const spy = cardAbove();
+    const list = rollList();
+    scrollUp(list, 600);
+    act(() => live.deliver!(damageOfFirst('me')));
+    await waitFor(() => expect(list.scrollTop).toBe(700));
+    expect(scrolls).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it('keeps the hint for an unseen entry at the end, and its button leading there, when damage lands in a card above', async () => {
+    await showHistory(10);
+    const spy = cardAbove();
+    const list = rollList();
+    scrollUp(list, 600);
+    act(() => live.deliver!(roll(11)));
+    await screen.findByText('Attack 11');
+    // The reader's own damage takes them to its card: the other's roll at the end is still unseen.
+    act(() => live.deliver!({ ...damageOfFirst('me'), id: 'roll-52' }));
+    await waitFor(() => expect(list.scrollTop).toBe(700));
+    act(() => live.deliver!({ ...damageOfFirst(), id: 'roll-53' }));
+    await userEvent.click(screen.getByRole('button', { name: /newest|new/i }));
+    expect(scrolls).toHaveBeenCalled();
+    spy.mockRestore();
   });
 });

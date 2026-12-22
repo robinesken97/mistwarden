@@ -85,7 +85,7 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { readerOf, creatureToldTo, hasToken, sheetReadByAll, sheetReadRule, type CreatureTold, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
-import { rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
+import { gmRealName, rollAudience, rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 import { seenBy } from './effects';
 import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
@@ -465,7 +465,9 @@ export async function rollForMember(
   if (moment) facts.fight = await storedFight(roller.campaignId, moment, {
     userId: roller.userId, tokenId: token?.id, characterId: madeFor, namedTo: (namedRead ?? (token && combat?.audience.namedTo?.(token.id)))?.list,
   });
-  const audienceKept = { ...(sheet && { sheet: { characterId: sheet.id, name: characterName ?? sheet.name, ...sheetWords, ...(told && { names: Object.fromEntries([...told].map(([id, t]) => [id, t.name])) }) } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) };
+  const others = [...(told?.values() ?? [])].filter((t) => !t.whole);
+  const unknownToAll = others.length > 0 && others.every((t) => t.name === UNKNOWN_CREATURE);
+  const audienceKept = { ...(sheet && { sheet: { characterId: sheet.id, name: characterName ?? sheet.name, ...sheetWords, ...(told && { names: Object.fromEntries([...told].map(([id, t]) => [id, t.name])) }), ...(unknownToAll && { veiled: true as const }) } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) };
   if (kind === 'damage' && parsed.data.attackRollId) {
     const attackRollId = await attackOf(parsed.data.attackRollId, {
       campaignId: roller.campaignId, userId: roller.userId, secret, characterName: storedName || null, realName, combatEventId: combat?.combatEventId ?? null, breakdown: audienceKept,
@@ -560,7 +562,8 @@ export async function rollForMember(
     ...(combat && { combatEventId: combat.combatEventId }),
   };
   // Everyone else's copy goes without the key at all.
-  const gmData: RollSent = realName ? { ...rollData, realName } : rollData;
+  const gmName = gmRealName({ realName, breakdown: audienceKept });
+  const gmData: RollSent = gmName ? { ...rollData, realName: gmName } : rollData;
   const sockets = sheet ? await campaignSockets(io, roller.campaignId) : undefined;
   // The name and words each reader is sent for a roll from a sheet they may not read whole, as the history reads them back (rollAsSentTo).
   const wordsFor = sheet && ((reader: HpReader): Pick<RollSent, 'characterName'> & Partial<Pick<RollSent, 'purpose' | 'label'>> => {

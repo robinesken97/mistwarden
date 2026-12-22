@@ -202,20 +202,19 @@ describe('what a row says (r2)', () => {
     expect(eventIn(log, 'ev-hit').head).not.toHaveTextContent('No damage rolled');
   });
 
-  it('keeps every total of a list with events on the result column', async () => {
-    const withEvents = await liveDiceTab('gm');
-    const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span')].map((e) => e.className);
-    expect(trailing(withEvents).length).toBeGreaterThan(0);
-    for (const className of trailing(withEvents)) expect(className).toContain('w-(--roll-result');
-    expect(withEvents.firstElementChild).toHaveClass('@container');
-  });
-
-  it('leaves an ordinary list as it was: no result column with no event in it, so names keep their width', async () => {
-    const log = await diceTab('gm');
-    act(() => { for (const roll of sampleRolls('gm').filter((r) => !r.combatEventId)) table.rolled!(roll); });
-    const cards = log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span');
-    expect(cards.length).toBeGreaterThan(0);
-    for (const el of cards) expect(el.className).not.toContain('w-(--roll-result');
+  // jsdom lays nothing out: what holds the one middle is one column width, taken by cards and events alike, and nothing that shifts either.
+  it("puts the cards' numbers and words and the events' column on one middle", async () => {
+    const log = await liveDiceTab('gm');
+    const list = log.querySelector<HTMLElement>('[data-roll-log]')!;
+    expect(list.style.getPropertyValue('--log-column')).toBe('5.0625rem');
+    expect(list.className).toContain('[&_.row-trail]:[--roll-result:var(--log-column)]');
+    expect(list.className).not.toMatch(/translate|-mr-/);
+    const figures = [...log.querySelectorAll('[data-dice-card] [data-figure]')];
+    expect(figures.length, 'figures').toBeGreaterThan(0);
+    for (const figure of figures) expect(figure.className).toContain('w-(--log-column');
+    const columns = [...log.querySelectorAll('[data-combat-event] .row-trail > span')];
+    expect(columns.length, 'columns').toBeGreaterThan(0);
+    for (const column of columns) expect(column.className).toContain('w-[var(--roll-result');
     expect(log.firstElementChild).toHaveClass('@container');
   });
 
@@ -243,6 +242,43 @@ describe('what a row says (r2)', () => {
     const { container } = render(<EventEntry event={event} rolls={rolls} columns={combatColumns([event])} viewerIsGm form="narrow" attackInHead />);
     expect(container.querySelector('[data-log-entry="head"] [data-outcome]')).not.toBeNull();
     expect(container.querySelector('[data-log-entry="target"]')).toBeNull();
+  });
+
+  it('keeps the parts directly on their line where the line tells the time: a wrapper around them took their layout', () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const { container } = render(<EventEntry event={event} rolls={sampleRolls('gm')} columns={combatColumns([event])} viewerIsGm form="narrow" time={false} timeTip />);
+    const line = container.querySelector('.row-line')!;
+    expect(line.firstElementChild).toHaveClass('library-row-parts');
+    expect(line.firstElementChild!.firstElementChild!.firstElementChild).toHaveClass('block!');
+    // The bubble hangs below: the line lies over the next one, and a head with no row under it clips nothing.
+    expect(line).toHaveClass('relative', 'z-10');
+  });
+
+  it('writes a cast\'s level on the second head line where it does not fit beside the spell', () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const levels = (deed: number) => {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => deed });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 200 });
+      try {
+        const { container, unmount } = render(<EventEntry event={event} rolls={sampleRolls('gm')} columns={combatColumns([event])} viewerIsGm form="narrow" />);
+        const [first, second] = container.querySelectorAll<HTMLElement>('[data-log-entry="head"] .row-line');
+        const shown = [first.querySelector<HTMLElement>('[data-level]')!.hidden, second.textContent!.includes('3rd level')];
+        unmount();
+        return shown;
+      } finally {
+        delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    };
+    expect(levels(150)).toEqual([false, false]);
+    expect(levels(250)).toEqual([true, true]);
+  });
+
+  it('clips the group line at a head only where a row follows', () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const head = (e: typeof event) => render(<EventEntry event={e} rolls={sampleRolls('gm')} columns={combatColumns([e])} viewerIsGm form="narrow" time={false} />).container.querySelector('[data-log-entry="head"]')!;
+    expect(head(event)).toHaveClass('overflow-clip');
+    expect(head({ ...event, targets: [] })).not.toHaveClass('overflow-clip');
   });
 
   it('centres an amount with no marks alone: no empty marks line under it', async () => {

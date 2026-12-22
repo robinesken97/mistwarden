@@ -127,10 +127,17 @@ const rollAlsoNames = (breakdown: unknown): string[] => {
  * What a roll from a sheet some member may not read whole keeps in its breakdown (services/dice.ts): the sheet's name, and
  * the purpose and label as such a member reads them, without that name and without its features', and what each member was
  * told the creature is called then, under their user id (`names`; a member who joined later reads the roll's own name).
- * The last three are absent before 2026-12-22.
+ * The last three are absent before 2026-12-22. `veiled`: every member who may not read the sheet whole was told
+ * "Unknown creature" when it was rolled.
  */
 export const rollSheet = (breakdown: unknown) =>
-  (breakdown as { sheet?: { characterId: string; name: string | null; purpose?: string | null; label?: string | null; names?: Record<string, string> } } | null)?.sheet;
+  (breakdown as { sheet?: { characterId: string; name: string | null; purpose?: string | null; label?: string | null; names?: Record<string, string>; veiled?: true } } | null)?.sheet;
+
+/** The name behind what players read, for a GM's copy alone (they show it as hidden); null where there is none to mark. */
+export const gmRealName = (roll: { realName?: string | null; breakdown: unknown }): string | null => {
+  const sheet = rollSheet(roll.breakdown);
+  return roll.realName ?? (sheet?.veiled ? sheet.name : null);
+};
 
 /**
  * What a stored roll reads as to this viewer: a roll sent to members by sight is a public one to them, the roller included

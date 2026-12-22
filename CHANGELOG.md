@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (dice log)
+- The Dice tab and the character page's roll log group entries under a head per person or turn with a bar for each round. An attack and its damage are one entry with the number to hit and the damage at the right; the dice, formula and sources open on a press. A natural 20 and a natural 1 show their own die.
+- A roll without a turn (a hidden creature's turn, for the players) stands under its own head, never under another creature's. A DM's roll from a creature's sheet that every player who may not read it sees as "Unknown creature" is marked "(hidden)" for the DMs.
+
 ### Fixed (healing rolls, Hit Dice, prompts, the closed roll log)
 - A healing roll from the sheet is rolled again; the server refused it and the spell slot was spent without a roll.
 - A Hit Die spent from the sheet of a player's companion is a public roll, named only to who may know it; only the DM's roll from a sheet not everybody reads stays secret. A Song of Rest die names its bard only where everybody reads that sheet. The practice campaign's dice log and the MCP's `roll_dice` know healing rolls.

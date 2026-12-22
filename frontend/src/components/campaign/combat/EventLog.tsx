@@ -14,7 +14,7 @@
 // columns centred on their own line, one box width per list; more than FOLD_AT dice fold, their sums per type over the total.
 // ============================================
 
-import { type CSSProperties, Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { Dices, Shield, Sword, WandSparkles } from 'lucide-react';
 import { StatusPill } from '@/components/ui';
 import AbilityWord from '@/components/ui/AbilityWord';
@@ -54,6 +54,8 @@ export interface EventEntryProps {
   form?: LogForm | 'auto';
   /** The time after the name, as every entry of the live logs has it. */
   time?: boolean;
+  /** Where a list leaves that line out (its head over the entry says who): the time as a tooltip on what was done. */
+  timeTip?: boolean;
   /** What stands in the dice' place where no damage was rolled (a dev page's "Paralyzed on a fail": no event says it). */
   noDamage?: ReactNode;
   /** A variant, not decided (?amount=middle): in the wide form the amount on the row's middle, its marks' line mirrored above it. Off: on the column's top line, as approved. */
@@ -175,8 +177,8 @@ const EMPTY = <div aria-hidden="true" />;
 const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <>{' '}<span className="whitespace-nowrap font-normal text-ink-muted">(hidden)</span></>}</>;
 
 /** What the head says was done: "casts [wand] Fireball | 3rd level", "makes an [sword] attack", "asks for a saving throw". */
-function Deed({ head, mode }: { head: CombatEventHead; /** The attack's advantage or disadvantage where its d20 stands in the head (attackInHead). */ mode?: 'advantage' | 'disadvantage' | null }) {
-  if (head.spell) return <SpellAndLevel name={head.spell.name} level={head.spell.level} glueVerb />;
+function Deed({ head, mode, levelBelow = false }: { head: CombatEventHead; levelBelow?: boolean; /** The attack's advantage or disadvantage where its d20 stands in the head (attackInHead). */ mode?: 'advantage' | 'disadvantage' | null }) {
+  if (head.spell) return <SpellAndLevel name={head.spell.name} level={head.spell.level} glueVerb levelBelow={levelBelow} />;
   if (head.against?.kind !== 'ac') return head.actor ? <>asks for a <What>saving throw</What></> : <What>Saving throw</What>;
   return <>makes an <span className="whitespace-nowrap"><Sword aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} /><What>attack</What>{mode && <>{' '}<ModeMark mode={mode} /></>}</span></>;
 }
@@ -242,6 +244,37 @@ function useSumsBesideGroups(ref: RefObject<HTMLDivElement | null>, on: boolean)
   }, [ref, on]);
 }
 
+/**
+ * A cast's head is two lines: where its level does not fit beside "casts [wand] Name", it opens the second one, before what the save asks.
+ * Measured: the line's words are the spell's and the column's width is the list's.
+ */
+function useLevelBelow(ref: RefObject<HTMLDivElement | null>) {
+  const [below, setBelow] = useState(false);
+  useLayoutEffect(() => {
+    const line = ref.current;
+    if (!line) return;
+    const measure = () => {
+      const level = line.querySelector<HTMLElement>('[data-level]');
+      const deed = level?.parentElement;
+      if (!level || !deed || !line.offsetWidth) return;
+      const was = level.hidden;
+      level.hidden = false;
+      deed.style.whiteSpace = 'nowrap';
+      const fits = deed.offsetWidth <= line.clientWidth;
+      deed.style.whiteSpace = '';
+      level.hidden = was;
+      setBelow(!fits);
+    };
+    measure();
+    void document.fonts?.ready.then(measure);
+    if (typeof ResizeObserver === 'undefined') return;
+    const resized = new ResizeObserver(measure);
+    resized.observe(line);
+    return () => resized.disconnect();
+  }, [ref]);
+  return below;
+}
+
 /** The second line of a row as parts with the short hairlines between them (the library rows' own line 2). */
 const Parts = ({ parts }: { parts: ReactNode[] }) => <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>;
 
@@ -262,12 +295,14 @@ function againstParts(against: CombatEventHead['against'], rows: readonly Combat
 
 interface PartProps { form: LogForm; lineGrid: boolean }
 
-function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rolls }: PartProps & { head: CombatEventHead; rows: readonly CombatTargetRow[]; dice: DamageDice | null; time: boolean; noDamage?: ReactNode; inHead: boolean; rolls: readonly DiceRolledEvent[] }) {
+function HeadRow({ head, rows, dice, time, timeTip, noDamage, form, lineGrid, inHead, rolls }: PartProps & { head: CombatEventHead; rows: readonly CombatTargetRow[]; dice: DamageDice | null; time: boolean; timeTip: boolean; noDamage?: ReactNode; inHead: boolean; rolls: readonly DiceRolledEvent[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const damage = head.damage;
   // attackInHead: the attacker's d20 line, its total and the outcome of its one target are the head's.
   const d20 = inHead ? d20Parts(head.roll, rolls, 'attack') : null;
-  const facts = [...againstParts(head.against, rows), ...damageTerms(dice)];
+  const deedLine = useRef<HTMLDivElement>(null);
+  const levelBelow = useLevelBelow(deedLine);
+  const facts = [...(levelBelow && head.spell ? [<span key="level">{head.spell.level}</span>] : []), ...againstParts(head.against, rows), ...damageTerms(dice)];
   const lines = (
     <>
       <div className="row-title flex items-start gap-2 text-base">
@@ -279,7 +314,11 @@ function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rol
       </div>
       {/* Robin 18.12. (03): the spell and its level on one line, what the save asks and the roll's dice on the line below. The level never
           stands alone on a line (brief 13b, Meteor Swarm on the iPad rail): it is glued to the name's last word (SpellAndLevel). */}
-      <div className="row-line text-base"><Parts parts={[<Deed key="deed" head={head} mode={d20?.mode} />]} /></div>
+      {/* The tooltip stands inside the part: around the parts it would take the line's own layout from them. It hangs below (above, the
+          row's clip cuts it), and the line lies over the next one, as the parts' clip-path keeps the bubble's z-index to itself. */}
+      <div ref={deedLine} className="row-line relative z-10 text-base"><Parts parts={[timeTip
+        ? <Tooltip key="deed" content={stamp(head.createdAt)} side="bottom" tap className="block!"><Deed head={head} mode={d20?.mode} levelBelow={levelBelow} /></Tooltip>
+        : <Deed key="deed" head={head} mode={d20?.mode} levelBelow={levelBelow} />]} /></div>
       {facts.length > 0 && <div className="row-line text-sm"><Parts parts={facts} /></div>}
       {/* Z3: until the DM applies the result, the log says so once, on the head. */}
       {head.notApplied && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}
@@ -299,7 +338,8 @@ function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rol
   ) : dice ? dice.count > 0 && <DiceLines dice={dice} lineGrid={lineGrid} /> : damage ? null : noDamage ?? (missed ? <div className={cn('text-base leading-5 text-ink-muted', CAP)}>No damage rolled.</div> : null);
   const totalType = damage?.parts.length === 1 ? damage.parts[0].type : undefined;
   const ring = <Ring down={rows.length > 0}>{head.spell ? <WandSparkles className="size-5 text-brand-ink" aria-hidden="true" /> : head.against?.kind === 'ac' ? <Sword className="size-5 text-brand-ink" aria-hidden="true" /> : <Dices className="size-5 text-brand-ink" aria-hidden="true" />}</Ring>;
-  const className = cn('row row-lead', ENTRY, onLines && ON_TEXT_LINES);
+  // No row follows, no group line to clip: unclipped, the time tooltip under the deed is whole.
+  const className = cn('row row-lead', rows.length > 0 ? ENTRY : 'group/entry', onLines && ON_TEXT_LINES);
   if (form === 'wide') {
     return (
       <div ref={ref} data-log-entry="head" className={className} style={wideGrid(false)}>
@@ -476,7 +516,7 @@ export default function EventEntry({ form = 'narrow', ...props }: EventEntryProp
   );
 }
 
-function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, noDamage, amountMiddle = false, attackInHead = false, lineGrid = false }: Omit<EventEntryProps, 'form'> & { form: LogForm }) {
+function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, timeTip = false, noDamage, amountMiddle = false, attackInHead = false, lineGrid = false }: Omit<EventEntryProps, 'form'> & { form: LogForm }) {
   const { head, rows } = combatEventRows(event, { viewerIsGm });
   const inHead = attackInHead && head.against?.kind === 'ac' && rows.length === 1 && head.roll !== null;
   // Narrow: each value column is its figure box with the symbol's slot on both sides (brief 13b: the figure on the column's line), the damage
@@ -485,7 +525,7 @@ function Entry({ event, rolls, columns, viewerIsGm = false, form, time = false, 
   const widths = form === 'narrow' ? narrowWidths(columns) : { '--dmg-digits': `${columns.amountDigits}ch` };
   return (
     <div data-row="" data-combat-event={event.id} className={cn(form === 'narrow' && '@container')} style={widths as CSSProperties}>
-      <HeadRow head={head} dice={eventDamageDice(event, rolls)} rows={rows} time={time} noDamage={noDamage} form={form} lineGrid={lineGrid} inHead={inHead} rolls={rolls} />
+      <HeadRow head={head} dice={eventDamageDice(event, rolls)} rows={rows} time={time} timeTip={timeTip} noDamage={noDamage} form={form} lineGrid={lineGrid} inHead={inHead} rolls={rolls} />
       {/* With the attack in the head, a row with neither damage nor condition (a miss) would be a bare name: it is left out. */}
       {rows.filter((row) => !inHead || row.damage?.amount != null || row.consequences.some((c) => c.kind === 'condition')).map((row) => <TargetRow key={row.key} row={row} head={head} rolls={rolls} columns={columns} form={form} amountMiddle={amountMiddle} inHead={inHead} />)}
     </div>

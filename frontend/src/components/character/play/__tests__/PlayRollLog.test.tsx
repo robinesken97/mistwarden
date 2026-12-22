@@ -1,6 +1,6 @@
 /**
- * The play page's roll log: every entry is a card. A roll is the dice panel's own dense DiceResult, a sheet line (a cast, an
- * item used) a card built like it with its total, when the text carries one, at the right.
+ * The play page's roll log: every entry is a card, a roll as the table's log draws it, a sheet line (a cast, an item used) built
+ * like it with its total, when the text carries one, at the right.
  */
 
 import { it, expect, vi } from 'vitest';
@@ -41,96 +41,98 @@ async function open(list: PlayLogEntry[] = entries, gmUserIds?: ReadonlySet<stri
   return within(screen.getByRole('log'));
 }
 
-it('draws a roll as the dice panel\'s dense DiceResult in a framed card', async () => {
-  const log = await open();
-  const card = log.getAllByRole('listitem')[0];
-  expect(card.className).toMatch(/border-ink\/12/);
-  expect(card.querySelector('[data-dice-card]')).not.toBeNull();
+const cardsOf = () => [...screen.getByRole('log').querySelectorAll<HTMLElement>('[data-dice-card], [data-log-line]')];
+
+it('draws a roll as a card with its name and total', async () => {
+  await open();
+  const card = cardsOf()[0];
+  expect(card.className).toMatch(/bg-surface/);
+  expect(card).toHaveAttribute('data-dice-card');
   expect(card).toHaveTextContent('Initiative');
   expect(card).toHaveTextContent('17');
 });
 
 it('draws a cast as a card with its total at the right and its expression on its own line', async () => {
   const log = await open();
-  const card = log.getAllByRole('listitem')[1];
-  expect(card.className).toMatch(/border-ink\/12/);
-  expect(card).toHaveTextContent('Tamsin');
+  const card = cardsOf()[1];
+  expect(card.className).toMatch(/bg-surface/);
+  expect(log.getAllByText('Tamsin').length).toBeGreaterThan(0);
   expect(card).toHaveTextContent('casts');
   expect(card.querySelector('b')).toHaveTextContent('Fireball');
-  expect(card.querySelector('.row-trail')).toHaveTextContent('27');
+  expect(card.querySelector('[data-figure]')).toHaveTextContent('27');
   expect(card).toHaveTextContent('8d6');
   expect(card).not.toHaveTextContent('8d6 = 27');
   // The cast head of the dice log (round 13d): the level after the short hairline, glued to the spell's name, no brackets.
-  expect(card.querySelector('.row-line')).toHaveTextContent('casts Fireball 3rd level');
-  expect(card.querySelector('.row-line')).not.toHaveTextContent('(');
-  expect(card.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 3rd level');
+  expect(card.querySelector('[data-line-what]')).toHaveTextContent('casts Fireball 3rd level');
+  expect(card.querySelector('[data-line-what]')).not.toHaveTextContent('(');
+  expect(card.querySelector('[data-line-what] .whitespace-nowrap')).toHaveTextContent('Fireball 3rd level');
 });
 
 it('reads the sheet\'s own cast line (castText): the level alone becomes the head\'s level, any other filler stays as written', async () => {
-  const log = await open([
+  await open([
     line('c0', castText('Fireball', { level: 4 }, '9d6 = 31')),
     line('c1', castText('Light', null, '1d4 = 3')),
     line('c2', castText('Detect Magic', 'ritual')),
     line('c3', castText('Hellish Rebuke', { source: 'Infernal Legacy', level: 2 })),
   ]);
-  const [fireball, light, ritual, rebuke] = log.getAllByRole('listitem');
-  expect(fireball.querySelector('.row-line')).toHaveTextContent('casts Fireball 4th level');
-  expect(fireball.querySelector('.row-line .whitespace-nowrap')).toHaveTextContent('Fireball 4th level');
-  expect(light.querySelector('.row-line')).toHaveTextContent('casts Light');
-  expect(ritual.querySelector('.row-line')).toHaveTextContent('casts Detect Magic (ritual, 10 minutes longer)');
-  expect(rebuke.querySelector('.row-line')).toHaveTextContent('casts Hellish Rebuke (2nd level, Infernal Legacy)');
+  const [fireball, light, ritual, rebuke] = cardsOf();
+  expect(fireball.querySelector('[data-line-what]')).toHaveTextContent('casts Fireball 4th level');
+  expect(fireball.querySelector('[data-line-what] .whitespace-nowrap')).toHaveTextContent('Fireball 4th level');
+  expect(light.querySelector('[data-line-what]')).toHaveTextContent('casts Light');
+  expect(ritual.querySelector('[data-line-what]')).toHaveTextContent('casts Detect Magic (ritual, 10 minutes longer)');
+  expect(rebuke.querySelector('[data-line-what]')).toHaveTextContent('casts Hellish Rebuke (2nd level, Infernal Legacy)');
 });
 
 it('gives a line without a roll no total', async () => {
-  const log = await open();
-  const card = log.getAllByRole('listitem')[2];
+  await open();
+  const card = cardsOf()[2];
   expect(card).toHaveTextContent('regains');
-  expect(card.querySelector('.row-trail')).toBeNull();
+  expect(card.querySelector('[data-figure]')).toBeNull();
 });
 
 const line = (key: string, text: string): PlayLogEntry => ({ key, kind: 'line', who: 'Tamsin', text: `Tamsin ${text}`, timestamp: new Date().toISOString() });
 
 it('gives a line without a roll one text line and no expression line', async () => {
-  const log = await open([line('n1', lineText('regains', '5 HP', 'Second Wind'))]);
-  const card = log.getAllByRole('listitem')[0];
-  expect(card.querySelector('.row-trail')).toBeNull();
+  await open([line('n1', lineText('regains', '5 HP', 'Second Wind'))]);
+  const card = cardsOf()[0];
+  expect(card.querySelector('[data-figure]')).toBeNull();
   expect(card.querySelector('.font-mono')).toBeNull();
   expect(card.querySelector('b')).toHaveTextContent('5 HP');
 });
 
 it('keeps a thing whose name holds an equals sign whole, and takes the total after the dot', async () => {
-  const log = await open([line('e1', lineText('casts', 'Rod = Power', '2nd level', '1d6 = 4'))]);
-  const card = log.getAllByRole('listitem')[0];
+  await open([line('e1', lineText('casts', 'Rod = Power', '2nd level', '1d6 = 4'))]);
+  const card = cardsOf()[0];
   // The cast head sets a name's words in bold apart from its last word (glued to the level): the whole name reads in one line.
-  expect(card.querySelector('.row-line')).toHaveTextContent('casts Rod = Power 2nd level');
-  expect(card.querySelector('.row-trail')).toHaveTextContent('4');
+  expect(card.querySelector('[data-line-what]')).toHaveTextContent('casts Rod = Power 2nd level');
+  expect(card.querySelector('[data-figure]')).toHaveTextContent('4');
   expect(card).toHaveTextContent('1d6');
 });
 
 it('keeps a thing whose name holds a middle dot whole, with its roll', async () => {
-  const log = await open([line('d1', lineText('uses', 'Orb · Lesser', '3 of 5 charges left', '1d4 = 2'))]);
-  const card = log.getAllByRole('listitem')[0];
+  await open([line('d1', lineText('uses', 'Orb · Lesser', '3 of 5 charges left', '1d4 = 2'))]);
+  const card = cardsOf()[0];
   expect(card.querySelector('b')).toHaveTextContent('Orb · Lesser');
-  expect(card.querySelector('.row-trail')).toHaveTextContent('2');
+  expect(card.querySelector('[data-figure]')).toHaveTextContent('2');
 });
 
 it('shows a three-figure total on a long line, and sizes the total column for it', async () => {
   const long = lineText('casts', 'Meteor Swarm of the Unreasonably Long Name', '9th level', '40d6 = 140 · heals 3d8+12 = 25 and a long tail of words that has to wrap inside the card');
-  const log = await open([line('t1', long), line('t2', lineText('casts', 'Light', null, '1d4 = 3'))]);
-  const cards = log.getAllByRole('listitem');
-  expect(cards[0].querySelector('.row-trail')).toHaveTextContent('140');
+  await open([line('t1', long), line('t2', lineText('casts', 'Light', null, '1d4 = 3'))]);
+  const cards = cardsOf();
+  expect(cards[0].querySelector('[data-figure]')).toHaveTextContent('140');
   expect(cards[0]).toHaveTextContent('40d6');
-  expect(cards[1].querySelector('.row-trail')).toHaveTextContent('3');
-  expect(cards[0].parentElement?.getAttribute('style')).toMatch(/--roll-widest: "[^"]*\b140\b/);
+  expect(cards[1].querySelector('[data-figure]')).toHaveTextContent('3');
+  expect(cards[0].closest('[data-roll-log]')?.getAttribute('style')).toMatch(/--roll-widest: "[^"]*\b140\b/);
 });
 
 it('names who rolled, muted and short, when it is not the sheet\'s own player, and only then', async () => {
-  const log = await open([
+  await open([
     { key: 'a', kind: 'roll', roll: { ...roll, id: 'a', userId: 'tomas', userName: 'Tomas', characterName: 'Brann' } },
     { key: 'c', kind: 'roll', roll: { ...roll, id: 'c', userId: 'dm', userName: 'Arlo' } },
     { key: 'b', kind: 'roll', roll: { ...roll, id: 'b' } },
   ], new Set(['dm']));
-  const [other, dm, own] = log.getAllByRole('listitem');
+  const [other, dm, own] = cardsOf();
   expect(within(other).getByText('Tomas')).not.toHaveClass('sr-only');
   expect(within(other).getByText('(rolled by Tomas)')).toHaveClass('sr-only');
   expect(within(dm).getByText(CAMPAIGN_ROLE_SHORT[CampaignRole.GM])).not.toHaveClass('sr-only');

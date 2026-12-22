@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
+import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -17,12 +17,13 @@ import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirati
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
-import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
-import EventEntry, { resultWidth } from './combat/EventLog';
+import DiceResult, { rollColumns } from './DiceResult';
+import RollLogList from './log/RollLogList';
+import { characterPictures } from './log/model';
+import { bringIntoView, isBelow, olderCard } from './log/follow';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import type { CombatEventSent, CombatRoll } from '@/utils/rules/effects/combatEvent';
 import { combatColumns, loggedEvents, markedSecret, mergeEventRolls } from '@/utils/combatEventRows';
-import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -174,6 +175,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   const liveDuringRead = useRef<Set<string> | null>(null);
   /** A roll arrived below while the reader was scrolled up. */
   const [newBelow, setNewBelow] = useState(false);
+  // An entry at the log's end that the reader has not been down to: the hint stands until they are.
+  const unseenEndRef = useRef(false);
 
   /**
    * End the "Rolling…" state. The roll coming back as `dice.rolled` ends it,
@@ -527,7 +530,6 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   }]));
   const shown = mergeEventRolls({ rolls: shownRolls, order: 'newestFirst', events: shownEvents, rendered: loggedEvents(shownEvents, shownRolls, { full: rolls.length >= KEPT_ROLLS, cleared: clearedEvents }) });
   // Only a list with events has the result column: an ordinary one keeps its width for names (the log's rework settles one layout).
-  const hasEvents = shown.some((item) => item.kind === 'event');
   const columns = combatColumns(
     shown.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
     shown.flatMap((item) => (item.kind === 'roll' ? [String(item.roll.result)] : [])),
@@ -635,12 +637,26 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   useLayoutEffect(() => {
     const container = rollsContainerRef.current;
     if (!container || newestRollKey === null) return;
+    // Damage that joined its attack's card further up: the reader's own goes there, another's is "new below" only where it is below.
+    const card = olderCard(container, newestRollKey);
+    if (card && newestIsMine) {
+      bringIntoView(container, card);
+      wasAtBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 50;
+      if (!unseenEndRef.current) setNewBelow(false);
+      return;
+    }
+    if (card && !wasAtBottomRef.current) {
+      if (isBelow(container, card)) setNewBelow(true);
+      return;
+    }
     if (!wasAtBottomRef.current && !newestIsMine) {
+      unseenEndRef.current = true;
       setNewBelow(true);
       return;
     }
     container.scrollTo({ top: container.scrollHeight });
     wasAtBottomRef.current = true;
+    unseenEndRef.current = false;
     setNewBelow(false);
   }, [newestRollKey, newestIsMine]);
   // An event's entry grows in place as its saves come in: a reader at the bottom stays there.
@@ -666,8 +682,13 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   }, []);
 
   const jumpToNewest = () => {
-    rollsContainerRef.current?.scrollTo({ top: rollsContainerRef.current.scrollHeight });
-    wasAtBottomRef.current = true;
+    const container = rollsContainerRef.current;
+    if (!container) return;
+    const card = newestRollKey === null || unseenEndRef.current ? null : olderCard(container, newestRollKey);
+    if (card) bringIntoView(container, card);
+    else container.scrollTo({ top: container.scrollHeight });
+    wasAtBottomRef.current = !card;
+    unseenEndRef.current = false;
     setNewBelow(false);
   };
 
@@ -682,6 +703,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
     const atBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 50;
     if (atBottom) {
       wasAtBottomRef.current = true;
+      unseenEndRef.current = false;
       setNewBelow(false);
     } else if (container.scrollTop < lastScrollTopRef.current) {
       wasAtBottomRef.current = false;
@@ -976,7 +998,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
           It takes the room the controls leave and is the panel's one scroll
           area; on the compact layout the controls keep their own height. */}
       {/* -mb-4: the last row's own 16 px of air (LOG_AIR) is the log's end, so the controls' hairline stands 16 px of ink under it. */}
-      <div className="relative flex-1 min-h-0 flex flex-col -mb-4">
+      {/* Compact: the sheet is the cards' own surface, so the log lies on the page colour, edge to edge. */}
+      <div className={cn('relative flex-1 min-h-0 flex flex-col -mb-4', compact && '-mx-4 -mt-2 bg-canvas px-4 pt-2')}>
       <div
         ref={logRef}
         onScroll={handleRollsScroll}
@@ -996,50 +1019,41 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
             </p>
           </div>
         ) : (
-          // Oldest at the top, newest at the bottom, like the chat panel beside
-          // it. `shown` is newest-first as the state is, so this reverses a copy
-          // rather than mutating it. The rows are the app's (ui/Row) in a ruled
-          // list: 16 px of ink over and under each (LOG_AIR, rules §6), a hairline between, and the
-          // first and last rows' air given back. One total column for the log.
-          // Every total, ordinary rolls' too, stands on the one result column, with events in the list or without (DiceResult ON_RESULT_COLUMN), so nothing jumps when the first event comes; the list is the container of its 56 rem switch.
-          <div className={cn('row-list @container', LOG_AIR)} style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
-            {[...shown].reverse().map((item) => {
-              if (item.kind === 'event') return <EventEntry key={item.key} event={item.event} rolls={item.rolls} columns={columns} viewerIsGm={userRole === 'GM'} time lineGrid={lineGrid} attackInHead={attackInHead} />;
-              const { roll } = item;
-              return (
-              <Fragment key={rollKey(roll)}>
-              <DiceResult
-                roll={roll}
-                isCurrentUser={user?.id === roll.userId}
-                rollerIsGM={roll.userId !== null && gmUserIds.has(roll.userId)}
-                dense
-                damageByType={damageByType(roll)}
-                lineGrid={lineGrid}
-                onResultColumn={hasEvents}
-              />
-              {roll.id !== undefined && roll.id === rerollRollId && (
-                <div className="flex justify-end pb-u8">
-                  <Button
-                    type="button"
-                    variant="soft"
-                    icon={RotateCcw}
-                    onClick={() => void rerollWithInspiration()}
-                    disabled={isRolling || rateLimitCooldown > 0}
-                  >
-                    Reroll (Inspiration)
-                  </Button>
-                </div>
-              )}
-              </Fragment>
-              );
-            })}
+          // Oldest at the top, newest at the bottom, like the chat panel beside it. `shown` is newest-first as the state is, so this
+          // reverses a copy rather than mutating it. The entries are the roll log's (log/RollLogList), shared with the character page.
+          <>
+            <RollLogList
+              style={rollColumns(shownRolls, columns.totals)}
+              items={[...shown].reverse()}
+              userId={user?.id}
+              isGmRoller={(id) => gmUserIds.has(id)}
+              pictures={characterPictures(campaign?.characters ?? [])}
+              events={{ columns, viewerIsGm: userRole === 'GM', lineGrid, attackInHead }}
+              below={rerollRollId === undefined ? undefined : {
+                rollId: rerollRollId,
+                node: (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="soft"
+                      icon={RotateCcw}
+                      onClick={() => void rerollWithInspiration()}
+                      disabled={isRolling || rateLimitCooldown > 0}
+                    >
+                      Reroll (Inspiration)
+                    </Button>
+                  </div>
+                ),
+              }}
+            />
             {shown.length === 0 && (
               <p className="text-sm leading-5 text-ink-muted text-center py-6">
                 Secret rolls are hidden. Use the eye button to show them.
               </p>
             )}
-            <div ref={rollsEndRef} />
-          </div>
+            {/* The air under the newest entry, inside the scroll so that following it keeps it. */}
+            <div ref={rollsEndRef} className="h-3" />
+          </>
         )}
       </div>
       {newBelow && <JumpToNewest onClick={jumpToNewest} />}
