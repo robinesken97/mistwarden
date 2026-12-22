@@ -120,7 +120,7 @@ export function legendaryRefusal(now: { conditions?: readonly string[]; ownTurn?
 }
 
 /** The conditions that make a creature incapacitated (SRD 5.1, Conditions: Incapacitated, and those that say so). */
-const INCAPACITATING = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+export const INCAPACITATING = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 
 /** The state after the GM's change, or why it cannot be made. `now` is what a spend of a legendary action is checked against. */
 export function applyCreatureUpdate(statBlock: unknown, stored: unknown, update: CreatureUpdate, now: Parameters<typeof legendaryRefusal>[0] = {}): { state: CreatureCombatState } | { error: string } {
