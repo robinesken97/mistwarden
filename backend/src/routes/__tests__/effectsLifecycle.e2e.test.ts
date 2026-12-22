@@ -2,8 +2,9 @@
 /**
  * What ends the table's effects with the thing they hang on
  * (services/effects.ts): a sheet that stops concentrating, a deleted token,
- * a deleted map, a character taken out of or moved between campaigns; and the
- * map areas a concentration holds, when a spell is cast again from the sheet. A
+ * a deleted map, a character taken out of or moved between campaigns; the
+ * caster's concentration with the last effect it held; and the map areas a
+ * concentration holds, when a spell is cast again from the sheet. A
  * character copied, or a campaign exported and imported, carries no row: they
  * are live table state, like the initiative order.
  *
@@ -323,6 +324,43 @@ describe('a character that leaves the campaign', () => {
     expect(await count()).toBe(1);
     expect((await player.post(`/api/characters/${mine.id}/assign`).send(body(otherCampaignId))).status).toBe(200);
     expect(await count()).toBe(0);
+  });
+});
+
+describe('the last creature a concentration held is gone', () => {
+  const holds = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data as { concentration?: unknown }).concentration ?? null;
+  const target = async () => (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Target', gameSystem: 'FIFTH_EDITION', data: toJson(blank()) } })).id;
+  const mapWith = async (id: string) => (await prisma.map.create({ data: { campaignId, name: 'Gone', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: toJson([tok(id)]) } })).id;
+
+  beforeEach(() => prisma.character.update({ where: { id: caster }, data: { data: toJson({ ...blank(), concentration: { spell: 'Bless' } }) } }));
+
+  it.each([
+    ['its token deleted', async () => { const map = await mapWith('imp'); await row({ targetTokenId: 'imp', concentrationOf: caster }); return gm.delete(`/api/campaigns/${campaignId}/maps/${map}/tokens/imp`); }],
+    ['its map deleted', async () => { const map = await mapWith('rat'); await row({ targetTokenId: 'rat', concentrationOf: caster }); return gm.delete(`/api/campaigns/${campaignId}/maps/${map}`); }],
+    ['the character deleted', async () => { const id = await target(); await row({ targetCharacterId: id, concentrationOf: caster }); return player.delete(`/api/characters/${id}`); }],
+    ['the character out of the campaign', async () => { const id = await target(); await row({ targetCharacterId: id, concentrationOf: caster }); return player.post(`/api/characters/${id}/assign`).send({ campaignId: null }); }],
+  ])('%s: the caster\'s concentration ends', async (_how, act) => {
+    expect((await act()).status).toBe(200);
+    expect(await count()).toBe(0);
+    expect(await holds()).toBeNull();
+  });
+
+  it('a caster who leaves the campaign keeps the concentration of its own sheet', async () => {
+    const id = await target();
+    await prisma.character.update({ where: { id }, data: { data: toJson({ ...blank(), concentration: { spell: 'Bless' } }) } });
+    await row({ targetCharacterId: ally, concentrationOf: id });
+    expect((await player.post(`/api/characters/${id}/assign`).send({ campaignId: null })).status).toBe(200);
+    expect(await count()).toBe(0);
+    expect((await prisma.character.findUniqueOrThrow({ where: { id } })).data).toMatchObject({ concentration: { spell: 'Bless' } });
+  });
+
+  it('the same spell cast again from the sheet ends the old effects, never the new concentration', async () => {
+    const at = (iso: string) => ({ ...blank(), concentration: { spell: 'Bless', startedAt: iso } });
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson(at('2026-12-18T10:00:00.000Z')) } });
+    await row({ targetTokenId: 'ogre', concentrationOf: caster });
+    expect((await player.put(`/api/characters/${caster}`).send({ data: at('2026-12-18T10:05:00.000Z') })).status).toBe(200);
+    expect(await count()).toBe(0);
+    expect(await holds()).toMatchObject({ startedAt: '2026-12-18T10:05:00.000Z' });
   });
 });
 
