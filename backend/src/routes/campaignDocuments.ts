@@ -10,7 +10,7 @@ import type { Prisma } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignMember, campaignGM } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { canReadAsset, mayChangeAsset } from '../services/permissions';
+import { canReadAsset, documentsKeptAtHome, mayChangeAsset } from '../services/permissions';
 import { LinkDocumentSchema, UpdateDocumentLinkSchema } from '../validators/campaignDocuments';
 import { maySeeDocument, viewersToStore, type DocumentViewers } from '../utils/documentViewers';
 import { inSerializableTransaction } from '../utils/serializable';
@@ -44,13 +44,14 @@ const notPlayers = (res: Response) =>
  * no document. `null` is not in the campaign. Never throws: the change is
  * already saved.
  */
-async function announce(campaignId: string, before: Filed | null, after: Filed | null): Promise<void> {
+async function announce(campaignId: string, assetId: string, before: Filed | null, after: Filed | null): Promise<void> {
   try {
     const members = await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } });
+    const keptAtHome = await documentsKeptAtHome([assetId], campaignId, members.map((member) => member.userId));
     for (const { userId, role } of members) {
       const isGM = role === 'GM';
       const folderSeen = (doc: Filed | null) => (doc && maySeeDocument(doc, userId, isGM) ? doc.folder ?? DEFAULT_FOLDER : null);
-      if (isGM || folderSeen(before) !== folderSeen(after)) broadcastToUser(userId, 'documents.changed', { campaignId });
+      if (isGM || (!keptAtHome(assetId, userId) && folderSeen(before) !== folderSeen(after))) broadcastToUser(userId, 'documents.changed', { campaignId });
     }
   } catch (error) {
     logger.warn('Document change not announced; the change stands', { err: error, campaignId });
@@ -69,7 +70,10 @@ async function announce(campaignId: string, before: Filed | null, after: Filed |
  * altogether, so nothing, not even a count, tells them it exists; the file is
  * refused to them as well (canReadAsset). One shown to them by name reads as
  * any other (`hidden` false, no `shownTo`), so it does not say that others are
- * not shown it. The GM's list holds everything.
+ * not shown it: the campaign's own document always carries its upload's time
+ * and uploader, never those of the link row the GM's change made, and the
+ * order is by that time. A document of another campaign that keeps it from
+ * this player is left out too. The GM's list holds everything.
  */
 router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -102,7 +106,6 @@ router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRe
     const [links, own] = await Promise.all([
       prisma.campaignDocument.findMany({
         where: { campaignId },
-        orderBy: { createdAt: 'asc' },
         include: {
           asset: { select: assetFields },
           linkedBy: { select: { id: true, displayName: true } },
@@ -110,36 +113,31 @@ router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRe
       }),
       prisma.asset.findMany({
         where: { type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId },
-        orderBy: { createdAt: 'asc' },
         select: assetFields,
       }),
     ]);
 
     // The campaign's own documents have a link row only once the GM has filed
     // or hidden one; it is not a share (there is no link to remove).
-    const linkOf = new Map(links.map((l) => [l.assetId, l]));
+    const linked = new Set(links.map((l) => l.assetId));
+    const keptAtHome = await documentsKeptAtHome([...linked], campaignId, isGM ? [] : [userId]);
     const listed = [
-      ...links.filter((link) => maySeeDocument(link, userId, isGM)).map((link) => ({
-        ...link.asset,
-        linkedAt: link.createdAt,
-        linkedBy: link.linkedBy,
-        folder: link.folder ?? DEFAULT_FOLDER,
-        ...viewers(link),
+      ...links.filter((link) => maySeeDocument(link, userId, isGM) && !keptAtHome(link.assetId, userId)),
+      ...own.filter((asset) => !linked.has(asset.id)).map((asset) => ({ ...UNFILED, asset, createdAt: asset.createdAt, linkedBy: asset.uploadedBy })),
+    ]
+      .map((link) => {
         // Shared in from elsewhere: the GM can stop sharing it.
-        shared: !(link.asset.scope === 'CAMPAIGN' && link.asset.campaignId === campaignId),
-      })),
-      ...own
-        .filter((a) => !linkOf.has(a.id))
-        .map((a) => ({
-          ...a,
-          linkedAt: a.createdAt,
-          linkedBy: a.uploadedBy,
-          folder: DEFAULT_FOLDER,
-          ...viewers(UNFILED),
-          // The campaign's own document: there is no link to remove.
-          shared: false,
-        })),
-    ];
+        const shared = !(link.asset.scope === 'CAMPAIGN' && link.asset.campaignId === campaignId);
+        return {
+          ...link.asset,
+          linkedAt: shared ? link.createdAt : link.asset.createdAt,
+          linkedBy: shared ? link.linkedBy : link.asset.uploadedBy,
+          folder: link.folder ?? DEFAULT_FOLDER,
+          ...viewers(link),
+          shared,
+        };
+      })
+      .sort((a, b) => a.linkedAt.getTime() - b.linkedAt.getTime() || (a.id < b.id ? -1 : 1));
     const isAdmin = req.session.platformRole === 'ADMIN';
     const documents = await Promise.all(
       listed.map(async ({ scope, campaignId: assetCampaignId, uploadedById, ...doc }) => ({
@@ -227,7 +225,7 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
 
     if (!shared.before) {
       const own = asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId;
-      await announce(campaignId, own ? UNFILED : null, shared.link);
+      await announce(campaignId, assetId, own ? UNFILED : null, shared.link);
     }
     return res.status(201).json({ link: shared.link });
   } catch (error) {
@@ -273,7 +271,7 @@ router.patch('/:campaignId/documents/:assetId', campaignGM, async (req: Authenti
     if (changed === 'not-players') return notPlayers(res);
 
     const { link } = changed;
-    await announce(campaignId, changed.before ?? UNFILED, link);
+    await announce(campaignId, assetId, changed.before ?? UNFILED, link);
     return res.status(200).json({ link: { id: link.id, folder: link.folder ?? DEFAULT_FOLDER, hidden: link.hidden, shownTo: link.shownTo } });
   } catch (error) {
     logger.error('Error updating campaign document', { err: error });
@@ -301,7 +299,7 @@ router.delete('/:campaignId/documents/:assetId', campaignGM, async (req: Authent
       return res.status(404).json({ error: 'Not Found', message: 'That document is not shared with this campaign' });
     }
 
-    await announce(campaignId, removed, null);
+    await announce(campaignId, assetId, removed, null);
     return res.status(200).json({ message: 'Document unshared' });
   } catch (error) {
     logger.error('Error unlinking document from campaign', { err: error });

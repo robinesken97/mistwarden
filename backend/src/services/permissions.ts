@@ -919,6 +919,33 @@ async function documentHiddenIn(assetId: string, campaignId: string, userId: str
 }
 
 /**
+ * Who does not see documents listed in `campaignId` although it would show
+ * them: a document of another campaign, kept there from a member of that
+ * campaign, is refused to them wherever it is shared (canReadAsset), so a
+ * list here must not name it either.
+ */
+export async function documentsKeptAtHome(
+  assetIds: string[],
+  campaignId: string,
+  userIds: string[]
+): Promise<(assetId: string, userId: string) => boolean> {
+  const links = await prisma.campaignDocument.findMany({
+    where: { assetId: { in: assetIds }, campaignId: { not: campaignId }, hidden: true },
+    select: {
+      assetId: true, campaignId: true, hidden: true, shownTo: true,
+      asset: { select: { scope: true, campaignId: true } },
+      campaign: { select: { memberships: { where: { userId: { in: userIds }, role: { not: 'GM' } }, select: { userId: true } } } },
+    },
+  });
+  const kept = new Set(links
+    .filter((link) => link.asset.scope === 'CAMPAIGN' && link.asset.campaignId === link.campaignId)
+    .flatMap((link) => link.campaign.memberships
+      .filter((member) => !maySeeDocument(link, member.userId, false))
+      .map((member) => `${link.assetId}:${member.userId}`)));
+  return (assetId, userId) => kept.has(`${assetId}:${userId}`);
+}
+
+/**
  * The same decision, given only an id — for routes that are about to store a
  * reference to an asset and must check the caller may use it first.
  *

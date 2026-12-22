@@ -5907,7 +5907,9 @@ paths:
         their list, their asset list and the pictures lent to them, and its
         file (`GET /api/assets/documents/{id}`) answers 404, so nothing tells
         them it exists. A member it is shown to by name gets the same fields as
-        for one shown to everyone: `hidden` false and no `shownTo`. A global
+        for one shown to everyone: `hidden` false and no `shownTo`. A document
+        of another campaign that keeps it from this member is left out of their
+        list here as well. A global
         document stays readable by its id to every account, whoever it is shown
         to here.
       operationId: listCampaignDocuments
@@ -5918,9 +5920,7 @@ paths:
       responses:
         '200':
           description: >-
-            Documents shared in by link come first, oldest share first,
-            followed by the campaign's own documents not also shared by link,
-            oldest upload first.
+            Oldest first, by `linkedAt`.
           content:
             application/json:
               schema:
@@ -19616,6 +19616,9 @@ components:
         linkedAt:
           type: string
           format: date-time
+          description: >-
+            When it was shared. For the campaign's own document
+            (`shared: false`) this is when it was created or uploaded.
         linkedBy:
           nullable: true
           description: >-

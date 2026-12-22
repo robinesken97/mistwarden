@@ -280,15 +280,21 @@ describe('Documents tab', () => {
     });
 
     it('reads to a listed player exactly as one shown to everyone', async () => {
-      await written('Open letter');
+      const elsewhere = await prisma.asset.findUniqueOrThrow({ where: { id: await someoneElses('USER') } });
+      await gm.post(url()).send({ assetId: elsewhere.id });
+      // Uploaded by a player, so the DM who changes it is not its uploader; and the oldest is changed, not the newest.
       const id = await written('Letter');
+      await prisma.asset.update({ where: { id }, data: { uploadedById: otherId, createdAt: new Date('2026-01-01T00:00:00Z') } });
+      await written('Open letter');
+      const list = async () => (await player.get(url())).body;
+      const before = await list();
+      expect(before.documents.map((d: { name: string }) => d.name)).toEqual(['Letter', 'Linked', 'Open letter']);
+
       await change(id, { hidden: true, shownTo: [playerId, watcherId] });
-      const { body } = await player.get(url());
-      const [listed, open] = ['Letter', 'Open letter'].map((name) => body.documents.find((d: { name: string }) => d.name === name));
-      expect(Object.keys(listed)).toEqual(Object.keys(open));
-      expect(listed.hidden).toBe(false);
-      expect(listed).not.toHaveProperty('shownTo');
-      const all = JSON.stringify([body, (await player.get(`/api/assets/documents/${id}`)).body, (await player.get(`/api/assets/${id}`)).body]);
+      await change(elsewhere.id, { hidden: true, shownTo: [playerId, watcherId] });
+      // Every value and the order: nothing in it says who sees it, that it was changed, when or by whom.
+      expect(await list()).toEqual(before);
+      const all = JSON.stringify([await list(), (await player.get(`/api/assets/documents/${id}`)).body, (await player.get(`/api/assets/${id}`)).body]);
       expect(all).not.toContain('shownTo');
       expect(all).not.toContain(watcherId);
     });
@@ -340,6 +346,37 @@ describe('Documents tab', () => {
       expect((await player.get('/api/assets?type=DOCUMENT')).body.assets.map((a: { id: string }) => a.id)).not.toContain(id);
     });
 
+    it('kept from a player in its own campaign, it is not named to them at another table either', async () => {
+      const id = await written('Letter');
+      const elsewhere = (await createTestCampaign(gmId, { name: 'Docs tab second table' })).id;
+      extraCampaigns.push(elsewhere);
+      await prisma.campaignMembership.createMany({
+        data: ([[gmId, 'GM'], [playerId, 'PLAYER'], [otherId, 'PLAYER'], [strangerId, 'PLAYER']] as const)
+          .map(([userId, role]) => ({ userId, campaignId: elsewhere, role, characterIds: [] })),
+      });
+      await change(id, { hidden: true, shownTo: [otherId] });
+      jest.mocked(broadcastToUser).mockClear();
+      const there = `/api/campaigns/${elsewhere}/documents`;
+      const toldThere = () => {
+        const ids = jest.mocked(broadcastToUser).mock.calls.filter(([, event]) => event === 'documents.changed').map(([userId]) => userId).sort();
+        jest.mocked(broadcastToUser).mockClear();
+        return ids;
+      };
+
+      // The stranger is no member of its own campaign, so nothing there keeps it from them.
+      const seeing = [gmId, otherId, strangerId].sort();
+      expect((await gm.post(there).send({ assetId: id })).status).toBe(201);
+      expect(toldThere()).toEqual(seeing);
+      for (const [agent, sees] of [[gm, true], [other, true], [stranger, true], [player, false]] as const) {
+        expect((await agent.get(there)).body.documents.map((d: { id: string }) => d.id)).toEqual(sees ? [id] : []);
+        expect((await agent.get(`/api/assets/${id}`)).status).toBe(sees ? 200 : 404);
+      }
+      expect((await gm.patch(`${there}/${id}`).send({ folder: 'Letters' })).status).toBe(200);
+      expect(toldThere()).toEqual(seeing);
+      expect((await gm.delete(`${there}/${id}`)).status).toBe(200);
+      expect(toldThere()).toEqual(seeing);
+    });
+
     it('tells the DM and those whose own list changed, and nobody else', async () => {
       const id = await written('Letter');
       const everyone = [gmId, playerId, otherId, watcherId];
@@ -378,6 +415,27 @@ describe('Documents tab', () => {
 
       // The last one listed leaves: nobody, never everyone.
       expect((await gm.delete(`/api/campaigns/${campaignId}/members/${otherId}`)).status).toBe(200);
+      expect(await stored(id)).toEqual({ hidden: true, shownTo: [] });
+    });
+
+    it('a player who leaves while the DM lists them is not left on the list', async () => {
+      const id = await written('Letter');
+      await change(id, { hidden: true });
+      // Holds the row the change writes: the change has read the members and waits here while the player leaves.
+      const { left, listing } = await prisma.$transaction(async (tx) => {
+        const [{ pid }] = await tx.$queryRaw<Array<{ pid: number }>>`SELECT pg_backend_pid() AS pid`;
+        await tx.$queryRaw`SELECT id FROM "CampaignDocument" WHERE "assetId" = ${id} FOR UPDATE`;
+        const listing = change(id, { hidden: true, shownTo: [playerId] }).then((res) => res.status);
+        const waiting = async () => (await prisma.$queryRaw<unknown[]>`SELECT 1 FROM pg_stat_activity WHERE ${pid}::int = ANY(pg_blocking_pids(pid))`).length > 0;
+        for (let tries = 0; !(await waiting()); tries++) {
+          if (tries > 200) throw new Error('The change never came to wait for the row');
+          await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        const left = (await player.post(`/api/campaigns/${campaignId}/leave`)).status;
+        return { left, listing: () => listing };
+      }, { timeout: 15_000 });
+      expect(left).toBe(200);
+      expect(await listing()).toBe(400);
       expect(await stored(id)).toEqual({ hidden: true, shownTo: [] });
     });
 
