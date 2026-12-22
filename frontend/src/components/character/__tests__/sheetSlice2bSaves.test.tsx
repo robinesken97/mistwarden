@@ -201,21 +201,22 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
 });
 
 describe('a concentration save owed at a joined table', () => {
-  function table(opts: { notOwner?: boolean; mode?: string; save?: { dc?: number; damage?: number; hidden?: true } } = {}) {
+  function table(opts: { joined?: boolean; notOwner?: boolean; mode?: string; save?: { dc?: number; damage?: number; hidden?: true } } = {}) {
     const handlers = new Map<string, (payload: never) => void>();
     const socket = {
       on: (event: string, handler: (payload: never) => void) => { handlers.set(event, handler); }, off: vi.fn(),
       emitConcentrationRoll: vi.fn(), emitConcentrationDismiss: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(),
     };
     const srv = server(sheet({ concentration: { ...fly, pendingSaves: [opts.save ?? { dc: 12, damage: 25 }] } }));
-    const hook = renderHook(() => {
+    const rollTotal = vi.fn().mockResolvedValue(3);
+    const hook = renderHook(({ joined }: { joined: boolean } = { joined: opts.joined ?? true }) => {
       const [held, setCharacter] = useState(() => character(srv.data()));
       return Object.assign(useSheetActions({
-        character: held, setCharacter, canEdit: true, isGm: false, ownsCharacter: !opts.notOwner, socket: socket as never, rollTotal: vi.fn(),
+        character: held, setCharacter, canEdit: true, isGm: false, ownsCharacter: !opts.notOwner, socket: joined ? socket as never : null, rollTotal, logLine: vi.fn().mockResolvedValue(true),
         campaign: { id: 'camp', automation: { concentration: opts.mode ?? 'suggest' } } as never,
       }), { set: setCharacter });
     });
-    return { hook, socket, handlers };
+    return { hook, socket, handlers, rollTotal, srv };
   }
   it('has the server roll it in the sheet\'s mode, and says the result it sends back', async () => {
     const { hook, socket, handlers } = table();
@@ -258,6 +259,25 @@ describe('a concentration save owed at a joined table', () => {
     expect(socket.emitConcentrationRoll).toHaveBeenCalledTimes(2);
     read([]);
     expect(hook.result.current.sheetProps.live!.concentrationCheck).toMatchObject({ spell: 'Fly', result: { total: 15, passed: true } });
+  });
+  it('auto rolls a save once when the table goes or comes after it was asked for, read again or not', async () => {
+    const again = (hook: ReturnType<typeof table>['hook']) => act(() => hook.result.current.set(character(sheet({ concentration: { ...fly, pendingSaves: [{ dc: 12, damage: 25 }] } }))));
+    const left = table({ mode: 'auto' });
+    await flush();
+    left.hook.rerender({ joined: false });
+    again(left.hook);
+    await flush();
+    expect(left.socket.emitConcentrationRoll).toHaveBeenCalledTimes(1);
+    expect(left.rollTotal).not.toHaveBeenCalled();
+    expect(left.srv.data().concentration).toMatchObject({ spell: 'Fly' });
+
+    const came = table({ mode: 'auto', joined: false });
+    came.rollTotal.mockReturnValue(new Promise(() => undefined)); // still rolling
+    came.hook.rerender({ joined: true });
+    again(came.hook);
+    await flush();
+    expect(came.rollTotal).toHaveBeenCalledTimes(1);
+    expect(came.socket.emitConcentrationRoll).not.toHaveBeenCalled();
   });
 });
 
