@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (documents update by themselves)
+- The Documents tab reads its list again when the DM shows, hides or moves a document, without closing and opening it.
+
 ### Changed (the map above an open dock)
 - With the dock open, Fit map, zooming by button or key, stepping to a token and the selected token's action bar use the part of the map above the dock.
 - Zooming out never zooms in after the dock is closed, and a dragged DM tools card goes back to where it was dropped once the dock no longer pushes it away.

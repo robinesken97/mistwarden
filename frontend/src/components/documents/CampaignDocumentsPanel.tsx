@@ -34,6 +34,7 @@ import DocumentReader, { documentFormat, FORMAT_LABEL } from './DocumentReader';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAssetDelete } from '@/hooks/useAssetDelete';
+import { useChangeReload } from '@/hooks/useChangeReload';
 import api from '@/services/api';
 import { listEveryAsset } from '@/services/assetPages';
 import { apiErrorMessage } from '@/utils/errors';
@@ -134,6 +135,8 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     setMine(null);
     setPickerOpen(false);
   }, [isOpen, load]);
+
+  useChangeReload('documents.changed', isOpen ? campaignId : undefined, () => { void load(); });
 
   useEffect(() => {
     try {

@@ -31,6 +31,8 @@ vi.mock('@/components/campaign/PersonalNotes', () => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'dm', platformRole: 'USER', globalAssetManager: false } }) }));
+const socket = vi.hoisted(() => ({ changed: (_: { campaignId: string }) => {}, onDocumentsChanged(cb: (data: { campaignId: string }) => void) { this.changed = cb; }, off() {} }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }) }));
 
 vi.mock('@/services/api', () => {
   const client = {
@@ -366,5 +368,16 @@ describe('as the DM', () => {
     renderPanel(true);
     await screen.findByRole('button', { name: 'Handouts, 2 items' });
     expect(screen.queryByText('Town map')).toBeNull();
+  });
+});
+
+describe('live', () => {
+  it('reads the list again when the server says the documents changed', async () => {
+    renderPanel(false);
+    await screen.findByRole('button', { name: 'Open Town map' });
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [doc('d9', 'New letter')] });
+    socket.changed({ campaignId: 'c1' });
+    expect(await screen.findByRole('button', { name: 'Open New letter' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open Town map' })).toBeNull();
   });
 });
