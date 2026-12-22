@@ -859,8 +859,8 @@ class SocketClient {
     this.socket?.emit('character.hp.update', data);
   }
 
-  /** The same change with the server's answer, for a caller that says it or spends for it; a refusal's reason comes on the `error` event too. */
-  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<DoneAck> {
+  /** The same change with the server's answer, for a caller that says it or spends for it; a refusal's reason comes on the `error` event too. `local`: no answer came, so the change may have been made. */
+  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<DoneAck | { ok: false; error: string; local?: true }> {
     return this.askFor<Extract<DoneAck, { ok: true }>>('character.hp.update', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 

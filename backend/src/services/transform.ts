@@ -368,8 +368,9 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
 
   const outcome = await withMapsLocked(mapIds, async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
-    const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
-    if (!fresh) return refuse('Character not found');
+    const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true, campaignId: true } });
+    // Read again under the lock: a character that left meanwhile would take the form with it.
+    if (!fresh || fresh.campaignId !== campaignId) return refuse('Character not found');
     if (formOf(fresh.data)) return refuse('The character is in a form already: revert first');
     const unable = data.source.kind === 'feature' ? cannotAct(fresh.data) : null;
     if (unable) return refuse(unable);
@@ -503,26 +504,29 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
   return true;
 }
 
-/** A form taken off a sheet as its character left the campaign: what formsLeft carries through. */
+/** A form taken off a sheet as its character left the campaign (or joined one, where an older version left it on): what formsLeft carries through. */
 export interface LeftForm { campaignId: string; characterId: string; form: StoredForm; rows: EndedRow[] }
 
 /**
  * End the form of every character `where` names, inside the transaction that takes them out of their campaign: off the
  * sheet and its row ended, whatever follows the commit. A form that stayed would lock the sheet at no table, with no
- * Revert. The caller hands the answer to formsLeft once it has committed.
+ * Revert. One an older version left on a character without a campaign ends too, at the table its row still stands at. The caller hands the answer to formsLeft once it has committed.
  */
 export async function endFormsLeaving(tx: Prisma.TransactionClient, where: Prisma.CharacterWhereInput): Promise<LeftForm[]> {
-  const ids = (await tx.character.findMany({ where: { AND: [where, { campaignId: { not: null } }] }, select: { id: true } })).map((c) => c.id);
+  const ids = (await tx.character.findMany({ where, select: { id: true } })).map((c) => c.id);
   if (ids.length === 0) return [];
   await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
   const left: LeftForm[] = [];
   for (const { id, campaignId, data } of await tx.character.findMany({ where: { id: { in: ids } }, select: { id: true, campaignId: true, data: true } })) {
     const form = formOf(data);
-    if (!form || !campaignId) continue;
+    if (!form) continue;
     await tx.character.update({ where: { id }, data: { data: toJson(withoutForm(data)) } });
     const rows: EndedRow[] = [];
-    if (form.effectId) await endRows(tx, { id: form.effectId, campaignId }, rows);
-    left.push({ campaignId, characterId: id, form, rows });
+    const row = !campaignId && form.effectId ? await tx.activeEffect.findUnique({ where: { id: form.effectId }, select: { campaignId: true } }) : null;
+    const at = campaignId ?? row?.campaignId;
+    if (!at) continue;
+    if (form.effectId) await endRows(tx, { id: form.effectId, campaignId: at }, rows);
+    left.push({ campaignId: at, characterId: id, form, rows });
   }
   return left;
 }
@@ -659,7 +663,7 @@ export type FormPage = {
   view: FormView | null;
   /** The rounds left on the row that times it; null for a form with no clock (a lasting True Polymorph). */
   remainingRounds: number | null;
-  /** The creature's picture where the app serves it to this viewer (services/permissions.ts canReadAsset), else null. */
+  /** The creature's picture where this viewer may be shown it (listedPicture), else null. */
   picture: string | null;
   /** The viewer may end the form (revertForm): the owner and the GM. */
   canRevert: boolean;
@@ -681,7 +685,7 @@ export async function viewForm(member: FormMember, characterId: string): Promise
   if (!form) return { ok: true, form: null, view: null, remainingRounds: null, picture: null, canRevert };
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
   const view = await formViewOf(character.data, await effectsOn(member.campaignId, character.id, member.role === 'GM'));
-  return { ok: true, form: publicForm(form), view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member.userId, character.data), canRevert };
+  return { ok: true, form: publicForm(form), view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member, character.data), canRevert };
 }
 
 /** The table's effects on a character a viewer is shown: every one for the GM, none hidden for anyone else (services/effects.ts projectEffects). */
@@ -689,12 +693,12 @@ async function effectsOn(campaignId: string, characterId: string, gm: boolean): 
   return (await heldEffectsOn(prisma, campaignId, { characterId })).filter((h) => gm || !h.hidden).map((h) => h.effect);
 }
 
-/** The picture of the form's creature where the app serves it to `userId` (an asset they may read), else null; none once the library no longer has it. */
-async function pictureFor(userId: string, sheet: unknown): Promise<string | null> {
+/** The picture of the form's creature where the viewer may be shown it (listedPicture), else null; none once the library no longer has it. */
+async function pictureFor(member: FormMember, sheet: unknown): Promise<string | null> {
   const form = formOf(sheet);
   if (!form) return null;
   const row = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { imageUrl: true } });
-  return servedPicture(row?.imageUrl ?? null, userId);
+  return listedPicture(member, row?.imageUrl ?? null);
 }
 
 /** `url` where the app serves it to `userId` (an asset they may read), else null. */
@@ -704,9 +708,9 @@ async function servedPicture(url: string | null, userId: string): Promise<string
 }
 
 /**
- * `url` as the list of options shows it. A player gets a picture only where it is theirs to read whatever stands on a
- * map: the instance's, one of this campaign's, or their own upload. By the serving rule alone, a picture would appear in
- * the list once a hidden token bears it, and say that the creature is there.
+ * `url` as the list of options and the form's page show it. A player gets a picture only where it is theirs to read whatever stands on a
+ * map: the instance's, one of this campaign's, or their own upload. By the serving rule alone, a picture would appear
+ * there once a hidden token bears it, and say that the creature is there.
  */
 async function listedPicture(member: FormMember, url: string | null): Promise<string | null> {
   if (member.role === 'GM') return servedPicture(url, member.userId);

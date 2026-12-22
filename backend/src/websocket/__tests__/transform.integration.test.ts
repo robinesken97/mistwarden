@@ -735,6 +735,90 @@ describe('a character that leaves its campaign in a form', () => {
     await tableAsBefore();
   });
 
+  /** A second campaign of the DM's, with the leaver at it where `member`. */
+  const elsewhere = async (member = true) => {
+    const id = (await prisma.campaign.create({ data: { name: `Elsewhere ${randomUUID().slice(0, 8)}`, ownerId: users[0], gameSystem: 'FIFTH_EDITION', vibeSettings: {} } })).id;
+    await prisma.campaignMembership.createMany({ data: [{ userId: users[0], campaignId: id, role: 'GM', characterIds: [] }, ...(member ? [{ userId: leaver, campaignId: id, role: 'PLAYER' as const, characterIds: [] }] : [])] });
+    return id;
+  };
+
+  it.each([
+    ['the player leaves', () => leaverAgent.post(`/api/campaigns/${table}/leave`)],
+    ['the DM removes the player', () => dmAgent.delete(`/api/campaigns/${table}/members/${leaver}`)],
+    ['the campaign is deleted', () => dmAgent.delete(`/api/campaigns/${table}`)],
+  ])('only the forms of those who go end when %s: one in another campaign stays, and another member\'s at a table that stays', async (how, go) => {
+    const away = await elsewhere();
+    try {
+      const formed = async (userId: string, campaignId: string) => {
+        const { id } = await prisma.character.create({ data: { userId, campaignId, name: 'Reed', gameSystem: 'FIFTH_EDITION', data: druidSheet(4) } });
+        expect((await startForm(getSocketInstance(), { campaignId, userId: users[0], role: 'GM' }, { characterId: id, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+        return id;
+      };
+      // A deleted campaign ends every form at it, so there the other member's is one at the other table.
+      const kept = [await formed(leaver, away), await formed(users[0], how === 'the campaign is deleted' ? away : table)];
+      await shape('Wild Shape');
+      expect((await go()).status).toBe(200);
+      await outOfForm();
+      for (const id of kept) {
+        const { form } = (await sheetOf(id)).hp;
+        expect(form).toMatchObject({ current: 11 });
+        expect(await prisma.activeEffect.count({ where: { id: form!.effectId } })).toBe(1);
+      }
+    } finally {
+      await prisma.campaign.delete({ where: { id: away } });
+    }
+  });
+
+  it.each(['Wild Shape', 'Polymorph'])('%s ends when the character moves to another campaign', async (name) => {
+    const away = await elsewhere();
+    try {
+      await shape(name);
+      const answer = await leaverAgent.post(`/api/characters/${moss}/assign`).send({ campaignId: away });
+      expect(answer.status).toBe(200);
+      expect(answer.body.character).toMatchObject({ campaignId: away, data: { hp: { current: 20, maximum: 27, temporary: 0 } } });
+      expect((await sheetOf(moss)).hp.form).toBeUndefined();
+      await tableAsBefore();
+    } finally {
+      await prisma.campaign.delete({ where: { id: away } });
+    }
+  });
+
+  it.each(['assigned', 'brought with an invitation'])('a form left on a character without a campaign (older data) ends when it is %s, at the table it was taken too', async (how) => {
+    const away = await elsewhere(how === 'assigned');
+    try {
+      await shape('Wild Shape');
+      await prisma.character.update({ where: { id: moss }, data: { campaignId: null } });
+      if (how === 'assigned') expect((await leaverAgent.post(`/api/characters/${moss}/assign`).send({ campaignId: away })).status).toBe(200);
+      else {
+        const { id } = await prisma.campaignInvitation.create({ data: { campaignId: away, userId: leaver } });
+        expect((await leaverAgent.post(`/api/invitations/${id}/accept`).send({ characterIds: [moss] })).status).toBe(200);
+      }
+      expect((await prisma.character.findUniqueOrThrow({ where: { id: moss } })).campaignId).toBe(away);
+      expect((await sheetOf(moss)).hp).toEqual({ current: 20, maximum: 27, temporary: 0 });
+      await tableAsBefore();
+    } finally {
+      await prisma.campaign.delete({ where: { id: away } });
+    }
+  });
+
+  it('a start that waited while the character left is refused and leaves nothing', async () => {
+    let started!: ReturnType<typeof startForm>;
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${moss} FOR UPDATE`;
+      started = startForm(getSocketInstance(), { campaignId: table, userId: users[0], role: 'GM' }, { characterId: moss, creatureId: wolf, source: { kind: 'feature' } });
+      // Past its own first look at the campaign, it now waits for the character's row.
+      for (let waiting = 0, i = 0; waiting === 0; i++) {
+        if (i > 200) throw new Error('the start never waited for the character');
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        [{ waiting }] = await prisma.$queryRaw<[{ waiting: number }]>`SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+      }
+      await tx.character.update({ where: { id: moss }, data: { campaignId: null } });
+    }, { timeout: 15000 });
+    expect(await started).toEqual({ ok: false, error: 'Character not found' });
+    await outOfForm();
+    await tableAsBefore();
+  });
+
   it('Wild Shape: a member kept (the DM cannot be removed) keeps the form', async () => {
     await shape('Wild Shape');
     expect((await dmAgent.delete(`/api/campaigns/${table}/members/${users[0]}`)).status).toBe(400);
@@ -823,8 +907,13 @@ describe('the sheet', () => {
       expect(await call(gm, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: `/api/assets/tokens/${picture.id}` });
       expect(await call(other, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: null, canRevert: true });
       expect(await call(owner, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: null, canRevert: false });
+      // A hidden token bearing it opens it to nobody here: the answer would say the creature is on the map.
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...startTokens, { ...startTokens[0], id: 'lurker', name: 'Lurker', characterId: null, visible: false, imageUrl: `/api/assets/tokens/${picture.id}` }]) } });
+      expect(await call(other, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: null });
+      expect(await call(gm, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: `/api/assets/tokens/${picture.id}` });
     } finally {
       await call(gm, 'character.form.revert', { characterId: wizard });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(startTokens) } });
       await prisma.creatureTemplate.delete({ where: { id: mole.id } });
       await prisma.asset.delete({ where: { id: picture.id } });
     }

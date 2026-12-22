@@ -366,6 +366,36 @@ describe('hit points in a form', () => {
     expect(said).toMatch(/by hand/);
   });
 
+  it('offers nothing again after a lost answer, which the server may have taken: the sheet is read again and the hint says to check it', async () => {
+    const logLine = vi.fn().mockResolvedValue(true);
+    const data = healer();
+    data.inventory!.push({ name: 'Potion of Vigor', quantity: 1, useRoll: '1d4' } as never);
+    const { hook, live, calls, sent } = table(data, { rollTotal: vi.fn().mockResolvedValue(9), logLine });
+    const lost = 'No answer from the server. Check the sheet before you try again.';
+    calls.changeCharacterHp.mockResolvedValue({ ok: false, error: lost, local: true });
+    act(() => { live().drinkItem!(0, 'Potion of Healing'); });
+    await flush();
+    expect(hook.result.current.actions.sheetProblem).toBe(lost);
+    expect(live().pendingHeal).toBeNull();
+    expect(logLine).toHaveBeenLastCalledWith('drinks Potion of Healing · 2d4+2 = 9');
+    // One taken by hand, from its offer.
+    act(() => { live().drinkItem!(1, 'Potion of Vigor'); });
+    await flush();
+    expect(live().pendingHeal).not.toBeNull();
+    mocks.getCharacter.mockClear();
+    act(() => { live().applyHeal!(); });
+    await flush();
+    expect(mocks.getCharacter).toHaveBeenCalledTimes(1);
+    expect([live().pendingHeal, hook.result.current.actions.sheetProblem]).toEqual([null, lost]);
+    logLine.mockClear();
+    await act(async () => { await live().cast!(CURE); await live().cast!(FIREBALL); });
+    await flush();
+    expect(sent()).toHaveLength(4);
+    const said = logLine.mock.calls.map((c) => c[0] as string);
+    expect(said.join('\n')).not.toMatch(/by hand|regains|takes/);
+    expect(said.filter((l) => l.startsWith('uses Overchannel'))).toEqual([expect.stringMatching(/^uses Overchannel · \d+d12 = 9$/)]);
+  });
+
   it('a long rest away from the table says nothing of the form', async () => {
     const { calls, socket } = socketWith({ isAtTable: vi.fn().mockReturnValue(false) });
     let actions!: ReturnType<typeof useSheetActions>;
