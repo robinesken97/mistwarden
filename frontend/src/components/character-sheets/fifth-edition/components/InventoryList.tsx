@@ -213,7 +213,7 @@ const ItemRow: React.FC<{
   const scroll = !!live && quantity >= 1 && !!scrollSpellOf(item);
   const spent = item.ammoSpent ?? 0;
   const ammo = !!items && (!!ammoKindOf(item) || spent > 0);
-  const consumable = !!live && !ammo && !(scroll && campaignId) && quantity >= 1 && (!!item.consumable || DRINKABLE.test(item.name) || linked?.kind === 'potion' || linked?.kind === 'scroll' || /\bscroll\b/i.test(item.name));
+  const consumable = !!live && !ammo && !(scroll && campaignId) && quantity >= 1 && (!!item.consumable || DRINKABLE.test(item.name) || linked?.kind === 'potion' || (!charges && (linked?.kind === 'scroll' || /\bscroll\b/i.test(item.name))));
   const drinks = consumable && (DRINKABLE.test(item.name) || linked?.kind === 'potion');
   const uses = !!live && !!charges;
   // A roll that grows with each charge past the first (Wand of Magic Missiles): Spend charges and its die take the place of Use (p10).

@@ -73,6 +73,10 @@ describe('a Spell Scroll', () => {
     expect(box).not.toHaveTextContent('to hit');
     expect(box).toHaveTextContent(/INT check 16 vs DC 13 ?Success/);
     expect(box).toHaveTextContent('The scroll is used up.');
+    // The check line: the dice beside what was rolled, the target beside the DC.
+    const line = box.querySelector('[data-cast-check]')!;
+    expect(line.querySelector('.lucide-dices')).not.toBeNull();
+    expect(line.querySelector('[data-dc] [aria-hidden]')).not.toBeNull();
     fireEvent.click(within(box).getByRole('button', { name: 'Roll damage 8d6 fire for Fireball' }));
     expect(rolled).toHaveBeenCalledWith('8d6', 'Fireball Damage (3rd level)', [{ expression: '8d6', type: 'fire' }]);
     expect(socket.readScroll).toHaveBeenCalledTimes(1);
@@ -118,7 +122,7 @@ describe('a Spell Scroll', () => {
     const player = show();
     open('Spell Scroll (Fireball)');
     fireEvent.click(button('Read Spell Scroll (Fireball)'));
-    expect(await dialog()).toHaveTextContent('It is not used up.');
+    expect(await dialog()).toHaveTextContent(/Cannot read ?Fireball is not on the reader's class list, so the scroll cannot be read\. It is not used up\./);
     none('Read anyway');
     player.unmount();
     show({ isGm: true });
@@ -141,6 +145,16 @@ describe('a Spell Scroll', () => {
     open('Spell Scroll (Fireball)');
     none(/^(Read|Use) /);
     expect(screen.getByText('Read it at the table.')).toBeInTheDocument();
+  });
+});
+
+describe('an item with charges named like a scroll', () => {
+  it('keeps the Use that spends a charge and has no button that removes it', () => {
+    show({ rows: [{ name: 'Scroll of Sending', quantity: 1, charges: { max: 3, used: 0, recharge: 'dawn' } }] });
+    open('Scroll of Sending');
+    expect(button('Use Scroll of Sending, 3 charges left')).toBeEnabled();
+    none('Use Scroll of Sending');
+    none(/^Read /);
   });
 });
 

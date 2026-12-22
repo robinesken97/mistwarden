@@ -312,6 +312,9 @@ export const SPELL_SCROLL_NUMBERS: ReadonlyArray<{ saveDc: number; attackBonus: 
   { saveDc: 19, attackBonus: 11 },
 ];
 
+/** The straight apostrophe the Spell Library writes: a name typed on a tablet has the curly one. */
+const straight = (name: string) => name.replace(/\u2019/g, "'");
+
 /** A level as an item's text writes it: "Cantrip", "3rd level", "Level 3", "3"; null for none. */
 export function levelWord(text: string | undefined): number | null {
   const t = lower(text ?? '');
@@ -325,17 +328,18 @@ export function levelWord(text: string | undefined): number | null {
  * Fireball", with the level its subtype or the name's brackets give ("Level 3", "3rd Level"). Null for a row that is no
  * Spell Scroll; a null spell for a blank one ("Spell Scroll (1st Level)"), a null level where none is written.
  */
-export function scrollSpellOf(row: Pick<UseRow, 'name' | 'subtype' | 'scroll'>): { spell: string | null; level: number | null } | null {
+export function scrollSpellOf(row: Pick<UseRow, 'name' | 'subtype' | 'scroll' | 'charges'>): { spell: string | null; level: number | null } | null {
   if (row.scroll) return { spell: row.scroll.spell, level: row.scroll.level ?? null };
   // "Scroll of Fireball" is one too where the rest names a spell; a Scroll of Protection is another magic item.
   const of = /^\s*scroll of\s+(.+?)\s*(?:\(\s*(.+?)\s*\))?\s*$/i.exec(row.name);
-  if (of && SRD_SPELL_NAMES.has(lower(of[1]).replace(/\u2019/g, "'"))) return { spell: of[1], level: levelWord(row.subtype) ?? levelWord(of[2]) };
+  // An item with charges is used again and again (a homebrew "Scroll of Sending"): none either.
+  if (of && !chargesOf(row) && SRD_SPELL_NAMES.has(lower(straight(of[1])))) return { spell: straight(of[1]), level: levelWord(row.subtype) ?? levelWord(of[2]) };
   const m = /^\s*spell scroll\b\s*(?:\(\s*(.+?)\s*\)|[:\u2013\u2014-]\s*(.+?))?\s*$/i.exec(row.name);
   if (!m) return null;
   const inner = m[1] ?? m[2] ?? '';
   const innerLevel = levelWord(inner);
   const spellName = innerLevel !== null && /^(cantrip|[1-9](st|nd|rd|th)?[- ]level|level\s*[1-9])$/i.test(inner) ? null : inner || null;
-  return { spell: spellName, level: levelWord(row.subtype) ?? innerLevel };
+  return { spell: spellName && straight(spellName), level: levelWord(row.subtype) ?? innerLevel };
 }
 
 /** What reading a Spell Scroll comes to. */

@@ -94,7 +94,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
     () => socket!.readScroll({ characterId, itemIndex: index, itemName: name, ...(rollMode !== 'normal' && { mode: rollMode }), ...(onClassList && { onClassList }), ...(filed && { roll: filed }) }),
     (a) => {
       // Stays in the pack: nothing to tell the table. The DM may rule the spell onto the list and read it (the server takes that word from the GM alone).
-      if (a.outcome === 'unintelligible') return { view: head(a.spell), lines: [`${a.spell} is not on the reader's class list, so the scroll cannot be read. It is not used up.`], ...(isGm && { anyway: () => read(index, name, true) }) };
+      if (a.outcome === 'unintelligible') return { view: { spell: a.spell, level: null, cast: false, unreadable: true }, lines: [`${a.spell} is not on the reader's class list, so the scroll cannot be read. It is not used up.`], ...(isGm && { anyway: () => read(index, name, true) }) };
       const check = a.check && { total: a.check.total, dc: a.check.dc, passed: a.outcome !== 'failed', ability: castingAbility };
       if (a.outcome === 'failed') return { view: { spell: a.spell, level: null, cast: false, check }, lines: [`${a.spell} is lost and the scroll is used up.`], log: lineText('uses', name, 'the check failed') };
       if (a.outcome !== 'cast') return { view: head(a.spell), lines: ['The scroll was not read.'] };

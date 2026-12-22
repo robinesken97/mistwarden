@@ -4,20 +4,19 @@
 // so the sheet's roll log and the dev page's log words a cast with one implementation.
 // ============================================
 
-import { WandSparkles } from 'lucide-react';
 import { What } from './FeedLine';
 import { ICON_ON_CAPS_16 } from './DcPart';
 import { cn } from '@/utils/cn';
-import { smiteSign, spellOwnSymbol } from '@/utils/libraryRowContent';
+import { spellSymbolPick } from '@/utils/libraryRowContent';
+import SpellMarkIcon from '@/components/campaign/spellMarkIcons';
 import SmiteIcon from './SmiteIcon';
 
-/** A cast's spell as the line shows it: its own glyph in the text colour (a mask, so the light scheme keeps it), the wand for a spell with none by name (the line has only the name). */
+/** A cast's spell as the line shows it: the symbol its row shows (`spellSymbolPick` by the name, which is all the line has), in the text colour (a glyph as a mask, so the light scheme keeps it). */
 export function CastSymbol({ name, className }: { name: string; className: string }) {
-  const own = spellOwnSymbol(name);
-  const smite = own ? undefined : smiteSign(name);
+  const { src, mark, smite } = spellSymbolPick({ name });
   if (smite !== undefined) return <SmiteIcon sign={smite} className={cn(className, 'text-ink')} />;
-  if (!own) return <WandSparkles aria-hidden="true" strokeWidth={1.6} className={cn(className, 'text-ink')} />;
-  const mask = { maskImage: `url("${own.src}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' } as const;
+  if (mark) return <span aria-hidden="true" className={cn(className, 'inline-grid text-ink [&>*]:size-full!')}><SpellMarkIcon mark={mark} size={16} /></span>;
+  const mask = { maskImage: `url("${src}")`, maskSize: 'contain', maskRepeat: 'no-repeat', maskPosition: 'center' } as const;
   return <span aria-hidden="true" className={cn(className, 'bg-ink')} style={{ ...mask, WebkitMaskImage: mask.maskImage, WebkitMaskSize: 'contain', WebkitMaskRepeat: 'no-repeat', WebkitMaskPosition: 'center' }} />;
 }
 const SYMBOL_CLASS = cn('mr-1 inline-block size-4', ICON_ON_CAPS_16);

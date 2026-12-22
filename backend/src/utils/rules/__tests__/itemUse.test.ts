@@ -188,7 +188,11 @@ describe('the Spell Scroll', () => {
     expect(scrollSpellOf({ name: 'Spell Scroll', scroll: { spell: 'Light', level: 0 } })).toEqual({ spell: 'Light', level: 0 });
     expect(scrollSpellOf({ name: 'Scroll case' })).toBeNull();
     expect(scrollSpellOf({ name: 'Scroll of Fireball' })).toEqual({ spell: 'Fireball', level: null });
-    expect(scrollSpellOf({ name: 'scroll of Hunter\u2019s Mark', subtype: 'Level 1' })).toEqual({ spell: 'Hunter\u2019s Mark', level: 1 });
+    // The straight apostrophe the Spell Library writes, whichever the row's name has.
+    expect(scrollSpellOf({ name: 'scroll of Hunter\u2019s Mark', subtype: 'Level 1' })).toEqual({ spell: "Hunter's Mark", level: 1 });
+    expect(scrollSpellOf({ name: 'Spell Scroll (Hunter\u2019s Mark)' })).toEqual({ spell: "Hunter's Mark", level: null });
+    // An item with charges is used again and again: no Spell Scroll, whatever its name says.
+    expect(scrollSpellOf({ name: 'Scroll of Sending', charges: { max: 3, used: 0, recharge: 'dawn' } })).toBeNull();
     expect(scrollSpellOf({ name: 'Scroll of Protection from Energy (3rd level)' })).toEqual({ spell: 'Protection from Energy', level: 3 });
     for (const name of ['Scroll of Protection', 'Scroll of Protection (Fiends)', 'Scroll of Summoning', 'Scroll of the Ancients']) {
       expect(scrollSpellOf({ name })).toBeNull();

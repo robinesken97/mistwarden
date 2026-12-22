@@ -5,11 +5,12 @@
 // block rolls them, and what became of the scroll or the charges. A refusal stands under the same head.
 // ============================================
 
+import { Dices } from 'lucide-react';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { DamageTypeName, rollHeadline, typedPart } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
 import { sheetRoll, type SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import AbilityWord from '@/components/ui/AbilityWord';
-import DcPart from '@/components/ui/DcPart';
+import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import RollEntry from '@/components/ui/RollEntry';
 import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import type { Ability } from '@/utils/levelUp';
@@ -32,6 +33,8 @@ export interface CastView {
   abilityModifier?: number;
   /** The scroll's ability check; `ability` null for a sheet without a spellcasting ability. */
   check?: { total: number; dc: number; passed: boolean; ability: Ability | null };
+  /** The spell is not on the reader's class list: the outcome word where the check's stands. */
+  unreadable?: boolean;
 }
 
 interface Props {
@@ -63,22 +66,32 @@ export default function ItemCastResult({ view, lines, campaignId, characterLevel
   return (
     <div role="status" className="text-base text-ink [&>*]:py-3 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0">
       <div data-row="" data-cast-head="">
-        <p className={TRIM}><SpellAndLevel bare glueVerb name={view.spell} level={level === null ? '' : levelLabel(level)} /></p>
-        {(dc !== undefined || attack !== undefined) && (
-          <div className="parts-line mt-3 text-sm">
-            <div className="library-row-parts">
-              {dc !== undefined && <span><DcPart dc={dc} ability={linked?.saveAbility ?? undefined} className="text-ink" /></span>}
-              {attack !== undefined && <span className="text-ink">{signed(attack)} to hit</span>}
+        {/* A 16 px symbol reaches 2 px past the capitals: those lines get them back, so the hairline has 12 px from the ink. */}
+        <div className="pb-0.5">
+          <p className={TRIM}><SpellAndLevel bare glueVerb name={view.spell} level={level === null ? '' : levelLabel(level)} /></p>
+          {(dc !== undefined || attack !== undefined) && (
+            <div className="parts-line mt-3 text-sm">
+              <div className="library-row-parts">
+                {dc !== undefined && <span><DcPart dc={dc} ability={linked?.saveAbility ?? undefined} className="text-ink" /></span>}
+                {attack !== undefined && <span className="text-ink">{signed(attack)} to hit</span>}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
       {view.check && (
         <p data-row="" data-cast-check="">
-          <span className={cn('block', TRIM)}>
-            {view.check.ability ? <AbilityWord ability={view.check.ability} /> : 'Ability'} check {view.check.total} vs DC {view.check.dc}
+          <span className={cn('block py-0.5', TRIM)}>
+            {view.check.ability ? <AbilityWord ability={view.check.ability} /> : 'Ability'} check{' '}
+            <span className="whitespace-nowrap"><Dices aria-hidden="true" className={cn('mr-1 inline-block size-4 text-accent-ink', ICON_ON_CAPS_16)} />{view.check.total}</span>{' '}
+            vs <DcPart dc={view.check.dc} />
             <span className={cn('ml-3 font-semibold', view.check.passed ? 'text-success-ink' : 'text-danger-ink')}>{view.check.passed ? 'Success' : 'Fail'}</span>
           </span>
+        </p>
+      )}
+      {view.unreadable && (
+        <p data-row="" data-cast-check="">
+          <span className={cn('block font-semibold text-danger-ink', TRIM)}>Cannot read</span>
         </p>
       )}
       {healRoll && (
