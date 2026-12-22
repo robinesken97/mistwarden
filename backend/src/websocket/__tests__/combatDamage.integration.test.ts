@@ -21,6 +21,7 @@ import { clearState, getState, setState, startTurn, type CombatantEntry } from '
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents } from '../../services/combatEvents';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import { CLOSING, refuseEventWrites } from '../../__tests__/helpers/refuseEventWrites';
 
 jest.setTimeout(40000);
 
@@ -283,23 +284,22 @@ describe('the answer', () => {
     expect(await type('bob')).toEqual({ targetType: 'humanoid', addition: { name: smite().name, versus, known: 'humanoid', differs: true } });
   });
 
-  it('is kept once rolled: where the event fails to be stored after its hit points changed, it is neither answered nor resolved again', async () => {
+  it('is kept once rolled: where the event cannot be closed after its hit points changed, it is neither answered nor resolved again, and an apply takes nothing more', async () => {
     const id = await waits(await orcStrikes('bob', 50));
     // Outside a fight no card is offered: the event goes straight on.
     setState(campaignId, { ...getState(campaignId), active: false });
-    const upsert = prisma.combatEvent.upsert.bind(prisma.combatEvent);
-    const store = jest.spyOn(prisma.combatEvent, 'upsert').mockImplementation(((args: Parameters<typeof upsert>[0]) => {
-      if ((args.update.data as unknown as CombatEvent).stage === 'applied') throw new Error('the database is gone');
-      return upsert(args);
-    }) as never);
+    const allow = await refuseEventWrites(campaignId, CLOSING);
     try {
-      expect(await answer('gm', id)).toMatchObject({ ok: false });
+      expect(await answer('gm', id)).toEqual({ ok: true });
     } finally {
-      store.mockRestore();
+      await allow();
     }
     expect(await hpOf(rogueId)).toBe(280);
     expect(await answer('gm', id)).toEqual(NOT_WAITING);
     expect(await ask('gm', 'combat.resolve', { eventId: id })).toEqual({ ok: false, error: 'That event is resolved already' });
+    expect(gmLast(id)?.stage).toBe('resolved');
+    // The GM's Apply closes it, and takes nothing more.
+    expect(await ask('gm', 'combat.apply', { eventId: id })).toEqual({ ok: true });
     expect(await damageRolls(id)).toHaveLength(1);
     expect(await hpOf(rogueId)).toBe(280);
   });

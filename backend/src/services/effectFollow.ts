@@ -23,11 +23,10 @@ import { readEffects } from '../utils/rules/effects/model';
 import { collectModifiers, hpMaxBonus } from '../utils/rules/effects/evaluate';
 import { hitPointsWithMaxBonus } from '../utils/rules/hitPoints';
 import { readJsonObject, toJson } from '../utils/prisma-json';
-import { readFormHp } from '../utils/characterHp';
 import { tokensFollowEffectSight } from '../utils/sheetConditions';
 import { broadcastMapData } from '../websocket/shared';
 import { bestEffort } from '../websocket/utils';
-import { emitToSheetHpReaders } from './sheetHp';
+import { emitHitPoints, withCurrentHp } from './sheetHp';
 
 type HpBlock = { current?: unknown; maximum?: unknown; temporary?: unknown };
 
@@ -51,6 +50,10 @@ export function cappedCurrentHitPoints(data: unknown, applied: ReadonlyArray<unk
   return capped.current < hp.current ? capped.current : null;
 }
 
+/** A sheet no effect of a campaign holds any more (a copy, a character leaving): its current hit points no higher than its own maximum. */
+export const sheetOffEffects = <T>(gameSystem: string | null, data: T): T =>
+  gameSystem === 'FIFTH_EDITION' ? withCurrentHp(data, cappedCurrentHitPoints(data, [])) : data;
+
 /** Cap the campaign's 5E characters whose current hit points are above what their effects allow now; each under its row lock. */
 async function capHitPoints(io: Server, campaignId: string): Promise<void> {
   const characters = await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION' }, select: { id: true, data: true } });
@@ -60,23 +63,19 @@ async function capHitPoints(io: Server, campaignId: string): Promise<void> {
     return typeof hp?.current === 'number' && typeof hp.maximum === 'number' && hp.current > hp.maximum;
   });
   for (const { id } of above) {
-    const hp = await prisma.$transaction(async (tx) => {
+    const capped = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
       const fresh = await tx.character.findUnique({ where: { id }, select: { data: true } });
-      if (!fresh) return null;
+      if (!fresh) return false;
       const rows = await tx.activeEffect.findMany({ where: { campaignId, pending: false, targetCharacterId: id }, select: { effect: true } });
       const current = cappedCurrentHitPoints(fresh.data, rows.map((r) => r.effect));
-      if (current === null) return null;
+      if (current === null) return false;
       const sheet = readJsonObject(fresh.data) ?? {};
       const block = hpOf(sheet) ?? {};
       await tx.character.update({ where: { id }, data: { data: toJson({ ...sheet, hp: { ...block, current } }) } });
-      const effects = rows.flatMap((r) => readEffects([r.effect]) ?? []);
-      const max = (block.maximum as number) + hpMaxBonus(sheet, collectModifiers({ sheet, applied: effects }));
-      // A form keeps its own hit points over these (utils/characterHp.ts): sent beside them, as every hit point send does.
-      const form = readFormHp((block as { form?: unknown }).form);
-      return { current, max, temp: typeof block.temporary === 'number' ? block.temporary : 0, ...(form && { form }) };
+      return true;
     });
-    if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
+    if (capped) await emitHitPoints(io, campaignId, id);
   }
 }
 

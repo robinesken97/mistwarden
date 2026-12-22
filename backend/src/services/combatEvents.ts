@@ -440,6 +440,34 @@ async function storeEvent(campaignId: string, event: CombatEvent): Promise<void>
   });
 }
 
+/**
+ * What landed, written into the stored event last in the transaction that changes the hit points or creates the rows
+ * (the `within` of handlers/characters.ts, handlers/damage.ts and services/effects.ts): both stand or neither does, so
+ * nothing lands twice however often the event is applied. Throws, and so takes the change back, where the event is no
+ * longer `resolved`; `change` throws where its part has landed already.
+ */
+async function landed(tx: Prisma.TransactionClient, eventId: string, change: (stored: CombatEvent) => void | Promise<void>): Promise<void> {
+  const [row] = await tx.$queryRaw<Array<{ data: unknown }>>`SELECT data FROM "CombatEvent" WHERE id = ${eventId} FOR UPDATE`;
+  const stored = row?.data as CombatEvent | undefined;
+  if (stored?.stage !== 'resolved') throw new Error('the event is no longer waiting to be applied');
+  await change(stored);
+  await tx.combatEvent.update({ where: { id: eventId }, data: { data: toJson(stored) } });
+}
+
+/** One step of applying an event; `event` is then as the row says, whether or not the step threw: a send that fails after the write takes nothing back. True where it threw. */
+async function step(campaignId: string, event: CombatEvent, what: string, run: () => Promise<unknown>): Promise<boolean> {
+  let threw = false;
+  try {
+    await run();
+  } catch (err) {
+    threw = true;
+    logger.warn(`combat event ${what} failed`, { err, campaignId, eventId: event.id });
+  }
+  const { data } = await prisma.combatEvent.findUniqueOrThrow({ where: { id: event.id }, select: { data: true } });
+  Object.assign(event, data as unknown as CombatEvent);
+  return threw;
+}
+
 type Member = { userId?: string; role?: string };
 
 /** Who looks, for each member socket of the campaign: what the map sends them and whose hit points they may read. */
@@ -673,15 +701,15 @@ async function damageTarget(campaignId: string, token: Token, target: CombatTarg
     defenses: acts ? defenseLevels(hit.parts) : [], parts: hit.parts,
     ...(hit.unread.length > 0 && { unread: hit.unread }), ...(hit.secret && { secret: true }),
   };
-  const zero = await zeroOf(campaignId, token, await hitPointsOf(campaignId, token), hit.amount, knockOut);
+  const zero = zeroOf(await hitPointsOf(campaignId, token), hit.amount, await zeroRuleOf(campaignId, token), knockOut);
   if (zero) target.consequences = [...(target.consequences ?? []), { kind: zero, status: 'proposed' }];
 }
 
 /** What `amount` of damage does at 0 hit points, from the hit points `now`. */
-async function zeroOf(campaignId: string, token: Token, now: Awaited<ReturnType<typeof hitPointsOf>>, amount: number, knockOut: boolean): Promise<'down' | 'killed' | null> {
+function zeroOf(now: Awaited<ReturnType<typeof hitPointsOf>>, amount: number, rule: ZeroRule, knockOut: boolean): 'down' | 'killed' | null {
   // In a form, only what passes temporary hit points and the form's 0 meets the own hit points (handlers/characters.ts applyHpDelta).
   const own = now?.form ? formDamage(now.form, Math.max(0, amount - now.hp.temp)).through : amount;
-  return zeroConsequence(now && (now.form ? { ...now.hp, temp: 0 } : now.hp), own, await zeroRuleOf(campaignId, token), knockOut);
+  return zeroConsequence(now && (now.form ? { ...now.hp, temp: 0 } : now.hp), own, rule, knockOut);
 }
 
 const isZero = (c: CombatConsequence) => c.kind === 'down' || c.kind === 'killed';
@@ -1107,8 +1135,9 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
   const mode = await campaignEffectsMode(campaignId);
   // After the reaction window (every path passes here once), so a hit a Shield turned into a miss gets no effect.
   if (mode !== 'manual') await proposeSpellEffect(campaignId, event).catch((err) => logger.warn('combat event effect not proposed', { err, campaignId, eventId: event.id }));
-  if (!event.byPlayer && mode === 'auto') await applyEvent(io, campaignId, event);
+  // Stored before anything lands: a failure from here on leaves an event the GM applies the rest of, never one resolved again.
   await storeEvent(campaignId, event);
+  if (!event.byPlayer && mode === 'auto') await applyEvent(io, campaignId, event);
   await sendCombatEvent(io, campaignId, event);
 }
 
@@ -1120,80 +1149,95 @@ async function settle(io: Server, campaignId: string, event: CombatEvent): Promi
  * a player sent that token or allowed that sheet's hit points). What the attacker's owner still learns: the hook's line
  * and the temporary hit points, which name no creature; featureKill.ts holds those back under the table rule
  * `unseenKillFeatures` off. Healing goes on the same way, after the spell's effect.
+ *
+ * Each part is written into the event with the change it makes (`landed`). False where a part failed: the event stays
+ * `resolved`, and applying it again puts on only what has not landed. A refusal (a token that keeps no hit points, a
+ * creature at its limit of effects) is no failure: the event is applied without it.
+ * shortcut: what follows a change outside its transaction (a form that ends, a kill's hooks) is lost where the server
+ * stops between the two; write it down with the change once that matters.
  */
-async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  const credited = event.actor?.characterId ?? undefined;
+async function applyEvent(io: Server, campaignId: string, event: CombatEvent): Promise<boolean> {
   const tokens = await eventTokens(campaignId, event);
-  // Targets whose damage call threw: they take no effect either. A refusal (a token that keeps no hit points) is no throw, and the effect still lands.
-  const threw = new Set<string>();
-  const putEffectOn = () => putSpellEffectOn(io, campaignId, event, tokens, threw).catch((err) => logger.warn('combat event effect not put on', { err, campaignId, eventId: event.id }));
+  // Targets whose damage failed: they take no effect either, until it lands.
+  const failed = new Set<string>();
+  const effectFailed = async () =>
+    (await step(campaignId, event, 'effect', () => putSpellEffectOn(io, campaignId, event, tokens, failed)))
+    && event.targets.some((t) => !failed.has(t.creature.tokenId) && t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed'));
   if (event.heal) {
     // The effect first: Aid raises the maximum it heals up to.
-    await putEffectOn();
-    for (const target of event.targets) await giveHealing(io, campaignId, event, target);
-    event.stage = 'applied';
-    return;
-  }
-  for (const target of event.targets) {
-    const damage = target.damage;
-    // An outcome the server could not decide is the GM's to apply by hand.
-    if (!damage || damage.applied || target.outcome === null || target.outcome === undefined || target.pending) continue;
-    const token = tokens.find((t) => t.id === target.creature.tokenId);
-    // Its hit points now, not at the roll: a target hurt or healed while the event waited drops, or does not.
-    const before = token && (await hitPointsOf(campaignId, token));
-    try {
-      if (damage.amount > 0 && target.creature.characterId) {
-        const done = await changeCharacterHitPoints(io, campaignId, target.creature.characterId, -damage.amount, undefined, credited, target.critical === true);
-        if (done) damage.applied = true;
-      } else if (damage.amount > 0) {
-        // The parts before the defenses: damageToken acts them itself.
-        const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));
-        const hit = await damageToken(io, campaignId, { mapId: target.creature.mapId, tokenId: target.creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attackerCharacterId: credited });
-        if (!('error' in hit)) {
-          damage.applied = true;
-          damage.amount = hit.amount;
-        }
-      } else {
-        damage.applied = true;
+    if (await effectFailed()) return false;
+    for (let i = 0; i < event.targets.length; i++) {
+      if ((await step(campaignId, event, 'healing', () => giveHealing(io, campaignId, event, i))) && !event.targets[i].heal?.applied) failed.add(event.targets[i].creature.tokenId);
+    }
+  } else {
+    for (let i = 0; i < event.targets.length; i++) {
+      const { damage, creature } = event.targets[i];
+      if (damage?.applied !== false) continue;
+      const threw = await step(campaignId, event, 'damage', () => dealDamage(io, campaignId, event, i, tokens));
+      const target = event.targets[i];
+      if (!target.damage?.applied) {
+        if (threw) failed.add(creature.tokenId);
+      } else if (target.damage.amount > 0) {
+        await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
       }
-    } catch (err) {
-      logger.warn('combat event damage failed', { err, campaignId, eventId: event.id });
-      threw.add(target.creature.tokenId);
     }
-    if (damage.applied && token) {
-      // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
-      const zero = await zeroOf(campaignId, token, before ?? null, damage.amount, target.consequences?.some((c) => c.kind === 'down') === true);
-      // A creature just killed takes no condition: what was proposed while it was well is dropped.
-      const rest: CombatConsequence[] = (target.consequences ?? []).filter((c) => !isZero(c) && !(zero === 'killed' && ofSpell(c)));
-      if (zero) rest.unshift({ kind: zero, status: 'applied' });
-      if (rest.length > 0) target.consequences = rest;
-      else delete target.consequences;
-    }
-    // Never lets the event stay `resolved` after the hit points changed: a retry would apply them twice.
-    if (damage.applied && damage.amount > 0) await skipCardsOfDowned(campaignId, event, target).catch((err) => logger.warn('combat event cards not closed', { err, campaignId, eventId: event.id }));
+    // For a target with no damage too (Hold Person deals none).
+    if (await effectFailed()) return false;
   }
-  // For a target with no damage too (Hold Person deals none).
-  await putEffectOn();
-  event.stage = 'applied';
+  if (failed.size > 0) return false;
+  await step(campaignId, event, 'close', () => prisma.$transaction((tx) => landed(tx, event.id, (stored) => { stored.stage = 'applied'; })));
+  return event.stage === 'applied';
+}
+
+/** Deal one target its damage, once; `amount` becomes what it took. */
+async function dealDamage(io: Server, campaignId: string, event: CombatEvent, index: number, tokens: readonly Token[]): Promise<void> {
+  const target = event.targets[index];
+  const { damage, creature } = target;
+  // An outcome the server could not decide is the GM's to apply by hand.
+  if (!damage || target.outcome === null || target.outcome === undefined || target.pending) return;
+  const token = tokens.find((t) => t.id === creature.tokenId);
+  // Its hit points now, not at the roll: a target hurt or healed while the event waited drops, or does not.
+  const before = token ? await hitPointsOf(campaignId, token) : null;
+  // Read before the change: its transaction holds one connection and must not wait for another.
+  const rule = token && (await zeroRuleOf(campaignId, token));
+  const dealt = (tx: Prisma.TransactionClient, amount: number) => landed(tx, event.id, (stored) => {
+    const t = stored.targets[index];
+    if (t.damage?.applied !== false) throw new Error('that damage is dealt already');
+    t.damage = { ...t.damage, applied: true, amount };
+    if (!rule) return;
+    // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
+    const zero = zeroOf(before, amount, rule, t.consequences?.some((c) => c.kind === 'down') === true);
+    // A creature just killed takes no condition: what was proposed while it was well is dropped.
+    const rest: CombatConsequence[] = (t.consequences ?? []).filter((c) => !isZero(c) && !(zero === 'killed' && ofSpell(c)));
+    if (zero) rest.unshift({ kind: zero, status: 'applied' });
+    if (rest.length > 0) t.consequences = rest;
+    else delete t.consequences;
+  });
+  const credited = event.actor?.characterId ?? undefined;
+  if (damage.amount === 0) {
+    await prisma.$transaction((tx) => dealt(tx, 0));
+  } else if (creature.characterId) {
+    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx) => dealt(tx, damage.amount));
+  } else {
+    // The parts before the defenses: damageToken acts them itself.
+    const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));
+    await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attackerCharacterId: credited }, undefined, dealt);
+  }
 }
 
 /** Give one target the healing rolled, once, through the paths that keep its maximum, its form, its death saves; `amount` becomes what it gained. */
-async function giveHealing(io: Server, campaignId: string, event: CombatEvent, target: CombatTarget): Promise<void> {
-  const { heal, creature } = target;
+async function giveHealing(io: Server, campaignId: string, event: CombatEvent, index: number): Promise<void> {
+  const { heal, creature } = event.targets[index];
   if (!heal || heal.applied || heal.withheld) return;
+  const given = (tx: Prisma.TransactionClient, amount: number, told = amount) => landed(tx, event.id, (stored) => {
+    if (stored.targets[index].heal?.applied !== false) throw new Error('that healing is given already');
+    stored.targets[index].heal = { amount, applied: true, ...(told !== amount && { told }) };
+  });
   // Another token of a character healed by this event: the same hit points, given once.
-  if (creature.characterId && event.targets.some((t) => t !== target && t.heal?.applied && t.creature.characterId === creature.characterId)) {
-    target.heal = { amount: 0, applied: true };
-    return;
-  }
-  try {
-    const done = heal.amount === 0 ? { gained: 0 }
-      : creature.characterId ? await changeCharacterHitPoints(io, campaignId, creature.characterId, heal.amount)
-        : await healToken(io, campaignId, creature.tokenId, heal.amount);
-    if (done) target.heal = { amount: done.gained, applied: true };
-  } catch (err) {
-    logger.warn('combat event healing failed', { err, campaignId, eventId: event.id });
-  }
+  const twin = !!creature.characterId && event.targets.some((t, i) => i !== index && t.heal?.applied && t.creature.characterId === creature.characterId);
+  if (twin || heal.amount === 0) await prisma.$transaction((tx) => given(tx, 0));
+  else if (creature.characterId) await changeCharacterHitPoints(io, campaignId, creature.characterId, heal.amount, undefined, undefined, false, (tx, { gained, told }) => given(tx, gained, told));
+  else await healToken(io, campaignId, creature.tokenId, heal.amount, (tx, gained) => given(tx, gained));
 }
 
 // ── A spell's effect on who failed its save or was hit ──
@@ -1257,14 +1301,14 @@ async function proposeSpellEffect(campaignId: string, event: CombatEvent): Promi
 
 /**
  * Put the proposed effect on every target it waits on, in one call as the GM (a GM-role call is never `pending`:
- * services/effects.ts), once: the event leaves `resolved` only through here, and `acceptEvent` refuses any other stage. A
- * refusal or an error leaves the consequences `proposed`; the event is applied all the same (its damage is on, and a
- * retry would deal it twice), and `proposed` on an applied event tells the GM it was not put on.
+ * services/effects.ts), once: the consequence reads `applied` in the event with the row it names, so no later apply puts
+ * it on again. A refusal leaves the consequences `proposed` on an event that is applied all the same: that tells the GM
+ * it was not put on. A failure throws, and leaves the event to be applied again.
  */
-async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEvent, tokens: readonly Token[], threw: ReadonlySet<string>): Promise<void> {
+async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEvent, tokens: readonly Token[], failed: ReadonlySet<string>): Promise<void> {
   // One token gone would make `applyEffect` refuse them all.
-  // A target whose damage call threw waits with it (the event is applied all the same, and a retry would deal the damage twice).
-  const on = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && !threw.has(t.creature.tokenId) && tokens.some((k) => k.id === t.creature.tokenId));
+  // A target whose damage failed waits with it.
+  const on = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && !failed.has(t.creature.tokenId) && tokens.some((k) => k.id === t.creature.tokenId));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   const gm = effect && (await gmRoller(campaignId));
   if (!effect || !gm) return;
@@ -1281,27 +1325,25 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
     // The caster's own token as the clock, also where two tokens share a sheet (as `useReaction` passes it).
     ...(event.actor && { sourceTokenId: event.actor.tokenId, clockTokenId: event.actor.tokenId }),
     ...(event.secret && { hidden: true }),
-  });
-  const applied: string[] = [];
-  const done = await put(on);
-  if (done.ok) applied.push(...done.applied);
-  else {
-    logger.warn('combat event effect not put on', { campaignId, eventId: event.id, error: done.error });
-    // One refusal (a creature at its limit) refuses every target of the call, nothing having been written: each target on its own.
-    if (on.length > 1) {
-      for (const target of on) {
-        const one = await put([target]);
-        if (one.ok) applied.push(...one.applied);
-        else logger.warn('combat event effect not put on', { campaignId, eventId: event.id, tokenId: target.creature.tokenId, error: one.error });
-      }
+  }, (tx, applied) => landed(tx, event.id, async (stored) => {
+    const found = await tx.activeEffect.findMany({ where: { id: { in: [...applied] } }, select: { id: true, targetCharacterId: true, targetTokenId: true, hidden: true } });
+    for (const { creature } of list) {
+      const target = stored.targets.find((t) => t.creature.tokenId === creature.tokenId)!;
+      if (!target.consequences?.some((c) => ofSpell(c) && c.status === 'proposed')) throw new Error('that effect is on already');
+      // A token bound to a sheet shares its row with the sheet's other tokens: by the token, or by the sheet.
+      const row = found.find((r) => r.targetTokenId === creature.tokenId || (!!r.targetCharacterId && r.targetCharacterId === creature.characterId));
+      // It took the place of a row the GM hides, so it is hidden too (a secret event's reaches nobody its row is kept from but the caster).
+      if (row) target.consequences = target.consequences.map((c) => (ofSpell(c) ? { ...c, status: 'applied' as const, effectId: row.id, ...(row.hidden && !event.secret && { hidden: true as const }) } : c));
     }
-  }
-  // A token bound to a sheet shares its row with the sheet's other tokens: by the token, or by the sheet.
-  const found = await prisma.activeEffect.findMany({ where: { id: { in: applied } }, select: { id: true, targetCharacterId: true, targetTokenId: true, hidden: true } });
+  }));
+  const done = await put(on);
+  if (done.ok) return;
+  logger.warn('combat event effect not put on', { campaignId, eventId: event.id, error: done.error });
+  // One refusal (a creature at its limit) refuses every target of the call, nothing having been written: each target on its own.
+  if (on.length === 1) return;
   for (const target of on) {
-    const row = found.find((r) => r.targetTokenId === target.creature.tokenId || (!!r.targetCharacterId && r.targetCharacterId === target.creature.characterId));
-    // It took the place of a row the GM hides, so it is hidden too (a secret event's reaches nobody its row is kept from but the caster).
-    if (row) target.consequences = target.consequences!.map((c) => (ofSpell(c) ? { ...c, status: 'applied' as const, effectId: row.id, ...(row.hidden && !event.secret && { hidden: true as const }) } : c));
+    const one = await put([target]);
+    if (!one.ok) logger.warn('combat event effect not put on', { campaignId, eventId: event.id, tokenId: target.creature.tokenId, error: one.error });
   }
 }
 
@@ -1678,17 +1720,16 @@ export async function resolveNow(io: Server, member: CombatMember, eventId: stri
   });
 }
 
-/** The GM accepts a resolved event (the `suggest` automation): its damage goes on. */
+/** The GM accepts a resolved event (the `suggest` automation, or one a failure left waiting): what has not landed yet goes on. */
 export async function acceptEvent(io: Server, member: CombatMember, eventId: string): Promise<CombatOutcomeOf> {
   if (member.role !== 'GM') return refuse('Only the DM can apply an event');
   return oneAtATime(eventId, async () => {
     const event = await readEvent(member.campaignId, eventId);
     if (!event) return refuse('That event is over');
     if (event.stage !== 'resolved') return refuse(event.stage === 'applied' ? 'That event is applied already' : event.stage === 'awaitingReaction' ? 'That event still waits for reactions' : event.awaitsDamage ? 'That event still waits for its damage' : 'That event still waits for saves');
-    await applyEvent(io, member.campaignId, event);
-    await storeEvent(member.campaignId, event);
+    const done = await applyEvent(io, member.campaignId, event);
     await sendCombatEvent(io, member.campaignId, event);
-    return { ok: true };
+    return done ? { ok: true } : refuse('Not all of it could be applied. Apply it again for the rest.');
   });
 }
 
