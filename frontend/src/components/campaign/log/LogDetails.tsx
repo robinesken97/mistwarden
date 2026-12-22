@@ -107,7 +107,7 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
         {kind === 'hit' && roll.mode && <ModeArrow mode={roll.mode} />}
       </span>
       <span className="mr-2 ml-3 flex min-h-[1.375rem] min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
-        {roll.terms.length === 0 && roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} className="text-sm" />}
+        {roll.terms.length === 0 && roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} fontSpace className="text-sm" />}
         {roll.terms.map((term, i) => (
           <span key={i} className="flex flex-wrap items-center gap-2">
             {term.negative && <span className={cn('text-sm font-bold text-ink', CAP)}>-</span>}
@@ -146,7 +146,7 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
             <b className={cn('mr-1 font-bold', CAP)}>{of === 'save' && abilities.length ? `${abilities.map((a) => a.toUpperCase()).join(' or ')} save` : label ?? WORDS[of]}</b>
             {faces.length > 0
               ? <span className={CAP}>{faces.join(' + ')}{bonus !== 0 && ` ${signed(bonus)}`}</span>
-              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} className={CAP} />}
+              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} fontSpace className={CAP} />}
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <span className={CAP}>=</span>
               <b className={cn('font-bold', CAP)}>{roll.total}</b>

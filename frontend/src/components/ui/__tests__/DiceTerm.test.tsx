@@ -15,6 +15,12 @@ describe('DiceTerm', () => {
     expect(container).toHaveTextContent(/^1d8 \+ 3$/);
   });
 
+  it('keeps the font\'s own space before the modifier when asked', () => {
+    const { container } = render(<DiceTerm groups={[{ expression: '2d6+3' }]} fontSpace />);
+    expect(container.querySelector('.ml-1')).toBeNull();
+    expect(container).toHaveTextContent(/^2d6 \+ 3$/);
+  });
+
   it('joins several groups with a plus, each with its source', () => {
     const groups = [{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }];
     const { container } = render(<DiceTerm groups={groups} />);
