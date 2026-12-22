@@ -387,8 +387,7 @@ async function defend(campaignId: string, token: Token, parts: HitPart[], traits
   const hit = form && printed
     ? {
       ...hitAfterDefenses(parts, traits, [
-        ...printed.modifiers, ...collectModifiers({ applied: held.map((h) => h.effect) }),
-        ...formSheetModifiers(sheet!.data, form.mind),
+        ...printed.modifiers, ...formSheetModifiers(sheet!.data, form.mind, held.map((h) => h.effect)),
       ]),
       unread: printed.unread,
     }

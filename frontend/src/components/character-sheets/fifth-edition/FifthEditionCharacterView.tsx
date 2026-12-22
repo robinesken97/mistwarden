@@ -352,11 +352,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
   const tableEffects = useEffectsOfCharacter(character.id);
   const modsWith = useCallback(
-    (effects: typeof tableEffects) => [
-      // In a form the gear merges or falls and, where the mind is the form's, the features go too (the server's formSheetModifiers).
-      ...collectModifiers({ sheet: data }).filter((m) => !form || m.source.kind === 'manual' || (form.mind === 'own' && m.source.kind !== 'item')),
-      ...collectModifiers({ applied: effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) }),
-    ],
+    // Both in one call, so a spell on the sheet by hand and on the table counts once.
+    (effects: typeof tableEffects) => collectModifiers({ sheet: data, applied: effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect), mind: form?.mind }),
     [data, form],
   );
   const tableMods = useMemo(() => modsWith(tableEffects), [modsWith, tableEffects]);

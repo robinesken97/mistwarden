@@ -1049,6 +1049,26 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(await taken('cold')).toBe(10);
     expect(await taken('fire')).toBe(10);
   });
+
+  it('a spell on a transformed target\'s sheet by hand that also runs on the table counts once: its save and its Armor Class', async () => {
+    // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
+    await new Promise((r) => setTimeout(r, 1000));
+    const modifiers = [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'ac', amount: 2 }];
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson({ ...inForm(300, 30), activeEffects: [{ id: 'a1', name: 'Bless', modifiers }] }) } });
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: npcId, effect: toJson({ name: 'Bless', source: { kind: 'spell', name: 'Bless' }, concentration: true, modifiers }) } });
+    try {
+      const asked = async (request: Record<string, unknown>) => {
+        const { eventId } = await ask('gm', 'combat.request', request);
+        await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+        return last('gm', eventId!)!.targets[0];
+      };
+      const saved = await asked({ kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['warden'], ability: 'dex', dc: 39 });
+      expect((await prisma.diceRoll.findUniqueOrThrow({ where: { id: saved.roll!.rollId! } })).expression).toBe('1d20+1d4+10');
+      expect((await asked({ ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'warden' })).ac).toBe(52);
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    }
+  });
 });
 
 describe('a weapon attack: the weapon by name, an opportunity attack taken by hand, the grip', () => {

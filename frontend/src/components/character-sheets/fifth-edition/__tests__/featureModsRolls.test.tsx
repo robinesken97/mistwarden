@@ -95,6 +95,32 @@ describe('a GM-only effect of the table', () => {
   });
 });
 
+describe('a spell on the sheet by hand that also runs on the table', () => {
+  const initial = useGameStore.getState();
+  afterEach(() => useGameStore.setState(initial, true));
+  const modifiers = [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'ac', amount: 2 }, { kind: 'bonus', target: 'hpMax', amount: 5 }];
+  /** The Wisdom save rolled, the Armor Class and the hit points as the sheet shows them. */
+  const shown = (byHand: boolean, onTable: boolean) => {
+    const sheet = fifthEditionCharacter({ acMode: 'computed', ...(byHand && { activeEffects: [{ id: 'a1', name: 'Bless', modifiers }] }) });
+    const row = { id: 'e1', targetCharacterId: sheet.id, pending: false, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, concentration: true, modifiers } };
+    useGameStore.setState({ effects: onTable ? [row as unknown as EffectView] : [] });
+    const onRoll = vi.fn();
+    const { unmount } = render(<FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
+    const tiles = ['AC', 'HP'].map((name) => screen.getByText(name, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement!.textContent);
+    unmount();
+    return [onRoll.mock.calls[0][0], ...tiles];
+  };
+
+  it('counts once in the roll, the Armor Class and the hit point maximum', () => {
+    const table = shown(false, true);
+    expect(table[0]).toMatch(/^1d20\+1d4[+-]\d+$/);
+    shown(false, false).forEach((figure, i) => expect(figure).not.toBe(table[i]));
+    expect(shown(true, false)).toEqual(table);
+    expect(shown(true, true)).toEqual(table);
+  });
+});
+
 describe('the roll picker', () => {
   it('rolls the same dice', () => {
     const dice = { count: 1, sides: 4 };

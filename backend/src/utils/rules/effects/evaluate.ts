@@ -139,8 +139,11 @@ function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName
  * mapping. An item row's own `acBonus` is its Armor Class as typed, so the
  * mapping adds nothing more to the Armor Class (it still adds elsewhere);
  * `effectsOff` on a row switches its mapping off.
+ *
+ * `mind` is a form's (Wild Shape 'own', Polymorph 'form'): of the sheet its active effects still count, with 'own' its
+ * features too, never its items; all of `applied` does.
  */
-export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[] }): SourcedModifier[] {
+export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[]; mind?: 'own' | 'form' }): SourcedModifier[] {
   const data = input.sheet;
   const sheet = rec(data);
   // Each listed feature once, by name: the editor's field first, then the templates' (as collectSheetFeatures merges them).
@@ -178,8 +181,8 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !own(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
-  out.push(...sourced(applied));
-  return out;
+  const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
+  return [...out.filter(counts), ...sourced(applied)];
 }
 
 /**

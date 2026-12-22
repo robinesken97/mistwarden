@@ -79,6 +79,16 @@ describe('a spell on the sheet by hand and on the table at once counts once', ()
     expect(dice(byHand('Prayer'), bless())).toBe('+1d4+1d4');
     expect(dice(byHand('Bless'), bless({ concentration: undefined }))).toBe('+1d4+1d4');
   });
+
+  it('in a form too: the form sorts out the sheet\'s part alone, never the table\'s', () => {
+    const data = { ...byHand('Bless'), class: '', inventory: [{ name: 'Cloak of Protection', equipped: true }], featuresAndTraits: [{ name: 'Brave' }] };
+    const ward: Effect = { ...effect('Ward', { kind: 'bonus', target: 'ac', amount: 1 }), source: { kind: 'item', name: 'Ward' } };
+    const names = (mind?: 'own' | 'form') => collectModifiers({ sheet: data, applied: [bless(), ward], mind }).map((m) => `${m.source.kind} ${m.effectName}`);
+    expect(names()).toEqual(expect.arrayContaining(['feature Brave', 'item Cloak of Protection']));
+    expect(names('own')).toEqual(['feature Brave', 'spell Bless', 'item Ward']);
+    expect(names('form')).toEqual(['spell Bless', 'item Ward']);
+    expect(collectModifiers({ sheet: data, mind: 'form' }).map((m) => m.source.kind)).toEqual(['manual']);
+  });
 });
 
 describe('set: a base of its own against the usual one and against armor', () => {

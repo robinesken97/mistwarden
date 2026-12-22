@@ -77,7 +77,7 @@ import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
-import { formOf, formSheetModifiers, formViewOf } from './transform';
+import { formOf, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -259,7 +259,7 @@ export function saveTags(from: { spell?: boolean; magic?: boolean; damage?: Read
  * (rules/transform.ts formView: the form's scores, the character's own save
  * proficiencies kept where the rule keeps its mind, the higher bonus counting)
  * plus the table's effects on it and what of the sheet still counts
- * (transform.ts formSheetModifiers: its own active effects; in a Wild Shape its
+ * (evaluate.ts collectModifiers `mind`: its own active effects; in a Wild Shape its
  * features, never its items), for the bonus, the advantage and the rolled
  * bonuses alike. Its conditions stay the sheet's. A form whose creature is gone
  * from the library is the GM's to roll.
@@ -272,7 +272,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     if (character?.gameSystem !== 'FIFTH_EDITION') return null;
     const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | null;
     const inForm = formOf(sheet);
-    const mods = inForm ? [...formSheetModifiers(sheet, inForm.mind), ...collectModifiers({ applied: live })] : collectModifiers({ sheet, applied: live });
+    const mods = collectModifiers({ sheet, applied: live, mind: inForm?.mind });
     // A heavy load under the campaign's encumbrance variant (utils/rules/tableRules.ts): disadvantage on Strength, Dexterity and Constitution saves.
     const table = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, trackEncumbrance: true } });
     const strength = sheet?.stats?.strength?.score;
@@ -346,7 +346,7 @@ export async function skillCheckExpression(campaignId: string, token: Pick<Token
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true, trackEncumbrance: true } }),
   ]);
   const inForm = sheet && formOf(sheet);
-  const mods = inForm ? [...formSheetModifiers(sheet, inForm.mind), ...collectModifiers({ applied })] : collectModifiers({ sheet, applied });
+  const mods = collectModifiers({ sheet, applied, mind: inForm?.mind });
   const dice = rollDiceExpression(rollDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], mods, sheet));
   if (conditionsOnRollsMode(table?.automation) !== 'auto') return `${picked}${dice}${bonus}`;
   const conditions = sheet ? sheet.conditions : token.conditions;
