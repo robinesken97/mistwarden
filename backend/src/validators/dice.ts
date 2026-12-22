@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod';
-export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom'] as const;
+export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom', 'heal'] as const;
 export type RollKind = (typeof ROLL_KINDS)[number];
 
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from './diceLimits';

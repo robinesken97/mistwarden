@@ -28,4 +28,5 @@ src/utils/rules/__tests__/hitPoints.test.ts
 src/utils/rules/__tests__/horrorD100.test.ts
 src/validators/__tests__/documents.test.ts
 src/validators/__tests__/effects.test.ts
+src/validators/__tests__/rollKinds.test.ts
 src/validators/game-systems/__tests__/storedSheetFixtures.test.ts

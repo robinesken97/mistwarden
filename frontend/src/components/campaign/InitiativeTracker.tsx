@@ -559,7 +559,8 @@ function CombatantRow({
                 onChange={(e) => setInputVal(e.target.value)}
                 onBlur={commitEdit}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') { refocusValue.current = true; commitEdit(); }
+                  // Else the same press clicks the value it hands the cursor to and opens the field again, empty.
+                  if (e.key === 'Enter') { e.preventDefault(); refocusValue.current = true; commitEdit(); }
                   if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
                 }}
                 aria-label={`Initiative for ${name}`}
