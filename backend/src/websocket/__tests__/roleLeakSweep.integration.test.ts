@@ -1377,8 +1377,8 @@ describe('a roll for a creature some member is not sent', () => {
     const log = await visibleLog(campaignId, ids[who], who === 'gm', from, new Date());
     const kept = who === 'gm' ? [] : ['Orc', NPC_NAME, 'Warden', 'Brannoc'].filter((name) => !STEPS.some((s) => EXPECTED[s][who] === name));
     expect(kept.filter((name) => log.includes(`${name} rolled`) || log.includes(`(${name}`))).toEqual([]);
-    // The summary names an NPC sheet's roll by its token, as stored, to the GM too.
-    if (who === 'gm') for (const name of ['Orc', 'Warden', 'Brannoc']) expect(log).toContain(`${name} rolled`);
+    // To the GM the summary names an NPC sheet's roll by the sheet, as the history does.
+    if (who === 'gm') for (const name of ['Orc', NPC_NAME, 'Brannoc']) expect(log).toContain(`${name} rolled`);
   });
 
   it.each(MEMBERS)('in the export: %s may not download it (the GM\'s holds no roll)', async (who) => {
@@ -1434,6 +1434,83 @@ describe('a die given by a creature whose sheet the players do not read', () => 
       const read = await agent.get(`/api/characters/${wizardId}`);
       expect(JSON.stringify(read.body)).not.toContain(NPC_NAME);
       if (who === 'alice') expect(JSON.stringify(read.body)).toContain(`"from":"${from}"`);
+    }
+  });
+});
+
+/**
+ * What a GM does from an NPC's sheet, in rolls that say whose they are in a nested field alone or by name alone
+ * (services/dice.ts), and in the chat (services/chat.ts), for the Warden, whom every player is sent, and for the creature
+ * behind the hidden token, whom none is.
+ */
+describe('what an NPC\'s sheet rolls and says', () => {
+  const FEATURE = `Quorble ${runId}`;
+  const SPELL = `Vexing Gust ${runId}`;
+  const FORMS: Forms = { npcName: /Orvane|Thistle/, hidden: new RegExp(HIDDEN_NAME), hiddenSheet: new RegExp(HIDDEN_SHEET_NAME), feature: new RegExp(FEATURE) };
+  const features = {
+    foretoldRolls: [17], grantedDice: [{ die: 6, from: 'Lia', featureName: FEATURE }],
+    featuresAndTraits: [
+      { name: FEATURE, description: '', uses: { max: 9, used: 0, recharge: 'long' }, reroll: { type: 'extraD20', on: ['check'] } },
+      ...(['reroll', 'set20'] as const).map((act) => ({ name: FEATURE, description: '', uses: { max: 9, used: 0, recharge: 'long' }, die: { do: act, on: ['check'], whose: 'own' } })),
+    ],
+  };
+  const kinds = (characterId: string): object[] => [
+    {}, { characterId }, { foretold: { characterId, value: 17 } }, { extraD20: { characterId, featureIndex: 0, featureName: FEATURE } },
+    { dieAction: { characterId, featureIndex: 1, featureName: FEATURE } }, { dieAction: { characterId, featureIndex: 2, featureName: FEATURE } },
+    { grantedDie: { characterId, index: 0, die: 6, from: 'Lia', featureName: FEATURE } },
+  ];
+  const made4 = { shown: [] as string[], hidden: [] as string[], shownLine: '', hiddenLine: '' };
+  const got = {} as Record<Who, Array<[string, unknown]>>;
+  let from = new Date();
+  const stored = async (who: Who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const rolls = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ id: string }> };
+    const lines = (await agent.get(`/api/campaigns/${campaignId}/messages?limit=100`).expect(200)).body as { messages: Array<{ id: string }> };
+    const mine = new Set([...made4.shown, ...made4.hidden, made4.shownLine, made4.hiddenLine]);
+    return [...rolls.rolls, ...lines.messages].filter((r) => mine.has(r.id));
+  };
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    for (const [id, name] of [[npcId, NPC_NAME], [hiddenSheetId, HIDDEN_SHEET_NAME]]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet(name, features)) } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    for (const [key, id, name] of [['shown', npcId, NPC_NAME], ['hidden', hiddenSheetId, HIDDEN_SHEET_NAME]] as const) {
+      for (const fields of kinds(id)) {
+        const roll = await ask('gm', 'dice.roll', { expression: '1d20', kind: 'check', characterName: name, purpose: `${name} Athletics`, label: name, ...fields });
+        expect(roll).toMatchObject({ ok: true });
+        made4[key].push(roll.id!);
+      }
+      const line = await ask('gm', 'chat.message', { content: `casts ${SPELL}`, type: 'PLAYER', sheet: { characterId: id } });
+      expect(line).toMatchObject({ ok: true });
+      made4[`${key}Line`] = line.id!;
+    }
+    await barrier();
+    for (const who of WHO) got[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    for (const [id, name] of [[npcId, NPC_NAME], [hiddenSheetId, HIDDEN_SHEET_NAME]]) await prisma.character.update({ where: { id }, data: { data: toJson(sheet(name)) } });
+  });
+
+  it('reaches the GM whole, live and in the histories', async () => {
+    const rows = await stored('gm');
+    expect(rows).toHaveLength(16);
+    for (const text of [JSON.stringify(got.gm), JSON.stringify(rows)]) {
+      expect(found(text, FORMS)).toEqual(expect.arrayContaining(['npcName', 'hiddenSheet', 'feature']));
+      for (const name of [NPC_NAME, HIDDEN_SHEET_NAME]) expect(text).toContain(`${name} casts ${SPELL}`);
+    }
+  });
+
+  it.each(MEMBERS)('%s is told what the Warden does under its token\'s name, and nothing of the hidden creature', async (who) => {
+    const rows = await stored(who);
+    expect(rows.map((r) => r.id).sort()).toEqual([...made4.shown, made4.shownLine].sort());
+    for (const text of [JSON.stringify(got[who]), JSON.stringify(rows), await visibleLog(campaignId, ids[who], false, from, new Date())]) {
+      expect(found(text, FORMS)).toEqual([]);
+      expect(text).toContain(`Warden casts ${SPELL}`);
+      expect(text.split(SPELL)).toHaveLength(2);
+      for (const id of made4.hidden) expect(text).not.toContain(id);
     }
   });
 });
