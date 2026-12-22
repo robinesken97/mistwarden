@@ -1163,6 +1163,8 @@ select:not([multiple], [size]) {
 .group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
 /* What stands beside the head adds no height, so the head's ink stays where the row is measured. */
 .group-head-row > :not(.group-head) { margin-block: -.25rem; }
+/* A group's own symbol is lilac, also one that stands inside the words (a class's). */
+.row-sub.group-head.text-base .group-word > :first-child [aria-hidden='true'] { color: var(--color-brand-ink); }
 .group-word { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem .5rem; min-width: 0; text-align: center; }
 /* In a column with a gap (a Block, a rail card's body), and first in a part of one. */
 :is(.block-col, [data-card-body]) > .group-head:not(:first-child), :is(.block-col, [data-card-body]) > :not(:first-child) > .group-head:first-child { --sub-above: var(--row-in); }

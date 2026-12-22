@@ -44,25 +44,31 @@ export interface BlockHeaderProps {
   /** A group head that takes the focus (a form's title): the heading itself. */
   ref?: Ref<HTMLElement>;
   tabIndex?: number;
-  /** Pilot (headings H): the words' size; its box is then exactly their capitals (1cap), so the gaps around it are ink at any size. */
-  size?: 16 | 18 | 20;
+  /**
+   * Pilot (headings H): the words' size; its box is then exactly their capitals (1cap), so the gaps around it are ink at any size.
+   * 14 is the small group head of the sheet's head ("Abilities", "Saves"): muted regular words; a symbol node is cut to its ink, 12 px high.
+   */
+  size?: 14 | 16 | 18 | 20;
   /** Pilot (headings H): the words bold (700) instead of semibold. */
   bold?: boolean;
 }
 
-const SIZE = { 16: 'text-base', 18: 'text-lg', 20: 'text-xl' } as const;
+const SIZE = { 14: 'text-sm', 16: 'text-base', 18: 'text-lg', 20: 'text-xl' } as const;
 
 export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlFor, id, className, size, bold = false, end, ref, tabIndex }: BlockHeaderProps) {
   const Icon = icon && !isValidElement(icon) ? (icon as LucideIcon) : null;
-  const symbol = Icon ? <Icon ref={inkRef} className={cn('-my-1 size-5 shrink-0 text-brand-ink', INK_LEAD_HEAD)} aria-hidden="true" /> : icon ? <span aria-hidden="true" className="-my-1 grid size-5 shrink-0 place-items-center text-brand-ink">{icon as ReactNode}</span> : null;
-  if (tone === 'sub') {
+  // A group head's symbol is 18 px, 6 px of ink from its word (the approved sheet sketch); a block head's is 20.
+  const group = tone === 'sub';
+  const small = group && size === 14;
+  const symbol = Icon ? <Icon ref={inkRef} className={cn('-my-1 shrink-0', small ? 'size-[.8125rem] ml-[calc(var(--ink-lead,0)*-.8125rem)] mr-[calc(var(--ink-tail,0)*-.8125rem_-_.1875rem)] text-ink-muted' : group ? 'size-4.5 ml-[calc(var(--ink-lead,0)*-1.125rem)] mr-[calc(var(--ink-tail,0)*-1.125rem_-_.1875rem)] text-brand-ink' : cn('size-5 text-brand-ink', INK_LEAD_HEAD))} aria-hidden="true" /> : icon ? <span aria-hidden="true" className={cn('-my-1 flex shrink-0 items-center justify-center', small ? '-mr-0.5 h-3 text-ink-muted' : cn('text-brand-ink', group ? '-mr-0.5 size-4.5 *:size-4.5' : 'size-5'))}>{icon as ReactNode}</span> : null;
+  if (group) {
     // The heading is the words and their count alone: what else stands with them (`end`: slots, a button) stays out of its name.
     return (
-      <div className={cn('row-sub group-head font-body text-base leading-5 font-semibold text-ink-secondary', className)}>
+      <div className={cn('row-sub group-head font-body leading-5', small ? 'text-sm font-normal text-ink-muted' : 'text-base font-semibold text-ink-secondary', className)}>
         <span aria-hidden="true" className="group-line" />
         <span className="group-word">
           <Tag ref={ref as Ref<never>} tabIndex={tabIndex} id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className="m-0 flex min-w-0 items-center justify-center gap-2 font-body">
-            {symbol && <span className="-mr-0.5 flex">{symbol}</span>}
+            {symbol}
             <span className={cn('min-w-0', CAP)}>{children}</span>
             {count !== undefined && <span className={cn('font-normal whitespace-nowrap text-ink-muted', CAP)}>{count}</span>}
           </Tag>

@@ -233,6 +233,11 @@ describe('group head', () => {
     expect(screen.getByRole('heading')).not.toHaveTextContent('Level 5');
   });
 
+  it('is muted and regular at 14, the small head over the abilities and saves', () => {
+    const { container } = render(<BlockHeader tone="sub" size={14}>Saves</BlockHeader>);
+    expect(container.firstElementChild).toHaveClass('group-head', 'text-sm', 'font-normal', 'text-ink-muted');
+  });
+
   it('keeps the row without lines in a menu', () => {
     const { container } = render(<BlockHeader tone="menu">Party</BlockHeader>);
     expect(container.querySelector('.group-line')).toBeNull();
