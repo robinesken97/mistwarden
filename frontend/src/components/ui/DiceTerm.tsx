@@ -22,12 +22,12 @@ export interface DiceGroup {
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-// 4 px after the figure, the symbol's middle on the capitals' (`--half` is half its height).
-const ON_CAPS = 'ml-1 inline-block [vertical-align:calc(.35em-var(--half))] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-var(--half))]';
+// The symbol's middle on the capitals' (`--half` is half its height).
+const ON_CAPS = 'inline-block [vertical-align:calc(.35em-var(--half))] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-var(--half))]';
 
 interface DiceTermProps {
   groups: readonly DiceGroup[];
-  /** The damage symbol: 14 in a line of text, 18 in a row, a headline and over its source (the default there). */
+  /** The damage symbol: 14 in 14 px text, 18 in a row and in 16 px text, 20 in a roll headline and over its source (the default there). */
   size?: number;
   /** The symbol says its word on a tap. Off inside a button or a row that opens: a hover still names it. */
   tap?: boolean;
@@ -38,9 +38,11 @@ interface DiceTermProps {
 
 export default function DiceTerm({ groups, size, tap = true, after, className }: DiceTermProps) {
   const stacked = groups.some((g) => g.source);
-  const px = size ?? (stacked ? 18 : 14);
+  const px = size ?? (stacked ? 20 : 14);
+  // At 20 the sketch `wuerfel-text` A: 6 px to the symbol (else 4), 14 round the plus and its side bearings (else 10).
+  const big = px === 20;
   return (
-    <span data-dice-term="" className={cn('lining-nums tabular-nums', stacked && 'flex flex-wrap items-start gap-x-2.5 gap-y-4', className)}>
+    <span data-dice-term="" className={cn('lining-nums proportional-nums', stacked && 'flex flex-wrap items-start gap-x-3.5 gap-y-4', className)}>
       {groups.map((g, i) => {
         const type = readDamageType(g.type);
         const term = (
@@ -48,7 +50,7 @@ export default function DiceTerm({ groups, size, tap = true, after, className }:
             {formatFormula(g.expression).split(/(d\d+)/i).map((s, k) => s && <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>{s}</span>)}
             {type
               ? (
-                <span className={ON_CAPS} style={{ '--half': `${px / 32}rem` } as CSSProperties}>
+                <span className={cn(ON_CAPS, big ? 'ml-1.5' : 'ml-1')} style={{ '--half': `${px / 32}rem` } as CSSProperties}>
                   <Tooltip content={damageTypeName(type)} tap={tap}>
                     <span role="img" aria-label={damageTypeName(type)}><DamageTypeIcon type={type} size={px} /></span>
                   </Tooltip>
@@ -60,20 +62,21 @@ export default function DiceTerm({ groups, size, tap = true, after, className }:
         if (!stacked) {
           return (
             <Fragment key={i}>
-              {/* In a line the group wraps after the plus: a space, not a margin, which would move on and indent the next line. 10 px and the symbol's side air are 12 of ink. */}
-              {i > 0 && <span className="ml-2.5 font-normal text-ink-secondary [word-spacing:.35em]">+ </span>}
+              {/* In a line the group wraps after the plus: a space, not a margin, which would move on and indent the next line. The margin and the symbol's side air, and the space after, are the same ink: 12 px, at 20 px 16. */}
+              {i > 0 && <span className={cn('font-medium text-ink-muted', big ? 'ml-3.5 [word-spacing:.52em]' : 'ml-2.5 [word-spacing:.35em]')}>+ </span>}
               {term}
             </Fragment>
           );
         }
-        // The plus stands right after its dice (12 px of ink, as in a line), however long the source under them, and wraps with them: a new line starts with dice.
-        const tail = i < groups.length - 1 ? <span className={cn('font-normal text-ink-secondary', CAP)}>+</span> : after;
+        // The plus has the same ink on both sides, also under a source longer than its dice, and wraps with them: a new line starts with dice.
+        const plus = i < groups.length - 1;
+        const tail = plus ? <span className={cn('font-medium text-ink-muted', CAP)}>+</span> : after;
         return (
           <span key={i} className={cn('grid justify-items-start gap-y-3', !!tail && 'grid-cols-[max-content_1fr]')}>
             {term}
             {/* In reading order the source comes before the plus: placed by row. */}
             {g.source && <span className={cn('col-span-full row-start-2 text-sm font-normal whitespace-nowrap text-ink-muted', CAP)}>{g.source}</span>}
-            {tail && <span className="col-start-2 row-start-1 ml-2.5 flex">{tail}</span>}
+            {tail && <span className={cn('col-start-2 row-start-1 flex', big ? 'ml-3.5' : 'ml-2.5', plus && 'justify-self-center')}>{tail}</span>}
           </span>
         );
       })}

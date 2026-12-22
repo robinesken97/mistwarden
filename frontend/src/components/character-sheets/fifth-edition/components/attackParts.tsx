@@ -116,9 +116,9 @@ export function castableExtras(sheet: FifthEditionCharacterData | undefined, run
   });
 }
 
-/** Dice as a figure ("3d6"), `sign` ('+' or the minus sign) before them. */
-export function DiceFigure({ dice, sign }: { dice: string; sign?: string }) {
-  return <DiceTerm groups={[{ expression: `${sign ?? ''}${dice}` }]} />;
+/** Dice as a figure ("3d6"), `sign` ('+' or the minus sign) before them, a damage `type` behind them. */
+export function DiceFigure({ dice, sign, type, size }: { dice: string; sign?: string; type?: string | null; size?: number }) {
+  return <DiceTerm groups={[{ expression: `${sign ?? ''}${dice}`, type }]} size={size} />;
 }
 
 /** Dice an effect adds, as one part: its name with its symbol, then the dice. */

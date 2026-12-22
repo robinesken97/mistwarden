@@ -493,7 +493,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const shown = preview(level);
     // Damage that is no part of casting it (Dimension Door's mishap) is not what a slot does.
     const damage = linked && NO_DAMAGE_ON_CAST.has(linked.name) ? [] : shown.damage;
-    const symbol = (type: string) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={18} named />; };
+    const symbol = (type: string) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={20} named />; };
     if (linked?.projectiles) {
       const count = linked.projectiles + (linked.projectilesPerSlot ?? 0) * (level - spell.level);
       const part = damage[0];
@@ -504,7 +504,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     if (shown.heal) return { symbol: <Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} />, text: dice(shown.heal.plain) };
     if (damage.length === 1) return { after: symbol(damage[0].type), text: dice(damage[0].expression) };
     // Several damages: each with its symbol behind its own dice.
-    if (damage.length) return { text: <DiceTerm groups={damage.map((part) => ({ expression: rollHeadline(part.expression), type: part.type }))} size={18} tap={false} /> };
+    if (damage.length) return { text: <DiceTerm groups={damage.map((part) => ({ expression: rollHeadline(part.expression), type: part.type }))} size={20} tap={false} /> };
     if (targets) {
       const count = targets.base + targets.per * (level - spell.level);
       return { text: `${count} ${targets.kind}${count === 1 ? '' : 's'}` };

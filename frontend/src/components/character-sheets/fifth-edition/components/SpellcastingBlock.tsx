@@ -38,9 +38,10 @@ import {
   spellTermText, type InnateSpell, type SourcedModifier,
 } from '@/utils/rules/effects';
 import Tooltip from '@/components/ui/Tooltip';
+import DiceTerm from '@/components/ui/DiceTerm';
 import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { formatFormula } from '@/utils/rollFormula';
-import { BlockHeader, DamageTypeIcon, DieIcon, Hint, RollEntry } from '@/components/ui';
+import { BlockHeader, DieIcon, Hint, RollEntry } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
 import type { SheetRollHandler } from '../../useSheetRolls';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
@@ -165,25 +166,14 @@ const FACT_ABILITY = 'text-xs leading-none [vertical-align:.06em] supports-[vert
 /** A fact's symbol before its figure: 18 px, centred on the capitals. */
 const FactSymbol = ({ children }: { children: React.ReactNode }) => <OnCaps width={18} className="mr-1">{children}</OnCaps>;
 
-/** A cast's effect as a row says it: the healing, or each damage with its type's symbol; a fixed damage ("20 radiant") as typed. */
+/** A cast's effect as a row says it: the healing, or each damage with its type's symbol behind it, a fixed one ("20 radiant") too. */
 function EffectFact({ heal, damage, fixed }: { heal: string | null; damage: ReadonlyArray<{ expression: string; type: string }>; fixed: string | null | undefined }) {
   if (heal) {
-    return <><FactSymbol><Tooltip content="Healing." tap><Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} /></Tooltip></FactSymbol>{heal}</>;
+    return <><FactSymbol><Tooltip content="Healing." tap><Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} /></Tooltip></FactSymbol><DiceTerm groups={[{ expression: heal }]} /></>;
   }
   const flat = /^(\d+) ([a-z]+)$/i.exec(fixed ?? '');
-  const parts = damage.length || !flat ? damage : [{ expression: flat[1], type: flat[2] }];
-  return (
-    <>
-      {parts.map((part, i) => {
-        const type = readDamageType(part.type);
-        return (
-          <span key={part.expression + part.type} className={cn(i > 0 && 'ml-2')}>
-            {type ? <><FactSymbol><DamageTypeIcon type={type} size={18} named /></FactSymbol>{part.expression}</> : `${part.expression} ${part.type}`.trim()}
-          </span>
-        );
-      })}
-    </>
-  );
+  const parts = damage.length || !flat ? damage : [{ expression: flat[1]!, type: flat[2]! }];
+  return <DiceTerm groups={parts} size={18} tap={false} />;
 }
 
 /**
