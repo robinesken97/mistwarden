@@ -423,7 +423,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
         </Block>
       )}
       {base && (
-        <p className="text-sm leading-5 text-ink-muted"><b className="font-bold text-ink">{givenName({ item, variant })}</b>{value && <> {dice.length ? <DiceTerm groups={dice} /> : value}</>}</p>
+        <p className="text-sm leading-5 text-ink-muted"><b className="font-bold text-ink">{givenName({ item, variant })}</b>{value && <> {dice.length ? <DiceTerm groups={dice} size={18} /> : value}</>}</p>
       )}
     </>
   );

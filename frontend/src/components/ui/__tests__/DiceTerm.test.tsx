@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-22.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import DiceTerm, { diceTermText } from '../DiceTerm';
+import DiceTerm from '../DiceTerm';
 import RolledDie from '../RolledDie';
 import { metaNodes } from '@/components/campaign/LibraryRow';
 
@@ -20,7 +20,6 @@ describe('DiceTerm', () => {
     const { container } = render(<DiceTerm groups={groups} />);
     expect(container).toHaveTextContent('1d8 + 3Longsword+3d8Divine Smite, undead');
     expect(screen.getAllByRole('img')).toHaveLength(2);
-    expect(diceTermText(groups)).toBe('1d8 + 3 slashing (Longsword) + 3d8 radiant (Divine Smite, undead)');
   });
 
   it('writes a fixed damage as its figure, and a type it does not know as the word', () => {

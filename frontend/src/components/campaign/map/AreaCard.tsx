@@ -62,7 +62,7 @@ export function areaFactParts(area: AreaFacts) {
     <span key="size" className="whitespace-nowrap"><Ruler aria-hidden="true" strokeWidth={1.6} className={cn(SYMBOL, 'size-[18px] text-ink-secondary')} />{areaSizeLabel(area)}</span>,
     area.damage && (
       <span key="damage" className="whitespace-nowrap text-ink">
-        <DiceTerm groups={[{ expression: area.damage, type }]} size={18} />{type && ` ${damageTypeName(type)}`}
+        <DiceTerm groups={[{ expression: area.damage, type }]} size={18} />
       </span>
     ),
     // The look, unless the damage already names it.

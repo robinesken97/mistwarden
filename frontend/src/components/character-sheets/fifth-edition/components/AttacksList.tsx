@@ -530,7 +530,7 @@ const AttackEntry: React.FC<{
     void rollDamage(rolledLine(firstLine.roll, firstLine.label, firstLine.type), firstLine.label);
   });
 
-  /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
+  /** A damage line: the weapon's dice with the riders that are on, each with its type's symbol; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
     const typed = readDamageType(type) ?? readDamageType(label) ?? readDamageType(attack.damageType);
     const problem = diceExpressionProblem(roll);
@@ -552,7 +552,9 @@ const AttackEntry: React.FC<{
     const headParts = rolled.damageParts.map((p) => p.expression);
     const types = [...new Set([typed, ...active.map((r) => r.type ?? typed), ...addedDamage.map((a) => a.damage.type ?? typed)].filter((t): t is DamageType => !!t))];
     const rollIt = () => void rollDamage(rolled, label);
-    const words = [...(label ? [<WeaponFact key="label" word={label} />] : []), ...types.map((t) => <TypeName key={t} type={t} />)];
+    // A type that stands behind its dice in the headline (a fixed damage's: in its square) is not named again under it.
+    const unwritten = types.filter((t) => !rolled.damageParts.some((p) => p.type === t));
+    const words = [...(label ? [<WeaponFact key="label" word={label} />] : []), ...unwritten.map((t) => <TypeName key={t} type={t} />)];
     // Two words or more stand apart by the hairline of all facts (parts-ink trims them to their capitals, as the roll entry does one word).
     const typesLine = words.length > 1 ? <PartsLine spoken className="parts-ink [&>.library-row-parts]:text-ink-secondary!" parts={words} /> : words[0];
     // Opened, the row's second line is its parts: the number is the die, the fixed terms and what the options that are on add; the riders' dice stand apart.

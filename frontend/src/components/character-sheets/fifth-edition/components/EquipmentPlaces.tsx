@@ -31,7 +31,6 @@ import { metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
-import DiceTerm from '@/components/ui/DiceTerm';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import Tooltip from '@/components/ui/Tooltip';
@@ -135,8 +134,7 @@ const valueOf = ({ index, grip }: PlaceOption) => `${index}${grip === 2 ? ':2' :
 
 /** What an option gives, at its menu row's right: the dice with their damage type's symbol behind (the symbols end the row, so they share a line), an AC or a word, a dash for Nothing. */
 function optionFact(fact: MetaPart | undefined): ReactNode {
-  if (!fact?.damageType) return fact && <span className={CAP}>{fact.text}</span>;
-  return <span className={CAP}><DiceTerm groups={[{ expression: fact.text, type: fact.damageType }]} size={16} tap={false} /></span>;
+  return fact && <span className={CAP}>{metaNodes([fact])[0]}</span>;
 }
 
 /** The warnings beside the title: the one there is in its words, several as a count. Each row's badge says which item. */

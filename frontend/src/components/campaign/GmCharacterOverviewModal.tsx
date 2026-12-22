@@ -155,7 +155,7 @@ function VitalTile({ icon: Icon, inkY = 0, label, name, nameNote, said, foot, cl
 /** A state's symbol in its kind's colour, as the map's badges (tokenCard/stateTone): harmful red, beneficial green, neutral blue. */
 const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-ink', beneficial: 'text-success-ink', neutral: 'text-info-ink' };
 
-/** An 18 px state symbol before its word in a line of parts, centred on the word's capitals (LibraryRow INLINE_SYMBOL, for 18 px). */
+/** An 18 px state symbol before its word in a line of parts, centred on the word's capitals. */
 const STATE_SYMBOL = 'mr-1.5 inline-block [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
 
 /** An action row's symbol: the grey ring of the roll's situation rows (RollSituationRows), the symbol in white. */

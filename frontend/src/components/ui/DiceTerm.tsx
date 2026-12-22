@@ -21,26 +21,22 @@ export interface DiceGroup {
   source?: string;
 }
 
-/** The text form, for an accessible name: "1d8 + 3 slashing + 3d8 radiant". */
-export const diceTermText = (groups: readonly DiceGroup[]) => groups
-  .map((g) => [formatFormula(g.expression), g.type?.toLowerCase(), g.source && `(${g.source})`].filter(Boolean).join(' '))
-  .join(' + ');
-
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // 4 px after the figure, the symbol's middle on the capitals' (`--half` is half its height).
 const ON_CAPS = 'ml-1 inline-block [vertical-align:calc(.35em-var(--half))] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-var(--half))]';
 
 interface DiceTermProps {
   groups: readonly DiceGroup[];
-  /** The damage symbol: 14 in a line of text, 18 in a row's second line. */
+  /** The damage symbol: 14 in a line of text, 18 in a row, a headline and over its source (the default there). */
   size?: number;
   /** The symbol says its word on a tap. Off inside a button or a row that opens: a hover still names it. */
   tap?: boolean;
   className?: string;
 }
 
-export default function DiceTerm({ groups, size = 14, tap = true, className }: DiceTermProps) {
+export default function DiceTerm({ groups, size, tap = true, className }: DiceTermProps) {
   const stacked = groups.some((g) => g.source);
+  const px = size ?? (stacked ? 18 : 14);
   return (
     <span data-dice-term="" className={cn('lining-nums tabular-nums', stacked && 'flex flex-wrap items-start gap-x-3 gap-y-4', className)}>
       {groups.map((g, i) => {
@@ -50,9 +46,9 @@ export default function DiceTerm({ groups, size = 14, tap = true, className }: D
             {formatFormula(g.expression).split(/(d\d+)/i).map((s, k) => s && <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>{s}</span>)}
             {type
               ? (
-                <span className={ON_CAPS} style={{ '--half': `${size / 32}rem` } as CSSProperties}>
+                <span className={ON_CAPS} style={{ '--half': `${px / 32}rem` } as CSSProperties}>
                   <Tooltip content={damageTypeName(type)} tap={tap}>
-                    <span role="img" aria-label={damageTypeName(type)}><DamageTypeIcon type={type} size={size} /></span>
+                    <span role="img" aria-label={damageTypeName(type)}><DamageTypeIcon type={type} size={px} /></span>
                   </Tooltip>
                 </span>
               )
@@ -61,7 +57,8 @@ export default function DiceTerm({ groups, size = 14, tap = true, className }: D
         );
         return (
           <Fragment key={i}>
-            {i > 0 && (stacked ? <span className={cn('font-bold text-ink', CAP)}>+</span> : <><span className="mx-3 font-bold text-ink">+</span><wbr /></>)}
+            {/* In a line the group wraps after the plus: a space, not a margin, which would move on and indent the next line. */}
+            {i > 0 && (stacked ? <span className={cn('font-normal text-ink-secondary', CAP)}>+</span> : <span className="ml-3 font-normal text-ink-secondary [word-spacing:.35em]">+ </span>)}
             {g.source ? <span className="flex flex-col items-start gap-3">{term}<span className={cn('text-sm font-normal whitespace-nowrap text-ink-muted', CAP)}>{g.source}</span></span> : term}
           </Fragment>
         );

@@ -11,6 +11,7 @@ import ElementIcon from '@/components/ui/ElementIcon';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import RolledDie from '@/components/ui/RolledDie';
 import DiceTerm from '@/components/ui/DiceTerm';
+import RollEntry from '@/components/ui/RollEntry';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import StateIcon from '@/components/ui/StateIcon';
@@ -189,6 +190,11 @@ export default function BlocksGallery() {
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing' }, { expression: '3d8', type: 'radiant' }]} size={18} />
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }]} />
             <DiceTerm groups={[{ expression: '5', type: 'bludgeoning' }]} />
+          </div>
+          <div className="mt-6 flex flex-col gap-4">
+            {/* Two long groups: on a phone the second wraps as a whole. */}
+            <RollEntry expression="10d10+15+12d6+20" headline="10d10 + 15 + 12d6 + 20" label="Damage" onRoll={() => {}}
+              dice={[{ expression: '10d10+15', type: 'piercing' }, { expression: '12d6+20', type: 'necrotic' }]} />
           </div>
         </SettingsCard>
 

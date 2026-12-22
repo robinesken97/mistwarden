@@ -38,7 +38,8 @@ export default function RolledDie({ faces, value, size = 32, state }: RolledDieP
           <span key={i} aria-hidden="true" data-die-drawing={url} className="block shrink-0 bg-current"
             style={{ width: rem, height: rem, maskImage: `url("${url}")`, WebkitMaskImage: `url("${url}")`, maskSize: 'contain', WebkitMaskSize: 'contain', maskPosition: 'center', WebkitMaskPosition: 'center', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }} />
         ))
-        : <DieBox className="border border-ink/20" style={{ minWidth: rem, height: rem }}><span className={tone}>{value}</span></DieBox>}
+        // From 24 px the number is bold and as high as a drawing's (.225 of the die); smaller it keeps the log's 16 px to stay readable.
+        : <DieBox className="border border-ink/20" style={{ minWidth: rem, height: rem, ...(size >= SMALLEST && { fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: `${(size * 0.31) / 16}rem` }) }}><span className={tone}>{value}</span></DieBox>}
     </span>
   );
 }
