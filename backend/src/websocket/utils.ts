@@ -602,10 +602,13 @@ export async function clearDeletedCampaignFromLiveSockets(campaignId: string): P
  * A stored message as one reader is sent it: a system line with a GM's
  * version (sendSystemMessage's `gmContent`) reads that version to a GM and
  * its plain one to everyone else, and `gmContent` itself is sent to nobody.
+ * A sheet's line not for everyone (services/chat.ts) reads to a member as
+ * they were told it then (`told`).
  */
-export function gmLineFor<M extends { content: string; metadata: unknown }>(message: M, isGm: boolean): M {
+export function gmLineFor<M extends { content: string; metadata: unknown }>(message: M, isGm: boolean, viewerId: string): M {
   const meta = message.metadata;
   if (!meta || typeof meta !== 'object' || Array.isArray(meta) || !('gmContent' in meta)) return message;
-  const { gmContent, ...rest } = meta as Record<string, unknown>;
-  return { ...message, content: isGm && typeof gmContent === 'string' ? gmContent : message.content, metadata: rest };
+  const { gmContent, told, sentTo, ...rest } = meta as Record<string, unknown>;
+  const own = isGm ? gmContent : told && Object.hasOwn(told, viewerId) ? (told as Record<string, unknown>)[viewerId] : undefined;
+  return { ...message, content: typeof own === 'string' ? own : message.content, metadata: sentTo ? null : rest };
 }

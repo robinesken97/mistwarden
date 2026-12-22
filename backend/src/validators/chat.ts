@@ -11,6 +11,10 @@
  * `recipientId` makes the message a whisper to that member. One that is not
  * a user id is answered as one who is not in the campaign is, so the answer
  * says nothing more about the one than the other.
+ *
+ * `sheet` says that the message is what a character sheet did (a cast, an
+ * item used), in words without the name: the server names the creature and
+ * decides who is sent the line (services/chat.ts). A whisper ignores it.
  */
 
 import { z } from 'zod';
@@ -21,6 +25,8 @@ export const CHAT_CONTENT_REFUSAL = 'Message content required';
 export const CHAT_TOO_LONG_REFUSAL = `Message too long. Maximum ${MAX_CHAT_MESSAGE_LENGTH} characters.`;
 export const CHAT_TYPE_REFUSAL = 'Invalid message type. Must be PLAYER or GM.';
 export const CHAT_CLIENT_ID_REFUSAL = 'clientId must be 1 to 64 letters, digits, hyphens or underscores';
+
+export const CHAT_SHEET_REFUSAL = 'sheet must be { characterId, tokenId, mapId, secret }';
 
 /** What a whisper to its own sender is answered. */
 export const WHISPER_SELF_REFUSAL = 'You cannot whisper to yourself';
@@ -56,6 +62,16 @@ export const ChatMessageSchema = z.object(
     recipientId: z
       .string({ error: WHISPER_RECIPIENT_REFUSAL })
       .uuid({ error: WHISPER_RECIPIENT_REFUSAL })
+      .optional(),
+    sheet: z
+      .object({
+        characterId: z.string({ error: CHAT_SHEET_REFUSAL }).min(1, { error: CHAT_SHEET_REFUSAL }).max(100, { error: CHAT_SHEET_REFUSAL }),
+        // The token the sheet was opened from, and its map.
+        tokenId: z.string({ error: CHAT_SHEET_REFUSAL }).max(100, { error: CHAT_SHEET_REFUSAL }).optional(),
+        mapId: z.string({ error: CHAT_SHEET_REFUSAL }).max(100, { error: CHAT_SHEET_REFUSAL }).optional(),
+        // Where the sheet's rolls are secret, so is what it says.
+        secret: z.boolean({ error: CHAT_SHEET_REFUSAL }).optional(),
+      }, { error: CHAT_SHEET_REFUSAL })
       .optional(),
   },
   { error: CHAT_CONTENT_REFUSAL }
