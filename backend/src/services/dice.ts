@@ -60,6 +60,11 @@
  * of which type: kept in the breakdown as `parts` where they are sound for
  * the expression rolled, dropped without a word otherwise and for a roll
  * whose dice a feature or granted die changes (rules/effects/damageParts.ts).
+ *
+ * What a roll belongs to (Mistwarden, 2026-12-22) is stored in the breakdown too and sent beside it, live and from the
+ * history alike (utils/logVisibility.ts rollFactsSentTo): the attack roll a damage roll names (`attackRollId`, kept only
+ * where attackOf finds that roll, dropped without a word otherwise), whether an attack roll is a critical hit by the
+ * range of the character it is made for, and the round, turn and token of a running fight (services/rollFight.ts).
  */
 
 import type { Character, Prisma } from '@prisma/client';
@@ -75,12 +80,16 @@ import { filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import { characterRollPublicName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { readerOf, sheetReadByAll, sheetReadRule, tokenNamesSentTo, type HpReader } from './sheetHp';
 import { canReadMap } from './permissions';
-import { unnamedTo, withoutNames, type RollAudience } from '../utils/logVisibility';
+import { rollFactsSentTo, rollNamedTo, rollSheet, unnamedTo, withoutNames, type RollAudience, type RollFacts, type StoredRollFacts } from '../utils/logVisibility';
 import { seenBy } from './effects';
+import { fightMoment, storedFight } from './rollFight';
 import { campaignGmId } from './mapDrawings';
 import { FORETOLD_D20, firstDieIs, foretoldRefusal, removeForetold } from '../utils/foretold';
 import { dieActionOf, featuresOf, spendRefusal, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../utils/featureSpend';
 import { soundDamageParts, withDamageParts, type DamageRollPart } from '../utils/rules/effects/damageParts';
+import { critRangeOf, isCriticalHit } from '../utils/rules/effects/attacks';
+import { collectModifiers } from '../utils/rules/effects/evaluate';
+import { keptD20 } from '../utils/rules/combatResolve';
 import { dieRollsNone, extraD20Expression, rerollLogText, rerollReason, rerollsFor, withGrantedDie, type DieDo } from '../utils/rules/fifthEdition';
 
 export interface DiceRoller {
@@ -100,7 +109,7 @@ export async function gmRoller(campaignId: string): Promise<DiceRoller | null> {
 }
 
 /** A roll as `dice.rolled` sends it. */
-export interface RollSent {
+export interface RollSent extends RollFacts {
   id: string;
   /** Null for a member sent the roller's creature only as a shape: who controls it is not told. */
   userId: string | null;
@@ -135,6 +144,33 @@ export interface CombatRoll {
   alsoNames?: string[];
   /** A cast's own reroll after the character's rules (Empowered Spell: castingOptions.ts empoweredReroll); never from a client. */
   reroll?: (sides: number, value: number, at: { term: number }) => string | null;
+}
+
+/**
+ * The attack roll a damage roll may name: this roller's own in this campaign, for the same creature and sent to the same
+ * members, and with a d20 (a die rolled alone for an attack is not the attack). Anything else would
+ * tell a reader of the damage of an attack they were not sent, or whose it was.
+ */
+async function attackOf(
+  id: string,
+  damage: { campaignId: string; userId: string; secret: boolean; characterName: string | null; realName: string | null; combatEventId: string | null; breakdown: unknown },
+): Promise<string | undefined> {
+  const { breakdown, ...same } = damage;
+  const attack = await prisma.diceRoll.findFirst({ where: { id, kind: 'attack', ...same }, select: { breakdown: true } });
+  const readers = (b: unknown) => JSON.stringify([rollSheet(b)?.characterId ?? null, rollNamedTo(b)?.sort() ?? null]);
+  return attack && keptD20(attack.breakdown as unknown as RollResult) !== null && readers(attack.breakdown) === readers(breakdown) ? id : undefined;
+}
+
+/**
+ * The lowest d20 that is a critical hit for this character's attack: 20, or less by a feature (Improved Critical), which
+ * counts for weapon attacks only (SRD 5.1), so never for one named after a spell of the sheet.
+ */
+async function critMinOf(characterId: string, purpose: string | null | undefined): Promise<number> {
+  const found = await prisma.character.findUnique({ where: { id: characterId }, select: { data: true, gameSystem: true } });
+  if (found?.gameSystem !== 'FIFTH_EDITION') return 20;
+  const spells = (found.data as { spellcasting?: { spells?: unknown } } | null)?.spellcasting?.spells;
+  const bySpell = Array.isArray(spells) && spells.some((sp: { name?: unknown } | null) => typeof sp?.name === 'string' && (purpose === `${sp.name} Attack` || !!purpose?.startsWith(`${sp.name} Attack (`)));
+  return bySpell ? 20 : critRangeOf(collectModifiers({ sheet: found.data }))?.min ?? 20;
 }
 
 /** A spend refused inside the roll's transaction, thrown so that the spends before it roll back too. */
@@ -210,6 +246,7 @@ export async function rollForMember(
     return { ok: false, status: 400, error: parsed.error.issues[0]?.message ?? 'Dice expression required' };
   }
   const { tokenId, mapId, foretold, grantedDie, extraD20, dieAction } = parsed.data;
+  const moment = fightMoment(roller.campaignId);
   const kind = parsed.data.kind ?? null;
   const rerollsBy = parsed.data.characterId ?? null;
 
@@ -335,6 +372,27 @@ export async function rollForMember(
 
   const breakdown = withDamageParts(rollResult, grantedDie || extraD20 || dieAction ? undefined : parsed.data.damageParts);
 
+  const facts: StoredRollFacts = {};
+  // The character the roll is made for, where its roller may spend for it (checked above).
+  const madeFor = (rerollRefusal ? null : rerollsBy) ?? foretold?.characterId ?? dieAction?.characterId ?? extraD20?.characterId ?? grantedDie?.characterId ?? tokenSheet;
+  // A combat event says itself whether its attack is a critical hit (services/combatEvents.ts).
+  if (kind === 'attack' && !combat) {
+    const critMin = madeFor ? await critMinOf(madeFor, parsed.data.purpose) : 20;
+    const d20 = keptD20(breakdown);
+    if (d20 !== null && isCriticalHit(d20, critMin)) facts.critical = true;
+    if (critMin < 20) facts.critMin = critMin;
+  }
+  if (moment) facts.fight = await storedFight(roller.campaignId, moment, {
+    userId: roller.userId, tokenId: token?.id, characterId: madeFor, namedTo: (namedRead ?? (token && combat?.audience.namedTo?.(token.id)))?.list,
+  });
+  const audienceKept = { ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) };
+  if (kind === 'damage' && parsed.data.attackRollId) {
+    const attackRollId = await attackOf(parsed.data.attackRollId, {
+      campaignId: roller.campaignId, userId: roller.userId, secret, characterName: storedName || null, realName, combatEventId: combat?.combatEventId ?? null, breakdown: audienceKept,
+    });
+    if (attackRollId) facts.attackRollId = attackRollId;
+  }
+
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
   const store = (db: Pick<Prisma.TransactionClient, 'diceRoll'>) => db.diceRoll.create({
@@ -344,7 +402,7 @@ export async function rollForMember(
       expression,
       result: rollResult.total,
       // Store full RollResult, and who it was sent to (read back by rollsVisibleTo, never sent on).
-      breakdown: toJson({ ...breakdown, ...(sheet && { sheet: { characterId: sheet.id, name: characterName } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) }),
+      breakdown: toJson({ ...breakdown, ...audienceKept, ...facts }),
       characterName: storedName || null,
       realName,
       purpose: purpose || null,
@@ -436,7 +494,7 @@ export async function rollForMember(
   // one sent only as a shape names neither the creature nor who controls it (utils/logVisibility.ts rollAsSentTo).
   const toMembers = secret && !!audience && audience.sentTo.length > 0;
   const copyFor = (reader: HpReader): RollSent => {
-    const copy = reader.role === 'GM' ? gmData : rollData;
+    const copy = { ...(reader.role === 'GM' ? gmData : rollData), ...rollFactsSentTo({ userId: roller.userId, breakdown: facts }, reader.userId, reader.role === 'GM') };
     const named = nameFor ? { ...copy, characterName: nameFor(reader) } : copy;
     if (namedTo && !namedAll && unnamedTo({ userId: roller.userId, breakdown: { namedTo } }, reader.userId, reader.role === 'GM')) return withoutNames(named, [storedName, characterName, ...(combat?.alsoNames ?? [])]);
     if (!toMembers || reader.role === 'GM') return named;
@@ -473,9 +531,9 @@ export async function rollForMember(
       const reader = readerOf(s);
       if (reader.role === 'GM' || combat.audience(reader.userId, reader.role)) s.emit('dice.rolled', copyFor(reader));
     }
-  } else if (!realName && !nameFor && (!namedTo || namedAll)) {
-    // Normal roll - broadcast to all campaign members
-    io.to(roller.campaignId).emit('dice.rolled', rollData);
+  } else if (!realName && !nameFor && (!namedTo || namedAll) && !facts.fight && !facts.critMin) {
+    // Normal roll - broadcast to all campaign members, who all read the same of it
+    io.to(roller.campaignId).emit('dice.rolled', copyFor({ userId: undefined, role: undefined }));
   } else {
     for (const s of sockets ?? await campaignSockets(io, roller.campaignId)) {
       s.emit('dice.rolled', copyFor(readerOf(s)));

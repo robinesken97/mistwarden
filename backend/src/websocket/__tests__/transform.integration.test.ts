@@ -269,6 +269,33 @@ describe('the spells', () => {
     expect(await rows()).toHaveLength(0);
   });
 
+  it.each([['reverted by its player', 'revert'], ['its hit points at 0', 'zero']] as const)('Polymorph, %s: the caster\'s concentration on it ends', async (_how, reason) => {
+    await prisma.character.update({ where: { id: wizard }, data: { data: toJson({ characterName: 'Wren', level: 9, hp: { current: 40, maximum: 40, temporary: 0 }, concentration: { spell: 'Polymorph' } }) } });
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    if (reason === 'revert') await call(gm, 'character.form.revert', { characterId: druid });
+    else gm.emit('character.hp.update', { characterId: druid, delta: -500 });
+    expect(await ended).toMatchObject({ reason });
+    expect(await rows()).toHaveLength(0);
+    expect((await sheetOf(wizard) as { concentration?: unknown }).concentration).toBeNull();
+  });
+
+  it.each(['revert', 'zero'] as const)('a caster in its own form (%s): the last sheet sent no longer concentrates', async (reason) => {
+    await prisma.character.update({ where: { id: wizard }, data: { data: toJson({ characterName: 'Wren', level: 9, hp: { current: 40, maximum: 40, temporary: 0 }, concentration: { spell: 'Polymorph' } }) } });
+    expect((await call(gm, 'character.form.start', { characterId: wizard, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+    const sent: Array<{ characterId: string; data?: { concentration?: unknown } }> = [];
+    const listen = (event: string, payload: (typeof sent)[number]) => { if (event === 'character.updated') sent.push(payload); };
+    other.onAny(listen);
+    const ended = waitForEvent(gm, 'character.form.ended');
+    if (reason === 'revert') await call(gm, 'character.form.revert', { characterId: wizard });
+    else gm.emit('character.hp.update', { characterId: wizard, delta: -12 });
+    await ended;
+    await call(other, 'effect.end', { id: randomUUID() });
+    other.offAny(listen);
+    expect((await sheetOf(wizard) as { concentration?: unknown }).concentration).toBeNull();
+    expect(JSON.stringify(sent.at(-1))).toContain('"concentration":null');
+  });
+
   it('True Polymorph held for its whole hour lasts until dispelled: a row with no clock keeps it, and ending that row ends it', async () => {
     expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'spell', name: 'True Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
     const lasting = waitForEvent<{ permanent?: boolean }>(gm, 'character.form.started');
