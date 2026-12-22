@@ -36,21 +36,23 @@ export default function LineCard({ text, who, named }: { text: string; who?: str
       data-log-line
       className={cn(CARD, 'py-4')}
     >
-      <div className="flex items-center gap-u12">
+      <div className="flex items-start gap-u12">
         <div className="flex min-w-0 flex-1 flex-col gap-u12">
           {who && <span className="sr-only">{who}</span>}
           {/* Who did it stands in the head above; here only where it is someone else. */}
-          <div data-line-what className={cn('text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}>
-            {named && <><span className="font-semibold text-brand-ink">{named}</span>{' '}</>}
-            {p && verb && what && spellLevel ? (
-              <SpellAndLevel name={what} level={spellLevel} />
-            ) : p && verb && what ? (
-              <>
-                {verb}{' '}
-                {verb === 'casts' && <CastSymbol name={what} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />}
-                <What>{what}</What>{filler}
-              </>
-            ) : who && text.startsWith(who) ? text.slice(who.length).trim() : text}
+          <div className="flex min-h-4 flex-col justify-center">
+            <div data-line-what className={cn('text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}>
+              {named && <><span className="font-semibold text-brand-ink">{named}</span>{' '}</>}
+              {p && verb && what && spellLevel ? (
+                <SpellAndLevel name={what} level={spellLevel} />
+              ) : p && verb && what ? (
+                <>
+                  {verb}{' '}
+                  {verb === 'casts' && <CastSymbol name={what} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />}
+                  <What>{what}</What>{filler}
+                </>
+              ) : who && text.startsWith(who) ? text.slice(who.length).trim() : text}
+            </div>
           </div>
           {expression && <div className={cn('text-base leading-5 text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}><Formula text={displayExpression(expression)} /></div>}
         </div>

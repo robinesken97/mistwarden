@@ -134,7 +134,7 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
         : types.length > 0 ? types.map((type) => <DamageTypeIcon key={type} type={type} size={16} named />)
           : ownSymbol}
       value={<><span className="sr-only">= </span>{dealt.reduce((n, r) => n + r.result, 0)}</>}
-      word={heal ? 'healing' : types.length > 0 && types.length <= 2 ? types.map((t) => damageTypeName(t).toLowerCase()).join(' + ') : undefined}
+      word={heal ? 'healing' : types.length > 0 && types.length <= 2 ? types.map((t) => damageTypeName(t).toLowerCase()).join(' +\u00a0') : undefined}
     />
   ) : (
     <Figure symbol={ownSymbol} value={<><span className="sr-only">= </span>{roll.result}</>} word={attack ? 'to hit' : undefined} />
@@ -164,11 +164,11 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
         )}
         {/* The button lies under the words, so that their own tooltips keep working. */}
         <div className="pointer-events-none relative [&_[tabindex]]:pointer-events-auto [&_button]:pointer-events-auto">
-          <div className="flex items-center gap-u12">
+          <div className="flex items-start gap-u12">
             <div className="flex min-w-0 flex-1 flex-col gap-u12">
               <span className="sr-only">{subject}</span>
               {attribution && <span className="sr-only">{attribution}</span>}
-              <div data-dice-line="name" className="flex flex-wrap items-center gap-x-u8 gap-y-u12 text-base leading-5">
+              <div data-dice-line="name" className="flex min-h-4 flex-wrap items-center gap-x-u8 gap-y-u12 text-base leading-5">
                 <DeedIcon roll={roll} kind={kind} />
                 {who && <span className={CAP}><Who>{who}</Who></span>}
                 <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}><What>{name}</What></span>
@@ -179,13 +179,16 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
                   <span key={type} className="flex items-center gap-u4 text-ink-muted"><DamageTypeIcon type={type} size={16} /><span className={CAP}>{damageTypeName(type).toLowerCase()}</span></span>
                 ))}
                 {mode && <ModeMark mode={mode} />}
-                {secret && (
-                  <span title={secretTitle} className="pointer-events-auto flex h-[1cap] items-center">
-                    <StatusPill tone="brand">Secret{secretWhose && <span className="sr-only">{secretWhose}</span>}</StatusPill>
-                  </span>
-                )}
-                {showRoller && shownRoller && <span aria-hidden="true" data-roller className={cn('text-sm text-ink-muted', CAP)}>{shownRoller}</span>}
-                {opens && <ChevronDown aria-hidden="true" strokeWidth={2} className={cn('size-4 shrink-0 text-ink-muted transition-transform', open && 'rotate-180')} />}
+                {/* The pill and the chevron wrap together: a chevron alone on a line reads as a row of its own. */}
+                <span className="flex items-center gap-u8 empty:hidden">
+                  {secret && (
+                    <span title={secretTitle} className="pointer-events-auto flex h-[1cap] items-center">
+                      <StatusPill tone="brand">Secret{secretWhose && <span className="sr-only">{secretWhose}</span>}</StatusPill>
+                    </span>
+                  )}
+                  {showRoller && shownRoller && <span aria-hidden="true" data-roller className={cn('text-sm text-ink-muted', CAP)}>{shownRoller}</span>}
+                  {opens && <ChevronDown aria-hidden="true" strokeWidth={2} className={cn('size-4 shrink-0 text-ink-muted transition-transform', open && 'rotate-180')} />}
+                </span>
               </div>
               {attack && dealt.length > 0 && (
                 <div data-dice-line="to-hit" className={cn('text-sm leading-5 text-ink-muted lining-nums', CAP)}>

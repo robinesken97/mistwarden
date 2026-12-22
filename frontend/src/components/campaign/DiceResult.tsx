@@ -201,7 +201,7 @@ export function stamp(timestamp: string): string {
  * The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts). The hairline sits in
  * the gap before the part; the line is a clipped wrapping flex row, so a part that wraps under the name starts its line without one.
  */
-export const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
+const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 export const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;

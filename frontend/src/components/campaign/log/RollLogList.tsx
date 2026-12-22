@@ -21,12 +21,14 @@ export interface RollLogListProps {
   showRoller?: boolean;
   /** What the events' entries take (combat/EventLog). */
   events: Pick<EventEntryProps, 'columns' | 'viewerIsGm' | 'form' | 'attackInHead' | 'lineGrid'>;
+  /** The events stand in cards (the sheet's log, where they always did). */
+  framedEvents?: boolean;
   /** Drawn under the card that holds this roll (the reroll button). */
   below?: { rollId: string; node: ReactNode };
   style?: CSSProperties;
 }
 
-export default function RollLogList({ items, userId, isGmRoller, showRoller, events, below, style }: RollLogListProps) {
+export default function RollLogList({ items, userId, isGmRoller, showRoller, events, framedEvents = false, below, style }: RollLogListProps) {
   // One pass over the list as given: nothing is sorted here.
   const blocks = logBlocks(items);
   return (
@@ -38,11 +40,12 @@ export default function RollLogList({ items, userId, isGmRoller, showRoller, eve
         <div key={block.key} data-log-group className={cn('flex flex-col gap-u8', i > 0 && (blocks[i - 1].kind === 'round' ? 'pt-4' : 'mt-6 border-t border-ink/12 pt-6'))}>
           {block.head && <div className="pb-1"><GroupHead head={block.head} at={block.at} /></div>}
           {block.rows.map((row) => {
-            if (row.kind === 'event') return <div key={row.key} data-row="" className={CARD}><EventEntry event={row.event} rolls={row.rolls} {...events} time /></div>;
+            // An event draws itself as before, on the list's full width at the table: in a card of the dice panel its head's columns run into each other.
+            if (row.kind === 'event') return <div key={row.key} className={framedEvents ? CARD : 'border-y border-ink/12'}><EventEntry event={row.event} rolls={row.rolls} {...events} time /></div>;
             if (row.kind === 'line') return <LineCard key={row.key} text={row.text} who={row.who ?? block.head?.name} named={row.who} />;
             const rerolls = below && [row.roll, ...row.damage].some((r: DiceRolledEvent) => r.id === below.rollId);
             return (
-              <div key={row.key} data-row="" className="flex flex-col gap-u8">
+              <div key={row.key} className="flex flex-col gap-u8">
                 <RollCard roll={row.roll} damage={row.damage} who={row.who} userId={userId} rollerIsGM={row.roll.userId !== null && isGmRoller(row.roll.userId)} showRoller={showRoller && row.roll.userId !== userId} />
                 {rerolls && below.node}
               </div>

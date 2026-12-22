@@ -156,6 +156,7 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
                 isGmRoller={(id) => gmUserIds?.has(id) === true}
                 showRoller
                 events={{ columns, viewerIsGm, form: 'auto', attackInHead }}
+                framedEvents
                 style={{ ...rollColumns([], columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}
               />
             )}
