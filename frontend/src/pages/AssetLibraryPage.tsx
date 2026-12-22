@@ -206,7 +206,7 @@ export default function AssetLibraryPage() {
 
       <main id="main-content" className="touch-fingers max-w-7xl mx-auto px-6 py-8">
         {/* Toolbar */}
-        <div className="bg-parchment/50 border border-moss-green/20 rounded-xl p-4 mb-4">
+        <div className="bg-parchment/50 border border-hairline rounded-xl p-4 mb-4">
           <div className="flex flex-col lg:flex-row gap-4">
             {/* Search */}
             <div className="flex-1 relative">
@@ -359,7 +359,7 @@ export default function AssetLibraryPage() {
             </Button>
           </div>
         ) : filteredAssets.length === 0 ? (
-          <div className="bg-parchment/50 border border-moss-green/20 rounded-xl p-12 text-center">
+          <div className="bg-parchment/50 border border-hairline rounded-xl p-12 text-center">
             <FolderOpen className="w-16 h-16 mx-auto mb-4 text-stone-gray/30" />
             <h2 className={`${CARD_TITLE_CLASS} mb-2`}>No assets found</h2>
             <p className="text-stone-gray mb-6">

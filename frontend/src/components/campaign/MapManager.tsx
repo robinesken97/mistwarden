@@ -240,7 +240,7 @@ interface PinnedTileProps {
 /** A pinned scene: its picture with the pin (which unpins it), its name, and Show, which makes it the active scene. */
 function PinnedTile({ map, active, showing, onShow, onUnpin }: PinnedTileProps) {
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-brand/30 bg-paper">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-hairline bg-paper">
       <div className="relative h-[70px]">
         <SceneThumb map={map} className="h-full w-full" />
         {/* The 22-px badge 6 px in from the corner; the button around it a finger's size. */}

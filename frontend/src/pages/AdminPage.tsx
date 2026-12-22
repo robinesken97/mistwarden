@@ -1902,7 +1902,7 @@ export default function AdminPage() {
                               </td>
                               {/* Type */}
                               <td className="px-3 py-2">
-                                <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-parchment border border-moss-green/20 text-stone-gray">
+                                <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-parchment border border-hairline text-stone-gray">
                                   {asset.type === AssetType.MAP && <MapPin className="w-3 h-3 text-accent-ink" />}
                                   {asset.type === AssetType.TOKEN && <UserIcon className="w-3 h-3 text-brand-ink" />}
                                   {asset.type === AssetType.AUDIO && <FileAudio className="w-3 h-3 text-spirit-ink" />}
