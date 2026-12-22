@@ -2186,12 +2186,12 @@ export interface DeathSaveProposalsEvent {
   proposals: Array<{ id: string; characterId: string; d20?: number; change: DeathSaveChange; expiresAt: string }>;
 }
 
-/** `concentration.result`: a concentration save owed was rolled; to the owner and the GM only. `ended`: the campaign's auto mode ended it. */
+/** `concentration.result`: a concentration save owed was rolled; to the owner and the GM only. `ended`: the campaign's auto mode ended it. No `dc` and `damage` to the owner of a hidden save. */
 export interface ConcentrationResultEvent {
   characterId: string;
   spell: string;
-  dc: number;
-  damage: number;
+  dc?: number;
+  damage?: number;
   total: number;
   passed: boolean;
   ended: boolean;

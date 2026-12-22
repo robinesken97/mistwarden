@@ -1200,10 +1200,10 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   const before = token ? await hitPointsOf(campaignId, token) : null;
   // Read before the change: its transaction holds one connection and must not wait for another.
   const rule = token && (await zeroRuleOf(campaignId, token));
-  const dealt = (tx: Prisma.TransactionClient, amount: number) => landed(tx, event.id, (stored) => {
+  const dealt = (tx: Prisma.TransactionClient, amount: number, told = amount) => landed(tx, event.id, (stored) => {
     const t = stored.targets[index];
     if (t.damage?.applied !== false) throw new Error('that damage is dealt already');
-    t.damage = { ...t.damage, applied: true, amount };
+    t.damage = { ...t.damage, applied: true, amount, ...(told !== amount && { told }) };
     if (!rule) return;
     // shortcut: a knock-out is known only from a `down` already proposed; a blow that becomes a drop only while it waits reads `killed`.
     const zero = zeroOf(before, amount, rule, t.consequences?.some((c) => c.kind === 'down') === true);
@@ -1217,11 +1217,11 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   if (damage.amount === 0) {
     await prisma.$transaction((tx) => dealt(tx, 0));
   } else if (creature.characterId) {
-    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx) => dealt(tx, damage.amount));
+    await changeCharacterHitPoints(io, campaignId, creature.characterId, -damage.amount, undefined, credited, target.critical === true, (tx, { taken, told }) => dealt(tx, taken, told));
   } else {
     // The parts before the defenses: damageToken acts them itself.
     const parts = (damage.parts ?? []).map((p) => ({ amount: p.from, type: p.type ?? null }));
-    await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attackerCharacterId: credited }, undefined, dealt);
+    await damageToken(io, campaignId, { mapId: creature.mapId, tokenId: creature.tokenId, parts, traits: event.damage?.traits ?? { magical: !!event.spell }, attackerCharacterId: credited }, undefined, (tx, amount) => dealt(tx, amount));
   }
 }
 

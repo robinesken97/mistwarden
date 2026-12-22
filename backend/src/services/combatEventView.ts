@@ -161,7 +161,9 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
       applied: told ? damage.applied : applied,
       // Half on a failed save is the creature's own doing (Evasion): told where its defenses are.
       ...(damage.half && (target.outcome === 'success' || showDefenses) && { half: true }),
-      ...(applied && (showDefenses || hp) && { amount: damage.amount }),
+      // The GMs (a co-DM is one) read the whole event. Anyone else who may read the target's hit points, its owner and the caster
+      // alike, reads the damage without what it took of hit points they are not shown; who reads the defenses alone reads it whole.
+      ...(applied && (showDefenses || hp) && { amount: hp ? damage.told ?? damage.amount : damage.amount }),
       ...(showDefenses && { defenses: damage.defenses }),
     };
   } else if (target.outcome === 'success' && event.damage && event.onSuccess?.damage !== 'none' && target.passedBy !== SCULPT_SPELLS && !told) {

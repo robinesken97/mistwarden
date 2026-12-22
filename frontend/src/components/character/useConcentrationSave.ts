@@ -46,12 +46,13 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   /** The token the roll is made for (the server masks or hides it as the token says), and a secret roll. */
   rollContext?: { tokenId?: string; mapId?: string; secret?: boolean };
   /** Without a joined table: rolls the save in the page's own log and saves the sheet (no `roll` where nothing can roll), or takes it off. */
-  local?: { roll?: (save: { dc: number; damage: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
+  local?: { roll?: (save: { dc: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
 }): ConcentrationSave {
   const [result, setResult] = useState<ConcentrationCheck | null>(null);
   const owed = concentration?.pendingSaves?.[0] ?? null;
   const spell = concentration?.spell ?? '';
   const table = !!socket && mayRoll;
+  const dc = owed?.dc;
 
   useEffect(() => {
     if (!socket) return;
@@ -63,23 +64,28 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
     return () => { socket.off('concentration.result', said); };
   }, [socket, characterId]);
 
+  const ask = () => { socket?.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); };
   const roll = table
-    ? () => { setResult(null); socket!.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); }
-    : local?.roll && mayRoll && owed
-      ? () => { void local.roll!(owed, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
+    ? () => { setResult(null); ask(); }
+    : local?.roll && mayRoll && owed && dc !== undefined // without its DC only the server can judge it
+      ? () => { void local.roll!({ dc }, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
       : undefined;
 
-  // Auto: the owner's page rolls it as soon as it shows it, once for each save owed. Two pages of the owner's asking
-  // at once is harmless: the server takes the save off as it rolls, and a request that finds none does nothing.
+  // Auto: the owner's page rolls it as soon as it shows it, once for each save owed, also when the table comes or goes meanwhile: the
+  // other side may have it already. Two saves can look the same (a hidden one has no numbers), so a page that asked the table asks it
+  // again for each read of the sheet that owes one. Asking too often is harmless: the server takes the save off as it rolls, and a
+  // request that finds none does nothing, so the result shown stays.
   const owedKey = owed ? `${concentration?.pendingSaves?.length}:${owed.dc}:${owed.damage}` : null;
-  const asked = useRef<string | null>(null);
+  const asked = useRef<{ key: string; read: unknown } | null>(null); // `read`: the sheet's concentration the table was asked for, null for a roll of the page's own
   useEffect(() => {
     if (!owedKey) { asked.current = null; return; }
-    if (mode !== 'auto' || !ownsCharacter || !roll || asked.current === owedKey) return;
-    asked.current = owedKey;
-    roll();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each save owed
-  }, [owedKey, mode, ownsCharacter]);
+    const last = asked.current;
+    if (mode !== 'auto' || !ownsCharacter || !roll) return;
+    if (last?.key === owedKey && !(table && last.read && last.read !== concentration)) return;
+    asked.current = { key: owedKey, read: table ? concentration : null };
+    if (table) ask(); else roll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each read or save owed
+  }, [owedKey, concentration, table, mode, ownsCharacter]);
 
   return {
     check: owed ? { ...owed, spell } : result,

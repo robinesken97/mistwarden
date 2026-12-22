@@ -68,6 +68,7 @@ import { getState as getCombatState, setState as setCombatState } from '../webso
 import { resendInitiativeState } from './initiative';
 import { emitHitPoints, emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { sheetOffEffects } from './effectFollow';
+import { sheetWithoutHiddenSaves } from '../utils/concentrationSaves';
 import { readFormHp } from '../utils/characterHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
@@ -521,7 +522,7 @@ export async function endFormsLeaving(tx: Prisma.TransactionClient, where: Prism
   for (const { id, campaignId, gameSystem, data } of await tx.character.findMany({ where: { id: { in: ids } }, select: { id: true, campaignId: true, gameSystem: true, data: true } })) {
     const form = formOf(data);
     const own = form ? withoutForm(data) : data;
-    const sheet = campaignId ? sheetOffEffects(gameSystem, own) : own;
+    const sheet = campaignId ? sheetOffEffects(gameSystem, own) : sheetWithoutHiddenSaves(own);
     if (sheet !== data) await tx.character.update({ where: { id }, data: { data: toJson(sheet) } });
     if (!form) continue;
     const rows: EndedRow[] = [];

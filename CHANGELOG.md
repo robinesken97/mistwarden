@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the head of the new sheet and stat block)
+- One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
+
+### Fixed (the slot level menu)
+- In the Cast and Add menus "level", the dice and "left" stand under each other in every row; on a narrow phone a long pact count wraps instead of running off the screen.
+
 ### Fixed (a higher slot rolls every damage of a spell)
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
 
@@ -31,7 +37,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (combat entries and hit points)
 - Damage, healing and effects of a combat entry land exactly once, also when the server stops in between or Apply is pressed twice. Where a part could not be stored, Apply does only the rest.
 - A hit point maximum raised by an effect the DM hides is told to the DM alone: players read the maximum and the current hit points without it, on the roster, the token bars, the sheet and in healing. The roster now counts a raised maximum (Aid) from the start.
+- The damage of an applied combat entry is told to players as the hit points they are shown say it, live, after a reload and in the log. The DM reads the full amount.
 - A character that leaves its campaign, or a copy of it, no longer keeps hit points above its own maximum.
+- A concentration save for damage above 0 hit points, on a character whose hit points the players are shown lower, tells its DC and damage to the DM alone. The player still rolls it, and reads whether it held.
+- A player who types the current hit points they are shown at the table no longer lowers the stored ones.
 
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
