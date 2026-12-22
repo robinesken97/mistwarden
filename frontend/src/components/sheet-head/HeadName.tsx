@@ -3,8 +3,8 @@
  * The first lines of the head of a sheet or a stat block: the name (with a pill such as "View only"), the type line under
  * it, its parts wrapping whole, and at the right the state rings and buttons. As the sketches draw it: the box is at least
  * 44 px high with name and type line centred in it, the owner gives 12 px of padding above. Rings and buttons are centred on name and type line together
- * and overhang them, so they never move the name; a type line too long to stand beside them runs full width under them, and
- * they are centred on the name alone. A stat block's sketch wraps beside them instead and ends the type line 10 px short.
+ * and overhang them, so they never move the name; a type line too long to stand beside them runs full width under a 44 px
+ * line of the name, and they are centred on the name alone. A stat block's sketch wraps beside them instead and ends the type line 10 px short.
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -52,8 +52,8 @@ export default function HeadName({ name, type, pill, rings, buttons, creature }:
 
   const typed = !!type && type.length > 0;
   return (
-    <div ref={box} data-head-name className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2">
-      <div className="col-start-1 row-start-1 flex min-w-0 items-start gap-2">
+    <div ref={box} data-head-name className={cn('grid min-h-11 grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2', wide && !creature && 'grid-rows-[minmax(2.75rem,auto)_auto]')}>
+      <div className="col-start-1 row-start-1 flex min-w-0 items-start gap-2 self-center">
         <h2 className={cn('min-w-0 font-body text-2xl leading-[1.875rem] font-bold break-words text-ink', INK)}>{name}</h2>
         {pill && (
           <span className={cn(INK_ROW, 'shrink-0 text-2xl font-bold')}>

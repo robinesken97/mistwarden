@@ -9,13 +9,13 @@
 
 import { useState, type ReactNode } from 'react';
 import {
-  Backpack, BookOpen, Check, CircleCheckBig, Footprints, MoreHorizontal, PawPrint, Pin, ScrollText, Shield,
+  Backpack, BookOpen, Check, CircleCheckBig, CirclePlus, Footprints, MoreHorizontal, PawPrint, Pin, ScrollText, Shield,
   Sparkles, Star, RotateCcw, UserRound, X, Zap,
   type LucideIcon,
 } from 'lucide-react';
 import HeadAbilities, { type HeadAbility, type HeadSave } from '@/components/sheet-head/HeadAbilities';
 import HeadFacts, { type HeadFact } from '@/components/sheet-head/HeadFacts';
-import InkIcon from '@/components/sheet-head/InkIcon';
+import InkIcon, { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import HeadState from '@/components/sheet-head/HeadState';
 import StateIcon from '@/components/ui/StateIcon';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
@@ -30,6 +30,7 @@ import Button from '@/components/ui/Button';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import IconButton from '@/components/ui/IconButton';
+import { Row } from '@/components/ui/Row';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { getThemeById, applyThemeColors } from '@/themes';
@@ -75,6 +76,7 @@ const SHEET_TABS: HeadTab<string>[] = [
   { id: 'spells', label: 'Spells', icon: BookOpen }, { id: 'effects', label: 'Effects', icon: Sparkles, badge: 4 },
 ];
 const noSpells = SHEET_TABS.filter((t) => t.id !== 'spells').map((t) => ({ ...t, badge: undefined }));
+const FORM_TABS = SHEET_TABS.map((t) => (t.badge ? { ...t, badge: 2 } : t));
 const BLOCK_TABS: HeadTab<string>[] = [{ id: 'sheet', label: 'Block', icon: ScrollText }, { id: 'effects', label: 'Effects', icon: Sparkles }];
 const MAGE_TABS: HeadTab<string>[] = [BLOCK_TABS[0], { id: 'spells', label: 'Spells', icon: BookOpen }, BLOCK_TABS[1]];
 
@@ -118,23 +120,46 @@ const UNCONSCIOUS = <HeadState label="Unconscious" tone="harm" onClick={noop}><S
 const DOWN_TABS = SHEET_TABS.map((t) => (t.badge ? { ...t, badge: 1 } : t));
 const DEAD_TABS = SHEET_TABS.map((t) => (t.badge ? { ...t, badge: undefined } : t));
 
+/** The sketch's Wild Shape block: a view switch (`.seg.two`), then the form's row with its bonus action mark. */
 function FormSwitch() {
-  const half = 'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg text-sm';
+  const half = cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold', SKETCH_LINE);
+  const figures = cn('font-normal', INK);
   return (
     <>
-      <div className="mt-3 flex gap-1 rounded-[10px] bg-fill p-0.5" role="group" aria-label="Which hit points to show">
-        <button type="button" aria-pressed="true" className={cn(half, 'bg-brand/22 font-bold text-ink')}><PawPrint className="size-4" aria-hidden="true" />Brown Bear 34 / 34</button>
-        <button type="button" aria-pressed="false" className={cn(half, 'text-ink-muted')}>
-          <span className="flex size-6 items-center justify-center rounded-full border-2 border-token-player text-xs font-bold text-ink">T</span>Tamsin 45 / 59
+      <div className="mt-[9.4px] grid h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5" role="group" aria-label="Which sheet">
+        <button type="button" aria-pressed="true" aria-label="Brown Bear, 34 / 34 hit points" className={cn(half, 'bg-brand-ink/22 text-ink')}>
+          <PawPrint className="size-4 shrink-0 text-brand-ink" aria-hidden="true" /><span className={INK}>Brown Bear</span><span className={figures}>34 / 34</span>
+        </button>
+        <button type="button" aria-pressed="false" aria-label="Tamsin, 45 / 59 hit points" className={cn(half, 'text-ink-muted')}>
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-token-player-ink text-xs font-bold text-ink"><span className={INK}>T</span></span>
+          <span className={INK}>Tamsin</span><span className={figures}>45 / 59</span>
         </button>
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-col gap-3 text-sm"><span className={cn('font-semibold text-ink', INK)}>You are a Brown Bear.</span><span className={cn('text-ink-muted', INK)}>4 hours left</span></div>
-        <Button variant="soft">Revert</Button>
+      {/* 1.7 px: the sketch's 16 px to the hit points, whose own margin is 14.3. A padding, which does not collapse with it. */}
+      <div className="mt-3 pb-[1.7px]">
+        <Row
+          flush
+          lead={(
+            <span className={cn('relative flex size-10 items-center justify-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary', SKETCH_LINE)}>
+              <PawPrint className="size-5" aria-hidden="true" />
+              <span role="img" aria-label="Bonus action" title="Bonus action." className="absolute -right-1.5 -bottom-1.5 flex size-4.5 items-center justify-center rounded-full bg-surface text-brand-ink shadow-[0_0_0_2px_var(--color-surface)]">
+                <CirclePlus className="size-3" aria-hidden="true" />
+              </span>
+            </span>
+          )}
+          title={<span className="font-semibold">You are a Brown Bear.</span>}
+          line="4 hours left"
+          trailing={<Button variant="soft" className="w-18 px-0! text-sm!">Revert</Button>}
+        />
       </div>
     </>
   );
 }
+
+const WILD_SHAPE_RINGS = [
+  <HeadState key="conc" label="Concentrating on Flaming Sphere" tone="concentration" onClick={noop}><StateIcon name="concentrating" size={18} /></HeadState>,
+  <HeadState key="paw" label="Wild Shape, Brown Bear" tone="plain" onClick={noop}><PawPrint className="size-4.5" aria-hidden="true" /></HeadState>,
+];
 
 interface CaseProps {
   name: ReactNode;
@@ -275,7 +300,7 @@ export default function SheetHeadDev() {
         <Case id="stable" title="Stable" tabs={DOWN_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} rings={UNCONSCIOUS} buttons={more} />} head={down('Stable', <Sentence>Unconscious. 1 HP returns in 1d4 hours.</Sentence>)} />
         <Case id="dead" title="Dead" tabs={DEAD_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} buttons={more} />} head={down('Dead', <Sentence>Only magic brings Aldric back.</Sentence>)} />
 
-        <Case id="form" title="Wild Shape" tabs={noSpells} name={<HeadName name="Tamsin" type={['Brown Bear', 'Large beast', 'CR 1']} rings={<HeadState label="Wild Shape" tone="concentration" onClick={noop}><PawPrint className="size-4.5" aria-hidden="true" /></HeadState>} buttons={more} />} head={(
+        <Case id="form" title="Wild Shape" tabs={FORM_TABS} name={<HeadName name="Tamsin" type={['Brown Bear', 'Large beast', 'CR 1']} rings={WILD_SHAPE_RINGS} buttons={more} />} head={(
           <>
             <FormSwitch />
             <HeadHitPoints current={34} max={34} onPress={noop} />

@@ -161,7 +161,7 @@ export default function CharacterContextMenu({
                     if (!item.keepsOpen) onClose();
                   }}
                   className={look === 'panel'
-                    ? 'flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base text-ink hover:bg-fill disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11'
+                    ? `flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11 ${(item.tone ?? 'plain') === 'plain' ? 'text-ink hover:bg-fill' : toneClass(item)}`
                     : `w-full flex items-center gap-3 px-4 py-2 pointer-coarse:min-h-11 text-sm hover:bg-moss-green/10 transition-colors ${toneClass(item)}`}
                 >
                   {Icon && <Icon className="w-4 h-4" />}

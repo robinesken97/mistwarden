@@ -27,8 +27,11 @@ interface Open { slot: TurnSlotId; button: HTMLButtonElement; byKeyboard: boolea
 /** The tap area is 44 px high; the visible fill is each sketch's own, a sheet's 28 px and 8 past the words, a stat block's the whole 44 at the words' width. */
 const FILL = { sheet: 'before:-inset-x-2 before:h-7', creature: 'before:inset-x-0 before:h-11' };
 const FIELD = 'relative isolate outline-hidden before:absolute before:top-1/2 before:-z-10 before:-translate-y-1/2 before:rounded-lg before:transition-colors hover:before:bg-fill aria-expanded:before:bg-fill focus-visible:before:outline-2 focus-visible:before:outline-brand after:absolute after:-inset-x-2 after:top-1/2 after:h-11 after:-translate-y-1/2';
-/** Under 330 px of row the count of Bonus and Reaction stands above the end of its word, so the four still fit. */
-const BADGE_ABOVE = '@max-[20.625rem]:absolute @max-[20.625rem]:-top-[11px] @max-[20.625rem]:right-0 @max-[20.625rem]:ml-0 @max-[20.625rem]:h-3.5 @max-[20.625rem]:min-w-3.5 @max-[20.625rem]:px-[3px]';
+/**
+ * Under 330 px of row the count of Bonus and Reaction stands above the end of its word, so the four still fit. The sketch
+ * says -11 px from its 16 px line box, which is -14 px from this 1cap one: 2 px under the hairline.
+ */
+const BADGE_ABOVE = '@max-[20.625rem]:absolute @max-[20.625rem]:-top-[14px] @max-[20.625rem]:right-0 @max-[20.625rem]:ml-0 @max-[20.625rem]:h-3.5 @max-[20.625rem]:min-w-3.5 @max-[20.625rem]:px-[3px]';
 
 function Field({ field: { slot, word, used, badge }, live, trim }: { field: TurnField; live: boolean; trim: boolean }) {
   return (
