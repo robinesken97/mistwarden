@@ -146,6 +146,6 @@ export async function dispelEffect(io: Server, member: EffectMember, data: Effec
   if (check && !passed) return { ok: true, ended: false, check };
 
   await resendEffects(member.campaignId, io);
-  if (count > 0) await clearEffectConditions([row]);
+  if (count > 0) await clearEffectConditions([row], { spellOver: true });
   return { ok: true, ended: count > 0, ...(check && { check }) };
 }

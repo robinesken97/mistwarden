@@ -142,7 +142,7 @@ export function legendaryRefusal(now: { conditions?: readonly string[]; ownTurn?
 }
 
 /** The conditions that make a creature incapacitated (SRD 5.1, Conditions: Incapacitated, and those that say so). */
-const INCAPACITATING = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
+export const INCAPACITATING = ['incapacitated', 'paralyzed', 'petrified', 'stunned', 'unconscious'];
 
 /**
  * A count one up or down from what is stored now, between none and all: two windows, or two taps before the answer,

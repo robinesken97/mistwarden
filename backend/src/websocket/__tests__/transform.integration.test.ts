@@ -44,7 +44,7 @@ type Answer = { ok: boolean; error?: string; form?: Record<string, unknown> | nu
 const callOnce = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 // The server lets one user start or revert a form ten times a second, whatever sockets they use (shared.ts SOCKET_CEILINGS),
 // and a fast run passes that across tests. A refused event is not counted, so ask again until it is answered for real.
-const SHAPE_CEILING = /^Too many shape changes/;
+const SHAPE_CEILING = /^Too many (shape changes|requests for forms)/;
 const call = async (socket: ClientSocket, event: string, payload: unknown): Promise<Answer> => {
   const deadline = Date.now() + 5000;
   for (;;) {
@@ -269,6 +269,33 @@ describe('the spells', () => {
     expect(await rows()).toHaveLength(0);
   });
 
+  it.each([['reverted by its player', 'revert'], ['its hit points at 0', 'zero']] as const)('Polymorph, %s: the caster\'s concentration on it ends', async (_how, reason) => {
+    await prisma.character.update({ where: { id: wizard }, data: { data: toJson({ characterName: 'Wren', level: 9, hp: { current: 40, maximum: 40, temporary: 0 }, concentration: { spell: 'Polymorph' } }) } });
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+    const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');
+    if (reason === 'revert') await call(gm, 'character.form.revert', { characterId: druid });
+    else gm.emit('character.hp.update', { characterId: druid, delta: -500 });
+    expect(await ended).toMatchObject({ reason });
+    expect(await rows()).toHaveLength(0);
+    expect((await sheetOf(wizard) as { concentration?: unknown }).concentration).toBeNull();
+  });
+
+  it.each(['revert', 'zero'] as const)('a caster in its own form (%s): the last sheet sent no longer concentrates', async (reason) => {
+    await prisma.character.update({ where: { id: wizard }, data: { data: toJson({ characterName: 'Wren', level: 9, hp: { current: 40, maximum: 40, temporary: 0 }, concentration: { spell: 'Polymorph' } }) } });
+    expect((await call(gm, 'character.form.start', { characterId: wizard, creatureId: wolf, source: { kind: 'spell', name: 'Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
+    const sent: Array<{ characterId: string; data?: { concentration?: unknown } }> = [];
+    const listen = (event: string, payload: (typeof sent)[number]) => { if (event === 'character.updated') sent.push(payload); };
+    other.onAny(listen);
+    const ended = waitForEvent(gm, 'character.form.ended');
+    if (reason === 'revert') await call(gm, 'character.form.revert', { characterId: wizard });
+    else gm.emit('character.hp.update', { characterId: wizard, delta: -12 });
+    await ended;
+    await call(other, 'effect.end', { id: randomUUID() });
+    other.offAny(listen);
+    expect((await sheetOf(wizard) as { concentration?: unknown }).concentration).toBeNull();
+    expect(JSON.stringify(sent.at(-1))).toContain('"concentration":null');
+  });
+
   it('True Polymorph held for its whole hour lasts until dispelled: a row with no clock keeps it, and ending that row ends it', async () => {
     expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: bear, source: { kind: 'spell', name: 'True Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
     const lasting = waitForEvent<{ permanent?: boolean }>(gm, 'character.form.started');
@@ -296,6 +323,115 @@ describe('the spells', () => {
 
   it('a spell that does not transform is refused', async () => {
     expect(await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'spell', name: 'Fireball' } })).toMatchObject({ ok: false, error: expect.stringMatching(/not a spell that transforms/) });
+  });
+});
+
+describe('Wild Shape and a druid who cannot act (SRD 5.1)', () => {
+  beforeEach(() => reset());
+  const condition = (name: string) => ({ name: `Test ${name}`, source: { kind: 'spell', name: `Test ${name}` }, modifiers: [{ kind: 'condition', condition: name }] });
+  const give = async (name: string) => expect((await call(gm, 'effect.apply', { targets: [{ characterId: druid }], effect: condition(name) })).ok).toBe(true);
+
+  it.each([
+    ['at 0 hit points', { hp: { current: 0, maximum: 27, temporary: 0 } }, /0 hit points/],
+    ['unconscious', { conditions: ['unconscious'] }, /unconscious/],
+    ['incapacitated by another condition', { conditions: ['paralyzed'] }, /paralyzed/],
+  ])('does not start %s, for the owner or the GM: no use spent, no form', async (_how, change, why) => {
+    await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...(await sheetOf(druid)), ...change }) } });
+    for (const who of [owner, gm]) {
+      expect(await call(who, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).toEqual({ ok: false, error: expect.stringMatching(why) });
+    }
+    const sheet = await sheetOf(druid);
+    expect(sheet.hp.form).toBeUndefined();
+    expect(sheet.featuresAndTraits?.[0].uses?.used).toBe(0);
+    expect(await rows()).toHaveLength(0);
+  });
+
+  it('ends by itself when the druid falls unconscious, by a spell too: the looks are back, its row is gone', async () => {
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    const ended = waitForEvent<Record<string, unknown>>(gm, 'character.form.ended');
+    await give('unconscious');
+    expect(await ended).toEqual({ characterId: druid, name: `Wolf ${runId}`, reason: 'ended' });
+    const sheet = await sheetOf(druid);
+    expect(sheet.hp).toEqual({ current: 20, maximum: 27, temporary: 0 });
+    expect((sheet as { conditions?: string[] }).conditions).toEqual(['unconscious']);
+    expect((await druidToken()).imageUrl).toBe('/api/assets/tokens/fern');
+    expect((await rows()).map((r) => (r.effect as { name: string }).name)).toEqual(['Test unconscious']);
+  });
+
+  it.each([
+    ['Wild Shape', { kind: 'feature' }, 'paralyzed'],
+    ['Polymorph', { kind: 'spell', name: 'Polymorph' }, 'unconscious'],
+  ])('%s lasts while the character is %s', async (_name, source, held) => {
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source })).ok).toBe(true);
+    await give(held);
+    // The end would follow the sheet's send; wait past it.
+    await new Promise((r) => setTimeout(r, 400));
+    expect((await sheetOf(druid)).hp.form).toMatchObject({ current: 11 });
+  });
+});
+
+describe('the campaign\'s own creatures', () => {
+  let own = '';
+  beforeAll(async () => {
+    own = (await beast(`Own Fox ${runId}`, '0', 3, '40 ft.', null)).id;
+    await prisma.creatureTemplate.update({ where: { id: own }, data: { campaignId, source: 'homebrew' } });
+  });
+  afterAll(() => prisma.creatureTemplate.deleteMany({ where: { id: own } }));
+  beforeEach(() => reset());
+
+  it('are the GM\'s to choose: a player is answered as for an id that is not there, by a feature or a spell', async () => {
+    const unknown = await call(owner, 'character.form.start', { characterId: druid, creatureId: randomUUID(), source: { kind: 'feature' } });
+    expect(unknown).toEqual({ ok: false, error: 'Creature not found' });
+    for (const source of [{ kind: 'feature' }, { kind: 'spell', name: 'Polymorph', casterCharacterId: druid }]) {
+      expect(await call(owner, 'character.form.start', { characterId: druid, creatureId: own, source })).toEqual(unknown);
+    }
+    expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: own, source: { kind: 'feature' } })).ok).toBe(true);
+  });
+});
+
+describe('character.form.options', () => {
+  beforeEach(() => reset());
+  const made: string[] = [];
+  const tag2024 = `custom:new-${runId}`;
+  afterAll(async () => {
+    await prisma.creatureTemplate.deleteMany({ where: { id: { in: made } } });
+    await prisma.librarySource.deleteMany({ where: { tag: tag2024 } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { contentPolicy: '2014-only' } });
+  });
+  type Option = { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null };
+  /** This run's creatures of the answer: the test database may hold others. */
+  const options = async (socket: ClientSocket, characterId = druid) => {
+    const answer = await call(socket, 'character.form.options', { characterId }) as Answer & { options?: Option[] };
+    return { ...answer, options: answer.options?.filter((o) => o.name.includes(runId)) };
+  };
+
+  it('lists the beasts the druid may become now, by challenge and then name; more with its level', async () => {
+    made.push((await beast(`Adder ${runId}`, '1/4', 2, '30 ft.', null)).id);
+    expect(await options(owner)).toEqual({ ok: true, options: [
+      { id: made[0], name: `Adder ${runId}`, challengeRating: '1/4', creatureType: 'Medium beast', speed: '30 ft.' },
+      { id: wolf, name: `Wolf ${runId}`, challengeRating: '1/4', creatureType: 'Medium beast', speed: '40 ft.' },
+    ] });
+    await reset(8);
+    expect((await options(owner)).options?.map((o) => o.name)).toEqual([`Hawk ${runId}`, `Adder ${runId}`, `Wolf ${runId}`, `Bear ${runId}`]);
+  });
+
+  it('shows a beast printed in both editions once, in the campaign\'s edition', async () => {
+    await prisma.librarySource.create({ data: { tag: tag2024, edition: '2024' } });
+    const newer = await beast(`Wolf ${runId}`, '1/4', 11, '40 ft.', null);
+    made.push(newer.id);
+    await prisma.creatureTemplate.update({ where: { id: newer.id }, data: { source: tag2024 } });
+    const wolves = async () => (await options(owner)).options?.filter((o) => o.name.startsWith('Wolf')).map((o) => o.id);
+    // 2014 only: the newer print is not listed at all.
+    expect(await wolves()).toEqual([wolf]);
+    await prisma.campaign.update({ where: { id: campaignId }, data: { contentPolicy: '2024-legacy-fallback' } });
+    expect(await wolves()).toEqual([newer.id]);
+    // The newer print is no beast: the older one of the name does not come back for it.
+    await prisma.creatureTemplate.update({ where: { id: newer.id }, data: { creatureType: 'Medium celestial' } });
+    expect(await wolves()).toEqual([]);
+  });
+
+  it('answers a character without such a feature with why', async () => {
+    expect(await call(other, 'character.form.options', { characterId: wizard })).toEqual({ ok: false, error: 'The character has no feature that transforms' });
   });
 });
 

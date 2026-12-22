@@ -7,7 +7,7 @@
  * error on the socket, showed the reason in a tab that might not be open.
  */
 
-import { it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { DiceRollAck, DiceRollEvent } from '@/types';
 
@@ -78,4 +78,85 @@ it('names a token for a roll only with its map, never with a null', () => {
   expect(tokenRollFields('tok-1', 'map-1')).toEqual({ tokenId: 'tok-1', mapId: 'map-1' });
   expect(tokenRollFields('tok-1', null)).toEqual({});
   expect(tokenRollFields(undefined, 'map-1')).toEqual({});
+});
+
+/** A damage roll names the attack it belongs to; the server checks it (backend services/dice.ts attackOf). */
+describe('the attack a damage roll belongs to', () => {
+  const sent = () => rollDice.mock.calls.map(([roll]) => roll.attackRollId);
+  const make = async (...rolls: DiceRollEvent[]) => {
+    let n = 0;
+    rollDice.mockImplementation(async () => ({ ok: true, id: `r-${(n += 1)}` }));
+    for (const roll of rolls) {
+      // A page's own hook each time: the sheet and the roll menu share what was attacked with.
+      const { result } = renderHook(() => useTableRoll(socket as never));
+      await act(async () => { await result.current(roll); });
+    }
+    return sent();
+  };
+  const attack = (name: string, who: Partial<DiceRollEvent>, suffix = ''): DiceRollEvent => ({ expression: '1d20', purpose: `${name} Attack${suffix}`, ...who });
+  const damage = (name: string, who: Partial<DiceRollEvent>, suffix = ''): DiceRollEvent => ({ expression: '1d8', purpose: `${name} Damage${suffix}`, ...who });
+
+  it.each([
+    ['plain', '', ''],
+    ['with the mode and its reason, and a damage line', ' (Advantage: Prone)', ' (slashing)'],
+    ['a versatile weapon in two hands', ' (Advantage)', ' (Two-handed)'],
+  ])('is sent: %s', async (what, mode, line) => {
+    const who = { characterId: `a-${what}` };
+    expect(await make(attack('Longsword', who, mode), damage('Longsword', who, line))).toEqual([undefined, 'r-1']);
+  });
+
+  it('is the last attack of that creature', async () => {
+    const who = { tokenId: 'orc', mapId: 'm' };
+    expect(await make(attack('Club', who), attack('Club', who), damage('Club', who))).toEqual([undefined, undefined, 'r-2']);
+  });
+
+  it('is left out for another weapon, another creature, damage without an attack, and an attack long ago', async () => {
+    const who = { characterId: 'b' };
+    expect(await make(attack('Fire', who), damage('Fire Bolt', who), damage('Fire', { characterId: 'c' }), damage('Fire', {}))).toEqual([undefined, undefined, undefined, undefined]);
+    rollDice.mockClear();
+    vi.useFakeTimers();
+    try {
+      await make(attack('Dagger', who));
+      vi.advanceTimersByTime(11 * 60 * 1000);
+      expect(await make(damage('Dagger', who))).toEqual([undefined, undefined]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  // What the sheets and prompts send for one character: the plain roll its id, the others its name with the id nested, a reaction its token.
+  it.each<[string, (id: string) => Partial<DiceRollEvent>]>([
+    ['a reroll or a d20 counted as 20', (id) => ({ kind: 'attack', dieAction: { characterId: id, featureIndex: 0, featureName: 'Luck' } })],
+    ['an extra d20', (id) => ({ kind: 'attack', extraD20: { characterId: id, featureIndex: 0, featureName: 'Lucky' } })],
+    ['a granted die added to it', (id) => ({ kind: 'attack', grantedDie: { characterId: id, index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration' } })],
+    ['a foretold d20', (id) => ({ foretold: { characterId: id, value: 17 } })],
+    ['a reaction made for the token', (id) => ({ tokenId: `t-${id}`, mapId: 'm', characterId: id })],
+    ['one that carries the name alone', () => ({})],
+  ])('is the newest, whichever way it names the character: %s', async (what, how) => {
+    const id = `e-${what}`;
+    const plain = { characterId: id, characterName: `Aldra ${what}` };
+    const other = { characterName: plain.characterName, ...how(id) };
+    expect(await make(attack('Rapier', plain), attack('Rapier', other, ' (Advantage: Prone)'), damage('Rapier', plain))).toEqual([undefined, undefined, 'r-2']);
+    rollDice.mockClear();
+    expect(await make(attack('Rapier', other), attack('Rapier', plain), damage('Rapier', plain))).toEqual([undefined, undefined, 'r-2']);
+  });
+
+  it('is not that of another creature of the same name', async () => {
+    const goblin = (tokenId: string) => ({ tokenId, mapId: 'm', characterName: 'Goblin' });
+    expect(await make(attack('Scimitar', goblin('g1')), damage('Scimitar', goblin('g2')), damage('Scimitar', goblin('g1')))).toEqual([undefined, undefined, 'r-1']);
+  });
+
+  it('is not a die rolled alone for the attack, which leaves the attack as it was', async () => {
+    const plain = { characterName: 'Pell' };
+    const alone: DiceRollEvent = { expression: '1d6', kind: 'attack', purpose: 'Sling Attack', characterName: 'Pell', grantedDie: { characterId: 'f', index: 0, die: 6, from: 'Lia', featureName: 'Bardic Inspiration', alone: true } };
+    expect(await make(attack('Sling', plain), alone, damage('Sling', plain))).toEqual([undefined, undefined, 'r-1']);
+  });
+
+  it('is left out where the attack was refused', async () => {
+    const who = { characterId: 'd' };
+    rollDice.mockResolvedValueOnce({ ok: false, error: 'No.' });
+    const { result } = renderHook(() => useTableRoll(socket as never));
+    await act(async () => { await result.current(attack('Mace', who)); });
+    expect(await make(damage('Mace', who))).toEqual([undefined, undefined]);
+  });
 });

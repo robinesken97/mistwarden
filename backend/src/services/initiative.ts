@@ -64,6 +64,8 @@ import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { budgetsOf } from './movement';
 import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
+import { fightMoment, storedFight } from './rollFight';
+import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
 // A cycle (combatEvents.ts imports this file), used at call time only.
 import { turnPassRefusal } from './combatEvents';
@@ -585,13 +587,17 @@ export async function rollInitiative(
     // A token some player is not sent makes a secret roll: the roller
     // and the GM see it, in the history too.
     const secret = !(await sentToEveryPlayer(campaignId, token, mapId));
+    // Rolled while the fight runs (a creature that joins it): the round and turn, as services/dice.ts keeps them.
+    const moment = fightMoment(campaignId);
+    const facts = moment ? { fight: await storedFight(campaignId, moment, { userId: actor.userId, tokenId }) } : {};
+    const factsFor = (r: Recipient) => rollFactsSentTo({ userId: actor.userId, breakdown: facts }, r.userId, r.role === 'GM');
     const stored = await prisma.diceRoll.create({
       data: {
         campaignId,
         userId: actor.userId,
         expression: usedExpression,
         result: rolledValue,
-        breakdown: toJson(roll),
+        breakdown: toJson({ ...roll, ...facts }),
         characterName: publicName,
         realName: publicName !== token.name && token.name ? token.name : null,
         purpose: `${publicName} Initiative`,
@@ -622,9 +628,9 @@ export async function rollInitiative(
       const isRoller = r.userId === actor.userId;
       if (secret && !isRoller && r.role !== 'GM') continue;
       if (secret && !isRoller) {
-        r.emit('dice.rolled.secret', { ...forRole(rollData, 'GM'), originalRoller: actor.userId, isAuditView: true });
+        r.emit('dice.rolled.secret', { ...forRole(rollData, 'GM'), ...factsFor(r), originalRoller: actor.userId, isAuditView: true });
       } else {
-        r.emit('dice.rolled', forRole(isRoller ? named : rollData, r.role));
+        r.emit('dice.rolled', { ...forRole(isRoller ? named : rollData, r.role), ...factsFor(r) });
       }
     }
   });
