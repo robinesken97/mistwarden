@@ -12,6 +12,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MENU_ROW_CLASSES, commandLook, flipOntoScreen, type FlatMenuItem, type MenuAction } from '@/components/ui/menu';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { cn } from '@/utils/cn';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
@@ -26,6 +27,8 @@ interface CharacterContextMenuProps {
   autoFocus?: boolean;
   /** What the menu is on, the character or the combatant, which names it as an action sheet. */
   title?: string;
+  /** The app's open menu box (bogen-final's turn menu: 200 wide, rows of 32 px, 44 on a touch screen) in place of the older popover. */
+  look?: 'panel';
 }
 
 export default function CharacterContextMenu({
@@ -35,6 +38,7 @@ export default function CharacterContextMenu({
   onClose,
   autoFocus = false,
   title = 'Character',
+  look,
 }: CharacterContextMenuProps) {
   const compact = useCompactLayout();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -129,7 +133,10 @@ export default function CharacterContextMenu({
         // 44-pixel items a long menu scrolls inside, where it would run off the
         // bottom. A mouse's menu fits, and keeps the sides of a keyboard's
         // focus ring, which a scrolling box would cut off.
-        className="fixed z-50 bg-soft-cream border-2 border-moss-green/30 rounded-lg shadow-2xl py-2 min-w-[200px] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+        className={cn(
+          'fixed z-50 pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain',
+          look === 'panel' ? 'float-edge flex w-[200px] flex-col rounded-xl border border-ink/10 bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)]' : 'bg-soft-cream border-2 border-moss-green/30 rounded-lg shadow-2xl py-2 min-w-[200px]',
+        )}
         style={{
           left: pos ? pos.x : x,
           top: pos ? pos.y : y,
@@ -155,7 +162,9 @@ export default function CharacterContextMenu({
                     item.run();
                     if (!item.keepsOpen) onClose();
                   }}
-                  className={`w-full flex items-center gap-3 px-4 py-2 pointer-coarse:min-h-11 text-sm hover:bg-moss-green/10 transition-colors ${toneClass(item)}`}
+                  className={look === 'panel'
+                    ? 'flex h-8 flex-none items-center gap-3 rounded-lg px-3 text-left text-base text-ink hover:bg-fill disabled:cursor-default disabled:text-ink-muted disabled:hover:bg-transparent pointer-coarse:h-11'
+                    : `w-full flex items-center gap-3 px-4 py-2 pointer-coarse:min-h-11 text-sm hover:bg-moss-green/10 transition-colors ${toneClass(item)}`}
                 >
                   {Icon && <Icon className="w-4 h-4" />}
                   <span>{item.busy?.active ? item.busy.label : item.label}</span>

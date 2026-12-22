@@ -48,8 +48,9 @@ function Field({ field: { slot, word, used, badge }, live, trim }: { field: Turn
 export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
   const [open, setOpen] = useState<Open | null>(null);
   const fields = turnFields(turn);
+  // Where the sketch puts it: centred under the field, inside the row's edges, 4 px under the field's 44 px.
   const at = open?.button.getBoundingClientRect();
-
+  const row = open?.button.closest('[data-head-turn]')?.getBoundingClientRect();
   const close = () => {
     if (open?.byKeyboard) open.button.focus();
     setOpen(null);
@@ -79,15 +80,15 @@ export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
           </div>
         )))}
       </div>
-      {menu && open && at && (
+      {menu && open && at && row && (
         <CharacterContextMenu
           key={open.slot}
-          // The last field's menu ends with it (200 px is the menu's width), so it stays beside the card.
-          x={open.slot === fields[fields.length - 1].slot ? at.right + 8 - 200 : at.left - 8}
-          y={at.bottom + 12}
+          x={Math.max(row.left, Math.min(at.left + at.width / 2 - 100, row.right - 200))}
+          y={at.top + at.height / 2 + 26}
           items={menu(open.slot)}
           title={turnSlotName(open.slot)}
           autoFocus={open.byKeyboard}
+          look="panel"
           onClose={close}
         />
       )}
