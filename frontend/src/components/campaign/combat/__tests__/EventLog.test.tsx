@@ -249,7 +249,16 @@ describe('what a row says (r2)', () => {
     const { container } = render(<EventEntry event={event} rolls={sampleRolls('gm')} columns={combatColumns([event])} viewerIsGm form="narrow" time={false} timeTip />);
     const line = container.querySelector('.row-line')!;
     expect(line.firstElementChild).toHaveClass('library-row-parts');
-    expect(line.firstElementChild!.firstElementChild!.firstElementChild).toHaveClass('inline!');
+    expect(line.firstElementChild!.firstElementChild!.firstElementChild).toHaveClass('block!');
+    // The bubble hangs below: the line lies over the next one, and a head with no row under it clips nothing.
+    expect(line).toHaveClass('relative', 'z-10');
+  });
+
+  it('clips the group line at a head only where a row follows', () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const head = (e: typeof event) => render(<EventEntry event={e} rolls={sampleRolls('gm')} columns={combatColumns([e])} viewerIsGm form="narrow" time={false} />).container.querySelector('[data-log-entry="head"]')!;
+    expect(head(event)).toHaveClass('overflow-clip');
+    expect(head({ ...event, targets: [] })).not.toHaveClass('overflow-clip');
   });
 
   it('centres an amount with no marks alone: no empty marks line under it', async () => {

@@ -281,9 +281,10 @@ function HeadRow({ head, rows, dice, time, timeTip, noDamage, form, lineGrid, in
       </div>
       {/* Robin 18.12. (03): the spell and its level on one line, what the save asks and the roll's dice on the line below. The level never
           stands alone on a line (brief 13b, Meteor Swarm on the iPad rail): it is glued to the name's last word (SpellAndLevel). */}
-      {/* The tooltip stands inside the part and inline: around the parts it would take the line's own layout from them. */}
-      <div className="row-line text-base"><Parts parts={[timeTip
-        ? <Tooltip key="deed" content={stamp(head.createdAt)} tap className="inline!"><Deed head={head} mode={d20?.mode} /></Tooltip>
+      {/* The tooltip stands inside the part: around the parts it would take the line's own layout from them. It hangs below (above, the
+          row's clip cuts it), and the line lies over the next one, as the parts' clip-path keeps the bubble's z-index to itself. */}
+      <div className="row-line relative z-10 text-base"><Parts parts={[timeTip
+        ? <Tooltip key="deed" content={stamp(head.createdAt)} side="bottom" tap className="block!"><Deed head={head} mode={d20?.mode} /></Tooltip>
         : <Deed key="deed" head={head} mode={d20?.mode} />]} /></div>
       {facts.length > 0 && <div className="row-line text-sm"><Parts parts={facts} /></div>}
       {/* Z3: until the DM applies the result, the log says so once, on the head. */}
@@ -304,7 +305,8 @@ function HeadRow({ head, rows, dice, time, timeTip, noDamage, form, lineGrid, in
   ) : dice ? dice.count > 0 && <DiceLines dice={dice} lineGrid={lineGrid} /> : damage ? null : noDamage ?? (missed ? <div className={cn('text-base leading-5 text-ink-muted', CAP)}>No damage rolled.</div> : null);
   const totalType = damage?.parts.length === 1 ? damage.parts[0].type : undefined;
   const ring = <Ring down={rows.length > 0}>{head.spell ? <WandSparkles className="size-5 text-brand-ink" aria-hidden="true" /> : head.against?.kind === 'ac' ? <Sword className="size-5 text-brand-ink" aria-hidden="true" /> : <Dices className="size-5 text-brand-ink" aria-hidden="true" />}</Ring>;
-  const className = cn('row row-lead', ENTRY, onLines && ON_TEXT_LINES);
+  // No row follows, no group line to clip: unclipped, the time tooltip under the deed is whole.
+  const className = cn('row row-lead', rows.length > 0 ? ENTRY : 'group/entry', onLines && ON_TEXT_LINES);
   if (form === 'wide') {
     return (
       <div ref={ref} data-log-entry="head" className={className} style={wideGrid(false)}>
