@@ -1125,10 +1125,6 @@ select:not([multiple], [size]) {
 [data-attack-entry] { --row-text: 3.5rem; }
 [data-attack-entry] .library-row-static.library-row-slots { grid-template-columns: 2.75rem minmax(0, 1fr) var(--slots,); }
 [data-attack-entry] .library-row-symbol { justify-self: center; }
-/* A running spell's row, whose switch is lower than the Add, Cast and Mark buttons in its place: the ring's cell is as tall as they are, so the row keeps its height. */
-[data-attack-rider] .library-row-symbol { display: grid; align-items: center; height: 2.75rem; }
-/* Last under its weapon, a switch row is as tall as its ring: with the taller cell the ring stood 14 px off the next hairline, 12 on its other side. */
-[data-attack-entry] .row-group:last-child > ul:last-child > [data-attack-rider]:last-child:has([role=switch]) .library-row-symbol { height: 2.5rem; }
 /* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
 .row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
 .row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }
