@@ -244,6 +244,14 @@ describe('what a row says (r2)', () => {
     expect(container.querySelector('[data-log-entry="target"]')).toBeNull();
   });
 
+  it('keeps the parts directly on their line where the line tells the time: a wrapper around them took their layout', () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const { container } = render(<EventEntry event={event} rolls={sampleRolls('gm')} columns={combatColumns([event])} viewerIsGm form="narrow" time={false} timeTip />);
+    const line = container.querySelector('.row-line')!;
+    expect(line.firstElementChild).toHaveClass('library-row-parts');
+    expect(line.firstElementChild!.firstElementChild!.firstElementChild).toHaveClass('inline!');
+  });
+
   it('centres an amount with no marks alone: no empty marks line under it', async () => {
     const log = await liveDiceTab('gm');
     const alone = eventIn(log, 'ev-fire').row('goblin').querySelector('[data-consequence="damage"]')!;

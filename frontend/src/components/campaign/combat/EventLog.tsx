@@ -281,9 +281,10 @@ function HeadRow({ head, rows, dice, time, timeTip, noDamage, form, lineGrid, in
       </div>
       {/* Robin 18.12. (03): the spell and its level on one line, what the save asks and the roll's dice on the line below. The level never
           stands alone on a line (brief 13b, Meteor Swarm on the iPad rail): it is glued to the name's last word (SpellAndLevel). */}
-      <div className="row-line text-base">{timeTip
-        ? <Tooltip content={stamp(head.createdAt)} tap className="block"><Parts parts={[<Deed key="deed" head={head} mode={d20?.mode} />]} /></Tooltip>
-        : <Parts parts={[<Deed key="deed" head={head} mode={d20?.mode} />]} />}</div>
+      {/* The tooltip stands inside the part and inline: around the parts it would take the line's own layout from them. */}
+      <div className="row-line text-base"><Parts parts={[timeTip
+        ? <Tooltip key="deed" content={stamp(head.createdAt)} tap className="inline!"><Deed head={head} mode={d20?.mode} /></Tooltip>
+        : <Deed key="deed" head={head} mode={d20?.mode} />]} /></div>
       {facts.length > 0 && <div className="row-line text-sm"><Parts parts={facts} /></div>}
       {/* Z3: until the DM applies the result, the log says so once, on the head. */}
       {head.notApplied && <div className="row-line text-sm text-ink-muted">Not applied yet</div>}

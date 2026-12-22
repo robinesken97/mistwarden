@@ -37,7 +37,10 @@ function GluedSpellAndLevel({ name, level }: { name: string; level: string }) {
   const levelPart = <><span className="sr-only"> </span><span className={LEVEL_PART}>{level}</span></>;
   return (
     <span>
-      <span className="whitespace-nowrap">casts{' '}{symbol}<What>{first}</What>{last === undefined && levelPart}</span>
+      {/* A one-word name is one piece with its level; "casts" joined to it too would not fit a phone's line, so there it may break off. */}
+      {last === undefined
+        ? <>casts{' '}<span className="whitespace-nowrap">{symbol}<What>{first}</What>{levelPart}</span></>
+        : <span className="whitespace-nowrap">casts{' '}{symbol}<What>{first}</What></span>}
       {words.length > 0 && <What>{' '}{words.join(' ')}</What>}
       {last !== undefined && <>{' '}<span className="whitespace-nowrap"><What>{last}</What>{levelPart}</span></>}
     </span>
