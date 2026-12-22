@@ -4,7 +4,7 @@
 // mock, card 6): who carries what, at a glance. One library row per token on
 // the map with any state (utils/tokenStates.ts: its conditions, the effects
 // in force on it, Concentrating): its symbol, its name (Hidden for one the
-// players do not see), a line of its states' symbols in their kind's colour,
+// players do not see), a line of its states' symbols in their ring's colour,
 // each named in a tooltip, and at the right the badge the map draws on it
 // first (harmful first; two or more of a kind show the kind's mark and the
 // count). Every row is one height, however many states. A tap selects the
@@ -21,7 +21,6 @@ import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
-import { stateRingKind } from '@/utils/spellKinds';
 import { STATE_KIND_TONE } from '../tokenCard/stateTone';
 import { cn } from '@/utils/cn';
 
@@ -64,7 +63,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
               <span className="flex flex-nowrap items-center gap-1">
                 {states.slice(0, ICONS_SHOWN).map((state) => (
                   <Tooltip key={`${state.kind}:${state.name}`} content={state.name}>
-                    <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[stateRingKind(state)])}>
+                    <span className={cn('grid size-4.5 place-items-center rounded-full text-white ring-1', STATE_KIND_TONE[state.ring])}>
                       <StateIcon name={state.icon} size={12} />
                     </span>
                   </Tooltip>
@@ -81,7 +80,7 @@ export default function ActiveEffectsCard({ tokens, onPick }: {
               node: badge && (
                 // The disc and its count side by side in one box: the count is not text inside the disc, it hangs at its lower right.
                 <span className="relative size-6.5">
-                  <span className={cn('grid size-full place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[stateRingKind(states.find((s) => badge.count === 1 && s.kind === badge.kind) ?? { name: '', kind: badge.kind })])}>
+                  <span className={cn('grid size-full place-items-center rounded-full text-white ring-[1.5px]', STATE_KIND_TONE[badge.ring])}>
                     <StateIcon name={badge.icon} size={20} />
                   </span>
                   {badge.count > 1 && (

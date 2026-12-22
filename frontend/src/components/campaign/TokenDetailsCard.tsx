@@ -215,7 +215,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
+      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
         <div className="flex items-center gap-3">
           {symbol('w-11 h-11')}
           <div className="min-w-0 flex-1">

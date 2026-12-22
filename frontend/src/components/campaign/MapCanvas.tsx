@@ -6465,7 +6465,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
-            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-moss-green/20 shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-float-edge shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
               top: `${contextMenuPos ? contextMenuPos.y : contextMenu.y}px`,
@@ -6475,7 +6475,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // A held Enter that opened the menu must not press its first item.
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
           >
-            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-ink/10 px-4 pt-1 pb-2">
+            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-4 pt-1 pb-2">
               <TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />
               <div className="min-w-0 flex-1">
                 <p className="m-0 truncate font-heading text-base leading-6 font-bold text-brand-ink">{tokenDisplayName(contextMenu.token)}</p>
@@ -6690,7 +6690,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={doorMenuRef}
-            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-moss-green/20 shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-float-edge shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
             style={{
               left: `${doorMenuPos ? doorMenuPos.x : doorContextMenu.x}px`,
               top: `${doorMenuPos ? doorMenuPos.y : doorContextMenu.y}px`,

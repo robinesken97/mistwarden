@@ -135,7 +135,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         {busy === 'write' ? 'Writing…' : 'Generate'}
       </button>
       {preview && (
-        <section aria-label="Preview" className="max-h-60 shrink-0 overflow-y-auto overscroll-contain rounded-xl border border-ink/15 bg-ink/5 px-3 py-2">
+        <section aria-label="Preview" className="max-h-60 shrink-0 overflow-y-auto overscroll-contain rounded-xl border border-hairline bg-ink/5 px-3 py-2">
           <h4 className="m-0 font-heading text-base leading-6 font-semibold text-brand-ink">Preview · {preview.title}</h4>
           {/* A heading the title is made of is not said twice. */}
           <div className="note-markdown text-sm text-ink"><Markdown>{preview.text.replace(/^#{1,6} [^\n]*\n+/, '')}</Markdown></div>
@@ -182,7 +182,7 @@ function Card({ open, onClose, children }: { open: boolean; onClose: () => void;
     <section
       aria-label="AI writing help"
       hidden={!open}
-      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-xl border border-brand/20 bg-surface/95 px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
+      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-xl border border-float-edge bg-surface/95 px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
     >
       <div className="flex min-h-10 items-center gap-u12 pt-u16">
         <TitleTile icon={Wand} />

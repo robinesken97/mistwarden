@@ -317,7 +317,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             </p>
           </LibraryEmpty>
         ) : (
-          <div className="divide-y divide-moss-green/10">
+          <div className="divide-y divide-hairline">
             {templates.map((template) => (
               <TemplateRow
                 key={template.id}
@@ -485,7 +485,7 @@ function TemplateRow({
                 <Copy className="w-3 h-3" /> Copy
               </button>
               {showCopyMenu && gmCampaigns.length > 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
+                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-float-edge rounded-ui shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
                   <div className="px-2 py-1 text-[9px] text-stone-gray uppercase tracking-wide font-semibold">
                     Copy to campaign
                   </div>
@@ -502,7 +502,7 @@ function TemplateRow({
                 </div>
               )}
               {showCopyMenu && gmCampaigns.length === 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg p-3 min-w-[180px]">
+                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-float-edge rounded-ui shadow-lg p-3 min-w-[180px]">
                   <p className="text-[10px] text-stone-gray">No other campaigns where you are DM.</p>
                 </div>
               )}
@@ -720,7 +720,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
     <div
       className={cn(
         'bg-parchment/40 p-4 space-y-3 overflow-y-auto',
-        asStep ? 'flex-1 min-h-0' : 'border-t border-moss-green/20 max-h-[60vh]'
+        asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[60vh]'
       )}
     >
       <div className="flex items-center justify-between">
@@ -837,7 +837,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
 
       {/* Stat Block (NPC only) */}
       {type === 'npc' && (
-        <div className="border-t border-moss-green/10 pt-2">
+        <div className="border-t border-hairline pt-2">
           <button
             type="button"
             onClick={() => {

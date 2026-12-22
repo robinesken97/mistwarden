@@ -83,7 +83,7 @@ export interface GmCharacterOverviewModalProps {
 
 /** Text trimmed to its cap height, so it centres on what is drawn. */
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
-const PANEL = 'rounded-[0.875rem] border border-ink/12 bg-surface';
+const PANEL = 'rounded-[0.875rem] border border-hairline bg-surface';
 /** − and + beside the count: round, the pill's border, 36 px with a mouse and 44 px on a touch screen. */
 const STEP =
   'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink-muted transition-colors hover:text-ink pointer-coarse:size-11 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
@@ -310,7 +310,7 @@ export default function GmCharacterOverviewModal({
       {requireLevelUpApproval && (
         <>
           {/* A short hairline between the two words, as tall as their capitals (so it never lifts the line above its ink). */}
-          <span className="h-2.5 w-px bg-ink/18" aria-hidden="true" />
+          <span className="h-2.5 w-px bg-hairline" aria-hidden="true" />
           <span className={cn(TRIM, 'text-sm text-ink-muted')}>Approval on</span>
         </>
       )}
@@ -329,7 +329,7 @@ export default function GmCharacterOverviewModal({
       phoneSheetHandle={false}
       fitContent
       // The card surface (ui-design-rules §1), so its title tile reads as on every other dialog (was surface-light at 95 %).
-      panelClassName="max-w-6xl p-u16 sm:p-u24 border-brand/20 bg-surface"
+      panelClassName="max-w-6xl p-u16 sm:p-u24 border-float-edge bg-surface"
     >
       <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
         {loading && characters.length === 0 ? (

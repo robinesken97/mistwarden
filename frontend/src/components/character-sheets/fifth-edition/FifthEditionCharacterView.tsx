@@ -137,7 +137,7 @@ import {
 } from './sheetStyle';
 
 /** A short hairline between two parts of a prose line ("Armor none | Weapons simple"), instead of a middle dot. */
-const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-ink/18 align-middle';
+const PROSE_HAIRLINE = 'mx-2 inline-block h-3.5 w-px bg-hairline align-middle';
 
 /**
  * The six vital tiles (Armor Class, Hit Points, Speed, Initiative, Proficiency, Hit Dice): a label on its capitals, 12 px of ink under it the value,

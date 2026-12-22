@@ -13,7 +13,7 @@ import type { Origin } from '@/utils/characterBuilder';
 /** A control's frame. */
 export const CONTROL = 'rounded-[10px] border border-ink/12 focus-visible:outline-2 focus-visible:outline-brand';
 /** A card: the panels beside and below the lists. */
-export const CARD = 'rounded-[14px] border border-ink/12 bg-surface';
+export const CARD = 'rounded-[14px] border border-hairline bg-surface';
 export const SECTION = 'border-t-2 border-brand/50 pt-2';
 export const SECTION_LABEL = 'text-xs font-bold tracking-[.04em] text-brand-ink uppercase';
 /** A card's title with its rule below, as the Abilities and Skills boards draw it. */

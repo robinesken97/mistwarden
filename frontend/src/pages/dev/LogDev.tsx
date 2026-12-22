@@ -171,7 +171,7 @@ function Play() {
         problem={has('problem') ? 'The change was not saved. Check the connection and try again.' : null}
         onClear={has('clear') ? () => {} : undefined}
       />
-      <div data-play-sheet className="mx-auto h-96 w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
+      <div data-play-sheet className="mx-auto h-96 w-full max-w-[1100px] border-hairline bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
         <p className="text-sm text-ink-muted">The character sheet stands here (placeholder for this page, not a component).</p>
       </div>
     </main>

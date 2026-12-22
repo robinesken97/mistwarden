@@ -263,7 +263,7 @@
 
 @utility glass-panel {
   /* A card: the theme's surface, opaque, one tone per role (style B), and a quiet hairline. */
-  @apply bg-surface border border-ink/10 rounded-ui shadow-lg;
+  @apply bg-surface border border-hairline rounded-ui shadow-lg;
 }
 
 /* A thing that floats over the page (a dialog, a menu, a tooltip, a prompt card) has its edge from a hairline, because on the dark default a
@@ -545,6 +545,7 @@
     --rgb-ring-help: 46 187 92;
     --rgb-ring-harm: 229 57 53;
     --rgb-ring-plain: 177 175 167;
+    --rgb-ring-concentration: var(--rgb-brand);
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }
@@ -1072,7 +1073,7 @@ select:not([multiple], [size]) {
    hairline from the baseline to the capitals after it, then the rest of the line. */
 .row-line-tag { font-weight: 600; color: var(--color-ink-secondary); }
 .row-line-tag-sep::after {
-  content: ''; display: inline-block; width: 1px; height: .7em; height: 1cap; margin-inline: .5rem; background: rgb(var(--rgb-ink) / 0.18);
+  content: ''; display: inline-block; width: 1px; height: .7em; height: 1cap; margin-inline: .5rem; background: var(--color-hairline);
 }
 .row-line { margin-top: var(--row-l2); line-height: var(--row-l2-lh); color: var(--color-ink-muted); text-box: trim-both cap alphabetic; }
 /* The sheet's spell row name (16/1.2): from its capitals to its baseline. Safari 17 has no text-box: the same trim out of the 1.2 line box, half of (1 cap - 1.2 em) off each side. */
@@ -1397,7 +1398,7 @@ select:not([multiple], [size]) {
   top: 0;
   width: 1px;
   height: 14px;
-  background: rgb(var(--rgb-ink) / 0.18);
+  background: var(--color-hairline);
 }
 /* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px, room for "1.25k gp".
    Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in a 1rem left pad (the
@@ -1451,7 +1452,7 @@ select:not([multiple], [size]) {
 }
 /* The hairline, 14 px, centred on the 20 px line; where the parts are cap-trimmed (@supports below), on their capitals. */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
-  content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: rgb(var(--rgb-ink) / 0.18);
+  content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: var(--color-hairline);
 }
 /* From one line of parts to the next the same ink as from the name to the first (Robin 15.12.): a part ends at its baseline and starts at its capitals. */
 @supports (text-box: trim-both cap alphabetic) {
@@ -1539,7 +1540,7 @@ select:not([multiple], [size]) {
   letter-spacing: .1em; text-transform: uppercase; color: var(--color-brand);
 }
 .species-subs { display: grid; grid-template-columns: minmax(3rem, max-content) 14px minmax(0, 1fr); }
-.species-subs > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; border-top: 1px solid rgb(var(--rgb-ink) / 0.12); }
+.species-subs > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; border-top: 1px solid var(--color-hairline); }
 .species-sub {
   display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: start;
   width: 100%; padding: 8px 0; text-align: left; transition: background-color 150ms;

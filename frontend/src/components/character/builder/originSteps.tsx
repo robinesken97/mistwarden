@@ -167,7 +167,7 @@ function OptionRow({ selected, name, line, more, onClick, lead }: { selected: bo
       </span>
       {more !== undefined && (
         // From 1400 px the cards are wide enough for a subspecies column (a container query let the grid size rows before the text wrapped). A divider only beside subspecies; the column keeps its width either way, so names and pills line up.
-        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[13px] leading-[18px] text-ink-muted max-[1399px]:hidden', more && 'border-l border-ink/12')}>{more}</span>
+        <span className={cn('flex shrink-0 basis-1/2 items-center self-stretch pl-2.5 text-[13px] leading-[18px] text-ink-muted max-[1399px]:hidden', more && 'border-l border-hairline')}>{more}</span>
       )}
       <ChevronRight className="size-4 shrink-0 text-ink-muted sm:hidden" aria-hidden="true" />
     </button>

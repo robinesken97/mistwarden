@@ -57,7 +57,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
   if (Icon) {
     return (
       // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
-      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4', rule && 'border-b border-ink/10', className)}>
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4', rule && 'border-b border-hairline', className)}>
         <TitleTile icon={Icon} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
@@ -73,7 +73,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
     );
   }
   return (
-    <div className={cn('flex shrink-0 items-center border-b border-ink/10', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 px-u16', className)}>
+    <div className={cn('flex shrink-0 items-center border-b border-hairline', size === 'card' ? 'min-h-8 flex-wrap gap-u4 pb-u8' : 'h-13 gap-u8 px-u16', className)}>
       <h2 id={titleId} className={size === 'card' ? cn(CARD_TITLE_CLASS, 'grow shrink-0') : 'min-w-0 flex-1 truncate font-heading text-xl font-bold text-brand-ink'}>{title}</h2>
       {count !== undefined && <span className={cn(COUNT_PILL, 'shrink-0 text-xs text-warm-gray')} aria-label={countLabel}>{count}</span>}
       {actions}

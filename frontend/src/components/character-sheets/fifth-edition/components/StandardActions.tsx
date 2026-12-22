@@ -127,7 +127,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
     <RowGroup data-turn-actions="" as="div" note={<>{mode === 'manual' ? `What ${name} still has this turn. Use does not mark it, tap a field to do that by hand.` : `What ${name} still has this turn. Use marks it, tap a field to free or mark it by hand.`} <AutomationLink ruleKey="standardActions" /></>}>
       <TurnFields action={economy.action} bonus={economy.bonus} reaction={economy.reaction} movementFt={economy.movementFt} budgetFt={budget} counted={counted}
         onToggle={(slot) => turn.tapField(slot, () => set({ [slot]: !economy[slot] }))} />
-      <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
+      <ul aria-label="Standard actions" className="mt-3 border-t border-hairline">
         {TURN_ROWS.map(({ key, name: row, meta }) => {
           const until = activeUntil(key, economy, !!dodging);
           const gone = actionGone || (key === 'ready' && economy.reaction) || (key === 'disengage' && !!until);

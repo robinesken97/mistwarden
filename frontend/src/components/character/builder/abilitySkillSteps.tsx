@@ -104,7 +104,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           const bonus = totals[a] - state.base[a];
           const Icon = ABILITY_ICONS[a];
           return (
-            <div key={a} className={cn('relative flex flex-col gap-2 rounded-[14px] border-2 bg-surface p-3 pt-4', main.has(a) ? 'border-info-ink/70' : 'border-ink/12')}>
+            <div key={a} className={cn('relative flex flex-col gap-2 rounded-[14px] border-2 bg-surface p-3 pt-4', main.has(a) ? 'border-info-ink/70' : 'border-hairline')}>
               <div className="flex h-5 items-center justify-center">
                 <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[.06em] text-brand-ink"><Icon className={LABEL_ICON} aria-hidden="true" />{SHORT[a]}</span>
                 {/* A badge on the top border, so it never crowds the centred label at any width. */}
@@ -126,9 +126,9 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                   </div>
                 )}
               </div>
-              <div className="grid h-10 grid-cols-2 items-center border-t border-ink/10 pt-2 text-center">
+              <div className="grid h-10 grid-cols-2 items-center border-t border-hairline pt-2 text-center">
                 <div><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BASE</div><div className="text-sm font-semibold leading-5 tabular-nums text-ink">{state.base[a]}</div></div>
-                <div className="border-l border-ink/10"><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
+                <div className="border-l border-hairline"><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
               </div>
             </div>
           );

@@ -20,7 +20,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { cn } from '@/utils/cn';
 
 /** The bubble's look, shared by the tooltip and the sheet's hover parts (RollPartsTip). */
-export const TOOLTIP_BUBBLE = 'rounded-lg border border-ink/20 bg-fill px-3 py-2 text-[13px] leading-4 text-ink shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in';
+export const TOOLTIP_BUBBLE = 'rounded-lg border border-float-edge bg-fill px-3 py-2 text-[13px] leading-4 text-ink shadow-[0_10px_20px_-6px_rgb(0_0_0/0.5)] animate-fade-in';
 
 export interface TooltipProps {
   /** Tooltip text. Keep it short — this is a label, not documentation. A line break starts a new line (a list of warnings). */

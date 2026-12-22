@@ -41,7 +41,7 @@ export function FactList({ children, className, ...rest }: { children: ReactNode
  */
 export function Fact({ icon, label, children, parts = false, bare = false }: { icon?: ReactNode; label: string; children: ReactNode; parts?: boolean; bare?: boolean }) {
   return (
-    <div data-fact={label} className={cn('col-span-2 grid grid-cols-subgrid items-start border-t border-ink/12 first:border-t-0', icon || (bare && parts) ? SYMBOL_ROW : 'py-3 first:pt-0 last:pb-0')}>
+    <div data-fact={label} className={cn('col-span-2 grid grid-cols-subgrid items-start border-t border-hairline first:border-t-0', icon || (bare && parts) ? SYMBOL_ROW : 'py-3 first:pt-0 last:pb-0')}>
       <dt className={bare ? 'sr-only' : cn('whitespace-nowrap text-ink-muted', TRIM)}>{bare ? label : <>{icon}{label}</>}</dt>
       <dd className={cn('min-w-0 text-ink', !parts && TRIM, bare && 'col-span-2')}>{children}</dd>
     </div>

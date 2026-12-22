@@ -317,7 +317,7 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
 
   return (
     <section aria-label={name} data-contest={contest.id}
-      className="flex flex-col gap-4 rounded-[.875rem] border border-ink/12 bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
+      className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
       <div className="flex h-11 items-center">
         <h2 className={cn('m-0 font-heading text-xl leading-6 font-bold text-brand-ink lining-nums', CAP)}>{name}</h2>
       </div>

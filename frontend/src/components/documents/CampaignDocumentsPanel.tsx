@@ -299,7 +299,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     const on = !entry.hidden;
     const busy = busyKey === entry.key;
     return (
-      <li key={entry.key} className="border-t border-ink/10 first:border-t-0">
+      <li key={entry.key} className="border-t border-hairline first:border-t-0">
         {/* The hover fill is a pseudo-element behind the row: 6 px in front of the ring (and 6 px from the folder's guide line), 6 px past the ⋯ slot, 4 px in from the row's top and bottom. It takes no room, so nothing moves. */}
         <div className={cn("relative isolate grid min-h-16 items-center gap-x-2 py-2.5 before:absolute before:inset-y-1 before:-right-1.5 before:-left-1.5 before:-z-10 before:rounded-xl before:bg-ink/5 before:opacity-0 before:content-[''] hover:before:opacity-100", isGM ? ROW_GM : ROW_PLAYER)}>
           <button
@@ -394,7 +394,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
         return [
           folderRow(path),
           ...(inside.length > 0 || sub.length > 0 ? [
-            <div key={`in:${path}`} className="ml-[9px] flex flex-col border-l border-ink/10 pl-3">
+            <div key={`in:${path}`} className="ml-[9px] flex flex-col border-l border-hairline pl-3">
               {inside.length > 0 && <ul>{inside.map((e) => row(e))}</ul>}
               {sub}
             </div>,
@@ -419,7 +419,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
           </div>
         ) : (
           <>
-            <div className="shrink-0 border-b border-moss-green/10 px-4 py-3">
+            <div className="shrink-0 border-b border-hairline px-4 py-3">
               <div className={cn('grid gap-2', isGM ? 'grid-cols-[minmax(0,1fr)_2.75rem]' : 'grid-cols-1')}>
                 <div className="relative min-w-0">
                   <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />

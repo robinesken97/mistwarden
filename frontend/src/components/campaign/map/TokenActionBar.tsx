@@ -55,7 +55,7 @@ export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
       role="toolbar"
       aria-label={label}
       data-token-bar=""
-      className="absolute z-30 flex gap-1 rounded-xl border border-brand/20 bg-surface/95 p-1 shadow-[0_4px_12px_var(--color-canvas)] backdrop-blur-xs"
+      className="absolute z-30 flex gap-1 rounded-xl border border-float-edge bg-surface/95 p-1 shadow-[0_4px_12px_var(--color-canvas)] backdrop-blur-xs"
       // Faded in once measured, so it never shows first at the wrong place.
       style={{ left: place.left, top: place.top, opacity: size.width ? 1 : 0 }}
       // The map under it takes no press from the bar.

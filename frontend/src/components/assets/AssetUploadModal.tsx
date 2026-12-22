@@ -481,7 +481,7 @@ export default function AssetUploadModal({
 
             {/* AVATAR auto-scope notice */}
             {isAvatarType && !defaultScope && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-parchment/50 border border-moss-green/20 rounded-lg text-sm text-stone-gray">
+              <div className="flex items-center gap-2 px-3 py-2 bg-parchment/50 border border-hairline rounded-lg text-sm text-stone-gray">
                 <User className="w-4 h-4 shrink-0 text-brand-ink" />
                 <span>Avatars are always saved to your Personal library.</span>
               </div>
@@ -667,7 +667,7 @@ export default function AssetUploadModal({
           </div>
 
           {/* Footer */}
-          <div className={cn(DIALOG_ACTIONS, 'mt-u16 pt-u16 border-t border-moss-green/20')}>
+          <div className={cn(DIALOG_ACTIONS, 'mt-u16 pt-u16 border-t border-hairline')}>
             <Button
               onClick={handleClose}
               disabled={uploading}

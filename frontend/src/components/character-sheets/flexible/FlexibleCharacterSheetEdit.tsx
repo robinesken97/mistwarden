@@ -204,10 +204,10 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
   };
 
   return (
-    <div className="bg-paper border border-ink/10 rounded-ui shadow-lg p-3 sm:p-6">
+    <div className="bg-paper border border-hairline rounded-ui shadow-lg p-3 sm:p-6">
       {/* Header with Save/Cancel, which go under the name where the row is
           too narrow for both */}
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-moss-green/20 mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-hairline mb-6">
         <div className="flex items-center gap-4 min-w-0">
           {/* Token Image Upload, as wide as the portrait so its caption wraps
               under it */}

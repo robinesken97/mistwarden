@@ -188,7 +188,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             e.stopPropagation();
           }}
           onClick={(e) => e.stopPropagation()}
-          className={cn('fixed left-0 top-0 z-100 grid scroll-py-12 grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', scrollFade(more, { axis: 'y' }))}
+          className={cn('fixed left-0 top-0 z-100 grid scroll-py-12 grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', scrollFade(more, { axis: 'y' }))}
         >
           {items.map((it, i) => (
             <div
@@ -266,7 +266,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
-          'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
+          'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
           inset ? 'p-3' : 'p-1.5',
           // Clear of the 48 px fade a floating menu draws at an end with more past it.
           inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',

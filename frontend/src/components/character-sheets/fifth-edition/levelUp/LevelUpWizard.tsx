@@ -117,8 +117,8 @@ function ClassMark({ name, large = false }: { name: string; large?: boolean }) {
 
 // The boards' measures, in rem: controls 10 px round, cards 14, the dialog 16.
 const CAP = 'text-xs leading-4 font-bold tracking-[0.04em] uppercase text-brand-ink';
-const CARD = 'rounded-[0.875rem] border border-ink/12 bg-canvas';
-const PANEL = 'rounded-[0.875rem] border border-ink/12 bg-surface';
+const CARD = 'rounded-[0.875rem] border border-hairline bg-canvas';
+const PANEL = 'rounded-[0.875rem] border border-hairline bg-surface';
 /** A choice among siblings: 2 px whether chosen or not, so nothing moves; chosen by colour. */
 const OPTION = 'rounded-[0.875rem] border-2 text-left text-ink focus-visible:outline-2 focus-visible:outline-brand';
 const OPTION_ON = 'border-brand bg-brand/12';
@@ -418,7 +418,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       fitContent
       phoneSheet
       closeDisabled={saving}
-      panelClassName="max-w-[58.75rem] border-ink/12 bg-surface px-u16 pb-u16 pt-u8 sm:px-5 sm:pt-u16 sm:rounded-2xl"
+      panelClassName="max-w-[58.75rem] border-float-edge bg-surface px-u16 pb-u16 pt-u8 sm:px-5 sm:pt-u16 sm:rounded-2xl"
     >
       {blocked ? (
         <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked}</p>
@@ -498,7 +498,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           )}
 
           {/* Back | Step N of M | Skip, Next. A phone: the step on its own line above, the buttons sharing the row. */}
-          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-ink/12 pt-u16">
+          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-hairline pt-u16">
             <div className="flex-1 text-center text-[0.8125rem] text-ink-muted max-sm:order-first max-sm:basis-full">
               Step {Math.min(stepIndex, steps.length - 1) + 1} of {steps.length}
             </div>
@@ -577,7 +577,7 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
         Confirm how its {sheet.level} {sheet.level === 1 ? 'level is' : 'levels are'} split, once; the level-up builds on it.
         A name the library does not know stays an entry of your own.
       </p>
-      <div className={cn(PANEL, 'divide-y divide-ink/10')}>
+      <div className={cn(PANEL, 'divide-y divide-hairline')}>
         {classes.map((c, i) => {
           const known = library.find((l) => sameName(l.name, c.name));
           const own = subclasses.filter((s) => known && sameName(s.className, known.name));
@@ -1102,7 +1102,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
           <div className={CAP}>New on the sheet</div>
           <DotList items={lines} />
         </div>
-        <p className="text-[0.875rem] leading-[1.45] text-ink-muted sm:border-l sm:border-ink/10 sm:pl-u16">
+        <p className="text-[0.875rem] leading-[1.45] text-ink-muted sm:border-l sm:border-hairline sm:pl-u16">
           Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.
         </p>
       </div>

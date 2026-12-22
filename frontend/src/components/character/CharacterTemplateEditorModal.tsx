@@ -233,7 +233,7 @@ export default function CharacterTemplateEditorModal({
           </div>
         </BlockStack>
 
-        <div className="border-t border-ink/10 pt-4">
+        <div className="border-t border-hairline pt-4">
           <h3 className="text-sm font-semibold text-brand-ink mb-3">Sheet</h3>
           <CharacterSheetRouter
             character={asCharacter}

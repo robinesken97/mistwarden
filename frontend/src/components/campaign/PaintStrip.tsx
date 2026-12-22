@@ -138,7 +138,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         e.stopPropagation();
         closeOver();
       }}
-      className="absolute bottom-full left-[max(1rem,env(safe-area-inset-left))] z-10 mb-2 flex max-h-[calc(50cqh-1rem)] w-[min(22rem,calc(100cqw-2rem))] flex-col gap-2 overflow-y-auto overscroll-contain rounded-ui border border-brand/20 bg-surface-light p-2 shadow-2xl short:w-[min(40rem,calc(100cqw-2rem))] short:flex-row short:items-start"
+      className="absolute bottom-full left-[max(1rem,env(safe-area-inset-left))] z-10 mb-2 flex max-h-[calc(50cqh-1rem)] w-[min(22rem,calc(100cqw-2rem))] flex-col gap-2 overflow-y-auto overscroll-contain rounded-ui border border-float-edge bg-surface-light p-2 shadow-2xl short:w-[min(40rem,calc(100cqw-2rem))] short:flex-row short:items-start"
     >
       <div className="flex flex-col gap-2 short:w-60 short:shrink-0">
         {/* The two colours; the palette sets the one chosen here. The eraser has none: it paints the map's own colour. */}

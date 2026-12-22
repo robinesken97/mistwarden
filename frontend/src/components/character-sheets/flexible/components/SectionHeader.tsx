@@ -20,7 +20,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
 }) => {
   return (
     <div
-      className={`flex items-center justify-between p-3 border-b border-moss-green/20 ${
+      className={`flex items-center justify-between p-3 border-b border-hairline ${
         showToggle && onToggle ? 'cursor-pointer hover:bg-moss-green/5 transition-colors' : ''
       }`}
       onClick={showToggle && onToggle ? onToggle : undefined}

@@ -99,7 +99,7 @@ export const OriginalValues: React.FC<OriginalValuesProps> = ({ record }) => {
           <h4 className="text-xs font-semibold text-ink-secondary uppercase mb-2">Skills</h4>
           <ul className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-1 text-sm">
             {skills.map((skill, index) => (
-              <li key={index} className="flex items-center justify-between gap-2 border-b border-ink/10 py-0.5">
+              <li key={index} className="flex items-center justify-between gap-2 border-b border-hairline py-0.5">
                 <span className="min-w-0 truncate text-ink">{skill.name}</span>
                 <span className="shrink-0 flex items-center gap-1 font-semibold text-ink">
                   {skill.experienceCheck && (

@@ -285,7 +285,7 @@ export default function DocumentReader({
         ) : format === 'pdf' && !pdfShowsInFrame(navigator.userAgent) ? (
           /* PdfViewer failed: the PDF is offered as a page of its own, which
              every browser shows. */
-          <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center rounded-lg border border-moss-green/20 bg-parchment/60">
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center rounded-lg border border-hairline bg-parchment/60">
             <FileText className="w-10 h-10 text-ink-secondary" aria-hidden="true" />
             <p className="text-sm text-ink">This browser does not show a PDF inside Mistwarden.</p>
             <Button type="button" onClick={openInNewTab} className="flex items-center gap-2">
@@ -324,7 +324,7 @@ export default function DocumentReader({
               src={url}
               title={name}
               sandbox="allow-scripts"
-              className="flex-1 w-full rounded-lg border border-moss-green/20 bg-white"
+              className="flex-1 w-full rounded-lg border border-hairline bg-white"
             />
           </>
         ) : loading ? (
@@ -339,11 +339,11 @@ export default function DocumentReader({
         ) : format === 'markdown' ? (
           /* The shared renderer: raw HTML off, unsafe links stripped, tables and
              single-newline breaks on. See components/common/Markdown. */
-          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 rounded-lg border border-moss-green/20 bg-parchment/60 prose-notes">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3 rounded-lg border border-hairline bg-parchment/60 prose-notes">
             <Markdown>{text ?? ''}</Markdown>
           </div>
         ) : (
-          <pre className="flex-1 min-h-0 overflow-auto px-4 py-3 rounded-lg border border-moss-green/20 bg-parchment/60 text-sm whitespace-pre-wrap font-mono text-ink">
+          <pre className="flex-1 min-h-0 overflow-auto px-4 py-3 rounded-lg border border-hairline bg-parchment/60 text-sm whitespace-pre-wrap font-mono text-ink">
             {text ?? ''}
           </pre>
         )}

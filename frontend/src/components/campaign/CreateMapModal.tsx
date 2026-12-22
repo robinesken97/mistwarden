@@ -620,7 +620,7 @@ export default function CreateMapModal({
                     <span className="block text-sm font-medium text-stone-gray">Preview</span>
                     <div
                       aria-hidden="true"
-                      className="w-full max-h-72 rounded-sm border border-moss-green/30 mx-auto"
+                      className="w-full max-h-72 rounded-sm border border-hairline mx-auto"
                       style={{ aspectRatio: `${width} / ${height}`, backgroundColor: background, maxWidth: `calc(18rem * ${width / height})` }}
                     />
                     <p className="text-xs text-stone-gray text-center leading-relaxed">

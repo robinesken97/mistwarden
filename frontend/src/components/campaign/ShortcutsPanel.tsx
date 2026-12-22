@@ -26,12 +26,12 @@ function ShortcutGroup({ caption, shortcuts, first, more }: { caption: string; s
   return (
     <tbody>
       <tr>
-        <th scope="colgroup" colSpan={2} className={cn('p-0 pb-[calc(var(--sub-gap)-var(--row-air))] text-left font-normal', !first && 'border-t border-ink/12 pt-4')}>
+        <th scope="colgroup" colSpan={2} className={cn('p-0 pb-[calc(var(--sub-gap)-var(--row-air))] text-left font-normal', !first && 'border-t border-hairline pt-4')}>
           <BlockHeader as="div" tone="sub">{caption}</BlockHeader>
         </th>
       </tr>
       {shortcuts.map((s) => (
-        <tr key={`${s.who}:${s.does}`} className={cn('border-t border-ink/12 [&:nth-child(2)]:border-t-0', more && '[&:last-child>td]:pb-4')}>
+        <tr key={`${s.who}:${s.does}`} className={cn('border-t border-hairline [&:nth-child(2)]:border-t-0', more && '[&:last-child>td]:pb-4')}>
           <td className="py-3 pr-3 align-middle">
             <div className="flex flex-wrap gap-1">
               {s.keys.map((k, i) => (

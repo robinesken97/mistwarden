@@ -200,7 +200,7 @@ export default function CharactersPage() {
   return (
     <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
       {/* Header */}
-      <header className="bg-moss-green/10 border-b border-moss-green/20 shadow-xs">
+      <header className="bg-moss-green/10 border-b border-hairline shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {/* Wraps so the buttons drop below the title on a phone narrower
               than both, as the dashboard's header does. */}

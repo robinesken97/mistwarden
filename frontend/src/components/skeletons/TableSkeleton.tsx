@@ -15,7 +15,7 @@ export default function TableSkeleton({ rows = 5, columns = 4 }: TableSkeletonPr
   return (
     <div className="animate-pulse">
       {/* Header row */}
-      <div className="flex gap-4 px-4 py-3 border-b border-moss-green/10">
+      <div className="flex gap-4 px-4 py-3 border-b border-hairline">
         {[...Array(columns)].map((_, c) => (
           <div
             key={c}
@@ -28,7 +28,7 @@ export default function TableSkeleton({ rows = 5, columns = 4 }: TableSkeletonPr
       {[...Array(rows)].map((_, r) => (
         <div
           key={r}
-          className={`flex gap-4 px-4 py-3 border-b border-moss-green/5 ${
+          className={`flex gap-4 px-4 py-3 border-b border-hairline ${
             r % 2 === 0 ? 'bg-moss-green/2' : ''
           }`}
         >

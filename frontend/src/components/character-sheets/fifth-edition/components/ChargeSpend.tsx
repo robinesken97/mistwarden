@@ -97,7 +97,7 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
       dieAttrs={sheetRoll}
     >
       {/* The damage type stands with the dice above. */}
-      {!type && <>Roll<span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" /></>}
+      {!type && <>Roll<span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-hairline align-[-2px]" /></>}
       {plural(n, 'charge')}
     </RollEntry>
     <AutomationHint ruleKey="ammoCharges">{chargesHint(mode)}</AutomationHint>
