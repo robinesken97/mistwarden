@@ -18,6 +18,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The closed roll log on a sheet names whose the newest roll is when it is not the sheet's own.
 - Enter in the initiative list sets the value; the field no longer opens again empty and deletes it.
 
+### Added (the GM's buttons on a creature's stat block card)
+- What a creature can use stands among the roll buttons of its entry: Recharge entries (Fire Breath) with "Use", once spent with the d6 roll and "Ready"; "X/Day" entries and Legendary Resistance with "Use 2 of 3" and "Give back"; legendary actions with "Use" (or "Use 2 actions") and the number left beside the heading; the Multiattack with one button for each attack.
+- A used-up entry reads "Spent", and a recharge roll that failed stays with it ("Rolled 3, still spent.").
+- A long rest gives everything back; a new fight gives every creature its legendary actions back.
+- All of it is the GM's alone, and a second GM window follows; two windows that count at once both count.
+- A copied map or a scene template starts with fresh creatures.
+- Two "X/Day" entries that differ only in brackets ("Smite (Fire)" and "Smite (Cold)") count apart.
+
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.

@@ -162,8 +162,9 @@ export async function onCreatureTurn(io: Server, campaignId: string, change: { n
       const result = await rollRecharge(io, campaignId, mapId, token, entry);
       rolls.push({ key: entry.key, name: entry.name, result, back: result !== null && result >= entry.recharge.min });
     }
+    const failed = Object.fromEntries(rolls.flatMap((r) => (r.back || r.result === null ? [] : [[r.key, r.result]])));
     const written = await writeState(campaignId, mapId, tokenId, (fresh) => ({
-      state: startTurnState(fresh.creatureState, rolls.filter((r) => r.back).map((r) => r.key)),
+      state: startTurnState(fresh.creatureState, rolls.filter((r) => r.back).map((r) => r.key), failed),
       // The damage it took since its last turn began, and its hit points, as they stood: what its heals read.
       out: { damagedBy: fresh.creatureState?.damagedBy ?? [], hp: fresh.hp },
     }));
@@ -186,6 +187,18 @@ export async function onCreatureTurn(io: Server, campaignId: string, change: { n
             ? { prompt: `it starts its turn at 0 hit points and doesn't regenerate (it took ${heal.damagedBy.filter((t) => written.out.damagedBy.includes(t)).join(' or ')} damage): it dies` }
             : { prompt: `regains ${heal.amount} hit points if the stat block's conditions hold: ${outcome.why.join('; ')} (apply it by hand)` };
       await runHook(io, campaignId, { row: traitRow(tokenId, heal.trait), effect: traitEffect(heal.trait), hook: { ...heal.hook, action } });
+    }
+  });
+}
+
+/** A new fight: every creature in it has all its legendary actions, not only the one whose turn begins. */
+export async function onCreatureCombatStart(io: Server, campaignId: string): Promise<void> {
+  await bestEffort('creature.start', async () => {
+    for (const { tokenId } of getCombatState(campaignId).combatants) {
+      const found = await mapOfToken(campaignId, tokenId);
+      if (!found?.token.creatureState?.legendaryUsed) continue;
+      const written = await writeState(campaignId, found.mapId, tokenId, (fresh) => ({ state: { ...fresh.creatureState, legendaryUsed: undefined }, out: null }));
+      if (written && !('error' in written)) await sendCreatureState(io, campaignId, found.mapId, written.token);
     }
   });
 }

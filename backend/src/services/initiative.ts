@@ -60,6 +60,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
+import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { budgetsOf } from './movement';
 import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
@@ -695,6 +696,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   for (const c of state.combatants) c.economy = freshEconomy();
   setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
+  await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
   await promptSurprise(io, actor.campaignId);

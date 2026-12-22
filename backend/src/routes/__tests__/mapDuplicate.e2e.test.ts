@@ -51,6 +51,7 @@ function tokens(controller: string) {
       conditions: ['prone'], hp: { current: 7, max: 11, temp: 2 }, showHpBar: true, statBlock: { hpMax: 11, ac: 16 },
       light: { brightRadius: 4, dimRadius: 8, color: '#ffcc66', enabled: true }, nameHidden: true, obscured: true, icon: 'humanoid',
       type: 'npc', disposition: 'hostile', notes: 'Bribable', creatureTemplateId: null, initiative: 17,
+      creatureState: { spent: ['Fire Breath'], legendaryUsed: 2 },
     },
   ];
 }
@@ -164,7 +165,9 @@ describe('a copy with everything', () => {
     expect(mount.initiative).toBeNull();
     expect(guard.initiative).toBeNull();
     // Everything else as it was, the carried light, hit points and what players are kept from included.
-    const { id: _a, initiative: _b, ...guardBefore } = before[3];
+    // A copy's creatures are fresh: nothing of theirs is spent.
+    expect(guard).not.toHaveProperty('creatureState');
+    const { id: _a, initiative: _b, creatureState: _e, ...guardBefore } = before[3];
     const { id: _c, initiative: _d, ...guardAfter } = guard;
     expect(guardAfter).toEqual(guardBefore);
     expect(rider).toMatchObject({ name: 'Knight', controlledBy: playerId, sightRadius: 12 });

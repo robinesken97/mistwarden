@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render as renderBare, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import StatBlockCards from '../StatBlockCards';
@@ -17,6 +20,10 @@ const token = (id: string, name: string, x: number, y: number): Token => ({
 } as Token);
 
 const place = { top: 8, right: 64, bottom: 8 };
+
+// The cards ask the server for what each creature has spent (creatureParts.tsx); with no map none is asked.
+const live = { socket: {}, joinedEpoch: 0 };
+const render = (ui: ReactNode) => renderBare(<ToastProvider><WebSocketContext.Provider value={live as never}>{ui}</WebSocketContext.Provider></ToastProvider>);
 
 beforeEach(() => {
   useGameStore.getState().setTokens([token('wolf', 'Wolf', 12, 4), token('skel', 'Skeleton', 16, 12)]);

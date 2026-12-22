@@ -126,7 +126,7 @@ describe('Recharge 5–6, at the start of the creature\'s turn', () => {
     const back = roll.result >= 5;
     expect(saidOf('Fire Breath:')).toBe(back ? `Fire Breath: recharges (rolled ${roll.result})` : `Fire Breath: not recharged (rolled ${roll.result})`);
     // Its legendary actions are all back too.
-    expect((await tokenOf('dragon')).creatureState ?? null).toEqual(back ? null : { spent: ['Fire Breath'] });
+    expect((await tokenOf('dragon')).creatureState ?? null).toEqual(back ? null : { spent: ['Fire Breath'], rechargeRolled: { 'Fire Breath': roll.result } });
     await until(() => gmStates.length > 0);
     expect(gmStates.at(-1)).toMatchObject({ tokenId: 'dragon', creature: { legendary: { used: 0, left: 3 }, recharge: [{ key: 'Fire Breath', ready: back }] } });
   });
@@ -218,6 +218,14 @@ describe('token.creature.update and token.creature.get, the DM\'s', () => {
     await until(async () => (await tokenOf('dragon')).creatureState === undefined);
   });
 
+  it('starts a fight with every legendary action back, for the creature that does not act first too', async () => {
+    await setTokens({}, { creatureState: { legendaryUsed: 2 } });
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [combatant('troll', 20), combatant('dragon', 15)] });
+    await start();
+    await until(async () => (await tokenOf('dragon')).creatureState === undefined);
+    expect((await tokenOf('dragon')).creatureState).toBeUndefined();
+  });
+
   it('refuses a legendary action on the creature\'s own turn', async () => {
     await start();
     expect(await call(gm, 'token.creature.update', { mapId, tokenId: 'dragon', legendary: { spend: 'Detect' } }))
@@ -230,6 +238,24 @@ describe('token.creature.update and token.creature.get, the DM\'s', () => {
     expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
     await until(async () => (await tokenOf('dragon')).creatureState === undefined && !!saidOf('dragon:'));
     expect(saidOf('dragon:')).toBe('dragon: Fire Breath, Legendary Resistance back after the long rest');
+  });
+
+  it('counts the uses a day, tells a second DM window, refuses the player, and a long rest gives them back', async () => {
+    const actions = [...ADULT_RED_DRAGON.actions, { name: 'Healing Touch (3/Day)', description: 'The unicorn touches another creature.' }];
+    await setTokens({}, { statBlock: statBlock({ ...ADULT_RED_DRAGON, actions }) });
+    const other = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    const otherStates: Array<{ tokenId: string; creature: { daily: unknown[] } }> = [];
+    other.on('token.creature.state', (s: (typeof otherStates)[number]) => otherStates.push(s));
+    const update = { mapId, tokenId: 'dragon', daily: { key: 'Healing Touch', used: 1 } };
+    expect(await call(player, 'token.creature.update', update)).toMatchObject({ ok: false });
+    expect(await call(gm, 'token.creature.update', update)).toMatchObject({ ok: true, creature: { daily: [{ key: 'Healing Touch', used: 1, left: 2 }] } });
+    expect((await tokenOf('dragon')).creatureState).toEqual({ dailyUsed: { 'Healing Touch': 1 } });
+    await until(() => otherStates.length > 0);
+    expect(otherStates.at(-1)).toMatchObject({ tokenId: 'dragon', creature: { daily: [{ left: 2 }] } });
+    other.disconnect();
+    expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
+    await until(async () => (await tokenOf('dragon')).creatureState === undefined && !!saidOf('dragon:'));
+    expect(saidOf('dragon:')).toBe('dragon: Healing Touch back after the long rest');
   });
 
   it('shows the DM the Multiattack as a list, and the player nothing', async () => {

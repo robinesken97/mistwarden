@@ -8,9 +8,10 @@ import { z } from 'zod';
 import { CREATURE_COUNT_MAX } from '../utils/creatureState';
 
 const id = z.string().min(1).max(100);
-/** An entry's key: its name without its notes, as a stat block entry's name is bounded. */
+/** An entry's key: its name without its counting note, as a stat block entry's name is bounded. */
 const key = z.string().trim().min(1).max(200);
 const used = z.number().int().min(0).max(CREATURE_COUNT_MAX);
+const step = z.union([z.literal(1), z.literal(-1)]);
 
 /** `token.creature.get`: the GM's view of one creature. */
 export const TokenCreatureGetSchema = z.object({ mapId: id, tokenId: id }).strict();
@@ -19,13 +20,14 @@ export const TokenCreatureGetSchema = z.object({ mapId: id, tokenId: id }).stric
 export const TokenCreatureUpdateSchema = z.object({
   mapId: id,
   tokenId: id,
-  recharge: z.object({ key, ready: z.boolean() }).strict().optional(),
-  legendary: z.union([z.object({ spend: key }).strict(), z.object({ used }).strict()]).optional(),
+  recharge: z.object({ key, ready: z.boolean(), rolled: z.number().int().min(1).max(6).optional() }).strict().optional(),
+  legendary: z.union([z.object({ spend: key }).strict(), z.object({ used }).strict(), z.object({ step }).strict()]).optional(),
   legendaryMax: z.number().int().min(1).max(CREATURE_COUNT_MAX).nullable().optional(),
-  resistance: z.union([z.object({ spend: z.literal(true) }).strict(), z.object({ used }).strict()]).optional(),
+  resistance: z.union([z.object({ spend: z.literal(true) }).strict(), z.object({ used }).strict(), z.object({ step }).strict()]).optional(),
+  daily: z.union([z.object({ key, used }).strict(), z.object({ key, step }).strict()]).optional(),
   clearDamage: z.literal(true).optional(),
 }).strict().refine(
-  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.clearDamage !== undefined,
-  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance or clearDamage' },
+  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.clearDamage !== undefined,
+  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily or clearDamage' },
 );
 export type TokenCreatureUpdate = z.infer<typeof TokenCreatureUpdateSchema>;
