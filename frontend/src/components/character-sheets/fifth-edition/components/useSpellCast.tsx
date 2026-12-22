@@ -5,7 +5,7 @@
  * there is a choice (castMenu), then what still needs an answer (CastQuestions).
  */
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Heart, WandSparkles } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import api from '@/services/api';
@@ -318,6 +318,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const trigger = useRef<HTMLButtonElement>(null);
   const refocus = useRef(false);
   const close = () => { refocus.current = true; setFlow(null); };
+  /** The button while it holds the keyboard or is due it, for a caller whose row is about to leave the page. */
+  const focusHeld = useCallback(() => (refocus.current || document.activeElement === trigger.current ? trigger.current : null), []);
   useLayoutEffect(() => {
     if (!refocus.current || (flow && mine) || casting.pending('cast')) return;
     refocus.current = false;
@@ -542,5 +544,5 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
       )}
     </>
   );
-  return { button, panel, upcast, preview, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
+  return { button, panel, focusHeld, upcast, preview, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
 }

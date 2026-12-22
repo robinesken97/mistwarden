@@ -245,11 +245,20 @@ interface CastRowProps { extra: CastableExtra; context: RiderContext; sheet: Fif
 const CastRowBody: React.FC<CastRowProps & { linked: SpellSummary | null }> = ({ extra, context, sheet, casting, linked }) => {
   const id = React.useId();
   const school = context.schoolOf?.(extra.name);
-  const { button, panel } = useSpellCast({
+  const { button, panel, focusHeld } = useSpellCast({
     spell: extra.spell, linked, spellcasting: sheet.spellcasting ?? {}, sheet, live: casting.live, held: sheet.concentration ?? null, mods: sheetModifiers(sheet),
     castBlock: casting.block, characterLevel: sheet.level ?? 1, campaignId: casting.campaignId, onRollDamage: casting.onRollDamage,
     single: { mine: casting.owner === id, claim: () => casting.claim(id) },
   });
+  // The cast puts the spell in force and this row becomes its switch: the keyboard goes there instead of nowhere.
+  React.useLayoutEffect(() => () => {
+    const list = focusHeld()?.closest('ul');
+    if (!list) return;
+    queueMicrotask(() => {
+      if (document.activeElement !== document.body) return;
+      Array.from(list.querySelectorAll('[data-attack-rider]')).find((row) => row.getAttribute('data-attack-rider') === extra.name)?.querySelector('button')?.focus({ preventScroll: true });
+    });
+  }, [focusHeld, extra.name]);
   return (
     <StaticLibraryRow
       data-attack-castable={extra.name}

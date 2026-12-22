@@ -195,6 +195,9 @@ describe('Cast', () => {
     await pick(4);
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
     expect(document.querySelector('[data-cast-menu]')).toBeNull();
+    // The keyboard is back on the button, after the menu and after a window.
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Cast Fireball' })).toHaveFocus();
   });
 
   it('casting options: the Metamagic the sheet knows that fits, one at a time, sent with the cast; Quickened makes it a bonus action', async () => {
@@ -274,6 +277,8 @@ describe('Cast', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Start it' }));
     expect(l.cast).toHaveBeenCalledTimes(2);
     expect(vi.mocked(l.cast).mock.lastCall![0]).not.toHaveProperty('noEffect');
+    await act(async () => {});
+    expect(screen.getByRole('button', { name: 'Cast Fire Bolt' })).toHaveFocus();
   });
 
   it('one tap spends one slot of the tapped level, and a double click no second one', async () => {

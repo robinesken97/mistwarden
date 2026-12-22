@@ -5,7 +5,7 @@
  * on the weapon's next damage roll once, Undo takes them off, the roll clears it. The block shows closed too.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within, cleanup } from '@testing-library/react';
+import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AttacksList, type SheetCasting } from '../components/AttacksList';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
@@ -159,6 +159,17 @@ describe('a spell that adds dice and is not running', () => {
     expect(document.querySelector('[data-cast-menu]')).toBeNull();
     expect(document.activeElement).toBe(button());
     expect(live.cast).not.toHaveBeenCalled();
+  });
+
+  it('hands the keyboard to the switch the row turns into once the spell runs', async () => {
+    const same = casting();
+    const view = draw(same);
+    await userEvent.click(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
+    await userEvent.keyboard('{Enter}');
+    expect(same.live.cast).toHaveBeenCalledTimes(1);
+    view.rerender(sheetList(same, [favor]));
+    await act(async () => {});
+    expect(document.activeElement).toBe(addedTo('Dagger').getByRole('switch', { name: 'Divine Favor on Dagger' }));
   });
 
   it('opens one window at a time: the same spell stands under every weapon', async () => {
