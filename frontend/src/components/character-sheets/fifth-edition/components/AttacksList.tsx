@@ -204,8 +204,7 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
       parts={extraParts(rider.type, dice, fact)}
       slots={[{ width: EXTRA_SLOT, center: true, node: mark
         ? <Button variant="soft" className="w-18" disabled={mark.busy} aria-label={`Mark ${mark.name} with ${rider.name}`} onClick={() => mark.put(rider.effectId!)}>Mark</Button>
-        // As tall as the buttons in this slot, so a row keeps its height when its button becomes the switch.
-        : <span className="flex h-11 items-center"><OnOff label={`${rider.name} on ${attackName}`} checked={on} disabled={unmarked} onChange={onChange} /></span> }]}
+        : <OnOff label={`${rider.name} on ${attackName}`} checked={on} disabled={unmarked} onChange={onChange} /> }]}
     />
   );
 };
