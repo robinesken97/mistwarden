@@ -8,7 +8,7 @@
 import fixture from '../../../services/__tests__/fixtures/open5eSrdSpells.json';
 import { effectSchema } from '../../../validators/effects';
 import { collectModifiers, defendedDamage, sheetRollReasons, type Effect } from '../effects';
-import { SRD_SPELL_EFFECT_NAMES, srdSpellEffect, spellEffectFor } from '../effects/srdSpells';
+import { effectIsWholeSpell, SRD_SPELL_EFFECT_NAMES, srdSpellEffect, spellEffectFor } from '../effects/srdSpells';
 import { fifthEditionOtherSpeeds, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, fifthEditionSpeed } from '../fifthEdition';
 
 /** The entries this change adds, by table key. */
@@ -45,6 +45,28 @@ describe('the new spell table entries: shape', () => {
 
   it('every key in the table names an SRD 5.1 spell', () => {
     expect(SRD_SPELL_EFFECT_NAMES.filter((key) => !srd.has(baseName(key)))).toEqual([]);
+  });
+});
+
+describe('a spell that is over once its last effect is (effectIsWholeSpell)', () => {
+  const held = [...new Set(SRD_SPELL_EFFECT_NAMES.filter((key) => spell(key).concentration).map((key) => spell(key).source.name))];
+
+  it('of the concentration spells, all but those that go on without a creature in them: a new row must be sorted here', () => {
+    expect(held.filter((name) => !effectIsWholeSpell(name)).sort()).toEqual([
+      'Branding Smite', 'Entangle', 'Faerie Fire', "Hunter's Mark", 'Mislead', 'Pass without Trace', 'Web',
+    ]);
+    expect(held.filter(effectIsWholeSpell).sort()).toEqual([
+      'Bane', 'Barkskin', 'Beacon of Hope', 'Bestow Curse', 'Bless', 'Blur', 'Confusion', 'Delayed Blast Fireball', 'Divine Favor',
+      'Dominate Beast', 'Dominate Monster', 'Dominate Person', 'Enhance Ability', 'Enlarge/Reduce', 'Fear', 'Flesh to Stone', 'Fly', 'Gaseous Form',
+      'Greater Invisibility', 'Haste', 'Heroism', 'Hideous Laughter', 'Hold Monster', 'Hold Person', 'Holy Aura', 'Hypnotic Pattern', 'Invisibility',
+      'Irresistible Dance', 'Levitate', 'Phantasmal Killer', 'Protection from Energy', 'Shield of Faith', 'Slow', 'Spider Climb', 'Stoneskin', 'Weird',
+    ]);
+  });
+
+  it('no spell the table lacks, and none its row does not hold by concentration', () => {
+    expect(['Eyebite', 'Telekinesis', 'Heat Metal', 'Mage Armor', ''].filter(effectIsWholeSpell)).toEqual([]);
+    expect(effectIsWholeSpell('Hunter\u2019s Mark')).toBe(false);
+    expect(effectIsWholeSpell(' hold person ')).toBe(true);
   });
 });
 

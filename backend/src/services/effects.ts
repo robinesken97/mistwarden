@@ -21,6 +21,8 @@
  *   concentration is a lasting change and adds up.
  * - End: the GM, whoever applied it, the owner of its source, or the
  *   controller or owner of its target. A pending row is declined the same way.
+ *   The last one a concentration held ends that concentration where it is
+ *   the whole spell (areaConcentration.ts endConcentrationOfEffects).
  * - Mark: an effect whose rider holds only against one creature (Hunter's
  *   Mark) carries it as `effect.markTargetId`, set from `markTarget` at the
  *   apply and moved by `effect.mark`, by those who may end it, onto a
@@ -680,7 +682,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
 }
 
 /** What only the replaced rows had put on their targets comes off; no end hook runs (Haste's lethargy), as the spell goes on. */
-const clearReplaced = (ended: readonly EndedRow[]): Promise<void> => (ended.length > 0 ? clearEffectConditions(ended, { endHooks: false }) : Promise.resolve());
+const clearReplaced = (ended: readonly EndedRow[]): Promise<void> => (ended.length > 0 ? clearEffectConditions(ended, { endHooks: false, concentration: false }) : Promise.resolve());
 
 // ── Mark ──
 
@@ -727,7 +729,8 @@ export async function mayEnd(member: EffectMember, row: ActiveEffect): Promise<b
 export async function endEffect(io: Server, member: EffectMember, id: string): Promise<EffectOutcome> {
   const row = await prisma.activeEffect.findFirst({ where: { id, campaignId: member.campaignId } });
   if (!row) return refuse('Effect not found');
-  if (readEffects([row.effect])?.[0]?.source.kind === 'area') return refuse('It ends when the creature leaves the area, or the area ends');
+  const effect = readEffects([row.effect])?.[0];
+  if (effect?.source.kind === 'area') return refuse('It ends when the creature leaves the area, or the area ends');
   if (!(await mayEnd(member, row))) return refuse('You cannot end that effect');
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
@@ -789,9 +792,9 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
 }
 
 /**
- * Delete the rows `where` names; the count. Those that set conditions are
- * added to `ended`, for the caller to clear once its transaction commits
- * (clearEffectConditions).
+ * Delete the rows `where` names; the count. Those with more to do
+ * (endsWithWork) are added to `ended`, for the caller to clear once its
+ * transaction commits (clearEffectConditions).
  */
 export async function endRows(tx: Prisma.TransactionClient | typeof prisma, where: Prisma.ActiveEffectWhereInput, ended?: EndedRow[]): Promise<number> {
   const rows = await tx.activeEffect.findMany({ where, select: ENDED_ROW_SELECT });

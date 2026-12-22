@@ -67,7 +67,8 @@ import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { extractCharacterHp, readFormHp } from '../utils/characterHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
-import { resendEffects } from './effects';
+import { endRows, resendEffects, type EndedRow } from './effects';
+import { endConcentrationOfEffects } from './areaConcentration';
 import { campaignLibrary } from './librarySources';
 
 /** A form as the sheet keeps it in `hp.form`. */
@@ -385,6 +386,7 @@ const mayRevert = (member: FormMember, character: { userId: string }): boolean =
  * permanent instead). False where there was nothing to end.
  */
 export async function endForm(io: Server, campaignId: string, characterId: string, reason: FormEndReason, onlyRow?: string): Promise<boolean> {
+  const rows: EndedRow[] = [];
   const done = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
@@ -403,7 +405,7 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
       return { form, updated, permanent: true as const };
     }
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutForm(fresh!.data)) } });
-    if (form.effectId && onlyRow === undefined) await tx.activeEffect.deleteMany({ where: { id: form.effectId, campaignId } });
+    if (form.effectId && onlyRow === undefined) await endRows(tx, { id: form.effectId, campaignId }, rows);
     return { form, updated, permanent: false as const };
   });
   if (!done) return false;
@@ -414,6 +416,8 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
     return true;
   }
   await formEnded(io, campaignId, characterId, done.form, reason, done.updated);
+  // After the sheet above is sent: a caster in its own form would be shown its old concentration again.
+  await endConcentrationOfEffects(rows);
   if (done.form.effectId && onlyRow === undefined) await resendEffects(campaignId, io);
   return true;
 }
@@ -430,8 +434,9 @@ export async function formEnded(
   updated?: SentCharacter,
 ): Promise<void> {
   try {
+    const rows: EndedRow[] = [];
     if (reason === 'zero' && form.effectId) {
-      await prisma.activeEffect.deleteMany({ where: { id: form.effectId, campaignId } });
+      await endRows(prisma, { id: form.effectId, campaignId }, rows);
       await resendEffects(campaignId, io);
     }
     const back = new Map(form.looks.map((l) => [l.tokenId, l]));
@@ -457,6 +462,7 @@ export async function formEnded(
       await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } }));
     }
     await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
+    await endConcentrationOfEffects(rows);
     await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.ended', (_r, whole) => (whole ? { characterId, name: form.name, reason } : { characterId }));
   } catch (err) {
     logger.warn('a form\'s end was not carried through', { err, campaignId, characterId });
