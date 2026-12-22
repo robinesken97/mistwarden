@@ -1735,13 +1735,14 @@ function nameOrCopyName(source: string, taken: readonly string[]): string {
  * A map's tokens with new ids, each else as it was: hit points, stat block,
  * conditions, visibility, controller, carried light and the rest. A rider
  * names its mount's new id; one whose mount is not on the map rides nothing.
- * The initiative a token carries stays with the fight on the source map.
+ * The initiative a token carries stays with the fight on the source map,
+ * and what a stat block creature spent stays behind too: a copy's are fresh.
  * Who an obscured token is revealed to is kept only by a plain copy: a scene
  * template is set up to be used again, and a reveal is a moment of play.
  */
 function copiedTokens(tokens: readonly Token[], keepReveals: boolean): Token[] {
   const newIds = new Map(tokens.map((t) => [t.id, randomUUID()]));
-  return tokens.map((t) => ({
+  return tokens.map(({ creatureState: _spent, ...t }) => ({
     ...t,
     id: newIds.get(t.id)!,
     ...(t.mountedOn ? { mountedOn: newIds.get(t.mountedOn) ?? null } : {}),

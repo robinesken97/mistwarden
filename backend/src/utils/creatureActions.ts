@@ -59,6 +59,14 @@ export function baseEntryName(name: string): string {
   return name.replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+/**
+ * The key an entry's spending is kept under: its name without the note that counts it (recharge, "X/Day", cost), and
+ * only that one, so "Smite (Fire) (1/Day)" and "Smite (Cold) (1/Day)" count apart.
+ */
+function countKey(name: string): string {
+  return name.replace(/\s*\((?=[^)]*(?:Recharge|\/\s*Day|\bCosts?\b))[^)]*\)/gi, '').trim();
+}
+
 // ─── Recharge ───────────────────────────────────────────────────
 
 /**
@@ -83,14 +91,14 @@ export function rechargeOf(name: string): ActionRecharge | null {
   return null;
 }
 
-/** An entry that recharges: its list, its full name, the key its state is kept under (the name without notes), and how. */
+/** An entry that recharges: its list, its full name, the key its state is kept under (countKey), and how. */
 export interface RechargeEntry { list: EntryList; name: string; key: string; recharge: ActionRecharge }
 
 /** Every entry of the stat block that recharges, in stat block order. */
 export function rechargeEntries(statBlock: unknown): RechargeEntry[] {
   return ENTRY_LISTS.flatMap((list) => entriesOf(statBlock, list).flatMap((e) => {
     const recharge = rechargeOf(e.name);
-    return recharge ? [{ list, name: e.name, key: baseEntryName(e.name), recharge }] : [];
+    return recharge ? [{ list, name: e.name, key: countKey(e.name), recharge }] : [];
   }));
 }
 
@@ -103,14 +111,14 @@ export interface DailyEntry { list: EntryList; name: string; key: string; max: n
 export function dailyEntries(statBlock: unknown): DailyEntry[] {
   return ENTRY_LISTS.flatMap((list) => entriesOf(statBlock, list).flatMap((e) => {
     const max = Number(/\((\d+)\s*\/\s*Day\b[^)]*\)/i.exec(e.name)?.[1] ?? 0);
-    const key = baseEntryName(e.name);
-    return max > 0 && !(list === 'traits' && key === 'Legendary Resistance') ? [{ list, name: e.name, key, max }] : [];
+    return max > 0 && !(list === 'traits' && LEGENDARY_RESISTANCE.test(e.name.trim())) ? [{ list, name: e.name, key: countKey(e.name), max }] : [];
   }));
 }
 
 // ─── Legendary actions and resistance ───────────────────────────
 
 const LEGENDARY_COUNT = /\bcan take (\w+) legendary actions?\b/i;
+const LEGENDARY_RESISTANCE = /^Legendary Resistance\s*\((\d+)\s*\/\s*Day\)/i;
 
 /** One legendary action and what it costs ("(Costs 2 Actions)"; 1 where the name says nothing). */
 export interface LegendaryAction { name: string; key: string; cost: number; description: string }
@@ -132,7 +140,7 @@ export function legendaryOf(statBlock: unknown): { count: number | null; actions
   const count = countWord((fromLead ?? fromList)?.[1] ?? '');
   const actions = listed.filter((e) => e !== preamble).map((e) => {
     const cost = /\(Costs?\s+(\w+)\s+Actions?\)/i.exec(e.name);
-    return { name: e.name, key: baseEntryName(e.name), cost: (cost && countWord(cost[1])) || 1, description: e.description };
+    return { name: e.name, key: countKey(e.name), cost: (cost && countWord(cost[1])) || 1, description: e.description };
   });
   return { count: count && count > 0 ? count : null, actions };
 }
@@ -140,7 +148,7 @@ export function legendaryOf(statBlock: unknown): { count: number | null; actions
 /** Legendary Resistance's uses a day ("Legendary Resistance (3/Day)"), or null where the stat block has none. */
 export function legendaryResistanceOf(statBlock: unknown): number | null {
   for (const e of entriesOf(statBlock, 'traits')) {
-    const m = /^Legendary Resistance\s*\((\d+)\s*\/\s*Day\)/i.exec(e.name.trim());
+    const m = LEGENDARY_RESISTANCE.exec(e.name.trim());
     if (m && Number(m[1]) > 0) return Number(m[1]);
   }
   return null;
