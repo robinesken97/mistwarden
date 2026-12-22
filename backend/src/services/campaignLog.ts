@@ -8,8 +8,9 @@
  * GET dice-rolls and GET messages too (routes/campaigns.ts).
  *
  * An event stands at its row's `createdAt` and brings its rolls, so no page border cuts one in two; a roll linked to an
- * event never stands alone. Where a page ends is read before pastCombatEvents judges its events, so a page may be short
- * or empty with more behind it.
+ * event never stands alone. An event kept from the reader leaves no trace: it takes no place on the page, moves no
+ * cursor and is not behind `hasMore`. Only events are judged after they are read, so only they are read on in rounds
+ * (EVENT_ROUNDS), until the page is full or the history ends.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -91,58 +92,88 @@ export type CampaignLogItem =
   | { kind: 'event'; event: CombatEventSent; rolls: RollSent[] }
   | { kind: 'message'; message: ReturnType<typeof messageAsSent> };
 
-/** One page of the log before `cursor` (the newest without one). A fixed number of queries, however many events it holds. */
+/** How often a page reads on in the events, and how many at a time after the first round. */
+export const EVENT_ROUNDS = 4;
+export const EVENT_BATCH = 300;
+
+/** Newest first over every kind. */
+const newestFirst = (a: LogPosition, b: LogPosition) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id === b.id ? 0 : a.id < b.id ? 1 : -1);
+
+/**
+ * One page of the log before `cursor` (the newest without one). At most EVENT_ROUNDS rounds of a fixed number of queries,
+ * one round where nothing is kept from the reader. Where even the last round does not fill the page, it is short with
+ * `hasMore` true: going on from its last entry, or, where it has none, from a position that names no row.
+ */
 export async function campaignLogPage(campaignId: string, reader: LogReader, limit: number, cursor: LogPosition | null) {
   const { userId } = reader;
   const isGm = reader.role === 'GM';
   const cleared = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rollHistoryClearedAt: true } }))?.rollHistoryClearedAt;
   const rollWhere = { campaignId, ...(cleared && { rolledAt: { gt: cleared } }), ...rollsVisibleTo(userId, isGm) };
-  // One row more than the page of each kind: whichever kind is left over says that there is more.
+  // One more than the page of each kind: whichever is left over says that there is more.
   const take = limit + 1;
-  const newestFirst = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
-  const [rolls, events, messages] = await Promise.all([
+  const order = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
+  const [rolls, messages] = await Promise.all([
     prisma.diceRoll.findMany({
       where: { ...rollWhere, combatEventId: null, AND: cursor ? [rolledBefore(cursor)] : [] },
       include: ROLL_INCLUDE, orderBy: [{ rolledAt: 'desc' }, { id: 'desc' }], take,
     }),
-    prisma.combatEvent.findMany({
+    prisma.message.findMany({
+      where: { campaignId, type: { not: 'DICE_ROLL' }, AND: [messagesVisibleTo(userId, isGm), ...(cursor ? [createdBefore(cursor)] : [])] },
+      include: MESSAGE_INCLUDE, orderBy: order, take,
+    }),
+  ]);
+  type Found = LogPosition & ({ kind: 'roll'; row: RollRow } | { kind: 'event'; event: CombatEventSent } | { kind: 'message'; row: MessageRow });
+  let found: Found[] = [
+    ...rolls.map((row) => ({ kind: 'roll' as const, createdAt: row.rolledAt, id: row.id, row })),
+    ...messages.map((row) => ({ kind: 'message' as const, createdAt: row.createdAt, id: row.id, row })),
+  ];
+  const kept = new Set<string>();
+  // How far down the events are read; null once they are read to their end.
+  let read = cursor;
+  for (let round = 0; round < EVENT_ROUNDS; round += 1) {
+    const size = round === 0 ? take : EVENT_BATCH;
+    const events = await prisma.combatEvent.findMany({
       where: {
         campaignId,
         AND: [
           // One made before the history was cleared and changed after it stays, as on a reload (openCombatEvents).
           ...(cleared ? [{ OR: [{ createdAt: { gt: cleared } }, { updatedAt: { gt: cleared } }] }] : []),
-          ...(cursor ? [createdBefore(cursor)] : []),
+          ...(read ? [createdBefore(read)] : []),
         ],
       },
-      select: { id: true, createdAt: true, data: true }, orderBy: newestFirst, take,
-    }),
-    prisma.message.findMany({
-      where: { campaignId, type: { not: 'DICE_ROLL' }, AND: [messagesVisibleTo(userId, isGm), ...(cursor ? [createdBefore(cursor)] : [])] },
-      include: MESSAGE_INCLUDE, orderBy: newestFirst, take,
-    }),
-  ]);
-  const found = [
-    ...rolls.map((row) => ({ kind: 'roll' as const, createdAt: row.rolledAt, id: row.id, row })),
-    ...events.map((row) => ({ kind: 'event' as const, createdAt: row.createdAt, id: row.id, row })),
-    ...messages.map((row) => ({ kind: 'message' as const, createdAt: row.createdAt, id: row.id, row })),
-  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+      select: { id: true, createdAt: true, data: true }, orderBy: order, take: size,
+    });
+    const past = await pastCombatEvents(campaignId, reader, events);
+    for (const { id, createdAt } of events) {
+      const event = past.sent.get(id);
+      if (event) found.push({ kind: 'event', createdAt, id, event });
+    }
+    for (const id of past.kept) kept.add(id);
+    read = events.length < size ? null : events[events.length - 1];
+    const down = read;
+    if (!down || found.filter((i) => newestFirst(i, down) <= 0).length > limit) break;
+  }
+  // A roll or a message further down than the events are read may have one before it.
+  const end = read;
+  if (end) found = found.filter((i) => newestFirst(i, end) <= 0);
+  found.sort(newestFirst);
   const page = found.slice(0, limit);
-  const hasMore = found.length > limit;
+  const hasMore = end !== null || found.length > limit;
 
-  const pageEvents = page.flatMap((i) => (i.kind === 'event' ? [i.row] : []));
-  const past = await pastCombatEvents(campaignId, reader, pageEvents);
-  const eventRolls = past.sent.size === 0 ? [] : await prisma.diceRoll.findMany({
-    where: { ...rollWhere, combatEventId: { in: [...past.sent.keys()] }, id: { notIn: [...past.kept] } },
+  const pageEvents = page.flatMap((i) => (i.kind === 'event' ? [i.id] : []));
+  const eventRolls = pageEvents.length === 0 ? [] : (await prisma.diceRoll.findMany({
+    where: { ...rollWhere, combatEventId: { in: pageEvents } },
     include: ROLL_INCLUDE, orderBy: [{ rolledAt: 'asc' }, { id: 'asc' }],
-  });
+  })).filter((r) => !kept.has(r.id));
   const sent = await rollsAsSent(campaignId, [...page.flatMap((i) => (i.kind === 'roll' ? [i.row] : [])), ...eventRolls], reader);
   const free = new Map(sent.flatMap((r) => (r.combatEventId ? [] : [[r.id, r] as const])));
-  const items = page.flatMap((i): CampaignLogItem[] => {
-    if (i.kind === 'roll') return [{ kind: 'roll', roll: free.get(i.id)! }];
-    if (i.kind === 'message') return [{ kind: 'message', message: messageAsSent(i.row, userId, isGm) }];
-    const event = past.sent.get(i.id);
-    return event ? [{ kind: 'event', event, rolls: sent.filter((r) => r.combatEventId === i.id) }] : [];
+  const items = page.map((i): CampaignLogItem => {
+    if (i.kind === 'roll') return { kind: 'roll', roll: free.get(i.id)! };
+    if (i.kind === 'message') return { kind: 'message', message: messageAsSent(i.row, userId, isGm) };
+    return { kind: 'event', event: i.event, rolls: sent.filter((r) => r.combatEventId === i.id) };
   });
   const last = page.at(-1);
-  return { items, pagination: { limit, hasMore, nextCursor: hasMore && last ? encodeMessageCursor(last.createdAt, last.id) : null } };
+  // With nothing to go on from: just before the last event read, with an id that sorts before every row's.
+  const next = last ?? (end && { createdAt: new Date(end.createdAt.getTime() + 1), id: '0' });
+  return { items, pagination: { limit, hasMore, nextCursor: hasMore && next ? encodeMessageCursor(next.createdAt, next.id) : null } };
 }

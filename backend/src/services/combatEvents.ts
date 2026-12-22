@@ -137,7 +137,7 @@ import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, off
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
-import { eventSheetIds, projectCombatEvent, type CombatViewer } from './combatEventView';
+import { eventSheetIds, maskedFor, projectCombatEvent, type CombatViewer } from './combatEventView';
 import { formCreatureOf, formOf, formSheetModifiers, formViewOf } from './transform';
 import { visibleFrom } from './spellLibrary';
 import { campaignLibrary } from './librarySources';
@@ -1764,33 +1764,45 @@ function unnamedThen(creature: CombatCreature, roll: RollThen | undefined, userI
 }
 
 /**
- * A member (no GM) as they stand now, less the creatures of a stored event that its rolls say they were not sent by name
- * when it was made: one shown, or handed to them, since then stays masked (projectCombatEvent). What no roll tells is
- * judged by the present alone.
+ * A member (no GM) as they stand now, less what the rolls of a stored event say they were not sent when it was made
+ * (projectCombatEvent masks by itself):
+ * - a creature one of its own rolls kept from them stays masked, also where it was shown or handed to them since;
+ * - they act for the actor only where they rolled for it, so a creature's new owner reads its past as any other member;
+ * - a save's total, and the DC with it, only where that roll is theirs to read (`readable`, rollsVisibleTo).
+ * What no roll tells is judged by the present alone.
  */
-function viewerThen(event: CombatEvent, viewer: CombatViewer, rolls: ReadonlyMap<string, RollThen>, userId: string): CombatViewer {
-  const { actor, turn } = event;
+function viewerThen(event: CombatEvent, viewer: CombatViewer, rolls: ReadonlyMap<string, RollThen>, readable: ReadonlySet<string>, userId: string): CombatViewer {
+  const { actor } = event;
   const own = actorRolls(event).flatMap((id) => rolls.get(id) ?? []);
-  const gone = new Set(event.targets.filter((t) => unnamedThen(t.creature, rolls.get(t.roll?.rollId ?? ''), userId)).map((t) => t.creature.tokenId));
+  const targetsWhose = (test: (creature: CombatCreature, save: RollThen) => boolean) =>
+    new Set(event.targets.flatMap((t) => { const save = rolls.get(t.roll?.rollId ?? ''); return save && test(t.creature, save) ? [t.creature.tokenId] : []; }));
+  const gone = targetsWhose((creature, save) => unnamedThen(creature, save, userId));
+  const unread = targetsWhose((_, save) => !readable.has(save.id));
   // A secret roll of an event that is not: its creature was hidden then (services/dice.ts).
   if (actor && own.some((r) => unnamedThen(actor, r, userId) || (r.secret && !event.secret && r.userId !== userId))) gone.add(actor.tokenId);
-  const toldTurn = turn && [...rolls.values()].map((r) => ((r.breakdown ?? {}) as StoredRollFacts).fight).find((f) => f?.turn?.tokenId === turn.tokenId)?.toldTurn;
-  if (toldTurn && (!Object.hasOwn(toldTurn, userId) || toldTurn[userId] === UNKNOWN_CREATURE)) gone.add(turn.tokenId);
-  if (gone.size === 0 || !viewer.seen) return viewer;
-  const less = (ids: Set<string>) => new Set([...ids].filter((id) => !gone.has(id)));
   return {
     ...viewer,
-    controlsActor: viewer.controlsActor && !gone.has(actor?.tokenId ?? ''),
-    seen: { ...viewer.seen, tokenIds: less(viewer.seen.tokenIds), controlled: less(viewer.seen.controlled) },
+    controlsActor: viewer.controlsActor && !gone.has(actor?.tokenId ?? '') && own.some((r) => r.userId === userId),
+    readsSave: (tokenId) => viewer.readsSave(tokenId) && !unread.has(tokenId),
+    seen: viewer.seen && {
+      ...viewer.seen,
+      tokenIds: new Set([...viewer.seen.tokenIds].filter((id) => !gone.has(id))),
+      controlled: new Set([...viewer.seen.controlled].filter((id) => !gone.has(id) && !unread.has(id))),
+    },
   };
+}
+
+/** Whether the event's rolls say this member (no GM) was not told by name whose turn it was. That creature as actor or target is judged by its own rolls. */
+function turnUntold(event: CombatEvent, rolls: ReadonlyMap<string, RollThen>, userId: string): boolean {
+  const told = [...rolls.values()].map((r) => ((r.breakdown ?? {}) as StoredRollFacts).fight).find((f) => f?.turn && f.turn.tokenId === event.turn?.tokenId)?.toldTurn;
+  return !!told && (!Object.hasOwn(told, userId) || told[userId] === UNKNOWN_CREATURE);
 }
 
 /**
  * Stored events as this member is sent them from the past, and which of their rolls are kept from them (`kept`, by roll
  * id): the one rule of the log and the dice history. As the member stands now, and never more than what is stored says
- * they were sent then (viewerThen); a secret event only where a roll of its actor is theirs to read (rollsVisibleTo), so
- * a creature's new owner is not told what it did before. An event that cannot be read is left out with all its rolls.
- * A fixed number of queries, however many events.
+ * they were sent then (viewerThen, turnUntold); a secret event only where they rolled for its actor themselves. An event
+ * that cannot be read is left out with all its rolls. A fixed number of queries, however many events.
  */
 export async function pastCombatEvents(campaignId: string, member: { userId: string; role: string | undefined }, rows: ReadonlyArray<{ id: string; data: unknown }>): Promise<{ sent: Map<string, CombatEventSent>; kept: Set<string> }> {
   const sent = new Map<string, CombatEventSent>();
@@ -1811,10 +1823,10 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
     const event = events.get(id);
     const own = rollsOf.get(id)!;
     const now = event && viewerOf(event)(member);
-    const viewer = event && now && !isGm ? viewerThen(event, now, own, member.userId) : now;
-    const shown = event && viewer && (isGm || !event.secret || actorRolls(event).some((rollId) => readableIds.has(rollId))) ? projectCombatEvent(event, viewer) : null;
+    const viewer = event && now && !isGm ? viewerThen(event, now, own, readableIds, member.userId) : now;
+    const shown = event && viewer ? projectCombatEvent(event, viewer) : null;
     if (!event || !viewer || !shown) { for (const rollId of own.keys()) kept.add(rollId); continue; }
-    sent.set(id, shown);
+    sent.set(id, !isGm && event.turn && turnUntold(event, own, member.userId) ? { ...shown, turn: maskedFor(viewer, event.turn) } : shown);
     if (isGm) continue;
     for (const t of event.targets) if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
   }

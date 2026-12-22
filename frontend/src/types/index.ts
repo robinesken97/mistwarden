@@ -2120,7 +2120,7 @@ export type CampaignLogItem =
   | { kind: 'event'; event: CombatEventSent; rolls: DiceRolledEvent[] }
   | { kind: 'message'; message: Message };
 
-/** Newest first. `items` may be shorter than the limit, or empty, while `hasMore` is true: entries kept from this member count too. */
+/** Newest first. `items` is full wherever `hasMore` is true, but after hundreds of events in a row kept from this member: then it may be short, or empty. */
 export interface CampaignLogPage {
   items: CampaignLogItem[];
   pagination: MessagePageInfo;

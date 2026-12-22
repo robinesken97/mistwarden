@@ -13,6 +13,9 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, testEmail, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { COMBAT_EVENT_STAGES } from '../../utils/rules/effects/combatEvent';
 import { toJson } from '../../utils/prisma-json';
+import { decodeMessageCursor } from '../../utils/messageCursor';
+import { EVENT_BATCH, EVENT_ROUNDS } from '../../services/campaignLog';
+import { visibleLog } from '../../services/playerAi';
 
 type Who = 'gm' | 'alice' | 'bob' | 'spec' | 'outsider';
 const WHO: Who[] = ['gm', 'alice', 'bob', 'spec', 'outsider'];
@@ -20,7 +23,7 @@ const MEMBERS: Who[] = ['gm', 'alice', 'bob', 'spec'];
 const PLAYERS: Who[] = ['alice', 'bob', 'spec'];
 type RollSent = { id: string; characterName: string | null; label: string | null; timestamp: string; combatEventId?: string };
 type Creature = { tokenId?: string; name: string; masked?: true };
-type EventSent = { id: string; stage: string; actor: Creature | null; targets: Array<{ creature: Creature; roll?: unknown }>; weapon?: { name: string } };
+type EventSent = { id: string; stage: string; actor: Creature | null; targets: Array<{ creature: Creature; roll?: unknown }>; against: { dc?: number } | null; turn: Creature | null; weapon?: { name: string } };
 type Item = { kind: 'roll'; roll: RollSent } | { kind: 'event'; event: EventSent; rolls: RollSent[] } | { kind: 'message'; message: { id: string } };
 type Page = { items: Item[]; pagination: { limit: number; hasMore: boolean; nextCursor: string | null } };
 
@@ -64,7 +67,7 @@ const addMessage = (second: number, over: Record<string, unknown> = {}) =>
 
 const creature = (tokenId: string, name: string, over: Record<string, unknown> = {}) => ({ tokenId, mapId, name, ...over });
 const rolled = (rollId: string) => ({ rollId, total: 15, face: 11 });
-interface Fight { second?: number; secret?: boolean; stage?: string; actor?: object; target?: object; attack?: object; userId?: string; updatedAt?: Date; data?: unknown }
+interface Fight { second?: number; secret?: boolean; stage?: string; actor?: object; target?: object; attack?: object; turn?: object; userId?: string; updatedAt?: Date; data?: unknown }
 
 /** The orc's attack on Bob's token with its attack and damage rolls, as the server stores it. */
 async function addAttack(over: Fight = {}) {
@@ -74,13 +77,21 @@ async function addAttack(over: Fight = {}) {
     id, kind: 'attack', stage, groupId: null, actor,
     targets: [{ creature: target, ac: 12, outcome: 'hit' }],
     against: { kind: 'ac' }, roll: rolled(hit), damage: { rollId: damage, parts: [{ amount: 5, type: 'slashing' }], total: 5 },
-    weapon: { name: WEAPON }, round: null, turn: null, secret, createdAt: at(second).toISOString(),
+    weapon: { name: WEAPON }, round: over.turn ? 1 : null, turn: over.turn ?? null, secret, createdAt: at(second).toISOString(),
   };
   await prisma.combatEvent.create({ data: { id, campaignId, secret, createdAt: at(second), ...(over.updatedAt && { updatedAt: over.updatedAt }), data: toJson(over.data ?? event) } });
   for (const [rollId, kind, later] of [[hit, 'attack', 0], [damage, 'damage', 1]] as const) {
     await addRoll(second + later, { id: rollId, kind, userId, secret, characterName: 'Orc', label: `Orc: ${WEAPON}`, combatEventId: id, breakdown: toJson(attack) });
   }
   return { id, rolls: [hit, damage] };
+}
+
+/** `count` secret attacks without rolls, one a second, as one kept from every player. */
+async function addWithheld(second: number, count: number) {
+  const { id } = await addAttack({ second, secret: true });
+  const { data } = await prisma.combatEvent.findUniqueOrThrow({ where: { id }, select: { data: true } });
+  const more = Array.from({ length: count - 1 }, (_, i) => ({ id: randomUUID(), createdAt: at(second + 1 + i) }));
+  await prisma.combatEvent.createMany({ data: more.map((e) => ({ ...e, campaignId, secret: true, data: toJson({ ...(data as object), id: e.id }) })) });
 }
 
 /** The orc's area against the DC: a damage roll, then a save roll of each target. `saves` is each one's stored breakdown. */
@@ -243,11 +254,24 @@ describe('one stream', () => {
     expect(pages.flatMap((p) => p.items.map(idOf))).toEqual(made.reverse());
   });
 
-  it('answers an empty page with more behind it where a page holds only events kept from the reader', async () => {
-    const line = await addMessage(0);
-    for (const second of [10, 20]) await addAttack({ second, secret: true });
+  it('answers as if an event kept from the reader were not there: the entries, the page\'s end, the cursor', async () => {
+    for (const second of [0, 100]) { await addMessage(second); await addAttack({ second: second + 10 }); await addRoll(second + 20); }
+    const pages = async () => Object.fromEntries(await Promise.all([1, 2, 3, 5, 6, 100].map(async (limit) => [limit, await walk('alice', limit)] as const)));
+    const before = await pages();
+    expect(before[2].map((p) => p.items.length)).toEqual([2, 2, 2]);
+    for (const second of [-5, 5, 15, 25, 105, 115, 125]) await addWithheld(second, 4);
+    expect(await pages()).toEqual(before);
+    expect((await read('gm')).items).toHaveLength(6 + 28);
+  });
+
+  it('is short only where the reading ends first, and goes on from a position that names no entry', async () => {
+    const older = await addMessage(0);
+    await addWithheld(10, 3 + (EVENT_ROUNDS - 1) * EVENT_BATCH + 5);
+    const newer = await addMessage(100_000);
     const pages = await walk('alice', 2);
-    expect(pages.map((p) => [p.items.map(idOf), p.pagination.hasMore])).toEqual([[[], true], [[line.id], false]]);
+    expect(pages.map((p) => [p.items.map(idOf), p.pagination.hasMore])).toEqual([[[newer.id], true], [[], true], [[older.id], false]]);
+    expect(decodeMessageCursor(pages[0].pagination.nextCursor)?.id).toBe(newer.id);
+    expect(decodeMessageCursor(pages[1].pagination.nextCursor)?.id).toBe('0');
   });
 
   it('holds an event of every stage', async () => {
@@ -328,6 +352,33 @@ describe('a past event says no more than it did', () => {
     expect((await eventOf('gm', secret.id))?.rolls).toHaveLength(2);
   });
 
+  it('gives a target\'s new owner neither the total of its secret save nor the DC', async () => {
+    const secret = await addSave(0, { bob: {}, ghoul: {} }, { secret: ['ghoul'] });
+    const open = await addSave(10, { bob: {}, ghoul: {} });
+    await placeWith('ghoul', { controlledBy: ids.alice });
+    const ghoulOf = (sent?: { event: EventSent }) => sent!.event.targets.find((t) => t.creature.tokenId === 'ghoul')!;
+    const [then, always] = [await eventOf('alice', secret.id), await eventOf('alice', open.id)];
+    expect(ghoulOf(then)).toEqual({ creature: expect.objectContaining({ name: 'Ghoul' }), outcome: 'fail' });
+    expect(then!.event.against).not.toHaveProperty('dc');
+    expect(await rollIdsOf('alice', secret.id)).not.toContain(secret.rolls[2]);
+    // One made in the open is not told apart from the owner's own: judged by the present.
+    expect(ghoulOf(always)).toHaveProperty('roll');
+    expect(always!.event.against).toMatchObject({ dc: 13 });
+    expect(ghoulOf(await eventOf('gm', secret.id))).toHaveProperty('roll');
+  });
+
+  it('gives an attacker\'s new owner nothing on a creature still hidden from them, and who rolled it their masked target', async () => {
+    const ghoul = creature('ghoul', 'Unknown creature', { realName: 'Ghoul' });
+    const before = await addAttack({ second: 0, target: ghoul });
+    const mine = await addAttack({ second: 10, target: ghoul, userId: ids.alice });
+    const now: Record<string, object> = { ghoul: { visible: false }, orc: { controlledBy: ids.alice } };
+    await place(TOKENS().map((t) => ({ ...t, ...now[t.id] })));
+    expect(await rollIdsOf('alice', before.id)).toEqual([]);
+    expect(await eventOf('alice', before.id)).toBeUndefined();
+    expect((await eventOf('alice', mine.id))?.event.targets).toEqual([{ creature: { masked: true, name: 'Unknown creature' }, outcome: 'hit' }]);
+    expect(await eventOf('bob', mine.id)).toBeUndefined();
+  });
+
   it('gives who rolled it their own secret event, and nobody else but the GM', async () => {
     const mine = await addAttack({ secret: true, userId: ids.alice, actor: creature('pc', 'Aldra') });
     for (const who of ['gm', 'alice'] as const) expect(await rollIdsOf(who, mine.id)).toEqual(mine.rolls);
@@ -346,15 +397,64 @@ describe('a past event says no more than it did', () => {
   });
 });
 
+describe('whose turn it was', () => {
+  const MASKED = { masked: true, name: 'Unknown creature' };
+  const fightOn = (turn: object, toldTurn: Record<string, string>) => ({ fight: { round: 1, turn, toldTurn } });
+
+  it('leaves an attack on the creature whose turn it was with everyone who sees both, though its name is kept from them', async () => {
+    await placeWith('orc', { nameHidden: true });
+    const orc = creature('orc', 'Unknown creature', { realName: 'Orc' });
+    // Bob's opportunity attack as the orc moves away; every player was told an "Unknown creature" is acting.
+    const { id, rolls } = await addAttack({
+      actor: creature('bob', 'Brannoc'), target: orc, turn: orc, userId: ids.bob,
+      attack: fightOn({ tokenId: 'orc', name: 'Unknown creature', realName: 'Orc' }, Object.fromEntries(PLAYERS.map((who) => [ids[who], 'Unknown creature']))),
+    });
+    for (const who of PLAYERS) {
+      const { event } = (await eventOf(who, id))!;
+      expect(event).toMatchObject({ actor: { tokenId: 'bob', name: 'Brannoc' }, targets: [{ creature: { tokenId: 'orc', name: 'Unknown creature' } }], weapon: { name: WEAPON } });
+      expect(event.turn).toEqual(MASKED);
+      expect(await rollIdsOf(who, id)).toEqual(rolls);
+      expect((await visibleLog(campaignId, ids[who], false, at(-10), at(10))).split('\n')).toHaveLength(rolls.length);
+    }
+  });
+
+  it('keeps a creature hidden on its turn masked there once it is shown, but for who was told', async () => {
+    const { id, rolls } = await addAttack({ turn: creature('ghoul', 'Ghoul'), attack: fightOn({ tokenId: 'ghoul', name: 'Ghoul' }, { [ids.alice]: 'Ghoul' }) });
+    for (const who of ['bob', 'spec'] as const) {
+      const sent = (await eventOf(who, id))!;
+      expect(sent.event).toMatchObject({ actor: { name: 'Orc' }, targets: [{ creature: { name: 'Brannoc' } }] });
+      expect(sent.event.turn).toEqual(MASKED);
+      expect(JSON.stringify(sent)).not.toMatch(/ghoul/i);
+      expect(await rollIdsOf(who, id)).toEqual(rolls);
+    }
+    for (const who of ['alice', 'gm'] as const) expect((await eventOf(who, id))?.event.turn).toMatchObject({ tokenId: 'ghoul', name: 'Ghoul' });
+  });
+
+  it('gives a late joiner what a player character did on its own turn', async () => {
+    const pc = creature('pc', 'Aldra', { characterId: pcId });
+    const { id, rolls } = await addAttack({ actor: pc, target: creature('orc', 'Orc'), turn: pc, userId: ids.alice, attack: fightOn({ tokenId: 'pc', name: 'Aldra' }, { [ids.alice]: 'Aldra', [ids.bob]: 'Aldra' }) });
+    // The spectator is in no list. A character every member reads keeps its name, as live.
+    const { event } = (await eventOf('spec', id))!;
+    expect(event).toMatchObject({ actor: { tokenId: 'pc', name: 'Aldra' }, targets: [{ creature: { tokenId: 'orc' } }] });
+    expect(event.turn).toEqual({ masked: true, name: 'Aldra' });
+    expect(await rollIdsOf('spec', id)).toEqual(rolls);
+    expect((await eventOf('bob', id))?.event.turn).toMatchObject({ tokenId: 'pc', name: 'Aldra' });
+  });
+});
+
 describe('what is gone since', () => {
-  it('leaves an event out for everyone but the GM once the table shows another map', async () => {
+  it('leaves an event out once the table shows another map, but for the GM and, with its target masked, who rolled it', async () => {
     const { id, rolls } = await addAttack();
+    const mine = await addAttack({ second: 10, actor: creature('pc', 'Aldra'), target: creature('orc', 'Orc'), userId: ids.alice });
     await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: otherMapId } });
     expect(await rollIdsOf('gm', id)).toEqual(rolls);
     for (const who of PLAYERS) {
       expect(await eventOf(who, id)).toBeUndefined();
       expect(await rollIdsOf(who, id)).toEqual([]);
     }
+    expect((await eventOf('alice', mine.id))?.event).toMatchObject({ actor: { name: 'Aldra' }, targets: [{ creature: { masked: true, name: 'Unknown creature' } }] });
+    expect(await rollIdsOf('alice', mine.id)).toEqual(mine.rolls);
+    expect(await eventOf('bob', mine.id)).toBeUndefined();
   });
 
   it('masks an actor whose token was deleted, and leaves out an event whose only target was', async () => {
@@ -409,7 +509,7 @@ describe('after the GM cleared the history', () => {
   });
 });
 
-it('asks the database as often for thirty events as for one', async () => {
+it('asks the database as often for thirty events as for one, and once more for two hundred kept from the reader', async () => {
   const cost = async (who: Who) => {
     const before = mockQueries;
     const { items } = await read(who);
@@ -420,4 +520,9 @@ it('asks the database as often for thirty events as for one', async () => {
   expect(one.bob.queries).toBeGreaterThan(0);
   for (let i = 1; i < 30; i += 1) await addAttack({ second: i * 10 });
   expect({ gm: await cost('gm'), bob: await cost('bob') }).toEqual({ gm: { items: 30, queries: one.gm.queries }, bob: { items: 30, queries: one.bob.queries } });
+  await addWithheld(1000, 200);
+  const past = await cost('bob');
+  expect(past.items).toBe(30);
+  expect(past.queries).toBeGreaterThan(one.bob.queries);
+  expect(past.queries).toBeLessThanOrEqual(2 * one.bob.queries);
 });

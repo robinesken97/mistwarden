@@ -17958,8 +17958,10 @@ paths:
         Everything is filtered server-side for the caller: rolls and messages
         by the rules of their own routes, an event as the caller stands now
         and never saying more than when it was made. An event kept from the
-        caller still counts towards the page, so `items` can be shorter than
-        `limit`, or empty, while `hasMore` is true.
+        caller takes no place on the page, and neither `hasMore` nor
+        `nextCursor` tells of it. Only where more than about 900 events in a
+        row are kept from the caller can `items` be shorter than `limit`, or
+        empty, while `hasMore` is true.
 
         Rolls and events from before the last history clear are omitted; an
         event made before and changed after it stays, without the rolls from
