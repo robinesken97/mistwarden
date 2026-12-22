@@ -21,8 +21,10 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { ItemSummary, ItemTemplate } from '@/types/items';
 import type { SpellSummary, SpellTemplate } from '@/types/spells';
-import type { EffectView } from '@/types/effects';
+import type { EffectApplyRequest, EffectView } from '@/types/effects';
 import type { socketClient } from '@/services/socket';
+import Button from '@/components/ui/Button';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { equipCost, equipRulesOf } from '@/utils/rules/equipCosts';
 import { useSheetActions } from '@/components/character/useSheetActions';
@@ -131,7 +133,8 @@ const TILE_SAMPLES: Sample[] = [
       effectOn('attacks', 'Divine Favor', [{ kind: 'rider', rider: { dice: { count: 1, sides: 4 }, type: 'radiant' } }]),
       effectOn('attacks', "Hunter's Mark", [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, onlyMarked: true } }]),
     ].map((e, i) => ({ ...e, id: `fx-attacks-${i}` }))] },
-  // /dev/equipment?sheet&state=attacks-cast: a paladin whose Divine Favor and Hunter's Mark are prepared and not running (their rows in "Can be added" have Cast).
+  // /dev/equipment?sheet&state=attacks-cast: a paladin whose Divine Favor and Hunter's Mark are prepared and not running (their rows in "Can be added" have Cast). A cast works,
+  // on a table played here (castSocket).
   { id: 'attacks-cast', caption: 'A 5th-level paladin: Divine Favor and Hunter\'s Mark prepared, none running', weapons: 'Simple weapons, martial weapons',
     inventory: [row('long1', on), row('dagger', { ...on, quantity: 1 }), row('plate'), ...PACK],
     data: { class: 'Paladin', level: 5, classes: [{ name: 'Paladin', level: 5 }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
@@ -231,11 +234,37 @@ const fightSocket = {
   },
 } as unknown as typeof socketClient;
 
+/** The table for ?state=attacks-cast: a cast puts its effect in force and ends the concentration held before; Mark marks. */
+const castSocket = {
+  on: () => {}, off: () => {}, emitDeathSaveProposalsRequest: () => {},
+  emitEffectApply: async ({ targets, sourceCharacterId, effect }: EffectApplyRequest) => {
+    const { effects } = useGameStore.getState();
+    const id = `fx-cast-${effect.name}`;
+    const view = { id, targetCharacterId: (targets[0] as { characterId: string }).characterId, sourceCharacterId, remainingRounds: effect.duration && 'rounds' in effect.duration ? effect.duration.rounds : null, pending: false, concentration: !!effect.concentration, canEnd: true, canAccept: false, effect } as EffectView;
+    useGameStore.setState({ effects: [...effects.filter((e) => e.id !== id && !(effect.concentration && e.concentration)), view] });
+    return { ok: true as const, applied: [id], pending: [] };
+  },
+  emitEffectMark: async (id: string, target: { tokenId?: string }) => {
+    useGameStore.setState({ effects: useGameStore.getState().effects.map((e) => (e.id === id ? { ...e, effect: { ...e.effect, markTargetId: target.tokenId } } : e)) });
+    return { ok: true as const, markTargetId: target.tokenId };
+  },
+  emitEffectEnd: (id: string) => useGameStore.setState({ effects: useGameStore.getState().effects.filter((e) => e.id !== id) }),
+} as unknown as typeof socketClient;
+if (STATE.get('state') === 'attacks-cast') {
+  useGameStore.setState({ tokens: { goblin: { id: 'goblin', name: 'Goblin', type: 'npc', disposition: 'hostile', imageUrl: '' } } as never });
+}
+
+/** The harness's own control under the sheet: selects the goblin on the map, or nothing. */
+function SelectGoblin() {
+  const selected = useGameStore((s) => s.selectedTokenId === 'goblin');
+  return <Button variant="soft" className="m-6" data-select-goblin onClick={() => useGameStore.setState({ selectedTokenId: selected ? null : 'goblin' })}>{selected ? 'Deselect the goblin' : 'Select the goblin'}</Button>;
+}
+
 function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const [character, setCharacter] = useState(() => STORED.get(sample.id)!);
   const reader = sample.reader || STATE.has('reader');
   const campaign = useMemo(() => (sample.offline ? null : { id: CAMPAIGN, automation: { equipSlots: MODE } }) as never, [sample.offline]);
-  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !reader, isGm: false, socket: FIGHT && !sample.offline ? fightSocket : null });
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !reader, isGm: false, socket: sample.id === 'attacks-cast' ? castSocket : FIGHT && !sample.offline ? fightSocket : null });
   // The table rolls nothing here; a sheet with a roll handler shows its rollable tiles as the play view does.
   if (whole) return <><FifthEditionCharacterView character={character} onRoll={reader ? undefined : () => {}} stackLabels={STATE.has('stack')} {...sheetProps} />{dialogs}</>;
   const data = character.data as FifthEditionCharacterData;
@@ -250,7 +279,10 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
 
 export default function EquipmentSheet() {
   const chosen = [...SAMPLES, ...TILE_SAMPLES].filter((sample) => (STATE.has('state') ? sample.id === STATE.get('state') : !TILE_SAMPLES.includes(sample) && (!FIGHT || sample.id === 'knight')));
-  if (STATE.has('sheet')) return <main className="min-h-page bg-canvas p-3 text-ink sm:p-6"><Sheet sample={chosen[0]} whole /></main>;
+  if (STATE.has('sheet')) {
+    const sheet = <main className="min-h-page bg-canvas p-3 text-ink sm:p-6"><Sheet sample={chosen[0]} whole /></main>;
+    return chosen[0].id === 'attacks-cast' ? <WebSocketContext.Provider value={{ socket: castSocket } as never}>{sheet}<SelectGoblin /></WebSocketContext.Provider> : sheet;
+  }
   return (
     <main className="min-h-page bg-canvas p-6 text-ink">
       <div className="mx-auto grid max-w-[60rem] gap-6 md:grid-cols-2 md:items-start">

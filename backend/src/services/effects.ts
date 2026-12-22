@@ -36,6 +36,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { isDeepStrictEqual } from 'util';
 import type { Server } from 'socket.io';
 import { Prisma, type ActiveEffect, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
@@ -69,7 +70,10 @@ export { clearEffectConditions, type EndedRow };
 
 /** The most effects one creature carries, pending ones included. */
 export const EFFECTS_PER_TARGET_MAX = 30;
-/** An effect of the same name, from the same source, by the same person, on the same target, this recent is the same request again (a double tap, a second tab). */
+/**
+ * An effect of the same name, from the same source, by the same person, on the same target, this recent is the same request again (a double tap, a
+ * second tab). A spell cast at another level is none: it is a new cast (sameCast).
+ */
 export const APPLY_REPEAT_MS = 5_000;
 /** The most proposals of one player waiting for the GM. */
 export const PENDING_PER_USER_MAX = 10;
@@ -129,6 +133,8 @@ export interface EffectView {
   control?: { controlledBy: string | null; remainingRounds: number | null; endsOnDamage: boolean; returnsTo?: string | null };
   /** This recipient may hand the creature back (effect.giveBack): its controller, or the GM. */
   canGiveBack?: true;
+  /** To the player whose character the effect comes from alone: it carries a mark, on a creature they are not sent. Never whose. */
+  marked?: true;
 }
 
 /** What one player is sent of the table, as the map sends it (seenBy). */
@@ -181,6 +187,7 @@ export interface Viewer {
  *   came from is not one they are sent;
  * - none of who applied it, what holds it, or whose clock it runs on;
  * - its mark (`markTargetId`) only where the marked creature is one they are sent;
+ *   the owner of its source learns of any other only that one is set (`marked`);
  * - the source's token or character id only where the source is one they
  *   are sent (Mistwarden, 2026-12-13: the map links a caster to its target
  *   and marks the caster concentrating).
@@ -254,6 +261,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
       ...(control?.held && player && control.controlledBy === viewer.userId && { canGiveBack: true as const }),
+      ...(markTargetId && !markShown && owns(row.sourceCharacterId) && { marked: true as const }),
     });
   }
   return out;
@@ -478,6 +486,12 @@ async function sameSpellRows(
   return rows.filter((row) => readEffects([row.effect])?.some(isRunningSpell));
 }
 
+/** Whether a stored effect is the one being applied, whatever its mark: a spell cast at another level is another. */
+function sameCast(stored: unknown, effect: Effect): boolean {
+  const unmarked = (e: unknown) => ({ ...(JSON.parse(JSON.stringify(e)) as object), markTargetId: undefined });
+  return isDeepStrictEqual(unmarked(stored), unmarked(effect));
+}
+
 /** The mark a spell keeps from the rows it replaces, where it needs one and was given none (Hunter's Mark cast again). */
 function keptMark(effect: Effect, replaced: readonly ActiveEffect[]): { markTargetId?: string } {
   if (effect.markTargetId || !marks(effect)) return {};
@@ -596,14 +610,16 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     // Expired proposals count toward neither limit.
     dropped = await dropExpired(member.campaignId, tx);
     // The same request again: its rows stand, nothing is added (5E: the same effect from the same source does not stack).
-    const repeats = await tx.activeEffect.findMany({
+    // A running spell with a source at another level is a new cast, and takes the old one's place below (sameSpellRows).
+    const recast = isRunningSpell(effect) && !!(sourceCharacterId || sourceTokenId);
+    const repeats = (await tx.activeEffect.findMany({
       where: {
         campaignId: member.campaignId, sourceCharacterId, sourceTokenId, appliedById: member.userId,
         createdAt: { gte: new Date(Date.now() - APPLY_REPEAT_MS) }, effect: { path: ['name'], equals: effect.name },
         OR: resolved.targets.map((t) => ('characterId' in t ? { targetCharacterId: t.characterId } : { targetTokenId: t.tokenId })),
       },
-      select: { id: true, pending: true, targetCharacterId: true, targetTokenId: true },
-    });
+      select: { id: true, pending: true, targetCharacterId: true, targetTokenId: true, effect: true },
+    })).filter((r) => !recast || sameCast(r.effect, effect));
     const repeatOf = (t: Target) => repeats.find((r) => ('characterId' in t ? r.targetCharacterId === t.characterId : r.targetTokenId === t.tokenId));
     for (const r of repeats) (r.pending ? pending : applied).push(r.id);
     const targets = resolved.targets.filter((t) => !repeatOf(t));
