@@ -215,6 +215,14 @@ describe('a feature rider\'s use on a damage roll (riderUses)', () => {
     expect(riderUsed(resetRiderUse(byHand, 'Sneak Attack', null), 'Sneak Attack', null)).toBe(false);
   });
 
+  it('counts a use in its turn where a later turn\'s was recorded first', () => {
+    const late = recordRiderUses(sheet(), [{ id: 'a', name: 'Sneak Attack', turn: 't2' }, { id: 'b', name: 'Sneak Attack', turn: 't1' }]);
+    expect(riderUsed(late, 'Sneak Attack', 't1')).toBe(true);
+    expect(riderUsed(late, 'Sneak Attack', 't2')).toBe(true);
+    expect(riderUsed(late, 'Sneak Attack', 't3')).toBe(false);
+    expect(riderUsed(late, 'Sneak Attack', null)).toBe(false);
+  });
+
   it('keeps the last twenty', () => {
     const many = recordRiderUses(sheet(), Array.from({ length: 25 }, (_, i) => ({ id: `u${i}`, name: 'Sneak Attack' })));
     expect(many.riderUses!.map((u) => u.id)).toEqual(Array.from({ length: 20 }, (_, i) => `u${i + 5}`));

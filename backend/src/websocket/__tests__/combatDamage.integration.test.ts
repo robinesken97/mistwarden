@@ -268,6 +268,42 @@ describe('the answer', () => {
     }
   });
 
+  it('knows a player character for a humanoid, and nothing of the type of an NPC with a sheet', async () => {
+    const npc = await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Vault Keeper', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(rogue()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'shape' ? { ...t, characterId: npc.id, hp: null } : t))) } });
+    const versus = { types: ['undead', 'fiend'], answer: true };
+    const type = async (targetTokenId: string) => {
+      const id = await waits(await strike(targetTokenId));
+      const question = last('gm', id)?.damageQuestion;
+      expect(await answer('alice', id, [smite({ versus })])).toEqual({ ok: true });
+      await until(() => !!gmLast(id)?.additions, 'what was added');
+      return { targetType: question?.targetType, addition: gmLast(id)!.additions![0] };
+    };
+    expect(await type('shape')).toEqual({ targetType: undefined, addition: { name: smite().name, versus } });
+    expect(await type('bob')).toEqual({ targetType: 'humanoid', addition: { name: smite().name, versus, known: 'humanoid', differs: true } });
+  });
+
+  it('is kept once rolled: where the event fails to be stored after its hit points changed, it is neither answered nor resolved again', async () => {
+    const id = await waits(await orcStrikes('bob', 50));
+    // Outside a fight no card is offered: the event goes straight on.
+    setState(campaignId, { ...getState(campaignId), active: false });
+    const upsert = prisma.combatEvent.upsert.bind(prisma.combatEvent);
+    const store = jest.spyOn(prisma.combatEvent, 'upsert').mockImplementation(((args: Parameters<typeof upsert>[0]) => {
+      if ((args.update.data as unknown as CombatEvent).stage === 'applied') throw new Error('the database is gone');
+      return upsert(args);
+    }) as never);
+    try {
+      expect(await answer('gm', id)).toMatchObject({ ok: false });
+    } finally {
+      store.mockRestore();
+    }
+    expect(await hpOf(rogueId)).toBe(280);
+    expect(await answer('gm', id)).toEqual(NOT_WAITING);
+    expect(await ask('gm', 'combat.resolve', { eventId: id })).toEqual({ ok: false, error: 'That event is resolved already' });
+    expect(await damageRolls(id)).toHaveLength(1);
+    expect(await hpOf(rogueId)).toBe(280);
+  });
+
   it('waits for the GM\'s apply where a player answers for the GM\'s attack', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.alice } : t))) } });
     const id = await waits(await orcStrikes('shape', 50));
@@ -404,5 +440,13 @@ describe('nobody answers', () => {
     await until(() => gmLast(id)?.stage === 'resolved', 'the resolved event');
     expect(gmLast(id)?.damage).toBeUndefined();
     expect(await answer('alice', id)).toEqual(NOT_WAITING);
+  });
+
+  it('tells the GM who resolves it that no damage was rolled, and closes it', async () => {
+    const id = await waits(await strike());
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().filter((t) => t.id !== 'orc')) } });
+    expect(await ask('gm', 'combat.resolve', { eventId: id })).toEqual({ ok: false, error: 'The target is gone: no damage was rolled' });
+    await until(() => gmLast(id)?.stage === 'resolved', 'the resolved event');
+    expect(gmLast(id)?.damage).toBeUndefined();
   });
 });

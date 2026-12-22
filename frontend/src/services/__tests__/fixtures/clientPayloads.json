@@ -175,7 +175,7 @@
           "type": "radiant"
         },
         {
-          "name": "Divine Smite, undead or fiend",
+          "name": "Divine Smite",
           "expression": "1d8",
           "type": "radiant",
           "versus": {

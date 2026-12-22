@@ -127,7 +127,7 @@ import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
-import { sheetIdsSentTo, sheetReadRule } from './sheetHp';
+import { sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave, saveTags } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
@@ -470,7 +470,11 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
     const raw = new Map((table?.tokens ?? []).map((t) => [t.id, t]));
     const flags = table?.map.campaign;
     const actorToken = event.actor ? raw.get(event.actor.tokenId) : undefined;
-    const typeOf = (tokenId: string) => { const token = raw.get(tokenId); return token ? creatureTypeOf(token) : null; };
+    const typeOf = (tokenId: string) => {
+      const token = raw.get(tokenId);
+      const sheet = token?.characterId ? sheets.find((s) => s.id === token.characterId) : undefined;
+      return token ? knownTypeOf(token, !!sheet && sheetRule.whole({}, sheet)) : null;
+    };
     return (m) => {
       if (m.role === 'GM') return { isGm: true, seen: null, controlsActor: true, readsHp: () => true, seesDown: () => true, readsSave: () => true, readByAll: () => true, seeTargetNumbers: true, seeDefenses: true, namesSheet: () => true, knowsType: typeOf };
       const mine = m.userId ? seen.get(m.userId) ?? null : null;
@@ -583,6 +587,9 @@ interface Asked {
   /** Words that tell who the actor is (its weapon, its spell and the options it is cast with): its rolls take them out where they take out the actor's name (dice.ts alsoNames). */
   alsoNames?: string[];
 }
+
+/** The target's type as the damage question knows it: a sheet names no type, so only a player character's (`pcSheet`) is taken for humanoid, an NPC's is not known. */
+const knownTypeOf = (token: Token, pcSheet: boolean): string | null => (token.characterId && !pcSheet ? null : creatureTypeOf(token));
 
 /** What an event's own roll needs of who asks: a waiting hit's damage is rolled long after its request was checked. */
 type EventRoller = Omit<Asked, 'seen'>;
@@ -1574,7 +1581,7 @@ async function afterAnswer(io: Server, campaignId: string, event: CombatEvent): 
 const TARGET_GONE = 'The target is gone: no damage was rolled';
 
 /**
- * Roll the damage of a hit that stopped before it: the stored damage, then `additions`. Null once rolled, else why not
+ * Roll the damage of a hit that stopped before it: the stored damage, then `additions`. Null once rolled and stored, else why not
  * (nothing of the event changed). The target's defenses, form and hit points are read now, its Armor Class was the hit's.
  */
 async function damageWaitingHit(io: Server, member: CombatMember, event: CombatEvent, additions: readonly CombatDamageAddition[] = []): Promise<string | null> {
@@ -1602,11 +1609,15 @@ async function damageWaitingHit(io: Server, member: CombatMember, event: CombatE
   delete event.awaitsDamage;
   delete event.hit;
   if (additions.length > 0) {
-    const known = creatureTypeOf(token);
+    const sheet = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true } }) : null;
+    const known = knownTypeOf(token, !!sheet && (await sheetReadByAll(campaignId, sheet)));
     event.additions = additions.map(({ name, versus }) => ({
       name, ...(versus && { versus, ...(known && { known, ...(versus.types.some((t) => t.toLowerCase() === known) !== versus.answer && { differs: true as const }) }) }),
     }));
   }
+  // Kept before its hit points change: a failure after this leaves an event that is neither answered nor resolved again.
+  event.stage = 'resolved';
+  await storeEvent(campaignId, event);
   return null;
 }
 
@@ -1637,7 +1648,8 @@ export async function answerDamage(io: Server, member: CombatMember, answer: Com
 /**
  * The GM resolves an event at once: every save still waiting is rolled on the server, as a creature's is; in the
  * reaction window every card still open is skipped (also the way on after a restart dropped the cards); a hit whose
- * damage is not rolled yet takes the attack's own, with no further window.
+ * damage is not rolled yet takes the attack's own, with no further window. Where that cannot be rolled the event closes
+ * without it and the answer says so.
  */
 export async function resolveNow(io: Server, member: CombatMember, eventId: string): Promise<CombatOutcomeOf> {
   if (member.role !== 'GM') return refuse('Only the DM can resolve an event at once');
@@ -1649,7 +1661,7 @@ export async function resolveNow(io: Server, member: CombatMember, eventId: stri
       const problem = event.hit ? await damageWaitingHit(io, member, event) : null;
       if (problem) logger.warn('combat event resolved without damage', { campaignId: member.campaignId, eventId, problem });
       await settle(io, member.campaignId, event);
-      return { ok: true };
+      return problem ? refuse(problem) : { ok: true };
     }
     if (event.stage !== 'rolled') return refuse('That event is resolved already');
     const tokens = await eventTokens(member.campaignId, event);
