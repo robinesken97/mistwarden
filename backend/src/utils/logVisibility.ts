@@ -146,12 +146,11 @@ export function rollAsSentTo(
 ): { secret: boolean; characterName: string | null; anonymous: boolean; unnamed: boolean; purpose: string | null; label: string | null } {
   const sheet = rollSheet(roll.breakdown);
   const own = { characterName: roll.characterName, purpose: roll.purpose ?? null, label: roll.label ?? null };
+  // The words hold the roll's own name for the creature: each member reads there what they were told it is called.
+  const called = sheet?.names && Object.hasOwn(sheet.names, viewerId) ? sheet.names[viewerId] : roll.characterName;
   const words = !sheet ? own
     : isGM || readsSheet ? { ...own, characterName: sheet.name }
-    : {
-      ...withoutNames({ ...own, purpose: sheet.purpose ?? own.purpose, label: sheet.label ?? own.label }, [sheet.name], roll.characterName ?? undefined),
-      characterName: sheet.names && Object.hasOwn(sheet.names, viewerId) ? sheet.names[viewerId] : roll.characterName,
-    };
+    : { ...withoutNames({ ...own, purpose: sheet.purpose ?? own.purpose, label: sheet.label ?? own.label }, [sheet.name, roll.characterName], called ?? undefined), characterName: called };
   const unnamed = unnamedTo(roll, viewerId, isGM);
   const told = unnamed ? withoutNames(words, [roll.characterName, sheet?.name, ...rollAlsoNames(roll.breakdown)]) : words;
   const as = { secret: roll.secret, ...told, anonymous: false, unnamed };

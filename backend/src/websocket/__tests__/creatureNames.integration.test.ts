@@ -183,7 +183,7 @@ it.each(KINDS)('a player\'s own roll keeps its name, known by %s', async (_kind,
 describe('a name alone, from the GM\'s client', () => {
   it('is kept where a token bears it that the table may not name, and stays the GM\'s own word otherwise', async () => {
     await place([token({ id: 'veiled', name: 'Vashti Moor', nameHidden: true })], [token({ id: 'later', name: 'Karn Ebb' })]);
-    for (const name of ['Vashti Moor', 'Karn Ebb']) {
+    for (const name of ['Vashti Moor', 'Karn Ebb', 'vashti moor', 'KARN EBB']) {
       const id = await roll('gm', name, {});
       expect(live<Roll>('gm', id)).toMatchObject([{ characterName: UNKNOWN, realName: name }]);
       for (const who of ['alice', 'bob'] as const) {
@@ -260,6 +260,14 @@ describe('a line in the chat said for a sheet', () => {
       expect(await read(who, id)).toEqual(nothing);
       expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain('Fireball');
     }
+  });
+
+  it.each([['hidden', true], ['on a map being prepared', false]])('goes to the GM and its owner for a player\'s companion whose token is %s', async (_how, here) => {
+    const wolf = token({ id: 'wolf', name: 'Grey Wolf', characterId: companionId, visible: !here });
+    await place(here ? [wolf] : [], here ? [] : [wolf]);
+    const id = await say('gm', LINES[1], { characterId: companionId });
+    for (const who of ['gm', 'alice'] as const) expect(await read(who, id)).toEqual(both(`${COMPANION} ${LINES[1]}`));
+    expect(await read('bob', id)).toEqual(nothing);
   });
 
   it('goes to everyone from a sheet with no token at all: as "Unknown creature", and by its name to who reads it', async () => {
@@ -355,9 +363,12 @@ describe('live, in the history and in the AI summary a roll reads the same to ea
     ['a player\'s companion, by its name', nowhere, 'alice', COMPANION, () => ({}), hers(COMPANION, UNKNOWN)],
     ['a player\'s companion with a token', () => place([wolf()]), 'alice', COMPANION, () => ({ sheetId: companionId }), hers(COMPANION, 'Grey Wolf')],
     ['a player\'s companion, in secret', nowhere, 'alice', COMPANION, () => ({ sheetId: companionId, secret: true }), { gm: COMPANION, alice: COMPANION, bob: null }],
+    ['a player\'s companion on a map being prepared, from the GM', () => place([], [wolf()]), 'gm', COMPANION, () => ({ sheetId: companionId }), { gm: COMPANION, alice: COMPANION, bob: null }],
+    ['a player\'s companion whose token is hidden, from the GM', () => place([wolf({ visible: false })]), 'gm', COMPANION, () => ({ sheetId: companionId }), { gm: COMPANION, alice: COMPANION, bob: null }],
     ['a player\'s companion, from the GM', nowhere, 'gm', COMPANION, () => ({ sheetId: companionId }), hers(COMPANION, UNKNOWN)],
 
     ['a name a token the players see bears, and an unused NPC sheet', () => place([goblin()]), 'gm', 'Goblin', () => ({}), all('Goblin')],
+    ['a name a token the players see bears, in another case, and an unused NPC sheet', () => place([goblin()]), 'gm', 'goblin', () => ({}), all('goblin')],
     ['a name a hidden token bears, and an unused NPC sheet', () => place([goblin({ visible: false })]), 'gm', 'Goblin', () => ({}), all(UNKNOWN, 'Goblin')],
     ['a name an NPC sheet with a hidden token bears', () => place([goblin(), goblin({ id: 'ambush', visible: false, characterId: goblinId })]), 'gm', 'Goblin', () => ({}), gmOnly('Goblin')],
   ])('%s', async (_kind, set, who, name, fields, told) => {
@@ -379,15 +390,41 @@ describe('live, in the history and in the AI summary a roll reads the same to ea
       expect({ reader, heardLive }).toMatchObject({ reader, heardLive: [{ characterName: as ?? null }] });
       expect(log).toContain(`${as ?? `Names ${who}`} rolled 1d20 (${heardLive[0].purpose})`);
       if (name && as !== name) expect(JSON.stringify([heardLive, log])).not.toContain(name);
-      else expect(heardLive[0].purpose).toContain(purpose);
+      const words = as ? `${as} Athletics` : 'Athletics';
+      expect({ reader, heardLive }).toMatchObject({ heardLive: [{ purpose: expect.stringContaining(words), label: words }] });
     }
   });
 });
 
-it('a roll is refused for a sheet its roller does not play, and allowed for one everybody reads', async () => {
-  await place([warden()]);
-  for (const sheetId of [npcId, companionId, randomUUID()]) expect(await ask('bob', 'dice.roll', { expression: '1d20', sheetId })).toMatchObject({ ok: false, error: 'Character not found' });
-  expect(await ask('bob', 'dice.roll', { expression: '1d20', sheetId: pcId })).toMatchObject({ ok: true });
+describe('a roll from a sheet its roller may not read (any more), or that is not there', () => {
+  const heardOf = async (who: Who, id: string) => [live<Roll>(who, id), await rollsOf(who, id)].map(([r]) => ({ characterName: r.characterName, purpose: r.purpose, label: r.label }));
+
+  it('is taken, names nobody, and reads the same whichever it is', async () => {
+    await place([]);
+    for (const sheetId of [npcId, companionId, randomUUID()]) {
+      const id = await roll('bob', NPC, { sheetId, characterId: sheetId });
+      const masked = { characterName: UNKNOWN, purpose: `${UNKNOWN} Athletics`, label: `${UNKNOWN} Athletics` };
+      for (const who of WHO) expect({ sheetId, who, read: await heardOf(who, id) }).toEqual({ sheetId, who, read: [masked, masked] });
+      expect(live<Roll>('gm', id)).toMatchObject([{ realName: NPC }]);
+      for (const who of ['alice', 'bob'] as const) expect(JSON.stringify([live(who, id), await rollsOf(who, id)])).not.toMatch(TELLS);
+    }
+  });
+
+  it('goes on under its token\'s name where the sheet was handed back while open', async () => {
+    await place([warden({ controlledBy: ids.bob })]);
+    const mine = await roll('bob', NPC, { sheetId: npcId, tokenId: 'npc', mapId });
+    expect(live<Roll>('bob', mine)).toMatchObject([{ characterName: NPC }]);
+    await place([warden()]);
+    const after = await roll('bob', NPC, { sheetId: npcId, characterId: npcId, tokenId: 'npc', mapId });
+    const warded = { characterName: 'Warden', purpose: 'Warden Athletics', label: 'Warden Athletics' };
+    for (const who of ['alice', 'bob'] as const) expect(await heardOf(who, after)).toEqual([warded, warded]);
+    expect(live<Roll>('gm', after)).toMatchObject([{ characterName: NPC }]);
+  });
+
+  it('is by name as before for a sheet everybody reads', async () => {
+    const id = await roll('bob', 'Aldra', { sheetId: pcId });
+    expect(live<Roll>('alice', id)).toMatchObject([{ characterName: 'Aldra' }]);
+  });
 });
 
 it('counts the players\' sight once for a GM\'s roll from an NPC sheet', async () => {
