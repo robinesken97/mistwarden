@@ -5900,11 +5900,16 @@ paths:
         CAMPAIGN scope. Either way, appearing here means members may read it
         through `GET /api/assets/documents/{id}`. Each says in `canEdit`
         whether the caller may rewrite its text, in `folder` where the
-        Documents tab files it (a path, `Handouts` unless the GM moved it), and
-        in `hidden` whether the GM keeps it from the players. A hidden document
-        is in the GM's list only: a player's list, its file
-        (`GET /api/assets/documents/{id}` answers 404), the asset list and the
-        pictures it names leave it out, so nothing tells a player it exists.
+        Documents tab files it (a path, `Handouts` unless the GM moved it). To
+        the GM, `hidden` and `shownTo` say who sees it: everyone (`hidden`
+        false), the members in `shownTo` (`hidden` true), or nobody (`hidden`
+        true, `shownTo` empty). A document kept from a member is left out of
+        their list, their asset list and the pictures lent to them, and its
+        file (`GET /api/assets/documents/{id}`) answers 404, so nothing tells
+        them it exists. A member it is shown to by name gets the same fields as
+        for one shown to everyone: `hidden` false and no `shownTo`. A global
+        document stays readable by its id to every account, whoever it is shown
+        to here.
       operationId: listCampaignDocuments
       security:
         - cookieAuth: []
@@ -5942,7 +5947,8 @@ paths:
         member who runs another pass it on. The same holds for an admin: an
         admin can read every file, and may still share only their own or a
         global one. An asset that is not a document answers 404. Sharing a document that is
-        already shared answers 201 with the existing link, unchanged.
+        already shared answers 201 with the existing link, unchanged. The GM and
+        the members who now see it are sent `documents.changed`.
       operationId: linkCampaignDocument
       security:
         - cookieAuth: []
@@ -5970,6 +5976,8 @@ paths:
                 hidden:
                   type: boolean
                   description: Keep it from the players, as `PATCH` does. Default false.
+                shownTo:
+                  $ref: '#/components/schemas/DocumentShownTo'
       responses:
         '201':
           description: Shared
@@ -5993,6 +6001,16 @@ paths:
                       linkedById:
                         type: string
                         format: uuid
+                      folder:
+                        type: string
+                        nullable: true
+                      hidden:
+                        type: boolean
+                      shownTo:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
                       createdAt:
                         type: string
                         format: date-time
@@ -6009,13 +6027,20 @@ paths:
     patch:
       tags:
         - Documents
-      summary: File a campaign document, hide it from the players or show it
+      summary: File a campaign document, or change who sees it
       description: >-
-        GM only. Either field alone is an edit; `folder: null` puts it back
-        under `Handouts`. The document must belong to the campaign, shared
+        GM only. `folder: null` puts it back under `Handouts`, and a request
+        that names only `folder` leaves who sees it. Who sees it is
+        `hidden: false` for everyone, `hidden: true` with a `shownTo` list for
+        those members, `hidden: true` alone (or with an empty list) for nobody;
+        `shownTo` alone counts as `hidden: true`. `hidden: false` with a list
+        that names someone is a 400, as is an id that is no member of the
+        campaign, or its GM. The document must belong to the campaign, shared
         into it or its own (created or uploaded at CAMPAIGN scope for it),
         otherwise 404. A campaign's own document gets a link row here to hold
-        the folder and the flag, and stays its own (`shared: false`).
+        the folder and who sees it, and stays its own (`shared: false`). The GM
+        and the members whose own list changed are sent `documents.changed`. A
+        member who leaves the campaign is taken off the list.
       operationId: updateCampaignDocument
       security:
         - cookieAuth: []
@@ -6039,6 +6064,8 @@ paths:
                   nullable: true
                 hidden:
                   type: boolean
+                shownTo:
+                  $ref: '#/components/schemas/DocumentShownTo'
       responses:
         '200':
           description: Updated
@@ -6057,6 +6084,11 @@ paths:
                         type: string
                       hidden:
                         type: boolean
+                      shownTo:
+                        type: array
+                        items:
+                          type: string
+                          format: uuid
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -19526,6 +19558,17 @@ components:
                 with raw HTML disabled, so markup in a note is shown as text
                 rather than executed.
 
+    DocumentShownTo:
+      type: array
+      maxItems: 100
+      items:
+        type: string
+        format: uuid
+      description: >-
+        The members it is shown to while hidden from the rest, by user id:
+        players and spectators of the campaign, never its GM. An empty list is
+        nobody.
+
     CampaignDocument:
       type: object
       description: A document as it appears in a campaign's shared list.
@@ -19597,7 +19640,15 @@ components:
           example: Rules/Core
         hidden:
           type: boolean
-          description: Whether the GM keeps it from the players. Only the GM's list carries a true.
+          description: Whether the GM keeps it from the players not in `shownTo`. Only the GM's list carries a true.
+        shownTo:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: >-
+            In the GM's list alone: the members a hidden document is shown to
+            all the same, by user id. Empty while `hidden` is false.
         canEdit:
           type: boolean
           description: >-
