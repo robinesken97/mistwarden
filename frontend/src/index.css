@@ -470,13 +470,13 @@
        key would replace it, and Tailwind would read channels as a color.  */
 
     /* Primary brand */
-    --rgb-brand: 169 155 224;
-    --rgb-brand-dark: 196 187 236;
+    --rgb-brand: 186 175 230;
+    --rgb-brand-dark: 208 201 238;
 
     /* Accent / CTA */
-    --rgb-accent: 169 155 224;
-    --rgb-accent-hover: 188 177 232;
-    --rgb-accent-text: 27 26 29;
+    --rgb-accent: 186 175 230;
+    --rgb-accent-hover: 201 193 236;
+    --rgb-accent-text: 22 18 40;
 
     /* Backgrounds */
     --rgb-bg-base: 9 9 8;
@@ -505,8 +505,8 @@
        correctly during the first paint, before a theme is applied. */
     --rgb-brand-ink: 186 175 230;
     --rgb-on-brand: 22 18 40;
-    --rgb-brand-text: 59 59 59;
-    --rgb-brand-hover: 179 167 228;
+    --rgb-brand-text: 22 18 40;
+    --rgb-brand-hover: 194 185 233;
     --rgb-danger-fill: 200 70 60;
     --rgb-accent-ink: 186 175 230;
     --rgb-spirit-ink: 186 164 237;
