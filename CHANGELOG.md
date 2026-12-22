@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (healing rolls, Hit Dice, prompts, the closed roll log)
+- A healing roll from the sheet is rolled again; the server refused it and the spell slot was spent without a roll.
+- A Hit Die spent from the sheet of a player's companion is a public roll, named only to who may know it; only the DM's roll from a sheet not everybody reads stays secret.
+- Several prompts at once no longer run off the screen: the stack scrolls and stays at the newest.
+- The closed roll log on a sheet names whose the newest roll is when it is not the sheet's own.
+
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.
