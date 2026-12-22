@@ -26,6 +26,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A copied map or a scene template starts with fresh creatures.
 - Two "X/Day" entries that differ only in brackets ("Smite (Fire)" and "Smite (Cold)") count apart.
 
+### Added (the DM sets off a trigger and casts Knock)
+- A tapped trigger's card has **Set off trigger** for the DM. A creature selected before the tap, or with the card open, is the one that set it off. The card closes once it has gone off, and the card to resolve says who set it off instead of who walked in.
+- A door that is locked, or shut and held by an Arcane Lock, has **Knock** in the DM's door menu. A notice says what it did, or why it did not.
+
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.

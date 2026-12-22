@@ -10,6 +10,10 @@
 
 export type WallType = 'wall' | 'door-closed' | 'door-open' | 'door-locked' | 'window';
 
+/** `door.knock`: the DM's Knock on a locked or held door. `suppressed`: an Arcane Lock held it and rests for 10 minutes. */
+export interface DoorKnockEvent { mapId: string; doorId: string }
+export type DoorKnockAck = { ok: true; suppressed: boolean } | { ok: false; error: string };
+
 export interface WallSegment {
   id: string;   // UUID, assigned on creation
   x1: number;   // map-space pixels, origin top-left

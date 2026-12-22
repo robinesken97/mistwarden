@@ -42,7 +42,7 @@ import type {
   Character,
   MapPingedBroadcast,
 } from '@/types';
-import { GameSystem, TokenLayer } from '@/types';
+import { GameSystem, TokenLayer, TokenType } from '@/types';
 import type { WallSegment, FogState, LightSource } from '@/types/walls';
 import {
   drawMapImage,
@@ -1001,6 +1001,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     return area?.label ? `In ${area.label}, difficult terrain` : 'Difficult terrain';
   };
   const selectedArea = mapAreas.areas.find((a) => a.id === selectedAreaId && (isGM && !previewing ? true : a.audience === 'ALL' && !a.hiddenFromPlayers)) ?? null;
+  // The DM's Set off goes off at the one selected creature, else the one selected when the area was tapped (the tap clears the selection).
+  const [tappedWith, setTappedWith] = useState<{ areaId: string; tokenId: string } | null>(null);
+  const setOffId = selectedTokenIds.length === 1 ? selectedTokenId : tappedWith?.areaId === selectedAreaId ? tappedWith?.tokenId : undefined;
+  // Any selection made since lets go of the one the tap remembered.
+  if (tappedWith && selectedTokenIds.length > 0) setTappedWith(null);
+  const setOffAt = tokens?.find((t) => t.id === setOffId && t.type !== TokenType.OBJECT);
+  const settingOffRef = useRef(false);
+  const setOffTrigger = async (areaId: string) => {
+    // A double tap must not set a repeatable trigger off twice.
+    if (!currentMap || !socket || settingOffRef.current) return;
+    settingOffRef.current = true;
+    const ack = await socket.fireTrigger({ mapId: currentMap.id, areaId, tokenId: setOffAt?.id ?? null });
+    settingOffRef.current = false;
+    if (ack.ok) setSelectedAreaId((open) => (open === areaId ? null : open));
+    else showToast(ack.error, 'error');
+  };
   // The areas' effects and their time budget (map/layers/drawAreaFx.ts), kept across repaints.
   const [areaFxCache] = useState(createAreaFxCache);
   // What one overlay repaint costs here, on average (ms): the areas' faster
@@ -2182,6 +2198,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return;
       }
       if (selectedTokenId) useGameStore.getState().selectToken(null);
+      setTappedWith(null);
       return;
     }
 
@@ -2357,7 +2374,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, [currentMap, isGM, userRole, mapControls.zoom, mapControls.panOffset, ruleFor, tokens, viewerOwn, effectiveRevealedCells]);
 
   // Doors with no wall, fog or light tool up (map/tools/useDoorTool.ts).
-  const { tool: doorTool, doorAt, setDoorType, hoveredDoorId, setHoveredDoorId } = useDoorTool({
+  const { tool: doorTool, doorAt, setDoorType, knockDoor, hoveredDoorId, setHoveredDoorId } = useDoorTool({
     mapId: currentMap?.id, wallSegments, doorViewer, zoom: mapControls.zoom,
     wallMode, fogMode, lightMode, holdingToken: draggedToken !== null,
     tokenTakesClick: ({ gridPoint }) => draggedToken !== null || getMovableTokenAtPosition(gridPoint.x, gridPoint.y) !== null,
@@ -3555,10 +3572,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const press = groundPressRef.current;
       groundPressRef.current = null;
       if (press?.clears && !press.panned) {
-        useGameStore.getState().selectToken(null);
         // A tap on empty ground picks the placed area where it landed, or puts the picked one down.
         const where = press.mapPx ?? at?.mapPx;
-        setSelectedAreaId(where ? areaAt(where)?.id ?? null : null);
+        const hit = where ? areaAt(where) : null;
+        const { selectedTokenIds: held, selectToken } = useGameStore.getState();
+        setTappedWith(hit && held.length === 1 ? { areaId: hit.id, tokenId: held[0] } : null);
+        selectToken(null);
+        setSelectedAreaId(hit?.id ?? null);
       }
     },
     // The browser, a second finger or the window losing focus took the
@@ -6259,6 +6279,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             bottomInset={mapCover}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
+            setOff={selectedArea.kind === 'trigger' && isGM && !previewing ? { who: setOffAt?.name ?? null, run: () => void setOffTrigger(selectedArea.id) } : undefined}
           />
         );
       })()}
@@ -6654,7 +6675,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           map/doorMenuItems.ts. Same flex-column sizing as the token menu
           above, drawn on the body and placed as it is; see the notes there. */}
       {doorContextMenu && compact && (() => {
-        const menu = headedMenu(doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType } }), 'Door');
+        const menu = headedMenu(doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType, knock: (door) => void knockDoor(door) } }), 'Door');
         return (
           <ActionSheet
             open
@@ -6678,7 +6699,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             onClick={(e) => e.stopPropagation()}
           >
             <MapMenuRows
-              items={doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType } })}
+              items={doorMenuItems(doorContextMenu.door, { role: userRole, actions: { setType: setDoorType, knock: (door) => void knockDoor(door) } })}
               onClose={() => setDoorContextMenu(null)}
             />
           </div>

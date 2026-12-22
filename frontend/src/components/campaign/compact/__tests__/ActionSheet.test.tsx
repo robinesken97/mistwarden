@@ -193,8 +193,8 @@ describe('the same items as the desktop popover', () => {
     ["a player's menu on their own character", () => tokenMenuItems(token({ characterId: 'char-1', type: TokenType.PLAYER, controlledBy: 'me' }), {
       ...GM_VIEW, role: CampaignRole.PLAYER, actions: tokenActions(),
     })],
-    ["the DM's door menu", () => doorMenuItems({ id: 'd', x1: 0, y1: 0, x2: 1, y2: 0, type: 'door-closed' } as WallSegment, { role: CampaignRole.GM, actions: { setType: vi.fn() } })],
-    ["a player's locked door", () => doorMenuItems({ id: 'd', x1: 0, y1: 0, x2: 1, y2: 0, type: 'door-locked' } as WallSegment, { role: CampaignRole.PLAYER, actions: { setType: vi.fn() } })],
+    ["the DM's door menu", () => doorMenuItems({ id: 'd', x1: 0, y1: 0, x2: 1, y2: 0, type: 'door-closed' } as WallSegment, { role: CampaignRole.GM, actions: { setType: vi.fn(), knock: vi.fn() } })],
+    ["a player's locked door", () => doorMenuItems({ id: 'd', x1: 0, y1: 0, x2: 1, y2: 0, type: 'door-locked' } as WallSegment, { role: CampaignRole.PLAYER, actions: { setType: vi.fn(), knock: vi.fn() } })],
   ];
 
   it.each(cases)('%s: the labels, in order, disabled alike', (_name, build) => {

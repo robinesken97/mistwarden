@@ -450,7 +450,8 @@ export async function fireTrigger(io: Server, actor: Pick<AreaActor, 'campaignId
     if (!area) { refused = TRIGGER_NOT_FOUND; return []; }
     const setter = tokenId ? tokens.find((t) => t.id === tokenId) ?? null : null;
     if (tokenId && !setter) { refused = TRIGGER_FIRE_TOKEN_NOT_FOUND; return []; }
-    return [{ area, setter }];
+    // The card says the DM set it off, not what the trigger waits for.
+    return [{ area: { ...area, triggerOn: 'manual' }, setter }];
   });
   return refused ? { ok: false, error: refused } : { ok: true, id: areaId };
 }

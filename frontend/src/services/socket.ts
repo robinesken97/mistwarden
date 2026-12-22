@@ -82,8 +82,9 @@ import type {
 import type {
   AreaAddEvent, AreaAddAck, AreaRemoveEvent, AreaClearEvent, AreasRequestEvent,
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
-  TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
+  TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
+import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
 
 export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
@@ -1338,6 +1339,16 @@ class SocketClient {
   /** GM: answer a trigger's card. Resolve's outcome comes as `area.damage` (`when: 'trigger'`). */
   resolveTrigger(data: TriggerResolveEvent): Promise<TriggerResolveAck> {
     return this.askFor<TriggerResolveAck>('trigger.resolve', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: set a trigger off by hand; its card follows as `trigger.fired`. */
+  fireTrigger(data: TriggerFireEvent): Promise<TriggerResolveAck> {
+    return this.askFor<TriggerResolveAck>('trigger.fire', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: Knock on a door; the door itself comes as `wall:updated`. */
+  knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
+    return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** GM: a card was answered, here or on another DM page: close it. */
