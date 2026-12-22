@@ -122,18 +122,22 @@ const DEAD_TABS = SHEET_TABS.map((t) => (t.badge ? { ...t, badge: undefined } : 
 
 /** The sketch's Wild Shape block: a view switch (`.seg.two`), then the form's row with its bonus action mark. */
 function FormSwitch() {
-  const half = cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold', SKETCH_LINE);
+  // Where the card is too narrow for equal halves (a 360 phone), the halves share the room by their words: no label wraps.
+  // shortcut: a much longer form name overflows; let it wrap over its figures when the real view switch is built.
+  const half = cn('flex items-center justify-center gap-1.5 rounded-lg text-sm font-semibold whitespace-nowrap @max-[19rem]:gap-1', SKETCH_LINE);
   const figures = cn('font-normal', INK);
   return (
     <>
-      <div className="mt-[9.4px] grid h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5" role="group" aria-label="Which sheet">
-        <button type="button" aria-pressed="true" aria-label="Brown Bear, 34 / 34 hit points" className={cn(half, 'bg-brand-ink/22 text-ink')}>
-          <PawPrint className="size-4 shrink-0 text-brand-ink" aria-hidden="true" /><span className={INK}>Brown Bear</span><span className={figures}>34 / 34</span>
-        </button>
-        <button type="button" aria-pressed="false" aria-label="Tamsin, 45 / 59 hit points" className={cn(half, 'text-ink-muted')}>
-          <span className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-token-player-ink text-xs font-bold text-ink"><span className={INK}>T</span></span>
-          <span className={INK}>Tamsin</span><span className={figures}>45 / 59</span>
-        </button>
+      <div className="@container mt-[9.4px]">
+        <div className="grid h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5 @max-[19rem]:grid-cols-[repeat(2,auto)]" role="group" aria-label="Which sheet">
+          <button type="button" aria-pressed="true" aria-label="Brown Bear, 34 / 34 hit points" className={cn(half, 'bg-brand-ink/22 text-ink')}>
+            <PawPrint className="size-4 shrink-0 text-brand-ink" aria-hidden="true" /><span className={INK}>Brown Bear</span><span className={figures}>34 / 34</span>
+          </button>
+          <button type="button" aria-pressed="false" aria-label="Tamsin, 45 / 59 hit points" className={cn(half, 'text-ink-muted')}>
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-token-player-ink text-xs font-bold text-ink"><span className={INK}>T</span></span>
+            <span className={INK}>Tamsin</span><span className={figures}>45 / 59</span>
+          </button>
+        </div>
       </div>
       {/* 1.7 px: the sketch's 16 px to the hit points, whose own margin is 14.3. A padding, which does not collapse with it. */}
       <div className="mt-3 pb-[1.7px]">
