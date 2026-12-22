@@ -6,13 +6,14 @@
  * line (a cast) as a card like a roll's. A roll never opens it. Added for Mistwarden on 2026-12-11.
  */
 
-import { Fragment, type CSSProperties, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { rollColumns } from '@/components/campaign/DiceResult';
 import RollLogList from '@/components/campaign/log/RollLogList';
+import { bringIntoView, olderCard } from '@/components/campaign/log/follow';
 import { lineRoll } from '@/components/campaign/log/lineRoll';
-import { EventLine, resultWidth } from '@/components/campaign/combat/EventLog';
+import { EventLine } from '@/components/campaign/combat/EventLog';
 import { combatColumns, eventHead } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { Hint } from '@/components/ui/Block';
@@ -33,6 +34,8 @@ interface PlayRollLogProps {
   userId: string;
   /** Users who are GMs of the campaign, to name who rolled; none without one. */
   gmUserIds?: ReadonlySet<string>;
+  /** The characters' pictures by name, for a head with no token. */
+  pictures?: Readonly<Record<string, string>>;
   /** Says where the rolls go: the campaign's table, or this page alone. */
   where: string;
   /** The last change that could not be saved: said here, since the bar stays in view while the sheet scrolls. */
@@ -88,20 +91,24 @@ function EventBar({ event }: { event: CombatEventSent }) {
 
 const NO_EVENTS = {};
 
-export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, attackInHead = false, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
+export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, attackInHead = false, userId, gmUserIds, pictures, where, problem, onClear }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const items = playLogItems(entries, events, viewerIsGm);
   const columns = columnsOf(items);
-  const hasEvents = items.some((item) => item.kind === 'event');
   const newest = items[items.length - 1];
   // An event grows in place as its saves come in.
   const newestEvent = newest?.kind === 'event' ? newest.event : null;
 
   // The newest entry is in view when the list opens and as each one arrives (a longer list than the room scrolls; a short one does not).
+  const newestId = newest?.kind === 'roll' ? newest.roll.id ?? newest.key : newest?.key;
   useEffect(() => {
-    if (open && list.current) list.current.scrollTop = list.current.scrollHeight;
-  }, [open, newest?.key, newestEvent]);
+    if (!open || !list.current) return;
+    // Damage joins its attack's card further up.
+    const card = newestId === undefined ? null : olderCard(list.current, newestId);
+    if (card) bringIntoView(list.current, card);
+    else list.current.scrollTop = list.current.scrollHeight;
+  }, [open, newestId, newestEvent]);
 
   return (
     <section
@@ -154,10 +161,9 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
                 items={items}
                 userId={userId}
                 isGmRoller={(id) => gmUserIds?.has(id) === true}
-                showRoller
+                pictures={pictures}
                 events={{ columns, viewerIsGm, form: 'auto', attackInHead }}
-                framedEvents
-                style={{ ...rollColumns([], columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}
+                style={rollColumns([], columns.totals)}
               />
             )}
           </div>

@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
+import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -18,8 +18,9 @@ import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
 import DiceResult, { rollColumns } from './DiceResult';
-import { resultWidth } from './combat/EventLog';
 import RollLogList from './log/RollLogList';
+import { characterPictures } from './log/model';
+import { bringIntoView, isBelow, olderCard } from './log/follow';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import type { CombatEventSent, CombatRoll } from '@/utils/rules/effects/combatEvent';
 import { combatColumns, loggedEvents, markedSecret, mergeEventRolls } from '@/utils/combatEventRows';
@@ -527,7 +528,6 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   }]));
   const shown = mergeEventRolls({ rolls: shownRolls, order: 'newestFirst', events: shownEvents, rendered: loggedEvents(shownEvents, shownRolls, { full: rolls.length >= KEPT_ROLLS, cleared: clearedEvents }) });
   // Only a list with events has the result column: an ordinary one keeps its width for names (the log's rework settles one layout).
-  const hasEvents = shown.some((item) => item.kind === 'event');
   const columns = combatColumns(
     shown.flatMap((item) => (item.kind === 'event' ? [item.event] : [])),
     shown.flatMap((item) => (item.kind === 'roll' ? [String(item.roll.result)] : [])),
@@ -635,6 +635,18 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   useLayoutEffect(() => {
     const container = rollsContainerRef.current;
     if (!container || newestRollKey === null) return;
+    // Damage that joined its attack's card further up: the reader's own goes there, another's is "new below" only where it is below.
+    const card = olderCard(container, newestRollKey);
+    if (card && newestIsMine) {
+      bringIntoView(container, card);
+      wasAtBottomRef.current = container.scrollHeight - container.scrollTop - container.clientHeight < 50;
+      setNewBelow(false);
+      return;
+    }
+    if (card && !wasAtBottomRef.current) {
+      if (isBelow(container, card)) setNewBelow(true);
+      return;
+    }
     if (!wasAtBottomRef.current && !newestIsMine) {
       setNewBelow(true);
       return;
@@ -666,8 +678,12 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   }, []);
 
   const jumpToNewest = () => {
-    rollsContainerRef.current?.scrollTo({ top: rollsContainerRef.current.scrollHeight });
-    wasAtBottomRef.current = true;
+    const container = rollsContainerRef.current;
+    if (!container) return;
+    const card = newestRollKey === null ? null : olderCard(container, newestRollKey);
+    if (card) bringIntoView(container, card);
+    else container.scrollTo({ top: container.scrollHeight });
+    wasAtBottomRef.current = !card;
     setNewBelow(false);
   };
 
@@ -1000,10 +1016,11 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
           // reverses a copy rather than mutating it. The entries are the roll log's (log/RollLogList), shared with the character page.
           <>
             <RollLogList
-              style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}
+              style={rollColumns(shownRolls, columns.totals)}
               items={[...shown].reverse()}
               userId={user?.id}
               isGmRoller={(id) => gmUserIds.has(id)}
+              pictures={characterPictures(campaign?.characters ?? [])}
               events={{ columns, viewerIsGm: userRole === 'GM', lineGrid, attackInHead }}
               below={rerollRollId === undefined ? undefined : {
                 rollId: rerollRollId,

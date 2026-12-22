@@ -1,35 +1,36 @@
 // Added for Mistwarden on 2026-12-22.
 // One roll of the log as a card: what was rolled and, at the right, what it came to. An attack and its damage are one card.
-// The dice, the formula and the sums by type are behind a press on it.
+// The dice, the formula, the sums by type and the card's own time are behind a press on it; its words can be selected.
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { motion } from 'framer-motion';
-import { ChevronDown, Dices, Heart, Sword } from 'lucide-react';
-import { Formula, ModeMark, RerollNote, RIDER_TERM, RolledBoxes, rollWords } from '@/components/campaign/DiceResult';
+import { ChevronDown, Dices, Heart } from 'lucide-react';
+import { Formula, ModeMark, RerollNote, RIDER_TERM, RolledBoxes, rollWords, stamp } from '@/components/campaign/DiceResult';
 import { StatusPill } from '@/components/ui';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { DieIcon } from '@/components/ui/DieButton';
 import DiceFold, { FOLD_AT } from '@/components/ui/DiceFold';
+import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { What, Who } from '@/components/ui/FeedLine';
+import { isRangedWeapon } from '@/utils/libraryRowContent';
 import { dieForExpression } from '@/utils/rollFormula';
 import { autoFailed, critText, damageTermTypes, displayExpression, keptD20, KIND_WORD, rollKindLabel, rollMode, rollParts, splitReason, type RollKind } from '@/utils/rollKinds';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import { cn } from '@/utils/cn';
-import type { HitPart } from '@/utils/rules/effects';
 import type { DiceRolledEvent } from '@/types';
 import { CAP, CARD, CritDie, Figure } from './parts';
 
 export interface RollCardProps {
   roll: DiceRolledEvent;
-  /** The damage rolls of an attack. */
-  damage: DiceRolledEvent[];
+  /** The damage roll of an attack (a further one of the same attack is a card of its own). */
+  damage?: DiceRolledEvent;
   /** Set where the roll is someone else's than the head of its group says. */
   who?: string;
+  /** The roll's name is one the players are not sent, and no head over it says so. */
+  hidden?: boolean;
   userId: string | undefined;
   rollerIsGM: boolean;
-  /** Name who pressed the button where someone else did (the sheet's log). */
-  showRoller?: boolean;
 }
 
 /** What one roll says about itself. */
@@ -47,25 +48,12 @@ function formulaOf(roll: DiceRolledEvent): string | null {
 }
 
 const NAME_ICON = 'size-4 shrink-0 text-brand-ink';
-/** The die the roll is made of; a sword for an attack, a heart for healing. */
-function DeedIcon({ roll, kind }: { roll: DiceRolledEvent; kind: RollKind | null }) {
-  if (kind === 'attack') return <Sword aria-hidden="true" strokeWidth={1.8} className={NAME_ICON} />;
+/** The die the roll is made of; a heart for healing; for an attack the inventory's weapon symbol by the name (a bow for a ranged one, else the sword). */
+function DeedIcon({ roll, kind, name }: { roll: DiceRolledEvent; kind: RollKind | null; name: string }) {
+  if (kind === 'attack') return <ItemKindIcon kind={isRangedWeapon({ name }) ? 'bow' : 'weapon'} size={16} className="text-brand-ink" />;
   if (kind === 'heal') return <Heart aria-hidden="true" strokeWidth={1.8} className={NAME_ICON} />;
   const face = dieForExpression(displayExpression(roll.expression, roll.breakdown));
   return face === null ? <Dices aria-hidden="true" strokeWidth={1.8} className={NAME_ICON} /> : <DieIcon face={face} size={16} className="shrink-0 text-brand-ink" />;
-}
-
-/** The sums of one or several damage rolls, by type in the order named; a part without a type keeps `type: null`. */
-function sumsOf(rolls: DiceRolledEvent[]) {
-  const sums: HitPart[] = [];
-  for (const roll of rolls) {
-    for (const { type, amount } of damageByType(roll) ?? [{ type: null, amount: roll.result }]) {
-      const same = sums.find((s) => s.type === type);
-      if (same) same.amount += amount;
-      else sums.push({ type, amount });
-    }
-  }
-  return sums;
 }
 
 /** A roll as its proof: its name where the card holds more than one, its boxes, the formula and a line per damage type. */
@@ -75,9 +63,8 @@ function DiceBlock({ roll, title }: { roll: DiceRolledEvent; title?: string }) {
   const boxes = <RolledBoxes roll={roll} kind={kind} />;
   const count = diceCount(roll);
   const sums = (damageByType(roll) ?? []).filter((s) => s.type);
-  // A named block is a group: 16 of ink above and below its line.
   return (
-    <div data-dice-block className={cn('flex flex-col gap-u12 border-t border-ink/12', title ? 'py-4' : 'py-3')}>
+    <div data-dice-block className="flex flex-col gap-u12">
       {title && <span className={cn('text-base leading-5 font-semibold text-brand-ink', CAP)}>{title}</span>}
       {(count > 0 || formula) && (
         <div className="flex flex-wrap items-center gap-x-u12 gap-y-u8">
@@ -96,7 +83,7 @@ function DiceBlock({ roll, title }: { roll: DiceRolledEvent; title?: string }) {
   );
 }
 
-export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRoller = false }: RollCardProps) {
+export default function RollCard({ roll, damage, who, hidden = false, userId, rollerIsGM }: RollCardProps) {
   const [open, setOpen] = useState(false);
   const card = useRef<HTMLDivElement>(null);
   // The newest card stands at the log's lower edge: opened there its dice would come out of sight.
@@ -104,10 +91,11 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
 
   const own = read(roll);
   const { kind } = own;
-  const rolls = [roll, ...damage];
+  const rolls = damage ? [roll, damage] : [roll];
   const reads = rolls.map(read);
   const attack = kind === 'attack';
   const { subject, attribution, shownRoller, secretTitle, secretWhose } = rollWords(roll, userId !== undefined && userId === roll.userId, rollerIsGM);
+  const shownWho = who ?? (hidden ? subject : undefined);
   const mode = rollMode(roll.breakdown);
   const secret = rolls.some((r) => r.secret);
   const failed = autoFailed(roll.purpose);
@@ -118,32 +106,42 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
   const at = reads.find((r) => r.at)?.at;
   const reason = reads.find((r) => r.reason)?.reason;
 
-  // What is at the right: the damage (the healing) where there is one, else the roll's own number.
-  const dealt = attack ? damage : kind === 'damage' || kind === 'heal' ? [roll] : [];
-  const sums = sumsOf(dealt);
-  const types = sums.flatMap((s) => (s.type ? [s.type] : []));
-  const heal = dealt.some((r) => rollKindLabel(r).kind === 'heal');
+  // What is at the right: the damage (the healing) where there is one, else the roll's own number. One roll's number, never a sum of several.
+  const dealt = attack ? damage : kind === 'damage' || kind === 'heal' ? roll : undefined;
+  const types = [...new Set((dealt ? damageByType(dealt) ?? [] : []).flatMap((s) => (s.type ? [s.type] : [])))];
+  const heal = !!dealt && rollKindLabel(dealt).kind === 'heal';
   // Types a damage roll names that the sums do not know stand in the name's line.
   const namedOnly = types.length === 0 && !heal ? [...new Set(reads.flatMap((r) => r.damageTypes ?? []))] : [];
   const d20 = keptD20(roll.breakdown);
   const face = attack ? (roll.critical || d20 === 20 ? 20 : d20 === 1 ? 1 : null) : critText(kind, roll.breakdown)?.face ?? null;
   const ownSymbol = face ? <CritDie face={face} attack={attack} /> : <Dices aria-hidden="true" strokeWidth={1.8} className="size-4 text-ink-muted" />;
 
-  const figure = dealt.length > 0 ? (
+  // Keyed apart: the damage arriving is a new node, which the log's live region reads out.
+  const figure = dealt ? (
     <Figure
+      key="dealt"
       symbol={heal ? <Heart aria-hidden="true" strokeWidth={2} className="size-4 text-success-ink" />
         : types.length > 0 ? types.map((type) => <DamageTypeIcon key={type} type={type} size={16} named />)
           : ownSymbol}
-      value={<><span className="sr-only">= </span>{dealt.reduce((n, r) => n + r.result, 0)}</>}
-      word={heal ? 'healing' : types.length > 0 && types.length <= 2 ? types.map((t) => damageTypeName(t).toLowerCase()).join(' +\u00a0') : undefined}
+      value={<><span className="sr-only">= </span>{dealt.result}</>}
+      word={heal ? 'healing' : types.length > 0 && types.length <= 2 ? types.map((t) => damageTypeName(t).toLowerCase()).join(' + ') : undefined}
     />
   ) : (
-    <Figure symbol={ownSymbol} value={<><span className="sr-only">= </span>{roll.result}</>} word={attack ? 'to hit' : undefined} />
+    <Figure key="own" symbol={ownSymbol} value={<><span className="sr-only">= </span>{roll.result}</>} word={attack ? 'to hit' : undefined} />
   );
 
   const opens = rolls.some((r) => diceCount(r) > 0 || formulaOf(r) !== null);
   const terms = reads.flatMap((r) => r.terms);
   const part = (children: ReactNode) => <span className={cn('text-ink-muted', CAP)}>{children}</span>;
+
+  // A press anywhere on the card opens it; not one on a tooltip or another control, nor the end of a text selection.
+  const press = (e: MouseEvent<HTMLDivElement>) => {
+    const target = e.target as Element;
+    const control = target.closest('button, [tabindex]');
+    const other = control && e.currentTarget.contains(control) && !control.hasAttribute('data-card-toggle');
+    if (!opens || !e.currentTarget.contains(target) || other || window.getSelection()?.toString()) return;
+    setOpen((o) => !o);
+  };
 
   return (
     <motion.div
@@ -153,27 +151,26 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
       data-dice-card
       className={CARD}
     >
-      <div ref={card} className="relative py-4">
+      {/* The keyboard's way is the button below, whose press bubbles here. */}
+      <div ref={card} onClick={press} className={cn('group relative py-4', opens && 'cursor-pointer')}>
         {opens && (
           <button
             type="button"
+            data-card-toggle
             aria-expanded={open}
             aria-label={`${subject}, ${name}, ${open ? 'hide' : 'show'} the dice`}
-            onClick={() => setOpen((o) => !o)}
-            className="absolute -inset-x-2 top-1 bottom-1 rounded-lg transition-colors hover:bg-fill focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+            className={cn('absolute -inset-x-2 top-1 bottom-1 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand', !open && 'group-hover:bg-fill')}
           />
         )}
-        {/* The button lies under the words, so that their own tooltips keep working. */}
-        <div className="pointer-events-none relative [&_[tabindex]]:pointer-events-auto [&_button]:pointer-events-auto">
-          <div className="flex items-start gap-u12">
+        <div className="relative">
+          <div className="flex items-center gap-u12">
             <div className="flex min-w-0 flex-1 flex-col gap-u12">
-              <span className="sr-only">{subject}</span>
+              {!shownWho && <span className="sr-only">{subject}</span>}
               {attribution && <span className="sr-only">{attribution}</span>}
               <div data-dice-line="name" className="flex min-h-4 flex-wrap items-center gap-x-u8 gap-y-u12 text-base leading-5">
-                <DeedIcon roll={roll} kind={kind} />
-                {who && <span className={CAP}><Who>{who}</Who></span>}
-                <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}><What>{name}</What></span>
-                {word && part(word)}
+                <DeedIcon roll={roll} kind={kind} name={name} />
+                {shownWho && <span className={CAP}><Who>{shownWho}</Who>{hidden && <span className="text-ink-muted">{'\u00a0'}(hidden)</span>}</span>}
+                <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}><What>{name}</What>{word && <>{' '}<span className="text-ink-muted">{word}</span></>}</span>
                 {at && part(at.replace(/ level$/, '\u00a0level'))}
                 {reason && part(reason)}
                 {namedOnly.map((type) => (
@@ -183,24 +180,24 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
                 {/* The pill and the chevron wrap together: a chevron alone on a line reads as a row of its own. */}
                 <span className="flex items-center gap-u8 empty:hidden">
                   {secret && (
-                    <span title={secretTitle} className="pointer-events-auto flex h-[1cap] items-center">
+                    <span title={secretTitle} className="flex h-[1cap] items-center">
                       <StatusPill tone="brand">Secret{secretWhose && <span className="sr-only">{secretWhose}</span>}</StatusPill>
                     </span>
                   )}
-                  {showRoller && shownRoller && <span aria-hidden="true" data-roller className={cn('text-sm text-ink-muted', CAP)}>{shownRoller}</span>}
+                  {shownRoller && <span aria-hidden="true" data-roller className={cn('text-sm text-ink-muted', CAP)}>{shownRoller}</span>}
                   {opens && <ChevronDown aria-hidden="true" strokeWidth={2} className={cn('size-4 shrink-0 text-ink-muted transition-transform', open && 'rotate-180')} />}
                 </span>
               </div>
-              {attack && dealt.length > 0 && (
+              {attack && dealt && (
                 <div data-dice-line="to-hit" className={cn('text-sm leading-5 text-ink-muted lining-nums', CAP)}>
                   {face ? <CritDie face={face} attack className={cn('mr-1', ICON_ON_CAPS_16, 'size-4')} />
                     : <Dices aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />}
                   <b className="font-semibold text-ink">{roll.result}</b> to hit
                 </div>
               )}
-              {(failed || terms.length > 0) && (
+              {failed && <div data-dice-autofail className={cn('text-sm leading-5 font-bold text-danger-ink', CAP)}>Automatic failure</div>}
+              {terms.length > 0 && (
                 <div data-dice-terms className="flex flex-wrap gap-u8">
-                  {failed && <span data-dice-autofail className="inline-flex"><StatusPill size="md" tone="danger">Automatic failure</StatusPill></span>}
                   {terms.map((term, i) => {
                     // A rider's die ("Hunter's Mark +1d6") as its die beside the name, not as text.
                     const rider = term.text.match(RIDER_TERM);
@@ -216,8 +213,9 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
             {figure}
           </div>
           {open && (
-            <div data-dice className={rolls.length > 1 ? 'mt-u16 -mb-4' : 'mt-u12 -mb-3'}>
+            <div data-dice className="mt-u16 flex flex-col gap-u16">
               {rolls.map((r, i) => <DiceBlock key={r.id ?? i} roll={r} title={rolls.length > 1 ? (i === 0 ? 'To hit' : 'Damage') : undefined} />)}
+              <div data-dice-time className={cn('text-sm leading-5 text-ink-muted', CAP)}>{stamp(roll.timestamp)}</div>
             </div>
           )}
         </div>

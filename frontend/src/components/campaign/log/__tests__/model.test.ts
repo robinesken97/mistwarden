@@ -21,7 +21,7 @@ const wolf = { tokenId: 't2', mapId: 'm', name: 'Wolf' };
 
 /** The blocks as short text: "R1", or "head(turn): row row". */
 const shape = (blocks: LogBlock[]) => blocks.map((b) => (b.kind === 'round' ? `R${b.round}`
-  : `${b.head ? `${b.head.name}${b.head.turn ? '*' : ''}` : '-'}: ${b.rows.map((r) => `${r.key}${r.who ? `@${r.who}` : ''}${r.kind === 'roll' && r.damage.length ? `+${r.damage.map((d) => d.id).join('+')}` : ''}`).join(' ')}`));
+  : `${b.head ? `${b.head.name}${b.head.turn ? '*' : ''}` : '-'}: ${b.rows.map((r) => `${r.key}${r.who ? `@${r.who}` : ''}${r.kind === 'roll' && r.damage ? `+${r.damage.id}` : ''}`).join(' ')}`));
 
 describe('logBlocks', () => {
   it('heads rolls outside a fight by person, and starts anew after five minutes', () => {
@@ -61,13 +61,42 @@ describe('logBlocks', () => {
     expect(group).toMatchObject({ head: { name: 'Spy', turn: true, hidden: true, tokenId: 't9' }, rows: [{ who: undefined }] });
   });
 
-  it('puts every damage roll of an attack into its row, and leaves damage of an attack that is not listed alone', () => {
+  it('puts the first damage of an attack into its row, every further one into its own right after it, and leaves damage of an unlisted attack alone', () => {
     expect(shape(logBlocks([
       roll('a'),
       roll('b', { attackRollId: 'a' }),
       roll('c', { attackRollId: 'gone' }),
       roll('d', { attackRollId: 'a' }),
-    ]))).toEqual(['Maren: a+b+d c']);
+    ]))).toEqual(['Maren: a+b d c']);
+    // Under the attack's head, not under the one that was opened since.
+    expect(shape(logBlocks([
+      roll('a'),
+      roll('e', { characterName: 'Kestrel', userId: 'u2' }),
+      roll('b', { attackRollId: 'a' }),
+      roll('d', { attackRollId: 'a' }),
+    ]))).toEqual(['Maren: a+b d', 'Kestrel: e']);
+  });
+
+  it('starts a new head five minutes after the head, not after its last row', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 22, 21, minute)).toISOString();
+    expect(shape(logBlocks([roll('a', { timestamp: at(0) }), roll('b', { timestamp: at(4) }), roll('c', { timestamp: at(8) })]))).toEqual(['Maren: a b', 'Maren: c']);
+  });
+
+  it('marks a hidden name on every row that does not already stand under its marked head, and never puts an open roll under one', () => {
+    const rows = (blocks: LogBlock[]) => blocks.flatMap((b) => (b.kind === 'group' ? b.rows.map((r) => `${b.head?.hidden ? '(h)' : ''}${r.key}${r.kind === 'roll' && r.hidden ? '!' : ''}`) : []));
+    const spy = { tokenId: 't9', name: 'Unknown creature', realName: 'Spy' };
+    expect(rows(logBlocks([
+      roll('a', { fight: { round: 1, turn: spy, tokenId: 't9' }, realName: 'Spy', characterName: 'Unknown creature' }),
+      // Someone else's hidden roll in that turn is marked on its row; an open one is not.
+      roll('b', { fight: { round: 1, turn: spy, tokenId: 't8' }, realName: 'Imp', characterName: 'Unknown creature' }),
+      roll('c', { fight: { round: 1, turn: spy, tokenId: 't1' } }),
+      // The creature is shown from here on: a head without the mark.
+      roll('d', { fight: { round: 1, turn: { tokenId: 't9', name: 'Spy' }, tokenId: 't9' }, characterName: 'Spy' }),
+    ]))).toEqual(['(h)a', '(h)b!', '(h)c', 'd']);
+    expect(rows(logBlocks([
+      roll('a', { realName: 'Spy', characterName: 'Unknown creature' }),
+      roll('b', { characterName: 'Spy' }),
+    ]))).toEqual(['(h)a', 'b']);
   });
 
   it('keeps an event in its place, under the turn it was made in, and alone outside a fight', () => {

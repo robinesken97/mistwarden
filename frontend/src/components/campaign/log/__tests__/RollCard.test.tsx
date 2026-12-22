@@ -2,8 +2,8 @@
  * One roll of the log as a card: what stands at the right, the die of a natural 20 or 1, and what is behind a press.
  */
 
-import { it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { it, expect, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RollCard from '../RollCard';
 import { rollDice } from '@/utils/dice-parser';
@@ -27,11 +27,11 @@ const damage = (): DiceRolledEvent => {
 };
 
 const figure = (card: HTMLElement) => card.querySelector('[data-figure]')!;
-const card = (r: DiceRolledEvent, dmg: DiceRolledEvent[] = []) =>
+const card = (r: DiceRolledEvent, dmg?: DiceRolledEvent) =>
   render(<RollCard roll={r} damage={dmg} userId="me" rollerIsGM={false} />).container.querySelector<HTMLElement>('[data-dice-card]')!;
 
 it('shows an attack and its damage as one card: the number to hit under the name, the damage and its types at the right', async () => {
-  const c = card(roll('a1', 12), [damage()]);
+  const c = card(roll('a1', 12), damage());
   expect(c.querySelector('[data-dice-line="to-hit"]')).toHaveTextContent('15 to hit');
   expect(figure(c)).toHaveTextContent('11');
   expect(figure(c).querySelector('[data-figure-word]')).toHaveTextContent('slashing + fire');
@@ -55,4 +55,15 @@ it('keeps the secret pill, the automatic failure and the reroll note', () => {
   const c = card(roll('s1', 12, { kind: 'save', label: 'Dexterity', secret: true, purpose: 'Dexterity Save (Automatic failure: Paralyzed)' }));
   expect(c).toHaveTextContent('Secret');
   expect(c).toHaveTextContent('Automatic failure');
+});
+
+it('says its own time once opened, and opens by a press on its words but not by selecting them', async () => {
+  const c = card(roll('a1', 12, { timestamp: new Date(Date.now() - 3 * 60_000).toISOString() }));
+  expect(c).not.toHaveTextContent('3m ago');
+  const selection = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => 'Flame' } as Selection);
+  fireEvent.click(screen.getByText('Flame Tongue'));
+  expect(c.querySelector('[data-dice]')).toBeNull();
+  selection.mockRestore();
+  await userEvent.click(screen.getByText('Flame Tongue'));
+  expect(c.querySelector('[data-dice]')).toHaveTextContent('3m ago');
 });
