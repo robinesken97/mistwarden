@@ -1,23 +1,28 @@
 // Added for Mistwarden on 2026-12-13.
 // ============================================
 // The state badges on a token (approved token mock, 13.12.): a disc per kind
-// in the kind's colour with a light edge and a ring in the map's dark
-// background colour, its pictogram in white, and from two states up the
-// count small at its lower right. Drawn in screen pixels. Each badge is drawn
-// once into a small canvas per pictogram, kind and size (a sprite) and kept,
-// so a map of fifty tokens draws pictures, not paths, every frame.
+// in its ring's colour (red harms, green helps, grey neither) with a light
+// edge and a ring in the map's dark background colour, its pictogram, and from
+// two states up the count small at its lower right. Drawn in screen pixels.
+// Each badge is drawn once into a small canvas per pictogram, colours and size
+// (a sprite) and kept, so a map of fifty tokens draws pictures, not paths,
+// every frame.
 // ============================================
 
 import { themeRgb } from './themeRgb';
 import { STATE_ICON_GLYPHS, type StateIcon, type StateIconGlyph } from './stateIconData';
 import type { StateBadge, StateKind } from '@/utils/tokenStates';
+import type { SpellKind } from '@/utils/spellKinds';
 
-/** Each kind's fill and edge: harmful red, beneficial green, neutral blue. */
-export const STATE_TONES: Readonly<Record<StateKind, { fill: string; edge: string }>> = {
-  harmful: { fill: 'rgb(200, 70, 60)', edge: 'rgb(224, 152, 148)' },
-  beneficial: { fill: 'rgb(34, 139, 68)', edge: 'rgb(50, 203, 100)' },
-  neutral: { fill: 'rgb(37, 99, 190)', edge: 'rgb(129, 170, 230)' },
-};
+/**
+ * A ring kind's fill, edge and pictogram colour: harms red, helps green, everything else the theme's grey disc
+ * with an ink pictogram (white on it is 2.2:1), as STATE_KIND_TONE has it (tokenCard/stateTone.tsx).
+ */
+export function stateTone(ring: SpellKind): { fill: string; edge: string; glyph: string } {
+  if (ring === 'harms') return { fill: 'rgb(200, 70, 60)', edge: 'rgb(224, 152, 148)', glyph: '#ffffff' };
+  if (ring === 'helps') return { fill: 'rgb(34, 139, 68)', edge: 'rgb(50, 203, 100)', glyph: '#ffffff' };
+  return { fill: themeRgb('bg-surface-light', '32 32 30'), edge: themeRgb('ring-plain', '177 175 167'), glyph: themeRgb('ink', '236 235 232') };
+}
 /** The map's dark background, ringed round a badge so it stands off a token and its neighbours. */
 export const MAP_BACKGROUND = '#14161b';
 /** The badge's light edge and the dark ring outside it, in screen pixels. */
@@ -65,14 +70,15 @@ export function drawStateGlyph(ctx: CanvasRenderingContext2D, icon: StateIcon, c
   ctx.restore();
 }
 
-/** The sprites made so far, by pictogram, kind and size in device pixels. */
+/** The sprites made so far, by pictogram, colours (so a change of theme draws new ones) and size in device pixels. */
 const sprites = new Map<string, HTMLCanvasElement>();
 /** How far a badge's sprite reaches past its disc. */
 const OUTSET = EDGE + RING;
 
-function badgeSprite(icon: StateIcon, kind: StateKind, size: number, deviceScale: number): HTMLCanvasElement | null {
+function badgeSprite(icon: StateIcon, ring: SpellKind, size: number, deviceScale: number): HTMLCanvasElement | null {
   const px = Math.max(1, Math.round(size * deviceScale));
-  const key = `${icon}|${kind}|${px}`;
+  const tone = stateTone(ring);
+  const key = `${icon}|${tone.fill}|${tone.edge}|${tone.glyph}|${px}`;
   const known = sprites.get(key);
   if (known) return known;
   if (typeof document === 'undefined') return null;
@@ -83,12 +89,11 @@ function badgeSprite(icon: StateIcon, kind: StateKind, size: number, deviceScale
   if (!g) return null;
   const c = side / 2;
   const r = px / 2;
-  const tone = STATE_TONES[kind];
   g.beginPath(); g.arc(c, c, r + OUTSET * deviceScale, 0, Math.PI * 2); g.fillStyle = MAP_BACKGROUND; g.fill();
   g.beginPath(); g.arc(c, c, r + EDGE * deviceScale, 0, Math.PI * 2); g.fillStyle = tone.edge; g.fill();
   g.beginPath(); g.arc(c, c, r, 0, Math.PI * 2); g.fillStyle = tone.fill; g.fill();
-  drawStateGlyph(g, icon, c, c, px * GLYPH_SHARE, '#ffffff', GLYPH_STROKE * deviceScale);
-  // shortcut: one cache for the page, emptied at 600 sprites (pictograms x kinds x sizes a zoom passes through).
+  drawStateGlyph(g, icon, c, c, px * GLYPH_SHARE, tone.glyph, GLYPH_STROKE * deviceScale);
+  // shortcut: one cache for the page, emptied at 600 sprites (pictograms x colours x sizes a zoom passes through).
   if (sprites.size >= 600) sprites.clear();
   sprites.set(key, canvas);
   return canvas;
@@ -103,7 +108,7 @@ const countFont = (px: number) => `800 ${px}px 'Inter', system-ui, -apple-system
  */
 export function drawStateBadge(ctx: CanvasRenderingContext2D, badge: StateBadge, cx: number, cy: number, size: number, scale: number): void {
   const deviceScale = Math.abs(ctx.getTransform().a) || 1;
-  const sprite = badgeSprite(badge.icon, badge.kind, size, deviceScale);
+  const sprite = badgeSprite(badge.icon, badge.ring, size, deviceScale);
   const outer = size / 2 + OUTSET;
   if (sprite) ctx.drawImage(sprite, cx - outer, cy - outer, outer * 2, outer * 2);
   if (badge.count < 2) return;
@@ -144,7 +149,7 @@ export function badgeLayout(box: number, radius: number, scale: number, square =
  * How far a token's badges hang past its top and bottom edge, in screen pixels (their dark ring included): the HP bar and the name
  * plate stand clear of them. Neutral sits above, harmful and beneficial below. A count rides inside the badge's own ring.
  */
-export function badgeReach(box: number, radius: number, scale: number, badges: readonly StateBadge[], square = false): { above: number; below: number } {
+export function badgeReach(box: number, radius: number, scale: number, badges: ReadonlyArray<Omit<StateBadge, 'ring'>>, square = false): { above: number; below: number } {
   const { size, at } = badgeLayout(box, radius, scale, square);
   const past = (y: number, out: number) => Math.max(0, Math.abs(y) + out - (square ? box / 2 : radius));
   let above = 0;

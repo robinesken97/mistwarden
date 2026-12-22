@@ -15,7 +15,7 @@ import { viewportFrame, type TokenAnimation, type Viewport } from './types';
 import { tokenCentre } from '@/utils/tokenCentre';
 import type { EffectView } from '@/types/effects';
 import { effectOnToken, stateBadges, tokenStates, type StateBadge } from '@/utils/tokenStates';
-import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, markReach, STATE_TONES, type TokenMark } from '../stateBadges';
+import { badgeLayout, badgeReach, drawStateBadge, drawTokenMarks, markReach, stateTone, type TokenMark } from '../stateBadges';
 import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest';
 import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
@@ -491,7 +491,7 @@ function drawCompact(
     }
   }
   if (badges.length > 0) {
-    const tone = STATE_TONES[badges[0].kind];
+    const tone = stateTone(badges[0].ring);
     const total = badges.reduce((n, b) => n + b.count, 0);
     const dot = 7 * scale;
     const at = r - 2 * scale;
