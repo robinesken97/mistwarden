@@ -16,6 +16,10 @@ export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'sp
 /** The Library tab's panels; Token Templates sits under Tokens. */
 export type LibraryTabPanel = Extract<LibraryPanel, 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options'>;
 
+/** What lies over each side of the map (top cards, rail and open panel, tools, the dock, safe areas), in CSS px. */
+export interface MapCover { top: number; right: number; bottom: number; left: number }
+export const NO_COVER: MapCover = { top: 0, right: 0, bottom: 0, left: 0 };
+
 interface TableChromeState {
   /** The top bar's place for As player ▾, between AI and ⋯. */
   asPlayerSlot: HTMLElement | null;
@@ -23,8 +27,8 @@ interface TableChromeState {
   mapmakerSlot: HTMLElement | null;
   /** The open panel's header, where its count and actions go (Chat, Dice), and which tab it shows. */
   panelHeader: { tab: string; el: HTMLElement } | null;
-  /** How much of the map's foot an open dock covers, in CSS px: the map keeps its size and view under it, and its controls stand above it. */
-  mapCover: number;
+  /** How much of the map is covered: it keeps its size and view under the cover, fits and follows in what is left, and its controls stand clear of it. */
+  mapCover: MapCover;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
   library: LibraryPanel | null;
   /** The Library tab's panel last shown, which the tab opens again; null: none yet this visit. */
@@ -61,7 +65,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   asPlayerSlot: null,
   mapmakerSlot: null,
   panelHeader: null,
-  mapCover: 0,
+  mapCover: NO_COVER,
   libraryClose: null,
   partyShown: true,
   ...storedLibrary(),

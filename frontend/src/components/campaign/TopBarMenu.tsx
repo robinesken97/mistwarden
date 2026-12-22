@@ -12,6 +12,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
 import { ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
 
 /** A top-bar button's look: 40 px with a mouse, 44 on a touch screen, text 14 px. */
 export const BAR_BUTTON =
@@ -265,7 +266,7 @@ export default function TopBarMenu({
           onKeyDown={moveFocus}
           className={cn(
             sheet
-              ? 'fixed inset-x-0 top-auto! z-80 max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-float-edge bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13'
+              ? `fixed inset-x-0 top-auto! z-80 ${SHEET_MAX_HEIGHT_CLASS} overflow-y-auto overscroll-contain rounded-t-2xl border-t border-float-edge bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
               : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-float-edge bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
             !sheet && (align === 'right' ? 'right-0' : 'left-0'),
             listClassName ?? (sheet ? undefined : 'w-60'),
