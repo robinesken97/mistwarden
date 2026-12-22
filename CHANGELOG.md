@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Internal (the new log)
+- The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
+
 ### Fixed (long rest and a raised maximum)
 - A long rest at the table fills the hit points to the maximum the server knows: an effect that raises it (Aid), also one the DM hides, no longer leaves the character short.
 
