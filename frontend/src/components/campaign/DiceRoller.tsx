@@ -1027,7 +1027,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
                 Secret rolls are hidden. Use the eye button to show them.
               </p>
             )}
-            <div ref={rollsEndRef} />
+            {/* The air under the newest entry, inside the scroll so that following it keeps it. */}
+            <div ref={rollsEndRef} className="h-4" />
           </>
         )}
       </div>
