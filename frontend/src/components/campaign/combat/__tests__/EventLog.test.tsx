@@ -5,7 +5,7 @@
  */
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { DiceRolledEvent } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
@@ -289,6 +289,14 @@ describe('the sheet\'s log', () => {
   it('names the newest event on the closed bar, with its damage', () => {
     show(sampleRolls('gm').filter((r) => r.combatEventId === 'ev-fire'), sampleEvents('gm')['ev-fire'], true);
     expect(screen.getByRole('button', { name: /roll log/i })).toHaveTextContent('casts Fireball28');
+  });
+
+  it("names the newest event's actor on the closed bar unless it is the sheet's", () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const bar = (sheetName: string) => render(<PlayRollLog entries={[]} events={{ [event.id]: event }} viewerIsGm userId="me" sheetName={sheetName} where="Here." />).container.querySelector('button');
+    expect(bar('Somebody Else')).toHaveTextContent(`${event.actor!.name} casts Fireball28`);
+    cleanup();
+    expect(bar(event.actor!.name!)?.textContent).toBe('Roll logcasts Fireball28');
   });
 
   const openLog = () => fireEvent.click(screen.getByRole('button', { name: /roll log/i }));

@@ -11,6 +11,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The 5E sheet's Spells tab: save DC, attack, spellcasting ability and the prepared count are four tiles of one height; each level's head shows its slots as gems that can be spent and given back, and a level without a spell keeps its head with the slots and says so underneath. Spells are the shared list rows, in two columns on a wide sheet (read down the left column first), with time, range, save or attack and damage or healing on one line. The slot bar above the tab is gone on Spells and stays on Overview.
 - Casting a spell: where there is a choice (another level with a free slot, or a ritual) Cast opens a menu at the button, one row per level with what the spell does there, and one tap casts it. A higher slot is never spent without that tap. With one level of its own the button casts at once (a spell that is not prepared opens the menu first, which says so), and without a free slot it is off and says why. What still needs an answer (Metamagic, Overchannel, a question of the automation) is asked in a small window after the level. Careful, Empowered, Heightened and Twinned Spell are not offered there until a cast can pick its targets: they would only spend sorcery points.
 
+### Fixed (healing rolls, Hit Dice, prompts, the closed roll log, initiative)
+- A healing roll from the sheet is rolled again; the server refused it and the spell slot was spent without a roll.
+- A Hit Die spent from the sheet of a player's companion is a public roll, named only to who may know it; only the DM's roll from a sheet not everybody reads stays secret. A Song of Rest die names its bard only where everybody reads that sheet. The practice campaign's dice log and the MCP's `roll_dice` know healing rolls.
+- Several prompts at once no longer run off the screen: the stack scrolls and stays at the newest.
+- The closed roll log on a sheet names whose the newest roll is when it is not the sheet's own.
+- Enter in the initiative list sets the value; the field no longer opens again empty and deletes it.
+
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.
