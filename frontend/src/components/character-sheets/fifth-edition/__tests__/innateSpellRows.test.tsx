@@ -51,8 +51,11 @@ describe('an innate spell row', () => {
   it('cannot cast once its use is spent, and says so', () => {
     show(tiefling(5, [{ key: 'infernal legacy|hellish rebuke', used: 1 }]));
     const button = screen.getByRole('button', { name: 'Cast Hellish Rebuke' });
-    expect(button).toBeDisabled();
+    // Off, and still in the tab order, so casting the last use does not drop the keyboard to the page.
+    expect(button).toHaveAttribute('aria-disabled', 'true');
     expect(button).toHaveAttribute('title', 'No use left');
+    fireEvent.click(button);
+    expect(document.querySelector('[data-cast-picker]')).toBeNull();
     expect(row('Hellish Rebuke').getByText('0 of 1 left')).toBeInTheDocument();
   });
   it('asks before spending the use where the campaign suggests slots, and logs without spending on Just log it', () => {

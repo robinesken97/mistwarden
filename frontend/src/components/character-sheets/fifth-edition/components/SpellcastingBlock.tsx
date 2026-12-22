@@ -298,7 +298,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   // A cantrip's growth keeps its own line; a levelled spell says what a higher slot adds in its Upcast line (box and Cast at).
   const higher = spell.level === 0 ? higherLevelLine(spell, linked?.higherLevel) : null;
   const parsedUpcast = upcastParsed(linked);
-  const { button, panel, panelOpen, preview, upcast } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage });
+  const { button, panel, preview, upcast, offReason } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage });
   // The row's facts, whole parts with short hairlines between them: time, range, save or attack, damage or healing, then the
   // spell's state. The dice are what a cast at the spell's own level rolls (an innate spell's level where it has one).
   const cast = preview(innate?.level ?? null);
@@ -373,27 +373,26 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
           </>
         }
       />
-      {(open || panelOpen) && (
+      {panel}
+      {open && (
         <li data-row-item style={cell} className="@min-[64.5rem]:col-span-2 @min-[64.5rem]:col-start-1 @min-[64.5rem]:row-start-(--below)">
-          {panel}
-          {open && (
-            // Under the text column, no frame (ui rules: opened row details start right of the symbol column).
-            // Under a right-column name the first line trims itself: WebKit drops the next gap when a block and its first child both trim the start.
-            <div className={cn('mb-3 ml-13 space-y-3 pt-1 text-sm text-ink empty:hidden [text-box:trim-both_cap_alphabetic]', names && '@min-[64.5rem]:[text-box:trim-end_cap_alphabetic]')}>
-              {names && <p data-opened-name className="hidden text-base font-bold [text-box:trim-both_cap_alphabetic] @min-[64.5rem]:block">{spell.name}</p>}
-              {kind && <p className={cn('text-ink-secondary', names && '@min-[64.5rem]:text-ink-muted @min-[64.5rem]:[text-box:trim-start_cap_alphabetic]')}>{kind}</p>}
-              {innate?.uses && (
-                <div className="flex flex-wrap items-center gap-x-3">
-                  <span className={LINE_LABEL}>{innate.source}</span>
-                  <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />
-                </div>
-              )}
-              {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
-              {/* A library spell: its head facts first, then the roll and the higher levels, then its description (Robin 18.12.: the description laid out). */}
-              {linked ? <SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={coversParagraph} bare aside={middle} /> : middle}
-              <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
-            </div>
-          )}
+          {/* Under the text column, no frame (ui rules: opened row details start right of the symbol column). */}
+          {/* Under a right-column name the first line trims itself: WebKit drops the next gap when a block and its first child both trim the start. */}
+          <div className={cn('mb-3 ml-13 space-y-3 pt-1 text-sm text-ink empty:hidden [text-box:trim-both_cap_alphabetic]', names && '@min-[64.5rem]:[text-box:trim-end_cap_alphabetic]')}>
+            {names && <p data-opened-name className="hidden text-base font-bold [text-box:trim-both_cap_alphabetic] @min-[64.5rem]:block">{spell.name}</p>}
+            {kind && <p className={cn('text-ink-secondary', names && '@min-[64.5rem]:text-ink-muted @min-[64.5rem]:[text-box:trim-start_cap_alphabetic]')}>{kind}</p>}
+            {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
+            {innate?.uses && (
+              <div className="flex flex-wrap items-center gap-x-3">
+                <span className={LINE_LABEL}>{innate.source}</span>
+                <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />
+              </div>
+            )}
+            {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
+            {/* A library spell: its head facts first, then the roll and the higher levels, then its description (Robin 18.12.: the description laid out). */}
+            {linked ? <SpellDetails campaignId={campaignId ?? null} spell={linked} withoutHigherLevelText={coversParagraph} bare aside={middle} /> : middle}
+            <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
+          </div>
         </li>
       )}
     </>

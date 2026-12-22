@@ -1,0 +1,54 @@
+/**
+ * The rows of the Cast button's menu (Robin 21.12.): one per level with a free slot, the spell's own level first, then the ritual: the level,
+ * what the spell does at it, and what is left. One press casts. A higher slot that adds nothing says so and is offered like any other.
+ */
+
+import { useEffect, useRef } from 'react';
+import { cn } from '@/utils/cn';
+import { CAP } from '../sheetStyle';
+
+export interface CastRow {
+  /** The slot level, or the ritual. */
+  choice: number | 'ritual';
+  label: string;
+  /** What the cast does at it; null where the app cannot tell. */
+  what: { symbol?: React.ReactNode; text: React.ReactNode } | null;
+  left: string;
+}
+
+export default function CastMenu({ name, rows, onChoose }: { name: string; rows: CastRow[]; onChoose: (choice: CastRow['choice']) => void }) {
+  const list = useRef<HTMLDivElement>(null);
+  // Also when a question's Back brings the menu again, not only when the window opens.
+  useEffect(() => list.current?.querySelector<HTMLButtonElement>('[role=menuitem]')?.focus({ preventScroll: true }), []);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    const items = [...list.current!.querySelectorAll<HTMLButtonElement>('[role=menuitem]')];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    // Opened upwards the rows stand the other way round (the own level nearest the button), and the arrows follow what is seen.
+    const flipped = !!list.current!.closest('[data-side=top]');
+    const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    const to = e.key === 'Home' ? (flipped ? items.length - 1 : 0) : e.key === 'End' ? (flipped ? 0 : items.length - 1) : step ? (at + (flipped ? -step : step) + items.length) % items.length : null;
+    if (to === null) return;
+    e.preventDefault();
+    items[to]?.focus();
+  };
+  return (
+    // One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets.
+    <div ref={list} role="menu" aria-label={`Cast ${name}`} data-cast-menu="" onKeyDown={onKeyDown}
+      className="grid min-w-64 grid-cols-[0_auto_minmax(0,1fr)_auto_0] gap-x-3">
+      {rows.map((row, i) => (
+        <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
+          // The second click of a double click is not a second choice.
+          onClick={(e) => { if (e.detail <= 1) onChoose(row.choice); }}
+          className="col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) max-sm:min-h-11 pointer-coarse:min-h-11 [[data-side=top]_&]:[order:var(--flipped)]">
+          <span className={cn('col-start-2 text-start whitespace-nowrap lining-nums', CAP)}>{row.label}</span>
+          {/* The words stand on the column's middle; their symbol hangs left of them in a slot of its own, with an empty one opposite. */}
+          <span className="grid min-w-0 grid-cols-[1.125rem_auto_1.125rem] items-center justify-center gap-x-1.5 text-sm leading-5 text-ink-secondary">
+            <span className="flex justify-center">{row.what?.symbol}</span>
+            <span className={cn('min-w-0 text-center [font-variant-numeric:lining-nums]', CAP)}>{row.what?.text}</span>
+          </span>
+          <span className={cn('justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', CAP)}>{row.left}</span>
+        </button>
+      ))}
+    </div>
+  );
+}

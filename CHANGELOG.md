@@ -5,7 +5,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (Spells tab)
-- The 5E sheet's Spells tab: save DC, attack, spellcasting ability and the prepared count are four tiles of one height; each level's head shows its slots as gems that can be spent and given back, and a level without a spell keeps its head with the slots and says so underneath. Spells are the shared list rows, in two columns on a wide sheet (read down the left column first), with time, range, save or attack and damage or healing on one line. The slot bar above the tab is gone on Spells and stays on Overview. Casting itself is unchanged.
+- The 5E sheet's Spells tab: save DC, attack, spellcasting ability and the prepared count are four tiles of one height; each level's head shows its slots as gems that can be spent and given back, and a level without a spell keeps its head with the slots and says so underneath. Spells are the shared list rows, in two columns on a wide sheet (read down the left column first), with time, range, save or attack and damage or healing on one line. The slot bar above the tab is gone on Spells and stays on Overview.
+- Casting a spell: where there is a choice (another level with a free slot, or a ritual) Cast opens a menu at the button, one row per level with what the spell does there, and one tap casts it. A higher slot is never spent without that tap. With one level of its own the button casts at once, and without a free slot it is off and says why. What still needs an answer (Metamagic, Overchannel, a question of the automation) is asked in a small window after the level.
 
 ### Changed (class and species with their symbols)
 - 5E sheet head: species and each class stand as their own parts, each behind its symbol, with a short hairline between them instead of the comma ("Human | Paladin 5"). Screen readers hear the sentence as before.

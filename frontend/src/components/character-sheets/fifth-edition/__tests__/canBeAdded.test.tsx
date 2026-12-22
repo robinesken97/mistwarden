@@ -19,7 +19,8 @@ import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 /** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
-const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
+/** One tap on a level's row in the Cast button's menu. */
+const pick = (choice: number | 'ritual') => userEvent.click(document.querySelector(`[data-cast-row="${choice}"]`) as HTMLElement);
 
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
 
@@ -141,28 +142,21 @@ describe('a spell that adds dice and is not running', () => {
     expect(rows.queryByRole('switch')).toBeNull();
     await userEvent.click(rows.getByRole('button', { name: 'Cast Divine Favor' }));
     expect(live.cast).not.toHaveBeenCalled();
-    const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
-    expect(picker.closest('[data-attack-castable]')).toBe(rows.getByRole('listitem'));
-    await userEvent.click(within(picker).getByRole('radio', { name: '2nd' }));
-    await userEvent.click(footCast());
+    await pick(2);
     expect(live.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Divine Favor', slotLevel: 2, spend: true }));
-    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
     // Only a spell with a rider on weapon damage: no row for Fireball.
     expect(rows.queryByText('Fireball')).toBeNull();
   });
 
-  it('takes the row\'s button out of sight while the window is open, and ends it with Cancel and Cast', async () => {
+  it('opens the menu on the own level, and Escape closes it and gives the focus back', async () => {
     const live = liveStub();
     draw(casting(live));
     const button = () => addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' });
     await userEvent.click(button());
-    expect(button()).toHaveClass('invisible');
-    const window = within(document.querySelector('[data-cast-picker]') as HTMLElement);
-    expect(window.getAllByRole('button', { name: /^(Cancel|Cast)$/ }).map((b) => b.textContent)).toEqual(['Cancel', 'Cast']);
-    expect(document.activeElement).toBe(document.querySelector('[data-cast-picker]'));
+    expect(document.activeElement).toBe(document.querySelector('[data-cast-row="1"]'));
     await userEvent.keyboard('{Escape}');
-    expect(document.querySelector('[data-cast-picker]')).toBeNull();
-    expect(button()).not.toHaveClass('invisible');
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
     expect(document.activeElement).toBe(button());
     expect(live.cast).not.toHaveBeenCalled();
   });
@@ -171,19 +165,21 @@ describe('a spell that adds dice and is not running', () => {
     draw(casting());
     await userEvent.click(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
     await userEvent.click(addedTo('Unarmed Strike').getByRole('button', { name: 'Cast Divine Favor' }));
-    expect(document.querySelectorAll('[data-cast-picker]')).toHaveLength(1);
-    expect(addedTo('Unarmed Strike').getByText('Cast at')).toBeTruthy();
+    expect(document.querySelectorAll('[data-cast-menu]')).toHaveLength(1);
     expect(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' })).toHaveAttribute('aria-expanded', 'false');
+    expect(addedTo('Unarmed Strike').getByRole('button', { name: 'Cast Divine Favor' })).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('does not keep a slot level chosen that was spent elsewhere meanwhile', async () => {
-    const same = casting();
+  it('goes back to the menu when the level a question asks about was spent elsewhere meanwhile', async () => {
+    const same = casting({ ...liveStub(), slotsOnCast: 'suggest' });
     const view = draw(same);
     await userEvent.click(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
-    await userEvent.click(screen.getByRole('radio', { name: '2nd' }));
+    await pick(2);
+    expect(screen.getByText('Spend a 2nd-level slot?')).toBeTruthy();
     const spent = { ...paladin, spellcasting: { ...paladin.spellcasting, slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 2 } } } } as FifthEditionCharacterData;
     view.rerender(sheetList(same, [], spent));
-    expect(screen.getByRole('radio', { name: '1st' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getAllByRole('menuitem').map((row) => row.getAttribute('data-cast-row'))).toEqual(['1']);
+    expect(same.live.cast).not.toHaveBeenCalled();
   });
 
   it('asks before the cast in armor the character is not proficient with, and Auto turns the button off', async () => {
@@ -191,8 +187,9 @@ describe('a spell that adds dice and is not running', () => {
     const live = liveStub();
     draw(casting(live), [], armored);
     await userEvent.click(addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' }));
+    await pick(1);
     expect(screen.getByText(/Cast anyway\?/)).toBeTruthy();
-    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    expect(live.cast).not.toHaveBeenCalled();
     draw(casting({ ...live, equipSlots: 'auto' }), [], armored);
     const button = addedTo('Dagger').getByRole('button', { name: 'Cast Divine Favor' });
     expect(button).toBeDisabled();
@@ -227,8 +224,7 @@ describe('casting from the weapon on the sheet', () => {
   const character = fifthEditionCharacter({ class: 'Paladin', classes: paladin.classes, level: 5, inventory: paladin.inventory, spellcasting: paladin.spellcasting });
   const cast = async (live: SheetLive, button: () => HTMLElement) => {
     await userEvent.click(button());
-    await userEvent.click(screen.getByRole('radio', { name: '2nd' }));
-    await userEvent.click(footCast());
+    await pick(2);
     return vi.mocked(live.cast).mock.lastCall![0];
   };
 

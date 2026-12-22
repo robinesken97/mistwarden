@@ -1,0 +1,52 @@
+// Where a panel that hangs on a control stands (MenuPanel, the cast popover): under it, flipped above where there is no room.
+
+const GAP = 8;
+const EDGE = 16;
+/** The widest a menu grows for its words, in rem, unless its trigger is wider. */
+export const MAX_REM = 26;
+/** The tallest a menu grows before it scrolls inside, as a share of the screen's height. */
+const MAX_VH = 0.6;
+
+/**
+ * Places `panel` (position fixed) by `a`: at least as wide as it, never past the panel it sits in or the screen less 16 px a side,
+ * from the control's left edge, or with `end` from its right edge. `fit`: exactly as wide as it. Sets `data-side` to the side it took.
+ * `tall`: the share of the screen's height it may take.
+ */
+export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, tall = MAX_VH }: { fit?: boolean; end?: boolean; tall?: number } = {}) {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  const r = a.getBoundingClientRect();
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side.
+  let left = EDGE;
+  let right = vw - EDGE;
+  for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
+    const cs = getComputedStyle(e);
+    if (/auto|scroll|hidden|clip/.test(cs.overflowX + cs.overflowY)) {
+      const b = e.getBoundingClientRect();
+      left = Math.max(left, b.left);
+      right = Math.min(right, b.right);
+      break;
+    }
+  }
+  const room = Math.max(right - left, Math.min(r.width, vw - 2 * EDGE));
+  // As wide as the trigger at least, as wide as its words up to MAX_REM (or the trigger); longer names wrap.
+  panel.style.minWidth = `${Math.min(r.width, room)}px`;
+  panel.style.maxWidth = `${Math.min(room, Math.max(r.width, MAX_REM * rem))}px`;
+  if (fit) panel.style.minWidth = panel.style.maxWidth = `${r.width}px`;
+  // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
+  const below = vh - r.bottom - GAP - EDGE;
+  const above = r.top - GAP - EDGE;
+  const want = Math.min(panel.scrollHeight, tall * vh);
+  const up = want > below && above > below;
+  const space = Math.max(0, up ? above : below);
+  panel.style.maxHeight = `${Math.min(tall * vh, space)}px`;
+  // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
+  const drawn = panel.getBoundingClientRect().height;
+  const top = up ? r.top - GAP - drawn : r.bottom + GAP;
+  const width = panel.offsetWidth;
+  panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - drawn))}px`;
+  panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
+  panel.dataset.side = up ? 'top' : 'bottom';
+  if (end && !fit) panel.style.left = `${Math.max(Math.min(left, r.right - width), Math.min(r.right, right) - width)}px`;
+}

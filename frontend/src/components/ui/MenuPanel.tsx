@@ -19,6 +19,7 @@
 import { forwardRef, Fragment, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { MAX_REM, placeByAnchor } from '@/components/ui/anchorPanel';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
 
@@ -127,12 +128,6 @@ const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp
 /** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
 const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
 
-const GAP = 8;
-const EDGE = 16;
-/** The widest a menu grows for its words, in rem, unless its trigger is wider. */
-const MAX_REM = 26;
-/** The tallest a menu grows before it scrolls inside, as a share of the screen's height. */
-const MAX_VH = 0.6;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
   { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, note, fit, look, ...label },
@@ -150,45 +145,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   useLayoutEffect(() => {
     if (inline) return undefined;
     const place = () => {
-      const a = anchor.current;
-      const panel = panelRef.current;
-      if (!a || !panel) return;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const r = a.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side.
-      let left = EDGE;
-      let right = vw - EDGE;
-      for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
-        const cs = getComputedStyle(e);
-        if (/auto|scroll|hidden|clip/.test(cs.overflowX + cs.overflowY)) {
-          const b = e.getBoundingClientRect();
-          left = Math.max(left, b.left);
-          right = Math.min(right, b.right);
-          break;
-        }
-      }
-      const room = Math.max(right - left, Math.min(r.width, vw - 2 * EDGE));
-      // As wide as the trigger at least, as wide as its words up to MAX_REM (or the trigger); longer names wrap.
-      panel.style.minWidth = `${Math.min(r.width, room)}px`;
-      panel.style.maxWidth = `${Math.min(room, Math.max(r.width, MAX_REM * rem))}px`;
-      if (fit) panel.style.minWidth = panel.style.maxWidth = `${r.width}px`;
-      // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
-      const below = vh - r.bottom - GAP - EDGE;
-      const above = r.top - GAP - EDGE;
-      const want = Math.min(panel.scrollHeight, MAX_VH * vh);
-      const up = want > below && above > below;
-      const space = Math.max(0, up ? above : below);
-      panel.style.maxHeight = `${Math.min(MAX_VH * vh, space)}px`;
-      // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
-      const drawn = panel.getBoundingClientRect().height;
-      const top = up ? r.top - GAP - drawn : r.bottom + GAP;
-      const width = panel.offsetWidth;
-      panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - drawn))}px`;
-      panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
-      panel.dataset.side = up ? 'top' : 'bottom';
-      if (end && !fit) panel.style.left = `${Math.max(Math.min(left, r.right - width), Math.min(r.right, right) - width)}px`;
+      if (anchor.current && panelRef.current) placeByAnchor(anchor.current, panelRef.current, { fit, end });
     };
     place();
     // The page scrolling moves the trigger; the panel's own scrolling does not.

@@ -1,14 +1,16 @@
 // Added for Mistwarden on 2026-12-11.
 /** Slice 2a: what a tap on the 5E sheet asks of it, for whoever may edit, and nothing for a reader. */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { chooseOption } from '@/test/select';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
-/** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
+/** One tap on a level's row in the Cast button's menu. */
+const pick = (choice: number | 'ritual') => userEvent.click(document.querySelector(`[data-cast-row="${choice}"]`) as HTMLElement);
+/** The window's Cast button after a level, where a question stands. */
 const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
@@ -183,19 +185,16 @@ describe('Cast', () => {
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fire Bolt', spellLevel: 0, slotLevel: null, ritual: false, spend: false });
   });
 
-  it('lists the levels from the spell up, no slot ones disabled, picks the first left, and casts there in auto', async () => {
+  it('offers the one higher slot left as a row of its own and spends it only on that tap, in auto', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
     expect(l.cast).not.toHaveBeenCalled();
-    const picker = screen.getByText('Cast at').closest('[data-cast-picker]') as HTMLElement;
-    expect(within(picker).getByRole('radio', { name: '3rd' })).toBeDisabled();
-    expect(within(picker).getByRole('radio', { name: '4th' })).toHaveAttribute('aria-checked', 'true');
-    expect(picker).not.toHaveTextContent('Left:');
-    await userEvent.click(footCast());
+    expect(screen.getAllByRole('menuitem').map((row) => row.getAttribute('data-cast-row'))).toEqual(['4']);
+    await pick(4);
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
-    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
   });
 
   it('casting options: the Metamagic the sheet knows that fits, one at a time, sent with the cast; Quickened makes it a bonus action', async () => {
@@ -209,6 +208,7 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={sorcerer} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    await pick(4);
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     // Careful Spell needs a save the sheet cannot read here (no library row): not offered.
     expect(within(picker).queryByRole('button', { name: 'Careful Spell' })).toBeNull();
@@ -222,6 +222,7 @@ describe('Cast', () => {
     await userEvent.click(footCast());
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fireball', slotLevel: 4, metamagic: ['Subtle Spell'], cost: 'action' }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    await pick(4);
     await userEvent.click(screen.getByRole('button', { name: 'Quickened Spell' }));
     await userEvent.click(footCast());
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ metamagic: ['Quickened Spell'], cost: 'bonus' }));
@@ -238,19 +239,62 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={sorcerer} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    await pick(1);
     await userEvent.click(screen.getByRole('button', { name: 'Extended Spell' }));
     await userEvent.click(footCast());
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ metamagic: ['Extended Spell'], concentration: { spell: 'Detect Magic', duration: 'Concentration, up to 20 minutes' } }));
   });
 
-  it('Cancel closes the block without a cast', async () => {
+  it('Escape and a press beside the menu close it without a cast', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
-    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(document.querySelector('[data-cast-picker]')).toBeNull();
+    const button = screen.getByRole('button', { name: 'Cast Fireball' });
+    await userEvent.click(button);
+    await userEvent.keyboard('{Escape}');
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
+    expect(button).toHaveFocus();
+    await userEvent.click(button);
+    await userEvent.click(document.querySelector('[data-cast-backdrop]') as HTMLElement);
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
+    expect(button).toHaveFocus();
     expect(l.cast).not.toHaveBeenCalled();
+  });
+
+  it('one tap spends one slot of the tapped level, and a double click no second one', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={caster()} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    await userEvent.dblClick(document.querySelector('[data-cast-row="4"]') as HTMLElement);
+    expect(l.cast).toHaveBeenCalledTimes(1);
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 4, spend: true }));
+    // The own single level casts from the button, and the second click of a double click does nothing more.
+    cleanup();
+    const one = live();
+    render(<FifthEditionCharacterView character={caster({ spellcasting: { ability: 'intelligence', slots: { '3': { total: 2, expended: 0 } }, spells: [{ name: 'Fireball', level: 3, prepared: true }] } })} live={one} />);
+    await spellsTab();
+    await userEvent.dblClick(screen.getByRole('button', { name: 'Cast Fireball' }));
+    expect(one.cast).toHaveBeenCalledTimes(1);
+    expect(one.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true });
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
+  });
+
+  it('with no slot left the button is off, keeps the focus and says why; a ritual can still be cast from the menu', async () => {
+    const l = live();
+    render(<FifthEditionCharacterView character={caster({ class: 'Wizard', spellcasting: { ability: 'intelligence', slots: { '1': { total: 2, expended: 2 } }, spells: [{ name: 'Magic Missile', level: 1, prepared: true }, { name: 'Detect Magic', level: 1, prepared: true, ritual: true }] } })} live={l} />);
+    await spellsTab();
+    const off = screen.getByRole('button', { name: 'Cast Magic Missile' });
+    expect(off).toHaveAttribute('aria-disabled', 'true');
+    expect(off).toHaveAttribute('title', 'No spell slot left.');
+    await userEvent.click(off);
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Details of Magic Missile' }));
+    expect(document.querySelector('[data-cast-off]')).toHaveTextContent('No spell slot left.');
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    expect(screen.getAllByRole('menuitem').map((row) => row.getAttribute('data-cast-row'))).toEqual(['ritual']);
+    await pick('ritual');
+    expect(l.cast).toHaveBeenCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false });
   });
 
   it('a ritual says so, and offers as ritual or with a slot', async () => {
@@ -259,12 +303,10 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster({ class: 'Wizard' })} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
-    await userEvent.click(screen.getByRole('radio', { name: 'Ritual' }));
-    await userEvent.click(footCast());
+    await pick('ritual');
     expect(l.cast).toHaveBeenCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: null, ritual: true, spend: false, concentration: { spell: 'Detect Magic' }, keepConcentration: false });
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
-    await userEvent.click(screen.getByRole('radio', { name: '1st' }));
-    await userEvent.click(footCast());
+    await pick(1);
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Detect Magic', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Detect Magic' }, keepConcentration: false });
   });
 
@@ -273,13 +315,13 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(footCast());
+    await pick(4);
     expect(l.cast).not.toHaveBeenCalled();
     expect(screen.getByText('Spend a 4th-level slot?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Just log it' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: false });
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await userEvent.click(footCast());
+    await pick(4);
     await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
     expect(l.cast).toHaveBeenLastCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 4, ritual: false, spend: true });
   });
@@ -289,8 +331,8 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    expect(screen.getByRole('radio', { name: '3rd' })).toHaveAttribute('aria-checked', 'true');
-    await userEvent.click(footCast());
+    expect(screen.getAllByRole('menuitem').map((row) => row.getAttribute('data-cast-row'))).toEqual(['3', '4']);
+    await pick(3);
     expect(l.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: false });
   });
 
