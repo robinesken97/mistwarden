@@ -10,6 +10,7 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 import { damageDiscIcon } from '@/components/campaign/spellMarkIcons';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { CastSymbol } from '@/components/ui/SpellAndLevel';
+import { KIND_RING } from '@/utils/spellKinds';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import type { EffectView } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
@@ -69,6 +70,6 @@ describe('the same symbol everywhere', () => {
     const { container } = render(<ActiveEffects effects={[]} applied={[running('Branding Smite'), reckless]} characterId="me" symbolOf={symbolOf} />);
     const discs = [...container.querySelectorAll('li .symbol-disc')].map((disc) => disc.outerHTML);
     expect(discs[0]).toBe(discHtml('Branding Smite', 'evocation'));
-    expect(discs[1]).toContain('--ring: #8d8b96');
+    expect(discs[1]).toContain(`--ring: ${KIND_RING.plain}`);
   });
 });

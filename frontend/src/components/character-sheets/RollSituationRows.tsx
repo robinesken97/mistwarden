@@ -14,9 +14,10 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import type { RollSituation } from '@/utils/rules/fifthEdition';
+import { KIND_RING } from '@/utils/spellKinds';
 
-/** The mock's grey ring (`.r-gry`). */
-const GREY_RING = '#8d8b96';
+/** The mock's grey ring (`.r-gry`): a situation is told by the table, the condition is not in force on the roller's row. */
+const GREY_RING = KIND_RING.plain;
 
 type Prone = NonNullable<RollSituation['targetProne']>;
 

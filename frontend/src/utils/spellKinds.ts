@@ -47,3 +47,7 @@ export function stateRingKind(state: { name: string; kind: StateKind }): SpellKi
   if (spellKey(state.name) === 'invisible' || state.kind === 'neutral') return 'plain';
   return state.kind === 'harmful' ? 'harms' : 'helps';
 }
+
+/** An effect's ring: an SRD spell's the spell's own kind, else what the effect does (`stateRingKind`). */
+export const effectRingKind = (source: { kind: string; name: string }, state: { name: string; kind: StateKind }): SpellKind =>
+  (source.kind === 'spell' ? SRD_SPELL_KINDS.get(spellKey(source.name)) : undefined) ?? stateRingKind(state);

@@ -3,7 +3,7 @@ import facts from './fixtures/srdSpellFacts.json';
 import { SRD_SPELL_NAMES } from '@/utils/rules/effects/srdSpellNames';
 import { SRD_SPELL_EFFECT_NAMES, spellEffectFor } from '@/utils/rules/effects/srdSpells';
 import { effectKind } from '@/utils/tokenStates';
-import { SRD_SPELL_KINDS, spellKey, spellKind, stateRingKind, type SpellKind } from '@/utils/spellKinds';
+import { SRD_SPELL_KINDS, spellKey, spellKind, effectRingKind, stateRingKind, type SpellKind } from '@/utils/spellKinds';
 
 const names = facts.rows.map((r) => String(r[0]));
 
@@ -54,5 +54,15 @@ describe('stateRingKind', () => {
     expect(stateRingKind({ name: 'Marked', kind: 'neutral' })).toBe('plain');
     expect(stateRingKind({ name: 'Invisible', kind: 'beneficial' })).toBe('plain');
     expect(effectKind({ name: 'Invisible', source: { kind: 'condition', name: 'invisible' }, modifiers: [] })).toBe('beneficial');
+  });
+});
+
+describe('effectRingKind', () => {
+  it('takes an SRD spell’s kind, else what the effect does', () => {
+    const helpful = { name: 'Bless', kind: 'beneficial' as const };
+    // Bane stays red even where the effect's own tone would read neutral.
+    expect(effectRingKind({ kind: 'spell', name: 'Bane' }, { name: 'Bane', kind: 'neutral' })).toBe('harms');
+    expect(effectRingKind({ kind: 'spell', name: 'Own Song' }, helpful)).toBe('helps');
+    expect(effectRingKind({ kind: 'feature', name: 'Bane' }, helpful)).toBe('helps');
   });
 });

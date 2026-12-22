@@ -4,6 +4,8 @@ import { render } from '@testing-library/react';
 import { CopyPlus } from 'lucide-react';
 import { SymbolDisc, TokenSymbolAvatar } from '../TokenSymbol';
 import { optionSymbol } from '@/utils/optionIcons';
+import { KIND_RING } from '@/utils/spellKinds';
+import OptionIcon from '../OptionIcon';
 
 describe('SymbolDisc', () => {
   it('draws a picture on the dark disc, as before', () => {
@@ -27,6 +29,21 @@ describe('SymbolDisc', () => {
     expect(disc.style.color).toBe('rgb(21, 20, 28)');
     expect(disc.style.background).toContain('radial-gradient');
     expect(disc.style.background).not.toContain('#3b3752');
+  });
+});
+
+describe('a kind’s ring on a light theme', () => {
+  // index.css leaves a ring undarkened only where the disc's inline style holds "-ring-": a token reference, never a colour worked out here.
+  const UNDARKENED = "[data-scheme='light'] .symbol-disc[style*='-ring-']";
+
+  it('keeps every kind’s ring as its token, on a spell’s disc and an option’s', () => {
+    for (const ring of Object.values(KIND_RING)) {
+      const { container, unmount } = render(<div data-scheme="light"><SymbolDisc ring={ring} /><OptionIcon kind="species" name="Elf" ring={ring} /></div>);
+      expect(container.querySelectorAll(UNDARKENED), ring).toHaveLength(2);
+      unmount();
+    }
+    const { container } = render(<div data-scheme="light"><SymbolDisc ring="#6f9a5a" /></div>);
+    expect(container.querySelector(UNDARKENED)).toBeNull();
   });
 });
 

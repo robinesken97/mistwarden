@@ -5,8 +5,8 @@
  * title in the heading face with the pen at its right; one header per origin
  * (16 px semibold, a hairline under it) with a ghost button naming the kind
  * that opens the origin's description, or a plain note where there is no
- * library entry; then one library row per feature: a 40 px ring in the
- * origin's colour with its symbol, the name over the level it was gained
+ * library entry; then one library row per feature: a 40 px grey ring
+ * with its symbol, the name over the level it was gained
  * at, and two fixed slots, the uses pill (a button: a tap spends one, a long
  * press gives one back) and the chevron. A row without uses lets its text
  * run on into the empty uses slot, so the chevrons stay in one column. The
@@ -23,6 +23,7 @@ import { Block, BlockHeader, BlockStack } from '@/components/ui/Block';
 import Tooltip from '@/components/ui/Tooltip';
 import OptionIcon, { choiceDisc, optionIcon, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { CHOICE_RING } from '@/utils/optionIcons';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
 import Button from '@/components/ui/Button';
 import type { SheetChoices } from '@/hooks/useCharacterChoices';
@@ -53,11 +54,6 @@ import { GROUP_NOTE, OriginLink, PointerText } from './FeaturePointer';
 import { ChoicePicker, LearnPicker } from './ChoicePicker';
 import { useLibraryReadable } from './LibraryLink';
 
-/** The ring of each origin (the character builder's origin colours): class and subclass blue, species green, background red, feat yellow, typed by hand grey. */
-const RING: Record<OriginKind, string> = {
-  Class: 'var(--color-info-ink)', Subclass: 'var(--color-info-ink)', Species: 'var(--color-success-ink)',
-  Background: 'var(--color-damage-ink)', Feat: 'var(--color-warning-ink)', Other: 'var(--color-ink-muted)',
-};
 /** The kind whose symbol a group's head shows before its name; a feature typed by hand has no group to picture. */
 const HEAD_SYMBOL = { Class: 'class', Subclass: 'class', Species: 'species', Background: 'background', Feat: 'feat' } as const;
 /** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
@@ -74,7 +70,7 @@ const BODY = `mb-2.5 ml-13 text-sm leading-5 text-ink ${PROSE_INK}`;
 
 /** The ring of a group's rows: a smite's sword, else a class's own symbol (a subclass shows its class's), else the origin's line icon. */
 function FeatureSymbol({ group, name }: { group: FeatureGroup; name: string }) {
-  const ring = RING[group.kind];
+  const ring = CHOICE_RING;
   const smite = smiteIcon(name);
   if (smite) return <SymbolDisc icon={smite} ring={ring} className="size-10" />;
   if (group.kind === 'Class' || group.kind === 'Subclass') {
