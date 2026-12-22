@@ -7467,7 +7467,8 @@ paths:
         Where an effect hidden from the players raises the hit point maximum,
         `data.hp.current` is sent to anyone but the GM no higher than the
         maximum they know of; a save that sends that number back keeps the
-        stored one.
+        stored one, and one that changes `data.hp.maximum` too (a level-up)
+        changes the stored one by as much as it changed the number sent.
       operationId: getCharacterById
       security:
         - cookieAuth: []

@@ -856,6 +856,19 @@ describe('an event applied where a write or a send fails, and applied again', ()
     expect(names(await rows())).toEqual(['Aid']);
   });
 
+  it('closes a healing a hidden effect made larger at the second Apply, and heals nothing more', async () => {
+    const boon = { ...srdSpellEffect('Aid')!, name: 'Boon', source: { kind: 'manual', name: 'Boon' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 20 }] };
+    expect(await ask('gm', 'effect.apply', { targets: [{ characterId: rogueId }], effect: boon, hidden: true })).toMatchObject({ ok: true });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', heal: { expression: '1d1+49' }, targetTokenIds: ['bob'] });
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    await allowWrites();
+    expect(await sheetHp(rogueId)).toBe(320);
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(last('gm', eventId!)).toMatchObject({ stage: 'applied', targets: [{ heal: { amount: 20, told: 0, applied: true } }] });
+    expect(await sheetHp(rogueId)).toBe(320);
+  });
+
   it('lands a waiting hit\'s damage once', async () => {
     const { eventId } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4' }, stopAfterHit: true });
     expect(await ask('alice', 'combat.damage', { eventId, additions: [] })).toMatchObject({ ok: true });

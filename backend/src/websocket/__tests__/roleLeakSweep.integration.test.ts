@@ -2600,6 +2600,10 @@ describe('an effect hidden from the players that raises a character\'s hit point
     const hidden = (await ask('gm', 'effect.apply', { ...on, effect: boon, hidden: true })) as Reply & { applied?: string[] };
     expect(hidden).toMatchObject({ ok: true });
     hiddenId = hidden.applied![0];
+    // A fight: the re-send holds an applied event only while its round lasts.
+    sockets.gm.emit('initiative.add', { tokenId: 'pc', mapId });
+    await until(() => initiativeOf('gm', 'pc') !== undefined, 'Alice in the order');
+    expect(await ask('gm', 'initiative.start', {})).toMatchObject({ ok: true });
     await barrier();
     for (const who of WHO) heard[who] = [];
     const asked = await ask('gm', 'combat.request', { mapId, kind: 'heal', actorTokenId: 'pc', targetTokenIds: ['pc'], heal: { expression: '1d1+899' }, spell: { name: 'Mass Heal', slotLevel: 9 } });
@@ -2616,13 +2620,24 @@ describe('an effect hidden from the players that raises a character\'s hit point
     for (const who of WHO) live[who] = [...heard[who]];
   });
   afterAll(async () => {
+    sockets.gm.emit('initiative.end');
     await prisma.activeEffect.deleteMany({ where: { campaignId } });
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
   });
 
+  /** The healing as a reload brings it back: the open events of the fight, and the log. */
+  const readBack = async (who: Who) => {
+    const { items } = (await agents[who].get(`/api/campaigns/${campaignId}/log?limit=100`).expect(200)).body as { items: Array<{ event?: CombatEventSent; rolls?: unknown[] }> };
+    const logged = items.find((i) => i.event?.id === healing);
+    return { open: (await openCombatEvents(campaignId, ROLE[who], ids[who])).find((e) => e.id === healing), logged: logged?.event, rolls: logged?.rolls };
+  };
+
   it('sends the GM the real numbers, so their absence below is meaningful', async () => {
     expect(hps('gm')).toEqual([{ current: 918, max: 918, temp: 0 }, { current: 818, max: 918, temp: 0 }, { current: 868, max: 918, temp: 0 }, { current: 868, max: 918, temp: 7 }]);
     expect(last('gm', healing)!.targets[0].heal).toMatchObject({ amount: 628, applied: true });
+    const { open, logged, rolls } = await readBack('gm');
+    for (const event of [open, logged]) expect(event?.targets[0].heal).toMatchObject({ amount: 628, applied: true });
+    expect(rolls).toHaveLength(1);
     expect(await rosterHp('gm')).toEqual({ current: 868, max: 918, temp: 7 });
     const res = await agents.gm.get(`/api/characters/${wizardId}`).expect(200);
     expect((res.body as { character: { data: { hp: unknown } } }).character.data.hp).toMatchObject({ current: 868, maximum: 300 });
@@ -2631,7 +2646,10 @@ describe('an effect hidden from the players that raises a character\'s hit point
   it.each(MEMBERS)('%s reads the maximum they know of, current hit points no higher, and what was healed up to it', async (who) => {
     expect(hps(who)).toEqual([...Array(3).fill({ current: 305, max: 305, temp: 0 }), { current: 305, max: 305, temp: 7 }]);
     expect(last(who, healing)!.targets[0].heal).toEqual({ applied: true, amount: 15 });
-    const page = [await rosterHp(who), await openCombatEvents(campaignId, ROLE[who], ids[who])];
+    const back = await readBack(who);
+    for (const event of [back.open, back.logged]) expect(event?.targets[0].heal).toEqual({ applied: true, amount: 15 });
+    expect(back.rolls).toHaveLength(1);
+    const page = [await rosterHp(who), back];
     expect(page[0]).toEqual({ current: 305, max: 305, temp: 7 });
     expect(found(JSON.stringify([live[who], page]), REAL_FORMS)).toEqual([]);
   });
@@ -2656,6 +2674,13 @@ describe('an effect hidden from the players that raises a character\'s hit point
     const copy = (await agents.alice.post(`/api/characters/${wizardId}/copy`).expect(201)).body as { character: { id: string; data: { hp: unknown } } };
     expect(copy.character.data.hp).toMatchObject({ current: 300, maximum: 300 });
     await prisma.character.delete({ where: { id: copy.character.id } });
+    // A level-up adds its gain to the number she was sent: the stored one gains the same, not less.
+    const hp = character.data.hp as { current: number; maximum: number };
+    const gained = { ...character.data, hp: { ...hp, maximum: hp.maximum + 6, current: hp.current + 6 } };
+    await agents.alice.put(`/api/characters/${wizardId}`).send({ data: gained }).expect(200);
+    expect(await stored()).toMatchObject({ current: 874, maximum: 306 });
+    await agents.gm.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...hp, current: 868 } } }).expect(200);
+    expect(await stored()).toMatchObject({ current: 868, maximum: 300 });
     // A number of her own is taken as she typed it.
     await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...character.data.hp, current: 200 } } }).expect(200);
     expect(await stored()).toMatchObject({ current: 200 });

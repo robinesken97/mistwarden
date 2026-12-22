@@ -859,10 +859,15 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
     // A player who was sent current hit points capped (services/sheetHp.ts) and saves them as they came keeps the stored ones.
+    // A save that changes the maximum too (a level-up) adds to what it was sent: the same step is made from the stored ones.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm) {
       const capped = await cappedForPlayers(character.campaignId, character);
-      if (capped !== null && (sheetData as { hp?: { current?: unknown } }).hp?.current === capped) {
-        sheetData = withCurrentHp(sheetData, (character.data as { hp: { current: number } }).hp.current);
+      if (capped !== null) {
+        const stored = (character.data as { hp: { current: number; maximum: number } }).hp;
+        const sent = (sheetData as { hp?: { current?: unknown; maximum?: unknown } }).hp;
+        if (typeof sent?.current === 'number' && (sent.current === capped || sent.maximum !== stored.maximum)) {
+          sheetData = withCurrentHp(sheetData, stored.current + sent.current - capped);
+        }
       }
     }
     // Healing from 0 resets the death saves (utils/rules/hitPoints.ts), for a
