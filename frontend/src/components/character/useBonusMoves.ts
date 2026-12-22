@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-22.
 /**
  * Dash, Disengage and Hide in a fight, from the turn card and the token card: as a bonus action where the sheet has the
- * feature (utils/bonusMoves.ts), and the last Dash or Disengage taken back. Ki is spent on the sheet before the turn is
+ * feature (utils/bonusMoves.ts), and a Dash or Disengage taken back. Ki is spent on the sheet before the turn is
  * marked and returned where the server refuses or gives the Dash back; outside its own turn a player spends none. One
  * press at a time for each move, a double tap counts once.
  */
@@ -48,8 +48,9 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     return () => { socket.off('character.updated', changed); };
   }, [characterId, client, socket]);
 
+  const busy = (action: BonusAction) => running.current.has(action) || Date.now() - (answered.current[action] ?? 0) < TAP_GAP_MS;
   const once = async (action: BonusAction, job: () => Promise<void>) => {
-    if (running.current.has(action) || Date.now() - (answered.current[action] ?? 0) < TAP_GAP_MS) return;
+    if (busy(action)) return;
     running.current.add(action);
     try {
       await job();
@@ -98,22 +99,40 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     say(unsure ? `${answer.error} ${CHECK}` : answer.error);
   });
 
-  /** The last one taken back; `without` where nothing is on record (set by hand, or a fight from before the record). */
-  const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch']) => once(action, async () => {
+  /** The last one taken back, with `slot` the one that marked it; `without` where nothing is on record (set by hand, or a fight from before the record). */
+  const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch'], slot?: 'action' | 'bonus') => once(action, async () => {
     const mine = (economy.taken ?? []).filter((t) => t.action === action);
-    const ki = !!mine[mine.length - 1]?.ki;
+    const gone = slot ? mine.filter((t) => t.spent && !!t.bonus === (slot === 'bonus')) : mine;
+    const ki = !!gone[gone.length - 1]?.ki;
     // Else a ki move reads as a lost answer: "Check the ki left." for nothing sent.
     if (ki && !socket.isConnected()) throw new Error(offline);
-    const answer: EconomyAck & { local?: boolean } = await socket.setEconomy({ tokenId, patch: mine.length ? { undo: { action, of: mine.length } } : without });
+    const answer: EconomyAck & { local?: boolean } = await socket.setEconomy({ tokenId, patch: mine.length ? { undo: { action, of: mine.length, ...(slot && { slot }) } } : without });
     if (!answer.ok) say(ki && answer.local ? `${answer.error} ${CHECK}` : answer.error);
     // What the server took back, not what this screen showed: a second device may have taken the move anew without ki.
     else if (answer.ki && !await refunded()) say(`The ki was not returned. ${CHECK}`);
   });
 
+  /** The move each field was last freed of: the second tap of a double tap must not mark the freed field again. */
+  const freed = useRef<Partial<Record<'action' | 'bonus', BonusAction>>>({});
+  /** A turn field tapped: the move on record that marked it is taken back, else `byHand`. */
+  const tapField = (slot: 'action' | 'bonus' | 'reaction', byHand: () => void) => {
+    // No move on record marks a reaction.
+    if (slot === 'reaction') return byHand();
+    const held = economy[slot] ? (economy.taken ?? []).filter((t) => t.spent && !!t.bonus === (slot === 'bonus')).pop() : undefined;
+    if (held) {
+      freed.current[slot] = held.action;
+      void undo(held.action, {}, slot);
+      return;
+    }
+    const last = freed.current[slot];
+    if (!last || !busy(last)) byHand();
+  };
+
   return {
     moves,
     take,
     undo,
+    tapField,
     /** Whether the one to take back next was a bonus action: its button reads Active, the other stays free. */
     byBonus: (action: BonusAction) => !!(economy.taken ?? []).filter((t) => t.action === action).pop()?.bonus,
     /** Why the bonus action cannot be taken, in the menu's words; undefined while it can. */

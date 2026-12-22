@@ -182,6 +182,15 @@ describe('taking a Dash or Disengage back', () => {
     expect(last).toEqual({ action: false, bonus: false, reaction: false, movementFt: 0, dashed: false });
   });
 
+  it('takes back the move of a tapped field, not the last one', async () => {
+    await start();
+    await use();
+    await use({ slot: 'bonus', ki: true });
+    const answer = await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action: 'dash', of: 2, slot: 'action' } } });
+    expect(answer).not.toHaveProperty('ki');
+    expect(answer.economy).toMatchObject({ action: false, bonus: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true, ki: true }] });
+  });
+
   it('takes nothing back twice, nor where none was taken', async () => {
     await start();
     expect(await undo(1)).toEqual({ ok: false, error: 'Already taken back.' });

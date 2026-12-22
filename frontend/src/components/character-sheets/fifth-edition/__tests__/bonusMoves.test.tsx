@@ -316,3 +316,52 @@ describe('the token card', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 });
+
+describe('a tap on a turn field', () => {
+  const field = (name: 'Action' | 'Bonus action') => screen.getByRole('button', { name });
+  const dashed = (economy: Partial<TurnEconomy>) => fight({ bonus: true, dashed: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true }], ...economy });
+
+  it('takes back the Dash that marked it, returns its ki, and counts a double tap once', async () => {
+    sheets.current = monk(1);
+    socket.setEconomy.mockResolvedValue({ ok: true, ki: true });
+    dashed({ taken: [{ action: 'dash', bonus: true, spent: true, ki: true }] });
+    card();
+    await userEvent.click(field('Bonus action'));
+    await waitFor(() => expect(used()).toBe(0));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { undo: { action: 'dash', of: 1, slot: 'bonus' } } });
+    // The server's new state is here already: the second tap of the double must not mark the field by hand.
+    act(() => { fight(); });
+    await userEvent.click(field('Bonus action'));
+    expect(socket.setEconomy).toHaveBeenCalledTimes(1);
+    later();
+    later();
+    await userEvent.click(field('Bonus action'));
+    expect(socket.setEconomy).toHaveBeenLastCalledWith({ tokenId: 'brann', patch: { bonus: true } });
+  });
+
+  it('takes back the move of that field, not the last one of its action, at no cost for a rogue', async () => {
+    sheets.current = rogue;
+    dashed({ action: true, dashes: 2, taken: taken() });
+    card();
+    await userEvent.click(field('Action'));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { undo: { action: 'dash', of: 2, slot: 'action' } } });
+    expect(api.updateCharacter).not.toHaveBeenCalled();
+  });
+
+  it('only switches a field marked by hand, also beside a move on record', async () => {
+    dashed({ action: true });
+    card();
+    await userEvent.click(field('Action'));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { action: false } });
+  });
+
+  it('says why a Disengage already walked with stays', async () => {
+    socket.setEconomy.mockResolvedValue({ ok: false, error: 'Already moved while disengaged.' });
+    fight({ bonus: true, disengaged: true, movementFt: 10, taken: [{ action: 'disengage', bonus: true, spent: true, ki: true, movementFt: 0 }] });
+    card();
+    await userEvent.click(field('Bonus action'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Already moved while disengaged.', 'error'));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { undo: { action: 'disengage', of: 1, slot: 'bonus' } } });
+    expect(api.updateCharacter).not.toHaveBeenCalled();
+  });
+});

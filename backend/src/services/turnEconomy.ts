@@ -293,14 +293,13 @@ async function standUp(io: Server, actor: EconomyActor, token: Token, settings: 
 }
 
 /**
- * The economy with its last `action` taken back and the slot that one marked free again, and whether it had cost ki; a
+ * The economy with its last `action` (with `slot`, the one that marked that slot) taken back and the slot that one marked free again, and whether it had cost ki; a
  * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted.
  */
-function takeBack(e: TurnEconomy, { action, of }: { action: TakenMove['action']; of: number }, standsAt?: TakenMove['at']): { economy: TurnEconomy; ki?: true } | string {
+function takeBack(e: TurnEconomy, { action, of, slot }: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at']): { economy: TurnEconomy; ki?: true } | string {
   const taken = e.taken ?? [];
-  const actions = taken.map((t) => t.action);
-  const at = actions.lastIndexOf(action);
-  if (at < 0 || actions.filter((a) => a === action).length !== of) return 'Already taken back.';
+  const at = taken.reduce((last, t, i) => (t.action === action && (!slot || (t.spent && !!t.bonus === (slot === 'bonus'))) ? i : last), -1);
+  if (at < 0 || taken.filter((t) => t.action === action).length !== of) return 'Already taken back.';
   const gone = taken[at];
   // What was walked since went without opportunity attacks: the Disengage has done its work. Where the movement is counted
   // the square tells (standing up costs feet and leaves no square), else the feet.
