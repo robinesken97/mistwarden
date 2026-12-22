@@ -214,6 +214,28 @@ describe('a spell that adds dice and is not running', () => {
     expect(rows.queryByRole('button', { name: 'Cast Divine Favor' })).toBeNull();
   });
 
+  it('keeps every row in its place when its spell starts running: the sheet\'s spell order', () => {
+    const both = { ...paladin, featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }], spellcasting: { ...paladin.spellcasting, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: 'Hunter\u2019s Mark', level: 1, prepared: true }] } } as unknown as FifthEditionCharacterData;
+    const order = (applied: EffectView[]) => {
+      cleanup();
+      draw(casting(), applied, both);
+      return within(dagger()).getAllByRole('listitem').map((row) => row.dataset.attackAddable ?? row.dataset.attackCastable ?? row.dataset.attackRider);
+    };
+    const still = order([]).map((name) => name!.replace('\u2019', "'"));
+    expect(still).toEqual(['Divine Smite', 'Divine Favor', "Hunter's Mark"]);
+    expect(order([mark]).map((name) => name!.replace('\u2019', "'"))).toEqual(still);
+    expect(order([favor]).map((name) => name!.replace('\u2019', "'"))).toEqual(still);
+    // A spell that is not on this sheet (another's, a DM's) comes after the sheet's own.
+    expect(order([{ ...mark, id: 'fx-brand', effect: { ...srdSpellEffect('Branding Smite')! } }]).pop()).toBe('Branding Smite');
+  });
+
+  it('is not offered on an attack a spell gives (Spiritual Weapon): it adds to weapon attacks only', () => {
+    draw(casting(), [{ ...favor, id: 'fx-weapon', effect: { ...srdSpellEffect('Spiritual Weapon')! } }]);
+    expect(screen.getAllByText('Spiritual Weapon').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('list', { name: 'Can be added on Spiritual Weapon' })).toBeNull();
+    expect(dagger()).toBeTruthy();
+  });
+
   it('has no Cast row where the sheet cannot cast (read only)', () => {
     draw();
     expect(screen.queryByRole('button', { name: /^Cast / })).toBeNull();

@@ -50,6 +50,7 @@ import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-syst
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol, spellType } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
+import { marksTarget } from '@/utils/castEffect';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_ROWS } from '../sheetStyle';
 import { SheetHead } from './SheetHead';
 import type { SheetLive } from '../sheetLive';
@@ -89,7 +90,7 @@ function AddEffect({ live, onClose }: { live: SheetLive; onClose: () => void }) 
 const timeLeft = (view: EffectView) => (view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : effectLeft(view));
 
 /** Whether an effect marks a creature (Hunter's Mark): Move puts the mark on another. */
-const marks = (view: EffectView) => view.effect.modifiers.some((m) => m.kind === 'rider' && m.rider.onlyMarked);
+const marks = (view: EffectView) => marksTarget(view.effect);
 
 export function ActiveEffects({ effects, live, applied = [], characterId, schoolOf, spellcasting, prepares = true }: { effects: FifthEditionActiveEffect[]; live?: SheetLive; applied?: EffectView[]; characterId?: string | null; /** A spell's school by name, for its symbol's colour. */ schoolOf?: (spell: string) => string | undefined; /** The sheet's spells and slots, for whether and at what level Dispel Magic is cast. */ spellcasting?: Spellcasting; /** The character prepares spells (fifthEditionPreparedMax): Dispel Magic must be prepared; a caster who knows its spells needs it only on the list. */ prepares?: boolean }) {
   const [adding, setAdding] = useState(false);

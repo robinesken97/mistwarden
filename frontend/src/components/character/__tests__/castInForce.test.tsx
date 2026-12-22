@@ -1,0 +1,136 @@
+// Added for Mistwarden on 2026-12-22.
+/** A cast from the sheet puts a caster-only spell's effect in force at the table (useSheetActions putInForce): after the save, before the dice. */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
+import { act, renderHook } from '@testing-library/react';
+import type { Character, Token } from '@/types';
+import type { EffectApplyAck, EffectApplyRequest } from '@/types/effects';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { useGameStore } from '@/stores/gameStore';
+import { useSheetActions } from '../useSheetActions';
+
+const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
+vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
+
+const score = { score: 10, modifier: 0 };
+const data = (expended = 0) => ({
+  characterName: 'Test', class: 'Ranger', level: 9, race: 'Human', proficiencyBonus: 4,
+  stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score },
+  hp: { maximum: 20, current: 20, temporary: 0 },
+  spellcasting: { slots: { '1': { total: 4, expended }, '3': { total: 2, expended: 0 } } },
+}) as unknown as FifthEditionCharacterData;
+
+function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean } = {}) {
+  /** What happened, in order. */
+  const order: string[] = [];
+  let stored = { id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data: data(opts.expended) } as unknown as Character;
+  mocks.getCharacter.mockImplementation(async () => ({ character: stored }));
+  mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => { order.push('saved'); stored = { ...stored, data: body.data } as unknown as Character; return { character: stored }; });
+  const emitEffectApply = vi.fn(async (_request: EffectApplyRequest): Promise<EffectApplyAck> => { order.push('applied'); return opts.answer ?? { ok: true, applied: ['fx'], pending: [] }; });
+  const socket = { emitEffectApply, emitDeathSaveProposalsRequest: vi.fn(), on: vi.fn(), off: vi.fn() };
+  const hook = renderHook(() => {
+    const [held, setCharacter] = useState(stored);
+    return useSheetActions({
+      character: held, setCharacter, canEdit: true, isGm: false, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation } as never,
+      logLine: async () => { order.push('said'); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; },
+      socket: opts.noTable ? null : socket as never,
+    });
+  });
+  const cast = async (over: Partial<CastRequest> = {}) => {
+    await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
+  };
+  return { hook, order, emitEffectApply, cast, problem: () => hook.result.current.sheetProblem };
+}
+const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
+const select = (t: Token) => useGameStore.setState({ tokens: { [t.id]: t }, selectedTokenId: t.id });
+const mark = { name: "Hunter's Mark", concentration: { spell: "Hunter's Mark" } };
+
+beforeEach(() => { vi.clearAllMocks(); useGameStore.getState().clearGameState(); });
+
+describe('a caster-only spell cast from the sheet', () => {
+  it('is put on the caster after the save and before any dice', async () => {
+    const { cast, order, emitEffectApply, problem } = setup();
+    await cast({ damage: { expression: '1d4', purpose: 'x' } });
+    expect(order).toEqual(['saved', 'applied', 'rolled', 'said']);
+    expect(emitEffectApply).toHaveBeenCalledWith({ targets: [{ characterId: 'c1' }], sourceCharacterId: 'c1', effect: expect.objectContaining({ name: 'Divine Favor', duration: { rounds: 10 } }) });
+    expect(problem()).toBeNull();
+  });
+
+  it('carries the level of the slot', async () => {
+    const { cast, emitEffectApply } = setup();
+    await cast({ ...mark, slotLevel: 3 });
+    expect(emitEffectApply.mock.calls[0][0].effect.duration).toEqual({ rounds: 4800 });
+  });
+
+  it.each([['a token', token('orc'), { tokenId: 'orc' }], ["a character's token", token('t9', 'c9'), { characterId: 'c9' }], ['its own token', token('me', 'c1'), undefined]])(
+    'marks the creature selected on the map: %s', async (_what, selected, markTarget) => {
+      select(selected);
+      const { cast, emitEffectApply } = setup();
+      await cast(mark);
+      expect(emitEffectApply.mock.calls[0][0].markTarget).toEqual(markTarget);
+    });
+
+  it('sends no mark for a spell that marks nothing: the server would refuse it', async () => {
+    select(token('orc'));
+    const { cast, emitEffectApply } = setup();
+    await cast();
+    expect(emitEffectApply.mock.calls[0][0]).not.toHaveProperty('markTarget');
+  });
+
+  it.each(['auto', 'suggest'])('applies with the Effects rule on %s', async (effects) => {
+    const { cast, emitEffectApply } = setup({ automation: { effects } });
+    await cast();
+    expect(emitEffectApply).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts nothing in force by hand, without a table, for a kept concentration, another spell, or a refused cast', async () => {
+    const manual = setup({ automation: { effects: 'manual' } });
+    await manual.cast();
+    expect(manual.emitEffectApply).not.toHaveBeenCalled();
+    const off = setup({ noTable: true });
+    await off.cast();
+    expect(off.order).toEqual(['saved', 'said']);
+    expect(off.problem()).toBeNull();
+    const { cast, emitEffectApply } = setup();
+    await cast({ keepConcentration: true });
+    await cast({ name: 'Bless', concentration: { spell: 'Bless' } });
+    expect(emitEffectApply).not.toHaveBeenCalled();
+    const refused = setup({ expended: 4 });
+    await refused.cast();
+    expect(refused.emitEffectApply).not.toHaveBeenCalled();
+  });
+
+  it('says so when the slot is spent and the effect did not start, and that it may have when nobody answered', async () => {
+    const refused = setup({ answer: { ok: false, error: 'Too many effects' } });
+    await refused.cast();
+    expect(refused.order).toEqual(['saved', 'applied', 'said']);
+    expect(refused.problem()).toBe('Divine Favor was cast, but its effect did not start: Too many effects.');
+    const lost = setup({ answer: { ok: false, error: 'No answer from the server.', local: true } });
+    await lost.cast();
+    expect(lost.problem()).toBe('Divine Favor was cast, but its effect may not have started: No answer from the server. Check the active effects.');
+  });
+
+  it('says both when the effect did not start and the cast did not reach the chat, the effect first', async () => {
+    const { cast, problem } = setup({ answer: { ok: false, error: 'Too many effects' }, noLog: true });
+    await cast();
+    expect(problem()).toBe('Divine Favor was cast, but its effect did not start: Too many effects. The cast was saved but could not be posted to the chat.');
+  });
+
+  it('starts unmarked where the server refuses the mark (a creature the player may not name), without a word on it', async () => {
+    select(token('shape'));
+    const { cast, emitEffectApply, problem } = setup();
+    emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'You cannot see that token' });
+    await cast(mark);
+    expect(emitEffectApply.mock.calls.map(([sent]) => sent.markTarget)).toEqual([{ tokenId: 'shape' }, undefined]);
+    expect(emitEffectApply.mock.calls[1][0]).not.toHaveProperty('markTarget');
+    expect(problem()).toBeNull();
+  });
+
+  it('sends a cast nobody answered once: it may have arrived', async () => {
+    select(token('orc'));
+    const { cast, emitEffectApply } = setup({ answer: { ok: false, error: 'No answer from the server.', local: true } });
+    await cast(mark);
+    expect(emitEffectApply).toHaveBeenCalledTimes(1);
+  });
+});
