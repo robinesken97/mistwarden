@@ -77,6 +77,7 @@ import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { DiceParserError, parseDiceExpression } from '../utils/dice-parser';
 import { areaHitFor, areaPath, tokensInArea } from '../utils/areaGeometry';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { collectSheetFeatures } from '../utils/featureEntries';
 import { extractCharacterHp } from '../utils/characterHp';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
@@ -111,7 +112,7 @@ import { frameOf } from './areaZones';
 import { applyEffect, campaignEffectsMode, seenBy, sentTokenHp, type Seen } from './effects';
 import { sheetIdsSentTo, sheetReadRule } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
-import { bestSaveAbility, rollRowSave } from './effectClock';
+import { bestSaveAbility, rollRowSave, saveTags } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
@@ -324,6 +325,21 @@ async function sheetOf(campaignId: string, token: Token): Promise<{ id: string; 
 const heldOn = (campaignId: string, token: Token) => heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id });
 
 /**
+ * Whether Evasion counts on a creature's save (SRD 5.1): a Dexterity save of a rogue or monk of level 7, or of a creature
+ * with a feature or trait of that name. A form that replaces the mind (Polymorph) has its own creature's traits only.
+ */
+export async function evadesSave(campaignId: string, token: Token, ability: AbilityKey | null): Promise<boolean> {
+  if (ability !== 'dex') return false;
+  const named = (list: unknown) => Array.isArray(list) && list.some((f) => typeof f?.name === 'string' && f.name.trim().toLowerCase() === 'evasion');
+  const sheet = await sheetOf(campaignId, token);
+  if (!sheet) return named((token.statBlock as { traits?: unknown } | null | undefined)?.traits);
+  const form = formOf(sheet.data);
+  if (form && named(((await formCreatureOf(sheet.data))?.statBlock as { traits?: unknown } | null | undefined)?.traits)) return true;
+  if (form && form.mind !== 'own') return false;
+  return sheetClassLevel(sheet.data, 'rogue') >= 7 || sheetClassLevel(sheet.data, 'monk') >= 7 || named(collectSheetFeatures(sheet.data));
+}
+
+/**
  * A target's Armor Class: its sheet's, else its stat block's, each with the table's effects on it; null where neither
  * gives one. A sheet in a form has the form's, with the table's effects and what of the sheet still counts
  * (formSheetModifiers) as bonuses on a stat block: the sheet's armor, shield and items do not (null where the form's
@@ -371,8 +387,7 @@ async function defend(campaignId: string, token: Token, parts: HitPart[], traits
   const hit = form && printed
     ? {
       ...hitAfterDefenses(parts, traits, [
-        ...printed.modifiers, ...collectModifiers({ applied: held.map((h) => h.effect) }),
-        ...formSheetModifiers(sheet!.data, form.mind),
+        ...printed.modifiers, ...formSheetModifiers(sheet!.data, form.mind, held.map((h) => h.effect)),
       ]),
       unread: printed.unread,
     }
@@ -486,7 +501,7 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
 
 /**
  * The audience of the event's own rolls (the attack, the damage): who is sent the event. Of a target's save: who is
- * sent that target's roll (readsSaveOf), its controller included. Worked out from the event before it is resolved, so a roll never reaches
+ * sent the event (a secret one: the actor's controller) and that target's roll (readsSaveOf), its controller included. Worked out from the event before it is resolved, so a roll never reaches
  * someone the finished event would not.
  */
 async function audiences(campaignId: string, event: CombatEvent): Promise<{ event: CombatRoll['audience']; target: (tokenId: string) => CombatRoll['audience'] }> {
@@ -501,7 +516,7 @@ async function audiences(campaignId: string, event: CombatEvent): Promise<{ even
   };
   return {
     event: Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && gets.has(userId)), { namedTo }),
-    target: (tokenId) => Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && readsSaveOf(viewerOf({ userId, role }), tokenId)), { namedTo }),
+    target: (tokenId) => Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && gets.has(userId) && readsSaveOf(viewerOf({ userId, role }), tokenId)), { namedTo }),
   };
 }
 
@@ -595,8 +610,8 @@ async function rollDamage(io: Server, asked: Asked, eventId: string, audience: C
 }
 
 /** Fill a target's damage and what 0 hit points does to it, from its outcome. */
-async function damageTarget(campaignId: string, token: Token, target: CombatTarget, rolled: HitPart[], onSuccess: 'half' | 'none', traits: HitTraits, acts: boolean, knockOut: boolean): Promise<void> {
-  const taken = damageForOutcome(rolled, target.outcome ?? null, onSuccess);
+async function damageTarget(campaignId: string, token: Token, target: CombatTarget, rolled: HitPart[], onSuccess: 'half' | 'none', traits: HitTraits, acts: boolean, knockOut: boolean, evasion = false): Promise<void> {
+  const taken = damageForOutcome(rolled, target.outcome ?? null, onSuccess, evasion);
   if (!taken) return;
   const hit = await defend(campaignId, token, taken.parts, traits, acts);
   target.damage = {
@@ -875,14 +890,15 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
+  const tags = saveTags({ spell: !!event.spell, damage: event.damage?.parts.map((p) => p.type), effect: event.spell && spellEffectFor(event.spell.name, await mappingRows()) });
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
-  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage) : event.against.ability;
+  const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
   if (abilities) target.ability = ability;
   // The DC stays out of the roll's label: the log is sent to people the DC is kept from (rollRowSave is given none).
   const saved = await rollRowSave(io, campaignId, row, ability, event.spell?.name ?? 'Save', null, undefined, {
     ...(answer?.roller && { roller: answer.roller }), ...(answer?.face !== undefined && { face: answer.face }),
     ...(target.disadvantage && { disadvantage: target.disadvantage }),
-    combat: { combatEventId: event.id, audience },
+    combat: { combatEventId: event.id, audience }, tags,
   });
   delete target.pending;
   if (!saved) {
@@ -900,7 +916,7 @@ async function saveDamage(campaignId: string, event: CombatEvent, target: Combat
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
   // Sculpt Spells: the creatures it names take nothing on their success, whatever the spell does on one.
   const onSuccess = target.passedBy === SCULPT_SPELLS ? 'none' : event.onSuccess?.damage ?? 'half';
-  await damageTarget(campaignId, token, target, event.damage.parts, onSuccess, event.damage.traits ?? { magical: !!event.spell }, acts, false);
+  await damageTarget(campaignId, token, target, event.damage.parts, onSuccess, event.damage.traits ?? { magical: !!event.spell }, acts, false, await evadesSave(campaignId, token, target.ability ?? (event.against?.kind === 'dc' ? event.against.ability : null)));
 }
 
 /** The prompt card of a pending save, to the creature's player and the GMs. */

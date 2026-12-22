@@ -17,6 +17,7 @@
  *   viewer's own save and on their own cast.
  * - Defenses only where `playersSeeDefenses` is on, or on a sheet every member reads whole (a PC: `readByAll`, as
  *   handlers/characters.ts sendHpUpdated tells a PC's defenses to all), and never where a GM-only effect is among their sources.
+ *   Evasion goes with them: without them a failed save shows no half, and a passed one that took nothing reads as halved.
  * - A target's save roll (total, face, and the ability picked where it had a choice: a best-bonus pick tells which of
  *   its saves is higher) as that roll itself is sent (`readsSave`): a sheet's only to who reads the sheet
  *   whole (services/sheetHp.ts sheetReadRule, as effectClock.ts rollRowSave makes an NPC sheet's roll secret), a plain
@@ -38,6 +39,7 @@
 
 import type { Seen } from './effects';
 import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
 import type {
   CombatConsequence,
   CombatCreature,
@@ -108,7 +110,8 @@ const PLAYER_TARGET_FIELDS: ReadonlySet<string> = new Set(['cover', 'outcome', '
 /** A roll as a player is sent it: whether it was secret is the GM's to know. */
 const plainRoll = ({ secret: _secret, ...roll }: CombatRoll): CombatRoll => roll;
 
-function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean): CombatTargetSent | null {
+function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEvent): CombatTargetSent | null {
+  const applied = event.stage === 'applied';
   const id = target.creature.tokenId;
   if (!sees(viewer, id)) {
     if (!viewer.controlsActor || target.added) return null;
@@ -126,13 +129,19 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
   const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
   const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll: plainRoll(roll) }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
+  // Told neither defenses nor hit points, they read whether damage was put on from the stage: a token that keeps no hit points takes none, a pass with Evasion has none.
+  const told = showDefenses || viewer.readsHp(id);
   if (damage) {
     sent.damage = {
-      applied: damage.applied,
-      ...(damage.half && { half: true }),
+      applied: told ? damage.applied : applied,
+      // Half on a failed save is the creature's own doing (Evasion): told where its defenses are.
+      ...(damage.half && (target.outcome === 'success' || showDefenses) && { half: true }),
       ...(applied && (showDefenses || hp) && { amount: damage.amount }),
       ...(showDefenses && { defenses: damage.defenses }),
     };
+  } else if (target.outcome === 'success' && event.damage && event.onSuccess?.damage !== 'none' && target.passedBy !== SCULPT_SPELLS && !told) {
+    // A pass that would halve but took nothing is Evasion as well: they are sent an ordinary pass.
+    sent.damage = { applied, half: true };
   }
   if (heal) sent.heal = { applied: heal.applied, ...(hp && { amount: heal.amount }) };
   // Never an empty list: it would say that something waits for the GM (a drop to 0) or is kept from them.
@@ -146,7 +155,7 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, applied: boolean)
 export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   if (viewer.isGm) return event;
   if (event.secret && !viewer.controlsActor) return null;
-  const targets = event.targets.flatMap((t) => targetFor(viewer, t, event.stage === 'applied') ?? []);
+  const targets = event.targets.flatMap((t) => targetFor(viewer, t, event) ?? []);
   // Nothing of it reaches them: the actor's player included, or an area holding only creatures they are not sent would
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;

@@ -292,6 +292,52 @@ describe('Grapple and Shove', () => {
     expect(await effects()).toHaveLength(0);
   });
 
+  it('rolls with the advantage, disadvantage and dice that apply, but tells nothing of an effect only the DM knows', async () => {
+    const put = (target: Record<string, string>, modifiers: unknown[], hidden = false) => prisma.activeEffect.create({ data: {
+      campaignId, ...target, hidden, effect: toJson({ name: 'Charm', source: { kind: 'spell', name: 'Charm' }, modifiers }),
+    } });
+    const poisoned = async () => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+      tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId }), tok('cultist', 2, { conditions: ['Poisoned'] }),
+    ]) } });
+    /** Both sides' dice as they are rolled. */
+    const rolls = async (attacker = '1d20+5') => {
+      const id = (await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).contest!.id;
+      const first = waitForEvent<{ expression: string }>(player, 'dice.rolled');
+      await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression: attacker });
+      const one = (await first).expression;
+      const second = waitForEvent<{ expression: string }>(gm, 'dice.rolled');
+      await call(gm, 'contest.roll', { contestId: id, side: 'target', skill: 'acrobatics', expression: '1d20+2' });
+      return [one, (await second).expression];
+    };
+    await poisoned();
+    await put({ targetCharacterId: charId }, [{ kind: 'roll', on: { kind: 'check', ability: 'str' }, mode: 'adv' }, { kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 4 } }]);
+    await put({ targetTokenId: 'cultist' }, [{ kind: 'minusDice', target: 'check.all', dice: { count: 1, sides: 6 } }], true);
+    expect(await rolls()).toEqual(['2d20kh1+1d4+5', '2d20kl1+2']);
+    // Advantage from the table and disadvantage picked by hand cancel.
+    expect((await rolls('2d20kl1+5'))[0]).toBe('1d20+1d4+5');
+    await automation({ conditionsOnRolls: 'manual' });
+    expect(await rolls()).toEqual(['1d20+1d4+5', '1d20+2']);
+  });
+
+  it('a spell on the sheet by hand that also runs on the table counts once, in a form too', async () => {
+    const guidance = [{ kind: 'bonus', target: 'check.all', dice: { count: 1, sides: 4 } }];
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: charId } });
+    const own = data as { hp?: object };
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: charId, effect: toJson({ name: 'Guidance', source: { kind: 'spell', name: 'Guidance' }, concentration: true, modifiers: guidance }) } });
+    const form = { creatureId: 'gone', name: 'Wolf', current: 5, maximum: 11, source: { kind: 'spell', name: 'Polymorph' }, mind: 'form', looks: [] };
+    try {
+      for (const hp of [own.hp, { ...own.hp, form }]) {
+        await prisma.character.update({ where: { id: charId }, data: { data: toJson({ ...own, hp, activeEffects: [{ id: 'a1', name: 'Guidance', modifiers: guidance }] }) } });
+        const id = (await call(player, 'contest.start', { tokenId: 'brann', targetTokenId: 'cultist', mapId, kind: 'grapple' })).contest!.id;
+        const rolled = waitForEvent<{ expression: string }>(player, 'dice.rolled');
+        await call(player, 'contest.roll', { contestId: id, side: 'attacker', skill: 'athletics', expression: '1d20+5' });
+        expect((await rolled).expression).toBe('1d20+1d4+5');
+      }
+    } finally {
+      await prisma.character.update({ where: { id: charId }, data: { data: toJson(own) } });
+    }
+  });
+
   it('ends when the grappled creature is moved out of reach, not when the grappler moves', async () => {
     await automation({ effects: 'auto' });
     await contest('attacker');

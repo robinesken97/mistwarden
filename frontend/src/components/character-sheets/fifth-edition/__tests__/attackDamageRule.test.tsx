@@ -67,7 +67,7 @@ describe('the attack after a hit', () => {
     const onRollDamage = vi.fn();
     const { rerender } = render(list({ onRollDamage, hitFor: { name: 'Greatsword', then: 'roll', at: 1 } }));
     expect(onRollDamage).toHaveBeenCalledTimes(1);
-    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3', 'Greatsword Damage (slashing)', [{ expression: '2d6+3', type: 'slashing' }]);
+    expect(onRollDamage).toHaveBeenLastCalledWith('2d6+3', 'Greatsword Damage (slashing)', [{ expression: '2d6+3', type: 'slashing' }], true);
     expect(screen.getByText(/A hit: the app rolled the damage/)).toBeTruthy();
     rerender(list({ onRollDamage, hitFor: { name: 'Greatsword', then: 'roll', at: 1 } }));
     expect(onRollDamage).toHaveBeenCalledTimes(1);

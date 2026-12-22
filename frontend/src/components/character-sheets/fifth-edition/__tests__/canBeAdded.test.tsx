@@ -15,6 +15,7 @@ import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { rollKindLabel, rollParts } from '@/utils/rollKinds';
+import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -264,5 +265,30 @@ describe('casting from the weapon on the sheet', () => {
     const there = await cast(live, () => screen.getByRole('button', { name: 'Cast Divine Favor' }));
     expect(here).toEqual(there);
     expect(live.cast).toHaveBeenCalledTimes(2);
+  });
+
+  it('a running spell only the DM sees keeps its switch, off and not to press, and is neither cast again nor in an open roll', () => {
+    const initial = useGameStore.getState();
+    const sheet = fifthEditionCharacter({ ...paladin, spellcasting: { ...paladin.spellcasting, spells: [{ name: "Hunter's Mark", level: 1, prepared: true }] } });
+    /** The spell's row under the dagger, and the dagger's damage. */
+    const drawn = (secret: boolean) => {
+      cleanup();
+      useGameStore.setState({ effects: [{ ...mark, targetCharacterId: sheet.id, hidden: true, effect: { ...mark.effect, markTargetId: 'orc' } } as unknown as EffectView], tokens: { orc: { id: 'orc', characterId: 'orc', name: 'Orc' } } as never, selectedTokenId: 'orc' });
+      render(<FifthEditionCharacterView character={sheet} live={liveStub()} onRoll={vi.fn()} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
+      expect(screen.queryByRole('button', { name: "Cast Hunter's Mark" })).toBeNull();
+      const row = addedTo('Dagger').getByRole('switch', { name: "Hunter's Mark on Dagger" });
+      return { row, said: row.closest('li')!.textContent, damage: screen.getAllByRole('button', { name: /^Damage 1d4/ })[0].getAttribute('aria-label') };
+    };
+    try {
+      const open = drawn(false);
+      expect(open.row).not.toBeChecked();
+      expect(open.row).toBeDisabled();
+      expect(open.said).toContain('Hidden, not counted in open rolls.');
+      expect(open.damage).not.toContain('1d6');
+      const secret = drawn(true);
+      expect(secret.row).toBeChecked();
+      expect(secret.said).not.toContain('Hidden');
+      expect(secret.damage).toContain('1d6');
+    } finally { useGameStore.setState(initial, true); }
   });
 });
