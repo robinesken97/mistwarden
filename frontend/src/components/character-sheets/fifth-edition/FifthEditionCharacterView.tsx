@@ -22,10 +22,10 @@ import { SheetAttacksList, StandardActionsSection } from './components/AttacksLi
 import { formStatBlock, withForm, type SheetForm } from './sheetForm';
 import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { sheetSpellSchool } from '@/utils/sheetAttacks';
-import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
+import { sheetSpellSchool, attackRollDice } from '@/utils/sheetAttacks';
+import { critRangeOf, deriveAttacks, isCriticalHit, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { critText } from '@/utils/rollKinds';
+import { keptD20 } from '@/utils/rollKinds';
 import type { DiceRolledEvent } from '@/types';
 import { EquipmentPlaces } from './components/EquipmentPlaces';
 import { InventoryList } from './components/InventoryList';
@@ -371,7 +371,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const formAc = form && formView?.ac != null ? npcStatValue({ ac: formView.ac }, 'ac', tableMods)?.value ?? formView.ac : formView?.ac;
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
   const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
-  // The attack whose last roll was a natural 20: its damage chips roll the critical hit until one of them is rolled.
+  // The attack whose last roll was a critical hit: its damage chips roll the critical hit until one of them is rolled.
   // Its name is one stored, an equipped item's (a weapon worked out from the sheet), or a feature's attack.
   const [critFor, setCritFor] = useState<string | null>(null);
   const derivedRows = deriveAttacks(data, sheetModifiers(data));
@@ -424,10 +424,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     lastAttack.current = name;
     if (!onRollForResult) return onRoll(expression, purpose);
     return onRollForResult(expression, purpose).then(({ made, result }) => {
-      const face = result ? critText('attack', result.breakdown)?.face ?? null : null;
+      const d20 = result ? keptD20(result.breakdown) : null;
+      // A natural 20, or lower where a feature says so (Improved Critical, weapon attacks only): a hit and a critical one, as the server reads it.
+      const critical = d20 !== null && isCriticalHit(d20, spellAttackTest(purpose) ? undefined : critRangeOf(rolledMods));
+      const face = critical ? 20 : d20 === 1 ? 1 : null;
       const outcome = result ? attackOutcome(result.result, face, targetAc) : 'unknown';
-      // A natural 20, or a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into one.
-      if (face === 20 || (face !== 1 && outcome !== 'miss' && autoCrit(name))) setCritFor(name);
+      // Else a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into a critical one.
+      if (critical || (face !== 1 && outcome !== 'miss' && autoCrit(name))) setCritFor(name);
       const then = result ? afterAttack(damageRule, outcome) : 'none';
       if (then !== 'none') setHitFor({ name, then, at: Date.now() });
       return made;
@@ -451,6 +454,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, spellAttackTest(purpose) ?? ATTACK);
+  // A spell's attack and an item's Attack button send the d20 and the bonus: the dice effects add (Bless, Bane) go behind the d20 here.
+  const rollAttackWith = (dice: string, expression: string, purpose: string) => rollAttack(expression.replace('1d20', `1d20${dice}`), purpose);
+  const rollSpellAttack = (expression: string, purpose: string) => rollAttackWith(bonusDice('attack.spell', 'attack.all'), expression, purpose);
+  const rollItemAttack = (expression: string, purpose: string) => rollAttackWith(attackRollDice((data.attacks ?? []).find((a) => attackPurpose(a.name) === purpose) ?? {}, rolledMods, data), expression, purpose);
   const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, checkTest(purpose) ?? CHECK);
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
@@ -1054,12 +1061,12 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <EquipmentPlaces note={onOwnPage ? `Worn and held items are out of use until you revert from ${held.name}.` : undefined} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
-            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollAttack : undefined} live={live} restsWhileWorn={onOwnPage} />
+            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollItemAttack : undefined} live={live} restsWhileWorn={onOwnPage} />
         </div>
 
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id}
+            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id}
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
@@ -1099,7 +1106,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     showsSpells ? (
-      <SpellcastingBlock outOfUse={castOutOfUse} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock outOfUse={castOutOfUse} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollSpellAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )
@@ -1120,7 +1127,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         concentration: data.concentration && <ConcentrationTile held={data.concentration} live={live} />,
         actions: (actions, reactions) => (
           <SheetAttacksList form={{ actions, reactions }} opened={{ keys: openAttacks, toggle: toggleAttack }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id} />
+            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id} />
         ),
         standard: <StandardActionsSection characterId={character.id} />,
         // They stay on the character in a form: the Overview's own blocks, in its order (Conditions, then Active Effects).
