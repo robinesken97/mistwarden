@@ -40,6 +40,12 @@
   --color-ink-secondary: rgb(var(--rgb-ink-secondary));
   --color-ink-muted: rgb(var(--rgb-ink-muted));
   --color-paper: rgb(var(--rgb-paper));
+  /* The one line that separates, and the edge of what floats; fainter on a light theme (below). */
+  --color-hairline: rgb(var(--rgb-ink) / 0.18);
+  --color-float-edge: rgb(var(--rgb-ink) / 0.22);
+  --color-ring-help: rgb(var(--rgb-ring-help));
+  --color-ring-harm: rgb(var(--rgb-ring-harm));
+  --color-ring-plain: rgb(var(--rgb-ring-plain));
   --color-danger: rgb(var(--rgb-danger));
   --color-spirit: rgb(var(--rgb-spirit));
 
@@ -263,7 +269,7 @@
 /* A thing that floats over the page (a dialog, a menu, a tooltip, a prompt card) has its edge from a hairline, because on the dark default a
    black shadow and a black backdrop no longer set it apart: its border is the ink at a fifth, where a lighter theme keeps the faint one. */
 [data-scheme='dark'] :is([role='dialog'], [role='menu'], [role='listbox'], [role='tooltip'], .float-edge) {
-  border-color: rgb(var(--rgb-ink) / 0.22);
+  border-color: var(--color-float-edge);
 }
 
 @utility btn-primary {
@@ -472,10 +478,10 @@
     --rgb-accent-text: 27 26 29;
 
     /* Backgrounds */
-    --rgb-bg-base: 3 3 2;
-    --rgb-bg-surface: 13 13 12;
-    --rgb-bg-surface-light: 23 23 21;
-    --rgb-bg-surface-dark: 1 1 0;
+    --rgb-bg-base: 9 9 8;
+    --rgb-bg-surface: 19 19 18;
+    --rgb-bg-surface-light: 32 32 30;
+    --rgb-bg-surface-dark: 5 5 4;
 
     /* Text (secondary and muted are the default theme's derived values) */
     --rgb-ink: 236 235 232;
@@ -483,9 +489,9 @@
     --rgb-ink-muted: 177 175 167;
 
     /* Utility */
-    --rgb-paper: 13 13 12;
+    --rgb-paper: 19 19 18;
 
-    /* Theme D: hover and chosen fill sit 10 steps above the fill (40 -> 50), not the 12 % ink mix the other schemes keep. */
+    /* Theme D: hover and chosen fill sit 10 steps above the fill (32 -> 42), not the 12 % ink mix the other schemes keep. */
     --color-fill-on: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 95%, rgb(var(--rgb-ink)));
     --rgb-danger: 200 70 60;
 
@@ -536,6 +542,9 @@
     --rgb-coin-cp: 201 138 90;
     --rgb-coin-ep: 159 195 216;
     --rgb-coin-pp: 227 225 234;
+    --rgb-ring-help: 46 187 92;
+    --rgb-ring-harm: 229 57 53;
+    --rgb-ring-plain: 177 175 167;
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }
@@ -742,9 +751,11 @@ select:not([multiple], [size]) {
 }
 .symbol-disc {
   --disc-ring: var(--ring);
-  --disc-glyph: color-mix(in srgb, var(--ring) 28%, white);
+  --disc-glyph: #fff;
 }
 [data-scheme='light'] {
+  --color-hairline: rgb(var(--rgb-ink) / 0.12);
+  --color-float-edge: rgb(var(--rgb-ink) / 0.1);
   --disc-centre: rgb(var(--rgb-bg-surface-light));
   --disc-edge: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
   --disc-ink: rgb(var(--rgb-ink));
@@ -763,6 +774,8 @@ select:not([multiple], [size]) {
 @supports (color: oklch(from red min(l, 0.6) c h)) {
   [data-scheme='light'] .symbol-disc { --disc-ring: oklch(from var(--ring) min(l, 0.6) c h); }
 }
+/* A ring token (--rgb-ring-*, --color-ring-*) already fits its theme (themes.ts): drawn as it is, never darkened again. */
+[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); }
 
 /* Light themes: the fill is the surface with a wash of the ink, not a still lighter tone, which no button or field stood out with (Warm Earth: 254 on 252).
    10 % is the wash the readable text shades are derived against (themes.ts deriveReadableTokens). */
@@ -1012,7 +1025,7 @@ select:not([multiple], [size]) {
   --block-gap: 3.75rem;
   /* Character sheet sections (both columns and where they stack), ink to ink, no hairline between them (Robin 15.12.). */
   --sheet-gap: 2.5rem;
-  --row-rule: rgb(var(--rgb-ink) / 0.12);
+  --row-rule: var(--color-hairline);
   /* A select's 20 px chevron (lucide chevron-down) ends its ink 5/24 of its box inside it: what a ghost select at a row's or a
      filter row's right edge gives back as well, so the chevron's ink, not its box, ends on the edge the switch or button below ends on. */
   --chevron-ink-in: calc(1.25rem * 5 / 24);
