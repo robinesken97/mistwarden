@@ -115,7 +115,9 @@ const box = (left: number, top: number, width: number, height: number) =>
  */
 function renderInMap(extra: { topLimit?: number; cover?: MapCover } = {}) {
   let mapBox = box(100, 50, 800, 600);
+  // As drawn, and its content's, which a maxHeight squeeze leaves alone.
   let height = 300;
+  let content = 300;
   function Map({ band, hidden = false, cover = extra.cover }: { band: TopBand | null; hidden?: boolean; cover?: MapCover }) {
     const ref = useRef<HTMLDivElement>(null);
     return (
@@ -128,10 +130,11 @@ function renderInMap(extra: { topLimit?: number; cover?: MapCover } = {}) {
   const setBand = (band: TopBand | null) => rerender(<Map band={band} />);
   const setHidden = (hidden: boolean) => rerender(<Map band={null} hidden={hidden} />);
   const setCover = (cover?: MapCover) => rerender(<Map band={null} cover={cover} />);
-  const setHeight = (next: number) => { height = next; };
+  const setHeight = (next: number, ofContent = next) => { height = next; content = ofContent; };
   const map = screen.getByTestId('map');
   const stack = map.firstElementChild as HTMLElement;
   map.getBoundingClientRect = () => mapBox;
+  Object.defineProperty(stack, 'scrollHeight', { get: () => content });
   stack.getBoundingClientRect = () => {
     const left = parseFloat(stack.style.left);
     const top = parseFloat(stack.style.top);
@@ -214,6 +217,17 @@ describe('moving the DM tool panels', () => {
     resize(800, 600);
     expect(stack.style.top).toBe('256px');
     expect(stack.style.left).toBe('292px');
+  });
+
+  // The dock squeezes the stack before it is measured, which left it squeezed where it was.
+  it('moves a squeezed stack up to show the height it was dropped with', () => {
+    const { stack, drag, setCover, setHeight } = renderInMap();
+    drag(-300, 200);
+
+    setHeight(96, 300);
+    setCover({ top: 0, right: 0, bottom: 200, left: 0 });
+
+    expect(stack.style.top).toBe('100px');
   });
 
   // A map moved between two arrangements of the page waits in a box of no

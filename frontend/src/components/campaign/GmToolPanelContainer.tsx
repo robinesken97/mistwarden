@@ -116,8 +116,9 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
   const panelRef = useRef<HTMLDivElement>(null);
 
   /**
-   * The nearest position that keeps the whole stack on the map, counted no
-   * taller than `tallest`: moved up it may grow, which must not move it.
+   * The nearest position that keeps the whole stack on the map, counted as
+   * tall as its content, which maxHeight may have squeezed, and no taller
+   * than `tallest`: moved up it may grow, which must not move it.
    */
   const onTheMap = useCallback((x: number, y: number, tallest = Infinity) => {
     const container = containerRef.current;
@@ -131,7 +132,7 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     const stack = panel.getBoundingClientRect();
     return {
       x: Math.max(cover.left, Math.min(x, map.width - cover.right - stack.width)),
-      y: Math.max(topLimit, cover.top, Math.min(y, map.height - cover.bottom - Math.min(stack.height, tallest))),
+      y: Math.max(topLimit, cover.top, Math.min(y, map.height - cover.bottom - Math.min(panel.scrollHeight, tallest))),
     };
   }, [containerRef, topLimit, cover]);
 
@@ -150,8 +151,9 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
   const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
-    const at = onTheMap(drag.origX + e.clientX - drag.startX, drag.origY + e.clientY - drag.startY);
-    setPosition({ ...at, height: panelRef.current?.getBoundingClientRect().height });
+    // A drag counts the stack as drawn: one that scrolls still moves down.
+    const height = panelRef.current?.getBoundingClientRect().height;
+    setPosition({ ...onTheMap(drag.origX + e.clientX - drag.startX, drag.origY + e.clientY - drag.startY, height), height });
   }, [onTheMap]);
 
   const handlePointerUp = useCallback(() => {

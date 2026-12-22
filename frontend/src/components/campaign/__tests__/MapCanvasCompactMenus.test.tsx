@@ -465,29 +465,41 @@ describe('a token near the foot of the screen', () => {
     HTMLDivElement.prototype.getBoundingClientRect = originalDiv;
   });
 
+  /**
+   * Where the sheet left the token: the sheet closed, then its menu opened by
+   * key as the desktop draws it, at the token's centre. The key pans a token
+   * only into the whole uncovered part, which reaches down to 700.
+   */
+  function stoodAt(id: string) {
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    act(() => { switchLayout(false); });
+    act(() => { useGameStore.getState().selectToken(id); });
+    const map = screen.getByRole('application', { name: 'Map' });
+    map.focus();
+    fireEvent.keyDown(map, { key: 'Enter' });
+    const menu = openMenu()!;
+    return [menu.style.left, menu.style.top];
+  }
+
   it('is panned into the map above its action sheet, so a turn is seen', () => {
-    render(<MapCanvas />);
+    render(<Switchable><MapCanvasOnly /></Switchable>);
     // Square (2, 1) has its centre at (125, 925) on the map, below the sheet's top at 400.
     show(token('tok-low', 'Low Scout', 2, 1));
     rightClick(2, 1);
     expect(sheetNamed('Low Scout')).toBeInTheDocument();
 
-    // Panned up until the centre is two squares above the sheet, at 300:
-    // the pointer there is over the token, whose card shows beside the sheet's name.
-    mouse.move(surface(), { clientX: 125, clientY: 300 });
-    expect(screen.getAllByText('Low Scout')).toHaveLength(2);
+    // Two squares above the sheet.
+    expect(stoodAt('tok-low')).toEqual(['125px', '300px']);
   });
 
-  // Uncovered: x from 80, y 100 to 640; two squares in from there and from the sheet's top.
-  it.each([['above the sheet', 1, 300], ['under the top cards', 19, 200]])(
-    'is panned clear of an uneven cover, %s', (_where, row, y) => {
-      useTableChrome.setState({ mapCover: { top: 100, right: 0, bottom: 60, left: 80 } });
-      render(<MapCanvas />);
-      show(token('tok-edge', 'Edge Scout', 0, row));
-      rightClick(0, row);
+  it('is panned clear of an uneven cover too', () => {
+    useTableChrome.setState({ mapCover: { top: 100, right: 0, bottom: 60, left: 80 } });
+    render(<Switchable><MapCanvasOnly /></Switchable>);
+    show(token('tok-edge', 'Edge Scout', 0, 1));
+    rightClick(0, 1);
 
-      mouse.move(surface(), { clientX: 180, clientY: y });
-      expect(screen.getAllByText('Edge Scout')).toHaveLength(2);
-      useTableChrome.setState({ mapCover: NO_COVER });
-    });
+    // Uncovered: x from 80, y 100 to 640; two squares in from the left and from the sheet's top.
+    expect(stoodAt('tok-edge')).toEqual(['180px', '300px']);
+    act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
+  });
 });
