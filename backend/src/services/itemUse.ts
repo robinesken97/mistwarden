@@ -194,9 +194,10 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (reading.outcome === 'check') {
     const dc = reading.dc;
     const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-    // Filed as `character.hitdice.spend` files its roll: what the page sends, and secret wherever not everybody reads the
-    // sheet (an NPC's: its name, the spell and the DC are the GM's), whether the page asked for it or not.
-    const filed = { characterName: character.name, ...data.roll, ...(!(await sheetReadByAll(actor.campaignId, character)) && { secret: true }) };
+    // Filed as the page files its rolls. The GM's from a sheet not everybody reads (an NPC's: the spell and the DC are the
+    // GM's) is secret whether the page asked for it or not; a player's own companion's names it to who may know it (`sheetId`).
+    const gmsAlone = actor.role === 'GM' && !(await sheetReadByAll(actor.campaignId, character));
+    const filed = { characterName: character.name, ...data.roll, sheetId: character.id, ...(gmsAlone && { secret: true }) };
     const rolled = await rollForMember(io, actor, {
       ...filed,
       expression: `${d20}${formatModifier(spellcastingAbilityModifier(sheet))}`,

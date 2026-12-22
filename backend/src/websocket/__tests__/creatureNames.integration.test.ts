@@ -427,6 +427,21 @@ describe('a roll from a sheet its roller may not read (any more), or that is not
   });
 });
 
+it('the ability check of a Spell Scroll a player\'s companion reads names it to its player and the GM alone', async () => {
+  await place([]);
+  const scroll = { name: 'Spell Scroll (Cone of Cold)', quantity: 1, subtype: 'Level 5' };
+  await prisma.character.update({ where: { id: companionId }, data: { data: toJson({ ...sheet(COMPANION), inventory: [scroll] }) } });
+  expect(await ask('alice', 'item.scroll.read', { characterId: companionId, itemIndex: 0, roll: { characterName: COMPANION } })).toMatchObject({ ok: true, check: { dc: 15 } });
+  await barrier();
+  const { id } = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId, purpose: { contains: 'Cone of Cold' } } });
+  for (const who of WHO) {
+    const characterName = who === 'bob' ? UNKNOWN : COMPANION;
+    expect(live<Roll>(who, id)).toMatchObject([{ characterName, secret: false }]);
+    expect(await rollsOf(who, id)).toMatchObject([{ characterName, secret: false }]);
+  }
+  expect(JSON.stringify([heard.bob, await rollsOf('bob', id)])).not.toContain(COMPANION);
+});
+
 it('counts the players\' sight once for a GM\'s roll from an NPC sheet', async () => {
   await place([warden()]);
   const seen = jest.spyOn(effects, 'seenBy');
