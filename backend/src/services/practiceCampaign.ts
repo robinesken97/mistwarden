@@ -988,7 +988,8 @@ export async function seedPracticeTable(io: Server, campaignId: string, gmId: st
 
   for (const { roll, faces, token } of PRACTICE_ROLLS) {
     const sides = Number(/d(\d+)/.exec(roll.expression)?.[1]);
-    const data = token ? { ...roll, tokenId: tokenId(token), mapId: map.id } : roll;
+    // Each says itself whether it is secret: nobody may be in the campaign yet to be sent the creatures.
+    const data = { secret: false, ...roll, ...(token && { tokenId: tokenId(token), mapId: map.id }) };
     refused(`The practice roll ${roll.expression}`, await rollForMember(io, gm, data, undefined, fixedDice(faces, sides)));
   }
 }
