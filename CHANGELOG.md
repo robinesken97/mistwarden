@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the head of the new sheet and stat block)
+- One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
+
 ### Fixed (the slot level menu)
 - In the Cast and Add menus "level", the dice and "left" stand under each other in every row; on a narrow phone a long pact count wraps instead of running off the screen.
 
