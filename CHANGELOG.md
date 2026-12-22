@@ -7,6 +7,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (titles)
 - Every dialog, panel, prompt and card title is set in the text face, full ink, 20 px, with a muted second line under it; the small type beside titles, in the chat and in section heads is 14 px.
 
+### Changed (the map above an open dock)
+- With the dock open, Fit map, zooming by button or key, stepping to a token and the selected token's action bar use the part of the map above the dock.
+- Zooming out never zooms in after the dock is closed, and a dragged DM tools card goes back to where it was dropped once the dock no longer pushes it away.
+
 ### Internal (who sees a document)
 - The server can show a campaign's document to some players by name, not only to everyone or nobody. A player's list, the file and the pictures in it follow, and the DM and the players concerned are told when it changes. Nothing in the app sets it yet.
 - A document hidden at one table no longer drops out of the asset list of its own campaign's players.

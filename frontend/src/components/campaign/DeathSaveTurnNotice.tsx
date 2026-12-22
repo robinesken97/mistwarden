@@ -25,6 +25,8 @@ import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/use
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { NOTICE_EDGES_CLASS } from '@/constants/layout';
 
 // ── The open dock panel's slot (DesktopTable): on a phone or a tablet the prompt goes in the panel, under its header ──
 
@@ -71,9 +73,15 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
  * beside them, and their shadows are not cut at the sides. Mounted once.
  */
 export function TableNoticeHost() {
+  const cover = useTableChrome((st) => st.mapCover);
+  // shortcut: added to the box's own distance from the header and the tabs, which stand beside the map; drop that once they float over it.
+  const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
   return (
     <FloatingLayer>
-      <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex items-start justify-center px-3 min-[1024px]:top-[calc(4.5rem+env(safe-area-inset-top))] min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]">
+      <div
+        className={`pointer-events-none fixed inset-x-0 ${NOTICE_EDGES_CLASS} z-50 flex items-start justify-center px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]`}
+        style={{ marginTop: clear(cover.top), marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: cover.left || undefined }}
+      >
         <div className="pointer-events-auto flex max-h-full w-full max-w-[48rem] flex-col has-[>div>:empty]:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
           <div className="-mx-3 -mb-3 flex min-h-0 flex-col-reverse overflow-y-auto px-3 pb-3">
             <div ref={setFloatSlot} className="flex shrink-0 flex-col gap-2" />

@@ -21,6 +21,7 @@ import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
 import { BlockHeader } from '@/components/ui/Block';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 
 /** A caption above its control: the shared field label (SettingsBlocks FieldLabel), 12 px of ink over the control (the card's gap); a value may sit at its right. */
 export function Caption({ children, value, slider = false, id }: { children: ReactNode; value?: ReactNode; slider?: boolean; id?: string }) {
@@ -336,23 +337,30 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
 /**
  * Where a card or popover beside the rail goes: left of the rail (8 px),
  * aligned with its cell's bottom (`bottom`) or top, moved to stay inside the
- * map shown (the nearest [data-rail-area]), 8 px in from its edges. Placed
- * inside the cell's own box (RailCell), so a press on the cell stays inside.
+ * map shown (the nearest [data-rail-area], less what covers the map where
+ * that area is the whole of it), 8 px in from its edges. Placed inside the
+ * cell's own box (RailCell), so a press on the cell stays inside.
+ * shortcut: the card keeps its own width, so a left cover that left less than
+ * that beside the rail would lie over it; narrow it once something covers the left.
  */
 function useBesideRail(align: 'top' | 'bottom') {
   const ref = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ style: CSSProperties; before: number; after: number } | null>(null);
+  const cover = useTableChrome((st) => st.mapCover);
   useLayoutEffect(() => {
     const el = ref.current;
     const cell = el?.parentElement;
     const rail = el?.closest('nav');
     const area = el?.closest<HTMLElement>('[data-rail-area]');
     if (!el || !cell || !rail || !area) return;
+    // A centred rail's own box already stops short of the cover.
+    const over = area.dataset.railArea === 'inset' ? NO_COVER : cover;
     const place = () => {
       const c = cell.getBoundingClientRect();
       const r = rail.getBoundingClientRect();
-      const a = area.getBoundingClientRect();
-      const height = Math.max(0, a.height - 16);
+      const box = area.getBoundingClientRect();
+      const a = { top: box.top + over.top, bottom: box.bottom - over.bottom };
+      const height = Math.max(0, a.bottom - a.top - 16);
       const top = a.top + 8 - c.top;
       setBox({
         style: { top, right: c.right - r.left + 8, height },
@@ -366,7 +374,7 @@ function useBesideRail(align: 'top' | 'bottom') {
     watch.observe(area);
     watch.observe(rail);
     return () => watch.disconnect();
-  }, [align]);
+  }, [align, cover]);
   return { ref, box };
 }
 
