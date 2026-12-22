@@ -256,7 +256,7 @@ describe('every SRD spell has a symbol on purpose', () => {
     Conjuration: ['Conjure Celestial', 'Conjure Elemental', 'Conjure Fey', 'Conjure Minor Elementals', 'Find Steed', 'Floating Disk', 'Guardian of Faith', 'Instant Summons', 'Maze', 'Planar Ally', 'Unseen Servant'],
     Divination: ['Commune', 'Divination', 'Foresight', 'Telepathic Bond'],
     Enchantment: ['Antipathy/Sympathy', 'Compulsion'],
-    Evocation: ['Contingency', 'Divine Word', 'Faerie Fire', 'Forcecage', 'Resilient Sphere'],
+    Evocation: ['Contingency', 'Divine Word', 'Resilient Sphere'],
     Illusion: ["Arcanist's Magic Aura", 'Creation', 'Hallucinatory Terrain', 'Hypnotic Pattern', 'Mirage Arcane', 'Mislead', 'Phantom Steed', 'Programmed Illusion', 'Project Image', 'Seeming'],
     Necromancy: ['Astral Projection', 'Eyebite', 'Magic Jar'],
     Transmutation: ['Alter Self', 'Animate Objects', 'Awaken', 'Glibness', 'Prestidigitation', 'Shillelagh', 'Spider Climb', 'Thaumaturgy'],
@@ -277,7 +277,7 @@ describe('every SRD spell has a symbol on purpose', () => {
       else expect(Boolean(symbol.mark || symbol.damage || symbol.smite !== undefined) || symbol.src !== spellSymbolPick(r.school).src, r.name).toBe(true);
     }
     expect(school).toEqual(SCHOOL_GLYPH);
-    expect(counts).toEqual({ glyph: 29, icon: 188, damage: 49, area: 1, healing: 2, school: 50 });
+    expect(counts).toEqual({ glyph: 37, icon: 188, damage: 43, area: 1, healing: 2, school: 48 });
   });
   it('maps only SRD names, and no name twice over an own glyph', () => {
     const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));

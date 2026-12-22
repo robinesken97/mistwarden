@@ -265,6 +265,14 @@ The options of a class feature's choice (Fighting Style, Eldritch Invocations, P
 | `frontend/src/assets/library-icons/choice-wolf-head.svg` | wolf-head | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-imprisoned.svg` | imprisoned | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-robe.svg` | robe | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-fire-spell-cast.svg` | fire-spell-cast | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-burning-meteor.svg` | burning-meteor | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-lightning-storm.svg` | lightning-storm | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-frozen-arrow.svg` | frozen-arrow | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-disintegrate.svg` | disintegrate | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-bird-cage.svg` | bird-cage | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-three-burning-balls.svg` | three-burning-balls | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-aura.svg` | aura | Icons by Lorc from game-icons.net, CC BY 3.0 |
 
 ## Campaign Export/Import Libraries
 

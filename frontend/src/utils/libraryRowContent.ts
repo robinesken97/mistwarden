@@ -20,6 +20,7 @@ import { srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { srdChargedItem, SRD_POTION_ROLLS } from '@/utils/rules/effects/chargedItems';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageParts } from '@/utils/spellDice';
+import { spellKey } from '@/utils/spellKinds';
 import { SRD_SPELL_MARKS, type SpellMark } from '@/utils/spellMarks';
 import { damageDiscIcon, smiteDiscIcon, spellMarkDiscIcon } from '@/components/campaign/spellMarkIcons';
 import type { SmiteSign } from '@/components/ui/SmiteIcon';
@@ -347,7 +348,7 @@ export type SpellTier = 'greater' | 'mass';
 
 /**
  * SRD 5.1 spell names (lower case) to the glyph file (assets/library-icons/glyph-<name>.svg) that is theirs. Names only from the SRD; a spell not
- * here is drawn by what it does, then by its school. shortcut: about 25 of the ~320 SRD spells so far, the rest in the same table when the owner approves the look.
+ * here is drawn by what it does, then by its school. shortcut: under 40 of the ~320 SRD spells so far, the rest in the same table when the owner approves the look.
  */
 export const SRD_SPELL_GLYPHS: Record<string, string> = {
   'fireball': 'fire-bomb', 'fire bolt': 'fire-ray', 'lightning bolt': 'lightning-branches', 'magic missile': 'arrow-cluster',
@@ -356,6 +357,8 @@ export const SRD_SPELL_GLYPHS: Record<string, string> = {
   'counterspell': 'cancel', 'bless': 'prayer', 'sleep': 'night-sleep', 'misty step': 'teleport', 'revivify': 'heart-wings',
   'cure wounds': 'hand-bandage', 'healing word': 'healing', 'heal': 'health-increase', 'lesser restoration': 'lotus',
   'invisibility': 'invisible-face', 'hold person': 'imprisoned',
+  'produce flame': 'fire-spell-cast', 'flaming sphere': 'burning-meteor', 'call lightning': 'lightning-storm', 'ray of frost': 'frozen-arrow',
+  'disintegrate': 'disintegrate', 'forcecage': 'bird-cage', 'scorching ray': 'three-burning-balls', 'faerie fire': 'aura',
 };
 /** A family's higher spell whose name has no "Mass" or "Greater" in front: the base spell and its tier. */
 const SPELL_TIERS: Record<string, [base: string, SpellTier]> = { 'hold monster': ['hold person', 'greater'] };
@@ -370,8 +373,6 @@ function spellFamily(key: string, table: Record<string, unknown>, tiers: typeof 
   return base ? [base, m[1] as SpellTier] : null;
 }
 // An iPad types a curly apostrophe: "Hunter’s Mark" is the same spell.
-const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');
-
 /** The glyph a spell's name earns, with its tier. The dice log's cast lines read this alone (PlayRollLog.tsx), so it knows glyph files only; `spellMarkOf` has the other symbols. */
 export function spellOwnSymbol(name: string | null | undefined): { src: string; tier?: SpellTier } | null {
   const family = spellFamily(spellKey(name), SRD_SPELL_GLYPHS, SPELL_TIERS);
