@@ -229,6 +229,8 @@ import { CLIMB_SETTLED_MS, clearClimb, clearOwnClimbs, FIRST_LEVEL, hasLevels, h
 import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
+import { openRect } from './map/mapCover';
+import { ABOVE_PHONE_TABS_CLASS } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 
 /**
@@ -356,8 +358,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const compact = isPhoneLayout(tableLayout);
   const narrow = useCompactLayout();
   const fillFit = tableLayout === 'phone' || tableLayout === 'tablet';
-  // How much of the map's foot an open dock covers (DesktopTable): the rail,
-  // the token card and the strips stand above it.
+  // What lies over the map (tableChromeStore): the rail, the cards and the
+  // strips stand clear of it, and the view is fitted and followed in the rest
+  // (`openArea`). The canvas keeps its size, and is drawn all over.
   const mapCover = useTableChrome((st) => st.mapCover);
   // Three stacked canvases. `canvasRef` is the TOP canvas — it
   // receives all pointer input and holds the overlay draw layer; terrain and
@@ -392,6 +395,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [showGrid, setShowGrid] = useState(true);
   const [hoverCoords, setHoverCoords] = useState<{ x: number; y: number } | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  const openArea = openRect(canvasSize, mapCover);
+  // For the state words over the whole map: their ground fills it, they stand in what is uncovered.
+  const coverPadding = `${mapCover.top}px ${mapCover.right}px ${mapCover.bottom}px ${mapCover.left}px`;
   // The screen's pixel ratio, as the browser reports it. It changes with the
   // browser's zoom and when the window moves to a screen of another density.
   const [deviceRatio, setDeviceRatio] = useState(readDeviceRatio);
@@ -889,7 +895,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     gridOffsetX: currentMap?.gridOffsetX,
     gridOffsetY: currentMap?.gridOffsetY,
     // Down to the whole-map fit, which for a large map is below a tenth.
-    minZoom: Math.min(0.1, wholeMapFit(canvasSize, currentMap)),
+    minZoom: Math.min(0.1, wholeMapFit(openArea, currentMap)),
     maxZoom: 3,
   });
 
@@ -1579,7 +1585,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     lastFittedMapIdRef.current = currentMap.id;
     // On a tablet or a phone upright the map fills the screen (fitToScreen's
     // fill), round a player's own token.
-    mapControls.fitToScreen(canvasSize.width, canvasSize.height, fillFit, fitFocus());
+    mapControls.fitToScreen(openArea.width, openArea.height, fillFit, fitFocus(), openArea);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mapControls is a new object each render; lastFittedMapIdRef keeps the fit to once per map
   }, [mapShown, currentMap?.id, canvasSize.width, canvasSize.height]);
 
@@ -3547,7 +3553,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // The carry is still recorded while it is put down, so the hold ends
         // even before a render has caught up with the drag's pick-up.
         const token = useGameStore.getState().tokens[carry.tokenId];
-        if (token && at && currentMap) {
+        // A captured finger or pen lifts on the canvas even with a card over
+        // it: lifted over one (`data-table-card`), the token goes back.
+        const onCard = at && document.elementFromPoint?.(at.e.clientX, at.e.clientY)?.closest('[data-table-card]');
+        if (token && at && currentMap && !onCard) {
           const free = freeCarryAt(at.e, at.gridPoint, carry.pointOffset, token.size);
           const square = carriedSquare({ square: at.gridCoords, offset: carry.offset, free }, token.size, currentMap);
           if (carry.group) putDownGroup(token, carry.group, square, carrySnaps(free));
@@ -4407,14 +4416,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * least 48 px, `keepInViewMargin`), and
    * say how far it panned, in canvas pixels.
    */
-  const keepInView = (token: Token, area: { width: number; height: number } = canvasSize): { dx: number; dy: number } => {
+  const keepInView = (token: Token, area: { x: number; y: number; width: number; height: number } = openArea): { dx: number; dy: number } => {
     if (!currentMap) return { dx: 0, dy: 0 };
     const centre = tokenCentre(token, gridFrame(currentMap));
-    const onScreen = {
-      x: centre.x * mapControls.zoom + mapControls.panOffset.x,
-      y: centre.y * mapControls.zoom + mapControls.panOffset.y,
+    const inArea = {
+      x: centre.x * mapControls.zoom + mapControls.panOffset.x - area.x,
+      y: centre.y * mapControls.zoom + mapControls.panOffset.y - area.y,
     };
-    const pan = panToKeepInView(onScreen, area, keepInViewMargin(currentMap.gridSize * mapControls.zoom));
+    const pan = panToKeepInView(inArea, area, keepInViewMargin(currentMap.gridSize * mapControls.zoom));
     if (pan.dx !== 0 || pan.dy !== 0) mapControls.panBy(pan.dx, pan.dy);
     return pan;
   };
@@ -4494,8 +4503,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const rect = canvasRef.current?.getBoundingClientRect();
     if (!rect) return;
     keepInView(token, edge.side === 'right'
-      ? { width: Math.min(canvasSize.width, edge.at - rect.left), height: canvasSize.height }
-      : { width: canvasSize.width, height: Math.min(canvasSize.height, edge.at - rect.top) });
+      ? { ...openArea, width: Math.min(openArea.x + openArea.width, edge.at - rect.left) - openArea.x }
+      : { ...openArea, height: Math.min(openArea.y + openArea.height, edge.at - rect.top) - openArea.y });
   };
 
   /** Whether the next token menu to open puts the cursor on its first item. */
@@ -5143,7 +5152,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   };
   // What the rail's cells do.
   const mapControlActions: MapControlsActions = {
-    fit: () => mapControls.fitToScreen(canvasSize.width, canvasSize.height, fillFit, fitFocus()),
+    fit: () => mapControls.fitToScreen(openArea.width, openArea.height, fillFit, fitFocus(), openArea),
     toggleRuler: () => { if (!showRuler) putRailCardsAway('measure'); handleToggleRuler(); },
     toggleAoE: () => { if (!showAoE) putRailCardsAway('aoe'); handleToggleAoE(); },
     toggleTools: () => (stackShown ? hideTools() : showTools()),
@@ -5407,16 +5416,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // one group of its cells.
   const railViewCount = compact ? 2 : 5;
   const railGroups = compact ? [railViewCount + railToolCount + railGmCount] : [railViewCount, railToolCount, railGmCount];
-  // The map shown above an open dock, and on a phone above the strip and
+  // The map shown between what lies over it, and on a phone above the strip and
   // notes at the map's foot, which the rail fits into.
-  const railBottom = mapCover + (compact ? dockHeight ?? 0 : 0);
-  const shownMapHeight = canvasSize.height - railBottom;
+  const railBottom = mapCover.bottom + (compact ? dockHeight ?? 0 : 0);
+  const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
   const railPx = railWidth(railTwoCol ? 2 : 1, coarsePointer ? 44 : 40) * rootScale;
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
-  const statSlots = !compact && canvasSize.width >= 800 ? 2 : 1;
+  const statSlots = !compact && openArea.width >= 800 ? 2 : 1;
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
-  const zoomCenter = { x: canvasSize.width / 2, y: canvasSize.height / 2 };
+  const zoomCenter = { x: openArea.x + openArea.width / 2, y: openArea.y + openArea.height / 2 };
   // GM tools' tabs, the card's body (the GM tools cell; on a phone a strip).
   const gmToolsBody = (tab: 'fog' | 'walls' | 'lights' | 'terrain') => {
     if (!currentMap) return null;
@@ -5815,7 +5824,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       tour="as-player"
       // On a phone held upright it rises as a sheet above the tab bar, as ⋯ does.
       sheet={tableLayout === 'phone'}
-      listClassName={tableLayout === 'phone' ? 'bottom-[calc(57px+env(safe-area-inset-bottom))]' : 'w-80'}
+      listClassName={tableLayout === 'phone' ? ABOVE_PHONE_TABS_CLASS : 'w-80'}
       pressed={lookingThrough}
       dot={viewChanged}
       title={lookingThrough ? 'View: looking through a player' : viewChanged ? 'View: your view is changed' : 'View: look through someone, or change your own view'}
@@ -6055,7 +6064,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           (map/toolbarLayout.ts). It passes clicks through between the two.
           On the compact layout the toolbar is one row across the map, and
           Map controls opens what that row leaves out. */}
-      <div ref={topBandRef} className="absolute top-2 left-2 right-0 flex flex-wrap items-start gap-2 pointer-events-none">
+      <div
+        ref={topBandRef}
+        className="absolute top-2 left-2 right-0 flex flex-wrap items-start gap-2 pointer-events-none"
+        style={{ marginTop: mapCover.top || undefined, marginLeft: mapCover.left || undefined, marginRight: mapCover.right || undefined }}
+      >
 
         {/* Spirit Realm indicator — shown to players when in spirit realm (global or personal) */}
         {viewerInSpiritRealm && (
@@ -6075,7 +6088,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           bar: As player ▾ and ⋯'s Mapmaker. On a phone in two columns the
           Spirit Layer goes out with the DM's layers. */}
       {/* Not while a dock taken up to the top bar leaves no map to work on. */}
-      {!(mapCover > 0 && shownMapHeight < 2 * railCellPx) && <MapRail
+      {!((mapCover.top > 0 || mapCover.bottom > 0) && shownMapHeight < 2 * railCellPx) && <MapRail
           view={railView}
           tools={compact && railTwoCol ? railTools.filter((cell) => cell !== railSpirit) : railTools}
           gm={compact && railTwoCol ? [railSpirit, ...railGm] : railGm}
@@ -6083,6 +6096,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           slim={compact}
           // Centred on the shown map, above an open dock, except on the wide layout.
           centred={tableLayout !== 'wide'}
+          top={mapCover.top}
+          right={mapCover.right}
           bottom={railBottom}
           // Out of the way of a card or popover beside the rail.
           hint={railHint.shown && !railCard && !railPopover && !paint.on && !statCardsOpen
@@ -6114,8 +6129,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         const top = Math.min(...boxes.map((b) => b.top)) * mapControls.zoom + mapControls.panOffset.y;
         const bottom = Math.max(...boxes.map((b) => b.bottom)) * mapControls.zoom + mapControls.panOffset.y;
         const y = (top + bottom) / 2;
-        // Off screen, it has nothing to stand beside.
-        if (canvasSize.width > 0 && (x < 0 || y < 0 || x > canvasSize.width || y > canvasSize.height)) return null;
+        // Off screen or under what covers the map, it has nothing to stand beside.
+        if (canvasSize.width > 0 && (x < openArea.x || y < openArea.y || x > openArea.x + openArea.width || y > openArea.y + openArea.height)) return null;
         return (
           <TokenActionBar
             label={many ? `${shown.length} tokens actions` : `${tokenDisplayName(selectedToken)} actions`}
@@ -6123,7 +6138,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             actions={actions}
             // Clear of the rings round it (a fixed gap on screen) and its line.
             anchor={{ x, top: top - TOKEN_RINGS_CLEARANCE - 4, bottom: bottom + TOKEN_RINGS_CLEARANCE + 4 }}
-            bounds={{ width: canvasSize.width - railPx - BAND_GAP, height: canvasSize.height }}
+            bounds={{ left: openArea.x, top: openArea.y, width: openArea.x + openArea.width - railPx - BAND_GAP, height: openArea.y + openArea.height }}
           />
         );
       })()}
@@ -6137,9 +6152,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           band={topBand}
           // Mapmaker's own header heads the stack and is its handle (StackHandle).
           label={null}
-          corner={{ top: BAND_GAP, right: BAND_GAP + railPx + BAND_GAP }}
+          corner={{ top: BAND_GAP + mapCover.top, right: BAND_GAP + railPx + BAND_GAP + mapCover.right }}
+          cover={mapCover}
           // Above an open dock, and on a phone the strip and notes at the map's foot, however tall.
-          roomBelow={compact && dockHeight !== null ? mapCover + dockHeight + BAND_GAP : mapCover > 0 ? mapCover + BAND_GAP : undefined}
+          roomBelow={compact && dockHeight !== null ? mapCover.bottom + dockHeight + BAND_GAP : mapCover.bottom > 0 ? mapCover.bottom + BAND_GAP : undefined}
         >
             <PaintControls
               settings={paint.settings}
@@ -6253,9 +6269,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           ruler's hint for one with no token, stacked up from the foot, above
           the token card's row (8 + 60 + 8 px). */}
       {(noTokenNote || rulerNeedsToken) && !compact && (
-        <div className={`absolute bottom-19 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-2rem)] flex flex-col items-center gap-2 pointer-events-none`}>
-          {noTokenNote && <div className={MAP_NOTE}>{noTokenNote}</div>}
-          {rulerNeedsToken && <div className={MAP_NOTE}>{RULER_NEEDS_TOKEN}</div>}
+        <div className="pointer-events-none absolute" style={mapCover}>
+          <div className="absolute bottom-19 left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-2rem)] flex flex-col items-center gap-2 pointer-events-none">
+            {noTokenNote && <div className={MAP_NOTE}>{noTokenNote}</div>}
+            {rulerNeedsToken && <div className={MAP_NOTE}>{RULER_NEEDS_TOKEN}</div>}
+          </div>
         </div>
       )}
 
@@ -6276,7 +6294,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }}
             // The rail stands over the map's right edge: the card keeps to the room beside it, with the stat block cards' gap.
             bounds={{ width: Math.max(0, canvasSize.width - railPx - BAND_GAP), height: canvasSize.height }}
-            bottomInset={mapCover}
+            cover={mapCover}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
             setOff={selectedArea.kind === 'trigger' && isGM && !previewing ? { who: setOffAt?.name ?? null, run: () => void setOffTrigger(selectedArea.id) } : undefined}
@@ -6288,7 +6306,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {isGM && !previewing && (
         <StatBlockCards
           phone={compact}
-          place={{ top: BAND_GAP, right: BAND_GAP + railPx + BAND_GAP, bottom: mapCover + BAND_GAP }}
+          place={{ top: BAND_GAP + mapCover.top, right: BAND_GAP + railPx + BAND_GAP + mapCover.right, bottom: mapCover.bottom + BAND_GAP }}
           gameSystem={playedGameSystem(campaign?.gameSystem)}
           onRoll={(token, expression, purpose) => rollAtTable(token.id)(expression, purpose, tokenPublicName(token))}
         />
@@ -6319,7 +6337,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* The map's bottom-left corner, above an open dock: the square under
           the pointer and how far a held token has come, or the token card.
           On a phone not while a strip is up, which leaves little map to draw on. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0" style={{ bottom: mapCover }}>
+      <div className="pointer-events-none absolute" style={mapCover}>
         {cornerPanelShown && !compact && (
           <div className="absolute bottom-2 left-2 glass-panel px-3 py-1.5 bg-parchment/90 backdrop-blur-xs flex items-baseline gap-3">
             {cornerPanelText}
@@ -6337,7 +6355,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           Draw strip's height is a share of the map's (cqh). It lets presses
           through to the map, except on its controls. */}
       {compact && (
-        <div data-map-dock="" className="absolute inset-x-0 top-0 z-30 flex flex-col justify-end pointer-events-none [container-type:size]" style={{ bottom: mapCover }}>
+        <div data-map-dock="" className="absolute z-30 flex flex-col justify-end pointer-events-none [container-type:size]" style={mapCover}>
           {/* What the dock holds, measured: the GM's stack stops above it. */}
           <div ref={dockContentRef} className="flex min-h-0 flex-col">
             <div className={`${DOCK_ROW} flex flex-col gap-2 pb-2`}>
@@ -6374,7 +6392,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {/* Image Loading State */}
       {shownImageState === 'loading' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-parchment/80">
+        <div className="absolute inset-0 flex items-center justify-center bg-parchment/80" style={{ padding: coverPadding }}>
           <div className="text-center">
             <div className="w-8 h-8 border-4 border-moss-green/30 border-t-moss-green rounded-full animate-spin mx-auto mb-2" />
             <p className="text-sm text-stone-gray">Loading map...</p>
@@ -6384,7 +6402,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {/* No Picture State: an imported map whose picture the export left out */}
       {shownImageState === 'missing' && (
-        <div className="absolute inset-0 flex items-center justify-center bg-parchment/80">
+        <div className="absolute inset-0 flex items-center justify-center bg-parchment/80" style={{ padding: coverPadding }}>
           <div className="glass-panel p-4 text-center max-w-sm">
             <p className="text-sm text-brand-ink mb-1">This map has no picture.</p>
             <p className="text-xs text-stone-gray">
@@ -6399,7 +6417,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Image Error State. A new picture that did not load leaves the one
           before it drawn, and presses pass through the message to the map. */}
       {(shownImageState === 'error' || shownImageState === 'kept') && (
-        <div className={`absolute inset-0 flex items-center justify-center ${shownImageState === 'kept' ? 'pointer-events-none' : 'bg-parchment/80'}`}>
+        <div className={`absolute inset-0 flex items-center justify-center ${shownImageState === 'kept' ? 'pointer-events-none' : 'bg-parchment/80'}`} style={{ padding: coverPadding }}>
           <div className="glass-panel p-4 text-center">
             <p className="text-sm text-danger-ink mb-2">{imageError}</p>
             <p className="text-xs text-stone-gray">Check map image URL.</p>
@@ -6409,7 +6427,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
       {/* No Map State */}
       {shownImageState === 'none' && (
-        <div className="absolute inset-0 flex items-center justify-center">
+        <div className="absolute inset-0 flex items-center justify-center" style={{ padding: coverPadding }}>
           <div className="text-center">
             <Grid3x3 className="w-12 h-12 text-brand-ink/30 mx-auto mb-3" />
             <p className="text-sm text-warm-gray mb-2">No map loaded</p>

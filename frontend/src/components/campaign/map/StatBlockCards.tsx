@@ -19,6 +19,7 @@ import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
+import { PHONE_SHEET_EDGES } from '@/constants/layout';
 import { Block, Hint } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
@@ -68,7 +69,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         height={height}
         onHeightChange={setHeight}
         onClose={() => { close(first.token.id); setHeight('half'); }}
-        edges={{ top: '3.25rem', bottom: 'calc(57px + env(safe-area-inset-bottom))' }}
+        edges={PHONE_SHEET_EDGES}
       >
         <Block className="px-4 pb-4">
           <Hint>{squareOf(first.token)}</Hint>
