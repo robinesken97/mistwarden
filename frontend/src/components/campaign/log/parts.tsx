@@ -106,7 +106,7 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   // Skill, save and die rings are flat with a secondary symbol; what a spell or effect does keeps the spell's look.
   const quiet = symbol.kind === 'ability' || symbol.kind === 'skill' || symbol.kind === 'save' || symbol.kind === 'die' || symbol.kind === 'initiative';
   const Icon = symbol.kind === 'ability' || symbol.kind === 'skill' ? Dices : GLYPH[symbol.kind];
-  const iconClass = head ? 'size-3.5' : Icon === Dices ? 'size-[1.375rem] @max-[23.125rem]/log:size-5' : GLYPH_PX;
+  const iconClass = head ? 'size-3.5' : Icon === Dices ? 'size-[1.375rem] [&_:is(path,rect)]:[vector-effect:non-scaling-stroke] @max-[23.125rem]/log:size-5' : GLYPH_PX;
   return (
     <span aria-hidden="true" className="flex">
       <SymbolDisc ring={colour} fill={quiet ? FLAT : 'transparent'} glyph={quiet ? SECONDARY : INK} className={className}>

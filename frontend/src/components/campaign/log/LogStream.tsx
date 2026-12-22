@@ -133,8 +133,8 @@ export default function LogStream({ blocks, defaultOpen }: { blocks: readonly Lo
     return next;
   });
   return (
-    // Text as the approved sketch draws it: the browser's own smoothing, not the app's thinner one.
-    <div className="@container/log [-webkit-font-smoothing:auto]">
+    // Text as the approved sketch draws it: the browser's own smoothing, not the app's thinner one, and figures that are not tabular in formulas.
+    <div className="@container/log [-webkit-font-smoothing:auto] [&_[data-dice-term]]:[font-variant-numeric:lining-nums]!">
       {blocks.map((block, i) => {
         if (block.kind === 'round') return <RoundHead key={block.key} round={block.round} />;
         return <Group key={block.key} group={block} open={open} onToggle={toggle} first={i === 0} afterRound={blocks[i - 1]?.kind === 'round'} />;

@@ -112,7 +112,7 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
             {term.dice.length > 1 && <Dice dice={term.dice.slice(0, -1)} size={24} trim="all" />}
             {(term.dice.length > 0 || term.bonus !== null || term.type) && (
               // The last die stays with what is added and with its damage symbol when the line wraps.
-              <span data-log-tail="" className="flex items-center gap-1.5 whitespace-nowrap">
+              <span data-log-tail="" className="flex min-h-5 items-center gap-1.5 whitespace-nowrap">
                 <Dice dice={term.dice.slice(-1)} size={24} trim="all" />
                 {term.bonus !== null && <b className={cn('text-sm font-bold text-ink lining-nums', CAP)}>{signed(term.bonus)}</b>}
                 {term.type && <><Cut size={16}><DamageTypeIcon type={term.type} size={16} /></Cut><Hidden>{damageTypeName(term.type)}</Hidden></>}
@@ -144,7 +144,7 @@ function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS
             <b className={cn('mr-1 font-bold', CAP)}>{of === 'save' && abilities.length ? `${abilities.map((a) => a.toUpperCase()).join(' or ')} save` : label ?? WORDS[of]}</b>
             {faces.length > 0
               ? <span className={CAP}>{faces.join(' + ')}{bonus !== 0 && ` ${signed(bonus)}`}</span>
-              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} className={cn(CAP, 'proportional-nums')} />}
+              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} className={CAP} />}
             <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
               <span className={CAP}>=</span>
               <b className={cn('font-bold', CAP)}>{roll.total}</b>

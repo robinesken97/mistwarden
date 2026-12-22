@@ -94,13 +94,20 @@ describe('the log rows', () => {
 
   it('writes a single d20 as its face and bonus and shows more dice under their formula', () => {
     const { container } = render(<LogStream blocks={LONG} defaultOpen={openable(LONG)} />);
-    expect(row(container, 'dragon').querySelector('[data-log-formula]')).toHaveTextContent('Save20 + 7= 27');
+    expect(row(container, 'dragon').querySelector('[data-log-formula]')).toHaveTextContent('DEX save20 + 7=27');
     expect(row(container, 'twelve').querySelectorAll('[data-log-details] [role="img"][aria-label^="d6"]')).toHaveLength(12);
   });
 
   it("writes a skill check's formula under the skill's name", () => {
     const { container } = render(<LogStream blocks={EVENING} defaultOpen={['perception']} />);
-    expect(row(container, 'perception').querySelector('[data-log-formula]')).toHaveTextContent('Perception12 + 5= 17');
+    expect(row(container, 'perception').querySelector('[data-log-formula]')).toHaveTextContent('Perception12 + 5=17');
+  });
+
+  it('reads dice the row already shows as their faces, without showing them again', () => {
+    const { container } = render(<LogStream blocks={EVENING} defaultOpen={openable(EVENING)} />);
+    const plain = [...container.querySelectorAll('[data-log-formula]')].find((f) => f.textContent?.startsWith('Roll'))!;
+    expect(plain).toHaveTextContent('Roll4 + 6 + 3=13');
+    expect(plain.parentElement!.querySelector('[data-log-dice]')).toBeNull();
   });
 
   it("keeps a state with the name's last word, and a ledger's last die with what is added", () => {
