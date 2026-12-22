@@ -40,7 +40,8 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
   const cast = async (over: Partial<CastRequest> = {}) => {
     await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true, concentration: { spell: 'Divine Favor' }, ...over }); });
   };
-  return { hook, order, emitEffectApply, cast, problem: () => hook.result.current.sheetProblem };
+  const asks = () => hook.result.current.sheetProps.live!.effectAsks!({ name: 'Divine Favor', spellLevel: 1, slotLevel: 1, ritual: false, spend: true });
+  return { hook, order, emitEffectApply, cast, asks, problem: () => hook.result.current.sheetProblem };
 }
 const token = (id: string, characterId: string | null = null) => ({ id, name: id, characterId }) as unknown as Token;
 const select = (t: Token) => useGameStore.setState({ tokens: { [t.id]: t }, selectedTokenId: t.id });
@@ -84,14 +85,14 @@ describe('a caster-only spell cast from the sheet', () => {
     expect(emitEffectApply).toHaveBeenCalledTimes(1);
   });
 
-  it('puts nothing in force by hand, without a table, for a kept concentration, another spell, or a refused cast', async () => {
+  it('puts nothing in force by hand, without a table (and says so), for a kept concentration, another spell, or a refused cast', async () => {
     const manual = setup({ automation: { effects: 'manual' } });
     await manual.cast();
     expect(manual.emitEffectApply).not.toHaveBeenCalled();
     const off = setup({ noTable: true });
     await off.cast();
     expect(off.order).toEqual(['saved', 'said']);
-    expect(off.problem()).toBeNull();
+    expect(off.problem()).toBe('Divine Favor was cast. No table is joined, so its effect is not applied.');
     const { cast, emitEffectApply } = setup();
     await cast({ keepConcentration: true });
     await cast({ name: 'Bless', concentration: { spell: 'Bless' } });
@@ -99,6 +100,16 @@ describe('a caster-only spell cast from the sheet', () => {
     const refused = setup({ expended: 4 });
     await refused.cast();
     expect(refused.emitEffectApply).not.toHaveBeenCalled();
+  });
+
+  it('asks on suggest only, and puts nothing in force when the player said no', async () => {
+    const asked = setup();
+    expect(asked.asks()).toBe(true);
+    await asked.cast({ noEffect: true });
+    expect(asked.emitEffectApply).not.toHaveBeenCalled();
+    expect(setup({ automation: { effects: 'auto' } }).asks()).toBe(false);
+    expect(setup({ automation: { effects: 'manual' } }).asks()).toBe(false);
+    expect(setup({ noTable: true }).asks()).toBe(false);
   });
 
   it('says so when the slot is spent and the effect did not start, and that it may have when nobody answered', async () => {

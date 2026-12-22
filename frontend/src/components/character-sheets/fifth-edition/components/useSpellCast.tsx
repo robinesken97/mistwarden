@@ -62,7 +62,7 @@ export const castingTimeOf = (row: { spell: Spell; linked: SpellSummary | null }
 /** A slot level, the ritual, or nothing to choose (a cantrip, an innate spell). */
 type Choice = CastRow['choice'] | null;
 /** What a cast may still ask after its level, in the order it asks. */
-const STEPS = ['armor', 'options', 'use', 'slot', 'concentration'] as const;
+const STEPS = ['armor', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
 type Step = (typeof STEPS)[number];
 /** Where the open window stands; `spend` once a question has answered it (else the automation rule decides). */
 interface Flow { choice: Choice; step: Step | 'menu'; spend?: boolean }
@@ -118,7 +118,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, armor, hea
   healsOther: boolean; onHealsOther: (on: boolean) => void; onRollDamage?: SheetRollHandler;
   back: { label: 'Back' | 'Cancel'; go: () => void };
   /** `spend` where the question decides it; `keep` the concentration held. */
-  onAnswer: (answer?: { spend?: boolean; keep?: boolean }) => void;
+  onAnswer: (answer?: { spend?: boolean; keep?: boolean; effect?: boolean }) => void;
 }) {
   const id = useId();
   const phone = useMediaQuery(PHONE);
@@ -136,6 +136,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, armor, hea
     : step === 'use' ? `Spend a use of ${spell.name}?`
     : step === 'slot' ? `Spend a ${levelName(level!).replace(' level', '-level')}${pact ? ' pact' : ''} slot?`
     : step === 'concentration' ? `End concentration on ${held?.spell}?`
+    : step === 'effect' ? `Start the effect of ${spell.name}?`
     : choice === 'ritual' ? 'Cast as a ritual' : `Cast at ${levelName(level ?? spell.level)}`;
   return (
     <div data-cast-picker data-cast-confirm={step === 'armor' || undefined} data-autofocus ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container text-sm text-ink outline-none">
@@ -191,6 +192,9 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, armor, hea
         </>) : step === 'concentration' ? (<>
           <Button variant="soft" onClick={() => onAnswer({ keep: true })}>Keep it</Button>
           <Button variant="soft-accent" onClick={() => onAnswer({ keep: false })}>End it</Button>
+        </>) : step === 'effect' ? (<>
+          <Button variant="soft" onClick={() => onAnswer({ effect: false })}>No effect</Button>
+          <Button variant="soft-accent" onClick={() => onAnswer({ effect: true })}>Start it</Button>
         </>) : <Button variant="soft-accent" onClick={() => onAnswer()}>Cast</Button>}
       </div>
     </div>
@@ -417,27 +421,29 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { level, damage: !!linked?.damage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
   };
-  const asks = (step: Step, choice: Choice) => {
+  const asks = (step: Step, choice: Choice, keep = false) => {
     if (step === 'armor') return castBlock?.mode === 'suggest';
     if (step === 'use') return innateAsks;
     if (step === 'slot') return mode === 'ask' && typeof choice === 'number';
     if (step === 'concentration') return asksToEnd;
+    // A concentration kept starts nothing (castEffect.ts), so it is not asked about.
+    if (step === 'effect') return !!live?.effectAsks?.(build(slotLevelOf(choice), false, keep));
     if (slotless) return false;
     const { fitting, overchannels } = castingOptions(choice);
     const heal = healAt(slotLevelOf(choice));
     // Healing that does not roll with the cast is rolled here; the one that does asks only about healing oneself too.
     return fitting.length > 0 || overchannels || (!!heal && (!auto || heal.selfTerms.length > 0));
   };
-  const finish = (choice: Choice, spend: boolean | undefined, keep: boolean) => {
+  const finish = (choice: Choice, spend: boolean | undefined, keep: boolean, effect = true) => {
     // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
     const { picked, overchanneled } = castingOptions(choice);
     refocus.current = true;
     setFlow(null);
-    void casting.run('cast', () => live?.cast(build(slotLevelOf(choice), spend ?? ((typeof choice === 'number' || !!innate) && mode === 'spend'), keep, { metamagic: picked, overchannel: overchanneled })));
+    void casting.run('cast', () => live?.cast({ ...build(slotLevelOf(choice), spend ?? ((typeof choice === 'number' || !!innate) && mode === 'spend'), keep, { metamagic: picked, overchannel: overchanneled }), ...(!effect && { noEffect: true }) }));
   };
   /** On to the next question after `after`, or the cast. */
   const advance = (choice: Choice, after: Step | null, spend?: boolean, keep = false) => {
-    const next = STEPS.slice(after ? STEPS.indexOf(after) + 1 : 0).find((step) => asks(step, choice));
+    const next = STEPS.slice(after ? STEPS.indexOf(after) + 1 : 0).find((step) => asks(step, choice, keep));
     if (!next) return finish(choice, spend, keep);
     single?.claim();
     setFlow({ choice, step: next, spend });
@@ -513,7 +519,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
         } : null}
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage}
         back={before ? { label: 'Back', go: () => setFlow({ choice, step: before }) } : hasMenu ? { label: 'Back', go: toMenu } : { label: 'Cancel', go: close }}
-        onAnswer={(answer) => advance(choice, step, answer?.spend ?? flow?.spend, answer?.keep)} />
+        onAnswer={(answer) => (answer?.effect === false ? finish(choice, flow?.spend, false, false) : advance(choice, step, answer?.spend ?? flow?.spend, answer?.keep))} />
     );
   };
 

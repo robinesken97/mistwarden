@@ -52,6 +52,8 @@ import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
 import { casterEffect, marksTarget } from '@/utils/castEffect';
+import { withAutomationDefaults } from '@/constants/automation';
+import type { CampaignAutomation } from '@/types/librarySources';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useAttackTarget } from '../character-sheets/fifth-edition/components/AttacksList';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
@@ -348,11 +350,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // The effect of a spell that is only ever the caster's own (utils/castEffect.ts), put in force at the table. What went wrong, or null: the slot
-  // is spent by then, so the player has to hear of it. By hand (the Effects rule on manual) and without a joined table nothing is put in force.
+  // is spent by then, so the player has to hear of it. By hand (the Effects rule on manual) nothing is put in force; on suggest the cast window
+  // asked before (effectAsks).
+  const effectsRule = withAutomationDefaults(automation as CampaignAutomation | null | undefined).effects;
+  const effectOf = (request: CastRequest) => (effectsRule === 'manual' || request.noEffect ? undefined : casterEffect(request, mappings));
   const putInForce = async (request: CastRequest): Promise<string | null> => {
-    if (!socket || (automation as { effects?: string } | null | undefined)?.effects === 'manual') return null;
-    const effect = casterEffect(request, mappings);
+    const effect = effectOf(request);
     if (!effect) return null;
+    if (!socket) return `${request.name} was cast. No table is joined, so its effect is not applied.`;
     const markTarget = marksTarget(effect) && attackTarget
       ? attackTarget.characterId ? { characterId: attackTarget.characterId } : { tokenId: attackTarget.tokenId! } : undefined;
     const payload = { targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect };
@@ -535,6 +540,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     cast,
     slotsOnCast,
     concentrationMode: concentrationRule,
+    effectAsks: (request) => !!socket && effectsRule === 'suggest' && !!effectOf(request),
     endConcentration: () => void stopConcentrating(),
     concentrationCheck: concentrationSave.check,
     concentrate: (spell) => {

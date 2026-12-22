@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-11.
 /** Slice 2a: what a tap on the 5E sheet asks of it, for whoever may edit, and nothing for a reader. */
 import { describe, it, expect, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { chooseOption } from '@/test/select';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
@@ -259,6 +259,21 @@ describe('Cast', () => {
     expect(document.querySelector('[data-cast-menu]')).toBeNull();
     expect(button).toHaveFocus();
     expect(l.cast).not.toHaveBeenCalled();
+  });
+
+  it('asks whether the effect starts where the table only suggests it, and sends a no with the cast', async () => {
+    const l = live({ effectAsks: () => true });
+    render(<FifthEditionCharacterView character={caster()} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'No effect' }));
+    expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Fire Bolt', noEffect: true }));
+    await act(async () => {});
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start it' }));
+    expect(l.cast).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(l.cast).mock.lastCall![0]).not.toHaveProperty('noEffect');
   });
 
   it('one tap spends one slot of the tapped level, and a double click no second one', async () => {

@@ -35,6 +35,8 @@ export interface CastRequest {
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
   keepConcentration?: boolean;
+  /** The player said no to the effect the cast would put on the caster (effectAsks). */
+  noEffect?: boolean;
   /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
   cost?: 'action' | 'bonus' | 'reaction' | null;
   /** Metamagic added to the cast (rules/effects/castingOptions.ts): its sorcery points are spent with the slot, and the log line names it. */
@@ -83,6 +85,8 @@ export interface SheetLive {
   slotsOnCast: SlotAutomation;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;
+  /** Whether the player is asked if this cast's effect on the caster starts (the Effects rule on suggest). */
+  effectAsks?: (request: CastRequest) => boolean;
   /** Concentrates on a spell without casting it, by hand (any rule mode). */
   concentrate: (spell: FifthEditionConcentration) => void;
   /** A potion not marked as healing was drunk and rolled: the hit points it might give, waiting for Heal or Dismiss. */
