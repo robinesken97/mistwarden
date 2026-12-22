@@ -512,8 +512,8 @@ export default function GmCharacterOverviewModal({
                   {/* Row 5: spell slots, the sheet's strip read-only in the character's colour */}
                   <Section label="Spell slots">
                     {hasSlots && sheet?.spellcasting ? (
-                      // The strip brings 24 px over and under its chips, for the sheet; 12 each here, as around the line under it.
-                      <div className="-my-u12" style={sheetAccentVariables(sheet.themeColor)}>
+                      // The strip brings 24 px over and under its chips, for the sheet; here the head already gives the air above, and 12 stay over the line under it.
+                      <div className="-mt-u24 -mb-u12" style={sheetAccentVariables(sheet.themeColor)}>
                         <SpellSlotStrip spellcasting={sheet.spellcasting} />
                       </div>
                     ) : (
