@@ -129,15 +129,17 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
   const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll: plainRoll(roll) }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
+  // Told neither defenses nor hit points, they read whether damage was put on from the stage: a token that keeps no hit points takes none, a pass with Evasion has none.
+  const told = showDefenses || viewer.readsHp(id);
   if (damage) {
     sent.damage = {
-      applied: damage.applied,
+      applied: told ? damage.applied : applied,
       // Half on a failed save is the creature's own doing (Evasion): told where its defenses are.
       ...(damage.half && (target.outcome === 'success' || showDefenses) && { half: true }),
       ...(applied && (showDefenses || hp) && { amount: damage.amount }),
       ...(showDefenses && { defenses: damage.defenses }),
     };
-  } else if (target.outcome === 'success' && event.damage && event.onSuccess?.damage !== 'none' && target.passedBy !== SCULPT_SPELLS && !showDefenses && !viewer.readsHp(id)) {
+  } else if (target.outcome === 'success' && event.damage && event.onSuccess?.damage !== 'none' && target.passedBy !== SCULPT_SPELLS && !told) {
     // A pass that would halve but took nothing is Evasion as well: they are sent an ordinary pass.
     sent.damage = { applied, half: true };
   }

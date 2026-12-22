@@ -244,6 +244,14 @@ describe('projectCombatEvent: a passed save that took no damage', () => {
     }
   });
 
+  it('looks the same on a token that keeps no hit points, where the damage is never put on', () => {
+    const unkept = pass(false);
+    unkept.targets[0].damage!.applied = false;
+    expect(damage(unkept)).toEqual(damage(pass(true)));
+    // Who is told the defenses or the hit points reads it as it is.
+    for (const told of [{ seeDefenses: true }, { readsHp: () => true }]) expect(damage(unkept, told)).toMatchObject({ applied: false });
+  });
+
   it('is told where the defenses or the hit points are', () => {
     for (const told of [{ seeDefenses: true }, { readByAll: () => true }, { readsHp: () => true }]) {
       expect(damage(pass(false), told)).toMatchObject({ amount: 10, half: true });
