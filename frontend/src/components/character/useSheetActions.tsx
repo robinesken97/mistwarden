@@ -46,6 +46,8 @@ import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTab
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useFeaturePools } from './useFeaturePools';
+import { useSheetForm } from './useSheetForm';
+import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
@@ -129,6 +131,10 @@ export interface SheetActionProps {
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
   /** Gives up a granted die whose time is over; for the owner and the GM. */
   onDropDie?: (die: HeldDie) => void;
+  /** The form's values while the sheet holds one (useSheetForm.ts). */
+  form?: SheetForm;
+  /** The table's rule: a creature in a form may cast a new spell. */
+  castInForm?: boolean;
 }
 
 export interface SheetActions {
@@ -306,6 +312,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     move, say,
     table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,
   });
+  const sheetForm = useSheetForm({ character, socket, canEdit, effects: tableEffects, reload, warn: setSheetProblem });
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
 
@@ -525,7 +532,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   const live: SheetLive | undefined = canEdit ? {
-    featurePools,
+    featurePools: { ...featurePools, shape: sheetForm.shape },
     hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';
@@ -610,6 +617,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   } : undefined;
 
   const sheetProps: SheetActionProps = {
+    form: sheetForm.form,
+    castInForm: table.castInForm,
     rollMode,
     onRollModeChange: setRollMode,
     // At a table the server rolls and heals; off it the roll is made here first, and the die is spent only once it is.

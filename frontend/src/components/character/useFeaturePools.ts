@@ -20,6 +20,8 @@ export interface FeaturePoolActions {
   convert: (index: number, name: string, what: 'create' | 'turn', slot: number | 'pact') => void;
   /** A feature's die given to another character (the server spends the use). Only with a campaign and its socket. */
   give?: { campaignId: string; selfId: string; send: (index: number, name: string, toCharacterId: string) => Promise<GiveRefusal | null> };
+  /** A form taken by the feature's use (Wild Shape): useSheetForm.ts. */
+  shape?: import('./useSheetForm').FormShapeActions;
 }
 
 /** Why a die was not given; `lost` where the server did not answer, so the use may be spent all the same. */

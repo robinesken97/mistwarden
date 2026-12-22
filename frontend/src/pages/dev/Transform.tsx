@@ -18,6 +18,9 @@
 //   &sparse          a reader's sheet: no roll, no buttons but Notes (and Print)
 //   &side            the Combat tab and the token card beside the sheet
 //   &marks           numbered markers on the parts, for the pictures (never in ui-check runs)
+//   &shape           the druid has Wild Shape and a stand-in table socket: the row's button, the list of beasts, and the form's
+//                    values read the way the app reads them; &shape=off is the same sheet without the socket (no button)
+//   &pick            with &shape: opens on the list of beasts
 // ============================================
 
 import { useEffect, useLayoutEffect, useState } from 'react';
@@ -44,6 +47,7 @@ const SPARSE = params.has('sparse');
 const SIDE = params.has('side');
 const TEMP = params.has('temp') ? 5 : 0;
 const FX = !params.has('nofx');
+const SHAPING = params.has('shape');
 
 // ── Pictures: drawn discs, the creature library's pictures stand in ──
 
@@ -120,6 +124,7 @@ const TAMSIN: FifthEditionCharacterData = {
   ...(FX && { conditions: ['Charmed'] }),
   ...(params.has('conc') && { concentration: { spell: 'Moonbeam', duration: 'Concentration, up to 1 minute' } }),
   ...(params.has('beast') && { features: [{ name: 'Beast Spells', description: '' }] }),
+  ...(SHAPING && { featuresAndTraits: [{ name: 'Wild Shape', description: 'You can use your action to magically assume the shape of a beast that you have seen before.', uses: { max: 2, used: 1, recharge: 'short' } }] }),
   inventory: [{ name: 'Quarterstaff', equipped: true, weight: 4, kind: 'weapon', subtype: 'Simple melee weapons', damage: '1d6 bludgeoning', properties: ['Versatile (1d8)'] }, { name: 'Leather Armor', equipped: true, weight: 10, kind: 'armor', subtype: 'Light armor', armor: { kind: 'light', base: 11 } }, { name: 'Druidic Focus', weight: 1 }],
   currency: { pp: 0, gp: 20, ep: 0, sp: 0, cp: 0 },
   spellcasting: {
@@ -130,13 +135,25 @@ const TAMSIN: FifthEditionCharacterData = {
     ],
   },
 } as unknown as FifthEditionCharacterData;
-const CHARACTER = { id: 'char-tamsin', name: 'Tamsin', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', data: TAMSIN } as unknown as Character;
+const CHARACTER = { id: 'char-tamsin', name: 'Tamsin', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: SHAPING ? 'camp' : null, updatedAt: '1', data: TAMSIN } as unknown as Character;
 
 /** The form as the sheet reads it: the server's values (rules/transform.ts formView) over the creature's printed block. */
 const VIEW: SheetForm | undefined = shape ? {
   ...formView(TAMSIN, { name: shape.label, statBlock: shape.printed }, { mind: shape.mind, keepsProficiencies: shape.mind === 'own' }, TAMSIN.proficiencyBonus),
   printed: shape.printed, attacks: shape.attacks, picture: shape.picture, keepsProficiencies: shape.mind === 'own', timeLeft: roundsInWords(shape.rounds), onRevert: SPARSE ? undefined : noop,
 } : undefined;
+
+/** &shape: the table's answers about forms, as websocket/handlers/transform.ts gives them (SRD 5.1 beasts a 5th-level druid may take). */
+const beast = (name: string, challengeRating: string, size: string, speed: string) => ({ id: name, name, challengeRating, creatureType: `${size} beast`, speed });
+const ANSWERS: Record<string, () => Promise<unknown>> = {
+  formOptions: async () => ({ ok: true, limit: { maxCr: 0.5, types: ['beast'], noSpeeds: ['fly'] }, options: [
+    beast('Ape', '1/2', 'Medium', '30 ft., climb 30 ft.'), beast('Black Bear', '1/2', 'Medium', '40 ft., climb 30 ft.'), beast('Cat', '0', 'Tiny', '40 ft., climb 30 ft.'),
+    beast('Crocodile', '1/2', 'Large', '20 ft., swim 30 ft.'), beast('Giant Frog', '1/4', 'Medium', '30 ft., swim 30 ft.'), beast('Giant Goat', '1/2', 'Large', '40 ft.'),
+    beast('Panther', '1/4', 'Medium', '50 ft., climb 40 ft.'), beast('Riding Horse', '1/4', 'Large', '60 ft.'), beast('Wolf', '1/4', 'Medium', '40 ft.'),
+  ] }),
+  viewForm: async () => ({ ok: true, form: TAMSIN.hp?.form, view: VIEW, picture: shape?.picture, remainingRounds: shape?.rounds ?? null, canRevert: true }),
+};
+const SOCKET = params.get('shape') === '' ? new Proxy({}, { get: (_t, key: string) => (key === 'then' ? undefined : ANSWERS[key] ?? noop) }) as never : undefined;
 
 const SPEEDS = shape ? formView(TAMSIN, { name: shape.label, statBlock: shape.printed }, { mind: shape.mind, keepsProficiencies: false }, 3).speeds : undefined;
 
@@ -214,15 +231,16 @@ const RULES = { automation: { equipSlots: params.get('rule') ?? 'suggest' } };
 
 function Sheet() {
   const [character, setCharacter] = useState(CHARACTER);
-  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, canEdit: !SPARSE, isGm: false, ownsCharacter: !SPARSE });
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign: null, socket: SOCKET, canEdit: !SPARSE, isGm: false, ownsCharacter: !SPARSE });
   const [mode, setMode] = useState<RollMode>('normal');
   if (SPARSE) return <FifthEditionCharacterView character={character} form={VIEW} onRoll={noop} />;
-  return <><FifthEditionCharacterView character={character} form={VIEW} printable onEdit={noop} onRoll={noop} {...sheetProps} rollRules={RULES} castInForm={params.has('cast')} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
+  return <><FifthEditionCharacterView character={character} printable onEdit={noop} onRoll={noop} {...sheetProps} form={SHAPING ? sheetProps.form : VIEW} rollRules={RULES} castInForm={params.has('cast')} rollMode={mode} onRollModeChange={setMode} />{dialogs}</>;
 }
 
 /** Two taps the pictures and the checks start from. */
 function useOpenOn() {
   useEffect(() => {
+    if (params.has('pick')) window.setTimeout(() => document.querySelector<HTMLElement>('[aria-label="Use Wild Shape"]')?.click(), 300);
     if (!params.has('own')) return;
     document.querySelector<HTMLElement>('[data-sheet-root] [role=radio]:last-child')?.click();
     if (params.get('own') === 'spells') window.setTimeout(() => document.querySelector<HTMLElement>('[role=tab]:last-child')?.click());

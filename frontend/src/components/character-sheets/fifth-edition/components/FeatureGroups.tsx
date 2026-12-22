@@ -44,6 +44,7 @@ import { parseFeaturePointer } from '@/utils/levelUp';
 import { CAP, SHEET_FIELD, SHEET_ROWS } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
 import GiveDie from './GiveDie';
+import { FormPicker } from './FormPicker';
 import { SheetHead } from './SheetHead';
 import HeadButton from './HeadButton';
 import { RechargeTag } from './FeatureUses';
@@ -250,6 +251,7 @@ const choiceButton = (c: ChoiceView, onChoose: (feature: string) => void) => <Ch
 function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, gift, poolActions, pooledAbove, spellcasting, choice, learning, symbol, onChoose }: RowProps) {
   const [open, setOpen] = useState(false);
   const [giving, setGiving] = useState(false);
+  const [shaping, setShaping] = useState(false);
   const panelId = useId();
   const pointer = parseFeaturePointer(feature.description);
   // A pool of 0 (ki at 1st level) is not there yet.
@@ -289,7 +291,12 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   // Given from the chooser's slot; no uses left stops it.
   const give = feature.grant ? poolActions?.give : undefined;
   const spent = !!give && !!feature.uses && feature.uses.used >= feature.uses.max;
-  const giver = give && { node: <Button type="button" variant="soft" className="-my-2 w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined };
+  // Wild Shape takes a form from the same slot: off without a use, in a form, or while one starts.
+  const shape = mappingName(feature.name) === 'wild shape' ? poolActions?.shape : undefined;
+  const noShape = shape?.held ? 'In a form' : shape && !shape.unlimited && feature.uses && feature.uses.used >= feature.uses.max ? 'No uses left' : undefined;
+  const giver = give
+    ? { node: <Button type="button" variant="soft" className="-my-2 w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined }
+    : shape && { node: <Button type="button" variant="soft" className="-my-2 w-full px-0!" disabled={!!noShape || shape.busy} aria-label={`Use ${feature.name}`} onClick={() => setShaping(true)}>Use</Button>, part: noShape };
   // Font of Magic sits where the sorcery points are counted.
   const slotMenu = points && poolActions && !pooledAbove && isSorcery(feature.name)
     ? { node: <SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} />, part: undefined } : undefined;
@@ -310,6 +317,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
     <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {giving && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={titleSymbol(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setGiving(false)} />}
+      {shaping && shape && <FormPicker title={feature.name} icon={titleSymbol(group)} shape={shape} onClose={() => setShaping(false)} />}
       {open && (
         <BlockStack id={panelId} className={BODY}>
           {amount && poolActions && <PoolAmount view={points!} actions={poolActions} />}

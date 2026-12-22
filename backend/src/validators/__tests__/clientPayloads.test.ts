@@ -24,6 +24,7 @@ const SCHEMAS: Record<string, ZodType> = {
   'reaction.resolve': ReactionResolveSchema,
   'character.form.start': FormStartSchema,
   'character.form.revert': FormCharacterSchema,
+  'character.form.options': FormCharacterSchema,
   'character.form.view': FormCharacterSchema,
   'token.creature.get': TokenCreatureGetSchema,
   'token.creature.update': TokenCreatureUpdateSchema,
