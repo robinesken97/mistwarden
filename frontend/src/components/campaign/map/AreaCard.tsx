@@ -38,6 +38,7 @@ import { areaStyle } from './layers/drawAreas';
 import { areaSizeLabel } from './layers/drawOverlays';
 import AreaMoveControls from './AreaMoveControls';
 import type { AreaMove } from './useAreaMove';
+import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -155,13 +156,13 @@ const SIDES: readonly Side[] = ['below', 'above', 'right', 'left'];
 
 /**
  * Where the card stands by its area (`box`, canvas pixels): on the first side with room that leaves the area uncovered, else on the side that
- * covers least of it. Always inside the canvas (less `bottomInset` at its foot) and 8 px from its edges.
+ * covers least of it. Always inside `bounds` and 8 px from its edges.
  */
-export function placeCard(box: Box, size: { width: number; height: number }, bounds: { width: number; height: number }, bottomInset = 0, only?: Side): { side: Side; left: number; top: number } {
+export function placeCard(box: Box, size: { width: number; height: number }, bounds: { width: number; height: number }, only?: Side): { side: Side; left: number; top: number } {
   const w = size.width;
-  const h = Math.min(size.height, Math.max(0, bounds.height - bottomInset - 2 * MARGIN));
+  const h = Math.min(size.height, Math.max(0, bounds.height - 2 * MARGIN));
   const clampX = (x: number) => Math.min(Math.max(MARGIN, x), Math.max(MARGIN, bounds.width - w - MARGIN));
-  const clampY = (y: number) => Math.min(Math.max(MARGIN, y), Math.max(MARGIN, bounds.height - bottomInset - h - MARGIN));
+  const clampY = (y: number) => Math.min(Math.max(MARGIN, y), Math.max(MARGIN, bounds.height - h - MARGIN));
   const spot = (side: Side) => {
     switch (side) {
       case 'below': return { left: clampX(box.minX), top: clampY(box.maxY + MARGIN) };
@@ -182,9 +183,12 @@ export function placeCard(box: Box, size: { width: number; height: number }, bou
  * with what it covers), and no wider or taller than the canvas less its margin (it scrolls). The side is kept while Move is armed or a pointer
  * is down, so the card never jumps under a finger; it is chosen again when they end (a sent move changes where the area is).
  * On a canvas narrower than DOCK_BELOW it docks across the canvas instead, idle or armed, to the edge (top or bottom) farther from the area's middle,
- * kept the same way, and held to the room between that edge and the area (it scrolls; never under 160 px). `bottomInset`: what covers the canvas's foot (the table's chrome).
+ * kept the same way, and held to the room between that edge and the area (it scrolls; never under 160 px). `cover`: what lies over the canvas's sides (the table's chrome); the card keeps inside the rest.
  */
-export function AreaCardFloat({ box, bounds, bottomInset = 0, ...card }: AreaCardProps & { box: Box; bounds: { width: number; height: number }; bottomInset?: number }) {
+export function AreaCardFloat({ box: onCanvas, bounds: canvas, cover = NO_COVER, ...card }: AreaCardProps & { box: Box; bounds: { width: number; height: number }; cover?: MapCover }) {
+  // All reckoned in the uncovered part's own pixels, and moved back by its corner as the card is drawn.
+  const box = { minX: onCanvas.minX - cover.left, maxX: onCanvas.maxX - cover.left, minY: onCanvas.minY - cover.top, maxY: onCanvas.maxY - cover.top };
+  const bounds = { width: Math.max(0, canvas.width - cover.left - cover.right), height: Math.max(0, canvas.height - cover.top - cover.bottom) };
   const ref = useRef<HTMLElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   useLayoutEffect(() => {
@@ -213,18 +217,18 @@ export function AreaCardFloat({ box, bounds, bottomInset = 0, ...card }: AreaCar
   const [edge, setEdge] = useState<'top' | 'bottom' | null>(null);
   const [side, setSide] = useState<Side | null>(null);
   const dock = bounds.width < DOCK_BELOW;
-  const edgeNow = (box.minY + box.maxY) / 2 > (bounds.height - bottomInset) / 2 ? 'top' : 'bottom';
-  const best = placeCard(box, size, bounds, bottomInset);
+  const edgeNow = (box.minY + box.maxY) / 2 > bounds.height / 2 ? 'top' : 'bottom';
+  const best = placeCard(box, size, bounds);
   if (dock ? edge === null || (!frozen && edge !== edgeNow) : edge !== null) setEdge(dock ? edgeNow : null);
   if (dock ? side !== null : side === null || (!frozen && side !== best.side)) setSide(dock ? null : best.side);
-  const maxHeight = Math.max(0, bounds.height - bottomInset - 2 * MARGIN);
+  const maxHeight = Math.max(0, bounds.height - 2 * MARGIN);
   if (dock && edge) {
-    const at = edge === 'top' ? { top: MARGIN } : { bottom: bottomInset + MARGIN };
+    const at = edge === 'top' ? { top: cover.top + MARGIN } : { bottom: cover.bottom + MARGIN };
     // The card scrolls rather than reach over the area: it is held to the room between its edge and the area, down to head, Move and its line.
-    const room = edge === 'top' ? box.minY - 2 * MARGIN : bounds.height - bottomInset - box.maxY - 2 * MARGIN;
+    const room = edge === 'top' ? box.minY - 2 * MARGIN : bounds.height - box.maxY - 2 * MARGIN;
     const height = Math.min(maxHeight, Math.max(DOCK_MIN, room));
-    return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" data-docked={edge} style={{ left: MARGIN, width: Math.max(0, bounds.width - 2 * MARGIN), maxHeight: height, ...at }} />;
+    return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" data-docked={edge} style={{ left: cover.left + MARGIN, width: Math.max(0, bounds.width - 2 * MARGIN), maxHeight: height, ...at }} />;
   }
-  const { left, top } = side && side !== best.side ? placeCard(box, size, bounds, bottomInset, side) : best;
-  return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" style={{ left, top, maxWidth: Math.max(0, bounds.width - 2 * MARGIN), maxHeight: Math.max(0, bounds.height - 2 * MARGIN) }} />;
+  const { left, top } = side && side !== best.side ? placeCard(box, size, bounds, side) : best;
+  return <AreaCard {...card} ref={ref} className="absolute z-20 overflow-y-auto overscroll-contain" style={{ left: cover.left + left, top: cover.top + top, maxWidth: Math.max(0, bounds.width - 2 * MARGIN), maxHeight }} />;
 }

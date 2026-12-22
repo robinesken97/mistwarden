@@ -14,7 +14,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import tailwindTheme from 'tailwindcss/theme.css?raw';
-import { COMPACT_LAYOUT_QUERY, SHORT_SCREEN_QUERY } from '../layout';
+import {
+  ABOVE_PHONE_TABS_CLASS, COMPACT_LAYOUT_QUERY, DOCK_TABS, DOCK_TABS_CLASS, SHORT_SCREEN_QUERY,
+} from '../layout';
 
 // Every source and stylesheet of the app, tests aside.
 const SOURCES = Object.fromEntries(
@@ -98,5 +100,16 @@ describe('the short screen query', () => {
       .filter(([file]) => file.endsWith('.css'))
       .flatMap(([, css]) => [...css.matchAll(/@custom-variant\s+short\s+\(@media\s+([^{;]+?)\)\s*;/g)].map((m) => m[1].trim()));
     expect(variants).toEqual([SHORT_SCREEN_QUERY]);
+  });
+});
+
+// Tailwind reads class names whole, so the dock's height stands written both as a length and in a class.
+describe("the dock's tab row", () => {
+  const inClass = (length: string) => `[${length.replace(/ /g, '')}]`;
+
+  it('is the same height in its classes as in its length', () => {
+    expect(DOCK_TABS_CLASS.phone).toBe(`h-${inClass(DOCK_TABS.phone)}`);
+    expect(DOCK_TABS_CLASS.tablet).toBe(`h-${inClass(DOCK_TABS.tablet)}`);
+    expect(ABOVE_PHONE_TABS_CLASS).toBe(`bottom-${inClass(DOCK_TABS.phone)}`);
   });
 });
