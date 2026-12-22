@@ -31,6 +31,7 @@ import { clearPushesMade } from '../../services/pushGrants';
 import { endConcentrationOfAreas } from '../../services/areaConcentration';
 import * as sheetConcentration from '../../services/sheetConcentration';
 import { clearOffers } from '../../services/reactions';
+import * as shared from '../shared';
 import { notifyCharacterChanged } from '../utils';
 import { clearState, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
 
@@ -100,6 +101,8 @@ const concentrateOn = (spell: string | null) => prisma.character.update({
 });
 
 beforeAll(async () => {
+  // These cases place areas faster than one person can: the flood ceiling (20 `area:add` a second) refused some on a quick run.
+  jest.spyOn(shared, 'withinCeiling').mockReturnValue(true);
   const users = await Promise.all(['gm', 'p', 'o'].map((name) =>
     prisma.user.create({ data: { email: `motion-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Motion ${name}` } })));
   [gmId, playerId, otherId] = users.map((u) => u.id);
@@ -884,6 +887,7 @@ describe('an area and the concentration that holds it', () => {
   it('its clock running out ends the concentration', async () => {
     await concentrateOn('Wall of Fire');
     const placed = await wall({ remainingRounds: 10 });
+    expect(placed).toMatchObject({ ok: true });
     const updated = hear<Updated>(player, 'character.updated');
     await passAreaTime(server.io, campaignId, 1);
     await eventually(areaIds, (ids) => !ids.includes(placed.id!));
