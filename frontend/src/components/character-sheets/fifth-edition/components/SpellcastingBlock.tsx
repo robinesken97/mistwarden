@@ -22,7 +22,7 @@ import { KIND_INK } from '@/components/campaign/DiceResult';
 import {
   ArmorNoCasting, DamageTypeName, UpcastLine, castBlockOf, castingTimeOf, modifiedDamage, rollHeadline, spellCost, typedPart, upcastParsed, upcastWords, useSpellCast, type CastBlock, type Cost,
 } from './useSpellCast';
-import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, spellcastingAbilityModifier, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { countsAsPrepared, hasSpellcasting, fifthEditionPreparedMax, slotChips, spellcastingAbilityModifier, fifthEditionSpellSaveDCBreakdown, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus, isPrepared, spellIsToPrepare, formatModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { TermAmount, symbolOf } from '@/components/ui/TermParts';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { libraryChanged } from '@/utils/libraryRows';
@@ -284,9 +284,9 @@ export function columnPlaces(count: number): Array<{ col: 1 | 2; row: number }> 
   return Array.from({ length: count }, (_, i) => (i < left ? { col: 1, row: 2 * i + 1 } : { col: 2, row: 2 * (i - left) + 1 }));
 }
 
-interface RowContext { castBlock: CastBlock | null; /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
+interface RowContext { castBlock: CastBlock | null; /** The character prepares spells (a caster who knows its spells has none to prepare). */ prepares: boolean; edition?: string; /** Prepare mode: each levelled spell's cast slot is its prepare pill. */ preparing: boolean; campaignId?: string | null; live?: SheetLive; spellcasting: Spellcasting; held: FifthEditionConcentration | null; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler }
 
-const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }; first: boolean }> = ({ place, first, spell, linked, index, innate, prepares, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
+const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }; first: boolean }> = ({ place, first, spell, linked, index, innate, prepares, edition, preparing, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel, sheet, mods, onRollAttack, onRollDamage, castBlock }) => {
   const [open, setOpen] = useState(false);
   const castingTime = castingTimeOf({ spell, linked });
   const cost = castingTime ? spellCost(castingTime)?.label ?? castingTime : null;
@@ -298,7 +298,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   // A cantrip's growth keeps its own line; a levelled spell says what a higher slot adds in its Upcast line (box and Cast at).
   const higher = spell.level === 0 ? higherLevelLine(spell, linked?.higherLevel) : null;
   const parsedUpcast = upcastParsed(linked);
-  const unprepared = spell.level > 0 && prepares && !isPrepared(spell);
+  const unprepared = spell.level > 0 && prepares && !isPrepared(spell) && spellIsToPrepare(sheet, spell.class, linked?.classes, edition);
   const { button, panel, preview, upcast, offReason } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage, unprepared });
   // The row's facts, whole parts with short hairlines between them: time, range, save or attack, damage or healing, then the
   // spell's state. The dice are what a cast at the spell's own level rolls (an innate spell's level where it has one).
@@ -727,7 +727,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   const castBlockId = useId();
   const formNoteId = useId();
   const castBlock = castBlockOf(sheet, live, castBlockId, outOfUse?.off ? { id: formNoteId } : undefined);
-  const ctx = { castBlock, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
+  const ctx = { castBlock, edition, prepares: limit.prepares, preparing: preparingNow, campaignId, live, spellcasting, held, attackBonus, saveDC, characterLevel: sheet?.level ?? 1, sheet, mods: sheet ? sheetModifiers(sheet) : [], onRollAttack, onRollDamage };
   // A level with slots keeps them in reach even without a row to show: its head, and a sentence in place of the rows.
   const groups = levels.map((level) => {
     const inLevel = rows.filter((row) => groupOf(row) === level);

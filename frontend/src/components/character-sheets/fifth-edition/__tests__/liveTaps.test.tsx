@@ -7,6 +7,7 @@ import { chooseOption } from '@/test/select';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { settle } from '../components/justShown';
 
 /** One tap on a level's row in the Cast button's menu. */
 const pick = (choice: number | 'ritual') => userEvent.click(document.querySelector(`[data-cast-row="${choice}"]`) as HTMLElement);
@@ -288,6 +289,9 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={caster()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    // The double clicks run with the rule that guards them (justShown.ts), the menu having stood a moment.
+    settle.ms = 350;
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 400);
     await userEvent.dblClick(document.querySelector('[data-cast-row="4"]') as HTMLElement);
     expect(l.cast).toHaveBeenCalledTimes(1);
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 4, spend: true }));
@@ -296,7 +300,10 @@ describe('Cast', () => {
     const one = live();
     render(<FifthEditionCharacterView character={caster({ spellcasting: { ability: 'intelligence', slots: { '3': { total: 2, expended: 0 } }, spells: [{ name: 'Fireball', level: 3, prepared: true }] } })} live={one} />);
     await spellsTab();
+    vi.mocked(Date.now).mockReturnValue(Date.now() + 400);
     await userEvent.dblClick(screen.getByRole('button', { name: 'Cast Fireball' }));
+    vi.mocked(Date.now).mockRestore();
+    settle.ms = 0;
     expect(one.cast).toHaveBeenCalledTimes(1);
     expect(one.cast).toHaveBeenCalledWith({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true });
     expect(document.querySelector('[data-cast-menu]')).toBeNull();

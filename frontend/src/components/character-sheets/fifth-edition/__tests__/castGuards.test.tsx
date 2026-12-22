@@ -1,11 +1,12 @@
 // Added for Mistwarden on 2026-12-22.
 /** The cast window's guards: a second click or a held Enter casts nothing more, a slot gone elsewhere closes it for good, and what never casts on the first tap. */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { settle } from '../components/justShown';
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
@@ -25,20 +26,96 @@ const castButton = (name = 'Fireball') => screen.getByRole('button', { name: `Ca
 const row = (choice: number | 'ritual') => document.querySelector(`[data-cast-row="${choice}"]`) as HTMLElement;
 const picker = () => document.querySelector('[data-cast-picker]') as HTMLElement;
 const heldEnter = (on: Element) => fireEvent.keyDown(on, { key: 'Enter', repeat: true });
+/** A tap as WebKit on a touch screen reports each of two fast ones: `detail` 1. */
+const tap = (on: Element) => fireEvent.click(on, { detail: 1 });
+/** Long enough for what has just appeared to take presses. */
+const pause = () => vi.setSystemTime(Date.now() + 400);
+const settled = () => act(async () => {});
 
 describe('cast guards', () => {
-  it("a double click's second click answers no question", async () => {
-    const l = live({ slotsOnCast: 'suggest' });
+  // Only the clock is faked: what has just appeared takes no press until it is moved on.
+  beforeEach(() => { settle.ms = 350; vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterEach(() => { settle.ms = 0; vi.useRealTimers(); });
+
+  it("a double tap's second tap presses nothing in the menu that has just opened, nor beside it", async () => {
+    const l = live();
     await open(caster(), l);
-    await userEvent.click(castButton());
-    await userEvent.click(row(4));
-    fireEvent.click(screen.getByRole('button', { name: 'Spend slot' }), { detail: 2 });
+    tap(castButton());
+    tap(row(4));
+    tap(document.querySelector('[data-cast-backdrop]')!);
     expect(l.cast).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Spend slot' }), { detail: 1 });
+    expect(screen.getByRole('menu', { name: 'Cast Fireball' })).toBeInTheDocument();
+    pause();
+    // A screen reader's synthetic click, or Enter: no pointer, no detail.
+    fireEvent.click(row(4));
+    expect(l.cast).toHaveBeenCalledTimes(1);
+  });
+
+  it('nor in a question that has just appeared, nor in the one after it', async () => {
+    const l = live({ slotsOnCast: 'suggest' });
+    const fly = { name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true };
+    await open(caster([fly], { concentration: { spell: 'Bless' } }), l);
+    tap(castButton('Fly'));
+    pause();
+    tap(row(4));
+    tap(screen.getByRole('button', { name: 'Spend slot' }));
+    expect(picker()).toHaveTextContent('Spend a 4th-level slot?');
+    pause();
+    tap(screen.getByRole('button', { name: 'Spend slot' }));
+    tap(screen.getByRole('button', { name: 'End it' }));
+    expect(l.cast).not.toHaveBeenCalled();
+    expect(picker()).toHaveTextContent('End concentration on Bless?');
+    pause();
+    screen.getByRole('button', { name: 'End it' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(l.cast).toHaveBeenCalledTimes(1);
+  });
+
+  it('a double tap on a Cast that goes at once casts once', async () => {
+    const l = live();
+    await open(caster([fireball], {}, { '3': { total: 2, expended: 0 } }), l);
+    tap(castButton());
+    await settled();
+    tap(castButton());
+    expect(l.cast).toHaveBeenCalledTimes(1);
+    pause();
+    tap(castButton());
+    expect(l.cast).toHaveBeenCalledTimes(2);
+  });
+
+  it('a ritual is not offered Quickened Spell', async () => {
+    const l = live();
+    const sorcerer = caster([{ name: 'Detect Magic', level: 1, prepared: true, ritual: true, concentration: false, castingTime: '1 action' }], {
+      choices: [{ feature: 'class:sorcerer:metamagic', option: 'quickened spell' }],
+      featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }],
+    }, { '1': { total: 2, expended: 0 } });
+    await open(sorcerer, l);
+    tap(castButton('Detect Magic'));
+    pause();
+    tap(row(1));
+    expect(within(picker()).getByRole('button', { name: 'Quickened Spell' })).toBeInTheDocument();
+    pause();
+    tap(screen.getByRole('button', { name: 'Back' }));
+    pause();
+    tap(row('ritual'));
+    expect(picker()).toBeNull();
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ ritual: true, slotLevel: null }));
+  });
+
+  it.each([
+    ["a fighter's known spell", { class: 'Fighter' }, {}],
+    ["a sorcerer's spell of a cleric and sorcerer", { class: 'Cleric', classes: [{ name: 'Cleric', level: 3 }, { name: 'Sorcerer', level: 4 }] }, { class: 'Sorcerer' }],
+  ])('%s needs no preparing: no label, and one tap casts', async (_, over, spell) => {
+    settle.ms = 0;
+    const l = live();
+    await open(caster([{ ...fireball, prepared: false, ...spell }], over, { '3': { total: 2, expended: 0 } }), l);
+    expect(document.querySelector('[data-fact="unprepared"]')).toBeNull();
+    await userEvent.click(castButton());
     expect(l.cast).toHaveBeenCalledTimes(1);
   });
 
   it('a held Enter opens and casts nothing more', async () => {
+    settle.ms = 0;
     const l = live({ slotsOnCast: 'suggest' });
     await open(caster(), l);
     // A cancelled keydown is a click the browser does not make.
@@ -52,6 +129,7 @@ describe('cast guards', () => {
   });
 
   it('the last slot gone on another device closes the question for good and gives the button the focus', async () => {
+    settle.ms = 0;
     const l = live({ slotsOnCast: 'suggest' });
     const at = (expended: number) => caster([fireball], {}, { '3': { total: 1, expended } });
     const view = await open(at(0), l);
@@ -67,6 +145,7 @@ describe('cast guards', () => {
   });
 
   it("a ritual's Metamagic spends its points, not a slot", async () => {
+    settle.ms = 0;
     const l = live();
     const sorcerer = caster([{ name: 'Detect Magic', level: 1, prepared: true, ritual: true, concentration: false, duration: '10 minutes' }], {
       choices: [{ feature: 'class:sorcerer:metamagic', option: 'extended spell' }],
@@ -82,6 +161,7 @@ describe('cast guards', () => {
   });
 
   it('a spell that is not prepared opens the menu first, which says so, and can still be cast', async () => {
+    settle.ms = 0;
     const l = live();
     await open(caster([{ ...fireball, prepared: false }], {}, { '3': { total: 2, expended: 0 } }), l);
     await userEvent.click(castButton());
@@ -92,6 +172,7 @@ describe('cast guards', () => {
   });
 
   it('the window is headed by the spell and the level, and says which slot goes and what is left', async () => {
+    settle.ms = 0;
     const l = live();
     const sorcerer = caster([fireball], { choices: [{ feature: 'class:sorcerer:metamagic', option: 'subtle spell' }], featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }] });
     await open(sorcerer, l);
@@ -100,6 +181,6 @@ describe('cast guards', () => {
     const window = screen.getByRole('dialog', { name: 'Cast Fireball' });
     expect(within(window).getByRole('heading', { name: 'Cast Fireball' })).toBeInTheDocument();
     expect(within(window).getByText('4th level')).toBeInTheDocument();
-    expect(picker()).toHaveTextContent('Spends a 4th-level slot, 1 left.');
+    expect(picker()).toHaveTextContent('Spends 1 of 1 4th-level slots. Automation, Spell slots on cast.');
   });
 });

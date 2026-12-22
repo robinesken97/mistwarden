@@ -12,6 +12,7 @@ import { placeByAnchor } from '@/components/ui/anchorPanel';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { cn } from '@/utils/cn';
+import { holdEarlyPress, justShown } from './justShown';
 
 /** Modal's phoneSheet breakpoint: below it the window is a sheet. */
 export const PHONE = '(max-width: 639px)';
@@ -24,6 +25,8 @@ interface CastPopoverProps {
   subtitle?: string;
   /** The menu of levels: as wide as its rows. A window of questions is 22 rem. */
   menu: boolean;
+  /** What the window shows now (the menu or a question): a change takes no press for its first moments. */
+  shows: string;
   onClose: () => void;
   children: ReactNode;
 }
@@ -32,7 +35,9 @@ const keep = (e: SyntheticEvent) => e.stopPropagation();
 /** A held Enter presses nothing more: the window moves the focus on to the next control while the key is still down. */
 const once = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
 
-function Floating({ anchor, title, subtitle, menu, onClose, children }: CastPopoverProps) {
+type WindowProps = Omit<CastPopoverProps, 'shows'>;
+
+function Floating({ anchor, title, subtitle, menu, onClose, children }: WindowProps) {
   // The menu and the questions focus themselves as they appear; the trap keeps that.
   const panel = useFocusTrap(true, onClose, { keepFocusInside: true });
   // Placed again on every draw (the steps and the read description change its height), and when the page scrolls or resizes.
@@ -49,9 +54,9 @@ function Floating({ anchor, title, subtitle, menu, onClose, children }: CastPopo
   });
   return (
     <FloatingLayer>
-      {/* A press beside the window only closes it: it never reaches a Cast button under it. The second click of a double click is not one. */}
-      <div aria-hidden="true" data-cast-backdrop="" className="fixed inset-0 z-100" onPointerDown={keep} onMouseDown={keep} onClick={(e) => { e.stopPropagation(); if (e.detail <= 1) onClose(); }} />
-      <div ref={panel} role="dialog" aria-label={title} onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={once}
+      {/* A press beside the window only closes it: it never reaches a Cast button under it. */}
+      <div aria-hidden="true" data-cast-backdrop="" className="fixed inset-0 z-100" onClick={onClose} />
+      <div ref={panel} role="dialog" aria-label={title}
         className={cn('fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', menu ? 'w-max p-1.5' : 'w-[22rem] p-u16')}>
         {!menu && <div className="mb-u24"><DialogHeading icon={WandSparkles} title={title} subtitle={subtitle} /></div>}
         {children}
@@ -60,12 +65,16 @@ function Floating({ anchor, title, subtitle, menu, onClose, children }: CastPopo
   );
 }
 
-export default function CastPopover(props: CastPopoverProps) {
+export default function CastPopover({ shows, ...props }: CastPopoverProps) {
   const phone = useMediaQuery(PHONE);
-  if (!phone) return <Floating {...props} />;
+  // Stamped as it appears and as it goes: the second tap of a double tap lands on neither the window nor what it uncovers.
+  useLayoutEffect(() => { justShown(); return justShown; }, [shows]);
   return (
-    <div className="contents" onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={once}>
-      <Modal open onClose={props.onClose} title={props.title} subtitle={props.subtitle} icon={WandSparkles} size="sm" phoneSheet layer="overlay">{props.children}</Modal>
+    // What happens in the window, in either shape (portals bubble through), stops here; an early press stops before it does anything.
+    <div className="contents" onClickCapture={holdEarlyPress} onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={once}>
+      {phone
+        ? <Modal open onClose={props.onClose} title={props.title} subtitle={props.subtitle} icon={WandSparkles} size="sm" phoneSheet layer="overlay">{props.children}</Modal>
+        : <Floating {...props} />}
     </div>
   );
 }

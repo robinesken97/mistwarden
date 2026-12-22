@@ -2052,6 +2052,19 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   };
 }
 
+/**
+ * Whether a spell of the sheet is one to prepare: by the class its row names, else by the character's classes whose spell list has it
+ * (`lists`, the library's), else by all of them. Unclear (one of those knows its spells, or prepares none) is no. In 2024 all prepare.
+ */
+export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
+  if (edition === '2024') return true;
+  const own = rowClass?.trim().toLowerCase();
+  const classes = sheetClassLevels(data).map((c) => c.name.toLowerCase());
+  const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c));
+  const from = own ? [own] : listed.length ? listed : classes;
+  return from.length > 0 && from.every((c) => c in PREPARED_CASTERS);
+}
+
 /** A spell that counts toward the maximum: a levelled spell marked prepared, not one that is always prepared. */
 export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alwaysPrepared?: boolean }): boolean =>
   spell.level > 0 && spell.prepared === true && spell.alwaysPrepared !== true;

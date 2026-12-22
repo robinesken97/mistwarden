@@ -15,6 +15,7 @@ import { AutomationHint, Block, BlockStack, Button, DamageTypeIcon, Hint, OnOff,
 import TermParts from '@/components/ui/TermParts';
 import CastPopover from './CastPopover';
 import CastMenu, { type CastRow } from './castMenu';
+import { holdEarlyPress, justShown } from './justShown';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
@@ -112,8 +113,8 @@ export function DamageTypeName({ type }: { type: string }) {
  */
 function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armor, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
   step: Step; choice: Choice; spell: Spell; held: FifthEditionConcentration | null; mode: ReturnType<typeof spendsOnCast>; auto: boolean; armor: string;
-  /** The slot that would be spent is a pact slot; `left` how many are free, as the menu's row counts them. */
-  pact: boolean; left: string;
+  /** The slot that would be spent is a pact slot; `left` how many of its kind are free at this level. */
+  pact: boolean; left: number;
   heal: CastPreview['heal'];
   /** The casting options that fit, with the pills' state and the line under them; null where none fits. */
   options: { fitting: Metamagic[]; picked: Metamagic[]; onToggle: (o: Metamagic) => void; overchannels: boolean; overchannel: boolean; onOverchannel: () => void; hint: string } | null;
@@ -129,13 +130,12 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
   const level = slotLevelOf(choice);
   const self = heal?.selfTerms.reduce((sum, term) => sum + term.amount, 0) ?? 0;
   const slotName = `${level === null ? '' : levelName(level).replace(' level', '-level')}${pact ? ' pact' : ''} slot`;
-  // Which slot goes and what is left, before the rule that says who spends it.
+  // Which slot goes, of how many, before the rule that says who spends it.
   const automation = (
-    <AutomationHint ruleKey="slotsOnCast">
+    <AutomationHint ruleKey="slotsOnCast" stop>
       {mode === 'leave' ? 'Slots and rolls are kept by hand.'
-        : step === 'slot' ? `${left}. The app asks before it spends one.`
-        : level === null ? 'A ritual: no slot is spent.'
-        : <><span className="whitespace-nowrap">Spends a {slotName}</span>, {left}.{mode === 'ask' && ' The app asks first.'}</>}
+        : level === null ? (choice === 'ritual' ? 'A ritual: no slot is spent.' : 'No slot is spent.')
+        : <><span className="whitespace-nowrap">Spends 1 of {left} {slotName}s.</span>{mode === 'ask' && ' The app asks first.'}</>}
     </AutomationHint>
   );
   // The window's head names the spell and the level; a question of its own stands under it.
@@ -146,9 +146,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
     : step === 'effect' ? `Start the effect of ${spell.name}?`
     : null;
   return (
-    // The second click of a double click answers no question.
-    <div data-cast-picker data-cast-confirm={step === 'armor' || undefined} data-autofocus ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container text-sm text-ink outline-none"
-      onClickCapture={(e) => { if (e.detail > 1) e.stopPropagation(); }}>
+    <div data-cast-picker data-cast-confirm={step === 'armor' || undefined} data-autofocus ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container text-sm text-ink outline-none">
       <BlockStack>
         {/* The armor's reason is a sentence, the other questions are sub-headers. */}
         {step === 'armor' ? <Hint className="text-ink">{question}</Hint>
@@ -165,7 +163,8 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
             </Block>
           )}
           {heal && (
-            <RollEntry expression={heal.plain} headline={rollHeadline(heal.plain)}
+            // The die's 44 px column is the head's 40 px tile: die and tile on one middle, the words under the title's x.
+            <RollEntry className="grid-cols-[2.5rem_minmax(0,1fr)] [&>:first-child]:-mx-0.5" expression={heal.plain} headline={rollHeadline(heal.plain)}
               label={`Roll healing ${heal.expression} for ${spell.name}`} onRoll={onRollDamage && (() => void onRollDamage(heal.expression, heal.purpose))} dieAttrs={sheetRoll}>
               {dieForExpression(heal.plain) === null ? (auto ? 'Healing. It is added with the cast.' : 'Healing') : auto ? 'Healing. Tap the die to roll it, it also rolls with the cast.' : 'Healing. Tap the die to roll it.'}
             </RollEntry>
@@ -427,7 +426,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   // Casting options (castingOptions.ts): the sheet's Metamagic that fits the spell at this level, and Overchannel; only fitting ones are offered.
   const castingOptions = (choice: Choice) => {
     const level = slotLevelOf(choice) ?? spell.level;
-    const facts: CastFacts = { level, range: linked?.range ?? spell.range, duration, castingTime, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area };
+    // A ritual takes 10 minutes more, so it is no casting time of 1 action (nothing for Quickened Spell).
+    const facts: CastFacts = { level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area };
     const fitting = !slotless && sheet ? knownMetamagic(sheet).filter((o) => !NEEDS_TARGETS.has(o) && !metamagicProblem(o, facts)) : [];
     const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { level, damage: !!linked?.damage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
@@ -450,6 +450,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const { picked, overchanneled } = castingOptions(choice);
     refocus.current = true;
     setFlow(null);
+    // Also where no window opened: the second tap of a double tap casts nothing more.
+    justShown();
     // A ritual spends no slot, but the sorcery points and Overchannel use picked for it are spent (by hand: by the player).
     const byDefault = choice === 'ritual' ? mode !== 'leave' && (picked.length > 0 || overchanneled) : (typeof choice === 'number' || !!innate) && mode === 'spend';
     void casting.run('cast', () => live?.cast({ ...build(slotLevelOf(choice), spend ?? byDefault, keep, { metamagic: picked, overchannel: overchanneled }), ...(!effect && { noEffect: true }) }));
@@ -530,8 +532,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice));
     return (
       <CastQuestions step={step} choice={choice} spell={spell} held={held} mode={mode} auto={auto} pact={pactLeft(level) > 0} armor={castBlock?.reason ?? ''}
-        // Pact slots alone are named already ("pact slot, 1 left").
-        left={pactLeft(level) === freeHere ? `${freeHere} left` : leftAt(level, freeHere)}
+        // The pact slots go first, so where there are some the count is theirs.
+        left={pactLeft(level) || freeHere}
         heal={step === 'options' ? healAt(slotLevelOf(choice)) : null}
         options={step === 'options' && (fitting.length > 0 || overchannels) ? {
           fitting, picked, overchannels, overchannel,
@@ -554,8 +556,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const button = live ? (
     <button ref={trigger} type="button" aria-haspopup={hasMenu ? 'dialog' : undefined} aria-expanded={hasMenu ? !!at : undefined} aria-label={`Cast ${spell.name}`} className={CAST_BUTTON}
       disabled={castBlock?.mode === 'auto' || casting.pending('cast')} aria-disabled={off || undefined} title={noUseLeft ? 'No use left' : noSlot ? 'No spell slot left.' : undefined} aria-describedby={castBlock?.id}
-      // The second click of a double click is not a second cast, nor is a held Enter.
-      onClick={(e) => { if (!off && e.detail <= 1) pressCast(); }} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}>
+      // A double tap casts once (justShown.ts), and a held Enter nothing more.
+      onClickCapture={holdEarlyPress} onClick={() => { if (!off) pressCast(); }} onKeyDown={(e) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); }}>
       <span className={CAP}>Cast</span>
     </button>
   ) : null;
@@ -563,7 +565,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     <>
       {reads && linked && <HigherTextRead campaignId={campaignId ?? null} spellId={linked.id} onRead={setReadDescription} />}
       {live && at && (
-        <CastPopover anchor={trigger} title={`Cast ${spell.name}`} menu={at.step === 'menu'} onClose={close}
+        <CastPopover anchor={trigger} title={`Cast ${spell.name}`} menu={at.step === 'menu'} shows={at.step} onClose={close}
           subtitle={at.step === 'menu' ? undefined : at.choice === 'ritual' ? 'Ritual' : spell.level === 0 ? 'Cantrip' : levelName(slotLevelOf(at.choice) ?? innate?.level ?? spell.level)}>
           {at.step === 'menu' ? <CastMenu name={spell.name} note={unprepared ? 'Not prepared.' : undefined} rows={rows()} onChoose={(choice) => advance(choice, null)} /> : questions(at.step, at.choice)}
         </CastPopover>

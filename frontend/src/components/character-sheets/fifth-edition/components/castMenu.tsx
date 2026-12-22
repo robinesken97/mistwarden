@@ -53,8 +53,7 @@ export default function CastMenu({ name, note, rows, onChoose }: { name: string;
         className={cn('grid gap-x-1.5 max-sm:-mx-3', symbols ? 'grid-cols-[0_auto_1fr_1.125rem_auto_1.125rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
         {rows.map((row, i) => (
           <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
-            // The second click of a double click is not a second choice.
-            onClick={(e) => { if (e.detail <= 1) onChoose(row.choice); }}
+            onClick={() => onChoose(row.choice)}
             className="col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) max-sm:min-h-11 pointer-coarse:min-h-11 [[data-side=top]_&]:[order:var(--flipped)]">
             <span className={cn('col-start-2 mx-1.5 text-start whitespace-nowrap lining-nums', CAP)}>{row.label}</span>
             {symbols && <span className="col-start-4 flex justify-center text-ink-secondary">{row.what?.symbol}</span>}
