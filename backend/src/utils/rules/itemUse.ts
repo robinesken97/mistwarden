@@ -35,6 +35,7 @@
  */
 
 import { srdChargedItem } from './effects/chargedItems';
+import { SRD_SPELL_NAMES } from './effects/srdSpellNames';
 
 /** What these rules read of an inventory row (validators/game-systems/fifthEdition.schema.ts inventoryItemSchema). */
 export interface UseRow {
@@ -326,6 +327,9 @@ export function levelWord(text: string | undefined): number | null {
  */
 export function scrollSpellOf(row: Pick<UseRow, 'name' | 'subtype' | 'scroll'>): { spell: string | null; level: number | null } | null {
   if (row.scroll) return { spell: row.scroll.spell, level: row.scroll.level ?? null };
+  // "Scroll of Fireball" is one too where the rest names a spell; a Scroll of Protection is another magic item.
+  const of = /^\s*scroll of\s+(.+?)\s*(?:\(\s*(.+?)\s*\))?\s*$/i.exec(row.name);
+  if (of && SRD_SPELL_NAMES.has(lower(of[1]).replace(/\u2019/g, "'"))) return { spell: of[1], level: levelWord(row.subtype) ?? levelWord(of[2]) };
   const m = /^\s*spell scroll\b\s*(?:\(\s*(.+?)\s*\)|[:\u2013\u2014-]\s*(.+?))?\s*$/i.exec(row.name);
   if (!m) return null;
   const inner = m[1] ?? m[2] ?? '';

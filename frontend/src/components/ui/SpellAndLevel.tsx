@@ -29,15 +29,15 @@ const LEVEL_PART = "relative inline-block pl-4 [text-box:trim-both_cap_alphabeti
  * The event heads' wording: "casts [wand] Meteor Swarm | 9th level": "casts" is glued to the symbol and the name's first word, the level (after the parts' short hairline,
  * rules 2) to the name's last, so neither the verb, the symbol nor the level stands alone on a line; the name wraps at its words between.
  */
-function GluedSpellAndLevel({ name, level }: { name: string; level: string }) {
+function GluedSpellAndLevel({ name, level, bare }: { name: string; level: string; bare?: boolean }) {
   const words = name.split(' ');
   const first = words.shift();
   const last = words.pop();
   const symbol = <CastSymbol name={name} className={SYMBOL_CLASS} />;
-  const levelPart = <><span className="sr-only"> </span><span className={LEVEL_PART}>{level}</span></>;
+  const levelPart = level && <><span className="sr-only"> </span><span className={LEVEL_PART}>{level}</span></>;
   return (
     <span>
-      <span className="whitespace-nowrap">casts{' '}{symbol}<What>{first}</What>{last === undefined && levelPart}</span>
+      <span className="whitespace-nowrap">{!bare && <>casts{' '}</>}{symbol}<What>{first}</What>{last === undefined && levelPart}</span>
       {words.length > 0 && <What>{' '}{words.join(' ')}</What>}
       {last !== undefined && <>{' '}<span className="whitespace-nowrap"><What>{last}</What>{levelPart}</span></>}
     </span>
@@ -45,8 +45,8 @@ function GluedSpellAndLevel({ name, level }: { name: string; level: string }) {
 }
 
 /** "casts [wand] Meteor Swarm | 9th level": the level after the parts' short hairline (rules 2), in one unbreakable piece with the name's last word. */
-export default function SpellAndLevel({ name, level, glueVerb = false }: { name: string; level: string; /** The event heads: "casts" stays with the symbol and the first word, the name wraps at its words (the ordinary logs keep the one piece below). */ glueVerb?: boolean }) {
-  if (glueVerb) return <GluedSpellAndLevel name={name} level={level} />;
+export default function SpellAndLevel({ name, level, glueVerb = false, bare }: { name: string; level: string; /** The event heads: "casts" stays with the symbol and the first word, the name wraps at its words (the ordinary logs keep the one piece below). */ glueVerb?: boolean; /** With `glueVerb`: no "casts", for a head that says who elsewhere (an item's result dialog); an empty `level` shows none. */ bare?: boolean }) {
+  if (glueVerb) return <GluedSpellAndLevel name={name} level={level} bare={bare} />;
   const words = name.split(' ');
   const last = words.pop();
   return (

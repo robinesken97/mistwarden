@@ -37,6 +37,7 @@ import {
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recoverSlots, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
   equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
+import type { SheetRollHandler } from '../character-sheets/useSheetRolls';
 import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
 import type { SheetForetold } from '../character-sheets/fifth-edition/components/ForetoldRolls';
 import type socketClient from '@/services/socket';
@@ -96,6 +97,10 @@ export interface SheetActionsOptions {
   socket?: typeof socketClient | null;
   /** The token a roll the server makes is for, and a secret roll: as the page's own rolls go (the concentration save). */
   rollContext?: { tokenId?: string; mapId?: string; secret?: boolean };
+  /** The name the page files rolls under, with `rollContext` (the dialog at a token; absent: the character's own name, filled in by the server). */
+  rollName?: string;
+  /** The sheet's own roll, for the dice an item's cast dialog shows. */
+  onRoll?: SheetRollHandler;
 }
 
 /** The view props these actions fill. */
@@ -154,7 +159,7 @@ const saveProblem = (error: unknown, fallback: string) =>
   apiErrorStatus(error) === 409 ? 'The character kept changing meanwhile, so this change was not saved. Try again.'
     : apiErrorMessage(error) ?? (error instanceof Error ? error.message : fallback);
 
-export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext }: SheetActionsOptions): SheetActions {
+export function useSheetActions({ character, setCharacter, campaign, canEdit, isGm, spendHitDie, hitDiceBySave, logLine, rollTotal, rollForetold, rollWithDie, rollForetoldDice, ownsCharacter = false, onCharacterChanged, socket, rollContext, rollName, onRoll }: SheetActionsOptions): SheetActions {
   // Mistwarden, 2026-12-06: the level-up assistant and undoing the last level-up.
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [undoOpen, setUndoOpen] = useState(false);
@@ -518,7 +523,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
   };
 
-  const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload });
+  const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload, sheet: sheetNow, onRoll, filed: rollName === undefined ? undefined : { characterName: rollName, ...rollContext } });
 
   const live: SheetLive | undefined = canEdit ? {
     hitPoints: (kind, amount, critical = false, hit) => {

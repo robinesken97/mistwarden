@@ -123,10 +123,15 @@ const SPELLS = [
   { id: 'favor', name: 'Divine Favor', level: 1, school: 'Evocation', classes: ['Paladin'], castingTime: '1 bonus action', range: 'Self', duration: 'Concentration, up to 1 minute', concentration: true },
   { id: 'mark', name: "Hunter's Mark", level: 1, school: 'Divination', classes: ['Ranger'], castingTime: '1 bonus action', range: '90 feet', duration: 'Concentration, up to 1 hour', concentration: true },
 ].map((spell) => ({ ...spell, updatedAt: '2026-12-01T00:00:00.000Z' })) as unknown as SpellSummary[];
+/** What the scroll and the staff of ?state=items cast. */
+const ITEM_SPELLS = [
+  { id: 'fireball', name: 'Fireball', level: 3, school: 'Evocation', damage: '8d6 fire', saveAbility: 'dexterity', higherLevel: '1d6' },
+  { id: 'hands', name: 'Burning Hands', level: 1, school: 'Evocation', damage: '3d6 fire', saveAbility: 'dexterity', higherLevel: '1d6' },
+].map((spell) => ({ ...spell, updatedAt: '2026-12-01T00:00:00.000Z' })) as unknown as SpellSummary[];
 const linkedRow = ({ id, name, level, concentration }: SpellSummary) => ({ name, level, concentration, prepared: true, librarySpellId: id, libraryAppliedId: id, librarySyncedAt: '2026-12-02T00:00:00.000Z' });
 /** The six vital tiles in the states a sheet can reach; reached by ?state= only. */
 const TILE_SAMPLES: Sample[] = [
-  { id: 'items', caption: 'A scroll, a staff, a wand and ammunition: open their rows (the table answers from here)', pack: true, inventory: USABLES },
+  { id: 'items', caption: 'A scroll, a staff, a wand and ammunition: open their rows (the table answers from here)', pack: true, inventory: USABLES, data: { spellcasting: { ability: 'Intelligence', slots: {}, spells: [] } } },
   { id: 'items-offline', caption: 'The same without a campaign', pack: true, offline: true, inventory: USABLES },
   { id: 'caster', caption: 'A wizard: the Spells tab of the sheet (the section heads)', inventory: KNIGHT, data: { class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], spellcasting: {
     ability: 'Intelligence', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 2, expended: 1 } },
@@ -207,7 +212,7 @@ const STORED = new Map([...SAMPLES, ...TILE_SAMPLES].map((sample) => [sample.id,
 // Dev only: the API answered from the sample data, so the page needs no server or sign-in.
 Object.assign(api, {
   listCampaignItems: async () => ITEMS,
-  listCampaignSpells: async () => SPELLS,
+  listCampaignSpells: async () => [...SPELLS, ...ITEM_SPELLS],
   getCampaignSpell: async (_campaign: string | null, id: string): Promise<SpellTemplate> => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A sample text.' } as SpellTemplate),
   getCampaignItem: async (_campaign: string | null, id: string): Promise<ItemTemplate> => ({ ...ITEMS.find((i) => i.id === id)!, description: null } as ItemTemplate),
   getCharacter: async (id: string) => ({ character: STORED.get(id)! }),
@@ -266,10 +271,11 @@ if (STATE.get('state') === 'attacks-cast') {
   useGameStore.setState({ tokens: { goblin: { id: 'goblin', name: 'Goblin', type: 'npc', disposition: 'hostile', imageUrl: '' } } as never });
 }
 
-/** The table for ?state=items: each item event answers as the server does for these rows. */
+/** The table for ?state=items: each item event answers as the server does for these rows (`&read=fail|refused`: the scroll's other answers). */
 const itemSocket = {
   on: () => {}, off: () => {}, emitDeathSaveProposalsRequest: () => {},
-  readScroll: async () => ({ ok: true as const, outcome: 'cast' as const, saveDc: 15, attackBonus: 7, spell: 'Fireball', level: 3, usedUp: true, check: { total: 16, dc: 13 } }),
+  readScroll: async () => (STATE.get('read') === 'refused' ? { ok: true as const, outcome: 'unintelligible' as const, spell: 'Fireball', level: 3, usedUp: false }
+    : { ok: true as const, outcome: STATE.get('read') === 'fail' ? 'failed' as const : 'cast' as const, saveDc: 15, attackBonus: 7, spell: 'Fireball', level: 3, usedUp: true, check: { total: STATE.get('read') === 'fail' ? 9 : 16, dc: 13 } }),
   castFromItem: async () => ({ ok: true as const, spell: 'Burning Hands', level: 1, charges: 1, from: 'wielder' as const, saveDc: 13, attackBonus: 5, spent: true, left: 1, lastChargeD20: false }),
   recoverAmmo: async () => ({ ok: true as const, recovered: [{ index: 3, name: 'Arrows', count: 3 }] }),
 } as unknown as typeof socketClient;
@@ -284,7 +290,7 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const [character, setCharacter] = useState(() => STORED.get(sample.id)!);
   const reader = sample.reader || STATE.has('reader');
   const campaign = useMemo(() => (sample.offline ? null : { id: CAMPAIGN, automation: { equipSlots: MODE } }) as never, [sample.offline]);
-  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !reader, isGm: false, socket: sample.id === 'items' ? itemSocket : sample.id === 'attacks-cast' ? castSocket : FIGHT && !sample.offline ? fightSocket : null });
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !reader, isGm: false, onRoll: sample.id === 'items' ? () => {} : undefined, socket: sample.id === 'items' ? itemSocket : sample.id === 'attacks-cast' ? castSocket : FIGHT && !sample.offline ? fightSocket : null });
   // The table rolls nothing here; a sheet with a roll handler shows its rollable tiles as the play view does.
   if (whole) return <><FifthEditionCharacterView character={character} onRoll={reader ? undefined : () => {}} stackLabels={STATE.has('stack')} {...sheetProps} />{dialogs}</>;
   const data = character.data as FifthEditionCharacterData;

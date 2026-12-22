@@ -12,7 +12,7 @@
  * and what the library says of it.
  */
 
-import React, { useContext, useId, useState } from 'react';
+import React, { Fragment, useContext, useId, useState } from 'react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency, FifthEditionAttack as Attack } from '@/types/game-systems';
 import { chargesLine, chargeSpendChoice, chargesHint } from '@/utils/sheetMechanics';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
@@ -37,6 +37,8 @@ import { Select } from '@/components/ui/Select';
 import ChargeSpend, { SpendAsk, useFocusBack } from './ChargeSpend';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, type ItemSpell } from '@/utils/rules/itemUse';
 import AutomationHint from '@/components/ui/AutomationHint';
+import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { PlaceItemArea } from './PlaceSpellArea';
 import { makesArea } from '@/utils/itemAreas';
 import { SpellAreaCampaign } from '@/utils/spells';
@@ -221,6 +223,8 @@ const ItemRow: React.FC<{
   // The spells a wand or staff casts, at a table. What grows with charges is cast by its own die (scales).
   const itemSpells = live ? itemSpellsOf(item) : undefined;
   const spells = table ? itemSpells?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
+  // Use only spends charges where the item rolls nothing: beside Cast rows (which spend them) it is left out, Charges stays for by hand.
+  const plainUse = uses && !scales && !(spells.length && !item.useRoll);
   const chargesLeft = chargesOf(item);
   const left = chargesLeft ? chargesLeft.max - chargesLeft.used : 0;
   const chargeChoice = chargeSpendChoice(live?.ammoCharges ?? 'auto');
@@ -256,8 +260,8 @@ const ItemRow: React.FC<{
       slots={slots}
     >
       {open && (
-        // In the text column: the 40 px symbol and its 12 px gap.
-        <Block id={panelId} className="pb-2.5 pl-13">
+        // In the text column: the 40 px symbol and its 12 px gap. A list of spell rows that ends the block brings its own air to the item's hairline.
+        <Block id={panelId} className="pb-2.5 pl-13 has-[>ul:last-child]:pb-0">
           {unproficient && (
             <div data-proficiency-warning className="text-sm text-warning-ink">
               <p className="font-semibold">Not proficient. Fine if your DM allows it.</p>
@@ -265,13 +269,19 @@ const ItemRow: React.FC<{
             </div>
           )}
           {details.map((part) => <Hint key={part}>{part}</Hint>)}
-          {scales && !spells.length && itemSpells?.saveDc !== undefined && <Hint>{`${itemSpells.spells.map((spell) => spell.name).join(', ')}, save DC ${itemSpells.saveDc}.`}</Hint>}
+          {scales && !spells.length && itemSpells?.saveDc !== undefined && (
+            // The spell and the DC with their symbols; 24 px of ink to "Spend charges" below, the next block.
+            <Hint className="mb-3">
+              {itemSpells.spells.map((spell) => <Fragment key={spell.name}><span className="whitespace-nowrap"><CastSymbol name={spell.name} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />{spell.name}</span>, </Fragment>)}
+              save <DcPart dc={itemSpells.saveDc} />.
+            </Hint>
+          )}
           {scales && <ChargeSpend item={item} index={index} charges={charges!} live={live!} />}
           {askingUse && uses && !scales && <SpendAsk count={1} onBack={() => setAskingUse(false)} onAnswer={(spend) => { setAskingUse(false); live!.useItem(index, item.name, 1, spend); }} />}
           {actions && !askingUse && !asking && (
             // Style B soft buttons in one row of equal columns, as the Item Library's open row.
             <div className="grid auto-cols-fr grid-flow-col gap-2">
-              {uses && !scales && (
+              {plainUse && (
                 <Button variant="soft" className="px-0!" disabled={!charges || charges.used >= charges.max} aria-label={`Use ${item.name}${item.useRoll ? `, rolls ${item.useRoll}` : ''}, ${charges ? charges.max - charges.used : 0} charges left`}
                   onClick={() => {
                     // The ammunition and charges rule, as the Spend charges die follows it: auto spends, suggest asks, by hand only rolls.
@@ -285,9 +295,9 @@ const ItemRow: React.FC<{
                 <Button variant="soft" className="px-0!" aria-label={`${drinks ? 'Drink' : 'Use'} ${item.name}`}
                   onClick={() => (drinks ? live!.drinkItem(index, item.name) : (live!.useUpItem ?? live!.drinkItem)(index, item.name))}>{drinks ? 'Drink' : 'Use'}</Button>
               )}
-              {scroll && table && <Button variant="soft" className="px-0!" disabled={items!.busy} aria-label={`Read ${item.name}`} onClick={() => table.read(index, item.name)}>Read</Button>}
+              {scroll && table && <Button variant="soft" className="px-0!" loading={items!.busy === `read ${index}`} disabled={!!items!.busy} aria-label={`Read ${item.name}`} onClick={() => table.read(index, item.name)}>Read</Button>}
               {ammo && <Button variant="soft" className="px-0!" disabled={quantity < 1} aria-label={`Spend one of ${item.name}`} onClick={() => items!.fire(index, item.name)}>Spend</Button>}
-              {ammo && table && <Button variant="soft" className="px-0!" disabled={!spent || !!table.noSearch || items!.busy} aria-label={`Recover ${item.name}`} onClick={() => table.recover()}>Recover</Button>}
+              {ammo && table && <Button variant="soft" className="px-0!" loading={items!.busy === 'recover' && !!spent} disabled={!spent || !!table.noSearch || !!items!.busy} aria-label={`Recover ${item.name}`} onClick={() => table.recover()}>Recover</Button>}
               {attacks && (
                 <Button variant="soft" className="px-0!" aria-label={`Attack with ${item.name}`}
                   onClick={() => onRollAttack!(`1d20${attack!.attackBonus >= 0 ? '+' : ''}${attack!.attackBonus}`, attackPurpose(attack!.name))}>Attack</Button>
@@ -296,7 +306,6 @@ const ItemRow: React.FC<{
           )}
           {uses && !scales && <AutomationHint ruleKey="ammoCharges">{chargesHint(live!.ammoCharges ?? 'auto')}</AutomationHint>}
           {scroll && <Hint>{table ? "A spell above the highest slot takes an ability check, and a failed one loses the scroll." : campaignId ? 'Read it at the table.' : 'Whether you can read it is up to the table.'}</Hint>}
-          {ammo && quantity < 1 && <Hint>None left.</Hint>}
           {ammo && spent > 0 && <Hint>{`${spent} spent, ${Math.floor(spent / 2)} to recover.`}{table?.noSearch ? ` ${table.noSearch}` : ''}</Hint>}
           {ammo && !spent && table && <Hint>Nothing spent to recover yet.</Hint>}
           {asking && (
@@ -313,7 +322,7 @@ const ItemRow: React.FC<{
                   parts={[spell.level ? `Level ${spell.level}` : 'Cantrip', `${left < spell.charges ? 'Needs ' : ''}${spell.charges} charge${spell.charges === 1 ? '' : 's'}`]}
                   slots={[{
                     width: CAST_SLOT,
-                    node: <Button variant="soft" className="w-full px-0!" disabled={left < spell.charges || items!.busy} aria-label={`Cast ${spell.name} from ${item.name}`}
+                    node: <Button variant="soft" className="w-full px-0!" loading={items!.busy === `cast ${index} ${spell.name}`} disabled={left < spell.charges || !!items!.busy} aria-label={`Cast ${spell.name} from ${item.name}`}
                       onClick={() => (chargeChoice === 'ask' && spell.charges ? setAsking(spell) : table!.cast(index, item.name, spell.name))}>Cast</Button>,
                   }]}
                 />

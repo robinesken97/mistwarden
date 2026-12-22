@@ -11,6 +11,14 @@ import {
   scrollUsedUp, spendAmmunition, spendItemCharges, useUpOne, usesAmmunition, weaponAmmoKind, SPELL_SCROLL_NUMBERS, SRD_ITEM_SPELLS, type UseRow,
 } from '../itemUse';
 import { SRD_CHARGED_ITEMS } from '../effects/chargedItems';
+import { SRD_SPELL_NAMES } from '../effects/srdSpellNames';
+
+describe('the SRD spell names', () => {
+  it('are those of the library fixture, every one', () => {
+    const facts = JSON.parse(readFileSync(path.resolve(__dirname, '../../../../../frontend/src/utils/__tests__/fixtures/srdSpellFacts.json'), 'utf8')) as { rows: [string][] };
+    expect([...SRD_SPELL_NAMES].sort()).toEqual(facts.rows.map(([name]) => name.toLowerCase().replace(/\u2019/g, "'")).sort());
+  });
+});
 
 describe('the item-use rules file', () => {
   it('is the same file in the browser and on the server', () => {
@@ -179,6 +187,12 @@ describe('the Spell Scroll', () => {
     expect(scrollSpellOf({ name: 'Spell Scroll (3rd Level)' })).toEqual({ spell: null, level: 3 });
     expect(scrollSpellOf({ name: 'Spell Scroll', scroll: { spell: 'Light', level: 0 } })).toEqual({ spell: 'Light', level: 0 });
     expect(scrollSpellOf({ name: 'Scroll case' })).toBeNull();
+    expect(scrollSpellOf({ name: 'Scroll of Fireball' })).toEqual({ spell: 'Fireball', level: null });
+    expect(scrollSpellOf({ name: 'scroll of Hunter\u2019s Mark', subtype: 'Level 1' })).toEqual({ spell: 'Hunter\u2019s Mark', level: 1 });
+    expect(scrollSpellOf({ name: 'Scroll of Protection from Energy (3rd level)' })).toEqual({ spell: 'Protection from Energy', level: 3 });
+    for (const name of ['Scroll of Protection', 'Scroll of Protection (Fiends)', 'Scroll of Summoning', 'Scroll of the Ancients']) {
+      expect(scrollSpellOf({ name })).toBeNull();
+    }
     expect(levelWord('Cantrip')).toBe(0);
     expect(levelWord('9th-level')).toBe(9);
   });
