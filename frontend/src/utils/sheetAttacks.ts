@@ -12,6 +12,7 @@ import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackDamage, collectModifiers, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
+import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
 
@@ -107,8 +108,8 @@ export function attackDamageRoll(
 
 /** A spell's school as the sheet's spell list names it (a spell of the player's own; a library spell's is read from the library), by name. */
 export function sheetSpellSchool(data: FifthEditionCharacterData, name: string): string | undefined {
-  const key = name.trim().toLowerCase();
-  return data.spellcasting?.spells?.find((spell) => spell.name?.trim().toLowerCase() === key)?.school || undefined;
+  const key = spellKey(name);
+  return data.spellcasting?.spells?.find((spell) => spell.name && spellKey(spell.name) === key)?.school || undefined;
 }
 
 /** The sheet with a worked-out attack written into its attacks as a manual row. Throws where the list is full. */

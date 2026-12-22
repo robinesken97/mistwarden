@@ -46,6 +46,7 @@ describe('castWithTargets', () => {
     expect(sheet).toEqual({ slots: 2, sorceryPoints: 4 });
     expect(cast).toHaveBeenCalledTimes(1);
     expect(cast.mock.calls[0][0].damage).toBeUndefined();
+    expect(cast.mock.calls[0][0].onServer).toBe(true);
     expect(send.mock.calls.map(([r]) => (r.kind === 'attack' ? r.groupId : 'save'))).toEqual([undefined, 'g1', 'g1']);
   });
 
