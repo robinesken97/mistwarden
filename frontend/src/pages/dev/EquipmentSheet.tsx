@@ -139,6 +139,16 @@ const TILE_SAMPLES: Sample[] = [
     inventory: [row('long1', on), row('dagger', { ...on, quantity: 1 }), row('plate'), ...PACK],
     data: { class: 'Paladin', level: 5, classes: [{ name: 'Paladin', level: 5 }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
       spellcasting: { ability: 'Charisma', slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } }, spells: SPELLS.map(linkedRow) } } },
+  // /dev/equipment?sheet&state=pools: the features with a pool or a die to give, on a table with a party (poolSocket).
+  { id: 'pools', caption: 'Ki, Lay on Hands, sorcery points and Bardic Inspiration', inventory: KNIGHT, data: { class: 'Monk', level: 18,
+    classes: [{ name: 'Monk', level: 5 }, { name: 'Paladin', level: 5 }, { name: 'Sorcerer', level: 5 }, { name: 'Bard', level: 3 }],
+    spellcasting: { ability: 'Charisma', slots: { 1: { total: 4, expended: 1 }, 2: { total: 3, expended: 0 }, 3: { total: 3, expended: 3 } }, spells: [] },
+    featuresAndTraits: [
+      { name: 'Ki', description: 'Points that fuel your monk features.', origin: { kind: 'class', owner: 'Monk', level: 2 }, uses: { max: 5, used: 0, recharge: 'short' }, pool: { max: { class: 'monk', fromLevel: 2 }, used: 2, recharge: 'short' } },
+      { name: 'Lay on Hands', description: 'A pool of healing power.', origin: { kind: 'class', owner: 'Paladin', level: 1 }, pool: { max: { class: 'paladin', times: 5 }, used: 7, recharge: 'long' } },
+      { name: 'Font of Magic', description: 'Sorcery points that become spell slots and back.', origin: { kind: 'class', owner: 'Sorcerer', level: 2 }, pool: { max: { class: 'sorcerer', fromLevel: 2 }, used: 2, recharge: 'long' } },
+      { name: 'Bardic Inspiration', description: 'A die for an ally.', origin: { kind: 'class', owner: 'Bard', level: 1 }, uses: { max: 3, used: 1, recharge: 'long' }, grant: { die: 6 } },
+    ] } },
   { id: 'conditioned', caption: 'Two conditions and exhaustion level 2 (Proficiencies & senses)', inventory: KNIGHT, data: { conditions: ['Poisoned', 'Prone'], exhaustionLevel: 2, speedMode: 'computed', baseSpeed: 30 } },
   { id: 'features', caption: 'Features in three origins (the section heads of the sheet)', inventory: KNIGHT, data: { featuresAndTraits: [
     { name: 'Second Wind', description: 'A bonus action to regain hit points.', origin: { kind: 'class', owner: 'Fighter', level: 1 } },
@@ -205,6 +215,7 @@ Object.assign(api, {
     return { character };
   },
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),
+  getCampaignCharacters: async () => ({ roster: [{ userId: 'u2', userName: 'Ida', role: 'PLAYER' as const, characters: ['Maren', 'Tobin', 'Ysolde'].map((name) => ({ id: name, name, tokenImageUrl: null, gameSystem: 'FIFTH_EDITION', userId: 'u2', hp: null })) }] }),
   listCampaignClasses: async () => ({ classes: [], subclasses: [] }),
 });
 
@@ -254,6 +265,12 @@ if (STATE.get('state') === 'attacks-cast') {
   useGameStore.setState({ tokens: { goblin: { id: 'goblin', name: 'Goblin', type: 'npc', disposition: 'hostile', imageUrl: '' } } as never });
 }
 
+/** The table for ?state=pools: a die given is taken. */
+const poolSocket = {
+  on: () => {}, off: () => {}, emitDeathSaveProposalsRequest: () => {},
+  grantDie: async () => ({ ok: true as const, die: { die: 6, from: 'Brann', featureName: 'Bardic Inspiration' } }),
+} as unknown as typeof socketClient;
+
 /** The harness's own control under the sheet: selects the goblin on the map, or nothing. */
 function SelectGoblin() {
   const selected = useGameStore((s) => s.selectedTokenId === 'goblin');
@@ -264,7 +281,7 @@ function Sheet({ sample, whole }: { sample: Sample; whole?: boolean }) {
   const [character, setCharacter] = useState(() => STORED.get(sample.id)!);
   const reader = sample.reader || STATE.has('reader');
   const campaign = useMemo(() => (sample.offline ? null : { id: CAMPAIGN, automation: { equipSlots: MODE } }) as never, [sample.offline]);
-  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !reader, isGm: false, socket: sample.id === 'attacks-cast' ? castSocket : FIGHT && !sample.offline ? fightSocket : null });
+  const { sheetProps, dialogs } = useSheetActions({ character, setCharacter, campaign, canEdit: !reader, isGm: false, socket: sample.id === 'pools' ? poolSocket : sample.id === 'attacks-cast' ? castSocket : FIGHT && !sample.offline ? fightSocket : null });
   // The table rolls nothing here; a sheet with a roll handler shows its rollable tiles as the play view does.
   if (whole) return <><FifthEditionCharacterView character={character} onRoll={reader ? undefined : () => {}} stackLabels={STATE.has('stack')} {...sheetProps} />{dialogs}</>;
   const data = character.data as FifthEditionCharacterData;

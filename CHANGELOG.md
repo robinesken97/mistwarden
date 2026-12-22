@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (feature pools on the sheet)
+- Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
+
 ### Fixed (small numbers of the 5E rules)
 - Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
 - Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). A hidden Hunter's Mark keeps its row under the weapon, its switch off. The sheet's roll menu tells the DM where one was left out. Secret rolls count them.

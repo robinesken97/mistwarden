@@ -64,6 +64,10 @@ const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
 /** The Choose button's slot: "Choose" and "Change" at 16 px semibold are 58 px, and the checker wants 8 px of air at each side (72 gave 7). */
 const CHOOSE_SLOT = 80;
+/** The slot menu's: "Slots" and its chevron do not fit the button's 80 px. */
+const MENU_SLOT = 96;
+/** "Give" is short, and a long feature name beside it and the pool must not break inside a word at 360 px. */
+const GIVE_SLOT = 64;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
 /** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
@@ -144,7 +148,7 @@ function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolAct
   };
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Points of ${view.name}`}>
-      <input aria-label={`Points to spend or give back, ${view.name}`} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off"
+      <input aria-label={`Points to spend or give back, ${view.name}`} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="Points"
         onKeyDown={(e) => { if (e.key === 'Enter') go(-1); }} className={SHEET_FIELD} />
       <button type="button" className={SHEET_CHIP} disabled={view.remaining === 0} onClick={() => go(-1)}><span className={CAP}>Spend</span></button>
       <button type="button" className={SHEET_CHIP} disabled={view.remaining >= view.max} onClick={() => go(1)}><span className={CAP}>Give back</span></button>
@@ -166,7 +170,7 @@ function SlotMenu({ view, spellcasting, actions }: { view: PoolView; spellcastin
     <option key={slot} value={`turn:${slot}`} data-hint={`+${points(level)}`} disabled={spent === 0 || remainingSlots(sheet, slot) === 0}>{word}</option>
   );
   return (
-    <Select aria-label="Sorcery points and spell slots" display="Slots" className="w-full" value=""
+    <Select aria-label="Sorcery points and spell slots" display="Slots" className="-my-2 w-full justify-center" value=""
       onChange={() => undefined}
       onPick={(value) => {
         const [what, slot] = value.split(':') as ['create' | 'turn', string];
@@ -268,15 +272,16 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   // Given from the chooser's slot; no uses left stops it.
   const give = feature.grant ? poolActions?.give : undefined;
   const spent = !!give && !!feature.uses && feature.uses.used >= feature.uses.max;
-  const giver = give && { node: <Button type="button" variant="soft" className="w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined };
+  const giver = give && { node: <Button type="button" variant="soft" className="w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined, width: GIVE_SLOT };
   // Font of Magic sits where the sorcery points are counted.
   const slotMenu = points && poolActions && !pooledAbove && isSorcery(feature.name)
-    ? { node: <SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} />, part: undefined } : undefined;
+    ? { node: <SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} />, part: undefined, width: MENU_SLOT } : undefined;
   const chooser = slotMenu ?? (!onChoose ? giver
     : choice ? { node: choiceButton(choice, onChoose), part: chosenPart(choice) }
       : learning ? { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) } : giver);
   const slots: RowSlot[] = [
-    ...(chooser ? [{ width: CHOOSE_SLOT, node: chooser.node }] : []),
+    // Above the chevron, whose touch area is the whole row.
+    ...(chooser ? [{ width: 'width' in chooser ? chooser.width : CHOOSE_SLOT, node: <span className="relative z-10 block w-full">{chooser.node}</span> }] : []),
     ...(pill ? [{ width: wide ? USES_SLOT + 8 : USES_SLOT, node: pill }] : []),
     { width: CHEVRON_SLOT, node: chevron },
   ];
