@@ -11,9 +11,14 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { cn } from '@/utils/cn';
 import LogRow, { Name } from './LogRow';
 import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model';
-import { CAP, Hidden, LogRing } from './parts';
+import { CAP, Cut, Hidden, LogRing } from './parts';
 
-const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+/** As the approved log: how long ago within the hour, else the clock. */
+function time(iso: string) {
+  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes >= 0 && minutes < 60) return minutes < 1 ? 'just now' : `${minutes} min ago`;
+  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
 
 function RoundHead({ round }: { round: number | null }) {
   return (
@@ -33,14 +38,14 @@ function Sum({ sum }: { sum: LogSum }) {
         <span data-log-sum="damage" className={cn(SUM, 'ml-1')}>
           <span className={CAP}>{sum.damage.total}</span>
           {sum.damage.type
-            ? <><DamageTypeIcon type={sum.damage.type} size={16} /><Hidden> {damageTypeName(sum.damage.type)} damage</Hidden></>
+            ? <><Cut size={16}><DamageTypeIcon type={sum.damage.type} size={16} /></Cut><Hidden> {damageTypeName(sum.damage.type)} damage</Hidden></>
             : <span className={CAP}>damage</span>}
         </span>
       )}
       {sum.heal !== null && (
         <span data-log-sum="heal" className={cn(SUM, 'ml-1 text-success-ink')}>
           <span className={CAP}>{sum.heal}</span>
-          <Heart aria-hidden="true" fill="currentColor" className="size-3.5" />
+          <Cut size={16}><Heart aria-hidden="true" size={16} strokeWidth={1.6} fill="currentColor" /></Cut>
           <Hidden> healing</Hidden>
         </span>
       )}
@@ -56,7 +61,7 @@ function TurnHead({ head }: { head: LogTurnHead }) {
       {head.sum && <Sum sum={head.sum} />}
       {head.dmOnly && (
         <span className="ml-1 flex items-center gap-[0.3125rem] text-sm whitespace-nowrap text-ink-muted">
-          <EyeOff aria-hidden="true" className="-my-0.5 size-4" />
+          <Cut size={16} mode="name" flat><EyeOff aria-hidden="true" size={16} strokeWidth={1.6} /></Cut>
           <span className={CAP}>DM only</span>
         </span>
       )}
@@ -73,6 +78,11 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
   const [entry] = entries;
   const rows = entries.flatMap((e) => (e.head ? [e.head, ...e.rows] : e.rows));
   const isOpen = (i: number) => i >= 0 && rows[i].details !== null && open.has(rows[i].key);
+  // A target's save is named by what the head over it asks for ("DEX save").
+  const asked = new Map(entries.flatMap((e) => {
+    const save = e.head?.second.find((part) => part.kind === 'save');
+    return save?.kind === 'save' && save.abilities.length ? e.rows.map((row) => [row.key, `${save.abilities.map((a) => a.toUpperCase()).join(' or ')} save`] as const) : [];
+  }));
   return (
     <div data-log-entry={entry.key} data-dm-only={entry.dmOnly ? '' : undefined} className={cn('rounded-xl bg-fill', entry.dmOnly && 'outline-1 -outline-offset-1 outline-ink/40 outline-dashed')}>
       {entry.who && <p className="px-2 pt-3 text-sm font-semibold text-ink-secondary"><Name name={entry.who} /></p>}
@@ -80,6 +90,7 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
         <LogRow
           key={row.key}
           row={row}
+          label={asked.get(row.key)}
           open={open.has(row.key)}
           onToggle={() => onToggle(row.key)}
           ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
@@ -122,7 +133,8 @@ export default function LogStream({ blocks, defaultOpen }: { blocks: readonly Lo
     return next;
   });
   return (
-    <div className="@container/log">
+    // Text as the approved sketch draws it: the browser's own smoothing, not the app's thinner one.
+    <div className="@container/log [-webkit-font-smoothing:auto]">
       {blocks.map((block, i) => {
         if (block.kind === 'round') return <RoundHead key={block.key} round={block.round} />;
         return <Group key={block.key} group={block} open={open} onToggle={toggle} first={i === 0} afterRound={blocks[i - 1]?.kind === 'round'} />;

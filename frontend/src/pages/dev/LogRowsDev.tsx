@@ -7,7 +7,7 @@
 
 import { useEffect } from 'react';
 import LogStream from '@/components/campaign/log/LogStream';
-import { applyThemeColors, getThemeById } from '@/themes';
+import { PRESET_THEMES, applyThemeColors, getThemeById } from '@/themes';
 import { EVENING, LONG, STATES, openable } from './logRows/samples';
 
 const SETS = { evening: EVENING, long: LONG, states: STATES };
@@ -22,16 +22,16 @@ export default function LogRowsDev() {
   };
   const theme = query.get('theme');
   useEffect(() => {
-    const colors = theme ? getThemeById(theme)?.colors : undefined;
-    // After the provider's own first paint of the cached theme.
-    const timer = colors ? window.setTimeout(() => applyThemeColors(colors), 100) : undefined;
+    // As in the signed-in app, where a theme is always painted; after the provider's own first paint of the cached one.
+    const colors = (theme ? getThemeById(theme) : undefined)?.colors ?? PRESET_THEMES[0].colors;
+    const timer = window.setTimeout(() => applyThemeColors(colors), 100);
     return () => window.clearTimeout(timer);
   }, [theme]);
 
   return (
     <main className="flex min-h-page flex-wrap items-start justify-center gap-6 bg-canvas py-4 text-ink">
       {one('w', WIDTHS).flatMap((width) => one('set', SETS).map((set) => (
-        <section key={`${width}-${set}`} aria-label={`${set} at ${width}`} data-sample={`${set}-${width}`} className={`max-w-full rounded-2xl bg-surface py-3 ${WIDTHS[width]}`}>
+        <section key={`${width}-${set}`} aria-label={`${set} at ${width}`} data-sample={`${set}-${width}`} className={`max-w-full bg-surface pb-3 min-[761px]:rounded-2xl ${WIDTHS[width]}`}>
           <LogStream blocks={SETS[set]} defaultOpen={query.get('open') === 'all' ? openable(SETS[set]) : undefined} />
         </section>
       )))}

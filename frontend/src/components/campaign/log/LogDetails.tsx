@@ -6,35 +6,40 @@
 // ============================================
 
 import { Fragment, type ReactNode } from 'react';
-import { Crosshair, Swords } from 'lucide-react';
-import AbilityWord from '@/components/ui/AbilityWord';
+import { Crosshair, Heart, Swords } from 'lucide-react';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
 import RolledDie from '@/components/ui/RolledDie';
 import StateIcon from '@/components/ui/StateIcon';
 import { cn } from '@/utils/cn';
+import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
 import type { LogDetails as LogDetailsData, LogDie, LogNote, LogRollLine } from './model';
-import { CAP, Hidden, ModeArrow, QUIET_ABILITY, fullAbility } from './parts';
+import { CAP, Cut, Hidden, ModeArrow, fullAbility } from './parts';
 
 const signed = (n: number) => `${n < 0 ? '-' : '+'} ${Math.abs(n)}`;
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** A condition's symbol and name inside a sentence; a word the app has no symbol for stands alone. */
-function Condition({ name }: { name: string }) {
-  const icon = knownStateIcon(name);
+/** A game element named in a sentence: its symbol, cut to its ink, before the word. */
+function Named({ icon, title, className, children }: { icon: ReactNode; title?: string; className?: string; children: ReactNode }) {
   return (
-    <span className="whitespace-nowrap">
-      {icon && <StateIcon name={icon} size={16} trim className="mr-[0.3125rem] inline-block [vertical-align:calc(.35em-0.5rem)]" />}
-      {name.toLowerCase()}
+    <span title={title} className="whitespace-nowrap">
+      <Cut size={16} mode="name" className="mr-[0.3125rem] inline-flex [vertical-align:calc(.5cap-0.5rem)]">{icon}</Cut>
+      <span className={className}>{children}</span>
     </span>
   );
 }
 
-/** An ability inside a sentence, in the sentence's own weight as the approved log has it. */
 function Ability({ ability }: { ability: ReturnType<typeof fullAbility> }) {
-  return <span className={QUIET_ABILITY}><AbilityWord ability={ability} inherit /></span>;
+  return <Named icon={<AbilityIcon ability={ability} size={16} />} title={capital(ability)} className="uppercase">{abilityCode(ability)}</Named>;
+}
+
+/** A condition's symbol and name inside a sentence; a word the app has no symbol for stands alone. */
+function Condition({ name }: { name: string }) {
+  const icon = knownStateIcon(name);
+  return icon ? <Named icon={<StateIcon name={icon} size={16} />}>{name}</Named> : <>{name}</>;
 }
 
 function noteText(note: LogNote): ReactNode {
@@ -43,18 +48,16 @@ function noteText(note: LogNote): ReactNode {
       return (
         <>
           {note.abilities.map((a, i) => <Fragment key={a}>{i > 0 && ' or '}<Ability ability={fullAbility(a)} /></Fragment>)} save,{' '}
-          {note.damage === 'half'
-            ? <span className="whitespace-nowrap"><ElementIcon name="half" size={16} className="mr-[0.3125rem] inline-block [vertical-align:calc(.35em-0.5rem)]" />half</span>
-            : 'nothing'} on a success.
+          {note.damage === 'half' ? <Named icon={<ElementIcon name="half" size={16} />}>half</Named> : 'nothing'} on a success.
         </>
       );
     case 'automatic': {
       // Only the conditions that decide a save or a hit by rule have a sentence of their own.
-      const icon = knownStateIcon(note.reason);
-      if (!icon) return <>{capital(note.reason)}: {note.result === 'fail' ? 'the save fails' : 'the hit is critical'} automatically.</>;
+      if (!knownStateIcon(note.reason)) return <>{capital(note.reason)}: {note.result === 'fail' ? 'the save fails' : 'the hit is critical'} automatically.</>;
+      const article = /^[aeiou]/i.test(note.reason) ? 'An' : 'A';
       return note.result === 'fail'
-        ? <>A <Condition name={note.reason} /> creature automatically fails <Ability ability="strength" /> and <Ability ability="dexterity" /> saves.</>
-        : <>A hit from within 5 feet of a <Condition name={note.reason} /> creature is automatically a critical hit.</>;
+        ? <>{article} <Condition name={note.reason} /> creature automatically fails <Ability ability="strength" /> and <Ability ability="dexterity" /> saves.</>
+        : <>A hit from within 5 feet of {article.toLowerCase()} <Condition name={note.reason} /> creature is automatically a critical hit.</>;
     }
     case 'notConfirmed':
       return 'No critical hit: the rules found no reason for one.';
@@ -68,8 +71,8 @@ function noteText(note: LogNote): ReactNode {
 }
 
 /** The dice of one term, in the order they were rolled. */
-function Dice({ dice, size }: { dice: readonly LogDie[]; size: number }) {
-  return <>{dice.map((die, i) => <RolledDie key={i} faces={die.faces} value={die.value} state={die.state} size={size} />)}</>;
+function Dice({ dice, size, trim }: { dice: readonly LogDie[]; size: number; trim?: 'all' }) {
+  return <>{dice.map((die, i) => <RolledDie key={i} faces={die.faces} value={die.value} state={die.state} size={size} trim={trim} />)}</>;
 }
 
 /** What was rolled beside the dice: why in that mode, what the rules added, a die that was rolled again. */
@@ -96,7 +99,7 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
   const Icon = kind === 'hit' ? Crosshair : Swords;
   return (
     <div data-ledger={kind} className={LINE}>
-      <span aria-hidden="true" className="ml-2 flex w-10 justify-center text-ink-secondary @max-[23.125rem]/log:w-8"><Icon className="size-5" /></span>
+      <span aria-hidden="true" className="ml-2 flex w-10 justify-center text-ink-secondary @max-[23.125rem]/log:w-8"><Cut size={kind === 'hit' ? 19 : 21}><Icon size={kind === 'hit' ? 19 : 21} strokeWidth={1.6} /></Cut></span>
       <span className="flex items-center justify-between gap-1.5 text-sm font-semibold whitespace-nowrap text-ink">
         <span className={CAP}>{kind === 'hit' ? 'To hit' : 'Damage'}</span>
         {kind === 'hit' && roll.mode && <ModeArrow mode={roll.mode} />}
@@ -106,13 +109,13 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
         {roll.terms.map((term, i) => (
           <span key={i} className="flex flex-wrap items-center gap-2">
             {term.negative && <span className={cn('text-sm font-bold text-ink', CAP)}>-</span>}
-            {term.dice.length > 1 && <Dice dice={term.dice.slice(0, -1)} size={24} />}
+            {term.dice.length > 1 && <Dice dice={term.dice.slice(0, -1)} size={24} trim="all" />}
             {(term.dice.length > 0 || term.bonus !== null || term.type) && (
               // The last die stays with what is added and with its damage symbol when the line wraps.
               <span data-log-tail="" className="flex items-center gap-1.5 whitespace-nowrap">
-                <Dice dice={term.dice.slice(-1)} size={24} />
+                <Dice dice={term.dice.slice(-1)} size={24} trim="all" />
                 {term.bonus !== null && <b className={cn('text-sm font-bold text-ink lining-nums', CAP)}>{signed(term.bonus)}</b>}
-                {term.type && <><DamageTypeIcon type={term.type} size={16} /><Hidden>{damageTypeName(term.type)}</Hidden></>}
+                {term.type && <><Cut size={16}><DamageTypeIcon type={term.type} size={16} /></Cut><Hidden>{damageTypeName(term.type)}</Hidden></>}
               </span>
             )}
           </span>
@@ -126,38 +129,42 @@ function LedgerLine({ kind, roll }: { kind: 'hit' | 'damage'; roll: LogRollLine 
 const WORDS = { damage: 'Damage', heal: 'Healing', save: 'Save', roll: 'Roll' } as const;
 const DETAIL = 'flex flex-col gap-4 pt-1 pr-2 pb-3 pl-14 @max-[23.125rem]/log:pl-12';
 
-function RollDetails({ of, roll, notes, label }: { of: keyof typeof WORDS; roll: LogRollLine | null; notes: LogNote[]; label?: string }) {
+function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS; roll: LogRollLine | null; notes: LogNote[]; label?: string; /** The row already shows every die. */ shown?: boolean }) {
   const dice = roll?.terms.flatMap((t) => t.dice) ?? [];
-  // A single d20 is read as its face and what is added ("12 + 5"); anything else as its formula, with the dice under it.
-  const d20 = dice.length === 1 && dice[0].faces === 20 ? dice[0] : null;
+  // A single d20, and dice the row already shows, are read as their faces and what is added ("12 + 5", "4 + 6 + 3"); anything else as its formula, with the dice beside it or under it.
+  const faces = shown || (dice.length === 1 && dice[0].faces === 20) ? dice.filter((d) => d.state !== 'dropped').map((d) => d.value) : [];
   const bonus = roll?.terms.reduce((sum, t) => sum + (t.bonus ?? 0), 0) ?? 0;
   const type = roll?.terms.length && roll.terms.every((t) => t.type === roll.terms[0].type) ? roll.terms[0].type : null;
   const abilities = notes.flatMap((n) => (n.kind === 'onSuccess' ? n.abilities : []));
   return (
     <div className={DETAIL}>
-      {roll && (
-        <div className="flex flex-col gap-2">
-          <div data-log-formula="" className="flex flex-wrap items-center gap-x-1 text-sm font-bold text-ink lining-nums">
-            <span className={cn('mr-1', CAP)}>{of === 'save' && abilities.length ? `${abilities.map((a) => a.toUpperCase()).join(' or ')} save` : label ?? WORDS[of]}</span>
-            {d20
-              ? <span className={CAP}>{d20.value}{bonus !== 0 && ` ${signed(bonus)}`}</span>
-              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} className="-my-[0.3125rem]" />}
-            <span className={CAP}>= {roll.total}</span>
-            {type && <><DamageTypeIcon type={type} size={14} className="-my-0.5" /><Hidden>{damageTypeName(type)}</Hidden></>}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {roll && (
+          <div data-log-formula="" className="flex min-w-0 flex-auto flex-wrap items-center gap-x-1 gap-y-2 text-sm text-ink lining-nums">
+            <b className={cn('mr-1 font-bold', CAP)}>{of === 'save' && abilities.length ? `${abilities.map((a) => a.toUpperCase()).join(' or ')} save` : label ?? WORDS[of]}</b>
+            {faces.length > 0
+              ? <span className={CAP}>{faces.join(' + ')}{bonus !== 0 && ` ${signed(bonus)}`}</span>
+              : roll.expression && <DiceTerm groups={[{ expression: roll.expression }]} tap={false} className={cn(CAP, 'proportional-nums')} />}
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className={CAP}>=</span>
+              <b className={cn('font-bold', CAP)}>{roll.total}</b>
+              {of === 'heal' && <Cut size={18} flat className="text-success-ink"><Heart aria-hidden="true" size={18} strokeWidth={1.6} fill="currentColor" /></Cut>}
+              {of !== 'heal' && type && <><Cut size={18} flat><DamageTypeIcon type={type} size={18} /></Cut><Hidden>{damageTypeName(type)}</Hidden></>}
+            </span>
           </div>
-          {!d20 && dice.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1"><Dice dice={dice} size={32} /></div>
-          )}
-        </div>
-      )}
-      <Sentences notes={notes} lines={extras(roll)} />
+        )}
+        {faces.length === 0 && dice.length > 0 && (
+          <div data-log-dice="" className={cn(dice.every((d) => d.faces === 6) ? '-mb-1' : '-mb-px', '-mx-[0.1875rem] flex max-w-[calc(100%+0.375rem)] flex-wrap items-center gap-1.5 @max-[23.125rem]/log:gap-1')}><Dice dice={dice} size={32} /></div>
+        )}
+        <Sentences notes={notes} lines={extras(roll)} className="basis-full [text-box:trim-end_cap_alphabetic]" />
+      </div>
     </div>
   );
 }
 
 /** `label`: what a single roll was, where its formula should say so (a skill's name). */
-export default function LogDetails({ details, label }: { details: LogDetailsData; label?: string }) {
-  if (details.kind === 'roll') return <RollDetails of={details.of} roll={details.roll} notes={details.notes} label={label} />;
+export default function LogDetails({ details, label, shown }: { details: LogDetailsData; label?: string; shown?: boolean }) {
+  if (details.kind === 'roll') return <RollDetails of={details.of} roll={details.roll} notes={details.notes} label={label} shown={shown} />;
   const { toHit, damage, slot, notes } = details;
   return (
     <>

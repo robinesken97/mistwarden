@@ -31,24 +31,24 @@ const healed = (value: number): LogRow['result'] => ({ kind: 'figure', value, of
 const word = (text: string, tone: 'success' | 'danger' | 'plain' | 'muted', caption: string | null = null): LogRow['result'] => ({ kind: 'word', word: text, tone, caption });
 const DOWN = { kind: 'down', text: 'down', status: 'set', dmOnly: false } as const;
 const weapon = (name: string) => ({ kind: 'weapon', name }) as const;
-const entry = (key: string, rows: LogRow[], rest: Partial<LogEntry> = {}): LogEntry => ({ key, at: '2026-12-22T20:14:00', who: null, dmOnly: false, joined: false, status: null, head: null, rows, ...rest });
+const entry = (key: string, rows: LogRow[], rest: Partial<LogEntry> = {}): LogEntry => ({ key, at: '2026-12-01T20:14:00', who: null, dmOnly: false, joined: false, status: null, head: null, rows, ...rest });
 const group = (key: string, name: string, ring: LogRing, at: string, entries: LogEntry[], sum: NonNullable<Extract<LogBlock, { kind: 'group' }>['head']>['sum'] = null): LogBlock => ({
-  kind: 'group', key, head: { name: { text: name }, ring, at: `2026-12-22T${at}:00`, dmOnly: false, sum }, entries,
+  kind: 'group', key, head: { name: { text: name }, ring, at: at.includes('T') ? at : `2026-12-01T${at}:00`, dmOnly: false, sum }, entries,
 });
 const dmGroup = (block: LogBlock): LogBlock => (block.kind === 'group' && block.head ? { ...block, head: { ...block.head, dmOnly: true } } : block);
 const round = (n: number): LogBlock => ({ kind: 'round', key: `round-${n}`, round: n });
 
-const fireDice = [5, 4, 2, 6, 3, 1, 4, 3].map((v) => d(6, v));
+const fireDice = [3, 5, 2, 4, 1, 6, 3, 4].map((v) => d(6, v));
 const fireball = (key: string) => row(key, spellRing('Fireball'), 'Fireball', {
   second: [{ kind: 'save', dc: 15, abilities: ['dex'] }],
   middle: { show: { kind: 'term', expression: '8d6' }, caption: { text: '3rd level', tone: 'muted', slot: true }, mode: null },
   result: damage(28, ['fire']),
   details: check('damage', roll([term(fireDice, null, 'fire')], 28, '8d6'), [{ kind: 'onSuccess', damage: 'half', abilities: ['dex'] }]),
 });
-const saved = (key: string, ring: LogRing, name: string, face: number, bonus: number, passed: boolean, taken: number, rest: Partial<LogRow> = {}) => row(key, ring, name, {
+const saved = (key: string, ring: LogRing, name: string, face: number, bonus: number, passed: boolean, taken: number, rest: Partial<LogRow> = {}, why = '') => row(key, ring, name, {
   middle: die(face, face + bonus, passed ? 'Success' : 'Fail', face === 1 ? 'fumble' : face === 20 ? 'critical' : undefined, {}, passed ? 'success' : 'danger'),
   result: damage(taken, ['fire']),
-  details: check('save', roll([term([d(20, face)], bonus)], face + bonus), []),
+  details: check('save', roll([term([d(20, face)], bonus)], face + bonus), why ? [{ kind: 'reaction', text: why }] : []),
   ...rest,
 });
 
@@ -77,13 +77,16 @@ const warlord = row('warlord', creature('Hobgoblin Warlord'), 'Hobgoblin Warlord
   details: attack(roll([term([d(20, 12), d(20, 17, 'dropped')], 7)], 19, null, 'disadvantage'), roll([term([d(8, 6)], 5, 'slashing')], 11)),
 });
 
+// The sketch says "31 min ago" of its first two turns.
+const AGO = new Date(Date.now() - 31 * 60_000).toISOString();
+
 /** The sketch's evening. */
 export const EVENING: LogBlock[] = [
   { kind: 'round', key: 'before', round: null },
-  group('odo-perception', 'Odo', pc('Odo'), '19:40', [entry('perception', [row('perception', { kind: 'symbol', symbol: { kind: 'skill', name: 'Perception' }, tone: 'plain' }, 'Perception', {
+  group('odo-perception', 'Odo', pc('Odo'), AGO, [entry('perception', [row('perception', { kind: 'symbol', symbol: { kind: 'skill', name: 'Perception' }, tone: 'plain' }, 'Perception', {
     second: [{ kind: 'text', text: 'Check' }], middle: die(12, '+5', 'bonus'), result: total(17), details: check('roll', roll([term([d(20, 12)], 5)], 17)),
   })])]),
-  group('brann-bow', 'Brann', pc('Brann'), '19:42', [entry('bow', [row('bow', creature('Bandit'), 'Bandit', {
+  group('brann-bow', 'Brann', pc('Brann'), AGO, [entry('bow', [row('bow', creature('Bandit'), 'Bandit', {
     second: [weapon('Longbow')], middle: die(14, 20, 'to hit'), result: damage(8, ['piercing']), details: attack(toHit(14, 6), roll([term([d(8, 5)], 3, 'piercing')], 8)),
   })])]),
   round(2),
@@ -98,7 +101,7 @@ export const EVENING: LogBlock[] = [
   dmGroup(group('skarn', 'Skarn', creature('Skarn'), '20:16', [entry('skarn-scimitar', [
     row('scimitar', pc('Odo'), 'Odo', { second: [weapon('Scimitar')], middle: die(17, 22, 'to hit'), result: damage(7, ['slashing']), details: attack(toHit(17, 5), roll([term([d(6, 4)], 3, 'slashing')], 7)) }),
     row('poisoned', pc('Odo'), 'Odo', {
-      states: [{ kind: 'condition', text: 'poisoned', status: 'set', dmOnly: false }], second: [{ kind: 'save', dc: 13, abilities: ['dex'] }],
+      states: [{ kind: 'effect', text: 'Poison', status: 'set', dmOnly: false }], second: [{ kind: 'save', dc: 13, abilities: ['dex'] }],
       middle: die(6, 8, 'save'), result: word('Fail', 'danger'), details: check('save', roll([term([d(20, 6)], 2)], 8)),
     }),
   ], { dmOnly: true })])),
@@ -107,9 +110,9 @@ export const EVENING: LogBlock[] = [
       middle: die(14, '+5', 'bonus'), result: total(19), details: check('roll', roll([term([d(20, 14)], 5)], 19)),
     })], { dmOnly: true }),
     entry('fireball', [
-      saved('skarn-fire', creature('Skarn'), 'Skarn', 9, 2, false, 28, { states: [DOWN] }),
-      saved('imp-fire', creature('Imp'), 'Imp', 15, 3, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }] }),
-      saved('odo-fire', pc('Odo'), 'Odo', 14, 3, true, 7, { second: [{ kind: 'mark', mark: 'resistance' }] }),
+      saved('skarn-fire', creature('Skarn'), 'Skarn', 9, 2, false, 28, { states: [DOWN] }, 'Takes all 28 and goes down'),
+      saved('imp-fire', creature('Imp'), 'Imp', 15, 3, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }] }, 'Immune to fire, takes 0'),
+      saved('odo-fire', pc('Odo'), 'Odo', 14, 3, true, 7, { second: [{ kind: 'mark', mark: 'resistance' }] }, '28, halved by the save, halved by resistance'),
     ], { head: fireball('fireball-head') }),
   ], { damage: { total: 35, type: 'fire' }, heal: null }),
   group('tamsin-bolt', 'Tamsin', pc('Tamsin'), '20:19', [entry('guiding', [row('guiding', creature('Bandit Captain'), 'Bandit Captain', {
@@ -120,7 +123,7 @@ export const EVENING: LogBlock[] = [
   group('tamsin', 'Tamsin', pc('Tamsin'), '20:21', [
     entry('firebolt', [row('firebolt', creature('Bandit'), 'Bandit', {
       second: [{ kind: 'spell', name: 'Fire Bolt', tone: 'harms' }], middle: die(14, 18, 'to hit'), result: damage(11, ['fire']),
-      details: attack(toHit(14, 4), roll([term([d(10, 7), d(10, 4)], null, 'fire')], 11)),
+      details: attack(toHit(14, 4), roll([term([d(10, 8), d(10, 3)], null, 'fire')], 11)),
     })]),
     entry('healing-word', [row('healing-word', pc('Brann'), 'Brann', {
       second: [{ kind: 'spell', name: 'Healing Word', tone: 'helps' }],

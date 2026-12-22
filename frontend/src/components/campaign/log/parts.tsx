@@ -5,7 +5,7 @@
 // read out as hidden text (`Hidden`).
 // ============================================
 
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowBigDown, ArrowBigUp, Dices, Heart, ShieldCheck, Sparkles, Sword, Zap } from 'lucide-react';
 import { SlotGem } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
@@ -15,6 +15,7 @@ import type { Ability } from '@/utils/levelUp';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { AbilityKey } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
+import { hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
 import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
 import type { LogRing as LogRingSpec } from './model';
@@ -22,12 +23,45 @@ import type { LogRing as LogRingSpec } from './model';
 /** Text whose box is its capitals: gaps between such boxes are gaps between ink. */
 export const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-/** An ability word as heavy as the quiet line or sentence it stands in (the approved log), not the bold of a label. */
-export const QUIET_ABILITY = '[&_[data-ability-text]]:font-normal [&_[data-ability-text]]:tracking-normal';
 
 /** Words for a screen reader only: a symbol's name, and the pause between two columns of a row's accessible name. */
 export function Hidden({ children }: { children: ReactNode }) {
   return <span className="sr-only">{children}</span>;
+}
+
+/** `ink`: a symbol alone, its stroke included all round. `word`: beside a word, 0.8 units a side. `name`: beside a name, its width only. */
+export type CutMode = 'ink' | 'word' | 'name';
+
+/**
+ * Cuts a 24-unit symbol drawn at `size` px to what is drawn in it, so a gap is a gap between ink (the approved log's script
+ * does the same). Run again on the cut box it changes nothing.
+ */
+export function cutToInk(svg: SVGSVGElement, size: number, mode: CutMode) {
+  if (!svg.getBBox) return;
+  const box = svg.getBBox();
+  if (!box.width) return;
+  const k = size / 24;
+  const stroked = [...svg.querySelectorAll('path')].some((path) => !['', 'none'].includes(getComputedStyle(path).stroke));
+  const px = stroked ? 0.8 / k : 0;
+  const x = mode === 'ink' ? px : stroked ? 0.8 : 0;
+  const [, top, , tall] = (svg.getAttribute('viewBox') ?? '0 0 24 24').split(' ').map(Number);
+  const [y, height] = mode === 'name' ? [top, tall] : [box.y - px, box.height + 2 * px];
+  svg.setAttribute('viewBox', `${box.x - x} ${y} ${box.width + 2 * x} ${height}`);
+  svg.style.width = `${((box.width + 2 * x) * k) / 16}rem`;
+  svg.style.height = `${(height * k) / 16}rem`;
+  // The box is the ink of the shapes, the stroke's outer half outside it. Beside a name the sketch clips it at the box.
+  svg.style.overflow = mode === 'name' ? 'hidden' : 'visible';
+}
+
+/** A symbol cut to its ink. `flat`: it takes no height of its line and hangs out of it, so it never moves the words. */
+export function Cut({ size, mode = 'ink', flat = false, className, children }: { size: number; mode?: CutMode; flat?: boolean; className?: string; children: ReactNode }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const svg = ref.current?.querySelector('svg');
+    if (svg) cutToInk(svg, size, mode);
+  });
+  // The stroke of a path and a rect keeps its 1.6 px at every size, the other shapes' is scaled, as the sketch draws its symbols.
+  return <span ref={ref} className={cn('flex shrink-0 [&_:is(path,rect)]:[vector-effect:non-scaling-stroke]', flat && 'h-0 items-center', className)}>{children}</span>;
 }
 
 const FULL_ABILITY: Record<AbilityKey, Ability> = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' };
@@ -36,6 +70,21 @@ export const fullAbility = (key: AbilityKey): Ability => FULL_ABILITY[key];
 // The row's ring is 40 px (32 in a narrow log); the letter in it is the sketch's 16 px (14).
 const ROW_RING = 'size-10 @max-[23.125rem]/log:size-8 [&>span]:text-base @max-[23.125rem]/log:[&>span]:text-sm';
 const HEAD_RING = 'size-6 [&>span]:text-sm';
+// The sketch's discs (nacht/briefs/5a-6b-skizzenringe.md): a creature, skill, save or die on the page's near black, a spell
+// or weapon on nothing. A symbol is 24 px in the 40 px ring (20 in a narrow log), dice 22, and the ink, or secondary on skill, save and die.
+const FLAT = 'rgb(var(--rgb-bg-base))';
+const INK = 'rgb(var(--rgb-ink))';
+const SECONDARY = 'rgb(var(--rgb-ink-secondary))';
+const GLYPH_PX = 'size-6! @max-[23.125rem]/log:size-5!';
+const DISC_SVG = '[&>svg]:size-6! @max-[23.125rem]/log:[&>svg]:size-5!';
+
+/**
+ * A spell's or item's drawing in the disc's ink. A picture file is a mask over that ink: a filtered <img> is drawn soft
+ * by WebKit, and the file itself is white. Line icons and damage symbols stay SymbolDisc's own.
+ */
+function glyphOf({ src }: { src?: string }, size: string) {
+  return src ? <span className={cn('bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]', size)} style={{ maskImage: `url("${src}")` }} /> : undefined;
+}
 const GLYPH = { attack: Sword, save: ShieldCheck, heal: Heart, effect: Sparkles, initiative: Zap, die: Dices, damage: Dices };
 
 /** The ring of a row or a turn head. Decoration: the name beside it says who or what. */
@@ -43,25 +92,28 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   const className = head ? HEAD_RING : ROW_RING;
   if (ring.kind === 'creature') {
     const token = ring.token ?? undefined;
-    return <span aria-hidden="true" className="flex"><TokenSymbolAvatar token={token} name={name} type={token?.type} disposition={token?.disposition} className={className} /></span>;
+    const hue = hueColour(TOKEN_RING_HUES[tokenKind(token?.type, token?.disposition)]);
+    return <span aria-hidden="true" className="flex"><TokenSymbolAvatar token={token} name={name} type={token?.type} disposition={token?.disposition} className={className} ring={hue} fill={FLAT} glyph={INK} /></span>;
   }
   const { symbol } = ring;
   const colour = KIND_RING[ring.tone];
-  const iconClass = head ? 'size-3.5' : 'size-6 @max-[23.125rem]/log:size-5';
   if (symbol.kind === 'spell' || symbol.kind === 'weapon') {
     const spec = symbol.kind === 'spell' ? spellSymbol({ name: symbol.name }) : itemSymbol('weapon');
-    return <span aria-hidden="true" className="flex"><SymbolDisc {...spec} ring={colour} className={className} /></span>;
+    return <span aria-hidden="true" className="flex"><SymbolDisc {...spec} ring={colour} fill="transparent" glyph={INK} className={cn(className, !head && DISC_SVG)}>{glyphOf(spec, head ? 'size-4' : GLYPH_PX)}</SymbolDisc></span>;
   }
   const ability = symbol.kind === 'ability' ? symbol.ability
     : symbol.kind === 'skill' ? FIFTH_EDITION_SKILLS.find((skill) => skill.label === symbol.name)?.ability : undefined;
+  // Skill, save and die rings are flat with a secondary symbol; what a spell or effect does keeps the spell's look.
+  const quiet = symbol.kind === 'ability' || symbol.kind === 'skill' || symbol.kind === 'save' || symbol.kind === 'die' || symbol.kind === 'initiative';
   const Icon = symbol.kind === 'ability' || symbol.kind === 'skill' ? Dices : GLYPH[symbol.kind];
+  const iconClass = head ? 'size-3.5' : Icon === Dices ? 'size-[1.375rem] @max-[23.125rem]/log:size-5' : GLYPH_PX;
   return (
     <span aria-hidden="true" className="flex">
-      <SymbolDisc ring={colour} className={className}>
+      <SymbolDisc ring={colour} fill={quiet ? FLAT : 'transparent'} glyph={quiet ? SECONDARY : INK} className={className}>
         {ability
-          ? <AbilityIcon ability={fullAbility(ability)} size={head ? 14 : 22} className={head ? undefined : '@max-[23.125rem]/log:size-[1.125rem]!'} />
+          ? <AbilityIcon ability={fullAbility(ability)} size={head ? 14 : 24} className={head ? undefined : '@max-[23.125rem]/log:size-5!'} />
           : symbol.kind === 'damage' && symbol.type
-            ? <DamageTypeIcon type={symbol.type} size={head ? 14 : 22} />
+            ? <DamageTypeIcon type={symbol.type} size={head ? 14 : 24} />
             : <Icon strokeWidth={1.6} className={iconClass} />}
       </SymbolDisc>
     </span>
@@ -70,13 +122,14 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
 
 /** A spell's disc in the second line: 18 px with a 1 px ring, over the line box so the words keep their place. */
 export function LineDisc({ spell, tone }: { spell: string; tone: SpellKind }) {
-  return <SymbolDisc {...spellSymbol({ name: spell })} ring={KIND_RING[tone]} className="-my-1 size-[1.125rem] [box-shadow:inset_0_0_0_1px_var(--disc-ring)]!" />;
+  const spec = spellSymbol({ name: spell });
+  return <SymbolDisc {...spec} ring={KIND_RING[tone]} fill="transparent" glyph={INK} className="-my-1 size-[1.125rem] [box-shadow:inset_0_0_0_1px_var(--disc-ring)]! [&>svg]:size-[0.8125rem]!">{glyphOf(spec, 'size-[0.8125rem]')}</SymbolDisc>;
 }
 
-/** The sheet's slot gem at the sketch's 13 px of ink, in the accent; it hangs out of the line it stands in. */
+/** The sheet's slot gem at the sketch's 13 px of ink, in the accent; it takes the room of the capitals and hangs out evenly. */
 export function LogGem() {
   return (
-    <span aria-hidden="true" className="-my-1 flex [--sheet-accent:var(--color-brand-ink)] [&>svg]:h-[0.9375rem]! [&>svg]:w-[0.8125rem]!">
+    <span aria-hidden="true" className="-mx-[0.025rem] flex h-0 items-center [--sheet-accent:var(--color-brand-ink)] [&>svg]:h-[0.8125rem]! [&>svg]:w-[0.7109rem]!">
       <SlotGem left />
     </span>
   );
@@ -87,8 +140,8 @@ export type LogMode = 'advantage' | 'disadvantage';
 export function ModeArrow({ mode }: { mode: LogMode }) {
   const Arrow = mode === 'advantage' ? ArrowBigUp : ArrowBigDown;
   return (
-    <span data-mode={mode} className={cn('-my-0.5 flex', mode === 'advantage' ? 'text-success-ink' : 'text-danger-ink')}>
-      <Arrow aria-hidden="true" strokeWidth={2} className="size-3.5" />
+    <span data-mode={mode} className={cn('flex h-0 items-center', mode === 'advantage' ? 'text-success-ink' : 'text-danger-ink')}>
+      <Cut size={15}><Arrow aria-hidden="true" size={15} strokeWidth={1.6} /></Cut>
       <Hidden>{mode === 'advantage' ? 'Advantage' : 'Disadvantage'}</Hidden>
     </span>
   );

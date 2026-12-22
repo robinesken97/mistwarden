@@ -17,6 +17,18 @@ export const TOKEN_HUES = {
   object: '120 113 108',
 } as const;
 
+/**
+ * The same kinds as the ring of a disc in the approved sketches: lighter than the fills above, the token text
+ * colours (rules §1). `TOKEN_HUES` stays: themes.ts derives fills from it. Used by the log; map and rows follow.
+ */
+export const TOKEN_RING_HUES: Record<keyof typeof TOKEN_HUES, string> = {
+  player: '119 167 250',
+  hostile: '244 129 129',
+  friendly: '29 181 85',
+  neutral: '251 191 36',
+  object: '163 161 155',
+};
+
 /** The HP bar's colour, by how much is left. */
 export const HP_HUES = {
   full: '34 197 94',

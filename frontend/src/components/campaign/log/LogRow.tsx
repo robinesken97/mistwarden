@@ -6,8 +6,8 @@
 // ============================================
 
 import { Fragment, useId, type ReactNode } from 'react';
-import { EyeOff, Heart, ShieldCheck, Skull, Sword } from 'lucide-react';
-import AbilityWord from '@/components/ui/AbilityWord';
+import { BowArrow, EyeOff, Heart, ShieldCheck, ShieldHalf, Skull, Sword } from 'lucide-react';
+import AbilityIcon from '@/components/ui/AbilityIcon';
 import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
@@ -15,10 +15,12 @@ import ElementIcon from '@/components/ui/ElementIcon';
 import RolledDie from '@/components/ui/RolledDie';
 import StateIcon from '@/components/ui/StateIcon';
 import { cn } from '@/utils/cn';
+import { isRangedWeapon } from '@/utils/libraryRowContent';
+import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
 import LogDetails from './LogDetails';
 import type { LogCaption, LogMiddle, LogName, LogPart, LogResult, LogRow as LogRowData, LogState } from './model';
-import { CAP, QUIET_ABILITY, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility } from './parts';
+import { CAP, Cut, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility } from './parts';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Between two things read one after the other. */
@@ -42,8 +44,11 @@ function State({ state }: { state: LogState }) {
   return (
     <span data-state={state.status} className={cn(CAP, 'relative top-[calc(-1cap/14)] text-sm leading-5 font-normal whitespace-nowrap', down && !pending ? 'text-danger-ink' : 'text-ink-muted')}>
       <Hidden>, </Hidden>
-      {down && <Skull aria-hidden="true" className="mr-[0.28125rem] -ml-[1.5px] inline-block size-3.5 [vertical-align:calc(.35em-0.4375rem)]" />}
-      {icon && <StateIcon name={icon} size={14} trim className={cn('mr-[0.3125rem] inline-block [vertical-align:calc(.35em-0.4375rem)]', !pending && 'text-ink')} />}
+      {(down || icon) && (
+        <Cut size={14} mode="name" className={cn('mr-[0.3125rem] inline-flex [vertical-align:calc(.35em-0.4375rem)]', icon && !pending && 'text-ink')}>
+          {icon ? <StateIcon name={icon} size={14} /> : <Skull aria-hidden="true" size={14} strokeWidth={1.6} />}
+        </Cut>
+      )}
       {word}
       {state.status === 'notSet' && ' not set'}
       {state.status === 'proposed' && <Hidden> proposed</Hidden>}
@@ -62,7 +67,7 @@ function Title({ name, states }: { name: LogName; states: readonly LogState[] })
   return (
     <span className="flex flex-wrap items-baseline gap-x-1 gap-y-2">
       {cut > 0 && <span className={CAP}>{name.text.slice(0, cut)}</span>}
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-[0.4375rem] gap-y-2">
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-2">
         <span className={CAP}><Name name={{ ...name, text: name.text.slice(cut) }} /></span>
         {states.map((state, i) => <State key={i} state={state} />)}
       </span>
@@ -70,21 +75,32 @@ function Title({ name, states }: { name: LogName; states: readonly LogState[] })
   );
 }
 
+/** A symbol of the second line: 18 px, cut to its ink, hanging out of the line. */
+function LineSymbol({ children }: { children: ReactNode }) {
+  return <Cut size={18} mode="word" flat>{children}</Cut>;
+}
+
+const STROKE = { size: 18, strokeWidth: 1.6, 'aria-hidden': true } as const;
+
 function Part({ part }: { part: LogPart }) {
   switch (part.kind) {
     case 'spell':
       return <><span aria-hidden="true" className="flex"><LineDisc spell={part.name} tone={part.tone} /></span><span className={CAP}>{part.name}</span></>;
-    case 'weapon':
-      return <><Sword aria-hidden="true" className="-my-1 size-[1.125rem]" /><span className={CAP}>{part.name}</span></>;
+    case 'weapon': {
+      const Weapon = isRangedWeapon({ name: part.name }) ? BowArrow : Sword;
+      return <><LineSymbol><Weapon {...STROKE} /></LineSymbol><span className={CAP}>{part.name}</span></>;
+    }
     case 'save':
       return (
         <>
-          {part.dc !== null && <><ShieldCheck aria-hidden="true" className="-my-1 size-[1.125rem]" /><span className={CAP}>DC {part.dc}</span></>}
+          {part.dc !== null && <><LineSymbol><ShieldCheck {...STROKE} /></LineSymbol><span className={CAP}>DC {part.dc}</span></>}
           {part.abilities.map((a, i) => (
             <Fragment key={a}>
               {i > 0 && <span className={CAP}>or</span>}
-              {/* The second line is quiet: the word as heavy as the rest of it, as the approved sketch has it. */}
-              <AbilityWord ability={fullAbility(a)} inherit className={cn(CAP, 'text-ink-muted', QUIET_ABILITY)} />
+              <span title={capital(fullAbility(a))} className={cn('flex items-center gap-[0.3125rem]', part.dc !== null && i === 0 && 'ml-[0.1875rem]')}>
+                <span className="flex text-ink-secondary"><LineSymbol><AbilityIcon ability={fullAbility(a)} size={18} /></LineSymbol></span>
+                <span className={cn(CAP, 'uppercase')}>{abilityCode(fullAbility(a))}</span>
+              </span>
             </Fragment>
           ))}
           {part.dc === null && <span className={CAP}>save</span>}
@@ -94,8 +110,8 @@ function Part({ part }: { part: LogPart }) {
       const { word, icon } = CONSEQUENCE_MARKS[part.mark];
       return (
         <>
-          <span aria-hidden="true" className="-my-1 flex"><ElementIcon name={icon} size={18} /></span>
-          <span className={CAP}>{part.mark === 'half' ? 'Half' : word}</span>
+          <LineSymbol>{part.mark === 'resistance' ? <ShieldHalf {...STROKE} /> : <ElementIcon name={icon} size={18} />}</LineSymbol>
+          <span className={CAP}>{part.mark === 'half' ? 'Half' : part.mark === 'resistance' ? 'Resists' : word}</span>
         </>
       );
     }
@@ -111,7 +127,7 @@ function Part({ part }: { part: LogPart }) {
 function Second({ parts, dmNote }: { parts: readonly LogPart[]; dmNote: boolean }) {
   const all = [
     ...parts.map((part, i) => <Part key={i} part={part} />),
-    ...(dmNote ? [<Fragment key="dm"><EyeOff aria-hidden="true" className="-my-1 size-[1.125rem]" /><span className={CAP}>DM only</span></Fragment>] : []),
+    ...(dmNote ? [<Fragment key="dm"><LineSymbol><EyeOff {...STROKE} /></LineSymbol><span className={CAP}>DM only</span></Fragment>] : []),
   ];
   return (
     <span className="mt-3 block overflow-x-clip">
@@ -131,11 +147,11 @@ const TONE: Record<LogCaption['tone'], string> = { muted: 'text-ink-muted', crit
 /** A save's outcome under its die stands in the outcome words' style. */
 const OUTCOME = new Set(['Fail', 'Success']);
 
-/** One caption line: 12 px high, its word on the column's middle, the arrow or the gem hanging beside it. */
+/** One caption line, as high as its capitals: its word on the column's middle, the arrow or the gem hanging beside it. */
 function Caption({ caption, mode }: { caption: LogCaption | null; mode: 'advantage' | 'disadvantage' | null }) {
   if (!caption && !mode) return null;
   return (
-    <span data-log-caption="" className="flex h-3 items-center justify-center gap-[0.3125rem] whitespace-nowrap">
+    <span data-log-caption="" className="flex items-center justify-center gap-[0.3125rem] whitespace-nowrap">
       {PAUSE}
       {caption?.slot && <LogGem />}
       <span className="relative flex">
@@ -146,30 +162,31 @@ function Caption({ caption, mode }: { caption: LogCaption | null; mode: 'advanta
   );
 }
 
-const FIGURE = 'flex h-[1.875rem] items-center justify-center text-xl font-bold text-ink-secondary lining-nums';
+const FIGURE = 'flex justify-center text-xl font-bold text-ink-secondary lining-nums';
 
 function Middle({ middle }: { middle: LogMiddle }) {
   const { show, mode } = middle;
   let line: ReactNode = null;
   let reason: LogCaption | null = null;
   if (show?.kind === 'die') {
-    const die = <RolledDie faces={show.die.faces} value={show.die.value} state={show.die.state} size={32} />;
-    line = show.figure === null ? <span className="-my-px flex">{die}</span> : (
-      <span className="grid h-[1.875rem] grid-cols-[2rem_2rem] items-center justify-items-center gap-x-1">
-        <span className="-my-px flex">{die}</span>
+    const die = <RolledDie faces={show.die.faces} value={show.die.value} state={show.die.state} size={32} trim="y" />;
+    line = show.figure === null ? die : (
+      <span className="grid grid-cols-[2rem_2rem] items-center justify-items-center gap-x-1">
+        {die}
         {PAUSE}
         <span className={cn(CAP, 'text-xl font-bold text-ink-secondary lining-nums')}>{show.figure}</span>
       </span>
     );
   } else if (show?.kind === 'dice') {
-    line = <span className="flex h-[1.875rem] items-center gap-1">{show.dice.map((die, i) => <RolledDie key={i} faces={die.faces} value={die.value} state={die.state} size={32} />)}</span>;
+    line = <span className="flex items-center gap-1">{show.dice.map((die, i) => <RolledDie key={i} faces={die.faces} value={die.value} state={die.state} size={32} trim="y" />)}</span>;
   } else if (show?.kind === 'term') {
     line = <span className={FIGURE}><DiceTerm groups={[{ expression: show.expression }]} tap={false} className={CAP} /></span>;
   } else if (show?.kind === 'total') {
     line = <span className={cn(FIGURE, 'text-ink')}><span className={CAP}>{show.total}</span></span>;
   } else if (show?.kind === 'reason') {
     const icon = knownStateIcon(show.name);
-    line = icon && <span className="flex h-[1.875rem] items-center text-danger-ink"><StateIcon name={icon} size={18} trim /></span>;
+    // 18 px high as the sketch's condition symbol: drawn at 20 and cut.
+    line = icon && <Cut size={20} mode="word" className="text-danger-ink"><StateIcon name={icon} size={20} /></Cut>;
     reason = { text: capital(show.name), tone: 'danger' };
   }
   return (
@@ -200,17 +217,17 @@ function Result({ result }: { result: LogResult }) {
   return (
     <>
       {PAUSE}
-      <span data-log-figure="" className={cn('flex h-3.5 items-center text-xl font-bold lining-nums', !applied ? 'text-ink-muted' : of === 'heal' ? 'text-success-ink' : 'text-ink')}>{value}</span>
+      <span data-log-figure="" className={cn(CAP, 'text-xl font-bold lining-nums', !applied ? 'text-ink-muted' : of === 'heal' ? 'text-success-ink' : 'text-ink')}>{value}</span>
       {of === 'total' && <><Hidden> </Hidden><span className={cn(CAP, 'text-sm font-semibold text-ink-muted')}>total</span></>}
-      {of === 'heal' && <><Heart aria-hidden="true" fill="currentColor" className="-my-px size-3.5 text-success-ink" /><Hidden> healing</Hidden></>}
-      {of === 'damage' && types.length === 1 && <><DamageTypeIcon type={types[0].type} size={14} className="-my-px" /><Hidden> {damageTypeName(types[0].type)} damage</Hidden></>}
+      {of === 'heal' && <><Cut size={14} className="text-success-ink"><Heart aria-hidden="true" size={14} strokeWidth={1.6} fill="currentColor" /></Cut><Hidden> healing</Hidden></>}
+      {of === 'damage' && types.length === 1 && <><Cut size={14}><DamageTypeIcon type={types[0].type} size={14} /></Cut><Hidden> {damageTypeName(types[0].type)} damage</Hidden></>}
       {of === 'damage' && types.length > 1 && (
         // Two pairs of two figures each still fit the column at 10 px apart; three wrap.
         <span data-log-split="" className={cn('flex w-max max-w-[calc(100%+0.5rem)] flex-wrap items-center justify-center gap-y-2', types.length === 2 && types.every((t) => (t.amount ?? 0) >= 10) ? 'gap-x-2.5' : 'gap-x-3')}>
           {types.map((t) => (
             <span key={t.type} className="flex items-center gap-1 text-sm font-bold text-ink">
               {t.amount !== null && <span className={cn(CAP, 'lining-nums')}>{t.amount}</span>}
-              <DamageTypeIcon type={t.type} size={12} className="-my-0.5" />
+              <Cut size={12}><DamageTypeIcon type={t.type} size={12} /></Cut>
               <Hidden> {damageTypeName(t.type)}{t === types[types.length - 1] ? ' damage' : ', '}</Hidden>
             </span>
           ))}
@@ -220,8 +237,9 @@ function Result({ result }: { result: LogResult }) {
   );
 }
 
-const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.125rem_1px_5.125rem] items-center rounded-[inherit] py-3 pl-2 text-left min-h-[4.75rem] @max-[23.125rem]/log:grid-cols-[2rem_minmax(0,1fr)_1px_6.25rem_1px_5rem]';
-const LINE_DOWN = 'h-[2.125rem] w-px bg-hairline';
+const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.25rem_1px_5.125rem] content-center items-center rounded-[inherit] py-3 pl-2 text-left min-h-[4.75rem] @max-[23.125rem]/log:grid-cols-[2rem_minmax(0,1fr)_1px_6.25rem_1px_5rem]';
+// As tall as the tallest column; the ring is left out of that (it takes no height), as the sketch has it.
+const LINE_DOWN = 'w-px self-stretch bg-hairline';
 
 interface LogRowProps {
   row: LogRowData;
@@ -231,10 +249,12 @@ interface LogRowProps {
   ruled?: boolean;
   /** Say "DM only" in the second line. */
   dmNote?: boolean;
+  /** What a single roll in its details is called, where the box says it ("DEX save"). */
+  label?: string;
   className?: string;
 }
 
-export default function LogRow({ row, open, onToggle, ruled = false, dmNote = false, className }: LogRowProps) {
+export default function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, className }: LogRowProps) {
   const detailsId = useId();
   const { ring, name, states, second, middle, result, tint, details } = row;
   const opens = details !== null;
@@ -258,7 +278,7 @@ export default function LogRow({ row, open, onToggle, ruled = false, dmNote = fa
         {...(opens ? { type: 'button' as const, onClick: onToggle, 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined } : {})}
         className={cn(GRID, opens && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink')}
       >
-        <span className="flex justify-center"><LogRing ring={ring} name={name.text} /></span>
+        <span className="flex h-0 items-center justify-center"><LogRing ring={ring} name={name.text} /></span>
         <span className="mr-3 ml-2 flex min-w-0 flex-col @max-[23.125rem]/log:mr-1.5">
           <span data-log-name="" className="text-base leading-5 font-bold [overflow-wrap:anywhere] text-ink">
             <Title name={name} states={states} />
@@ -270,7 +290,7 @@ export default function LogRow({ row, open, onToggle, ruled = false, dmNote = fa
         <span aria-hidden="true" className={cn(LINE_DOWN, !result && 'invisible')} />
         <span data-log-result="" className="flex min-w-0 flex-col items-center gap-3">{result && <Result result={result} />}</span>
       </Tag>
-      {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} label={ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined} /></div>}
+      {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div>}
     </div>
   );
 }

@@ -753,6 +753,8 @@ select:not([multiple], [size]) {
   --disc-ring: var(--ring);
   --disc-glyph: #fff;
 }
+/* A flat disc (SymbolDisc `fill`, the log) has no outer edge on a dark theme. */
+[data-scheme='dark'] .symbol-disc[data-flat] { --disc-outline: transparent; }
 [data-scheme='light'] {
   --color-hairline: rgb(var(--rgb-ink) / 0.12);
   --color-float-edge: rgb(var(--rgb-ink) / 0.1);
