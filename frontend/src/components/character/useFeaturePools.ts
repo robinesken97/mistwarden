@@ -2,6 +2,7 @@
 import { useRef } from 'react';
 import { changeFeaturePool, sheetPools } from '@/utils/featureBlocks';
 import { lineText } from '@/utils/logLine';
+import type socketClient from '@/services/socket';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
 
 /** The sheet with `by` points back in (or, below 0, spent from) feature `index`'s pool. Refuses what the pool does not hold. */
@@ -15,10 +16,22 @@ export function shiftPool(sheet: Sheet, index: number, name: string, by: number)
 export interface FeaturePoolActions {
   /** `by` below 0 spends; `told` says a spend in the chat, so the GM knows what to heal (Lay on Hands). */
   shift: (index: number, name: string, by: number, told?: boolean) => void;
+  /** A feature's die given to another character (the server spends the use). Only with a campaign and its socket. */
+  give?: { campaignId: string; selfId: string; send: (index: number, name: string, toCharacterId: string) => Promise<string | null> };
+}
+
+/** What giving a die needs from the table. */
+export interface PoolTable {
+  socket: Pick<typeof socketClient, 'grantDie'>;
+  campaignId: string;
+  characterId: string;
+  reload: () => void;
+  warn: (warning: string) => void;
 }
 
 /** What the sheet does with a feature's pool: each change is a step applied to the sheet as stored now. */
-export function useFeaturePools({ move, say }: {
+export function useFeaturePools({ move, say, table }: {
+  table?: PoolTable;
   move: (change: (sheet: Sheet) => Sheet, failed: string) => Promise<boolean>;
   say: (text: string) => Promise<void>;
 }): FeaturePoolActions {
@@ -34,5 +47,22 @@ export function useFeaturePools({ move, say }: {
       const done = await move((sheet) => shiftPool(sheet, index, name, by), `The points of ${name} could not be saved.`);
       if (done && told && by < 0) await say(lineText('uses', name, by === -1 ? '1 point' : `${-by} points`));
     }),
+    give: table && {
+      campaignId: table.campaignId,
+      selfId: table.characterId,
+      send: async (featureIndex, featureName, toCharacterId) => {
+        if (busy.current.has(featureIndex)) return 'The die is already on its way.';
+        busy.current.add(featureIndex);
+        try {
+          const answer = await table.socket.grantDie({ fromCharacterId: table.characterId, featureIndex, featureName, toCharacterId });
+          if (answer.ok) { if (answer.warning) table.warn(answer.warning); return null; }
+          // A lost answer may have spent the use: the sheet is read again, and nothing is sent twice.
+          table.reload();
+          return answer.error;
+        } finally {
+          busy.current.delete(featureIndex);
+        }
+      },
+    },
   };
 }

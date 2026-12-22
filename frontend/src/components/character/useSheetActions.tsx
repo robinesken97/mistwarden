@@ -300,7 +300,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
     }
   };
-  const featurePools = useFeaturePools({ move, say });
+  const featurePools = useFeaturePools({
+    move, say,
+    table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,
+  });
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
 

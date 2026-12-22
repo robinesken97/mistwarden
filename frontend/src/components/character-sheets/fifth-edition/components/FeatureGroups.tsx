@@ -39,6 +39,7 @@ import { optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_ROWS } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
+import GiveDie from './GiveDie';
 import { SheetHead } from './SheetHead';
 import HeadButton from './HeadButton';
 import { RechargeTag } from './FeatureUses';
@@ -183,6 +184,7 @@ const choiceButton = (c: ChoiceView, onChoose: (feature: string) => void) => <Ch
 
 function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, poolActions, pooledAbove, choice, learning, symbol, onChoose }: RowProps) {
   const [open, setOpen] = useState(false);
+  const [giving, setGiving] = useState(false);
   const panelId = useId();
   const pointer = parseFeaturePointer(feature.description);
   // A pool of 0 (ki at 1st level) is not there yet.
@@ -219,19 +221,24 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
     </button>
   ) : <span aria-hidden="true" className="-my-2 h-11 w-8" />;
   // A row without a pill gives its slot to the text; the chevron slot stays, empty (but as tall, so every row is) for a row with nothing to open.
-  const chooser = !onChoose ? undefined
+  // Given from the chooser's slot; no uses left stops it.
+  const give = feature.grant ? poolActions?.give : undefined;
+  const spent = !!give && !!feature.uses && feature.uses.used >= feature.uses.max;
+  const giver = give && { node: <Button type="button" variant="soft" className="w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined };
+  const chooser = !onChoose ? giver
     : choice ? { node: choiceButton(choice, onChoose), part: chosenPart(choice) }
-      : learning && { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) };
+      : learning ? { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) } : giver;
   const slots: RowSlot[] = [
     ...(chooser ? [{ width: CHOOSE_SLOT, node: chooser.node }] : []),
     ...(pill ? [{ width: wide ? USES_SLOT + 8 : USES_SLOT, node: pill }] : []),
     { width: CHEVRON_SLOT, node: chevron },
   ];
   const level = feature.origin?.level;
-  const parts = [...(level ? [`Level ${level}`] : []), ...(chooser ? [chooser.part] : []), ...(points?.remaining === 0 && !pooledAbove ? ['No points left'] : [])];
+  const parts = [...(level ? [`Level ${level}`] : []), ...(chooser?.part ? [chooser.part] : []), ...(points?.remaining === 0 && !pooledAbove ? ['No points left'] : [])];
   return (
     <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
+      {giving && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} icon={Award} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setGiving(false)} />}
       {open && (
         <BlockStack id={panelId} className={BODY}>
           {amount && poolActions && <PoolAmount view={points!} actions={poolActions} />}

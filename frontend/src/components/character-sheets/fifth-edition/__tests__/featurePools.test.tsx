@@ -7,16 +7,25 @@ import { render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FeaturesSection } from '../components/FeatureGroups';
-import { shiftPool, useFeaturePools } from '@/components/character/useFeaturePools';
+import { shiftPool, useFeaturePools, type FeaturePoolActions } from '@/components/character/useFeaturePools';
 import { sheetPools } from '@/utils/featureBlocks';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+vi.mock('@/services/api', () => ({
+  default: {
+    getCampaignCharacters: vi.fn().mockResolvedValue({ roster: [
+      { userId: 'u1', userName: 'A', role: 'PLAYER', characters: [{ id: 'me', name: 'Lyra', gameSystem: 'FIFTH_EDITION' }] },
+      { userId: 'u2', userName: 'B', role: 'PLAYER', characters: [{ id: 'them', name: 'Brom', gameSystem: 'FIFTH_EDITION' }] },
+      { userId: 'gm', userName: 'G', role: 'GM', characters: [{ id: 'npc', name: 'Guard', gameSystem: 'FIFTH_EDITION' }] },
+    ] }),
+  },
+}));
 
 const pool = (max: unknown, used = 0, recharge = 'long') => ({ max, used, recharge });
 const sheet = (features: unknown[]) => ({ level: 5, class: 'Monk', classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: features }) as unknown as FifthEditionCharacterData;
-const show = (data: FifthEditionCharacterData, actions?: { shift: ReturnType<typeof vi.fn> }) => render(
+const show = (data: FifthEditionCharacterData, actions?: FeaturePoolActions) => render(
   <QueryClientProvider client={new QueryClient()}>
     <FeaturesSection campaignId="c1" foretoldValues={[]} pools={sheetPools(data)} poolActions={actions} onSetUses={actions ? vi.fn() : undefined}
       groups={[{ key: 'g', kind: 'Other', name: 'Other', items: collectSheetFeatures(data).map((feature, index) => ({ feature, index })) }]} />
@@ -72,6 +81,54 @@ describe('a pool on the sheet', () => {
     expect(screen.getByRole('img', { name: 'Ki: 4 of 5 points left' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Lay on Hands: 20 of 25 points left' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /point|Spend/i })).not.toBeInTheDocument();
+  });
+});
+
+const INSPIRATION = { name: 'Bardic Inspiration', description: '', uses: { max: 3, used: 0, recharge: 'long' }, grant: { die: 6 } };
+
+describe('giving a die', () => {
+  const actions = (send = vi.fn().mockResolvedValue(null)) => ({ shift: vi.fn(), give: { campaignId: 'c1', selfId: 'me', send } });
+
+  it('offers the rest of the party and gives with one tap', async () => {
+    const live = actions();
+    show(sheet([INSPIRATION]), live);
+    await userEvent.click(screen.getByRole('button', { name: 'Give Bardic Inspiration' }));
+    const dialog = screen.getByRole('dialog');
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Brom' }));
+    expect(within(dialog).queryByText('Lyra')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('Guard')).not.toBeInTheDocument();
+    expect(live.give.send).toHaveBeenCalledWith(0, 'Bardic Inspiration', 'them');
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('shows why the server refused and stays open', async () => {
+    show(sheet([INSPIRATION]), actions(vi.fn().mockResolvedValue('No uses of Bardic Inspiration left')));
+    await userEvent.click(screen.getByRole('button', { name: 'Give Bardic Inspiration' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Brom' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No uses of Bardic Inspiration left');
+  });
+
+  it('is off without a use and says why; without a campaign or for a reader there is no button', () => {
+    const none = { ...INSPIRATION, uses: { max: 3, used: 3, recharge: 'long' } };
+    const { unmount } = show(sheet([none]), actions());
+    expect(screen.getByRole('button', { name: 'Give Bardic Inspiration' })).toBeDisabled();
+    expect(screen.getByText('No uses left')).toBeInTheDocument();
+    unmount();
+    show(sheet([INSPIRATION]), { shift: vi.fn() });
+    expect(screen.queryByRole('button', { name: 'Give Bardic Inspiration' })).not.toBeInTheDocument();
+  });
+
+  it('sends one grant for a double tap and reads the sheet again after a refusal', async () => {
+    let answer!: (ack: { ok: false; error: string }) => void;
+    const grantDie = vi.fn(() => new Promise<{ ok: false; error: string }>((resolve) => { answer = resolve; }));
+    const reload = vi.fn();
+    const { result } = renderHook(() => useFeaturePools({ move: vi.fn(), say: vi.fn(), table: { socket: { grantDie }, campaignId: 'c1', characterId: 'me', reload, warn: vi.fn() } }));
+    const first = result.current.give!.send(0, 'Bardic Inspiration', 'them');
+    await expect(result.current.give!.send(0, 'Bardic Inspiration', 'them')).resolves.toMatch(/already/);
+    answer({ ok: false, error: 'No answer from the server.' });
+    await expect(first).resolves.toBe('No answer from the server.');
+    expect(grantDie).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
 
