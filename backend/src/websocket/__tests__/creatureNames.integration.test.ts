@@ -20,6 +20,7 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { visibleLog } from '../../services/playerAi';
 import * as effects from '../../services/effects';
+import { RateLimiter } from '../shared';
 import { rollForMember } from '../../services/dice';
 
 jest.setTimeout(60000);
@@ -112,7 +113,11 @@ beforeAll(async () => {
     sockets[who].onAny((event: string, payload: unknown) => heard[who].push([event, payload]));
   }
 });
-beforeEach(() => { for (const who of WHO) heard[who] = []; });
+beforeEach(() => {
+  // A case rolls faster than any table: the dice ceiling (socketCeilings.integration.test.ts) is not what is tested here.
+  jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
+  for (const who of WHO) heard[who] = [];
+});
 afterAll(async () => {
   for (const s of Object.values(sockets)) s.disconnect();
   await server?.close();
