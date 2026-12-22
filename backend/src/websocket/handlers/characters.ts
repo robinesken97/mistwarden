@@ -516,7 +516,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     const toldChange = toldHp(read, applied.hp.current, bonus) - toldHp(read, stood, bonus);
     // Damage without the hit points lost above the maximum they know. At 0 whole: they see everything gone, as after any blow larger than what was left.
     const unseen = applied.hp.current > 0 ? stood - applied.hp.current + toldChange : 0;
-    await within?.(tx, { taken: -change, gained, told: change < 0 ? -change - unseen : Math.max(0, toldChange) + inForm });
+    await within?.(tx, { taken: -change, gained, told: change < 0 ? Math.max(0, -change - unseen) : Math.max(0, toldChange) + inForm });
     return { ...applied, updated, gained, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before };
   });
   if (!outcome) return false;

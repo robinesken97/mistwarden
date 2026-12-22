@@ -2690,13 +2690,14 @@ describe('an effect hidden from the players that raises a character\'s hit point
   });
 
   it.each([
-    ['partly off hit points nobody else is shown', { current: 868, temporary: 7 }, 607, { stored: 268, shown: 268, told: 44 }],
-    ['wholly off them', { current: 868, temporary: 0 }, 500, { stored: 368, shown: 305, told: 0 }],
-    ['to 0 and beyond', { current: 868, temporary: 7 }, 900, { stored: 0, shown: 0, told: 900 }],
-    ['off hit points everybody is shown', { current: 200, temporary: 7 }, 100, { stored: 107, shown: 107, told: 100 }],
+    ['partly off hit points nobody else is shown', { current: 868, temporary: 7 }, 607, { stored: 268, shown: 268, told: 44, owed: { dc: 303, damage: 607, hidden: true } }],
+    ['wholly off them', { current: 868, temporary: 0 }, 500, { stored: 368, shown: 305, told: 0, owed: { dc: 250, damage: 500, hidden: true } }],
+    ['above a maximum lowered since, more gone than was dealt', { current: 930, temporary: 0 }, 3, { stored: 918, shown: 305, told: 0, owed: { dc: 10, damage: 12, hidden: true } }],
+    ['to 0 and beyond', { current: 868, temporary: 7 }, 900, { stored: 0, shown: 0, told: 900, owed: { dc: 156, damage: 312 } }],
+    ['off hit points everybody is shown', { current: 200, temporary: 7 }, 100, { stored: 107, shown: 107, told: 100, owed: { dc: 50, damage: 100 } }],
   ])('tells a member no more of an applied damage than the hit points they are sent show: %s', async (_case, hp, amount, after) => {
     const { data: before } = await prisma.character.findUniqueOrThrow({ where: { id: wizardId } });
-    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { maximum: 300, ...hp } }) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { maximum: 300, ...hp }, concentration: { spell: 'Bless' } }) } });
     for (const who of WHO) heard[who] = [];
     const asked = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 40, damage: { expression: `1d1+${amount - 1}` } });
     expect(asked).toMatchObject({ ok: true });
@@ -2714,6 +2715,9 @@ describe('an effect hidden from the players that raises a character\'s hit point
         expect(event?.targets[0].damage?.told).toBe(gm && after.told !== amount ? after.told : undefined);
       }
       expect(hps(who).at(-1)?.current).toBe(gm ? after.stored : after.shown);
+      // The concentration save it owes goes out in the sheet beside it, and says no more.
+      const { character } = of(who, 'character.updated').at(-1) as { character: { data: { concentration?: { pendingSaves?: unknown } } } };
+      expect(character.data.concentration?.pendingSaves).toEqual([!gm && 'hidden' in after.owed ? { hidden: true } : after.owed]);
       if (!gm) expect(found(JSON.stringify([heard[who], open, logged]), REAL_FORMS)).toEqual([]);
     }
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
