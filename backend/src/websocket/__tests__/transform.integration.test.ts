@@ -19,9 +19,10 @@ import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { speedsOfTokens } from '../../services/creatureSpeeds';
-import { withStoredForm } from '../../services/transform';
+import { deleteAccount } from '../../services/accountDeletion';
+import { startForm, withStoredForm } from '../../services/transform';
 import { getState, setState } from '../initiativeState';
-import { emitCharacterUpdated } from '../utils';
+import { emitCharacterUpdated, getSocketInstance } from '../utils';
 
 jest.setTimeout(30000);
 
@@ -647,6 +648,98 @@ describe('a character deleted in a form', () => {
   });
 });
 
+describe('a character that leaves its campaign in a form', () => {
+  const password = { password: TEST_PASSWORD };
+  const mossLook = { imageUrl: '/api/assets/tokens/moss', size: { width: 1, height: 1 } };
+  let leaver: string;
+  let moss: string;
+  let table: string;
+  let glade: string;
+  let leaverAgent: ReturnType<typeof request.agent>;
+  let dmAgent: ReturnType<typeof request.agent>;
+  let users: string[];
+
+  beforeEach(async () => {
+    const app = createTestApp();
+    const key = randomUUID().slice(0, 8);
+    const [dm, player] = [await createTestUser({ email: `form-dm-${key}@test.mistwarden.local` }), await createTestUser({ email: `form-leaver-${key}@test.mistwarden.local` })];
+    users = [dm.id, player.id];
+    leaver = player.id;
+    table = (await prisma.campaign.create({ data: { name: `Leaving ${key}`, ownerId: dm.id, vibeSettings: {} } })).id;
+    moss = (await prisma.character.create({ data: { userId: leaver, campaignId: table, name: 'Moss', gameSystem: 'FIFTH_EDITION', data: druidSheet(4) } })).id;
+    await prisma.campaignMembership.createMany({ data: [{ userId: dm.id, campaignId: table, role: 'GM', characterIds: [] }, { userId: leaver, campaignId: table, role: 'PLAYER', characterIds: [moss] }] });
+    glade = (await prisma.map.create({ data: {
+      campaignId: table, name: 'Glade', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+      tokens: toJson([{ ...startTokens[0], id: 'moss', name: 'Moss', characterId: moss, ...mossLook }]),
+    } })).id;
+    [dmAgent, leaverAgent] = [request.agent(app), request.agent(app)];
+    expect((await dmAgent.post('/api/auth/login').send({ email: dm.email, ...password })).status).toBe(200);
+    expect((await leaverAgent.post('/api/auth/login').send({ email: player.email, ...password })).status).toBe(200);
+  });
+
+  afterEach(async () => {
+    await prisma.character.deleteMany({ where: { userId: { in: users } } });
+    await prisma.campaign.deleteMany({ where: { id: table } });
+    await prisma.user.deleteMany({ where: { id: { in: users } } });
+  });
+
+  const shape = async (name: string) => {
+    const source = name === 'Polymorph' ? { kind: 'spell' as const, name } : { kind: 'feature' as const };
+    expect((await startForm(getSocketInstance(), { campaignId: table, userId: users[0], role: 'GM' }, { characterId: moss, creatureId: wolf, source })).ok).toBe(true);
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: glade } })).tokens)[0]).toMatchObject({ imageUrl: '/api/assets/tokens/wolf' });
+  };
+  const outOfForm = async () => {
+    const row = await prisma.character.findUniqueOrThrow({ where: { id: moss } });
+    expect(row.campaignId).toBeNull();
+    expect((row.data as { hp: unknown }).hp).toEqual({ current: 20, maximum: 27, temporary: 0 });
+  };
+  const tableAsBefore = async () => {
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: glade } })).tokens)[0]).toMatchObject(mossLook);
+    expect(await prisma.activeEffect.count({ where: { campaignId: table } })).toBe(0);
+  };
+
+  it.each(['Wild Shape', 'Polymorph'])('%s ends when the player leaves', async (name) => {
+    await shape(name);
+    expect((await leaverAgent.post(`/api/campaigns/${table}/leave`)).status).toBe(200);
+    await outOfForm();
+    await tableAsBefore();
+  });
+
+  it.each(['Wild Shape', 'Polymorph'])('%s ends when the DM removes the player', async (name) => {
+    await shape(name);
+    expect((await dmAgent.delete(`/api/campaigns/${table}/members/${leaver}`)).status).toBe(200);
+    await outOfForm();
+    await tableAsBefore();
+  });
+
+  it.each(['Wild Shape', 'Polymorph'])('%s ends when the campaign is deleted', async (name) => {
+    await shape(name);
+    expect((await dmAgent.delete(`/api/campaigns/${table}`)).status).toBe(200);
+    await outOfForm();
+  });
+
+  it.each(['Wild Shape', 'Polymorph'])('%s ends when the character is taken out, and the answer holds no form', async (name) => {
+    await shape(name);
+    const answer = await leaverAgent.post(`/api/characters/${moss}/assign`).send({ campaignId: null });
+    expect(answer.status).toBe(200);
+    expect(answer.body.character.data.hp.form).toBeUndefined();
+    await outOfForm();
+    await tableAsBefore();
+  });
+
+  it('Wild Shape: a member kept (the DM cannot be removed) keeps the form', async () => {
+    await shape('Wild Shape');
+    expect((await dmAgent.delete(`/api/campaigns/${table}/members/${users[0]}`)).status).toBe(400);
+    expect((await sheetOf(moss)).hp.form).toBeDefined();
+  });
+
+  it('Wild Shape: an account deleted leaves its token as it looked', async () => {
+    await shape('Wild Shape');
+    expect((await deleteAccount(leaver)).deleted).toBe(true);
+    await tableAsBefore();
+  });
+});
+
 describe('the initiative order', () => {
   afterEach(() => setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [] }));
 
@@ -726,6 +819,29 @@ describe('the sheet', () => {
       await call(gm, 'character.form.revert', { characterId: wizard });
       await prisma.creatureTemplate.delete({ where: { id: mole.id } });
       await prisma.asset.delete({ where: { id: picture.id } });
+    }
+  });
+
+  it('the list shows a player no picture a token alone would open: a hidden token bearing it changes nothing', async () => {
+    await reset();
+    const asset = (scope: 'USER' | 'GLOBAL' | 'CAMPAIGN') => prisma.asset.create({ data: {
+      type: 'TOKEN', scope, uploadedById: gmId, ...(scope === 'CAMPAIGN' && { campaignId }), filename: 'p.png', originalName: 'p.png', mimeType: 'image/png', fileSize: 1, filePath: `tokens/${randomUUID()}.png`, name: scope,
+    } });
+    const assets = { USER: await asset('USER'), GLOBAL: await asset('GLOBAL'), CAMPAIGN: await asset('CAMPAIGN') };
+    const beasts = await Promise.all(Object.entries(assets).map(([scope, a]) => beast(`Shade ${scope} ${runId}`, '0', 3, '20 ft.', `/api/assets/tokens/${a.id}`)));
+    const pictures = async (socket: ClientSocket) => {
+      const { options } = (await call(socket, 'character.form.options', { characterId: druid })) as Answer & { options: Array<{ id: string; picture?: string }> };
+      return beasts.map((b) => options.find((o) => o.id === b.id)?.picture !== undefined);
+    };
+    try {
+      expect(await pictures(owner)).toEqual([false, true, true]);
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...startTokens, { ...startTokens[0], id: 'lurker', name: 'Lurker', characterId: null, visible: false, imageUrl: `/api/assets/tokens/${assets.USER.id}` }]) } });
+      expect(await pictures(owner)).toEqual([false, true, true]);
+      expect(await pictures(gm)).toEqual([true, true, true]);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(startTokens) } });
+      await prisma.creatureTemplate.deleteMany({ where: { id: { in: beasts.map((b) => b.id) } } });
+      await prisma.asset.deleteMany({ where: { id: { in: Object.values(assets).map((a) => a.id) } } });
     }
   });
 
