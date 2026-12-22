@@ -14,7 +14,7 @@ import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
 import { toJson } from '../../utils/prisma-json';
-import { currentHpInPlay } from '../../utils/characterHp';
+import { currentHpInPlay, extractCharacterHp, hpInPlay } from '../../utils/characterHp';
 import { sheetAsRead } from '../../legacy/sheetConversion';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { withinCeiling } from '../shared';
@@ -648,9 +648,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // is sent, and its magic, silvering and adamantine (websocket/handlers/damage.ts).
   // `attackerCharacterId` names the character whose hit it is (its sheet's attack, or the GM's damage on its turn):
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
-  // A callback, where one is sent, is told whether the change was stored; the reason of a refusal is the `error` event's.
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true } | { ok: false; error: string }) => void) => {
+  // A callback, where one is sent, is told whether the change was stored, and for a `delta` of healing what was `regained` of it
+  // (the true maximum may be one the sender is not shown); the reason of a refusal is the `error` event's.
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true; regained?: number } | { ok: false; error: string }) => void) => {
     let taken = false;
+    let regained: number | undefined;
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -744,13 +746,15 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
         const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: hpCurrentOf(read) };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: hpCurrentOf(read), stood: extractCharacterHp(character.gameSystem, read as Record<string, unknown>) };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
         return;
       }
       taken = true;
+      // Not where the sheet stores no current hit points: it stood at a full nobody counted.
+      if (!setting && delta > 0 && outcome.stood && outcome.before !== null) regained = Math.max(0, hpInPlay(outcome.hp).current - hpInPlay(outcome.stood).current);
       const { current, max, temp } = outcome.hp;
 
       // Broadcast updated HP to all campaign members, with what the change
@@ -780,7 +784,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP.' });
     } finally {
-      if (typeof ack === 'function') ack(taken ? { ok: true } : { ok: false, error: 'The server refused the change of hit points.' });
+      if (typeof ack === 'function') ack(taken ? { ok: true, ...(regained !== undefined && { regained }) } : { ok: false, error: 'The server refused the change of hit points.' });
     }
   });
 

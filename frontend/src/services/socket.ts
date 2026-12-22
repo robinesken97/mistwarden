@@ -886,9 +886,9 @@ class SocketClient {
     this.socket?.emit('character.hp.update', data);
   }
 
-  /** The same change with the server's answer, for a caller that says it or spends for it; a refusal's reason comes on the `error` event too. `local`: no answer came, so the change may have been made. */
-  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<DoneAck | { ok: false; error: string; local?: true }> {
-    return this.askFor<Extract<DoneAck, { ok: true }>>('character.hp.update', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  /** The same change with the server's answer, for a caller that says it or spends for it: `regained`, what a healing gave (an older server says none); a refusal's reason comes on the `error` event too. `local`: no answer came, so the change may have been made. */
+  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<{ ok: true; regained?: number } | { ok: false; error: string; local?: true }> {
+    return this.askFor<{ ok: true; regained?: number }>('character.hp.update', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** The character takes these temporary hit points in place of any it has. */
