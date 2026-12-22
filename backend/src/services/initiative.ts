@@ -35,6 +35,7 @@ import { dropStaleCrossings } from './areaTriggers';
 import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canControlToken, canReadMap } from './permissions';
+import { formViewOf } from './transform';
 import {
   getState as getCombatState,
   setState as setCombatState,
@@ -60,6 +61,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
 import { onFeatureCombatStart, onFeatureInitiative } from './featureTurn';
+import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { budgetsOf } from './movement';
 import { sheetHpRule, tokenSheetIdsSentTo } from './sheetHp';
@@ -478,9 +480,10 @@ export async function rollInitiative(
     });
     if (character) {
       // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
-      resolution = resolveCharacterInitiative(character.gameSystem, sheetAsRead(character.gameSystem, character.data), {
+      const sheet = sheetAsRead(character.gameSystem, character.data);
+      resolution = resolveCharacterInitiative(character.gameSystem, sheet, {
         automation: character.campaign?.automation, rules: character.campaign?.rules, tokenConditions: Array.isArray(token.conditions) ? token.conditions : [], trackEncumbrance: character.campaign?.trackEncumbrance,
-      });
+      }, (await formViewOf(sheet))?.abilities.dex.score);
     }
   }
   if (!resolution && token.statBlock) {
@@ -695,6 +698,7 @@ export async function startCombat(io: Server, actor: InitiativeActor, data: { su
   for (const c of state.combatants) c.economy = freshEconomy();
   setCombatState(actor.campaignId, startTurn(state));
   await broadcastInitiativeState(io, actor.campaignId);
+  await onCreatureCombatStart(io, actor.campaignId);
   await onTurnChange(io, actor.campaignId, { prev: null, next: state.currentTokenId, roundWrapped: false });
   await onFeatureCombatStart(io, actor.campaignId);
   await promptSurprise(io, actor.campaignId);

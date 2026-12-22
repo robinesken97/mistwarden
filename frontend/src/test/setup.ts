@@ -3,12 +3,16 @@
 // main entry types them only for Jest. jestDomTypes.test.ts checks it.
 import '@testing-library/jest-dom/vitest';
 import { configure } from '@testing-library/react';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 
 // findBy* and waitFor give up after one second by default. On a loaded machine
 // or a small CI runner a mocked request and the re-render after it can take
 // longer, so a correct test fails at random. Three seconds only raises the
 // ceiling: a passing test still finishes as soon as its condition holds.
 configure({ asyncUtilTimeout: 3000 });
+
+// What the cast window has just shown takes no press for 350 ms; a test presses faster than a hand. The tests of that rule turn it on.
+settle.ms = 0;
 
 // jsdom has no pointer capture, and MapCanvas asks for it on every touch and
 // pen press. Stubbed once, on Element, so a test can spy on it;

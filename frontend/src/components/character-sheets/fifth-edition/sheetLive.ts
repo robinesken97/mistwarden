@@ -6,9 +6,10 @@
  * read-only, as for a player reading another's sheet.
  */
 import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
-import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
+import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type RiderSpend, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
+import type { ItemActions } from '@/components/character/useItemActions';
 import type { DamageRollPart, DamageType, HitTraits, Metamagic } from '@/utils/rules/effects';
 
 export interface CastRequest {
@@ -35,6 +36,8 @@ export interface CastRequest {
   concentration?: FifthEditionConcentration;
   /** The player chose to keep the spell already held: the sheet's concentration is left as it is. */
   keepConcentration?: boolean;
+  /** The player said no to the effect the cast would put on the caster (effectAsks). */
+  noEffect?: boolean;
   /** Its casting time, for the turn's spell rules (utils/spellTurn.ts): action, bonus or reaction; null unknown. */
   cost?: 'action' | 'bonus' | 'reaction' | null;
   /** Metamagic added to the cast (rules/effects/castingOptions.ts): its sorcery points are spent with the slot, and the log line names it. */
@@ -71,6 +74,10 @@ export interface DeathSaveLive {
 }
 
 export interface SheetLive {
+  /** Spends and gives back a feature's pool points (components/character/useFeaturePools.ts). */
+  featurePools?: import('@/components/character/useFeaturePools').FeaturePoolActions;
+  /** Stabilize and Revive under the Death Saves block. */
+  death?: import('@/components/character/useDeathActions').DeathActions;
   /** `critical`: damage from a critical hit, two death save failures at 0 hit points. */
   /** `against`: what the hit is of (its type), so the character's resistances act on it; without it the damage is as typed. */
   hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean, against?: { type: DamageType } & HitTraits) => void;
@@ -81,8 +88,14 @@ export interface SheetLive {
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
   setInnateUsed?: (key: string, used: number) => void;
   slotsOnCast: SlotAutomation;
+  /** What a damage roll uses of feature riders (Sneak Attack's turn, Divine Smite's slot), saved before a roll that spends; false where refused. */
+  recordRiders?: (uses: readonly RiderSpend[]) => Promise<boolean>;
+  /** A rider used this turn (null: outside a fight) is free again. */
+  resetRider?: (name: string, turn: string | null) => void;
   /** The campaign's concentration rule: auto, suggest (the default) or manual. */
   concentrationMode: SlotAutomation;
+  /** Whether the player is asked if this cast's effect on the caster starts (the Effects rule on suggest). */
+  effectAsks?: (request: CastRequest) => boolean;
   /** Concentrates on a spell without casting it, by hand (any rule mode). */
   concentrate: (spell: FifthEditionConcentration) => void;
   /** A potion not marked as healing was drunk and rolled: the hit points it might give, waiting for Heal or Dismiss. */
@@ -132,6 +145,8 @@ export interface SheetLive {
   drinkItem: (index: number, name: string) => void;
   /** Uses one of an item up that is not drunk (a scroll): as drinkItem, said as "uses". Absent, drinkItem does it. */
   useUpItem?: (index: number, name: string) => void;
+  /** An item's own actions: scroll, spells from items, ammunition (components/character/useItemActions.tsx). */
+  items?: ItemActions;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;

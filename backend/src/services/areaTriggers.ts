@@ -56,7 +56,7 @@ import { readJsonObject, readTokens, toJson } from '../utils/prisma-json';
 import { areaHitFor, areaHitsToken, areaPath, pointInArea, tokensInArea, type AreaFrame, type AreaOutline, type CreatureHit, type Pt } from '../utils/areaGeometry';
 import { cellAt, cellCentre, isHexGrid, tokenCentre } from '../utils/tokenCentre';
 import { withMapsLocked } from '../utils/mapTokens';
-import { CREATURE_TYPES } from '../utils/rules/fifthEdition';
+import { creatureTypeWord } from '../utils/rules/fifthEdition';
 import type { AbilityKey, DamageType } from '../utils/rules/effects/model';
 import type { TriggerOn } from '../validators/areaLimits';
 import logger from '../utils/logger';
@@ -142,13 +142,8 @@ export function creatureTypeOf(token: Pick<Token, 'type' | 'characterId' | 'stat
   // shortcut: every character counts as humanoid (SRD 5.1 player races); read the sheet once a race can be another type.
   if (token.characterId || token.type === 'player') return 'humanoid';
   const text = (token.statBlock as { creatureType?: unknown } | null | undefined)?.creatureType;
-  if (typeof text !== 'string') return null;
   // "Medium humanoid (any race)" is a humanoid, as tokenIcons.ts reads it.
-  for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
-    const named = CREATURE_TYPES.find((type) => word === type || word === `${type}s`);
-    if (named) return named;
-  }
-  return null;
+  return typeof text === 'string' ? creatureTypeWord(text) : null;
 }
 
 /**
@@ -455,7 +450,8 @@ export async function fireTrigger(io: Server, actor: Pick<AreaActor, 'campaignId
     if (!area) { refused = TRIGGER_NOT_FOUND; return []; }
     const setter = tokenId ? tokens.find((t) => t.id === tokenId) ?? null : null;
     if (tokenId && !setter) { refused = TRIGGER_FIRE_TOKEN_NOT_FOUND; return []; }
-    return [{ area, setter }];
+    // The card says the DM set it off, not what the trigger waits for.
+    return [{ area: { ...area, triggerOn: 'manual' }, setter }];
   });
   return refused ? { ok: false, error: refused } : { ok: true, id: areaId };
 }

@@ -203,9 +203,9 @@ export default function CharacterSheetViewerModal({
     // A cast is said in the chat, never as a roll: no dice log entry, sound or roll mode. The server names the creature
     // and sends the line where this sheet's rolls go.
     logLine: canRoll && socket
-      ? async (text: string) => (await socket.sendChatMessage({
+      ? async (text: string, secret?: boolean) => (await socket.sendChatMessage({
         content: text,
-        sheet: { characterId: character.id, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+        sheet: { characterId: character.id, ...rollToken, ...(secretRolls || secret ? { secret: true } : {}) },
         type: MessageType.PLAYER,
         clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       })).ok
@@ -243,6 +243,9 @@ export default function CharacterSheetViewerModal({
     socket: canRoll && socket ? socket : null,
     // The concentration save the server rolls goes as this sheet's rolls do: for its token, secret where they are.
     rollContext: { ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+    rollName: publicName ?? character.name,
+    // The sheet's own roll (below): called on a press, never while this renders.
+    onRoll: canRoll && socket ? (...roll) => handleRoll(...roll) : undefined,
   });
   const { rollMode, setRollMode, sheetProblem } = actions;
   // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.

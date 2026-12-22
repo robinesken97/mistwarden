@@ -47,6 +47,7 @@ const h = vi.hoisted(() => {
     state,
     sent,
     raw,
+    knock: vi.fn(),
     api: {
       getCharacter: vi.fn(),
       updateToken: vi.fn(),
@@ -114,6 +115,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitInitiativeAdd: record('initiative.add'),
     emitInitiativeRoll: record('initiative.roll'),
     emitMapPing: record('map.ping'),
+    knockDoor: (payload: unknown) => h.knock(payload),
     emitCharacterTemporaryHp: record('character.hp.temporary'),
   } as Record<string, unknown>, {
     get(target, prop: string) {
@@ -952,7 +954,7 @@ describe('the door menu', () => {
 
   it.each([
     ['door-open', ['# 🚪 Open Door', 'Close Door (brand)', 'Lock Door (danger)']],
-    ['door-locked', ['# 🔒 Locked Door', 'Unlock Door (brand)']],
+    ['door-locked', ['# 🔒 Locked Door', 'Unlock Door (brand)', 'Knock (brand)']],
   ] as const)("shows the DM a door that is %s its state and what it may become", (type, expected) => {
     renderWithDoor(type);
     rightClickDoor();
@@ -992,6 +994,22 @@ describe('the door menu', () => {
     fireEvent.click(screen.getByText(label));
 
     expect(sentDoors()).toEqual([sent]);
+    expect(openMenu()).toBeNull();
+  });
+
+  it.each([
+    [{ ok: true, suppressed: false }, 'The door is unlocked.'],
+    [{ ok: true, suppressed: true }, 'The door is unlocked and its Arcane Lock is suppressed for 10 minutes.'],
+    [{ ok: false, error: 'That door is not locked' }, 'That door is not locked'],
+  ])("the DM's Knock asks the server and says the answer: %o", async (ack, words) => {
+    h.knock.mockReset().mockResolvedValue(ack);
+    renderWithDoor('door-locked');
+    rightClickDoor();
+    await choose('Knock');
+
+    expect(h.knock).toHaveBeenCalledWith({ mapId: 'map-a', doorId: door('door-locked').id });
+    expect(screen.getByText(words)).toBeInTheDocument();
+    expect(sentDoors()).toEqual([]);
     expect(openMenu()).toBeNull();
   });
 

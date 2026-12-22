@@ -41,9 +41,10 @@ const offered = async (): Promise<string[]> => {
   const cast = screen.queryByRole('button', { name: 'Cast Detect Magic' });
   if (!cast || (cast as HTMLButtonElement).disabled) return [];
   await userEvent.click(cast);
-  const picker = document.querySelector('[data-cast-picker]') as HTMLElement | null;
-  if (!picker) return [];
-  return within(picker).queryAllByRole('radio').filter((radio) => !(radio as HTMLButtonElement).disabled && radio.getAttribute('aria-disabled') !== 'true').map((radio) => radio.textContent ?? '');
+  // No menu: the one way is the own level, and the button casts it at once.
+  const menu = document.querySelector('[data-cast-menu]') as HTMLElement | null;
+  if (!menu) return cast.getAttribute('aria-disabled') === 'true' ? [] : ['1st'];
+  return within(menu).queryAllByRole('menuitem').map((row) => (row.getAttribute('data-cast-row') === 'ritual' ? 'Ritual' : '1st'));
 };
 
 beforeEach(() => {

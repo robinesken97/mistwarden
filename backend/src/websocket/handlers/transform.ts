@@ -79,7 +79,7 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
 
   /**
    * CHARACTER.FORM.OPTIONS: the creatures the character's transforming feature allows now; the character's owner or the GM, never a spectator.
-   * Takes `{ characterId }`, answered `{ ok: true, options }`, each `{ id, name, challengeRating, creatureType, speed }`, or `{ ok: false, error }`.
+   * Takes `{ characterId }`, answered `{ ok: true, options, limit: { maxCr, types, noSpeeds } }`, each `{ id, name, challengeRating, creatureType, speed }`, or `{ ok: false, error }`.
    */
   socket.on('character.form.options', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);

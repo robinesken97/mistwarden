@@ -162,9 +162,16 @@ describe('a granted die', () => {
   });
 
   it('is added to a sheet\'s dice; a second from the same feature and giver with a warning; refused past ten', () => {
-    expect(addGrantedDie([], inspiration)).toEqual({ dice: [inspiration] });
-    expect(addGrantedDie([inspiration], inspiration)).toEqual({ dice: [inspiration, inspiration], warning: 'Already holds a Bardic Inspiration die from Lia' });
-    expect(addGrantedDie(Array(10).fill(inspiration), inspiration)).toEqual({ problem: 'A sheet holds at most 10 granted dice' });
+    const luck: GrantedDie = { ...inspiration, featureName: 'Shared Luck' };
+    expect(addGrantedDie([], luck)).toEqual({ dice: [luck] });
+    expect(addGrantedDie([luck], luck)).toEqual({ dice: [luck, luck], warning: 'Already holds a Shared Luck die from Lia' });
+    expect(addGrantedDie(Array(10).fill(luck), luck)).toEqual({ problem: 'A sheet holds at most 10 granted dice' });
+  });
+
+  it('of Bardic Inspiration is held one at a time, whoever gave it, beside any other feature\'s', () => {
+    const luck: GrantedDie = { ...inspiration, featureName: 'Shared Luck' };
+    expect(addGrantedDie([luck], inspiration)).toEqual({ dice: [luck, inspiration] });
+    expect(addGrantedDie([luck, { ...inspiration, from: 'Someone', die: 6 }], inspiration)).toEqual({ problem: 'This character already holds a Bardic Inspiration die, and may hold only one at a time.' });
   });
 
   it('is spent only where the sheet still holds that very die: a forged size, giver or index is refused', () => {
@@ -262,6 +269,17 @@ describe('a damage rider', () => {
     expect(added('Divine Smite', smite, paladin, { slotLevel: 1, targetType: 'Undead' }).expression).toBe('+3d8');
     expect(added('Divine Smite', smite, paladin, { slotLevel: 4, targetType: 'fiend' })).toMatchObject({ expression: '+6d8', label: 'Divine Smite (4th-level slot, vs fiend)' });
     expect(added('Divine Smite', smite, paladin, { slotLevel: 1, targetType: 'beast' }).expression).toBe('+2d8');
+  });
+
+  it('Divine Smite: reads the type word of an imported stat block, and takes the switch over it', () => {
+    const paladin = as('Paladin', 9);
+    const smitten = (options: { targetType?: string; versus?: boolean }) => added('Divine Smite', smite, paladin, { slotLevel: 1, ...options });
+    expect(smitten({ targetType: 'Medium undead' }).label).toBe('Divine Smite (1st-level slot, vs undead)');
+    expect(smitten({ targetType: 'Medium fiend (devil)' }).label).toBe('Divine Smite (1st-level slot, vs fiend)');
+    expect(smitten({ targetType: 'Large fiends' }).expression).toBe('+3d8');
+    expect(smitten({ targetType: 'Medium humanoid (any race)' }).expression).toBe('+2d8');
+    expect(smitten({ versus: true })).toMatchObject({ expression: '+3d8', label: 'Divine Smite (1st-level slot, vs undead or fiend)' });
+    expect(smitten({ targetType: 'undead', versus: false }).expression).toBe('+2d8');
   });
 
   it('Divine Smite: refused without a slot level, or with one below its lowest', () => {

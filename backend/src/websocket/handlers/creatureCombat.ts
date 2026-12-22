@@ -45,11 +45,13 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
 
   /**
    * TOKEN.CREATURE.UPDATE — the GM changes a creature's state by hand. Takes
-   * `{ mapId, tokenId }` and one or more of: `recharge: { key, ready }` (an
-   * entry used, or ready again), `legendary: { spend: key }` (a legendary
-   * action at its cost) or `{ used }`, `legendaryMax` (a number, or null for
-   * the stat block's), `resistance: { spend: true }` or `{ used }`,
-   * `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
+   * `{ mapId, tokenId }` and one or more of: `recharge: { key, ready, rolled? }`
+   * (an entry used, or ready again; `rolled` a failed d6 by hand), `legendary:
+   * { spend: key }` (a legendary action at its cost), `{ step: -1 }` or
+   * `{ used }`, `legendaryMax` (a number, or null for the stat block's),
+   * `resistance: { spend: true }`, `{ step }` or `{ used }`, `daily: { key, step }`
+   * or `{ key, used }` (the uses of an "X/Day" entry spent; a step counts from
+   * what is stored), `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
    * the GM's pages are sent `token.creature.state`.
    */
   socket.on('token.creature.update', async (data: unknown, ackArg?: unknown) => {

@@ -62,7 +62,7 @@ function openOnSpells() {
     />
   );
   fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
-  expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: /^Spells/ })).toBeInTheDocument();
 }
 
 /** The hit points the sheet's tile shows, as "current / maximum". */
@@ -83,7 +83,7 @@ describe('the open sheet tab', () => {
     });
 
     expect(getCharacter).toHaveBeenCalledWith('char-1');
-    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Spells/ })).toBeInTheDocument();
     expect(hitPoints()).toBe('4 / 12');
   });
 
@@ -94,7 +94,7 @@ describe('the open sheet tab', () => {
       handlers.get('character.updated')?.({ characterId: 'char-1', character: aldra(7, '2026-01-01T00:00:09.000Z') });
     });
 
-    expect(screen.getByRole('heading', { name: /^Spellcasting/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Spells/ })).toBeInTheDocument();
     expect(hitPoints()).toBe('7 / 12');
   });
 });

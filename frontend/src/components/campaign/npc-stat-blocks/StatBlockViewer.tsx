@@ -11,6 +11,7 @@
 import type { NpcStatBlock } from '@/types';
 import { GameSystem } from '@/types';
 import FifthEditionStatBlock from './FifthEditionStatBlock';
+import type { CreatureParts } from '@/components/campaign/map/creatureParts';
 import GenericStatBlock from './GenericStatBlock';
 import { formatSaveList, formatSkillList } from './statBlockProficiency';
 import { FANTASY_D20_ATTRIBUTE_LABELS, FANTASY_D20_SAVES, formatFantasyD20Saves, readAttributeModifiers } from './fantasyD20StatBlock';
@@ -24,12 +25,14 @@ interface StatBlockViewerProps {
   /** A card's: the name is in its header, and the 5E block's lines roll (FifthEditionStatBlock). */
   headless?: boolean;
   onRoll?: (expression: string, purpose: string) => void;
+  /** A card's: the 5E block's controls for what the creature has spent. */
+  creature?: CreatureParts;
 }
 
-export default function StatBlockViewer({ statBlock, tokenName, gameSystem, headless, onRoll }: StatBlockViewerProps) {
+export default function StatBlockViewer({ statBlock, tokenName, gameSystem, headless, onRoll, creature }: StatBlockViewerProps) {
   switch (gameSystem) {
     case GameSystem.FIFTH_EDITION:
-      return <FifthEditionStatBlock statBlock={statBlock} tokenName={tokenName} headless={headless} onRoll={onRoll} />;
+      return <FifthEditionStatBlock statBlock={statBlock} tokenName={tokenName} headless={headless} onRoll={onRoll} creature={creature} />;
     case GameSystem.FANTASY_D20:
       return <FantasyD20StatBlock statBlock={statBlock} tokenName={tokenName} />;
     case GameSystem.HORROR_D100:

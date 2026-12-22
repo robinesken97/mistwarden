@@ -14,6 +14,7 @@ import type { Token } from '@/types';
 import type { SpellTier } from '@/utils/libraryRowContent';
 import { useCharacterIcons } from '@/stores/gameStore';
 import { tokenIcon, tokenIconUrl } from './map/tokenSymbols';
+import FramedPicture from '@/components/assets/FramedPicture';
 
 export default function TokenSymbol({ icon, type, disposition, className = 'w-8 h-8' }: {
   icon: TokenIcon;
@@ -39,7 +40,7 @@ const MASS_PIPS = [-38, 0, 38];
  * A choice's option or a spell may instead carry a line `icon` or a `damage` symbol in the disc's ink, and a `tint` (a dragon's colour) for the disc's fill and ink (utils/optionIcons.ts).
  * A spell of a family's higher `tier` carries its mark inside the 40 px: Greater a second ring inside the first, Mass three pips on the ring's lower arc (drawn here, not part of the glyph).
  */
-export function SymbolDisc({ src, ring, tier, className = 'w-8 h-8', children, icon: Icon, damage, tint }: Partial<DiscSymbol> & Pick<DiscSymbol, 'ring'> & { tier?: SpellTier; className?: string; children?: React.ReactNode }) {
+export function SymbolDisc({ src, picture, ring, tier, className = 'w-8 h-8', children, icon: Icon, damage, tint }: Partial<DiscSymbol> & Pick<DiscSymbol, 'ring'> & { tier?: SpellTier; className?: string; children?: React.ReactNode }) {
   // The ring and the disc's colours are variables (index.css .symbol-disc): a light theme turns the disc light and darkens the ring to show on paper. A dragon's tint keeps its own colours.
   const shadows = ['inset 0 0 0 2px var(--disc-ring)', ...(tier === 'greater' ? ['inset 0 0 0 4px var(--disc-edge)', 'inset 0 0 0 6px var(--disc-ring)'] : []), '0 0 0 1px var(--disc-outline)'];
   return (
@@ -53,7 +54,9 @@ export function SymbolDisc({ src, ring, tier, className = 'w-8 h-8', children, i
         color: tint?.ink ?? 'var(--disc-ink)',
       } as React.CSSProperties}
     >
-      {children ?? <DiscContent src={src} icon={Icon} damage={damage} />}
+      {children ?? (picture
+        ? <FramedPicture src={picture} alt="" className="size-[calc(100%-4px)] rounded-full object-cover" draggable={false} />
+        : <DiscContent src={src} icon={Icon} damage={damage} />)}
       {tier === 'mass' && MASS_PIPS.map((deg) => (
         <span
           key={deg}

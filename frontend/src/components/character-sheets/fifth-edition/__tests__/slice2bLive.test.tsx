@@ -8,7 +8,6 @@ import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
 /** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
-const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
@@ -88,13 +87,11 @@ describe('concentration', () => {
     render(<FifthEditionCharacterView character={holding()} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(footCast());
     expect(l.cast).not.toHaveBeenCalled();
     expect(screen.getByText('End concentration on Fly?')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Keep it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: true, concentration: { spell: 'Haste' } }));
     await userEvent.click(screen.getByRole('button', { name: 'Cast Haste' }));
-    await userEvent.click(footCast());
     await userEvent.click(screen.getByRole('button', { name: 'End it' }));
     expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Haste', keepConcentration: false }));
   });
@@ -104,7 +101,6 @@ describe('concentration', () => {
       const { unmount } = render(<FifthEditionCharacterView character={sheet} live={l} />);
       await spellsTab();
       await userEvent.click(screen.getByRole('button', { name: `Cast ${spell}` }));
-      await userEvent.click(footCast());
       expect(screen.queryByText(/End concentration on/)).toBeNull();
       expect(l.cast).toHaveBeenCalledTimes(1);
       unmount();
@@ -297,15 +293,13 @@ describe('charges by hand', () => {
   });
 });
 
-describe('cast picker with a spent level', () => {
-  it('reads as disabled: the level greyed and not choosable, the note saying none is left, the next level chosen', async () => {
+describe('the cast menu with a spent level', () => {
+  it('has no row for the spent level and waits for a tap on the higher one', async () => {
     const l = live();
     render(<FifthEditionCharacterView character={wizard({ spellcasting: { ability: 'intelligence', slots: { '3': { total: 3, expended: 3 }, '4': { total: 2, expended: 0 } }, spells: [{ name: 'Fly', level: 3, prepared: true, ritual: false, concentration: true }] } })} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fly' }));
-    expect(screen.getByRole('radio', { name: '3rd' })).toBeDisabled();
-    expect(screen.getByRole('radio', { name: '4th' })).toBeEnabled();
-    expect(screen.getByRole('radio', { name: '4th' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.queryByText(/Left: /)).toBeNull();
+    expect(screen.getAllByRole('menuitem').map((r) => r.getAttribute('data-cast-row'))).toEqual(['4']);
+    expect(l.cast).not.toHaveBeenCalled();
   });
 });

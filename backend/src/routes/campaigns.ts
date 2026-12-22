@@ -13,6 +13,7 @@ import { resendEffects } from '../services/effects';
 import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
+import type { LeftForm } from '../services/transform';
 import { broadcastMapData } from '../websocket/shared';
 import { clearState as clearCombatState, getState as getCombatState } from '../websocket/initiativeState';
 import { isSmtpConfigured, sendCampaignInvitationEmail } from '../services/email';
@@ -49,6 +50,7 @@ import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { membershipForReader, readableSheetIds, rollSheetsRead, sheetReadRule } from '../services/sheetHp';
+import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
@@ -549,9 +551,11 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
         .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
         .map(({ data, ...char }) => {
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
+          // The die it holds, as anyone reading the sheet whole sees it: who gives one is told before the server refuses.
+          const held = char.gameSystem === 'FIFTH_EDITION' && sheet ? readGrantedDice(sheet).find(isInspirationDie) : undefined;
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: extractCharacterHp(char.gameSystem, sheet), icon: classIcon(sheet?.class) };
+          return { ...char, hp: extractCharacterHp(char.gameSystem, sheet), icon: classIcon(sheet?.class), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
         });
 
       return {
@@ -1257,6 +1261,11 @@ router.delete('/:campaignId', authenticated, async (req: AuthenticatedRequest, r
         where: { campaignId, scope: 'CAMPAIGN' },
         data: { scope: 'USER', campaignId: null },
       }),
+      // A form ends with its table: left on the sheet it would lock it, with no table to revert at. Its row, tokens
+      // and order go with the campaign, so only the sheet is written (services/transform.ts endFormsLeaving elsewhere).
+      prisma.$executeRaw`
+        UPDATE "Character" SET data = (data::jsonb #- '{hp,form}'), "updatedAt" = NOW()
+        WHERE "campaignId" = ${campaignId} AND data::jsonb #> '{hp,form}' IS NOT NULL`,
       prisma.campaign.delete({
         where: { id: campaignId },
       }),
@@ -1625,12 +1634,13 @@ router.delete('/:campaignId/members/:userId', campaignGM, async (req: Authentica
   try {
     const { campaignId, userId } = req.params;
 
-    const refusal = await takeMemberOut(campaignId, userId, 'removed');
+    const forms: LeftForm[] = [];
+    const refusal = await takeMemberOut(campaignId, userId, 'removed', forms);
     if (refusal) {
       const refused = REMOVAL_REFUSED[refusal];
       return res.status(refused.status).json({ error: refused.error, message: refused.message });
     }
-    await tellTableMemberLeft(userId, campaignId, 'removed');
+    await tellTableMemberLeft(userId, campaignId, 'removed', forms);
 
     return res.status(200).json({
       message: 'Member removed successfully',
@@ -1677,12 +1687,13 @@ router.post('/:campaignId/leave', campaignMember, async (req: AuthenticatedReque
     const { campaignId } = req.params;
     const userId = req.session.userId!;
 
-    const refusal = await takeMemberOut(campaignId, userId, 'left');
+    const forms: LeftForm[] = [];
+    const refusal = await takeMemberOut(campaignId, userId, 'left', forms);
     if (refusal) {
       const refused = LEAVE_REFUSED[refusal];
       return res.status(refused.status).json({ error: refused.error, message: refused.message });
     }
-    await tellTableMemberLeft(userId, campaignId, 'left');
+    await tellTableMemberLeft(userId, campaignId, 'left', forms);
 
     return res.status(200).json({ message: LEFT_MESSAGE });
   } catch (error) {

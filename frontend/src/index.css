@@ -1121,12 +1121,13 @@ select:not([multiple], [size]) {
 .slot-quantity:has([role=combobox]) { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
 /* The slot's width is the row's inline --slots. */
 .library-row-slots:has(> .library-row-cell > .slot-quantity input) { --slots: 4rem !important; }
+/* The revival spells (DeathButtons): the hit points, the penalty, how long dead. Where the three do not fit on one line, how long dead starts its own, in every row alike. */
+[data-revival] { container-type: inline-size; }
+@container (width < 36rem) { [data-revival] .library-row-parts > :nth-child(3) { flex-basis: 100%; } }
 /* Under an attack, whose roll tiles are 44 px: a row's ring stands centred in a column as wide, so rings, tiles and text stand on the attack's two lines; --row-text is where that text starts. */
 [data-attack-entry] { --row-text: 3.5rem; }
 [data-attack-entry] .library-row-static.library-row-slots { grid-template-columns: 2.75rem minmax(0, 1fr) var(--slots,); }
 [data-attack-entry] .library-row-symbol { justify-self: center; }
-/* A running spell's row, whose switch is lower than the Add, Cast and Mark buttons in its place: the ring's cell is as tall as they are, so the row keeps its height. */
-[data-attack-rider] .library-row-symbol { display: grid; align-items: center; height: 2.75rem; }
 /* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
 .row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
 .row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }
@@ -1496,22 +1497,23 @@ select:not([multiple], [size]) {
    the ring into that air. Everywhere else its frame keeps its 12 px (rules §2): to the hairline inside the list, to the head's
    line above a list with no note. The li holds the row's air, the ring and the frame's overhang (a strut) on that side, the
    last li its hairline too, above the extra. shortcut: a text block between 40 and 44 px tall (none today) gets up to 1 px
-   less frame air on that side; measure it if one appears. */
-:is(p + .sheet-rows > [data-row-item]:first-child, .sheet-rows:last-child > [data-row-item]:last-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > .library-row-slots > .library-row-cell {
+   less frame air on that side; measure it if one appears. A button that gives its height back with -my-2 (Give) is left out:
+   its row stays as tall as its neighbours. */
+:is(p + .sheet-rows > [data-row-item]:first-child, .sheet-rows:last-child > [data-row-item]:last-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > .library-row-slots > .library-row-cell {
   margin-block: calc((var(--row-ring) - 2.75rem) / 2);
 }
 /* The li gives the frame its room on the side away from the edge: a one-cell grid with a strut as tall as the row with a 44 px
    control in it (its air, the ring, the frame's overhang), the row at the edge's side; a taller row (a wrapped title) needs none. */
 :is(p + .sheet-rows > [data-row-item]:first-child:not(:last-child), p + .sheet-rows:not(:last-child) > [data-row-item]:first-child,
-  .sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) {
+  .sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) {
   display: grid;
   &::before { content: ''; grid-area: 1 / 1; width: 0; height: calc(2 * var(--row-air) + (var(--row-ring) + 2.75rem) / 2); }
   & > * { grid-area: 1 / 1; align-self: start; }
 }
 /* The edge below the last row is the section's end, the one above is not: the frame's room above the row, under the li's hairline. */
-:is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > * { align-self: end; }
-.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) { border-top: 1px solid var(--row-rule); }
-.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent)) > :first-child { border-top: 0; }
+:is(.sheet-rows:last-child:not(p + *) > [data-row-item]:only-child, .sheet-rows:last-child > [data-row-item]:last-child:not(:first-child)):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > * { align-self: end; }
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) { border-top: 1px solid var(--row-rule); }
+.sheet-rows:last-child > [data-row-item]:last-child:not(:first-child):has(.library-row-cell .h-11:is(.bg-fill, .bg-accent):not(.-my-2)) > :first-child { border-top: 0; }
 /* useLibraryColumns' hidden copy of the cells it measures. */
 .library-row-probe { position: absolute; visibility: hidden; pointer-events: none; display: flex; flex-direction: column; align-items: flex-start; }
 .library-row-probe > .library-row-l2 { display: flex; }

@@ -22,6 +22,9 @@ import { itemSymbol } from '@/utils/libraryRowContent';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import storedSheet from '../../__tests__/storedSheets/5e.json';
 import minimalSheet from '../../__tests__/storedSheets/minimal/5e.json';
+import { useGameStore } from '@/stores/gameStore';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import type { EffectView } from '@/types/effects';
 
 const ABILITIES = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 /** Every sheet has an unarmed strike (deriveAttacks); a stored one keeps these weapon tests to the weapons. */
@@ -110,6 +113,27 @@ describe('worked-out attacks on the sheet', () => {
     await userEvent.click(row.getByRole('button', { name: /To hit \+5/ }));
     await row.findByText(/the damage if it hits/);
     expect(!!row.queryByRole('button', { name: /Crit damage 2d10/ })).toBe(critical);
+  });
+
+  // A spell attack is critical on a 20 too, and Improved Critical's 19 is for weapon attacks only.
+  it.each([
+    [19, false],
+    [20, true],
+  ])('Spiritual Weapon from the effect on the character: a %i offers the critical damage or not', async (face, critical) => {
+    const character = fighter({
+      level: 3, classes: [{ name: 'Fighter', level: 3 }], featuresAndTraits: [{ name: 'Improved Critical', description: '', ...srdFeatureBlocks('Improved Critical') }],
+      spellcasting: { ability: 'Wisdom', spellSaveDC: 12, spellAttackBonus: 5, slots: {}, spells: [{ name: 'Spiritual Weapon', level: 2, prepared: true }] },
+    });
+    const initial = useGameStore.getState();
+    useGameStore.setState({ effects: [{ id: 'fx-weapon', remainingRounds: 10, pending: false, concentration: false, canEnd: true, canAccept: false, targetCharacterId: character.id, effect: srdSpellEffect('Spiritual Weapon')! } as EffectView] });
+    try {
+      const onRollForResult = vi.fn().mockResolvedValue({ made: true, result: rolled(face) });
+      render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} onRollForResult={onRollForResult} />);
+      const row = () => within(within(actions()).getByRole('button', { name: 'How Spiritual Weapon is worked out' }).closest('[data-attack-entry]') as HTMLElement);
+      await userEvent.click(row().getByRole('button', { name: /To hit/ }));
+      await row().findByText(/the damage if it hits/);
+      expect(!!row().queryByRole('button', { name: /Crit damage/ })).toBe(critical);
+    } finally { useGameStore.setState(initial, true); }
   });
 
   it('a manual row is added to the stored attacks with its origin, the rest untouched', () => {

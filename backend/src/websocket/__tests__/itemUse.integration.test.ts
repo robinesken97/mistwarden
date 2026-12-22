@@ -180,6 +180,15 @@ describe('the Spell Scroll', () => {
     expect(await at('Spell Scroll (Cone of Cold)')).toBe(-1);
   });
 
+  it('files the check as the page files its rolls: the name sent, secret where asked', async () => {
+    const index = await at('Spell Scroll (Cone of Cold)');
+    const answer = await call(player, 'item.scroll.read', { characterId: charId, itemIndex: index, roll: { characterName: 'Mira', secret: true } });
+    expect(answer).toMatchObject({ ok: true, usedUp: true });
+    const stored = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId }, orderBy: { rolledAt: 'desc' } });
+    expect(stored).toMatchObject({ characterName: 'Mira', secret: true });
+    expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0, roll: { expression: '20' } })).toMatchObject({ ok: false });
+  });
+
   it('refuses a row that is no Spell Scroll', async () => {
     expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: 0 })).toEqual({ ok: false, error: 'Longbow is no Spell Scroll' });
   });

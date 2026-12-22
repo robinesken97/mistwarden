@@ -32,7 +32,7 @@
 
 import { abilityModifier, abilityTermOf, breakdown, sheetAbilityScore, conditionsOnRollsMode, exhaustionLevel, exhaustionRuleOf, formatModifier, rollModeFor, type Breakdown } from './fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SkillTotal } from './fantasyD20';
-import { checkTerms, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
+import { checkTerms, collectModifiers, sheetModifiers, sheetRollReasons, type SourcedModifier } from './effects/evaluate';
 import { normaliseGameSystem } from '../../legacy/gameSystemAliases';
 import { heavyLoad, tableRulesOf } from './tableRules';
 
@@ -127,6 +127,23 @@ export function fifthEditionInitiativeBreakdown(data: unknown, mods: readonly So
 
 /** What a sheet's initiative roll is, for the effects that name it: a Dexterity check of its own. */
 export const INITIATIVE_ROLL = { kind: 'check', ability: 'dex', skill: 'initiative' } as const;
+
+/**
+ * A 5E sheet as a form (Wild Shape, Polymorph) reads it for initiative: the form's Dexterity, and no total stored for the
+ * own shape (a typed `initiative` without `initiativeBonus` reads as that total less the Dexterity in force). A set
+ * `initiativeBonus` stays where the form keeps the mind. `dexterity` is the form's score; absent, the one of the copy the
+ * form keeps (`hp.form.creature`). Without a form or a score, the sheet as it is.
+ */
+export function formInitiativeSheet<T>(data: T, dexterity?: number): T {
+  const d = rec(data);
+  const form = rec(rec(d?.hp)?.form);
+  const score = dexterity ?? rec(rec(rec(form?.creature)?.statBlock)?.abilities)?.dex;
+  if (!d || typeof form?.current !== 'number' || typeof score !== 'number') return data;
+  return {
+    ...d, stats: { ...rec(d.stats), dexterity: { score, modifier: abilityModifier(score) } },
+    initiative: undefined, ...(form.mind === 'form' && { initiativeBonus: 0 }),
+  } as T;
+}
 
 /**
  * The Dexterity modifier a 5E sheet implies.
@@ -307,16 +324,22 @@ export function resolveCharacterInitiative(
    * roll takes the mode the rules give (rollModeFor), as the sheet's own
    * Initiative tile does. Absent, the sheet's advantage alone, as before.
    */
-  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[]; /** Campaign.trackEncumbrance: a heavy load (encumbrance variant) counts only where weight does. Counted as tracked where absent. */ trackEncumbrance?: boolean }
+  table?: { automation?: unknown; rules?: unknown; tokenConditions?: readonly string[]; /** Campaign.trackEncumbrance: a heavy load (encumbrance variant) counts only where weight does. Counted as tracked where absent. */ trackEncumbrance?: boolean },
+  /** The Dexterity score of the form the character is in, as the library has it now (formInitiativeSheet). */
+  formDexterity?: number
 ): InitiativeResolution | null {
   if (!data) return null;
 
   switch (gameSystem) {
     case 'FIFTH_EDITION': {
+      const sheet = formInitiativeSheet(data, formDexterity);
+      const d = rec(sheet);
+      // In a form the gear is out, and a form that takes the mind leaves no feature either (collectModifiers `mind`).
+      const form = rec(rec(d?.hp)?.form);
+      const mods = collectModifiers({ sheet, mind: typeof form?.current !== 'number' ? undefined : form.mind === 'form' ? 'form' : 'own' });
       if (!table || conditionsOnRollsMode(table.automation) !== 'auto') {
-        return d20With(fifthEditionInitiativeModifier(data), fifthEditionInitiativeAdvantage(data) === 'advantage');
+        return d20With(fifthEditionInitiativeModifier(sheet, mods), fifthEditionInitiativeAdvantage(sheet) === 'advantage');
       }
-      const d = rec(data);
       const ruled = rollModeFor({
         kind: 'check',
         ability: 'dexterity',
@@ -324,12 +347,12 @@ export function resolveCharacterInitiative(
         exhaustion: d?.exhaustionLevel,
         exhaustionRule: exhaustionRuleOf(table.rules),
         // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
-        heavyLoad: typeof (d?.hp as { form?: { current?: unknown } } | undefined)?.form?.current !== 'number' && heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0),
+        heavyLoad: typeof (d?.hp as { form?: { current?: unknown } } | undefined)?.form?.current !== 'number' && heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(sheet, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0),
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
-        extra: sheetRollReasons(data, INITIATIVE_ROLL, sheetModifiers(data)),
+        extra: sheetRollReasons(sheet, INITIATIVE_ROLL, mods),
       });
       const die = ruled.mode === 'advantage' ? '2d20kh1' : ruled.mode === 'disadvantage' ? '2d20kl1' : '1d20';
-      const expression = `${die}${formatModifier(fifthEditionInitiativeModifier(data) + ruled.modifier)}`;
+      const expression = `${die}${formatModifier(fifthEditionInitiativeModifier(sheet, mods) + ruled.modifier)}`;
       return { kind: 'roll', expression, label: expression };
     }
 

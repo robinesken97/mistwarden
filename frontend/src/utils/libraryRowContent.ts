@@ -369,7 +369,8 @@ function spellFamily(key: string, table: Record<string, unknown>, tiers: typeof 
   const base = m && [m[2], `lesser ${m[2]}`].find((name) => table[name]);
   return base ? [base, m[1] as SpellTier] : null;
 }
-const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+// An iPad types a curly apostrophe: "Hunter’s Mark" is the same spell.
+const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');
 
 /** The glyph a spell's name earns, with its tier. The dice log's cast lines read this alone (PlayRollLog.tsx), so it knows glyph files only; `spellMarkOf` has the other symbols. */
 export function spellOwnSymbol(name: string | null | undefined): { src: string; tier?: SpellTier } | null {
@@ -422,8 +423,11 @@ export type SpellSymbolRule = 'glyph' | 'icon' | 'healing' | 'damage' | 'area' |
 
 const DAMAGE_WORDS: readonly string[] = DAMAGE_TYPES;
 /** The type of a spell's first damage entry ("8d6 fire"), else its area's element; null for neither (a "water" or "none" element has no damage symbol). */
+/** A spell whose damage rides on weapon hits and stands in no damage field: its symbol is that type's by name, also where only the name is known (the log). */
+export const spellNameDamage = (name: string | null | undefined): DamageType | null => (name?.trim().toLowerCase() === 'divine favor' ? 'radiant' : null);
+
 function damageTypeOf(spell: SpellIconInput): { type: DamageType; rule: 'damage' | 'area' } | null {
-  const fromDamage = damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t));
+  const fromDamage = spellNameDamage(spell.name) ?? damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t));
   const word = fromDamage ?? (spell.element ?? '').toLowerCase();
   return DAMAGE_WORDS.includes(word) ? { type: word as DamageType, rule: fromDamage ? 'damage' : 'area' } : null;
 }

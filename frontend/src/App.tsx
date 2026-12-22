@@ -62,6 +62,7 @@ const Ctrl             = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ct
 const InventorySort    = import.meta.env.DEV ? lazy(() => import('@/pages/dev/InventorySort')) : null;
 const Terrain          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Terrain')) : null;
 const EquipmentSheet   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/EquipmentSheet')) : null;
+const SpellsTab        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellsTab')) : null;
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
 const RailDice         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RailDice')) : null;
@@ -254,6 +255,7 @@ function App() {
           {Ctrl && <Route path="/dev/ctrl" element={<Ctrl />} />}
           {Terrain && <Route path="/dev/terrain" element={<Terrain />} />}
           {EquipmentSheet && <Route path="/dev/equipment" element={<EquipmentSheet />} />}
+          {SpellsTab && <Route path="/dev/spells" element={<SpellsTab />} />}
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
           {RailDice && <Route path="/dev/rail-dice" element={<RailDice />} />}

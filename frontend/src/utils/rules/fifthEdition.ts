@@ -21,7 +21,7 @@
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
-import { srdMappingByName } from './effects/srdFeatures';
+import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
 import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 
@@ -2052,6 +2052,19 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   };
 }
 
+/**
+ * Whether a spell of the sheet is one to prepare: by the class its row names, else by the character's classes whose spell list has it
+ * (`lists`, the library's), else by all of them. Unclear (one of those knows its spells, or prepares none) is no. In 2024 all prepare.
+ */
+export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
+  if (edition === '2024') return true;
+  const own = rowClass?.trim().toLowerCase();
+  const classes = sheetClassLevels(data).map((c) => c.name.toLowerCase());
+  const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c));
+  const from = own ? [own] : listed.length ? listed : classes;
+  return from.length > 0 && from.every((c) => c in PREPARED_CASTERS);
+}
+
 /** A spell that counts toward the maximum: a levelled spell marked prepared, not one that is always prepared. */
 export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alwaysPrepared?: boolean }): boolean =>
   spell.level > 0 && spell.prepared === true && spell.alwaysPrepared !== true;
@@ -2574,17 +2587,22 @@ export function readGrantedDice(data: unknown): GrantedDie[] {
 /** The same granted die: size, giver and feature. */
 export const sameGrantedDie = (a: GrantedDie, b: GrantedDie): boolean => a.die === b.die && a.from === b.from && a.featureName === b.featureName;
 
+/** A Bardic Inspiration die, of which a creature holds one at a time. */
+export const isInspirationDie = (die: Pick<GrantedDie, 'featureName'>): boolean => baseFeatureName(die.featureName) === 'bardic inspiration';
+
 /** Whether the granted die may be added to a roll of `kind` (null: a roll of no kind): any roll where it names none. */
 export const grantedDieFits = (die: Pick<GrantedDie, 'on'>, kind: string | null | undefined): boolean => !die.on || die.on.includes(kind as RerollRollKind);
 
 /**
  * The sheet's granted dice with `die` added. Where it already holds one by
  * the same feature from the same giver, or holds GRANTED_DICE_MAX, the die is
- * still added (to the limit) and a warning says so: the rule that a creature
- * holds one such die at a time is the table's to keep.
+ * still added (to the limit) and a warning says so. A Bardic Inspiration die is
+ * refused where the sheet holds one, whoever gave it (SRD 5.1: "A creature can
+ * have only one Bardic Inspiration die at a time").
  */
 export function addGrantedDie(held: readonly GrantedDie[], die: GrantedDie): { dice: GrantedDie[]; warning?: string } | { problem: string } {
   if (held.length >= GRANTED_DICE_MAX) return { problem: `A sheet holds at most ${GRANTED_DICE_MAX} granted dice` };
+  if (isInspirationDie(die) && held.some(isInspirationDie)) return { problem: 'This character already holds a Bardic Inspiration die, and may hold only one at a time.' };
   const twice = held.some((d) => d.featureName.toLowerCase() === die.featureName.toLowerCase() && d.from === die.from);
   return twice ? { dice: [...held, die], warning: `Already holds a ${die.featureName} die from ${die.from}` } : { dice: [...held, die] };
 }
@@ -2780,6 +2798,15 @@ export const CREATURE_TYPES: readonly string[] = [
   'aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead',
 ];
 
+/** The creature type a stat block's words name ("Medium undead", "Medium fiend (devil)": the first type word), null where none does. */
+export function creatureTypeWord(text: string | undefined): string | null {
+  for (const word of text?.toLowerCase().match(/[a-z]+/g) ?? []) {
+    const named = CREATURE_TYPES.find((type) => word === type || word === `${type}s`);
+    if (named) return named;
+  }
+  return null;
+}
+
 /**
  * Damage a feature adds to a damage roll with one tap.
  *
@@ -2897,7 +2924,7 @@ export function riderDamage(
   name: string,
   rider: DamageRider,
   data: unknown,
-  options: { slotLevel?: number; targetType?: string } = {},
+  options: { slotLevel?: number; targetType?: string; /** The player's switch: against such a creature or not, whatever `targetType` says. */ versus?: boolean } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
   // A sheet's stored copy of an SRD block from before it named its damage type (Divine Smite: radiant) reads it from the SRD table.
@@ -2911,10 +2938,11 @@ export function riderDamage(
     dice = Math.min(rider.slot.maxDice, dice + rider.slot.perLevel * (level - rider.slot.fromLevel));
     notes.push(`${ORDINALS[level - 1]}-level slot`);
   }
-  const target = options.targetType?.trim().toLowerCase();
-  if (rider.versus && target && rider.versus.types.includes(target)) {
+  const target = creatureTypeWord(options.targetType);
+  const named = !!target && !!rider.versus?.types.includes(target);
+  if (rider.versus && (options.versus ?? named)) {
     dice += rider.versus.dice;
-    notes.push(`vs ${target}`);
+    notes.push(`vs ${named ? target : rider.versus.types.join(' or ')}`);
   }
   dice = Math.min(RIDER_DICE_MAX, dice);
   const bonus = rider.bonus === undefined ? 0

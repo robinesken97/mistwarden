@@ -904,7 +904,7 @@ describe('the beasts a character may become', () => {
     const answer = await options('alice', druidId);
     expect(answer.ok).toBe(true);
     expect(mine(answer)).toEqual([named('Imported Marten'), named('Marten')]);
-    expect(Object.keys(answer).sort()).toEqual(['ok', 'options']);
+    expect(Object.keys(answer).sort()).toEqual(['limit', 'ok', 'options']);
     for (const row of answer.options!) expect(Object.keys(row).sort()).toEqual(FIELDS);
     expect(JSON.stringify(answer)).not.toContain(MARK);
   });
@@ -1078,6 +1078,57 @@ describe('a hidden trigger\'s save on a plain creature', () => {
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     const { rolls } = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body as { rolls: Array<{ kind: string; purpose: string | null }> };
     expect(rolls.filter((r) => r.kind === 'save' && r.purpose?.includes(TRIGGER_NAME))).toEqual([]);
+  });
+});
+
+/**
+ * What an NPC sheet's items do, used by the GM (services/itemUse.ts, 2026-12-22): a scroll's ability check is rolled and logged,
+ * with the sheet's name, the spell and the DC. It is the GM's alone, whether the page says how it files its rolls or, an old one, does not.
+ */
+describe('a Spell Scroll read, a wand cast and arrows fired on NPC sheets', () => {
+  const SPELL = `Winter Cone ${runId}`;
+  const WAND = `Ashen Wand ${runId}`;
+  const items = [
+    { name: `Spell Scroll (${SPELL})`, quantity: 1 },
+    { name: WAND, quantity: 1, charges: { max: 7, used: 0, recharge: 'dawn' }, itemSpells: { from: 'wielder', spells: [{ name: SPELL, level: 5, charges: 1 }] } },
+    { name: 'Longbow', quantity: 1, properties: ['Ammunition (range 150/600)'] },
+    { name: 'Arrows', quantity: 4 },
+  ];
+  const told = {} as Record<Who, string>;
+
+  beforeAll(async () => {
+    await prisma.spellTemplate.create({ data: { name: SPELL, level: 5, campaignId, classes: ['Wizard'] } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { inventory: items })) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME, { inventory: items })) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    // An old page files nothing; a new one names the token it has the sheet open for.
+    for (const [characterId, roll] of [[npcId, undefined], [hiddenSheetId, { characterName: HIDDEN_SHEET_NAME, tokenId: HIDDEN_TOKEN, mapId }]] as const) {
+      expect(await ask('gm', 'item.scroll.read', { characterId, itemIndex: 0, ...(roll && { roll }) })).toMatchObject({ ok: true, check: { dc: 15 } });
+    }
+    expect(await ask('gm', 'item.charges.cast', { characterId: npcId, itemIndex: 0, itemName: WAND, spell: SPELL })).toMatchObject({ ok: true, spent: true });
+    expect(await ask('gm', 'item.ammo.spend', { characterId: npcId, weaponIndex: 1 })).toMatchObject({ ok: true, spent: true });
+    expect(await ask('gm', 'item.ammo.recover', { characterId: npcId })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+
+  afterAll(async () => {
+    await prisma.spellTemplate.deleteMany({ where: { campaignId, name: SPELL } });
+  });
+
+  it('the GM is sent both checks, so their absence is meaningful', () => {
+    expect(told.gm).toContain(SPELL);
+    expect(told.gm).toContain('Spell Scroll · DC 15');
+  });
+
+  it.each(MEMBERS)('%s is sent no name, spell, wand or DC, live or in the dice history', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const history = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    for (const text of [told[who], history]) {
+      for (const sentinel of [NPC_NAME, HIDDEN_SHEET_NAME, SPELL, WAND, 'Spell Scroll · DC 15']) expect(text).not.toContain(sentinel);
+    }
   });
 });
 
@@ -1383,6 +1434,58 @@ describe('a roll for a creature some member is not sent', () => {
 
   it.each(MEMBERS)('in the export: %s may not download it (the GM\'s holds no roll)', async (who) => {
     expect((await (await agentOf(who)).get(`/api/campaigns/${campaignId}/export`)).status).toBe(403);
+  });
+});
+
+/**
+ * A die the GM's NPC sheet gives (character.die.grant) says who it is from on the sheet that holds it: the giver's name only
+ * where every member may read the giver's sheet, else nobody's, whoever reads the recipient's now.
+ */
+describe('a die given by a creature whose sheet the players do not read', () => {
+  const feature = (max: number) => ({ name: 'Bardic Inspiration', description: '', uses: { max, used: 0, recharge: 'long' }, grant: { die: 8 } });
+  const setData = async (id: string, change: Record<string, unknown>) => {
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id } });
+    await prisma.character.update({ where: { id }, data: { data: toJson({ ...(data as Record<string, unknown>), ...change }) } });
+  };
+  const given = async (wardenShown: boolean, recipientId = wizardId) => {
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]), tokens: toJson(tokens().map((t) => (t.id === 'warden' ? { ...t, visible: wardenShown } : t))) } });
+    await setData(npcId, { featuresAndTraits: [feature(3)] });
+    await setData(recipientId, { grantedDice: undefined });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'character.die.grant', { fromCharacterId: npcId, featureIndex: 0, featureName: 'Bardic Inspiration', toCharacterId: recipientId })).toMatchObject({ ok: true });
+    await barrier();
+    const stored = (await prisma.character.findUniqueOrThrow({ where: { id: recipientId } })).data as { grantedDice: unknown[] };
+    return stored.grantedDice;
+  };
+  let before: { map: unknown; npc: unknown; wizard: unknown };
+  beforeAll(async () => {
+    const data = async (id: string) => (await prisma.character.findUniqueOrThrow({ where: { id } })).data;
+    before = { map: await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { lightingEnabled: true, wallSegments: true, tokens: true } }), npc: await data(npcId), wizard: await data(wizardId) };
+  });
+  afterAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: before.map as object });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(before.npc) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before.wizard) } });
+  });
+
+  it('keeps no name on a sheet no member reads, which the GM may share later', async () => {
+    const hidden = (await prisma.character.findUniqueOrThrow({ where: { id: hiddenSheetId } })).data;
+    expect(await given(false, hiddenSheetId)).toEqual([{ die: 8, from: 'Unknown creature', featureName: 'Bardic Inspiration' }]);
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(hidden) } });
+  });
+
+  it.each([true, false])('with its token shown: %s, it is from nobody', async (shown) => {
+    const from = 'Unknown creature';
+    expect(await given(shown)).toEqual([{ die: 8, from, featureName: 'Bardic Inspiration' }]);
+    for (const who of MEMBERS) {
+      expect(JSON.stringify(heard[who])).not.toContain(NPC_NAME);
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      const read = await agent.get(`/api/characters/${wizardId}`);
+      expect(JSON.stringify(read.body)).not.toContain(NPC_NAME);
+      if (who === 'alice') expect(JSON.stringify(read.body)).toContain(`"from":"${from}"`);
+    }
   });
 });
 

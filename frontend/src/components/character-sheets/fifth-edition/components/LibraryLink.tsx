@@ -22,7 +22,9 @@ import api from '@/services/api';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
 import { libraryChanged, linkedItem, linkedSpell, itemSummary, noSemicolons } from '@/utils/libraryRows';
 import { apiErrorStatus } from '@/utils/errors';
-import type { FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
+import { sheetSpellSymbol } from '@/utils/sheetAttacks';
+import type { SpellSymbolSpec } from '@/utils/libraryRowContent';
+import type { FifthEditionCharacterData, FifthEditionInventoryItem, FifthEditionSpell } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import type { SpellSummary } from '@/types/spells';
 
@@ -69,6 +71,20 @@ export function useLinkedSpells(campaignId: string | null, rows: readonly SpellL
     linked: rows.map((row, i) => fromList[i] ?? (row.librarySpellId ? byId.get(row.librarySpellId) ?? null : null)),
     loading: list.isLoading || reads.some((read) => read.isLoading),
   };
+}
+
+type SymbolOf = (name: string) => SpellSymbolSpec | undefined;
+interface SpellSymbolsProps { campaignId: string | null; data: FifthEditionCharacterData; children: (symbolOf: SymbolOf) => React.ReactElement }
+
+function LinkedSymbols({ campaignId, data, children }: SpellSymbolsProps) {
+  const { linked } = useLinkedSpells(campaignId, data.spellcasting?.spells ?? []);
+  return children((name) => sheetSpellSymbol(data, name, linked));
+}
+
+/** Hands `children` the sheet's spells as the Spells tab draws them, by name; the library is read only where a spell links to it. */
+export function SpellSymbols(props: SpellSymbolsProps) {
+  const linked = useLibraryReadable(props.campaignId) && !!props.data.spellcasting?.spells?.some((spell) => spell.librarySpellId);
+  return linked ? <LinkedSymbols {...props} /> : props.children((name) => sheetSpellSymbol(props.data, name));
 }
 
 /** The library item each row links to: by its root (the campaign's override where there is one), else the row applied. */

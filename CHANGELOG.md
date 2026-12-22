@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (extra dice and spell slots under a weapon)
+- Divine Smite and its like take the spell slot when the damage is rolled, not when Add is pressed: the level is picked from the cast menu, +1d8 per level above the 1st and against undead and fiends, "Suggest" asks first and "Manual" spends nothing. With no slot left the row says so. Against a creature the app does not know as undead or fiend the menu has a switch for that die. A refused damage roll keeps what was picked, also over a look at another tab, the row says "Slot already spent" where it was, and the retry costs no second one. A once-per-turn die (Sneak Attack, Divine Strike) says "Used this turn" for that turn, also after a reload, and has a Reset; Divine Strike and Foe Slayer are offered on your own turn only. A spell's symbol and ring are the same under the weapon, in Active Effects and on the Spells tab. A GM's recast over a hidden effect stays hidden, its chat line going to the DMs only, a hidden Reckless Attack cannot be switched on a second time, and Spiritual Weapon offers its critical damage on a 20. Divine Favor wears the radiant sun everywhere, and the slot window names the dice a slot adds.
+
+### Changed (Spells tab)
+- The 5E sheet's Spells tab: save DC, attack, spellcasting ability and the prepared count are four tiles of one height; each level's head shows its slots as gems that can be spent and given back, and a level without a spell keeps its head with the slots and says so underneath. Spells are the shared list rows, in two columns on a wide sheet (read down the left column first), with time, range, save or attack and damage or healing on one line. The slot bar above the tab is gone on Spells and stays on Overview.
+- Casting a spell: where there is a choice (another level with a free slot, or a ritual) Cast opens a menu at the button, one row per level with what the spell does there, and one tap casts it. A higher slot is never spent without that tap. With one level of its own the button casts at once (a spell that is not prepared opens the menu first, which says so), and without a free slot it is off and says why. What still needs an answer (Metamagic, Overchannel, a question of the automation) is asked in a small window after the level. Careful, Empowered, Heightened and Twinned Spell are not offered there until a cast can pick its targets: they would only spend sorcery points.
+
 ### Fixed (healing rolls, Hit Dice, prompts, the closed roll log, initiative)
 - A healing roll from the sheet is rolled again; the server refused it and the spell slot was spent without a roll.
 - A Hit Die spent from the sheet of a player's companion is a public roll, named only to who may know it; only the DM's roll from a sheet not everybody reads stays secret. A Song of Rest die names its bard only where everybody reads that sheet. The practice campaign's dice log and the MCP's `roll_dice` know healing rolls.
@@ -11,9 +18,44 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The closed roll log on a sheet names whose the newest roll is when it is not the sheet's own.
 - Enter in the initiative list sets the value; the field no longer opens again empty and deletes it.
 
+### Added (the GM's buttons on a creature's stat block card)
+- What a creature can use stands among the roll buttons of its entry: Recharge entries (Fire Breath) with "Use", once spent with the d6 roll and "Ready"; "X/Day" entries and Legendary Resistance with "Use 2 of 3" and "Give back"; legendary actions with "Use" (or "Use 2 actions") and the number left beside the heading; the Multiattack with one button for each attack.
+- A used-up entry reads "Spent", and a recharge roll that failed stays with it ("Rolled 3, still spent.").
+- A long rest gives everything back; a new fight gives every creature its legendary actions back.
+- All of it is the GM's alone, and a second GM window follows; two windows that count at once both count.
+- A copied map or a scene template starts with fresh creatures.
+- Two "X/Day" entries that differ only in brackets ("Smite (Fire)" and "Smite (Cold)") count apart.
+
+### Added (the DM sets off a trigger and casts Knock)
+- A tapped trigger's card has **Set off trigger** for the DM. A creature selected before the tap, or with the card open, is the one that set it off. The card closes once it has gone off, and the card to resolve says who set it off instead of who walked in.
+- A door that is locked, or shut and held by an Arcane Lock, has **Knock** in the DM's door menu. A notice says what it did, or why it did not.
+
+### Added (bonus Dash, Stabilize and Revive)
+- With Cunning Action, Dash, Disengage and Hide can be taken as a bonus action (their "Use" opens "Action" or "Bonus action", on the turn card and for Dash on the token card); with Ki, Dash and Disengage for 1 ki (Step of the Wind), spent only on your own turn. A second Dash in a turn is possible, and taking one back takes the last one only, with the slot and the ki it cost; a tap on the used Bonus action field takes back the Dash or Disengage that used it (once you have moved with it, the tap only frees the field). A Disengage cannot be taken back once you have moved with it.
+- The Death Saves block has "Stabilize" while the character is dying and "Revive" when dead, with Revivify, Raise Dead, Resurrection and True Resurrection and what each gives back and takes. Owner and GM only; running it twice changes nothing. Both write a line to the log, and a creature brought back keeps no more hit points than its exhaustion allows.
+
 ### Added (the beasts a druid may become)
-- The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
-- Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.
+- On the sheet, "Use" at the Wild Shape feature lists the beasts the druid may become now, with the level's limit, challenge rating, size and speeds, and a press takes the shape; the sheet then shows the form and ends it with "Revert". While in a form, every change of hit points on the sheet reaches the form first. For the character's player and the DM, at a joined table.
+- The server lists the beasts a character's Wild Shape allows now (`character.form.options`): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
+- Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts. A druid dead of exhaustion (level 6) takes no form, and a running Wild Shape ends.
+- A form ends when its character leaves the campaign: when the campaign is deleted, or the member leaves or is removed. One an older version left on a character without a campaign ends when the character joins one. A sheet outside a campaign is never locked by a form, and "Revert" stays on the sheet when the form's page cannot be read.
+- In a form, initiative is the form's Dexterity plus what stays with the character (features, a set other bonus, effects), on the sheet and as the server rolls it. A total stored for the character's own shape no longer counts while the form lasts.
+- In a form, healing and damage from the sheet are sent only while the table is connected: otherwise a hint says so and nothing is spent. `character.hp.update` answers a callback where one is sent. When the answer is lost, the healing or damage is not offered again and a hint says to check the sheet.
+- The list of beasts and the form's page show a player only pictures they may open without a token on the map.
+
+### Added (feature pools on the sheet)
+- Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
+- A creature holds one Bardic Inspiration die at a time: a second one is refused before a use is spent. The holder or the GM can remove a given die unrolled in the roll menu (`POST /api/characters/:id/granted-dice/spend` with `drop: true`), also with conditions on rolls set to manual, and a rest clears the dice of Bardic Inspiration, Guidance and Resistance.
+- A die given by a creature names its giver only where every member of the campaign may read the giver's sheet, else it is from "Unknown creature".
+- The dialog behind "Give" says which die it gives, for how long and how many uses are left, and who already holds an inspiration die (`inspirationDie` on the campaign's character roster, for those who may read the sheet). The "Slots" menu lists only the slot levels the character has.
+- A select's menu opens at full height where the screen has room; one that has to scroll ends under a whole row and fades where there is more.
+
+### Added (what items do, from the sheet)
+- A Spell Scroll of a campaign character ("Spell Scroll (Fireball)" or "Scroll of Fireball") is read by the server ("Read"): class list, ability check above the highest spell slot, and what became of the scroll are told in a dialog. The check of a sheet not everybody reads is logged for the DM only. "Use" no longer takes it away without them; without a campaign it stays "Use", the check up to the table.
+- Wands and staffs that cast spells have a "Cast" row for each spell, with its level and charges. Spells a wand's own die already casts keep the die; beside "Cast" rows the plain "Use" is gone.
+- The dialog after "Read" and "Cast" shows the spell, its level, save DC or attack bonus, and the spell's damage or healing die, rolled into the log.
+- A spell without a symbol of its own shows in the dice log and the cast dialog the same symbol as its row, not a wand.
+- Ammunition has "Spend" (by hand) and, at a table, "Recover" after the fight (half of what was spent).
 
 ### Fixed (an ended effect ends its concentration)
 - When the last effect of a concentration spell ends, the caster's concentration on it ends too, and damage asks for no more saves, where the effect is the whole spell (Bless, Hold Person). It stays while another creature or an area still has the spell, and for a spell that goes on without a creature in it (Web, Entangle, Hunter's Mark, Branding Smite, Faerie Fire, Mislead, Pass without Trace) or that the SRD effects do not hold by concentration (Heat Metal, Eyebite). A spell's full duration, Dispel Magic and a long rest end it for every spell.
@@ -44,7 +86,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The reroll rules of a 5E sheet's features count for rolls from the sheet and the play page at a table, from a roll picker on a token, and for what the server rolls for the character: Halfling Lucky on every d20 test (death saves, concentration and the saves against spells, zones and turn effects included), Great Weapon Fighting on a two-handed melee weapon's own dice. With advantage or disadvantage Lucky rolls one of the two dice again, as the rules say.
 
 ### Added (a cast puts its effect in force)
-- Casting a spell that only ever works on its caster (Divine Favor, Hunter's Mark, Branding Smite, False Life, Blink, Time Stop, Blur, Mislead, Spiritual Weapon, Delayed Blast Fireball) from the sheet starts its effect: under each weapon "Cast" becomes the running effect's switch, Hunter's Mark marks the creature selected on the map or offers "Mark" once one is. With Effects set to manual nothing starts by itself.
+- Casting a spell that only ever works on its caster (Divine Favor, Hunter's Mark, Branding Smite, False Life, Blink, Time Stop, Blur, Mislead, Spiritual Weapon, Delayed Blast Fireball) from the sheet starts its effect: under each weapon "Cast" becomes the running effect's switch, Hunter's Mark marks the creature selected on the map or offers "Mark" once one is. With Effects set to manual nothing starts by itself, with suggest the cast window asks first, and without a joined table a line says that no effect is applied.
 - Hunter's Mark cast at a creature the player cannot see starts without a mark, and a mark on a creature that is out of the player's sight reads "Marked.".
 - Dice that add to weapon attacks (Divine Favor, Hunter's Mark) no longer add to an attack a spell gives (Spiritual Weapon), which is a spell attack.
 - A spell cast again within five seconds at another level counts, where it was taken for the first cast sent twice.
@@ -141,12 +183,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On a light theme the map's tips (area names, path costs, line of sight) take the theme's colours, the round symbol discs are light with the symbol in the theme's ink and a ring darkened to show on paper, and the status pills are fuller. A browser without relative colours gets the same, mixed toward the ink.
 - The Medieval font's capitals are no longer cut where a line is trimmed to them: the bundled MedievalSharp files carry corrected cap and x heights, under the internal name "Medieval Cap Fix".
 
-### Added (Squares that are hit)
-- Display on this device › Show on map has a fifth switch, "Squares that are hit", off at first, for players too. On, every spell area, aura, feature and monster's breath lights the squares (hexes) it counts, by the campaign's rules for who is in an area (an aura by its own), under one connected outline above its effect, also while the shape is being aimed or moved; dark on a light map picture, light on a dark one. Off, the shape is drawn alone: a Flaming Sphere's 3 x 3 square (the squares its turn end reaches) is no longer drawn as an outline of its own, with the switch on those squares are lit like the others. The squares are worked out once per area and change, not per frame. A dev page shows it: `/dev/area-hits`. On a light map the line and tint of the lit squares are darker, so pale effects such as lightning or radiant read clearly there, and a map picture with transparent parts is no longer taken for a dark one. An aura being aimed lights the squares by its own rule.
-
-### Changed (one head for every sheet section)
-- Every section of the character sheet (All skills, Actions, Standard actions, Reactions, Features & traits, Proficiencies & senses, Active effects, Equipment, Inventory, Spells) has the same head: a symbol in the accent, the title in bold, and one accent line across the column. Standard actions is a section of its own, also in a fight. Groups inside a section (the origins of the features, Spellcasting, the spell levels) are sub-headers without a line, separated by the group break. The old `SHEET_TITLE` serif head stays as an alias in the new face.
-
 ### Added (a form's sheet from the server)
 - `character.form.view` gives what the sheet shows of a character in a form (Wild Shape, Polymorph): the creature's printed stat block, its attacks as sheet rows, its picture where the viewer may load it, whether the own proficiencies count, the rounds left and whether the viewer may revert; the form's Armor Class counts the effects on the character. A new cast in a form follows the Rules tab's `castInForm` (off by default), and Beast Spells lets a druid cast a verbal and somatic spell in Wild Shape. A form keeps a copy of its creature, cut to what the form reads, so deleting the creature from the library leaves the form whole; only the server writes it: a created, imported or copied character and a template bring no form along.
 
@@ -162,7 +198,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The X in the head of dialogs and panels has a 32 px hover fill and focus ring instead of 26, centred on the glyph; the tap area stays 44 px. A dialog keeps 14 px from its edge to the fill, a side panel 6.
 
 ### Fixed (cut spell symbols)
-
 - Spell symbols drawn as line icons (Light, Mage Hand, Druidcraft and the like) sit centred in their ring and are no longer cut at the right and the bottom.
 
 ### Fixed (a form's hit points on the map)
@@ -182,10 +217,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Objects are no Indifferent creatures: they stand in a group of their own, "Objects", last in these lists. A creature with no disposition stays among the Indifferent.
 - Add Combatant lists the same groups with their counts, each row with the creature's ring in its leading slot; the disposition word leaves the second line, since the group head says it.
 - A fixed damage ("5 Bludgeoning", Unarmed Strike) has the same square button as the dice entries with its damage type's symbol in it; pressing it puts the number into the log as a damage roll does. Sheet attacks, spell damage and charge use.
-
-### Changed (turn state as four fields, the head's X)
-- What a creature still has in its turn (Action, Bonus action, Reaction, Movement) is four equal fields in one row on the sheet's Standard actions, one block (`ui/TurnFields`) in place of the four pills: symbol, name and state ("Ready" or "Used"; Movement "15 / 30 ft" with its bar of the share moved). A tap on one of the first three still marks it by hand. On a phone the names read "Bonus" and "Move". The sword (Action) and the circle with a plus (Bonus action) are placeholder symbols.
-- The X in the head of dialogs and panels has a 32 px hover fill and focus ring instead of 26, centred on the glyph; the tap area stays 44 px. A dialog keeps 14 px from its edge to the fill, a side panel 6.
 
 ### Changed (temporary hit points)
 - The Hit Points tile shows the temporary points on the figures' line, "38 +5 / 44", in the party overview and on the sheet alike: the current points big (40 px in the sheet from 60 rem, else 32), then "+5" in the info blue and "/ 44" in the secondary ink at 24 px (20 px in the party overview's tile, 16 px where the tile's inside is under 9.8 rem, which is every party card from 360 up to 1920 but a landscape iPad's), the line centred as a whole. In the party overview's narrowest tiles (360 px) the figures of every tile take 24 px, with or without temporary points. The sheet's bar is 12 px under the figures and 8 px from the tile's edge, so the tiles stay 24 px from figures to edge and no higher than before.
@@ -492,9 +523,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Secondary buttons are soft filled with no visible border (style B), the dialog X a soft 44 px square whose ring shows for the keyboard only. Segments have one height everywhere: 36 px, 44 px on a touch screen with 16 px text there.
 - Forms keep one type scale: field labels 14 px, hints 12 px, and a switch row among fields (`SettingsRow bare`) takes the same scale. The scene dialogs' Grid Settings is a flat section, Diagonal Movement a filled Flat | Alternating segment with both explanations in one hint, and the asset buttons sit in a full-width row under their label. The setup wizard, End Session and Configure periods lost their inner frames.
 
-
-
-
 ### Added (5E 2014: spell effect store, Bane, Barkskin, Haste, Slow, Dispel Magic, upcasting, paladin auras)
 - Spells as instance data: a feature mapping of kind `spell` (key `spell:<name>`, no owner, stored as `*`) holds the one effect a spell puts on its targets, written with `PUT /api/admin/feature-mappings` or the MCP's `set_feature_mapping`. The Apply effect dialog reads the instance's spell mappings first, then the SRD table (`spellEffectFor`). Book spells go in only through the instance; the repository stays SRD 5.1.
 - Effect kinds `minusDice` (a die taken off a roll: Bane's 1d4 on attacks and saves, shown on the attack row and rolled with the server's automatic saves beside Bless), `acFloor` (Barkskin: AC at least 16, a term of its own), `speedScale` (Haste ×2, Slow ×½ rounded down to 5 ft, Haste's lethargy ×0) and `aura` (a feature's zone, below). An effect may carry `onEnd`, an effect put on the same creature when it ends by any path (Haste's lethargy for the creature's next turn; none when time passes outside a fight).
@@ -532,9 +560,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (always-prepared feature spells; class-list filter in the level-up picker)
 - `FeatureMapping.alwaysSpells` (`{ level, spells }[]`, by the feature's class level): the SRD table has Life Domain's Domain Spells and Oath of Devotion's Oath Spells. The level-up adds every group up to the class's new level as spell rows marked `alwaysPrepared` (the class's, not counted toward the prepared maximum), skipping a spell the sheet already has; undo takes them away with the level. A spell's level, ritual and concentration come from the campaign's spell library where it has the name, otherwise the level is the highest the class's own table gives at the group's level. Instance mappings accept the block (validated: 1 to 20 groups, levels 1 to 20, 1 to 10 names).
 - The level-up's spell library picker offers only the spells on the list a feature's pick names (Bonus Cantrip: druid), beside the levelled class's own list, through `spellOnClassList`.
-
-### Added (AI writing help for players)
-- Players can ask the server's AI for a character backstory (a "Write with AI" button at the builder's Backstory field) and for a summary of a session note ("Summarize session": the player's own note and the chat and dice log lines that player could see, each on a switch). The draft is editable and nothing is saved unless the player uses it. The campaign settings get a Players section: "Players may use AI writing help" (off by default, locked when the server has no AI) and "Drafts per player per day" (10 by default, counted per UTC day, failed calls not counted). Every draft is kept (`AiDraft`) and the DM reads them under Drafts in the Notes panel; a player sees only their own through the API. New routes: `GET .../ai/player-help`, `POST .../ai/backstory`, `POST .../ai/session-summary`, `GET .../ai/drafts`. Migration `20261213150000_ai_player_drafts` (additive).
 
 ### Changed (Library › Items: filter bar, meta line, price slot)
 - Robin approved the mockup on 13.12. The Kind, Rarity and Source filters are one bar of three equal segments (name and chevron on a small line, the value under it, 16 px, 14 px in a bar of 320 px or less), each opening a single-choice list as wide as the bar, with a colour dot per rarity, a check on the chosen row and "All ..." to clear it. A row's second line starts with the kind, then the details ("Armor | Heavy | AC 16", "Weapon | Sword") as whole parts of natural width, the short hairline between two; a part that does not fit wraps with its hairline to a second line. On the right two fixed slots: the rarity pill, then the price as plain text ("4,000 gp", "12.5k gp" from 10,000 gp, "1M gp" from 1,000,000 gp). The source pill is gone from the rows; the open row ends with "Source: <the book's title>". Library rows of the character builder are unchanged.
@@ -716,7 +741,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The Armor Class, speed, save, skill, spell save DC and spell attack breakdowns count effects: each term is named after its source. They take an optional list of modifiers and, without one, count the sheet's own (its classes, features, active effects and items in use). An active effect's `acBase` and `acBonus` are read through as before, and an active effect may carry `modifiers`. Roll modes take `extra` reasons from effects.
 - Ring of Protection (SRD) as an item mapping: while equipped, and attuned where the row asks, it adds +1 to the Armor Class and to every saving throw, each a term "Ring of Protection". A row with its own typed `acBonus` keeps that as its Armor Class bonus (no double count); `effectsOff` on the row switches the mapping off. A player who typed the ring's +1 into a save's Other sees it twice until they clear it.
 - A feature entry may carry `effects` (its own copy, used instead of the mapping), `origin` (`kind`, `owner`, `level`) and `blocksMode` (computed or manual per block); nothing writes them yet. The MCP's `get_character` names the new fields.
-
 
 ### Changed (Party overview)
 - The GM's **Party overview** follows `docs/mockups/gm-overview.html`. Inspiration and Approve level are pills (TogglePill's look: 44 px and 16 px text on a touch screen), their text centred on its cap height and their icons drawn at one height. With the campaign's **Inspiration as points** the card shows the count between − and +, saved through the same character update as before. The whole name row (44 px) opens the sheet. The yes/no pill beside the name is gone, since the Inspiration pill shows the same. "4 PCs" and "Approval on" sit on a line of their own under the title at every width, so a phone shows them too (Modal's new `titleBelow`). Values are one size with lining figures ("36/44"), labels on one top line. Spell slots are the sheet's slot strip, read-only, in the character's colour. Every card has the same rows, with "None" and "No spell slots" where there is nothing, so cards side by side line up. No route or stored data changed.

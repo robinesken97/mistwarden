@@ -326,6 +326,19 @@ describe('the same spell again', () => {
     }
   });
 
+  it('cast again by the DM, a hidden one stays hidden, on that target alone; a player’s cast is open as before', async () => {
+    await setMode('auto');
+    const [gm, p1] = [await seat('gm'), await seat('p1')];
+    await put(gm, { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA, hidden: true });
+    await later();
+    await put(gm, { targets: [{ characterId: charB }, { tokenId: 'gob' }], effect: aid(3), sourceCharacterId: charA });
+    const rows = await rowsNow();
+    expect(rows.map((r) => [r.targetCharacterId ?? r.targetTokenId, r.hidden]).sort()).toEqual([[charB, true], ['gob', false]].sort());
+    await later();
+    await put(p1, { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA });
+    expect((await rowsNow()).filter((r) => r.targetCharacterId === charB).map((r) => r.hidden)).toEqual([false]);
+  });
+
   it('within five seconds answers with the old row', async () => {
     const gm = await seat('gm');
     const cast = { targets: [{ characterId: charB }], effect: aid(2), sourceCharacterId: charA };

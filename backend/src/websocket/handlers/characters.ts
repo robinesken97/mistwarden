@@ -55,7 +55,7 @@ import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
 import { defenseLines } from '../../utils/rules/effects/res';
 import { hitByItem, withTraits } from './damage';
-import { emitToSheetHpReaders, sheetReadByAll } from '../../services/sheetHp';
+import { dieGiverName, emitToSheetHpReaders, sheetReadByAll } from '../../services/sheetHp';
 import { formDamage, formHealing } from '../../utils/rules/transform';
 import { formEnded, formOf, type StoredForm } from '../../services/transform';
 
@@ -648,7 +648,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // is sent, and its magic, silvering and adamantine (websocket/handlers/damage.ts).
   // `attackerCharacterId` names the character whose hit it is (its sheet's attack, or the GM's damage on its turn):
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }) => {
+  // A callback, where one is sent, is told whether the change was stored; the reason of a refusal is the `error` event's.
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true } | { ok: false; error: string }) => void) => {
+    let taken = false;
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -748,6 +750,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: outcome.error });
         return;
       }
+      taken = true;
       const { current, max, temp } = outcome.hp;
 
       // Broadcast updated HP to all campaign members, with what the change
@@ -776,6 +779,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP.' });
+    } finally {
+      if (typeof ack === 'function') ack(taken ? { ok: true } : { ok: false, error: 'The server refused the change of hit points.' });
     }
   });
 
@@ -1042,7 +1047,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
    * never a spectator; the recipient may be anyone's character in the
    * campaign, the giver's own included. Answered through the acknowledgement
    * when one is passed: `{ ok: true, die, warning? }` (a second die by the
-   * same feature and giver is added, with a warning) or `{ ok: false, error }`.
+   * same feature and giver is added, with a warning; a second Bardic Inspiration
+   * die is refused, whoever gave the first) or `{ ok: false, error }`. `from` is
+   * the giver's name where every member may read its sheet, else "Unknown creature".
    * Both sheets go out as `character.updated`.
    */
   socket.on('character.die.grant', async (data: unknown, ackArg?: unknown) => {
@@ -1070,7 +1077,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         refuse(refused.error);
         return;
       }
-      const granted = bySpell ? await grantSpellDie(fromCharacterId, spell, toCharacterId) : await grantDie(fromCharacterId, featureIndex as number, featureName as string, toCharacterId);
+      const from = await dieGiverName(socket.campaignId, fromCharacterId);
+      const granted = bySpell ? await grantSpellDie(fromCharacterId, spell, toCharacterId, from) : await grantDie(fromCharacterId, featureIndex as number, featureName as string, toCharacterId, from);
       if (!granted.ok) {
         refuse(granted.error);
         return;

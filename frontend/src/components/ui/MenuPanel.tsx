@@ -19,8 +19,10 @@
 import { forwardRef, Fragment, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { MAX_REM, placeByAnchor } from '@/components/ui/anchorPanel';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -41,6 +43,8 @@ export interface MenuItem {
   value?: React.ReactNode;
   /** A symbol before the words (a damage type's). */
   icon?: React.ReactNode;
+  /** A muted second line under the words: what this way does besides. */
+  line?: string;
   /** Words the search field also finds, never drawn (a book's tag, when the row shows only its title). */
   match?: string;
   /** A row that stands for its whole group (the source filter's "2014 books"): drawn as the sub-header, under the group's hairline. */
@@ -117,6 +121,11 @@ const SUB_TO_ROW = {
 const GROUP_LINE = 'border-t border-(--row-rule) pt-(--grp-line)';
 /** 'apart': a row's highlight 2 px inside it (a transparent border), so two highlighted rows stand 4 px apart; the row stays 32 (44) px. */
 const APART = 'border-y-2 border-transparent bg-clip-padding';
+/**
+ * A menu with group heads, on a touch screen: a 44 px row's highlight 6 px inside it, so it starts under the head's words and
+ * not on them; the row stays 44 and its corners 8.
+ */
+const UNDER_HEADS = 'pointer-coarse:border-y-6 pointer-coarse:border-transparent pointer-coarse:bg-clip-padding pointer-coarse:py-0 pointer-coarse:rounded-[8px_/_14px]';
 const AFTER_ROW = 'mt-[calc(var(--grp-line)_-_(2rem_-_1cap)_/_2)] pointer-coarse:mt-[calc(var(--grp-line)_-_(2.75rem_-_1cap)_/_2)]';
 
 /** A row right under the search field (no group head between, the source filter's All sources): as far from the field as its words are from the line below (Robin 15.12.). */
@@ -127,18 +136,13 @@ const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp
 /** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
 const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
 
-const GAP = 8;
-const EDGE = 16;
-/** The widest a menu grows for its words, in rem, unless its trigger is wider. */
-const MAX_REM = 26;
-/** The tallest a menu grows before it scrolls inside, as a share of the screen's height. */
-const MAX_VH = 0.6;
-
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
   { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, note, fit, look, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Cut under a whole row the menu looks complete: a fade says there is more.
+  const { ref: scrollRef, more } = useScrollMore(panelRef, 'y');
   useImperativeHandle(ref, () => panelRef.current as HTMLDivElement);
   const [query, setQuery] = useState('');
   const inline = look?.inline === true;
@@ -150,45 +154,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   useLayoutEffect(() => {
     if (inline) return undefined;
     const place = () => {
-      const a = anchor.current;
-      const panel = panelRef.current;
-      if (!a || !panel) return;
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const r = a.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      // Kept inside the panel the trigger sits in (its nearest clipping box) and the screen less EDGE a side.
-      let left = EDGE;
-      let right = vw - EDGE;
-      for (let e = a.parentElement; e && e !== document.body; e = e.parentElement) {
-        const cs = getComputedStyle(e);
-        if (/auto|scroll|hidden|clip/.test(cs.overflowX + cs.overflowY)) {
-          const b = e.getBoundingClientRect();
-          left = Math.max(left, b.left);
-          right = Math.min(right, b.right);
-          break;
-        }
-      }
-      const room = Math.max(right - left, Math.min(r.width, vw - 2 * EDGE));
-      // As wide as the trigger at least, as wide as its words up to MAX_REM (or the trigger); longer names wrap.
-      panel.style.minWidth = `${Math.min(r.width, room)}px`;
-      panel.style.maxWidth = `${Math.min(room, Math.max(r.width, MAX_REM * rem))}px`;
-      if (fit) panel.style.minWidth = panel.style.maxWidth = `${r.width}px`;
-      // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
-      const below = vh - r.bottom - GAP - EDGE;
-      const above = r.top - GAP - EDGE;
-      const want = Math.min(panel.scrollHeight, MAX_VH * vh);
-      const up = want > below && above > below;
-      const space = Math.max(0, up ? above : below);
-      panel.style.maxHeight = `${Math.min(MAX_VH * vh, space)}px`;
-      // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
-      const drawn = panel.getBoundingClientRect().height;
-      const top = up ? r.top - GAP - drawn : r.bottom + GAP;
-      const width = panel.offsetWidth;
-      panel.style.top = `${Math.max(EDGE, Math.min(top, vh - EDGE - drawn))}px`;
-      panel.style.left = fit ? `${r.left}px` : `${Math.max(Math.min(left, r.left), Math.min(r.left, right - width))}px`;
-      panel.dataset.side = up ? 'top' : 'bottom';
-      if (end && !fit) panel.style.left = `${Math.max(Math.min(left, r.right - width), Math.min(r.right, right) - width)}px`;
+      if (anchor.current && panelRef.current) placeByAnchor(anchor.current, panelRef.current, { fit, end });
     };
     place();
     // The page scrolling moves the trigger; the panel's own scrolling does not.
@@ -210,7 +176,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
     return (
       <FloatingLayer>
         <div
-          ref={panelRef}
+          ref={scrollRef}
           id={id}
           role="listbox"
           data-select-menu=""
@@ -222,7 +188,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
             e.stopPropagation();
           }}
           onClick={(e) => e.stopPropagation()}
-          className="fixed left-0 top-0 z-100 grid grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]"
+          className={cn('fixed left-0 top-0 z-100 grid scroll-py-12 grid-cols-2 content-start gap-0.5 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface p-1 text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', scrollFade(more, { axis: 'y' }))}
         >
           {items.map((it, i) => (
             <div
@@ -275,11 +241,12 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
     if (open.length) onActive(open[to]);
   };
   const inset = look?.inset === 12;
+  const grouped = compact && items.some((it) => it.group !== undefined);
   const firstShown = items.findIndex(shown);
   let lastGroup: string | undefined;
   const panel = (
       <div
-        ref={panelRef}
+        ref={scrollRef}
         id={id}
         role="listbox"
         data-select-menu=""
@@ -300,7 +267,10 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
-          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5'
+          inset ? 'p-3' : 'p-1.5',
+          // Clear of the 48 px fade a floating menu draws at an end with more past it.
+          inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',
+          !inline && scrollFade(more, { axis: 'y' })
         )}
       >
         {search && (
@@ -341,9 +311,12 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 onPointerMove={(e) => !it.disabled && i !== active && !(label['aria-multiselectable'] && e.pointerType === 'touch') && onActive(i)}
                 onClick={() => !it.disabled && onChoose(i)}
                 className={cn(
-                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg py-1.5 outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
+                  // Two lines (both trimmed to their ink) keep the air a one-line row has over and under its words, which a break counts on.
+                  it.line ? 'py-3 pointer-coarse:py-4' : 'py-1.5',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
+                  grouped && UNDER_HEADS,
                   // A lone word by a dot: word, dot and check stand on the baseline, each as tall as what it is centred on (x-height, x-height, capitals).
                   lone ? 'items-end' : 'items-center',
                   search && heading === undefined && !it.head && i === firstShown && UNDER_SEARCH,
@@ -360,6 +333,11 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <span className="flex min-w-0 items-center gap-2">
                     {it.icon}
                     <span className={cn('min-w-0 [overflow-wrap:anywhere] [text-wrap:balance]', CAP)}>{it.label}</span>
+                  </span>
+                ) : it.line ? (
+                  <span className="flex min-w-0 flex-col gap-3">
+                    <span className={CAP}>{it.label}</span>
+                    <span className={cn('text-sm text-ink-muted', CAP)}>{it.line}</span>
                   </span>
                 ) : (
                   // Beside a tag the words are one of two text parts: the cap band, as the tag's (x-height only for a lone word by a dot).

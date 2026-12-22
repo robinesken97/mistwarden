@@ -40,7 +40,6 @@ const SEGMENT_OR_SWITCH = /(?<=\s)role=["{']+(radiogroup|switch)["}']+/g;
 const HAND_ROWS: Record<string, [number, string]> = {
   '/src/components/admin/AdminLibraryTab.tsx': [1, 'admin library settings rows: Wave 3 (admin dashboard rows onto SettingsRow)'],
   '/src/components/campaign/AtmosphereMusic.tsx': [1, 'the Now playing card footer, a toolbar, not a row'],
-  '/src/components/character-sheets/fifth-edition/components/SpellcastingBlock.tsx': [1, 'the sheet spell rows: Wave 3 (sheet rows onto the primitive)'],
   '/src/components/character-sheets/fifth-edition/levelUp/LevelUpWizard.tsx': [1, 'the wizard footer (actions), not a row'],
   '/src/components/character/builder/CharacterBuilder.tsx': [1, 'the builder footer (step buttons), not a row'],
   '/src/components/character/builder/abilitySkillSteps.tsx': [1, 'a table head over number columns, not a row'],
@@ -249,7 +248,6 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     }
     expect(file('FeaturePointer')).not.toMatch(/StatusPill|CHIP_LINK/);
     // 12 px over every head's line, 16 at the standard actions' group line, 12 between the turn's chips.
-    expect(file('SpellcastingBlock').match(/const HEAD_ROW = .*/)?.[0]).toMatch(/pb-3'/);
     expect(file('FeatureGroups')).not.toMatch(/pb-2\.5'/);
     expect(file('AttacksList')).not.toMatch(/'mt-3 border-t border-ink\/12 pt-3'/);
     expect(file('StandardActions')).not.toMatch(/grid-cols-2 gap-2"|mt-2\.5 border-t/);

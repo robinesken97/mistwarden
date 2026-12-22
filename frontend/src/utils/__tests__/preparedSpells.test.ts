@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-12.
 /** The most spells a prepared caster may prepare (SRD 5.1), its hand override, always-prepared spells, and the toggle that sets one. */
 import { describe, it, expect } from 'vitest';
-import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, srdArmorByName } from '../rules/fifthEdition';
+import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, spellIsToPrepare, srdArmorByName } from '../rules/fifthEdition';
 import { addEffect, setPrepared } from '../sheetMechanics';
 import { fifthEditionArmorClassBreakdown } from '../rules/fifthEdition';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -14,6 +14,24 @@ const sheet = (over: Record<string, unknown> = {}) => ({
 }) as unknown as FifthEditionCharacterData;
 const classes = (...list: Array<[string, number]>) => ({ classes: list.map(([name, level]) => ({ name, level })) });
 const max = (data: unknown, edition?: string) => fifthEditionPreparedMax(data, edition).max;
+
+describe('whether one spell is to prepare', () => {
+  const both = sheet(classes(['Cleric', 3], ['Sorcerer', 4]));
+  const fighter = sheet(classes(['Cleric', 3], ['Fighter', 4]));
+  it.each([
+    ['any spell of a single prepared caster', sheet(classes(['Cleric', 3])), undefined, undefined, true],
+    ['a row that names a prepared class', both, 'Cleric', ['Sorcerer'], true],
+    ['a row that names a class that knows its spells', both, 'Sorcerer', ['Cleric'], false],
+    ["a spell on the prepared class's list alone", both, undefined, ['Cleric', 'Druid'], true],
+    ["a spell on the known class's list alone", both, undefined, ['Sorcerer'], false],
+    ['a spell on both lists (unclear)', both, undefined, ['Cleric', 'Sorcerer'], false],
+    ['a spell with no list beside a class that knows its spells (unclear)', both, undefined, undefined, false],
+    ["a fighter's spell from another list", fighter, undefined, ['Wizard'], false],
+    ['two prepared casters', sheet(classes(['Cleric', 3], ['Wizard', 4])), undefined, undefined, true],
+    ['a sheet without a class (unclear)', sheet({ class: '' }), undefined, undefined, false],
+  ])('%s', (_, data, row, lists, to) => expect(spellIsToPrepare(data, row, lists)).toBe(to));
+  it('is every spell under the 2024 rules', () => expect(spellIsToPrepare(both, 'Sorcerer', undefined, '2024')).toBe(true));
+});
 
 describe('the maximum of prepared spells, per class', () => {
   it('is Intelligence modifier + wizard level for a Wizard', () => expect(max(sheet(classes(['Wizard', 5])))).toBe(8));

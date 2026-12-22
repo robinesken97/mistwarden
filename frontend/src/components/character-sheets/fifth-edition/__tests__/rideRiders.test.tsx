@@ -68,7 +68,7 @@ describe('riders on an attack', () => {
     const draw = (target?: { tokenId: string; characterId: string | null; name: string; masked?: boolean }) => render(<AttacksList attacks={[]} applied={[unmarked]} onRollAttack={vi.fn()} onRollDamage={vi.fn()}
       derived={sheetDerivedAttacks(sheet, [], { applied: [unmarked], target })} turn={{ data: sheet, characterId: 'char-1', target }} />);
     // Nobody selected, or a token the player may not name: the switch, off, saying what is missing. By hand it adds the die (a table without tokens), and no mark is sent.
-    for (const [target, reason] of [[undefined, 'No target selected.'], [{ tokenId: 'shape', characterId: null, name: 'Token', masked: true }, 'No mark yet']] as const) {
+    for (const [target, reason] of [[undefined, 'No target selected'], [{ tokenId: 'shape', characterId: null, name: 'Token', masked: true }, 'No mark yet']] as const) {
       const { unmount } = draw(target);
       const toggle = screen.getByRole('switch', { name: "Hunter's Mark on Longbow" });
       expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -112,7 +112,7 @@ describe('riders on an attack', () => {
 
   it('with the marked one not selected, still switches on by hand', async () => {
     render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied: [mark] })} applied={[mark]} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
-    expect(screen.getByText('No target selected.')).toBeTruthy();
+    expect(screen.getByText('No target selected')).toBeTruthy();
     await userEvent.click(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" }));
     expect(screen.getByRole('button', { name: 'Damage 1d8+4+1d6' })).toBeTruthy();
   });

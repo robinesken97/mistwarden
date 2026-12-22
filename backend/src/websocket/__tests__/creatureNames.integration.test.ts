@@ -220,7 +220,7 @@ it('a roll for a token out of a player\'s sight names it in the history no more 
 });
 
 describe('a line in the chat said for a sheet', () => {
-  const LINES = ['uses Spell Scroll (Fireball)', 'casts Fireball', 'uses Potion of Healing: healed 7', 'uses Lay on Hands: 5 HP'];
+  const LINES = ['uses Spell Scroll (Fireball)', 'casts Fireball', 'uses Potion of Healing: healed 7', 'uses Lay on Hands: 5 HP', 'is now stable'];
   const say = async (who: Who, line: string, context: object) => {
     const said = await ask(who, 'chat.message', { content: line, type: 'PLAYER', sheet: context });
     expect(said).toMatchObject({ ok: true });
@@ -259,6 +259,20 @@ describe('a line in the chat said for a sheet', () => {
     for (const who of ['alice', 'bob'] as const) {
       expect(await read(who, id)).toEqual(nothing);
       expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain('Fireball');
+    }
+  });
+
+  // Stabilize and Revive from a sheet the DM opened from the members' list: no token goes with the line.
+  it('of a death button goes to the GM alone from the list while the creature\'s token is hidden', async () => {
+    await place([warden({ visible: false })]);
+    for (const line of ['is now stable', 'is revived with Raise Dead']) {
+      const from = new Date();
+      const id = await say('gm', line, { characterId: npcId });
+      expect(await read('gm', id)).toEqual(both(`${NPC} ${line}`));
+      for (const who of ['alice', 'bob'] as const) {
+        expect(await read(who, id)).toEqual(nothing);
+        expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toMatch(TELLS);
+      }
     }
   });
 
@@ -425,6 +439,21 @@ describe('a roll from a sheet its roller may not read (any more), or that is not
     const id = await roll('bob', 'Aldra', { sheetId: pcId });
     expect(live<Roll>('alice', id)).toMatchObject([{ characterName: 'Aldra' }]);
   });
+});
+
+it('the ability check of a Spell Scroll a player\'s companion reads names it to its player and the GM alone', async () => {
+  await place([]);
+  const scroll = { name: 'Spell Scroll (Cone of Cold)', quantity: 1, subtype: 'Level 5' };
+  await prisma.character.update({ where: { id: companionId }, data: { data: toJson({ ...sheet(COMPANION), inventory: [scroll] }) } });
+  expect(await ask('alice', 'item.scroll.read', { characterId: companionId, itemIndex: 0, roll: { characterName: COMPANION } })).toMatchObject({ ok: true, check: { dc: 15 } });
+  await barrier();
+  const { id } = await prisma.diceRoll.findFirstOrThrow({ where: { campaignId, purpose: { contains: 'Cone of Cold' } } });
+  for (const who of WHO) {
+    const characterName = who === 'bob' ? UNKNOWN : COMPANION;
+    expect(live<Roll>(who, id)).toMatchObject([{ characterName, secret: false }]);
+    expect(await rollsOf(who, id)).toMatchObject([{ characterName, secret: false }]);
+  }
+  expect(JSON.stringify([heard.bob, await rollsOf('bob', id)])).not.toContain(COMPANION);
 });
 
 it('counts the players\' sight once for a GM\'s roll from an NPC sheet', async () => {

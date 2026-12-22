@@ -10,7 +10,8 @@ import type {
 } from '@/types/economy';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
-import type { FormView } from '@/utils/rules/transform';
+import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
+import type { FormView, TransformRule } from '@/utils/rules/transform';
 import type { FifthEditionForm } from '@/types/game-systems/fifthEdition';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
@@ -82,8 +83,9 @@ import type {
 import type {
   AreaAddEvent, AreaAddAck, AreaRemoveEvent, AreaClearEvent, AreasRequestEvent,
   AreaAddedBroadcast, AreaRemovedBroadcast, AreasClearedBroadcast, AreasStateBroadcast, AreaDamageEvent,
-  TriggerFiredEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
+  TriggerFiredEvent, TriggerFireEvent, TriggerResolveEvent, TriggerResolveAck, TriggerResolvedEvent,
 } from '@/types/areas';
+import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
 
 export { TURN_CARDS_OPEN };
 /** What Next and Next round answer. */
@@ -104,6 +106,10 @@ export interface FormStartRequest {
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
 export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
+/** A creature the character's feature allows as a form, as `character.form.options` lists it (backend services/transform.ts formOptions). */
+export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
+/** `limit`: what the list was chosen by, for the line above it. */
+export type FormOptionsAck = { ok: true; options: FormOption[]; limit: Pick<TransformRule, 'maxCr' | 'types' | 'noSpeeds'> } | { ok: false; error: string };
 /**
  * The form's page (backend services/transform.ts viewForm FormPage), for whoever reads the sheet whole; `form` without
  * the copy of its creature, which `view` reads. Without a form
@@ -121,10 +127,11 @@ export type FormViewAck = {
 export interface CreatureUpdateRequest {
   mapId: string;
   tokenId: string;
-  recharge?: { key: string; ready: boolean };
-  legendary?: { spend: string } | { used: number };
+  recharge?: { key: string; ready: boolean; rolled?: number };
+  legendary?: { spend: string } | { used: number } | { step: 1 | -1 };
   legendaryMax?: number | null;
-  resistance?: { spend: true } | { used: number };
+  resistance?: { spend: true } | { used: number } | { step: 1 | -1 };
+  daily?: { key: string } & ({ used: number } | { step: 1 | -1 });
   clearDamage?: true;
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };
@@ -172,6 +179,13 @@ type EventCallback<T = unknown> = (data: T) => void;
 const CHAT_ANSWER_TIMEOUT_MS = 10_000;
 /** How long a roll, or a clear of the dice history, waits for its answer. */
 const ROLL_ANSWER_TIMEOUT_MS = 10_000;
+
+/** What the item.* events answer (backend services/itemUse.ts); `local` is no server's answer, so whether it was done is unknown. */
+export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; error: string; local?: true };
+export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number }>;
+export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
+export type ItemCastAck = ItemAck<ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean }>;
+export type ScrollReadAck = ItemAck<ScrollReading & { spell: string; level: number; usedUp: boolean; check?: { total: number; dc: number } }>;
 /** How long a drawing, an erase or a clear waits for its answer. */
 const DRAWING_ANSWER_TIMEOUT_MS = 10_000;
 
@@ -228,6 +242,8 @@ class SocketClient {
   private refusedBeforeJoin = false;
   /** The current socket has joined the campaign. */
   private joined = false;
+  /** The connection that joined: socket.io reconnects on its own under a new id, and is not at the table until it has joined again. */
+  private joinedAs: string | undefined;
   private reconnectDelay = 1000; // Start with 1 second
   private isConnecting = false;
   private campaignId: string | null = null;
@@ -370,6 +386,7 @@ class SocketClient {
         this.signInChecks = 0;
         this.refusedRetries = 0;
         this.joined = true;
+        this.joinedAs = this.socket?.id;
         resolve();
       });
 
@@ -550,6 +567,11 @@ class SocketClient {
     return this.socket?.connected ?? false;
   }
 
+  /** Whether the connection stands and has joined its campaign: what is sent now is taken as this member's. */
+  isAtTable(): boolean {
+    return this.isConnected() && !!this.joinedAs && this.socket?.id === this.joinedAs;
+  }
+
   /** Whether the current socket has joined its campaign at least once. */
   hasJoined(): boolean {
     return this.joined;
@@ -622,6 +644,23 @@ class SocketClient {
    */
   grantDie(data: { fromCharacterId: string; toCharacterId: string } & ({ featureIndex: number; featureName: string } | { spell: string })): Promise<GrantDieAck> {
     return this.askFor<GrantDieAck>('character.die.grant', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  // The item events (item.*): the row is named too, so a list that moved meanwhile is refused.
+  spendAmmo(data: { characterId: string; weaponIndex: number; weaponName?: string; ammoIndex?: number; spend?: boolean }): Promise<AmmoSpentAck> {
+    return this.askFor<AmmoSpentAck>('item.ammo.spend', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  recoverAmmo(characterId: string): Promise<AmmoRecoveredAck> {
+    return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {
+    return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  readScroll(data: { characterId: string; itemIndex: number; itemName: string; mode?: 'advantage' | 'disadvantage'; onClassList?: boolean; roll?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean } }): Promise<ScrollReadAck> {
+    return this.askFor<ScrollReadAck>('item.scroll.read', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Clear the dice history for everyone (the GM's), and wait for the answer. */
@@ -845,6 +884,11 @@ class SocketClient {
 
   emitCharacterHpUpdate(data: CharacterHpUpdateEvent) {
     this.socket?.emit('character.hp.update', data);
+  }
+
+  /** The same change with the server's answer, for a caller that says it or spends for it; a refusal's reason comes on the `error` event too. `local`: no answer came, so the change may have been made. */
+  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<DoneAck | { ok: false; error: string; local?: true }> {
+    return this.askFor<Extract<DoneAck, { ok: true }>>('character.hp.update', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** The character takes these temporary hit points in place of any it has. */
@@ -1157,17 +1201,23 @@ class SocketClient {
 
   // ============================================
   // A character's form, a creature's legendary actions (backend handlers/transform.ts, handlers/creatureCombat.ts)
-  // A refusal is said once through the `error` listeners, as for the combat events.
+  // A creature's refused change is said once through the `error` listeners, as for the combat events; a form's refusal is
+  // answered alone, the sheet says it (components/character/useSheetForm.ts).
   // ============================================
 
   /** The character takes a creature's shape; the sheet comes again as `character.updated`. */
   startForm(request: FormStartRequest): Promise<FormStartAck> {
-    return this.askAndSayRefusal<Extract<FormStartAck, { ok: true }>>('character.form.start', request);
+    return this.askFor<Extract<FormStartAck, { ok: true }>>('character.form.start', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** Back to the character's own shape. */
   revertForm(characterId: string): Promise<DoneAck> {
-    return this.askAndSayRefusal<{ ok: true }>('character.form.revert', { characterId });
+    return this.askFor<{ ok: true }>('character.form.revert', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  }
+
+  /** The creatures the character may become now, for its owner and the GM; nothing said on a refusal (a read). */
+  formOptions(characterId: string): Promise<FormOptionsAck> {
+    return this.askFor<Extract<FormOptionsAck, { ok: true }>>('character.form.options', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The form and its values over the sheet, for whoever reads the sheet whole; nothing said on a refusal (a read). */
@@ -1337,6 +1387,16 @@ class SocketClient {
   /** GM: answer a trigger's card. Resolve's outcome comes as `area.damage` (`when: 'trigger'`). */
   resolveTrigger(data: TriggerResolveEvent): Promise<TriggerResolveAck> {
     return this.askFor<TriggerResolveAck>('trigger.resolve', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: set a trigger off by hand; its card follows as `trigger.fired`. */
+  fireTrigger(data: TriggerFireEvent): Promise<TriggerResolveAck> {
+    return this.askFor<TriggerResolveAck>('trigger.fire', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  /** GM: Knock on a door; the door itself comes as `wall:updated`. */
+  knockDoor(data: DoorKnockEvent): Promise<DoorKnockAck> {
+    return this.askFor<DoorKnockAck>('door.knock', data, DRAWING_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** GM: a card was answered, here or on another DM page: close it. */

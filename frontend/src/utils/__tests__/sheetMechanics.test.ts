@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData, FifthEditionSpellSlots } from '@/types/game-systems/fifthEdition';
 import { takeRest } from '../featureUses';
 import {
-  changeHitPoints, changeHitPointsWithDeathSaves, consumeItem, remainingSlots, restoreSlots, spellCostKind, spendHitDie, spendHitDieAndHeal, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
+  changeHitPoints, changeHitPointsWithDeathSaves, consumeItem, recordRiderUses, remainingSlots, resetRiderUse, riderTurn, riderUsed, restoreSlots, spellCostKind, spendHitDie, spendHitDieAndHeal, spendSlot, startConcentration, toggleAttune, toggleEquip, spendItemCharge,
 } from '../sheetMechanics';
 
 const score = { score: 10, modifier: 0 };
@@ -174,5 +174,47 @@ describe('healing up to the maximum the effects read (Aid)', () => {
   it('a Hit Die spent off the table heals up to the maximum the sheet\'s own effects read', () => {
     const own = sheet({ hp: { current: 10, maximum: 20, temporary: 0 }, hitDice: [{ class: 'Fighter', die: 'd10', maximum: 2, remaining: 2 }], activeEffects: [{ id: 'aid', name: 'Aid', modifiers: aid.modifiers }] });
     expect(spendHitDieAndHeal(own, 0, 30).hp?.current).toBe(25);
+  });
+});
+
+describe('a feature rider\'s use on a damage roll (riderUses)', () => {
+  const caster = sheet({ spellcasting: { slots: slots({ 1: { total: 4, expended: 3 }, 2: { total: 2, expended: 0 } }) } });
+  const smite = { id: 'a', name: 'Divine Smite', spend: 1 };
+
+  it('spends the slot once, also when the same use is saved twice', () => {
+    const once = recordRiderUses(caster, [smite]);
+    expect(remainingSlots(once, 1)).toBe(0);
+    expect(once.riderUses).toEqual([{ id: 'a', name: 'Divine Smite' }]);
+    expect(recordRiderUses(once, [smite])).toEqual(once);
+  });
+
+  it('throws where another use took the last slot, and leaves a slot alone without `spend`', () => {
+    expect(() => recordRiderUses(recordRiderUses(caster, [smite]), [{ ...smite, id: 'b' }])).toThrow('No level 1 spell slot left.');
+    expect(remainingSlots(recordRiderUses(caster, [{ id: 'c', name: 'Divine Smite' }]), 1)).toBe(1);
+  });
+
+  it('keeps a once-per-turn use for its turn only, outside a fight until it is reset', () => {
+    const inTurn = recordRiderUses(sheet(), [{ id: 'a', name: 'Sneak Attack', turn: 't1' }]);
+    expect(riderUsed(inTurn, 'Sneak Attack', 't1')).toBe(true);
+    expect(riderUsed(inTurn, 'Sneak Attack', 't2')).toBe(false);
+    expect(riderUsed(inTurn, 'Sneak Attack', null)).toBe(false);
+    expect(riderUsed(inTurn, 'Divine Strike', 't1')).toBe(false);
+    const byHand = recordRiderUses(inTurn, [{ id: 'b', name: 'Sneak Attack' }]);
+    expect(riderUsed(byHand, 'Sneak Attack', null)).toBe(true);
+    expect(riderUsed(byHand, 'Sneak Attack', 't2')).toBe(false);
+    expect(riderUsed(resetRiderUse(byHand, 'Sneak Attack', null), 'Sneak Attack', null)).toBe(false);
+  });
+
+  it('keeps the last twenty', () => {
+    const many = recordRiderUses(sheet(), Array.from({ length: 25 }, (_, i) => ({ id: `u${i}`, name: 'Sneak Attack' })));
+    expect(many.riderUses!.map((u) => u.id)).toEqual(Array.from({ length: 20 }, (_, i) => `u${i + 5}`));
+  });
+
+  it('counts a turn only for a character who fights in it', () => {
+    const combat = { active: true, turnId: 't1', combatants: [{ tokenId: 'x', characterId: 'me' }] } as Parameters<typeof riderTurn>[0];
+    expect(riderTurn(combat, 'me')).toBe('t1');
+    expect(riderTurn(combat, 'other')).toBeNull();
+    expect(riderTurn(combat, undefined)).toBeNull();
+    expect(riderTurn({ ...combat, active: false }, 'me')).toBeNull();
   });
 });

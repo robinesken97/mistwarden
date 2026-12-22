@@ -410,6 +410,13 @@ export interface FifthEditionAlliesAndOrganizations {
   description?: string;
 }
 
+/** One use of a feature's rider on a damage roll: `id` makes a use count once, `turn` the fight's turn it was in. */
+export interface FifthEditionRiderUse {
+  id: string;
+  name: string;
+  turn?: string;
+}
+
 /**
  * Complete 5E character data
  *
@@ -491,6 +498,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   songOfRestHeard?: true;
   /** Overchannel's uses since the last long rest (rules/effects/castingOptions.ts): the second and later hurt the caster. */
   overchannelUsed?: number;
+  /** What damage rolls used of feature riders (once per turn, spell slots), the last twenty. */
+  riderUses?: FifthEditionRiderUse[];
   deathSaves?: FifthEditionDeathSaves;
   attacks?: FifthEditionAttack[];
   currency?: FifthEditionCurrency;

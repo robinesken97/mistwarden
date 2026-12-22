@@ -1200,6 +1200,8 @@ export interface RosterMember {
     hp: CharacterHpInfo | null;
     /** The symbol the sheet's class gives a token with no picture (Mistwarden, 2026-11-27). */
     icon?: TokenIcon | null;
+    /** The Bardic Inspiration die the sheet holds; a creature holds one at a time. */
+    inspirationDie?: { die: number; from: string };
   }[];
 }
 
