@@ -467,7 +467,7 @@ export default function DesktopTable({
           >
             {floating ? (
               <>
-                <span className="flex h-[17px] w-5 shrink-0 items-center justify-center"><Icon className="size-5 shrink-0" aria-hidden="true" /></span>
+                <span className="flex h-[1.0625rem] w-5 shrink-0 items-center justify-center"><Icon className="size-5 shrink-0" aria-hidden="true" /></span>
                 <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
               </>
             ) : (
