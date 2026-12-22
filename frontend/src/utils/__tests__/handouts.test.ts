@@ -41,12 +41,12 @@ describe('handoutRows', () => {
       documents: [doc('d'), doc('e', { hidden: true, shownTo: ['p1', 'p2'] }), doc('f', { hidden: true, shownTo: [] })],
       notes: [note('g', { shared: true }), note('h'), note('i', { fromGm: true, shared: undefined })],
     });
-    expect(Object.fromEntries(list.map((r) => [r.id, [handoutLead(r, true), r.shownTo]]))).toEqual({
-      a: ['Everyone', []], b: ['1 player', ['p1']], c: ['Hidden', []],
-      d: ['Everyone', []], e: ['2 players', ['p1', 'p2']], f: ['Hidden', []],
+    expect(Object.fromEntries(list.map((r) => [r.id, [handoutLead(r, true, (id) => id.toUpperCase()), r.shownTo]]))).toEqual({
+      a: ['Everyone', []], b: ['P1', ['p1']], c: ['Hidden', []],
+      d: ['Everyone', []], e: ['P1, P2', ['p1', 'p2']], f: ['Hidden', []],
       g: ['Everyone', []], h: ['Hidden', []], i: ['Everyone', []],
     });
-    expect(list.filter((r) => ['a', 'd', 'g'].includes(r.id)).map((r) => handoutLead(r, false))).toEqual(['Picture', 'Document', 'Document']);
+    expect(list.filter((r) => ['a', 'd', 'g'].includes(r.id)).map((r) => handoutLead(r, false, String))).toEqual(['Picture', 'Document', 'Document']);
   });
 });
 
@@ -92,10 +92,10 @@ describe('dates', () => {
   const at = (y: number, m: number, d: number, h = 20, min = 5) => new Date(y, m, d, h, min).toISOString();
 
   it('says Today, with the time for a player, else the day, with the year when it is another', () => {
-    expect(handoutDate(at(2026, 11, 22), false, now)).toBe('Today 20:05');
-    expect(handoutDate(at(2026, 11, 22), true, now)).toBe('Today');
-    expect(handoutDate(at(2026, 11, 14), false, now)).toBe('14 Dec');
-    expect(handoutDate(at(2025, 11, 22), true, now)).toBe('22 Dec 2025');
+    expect(handoutDate(at(2026, 11, 22), now)).toBe('Today 20:05');
+    expect(handoutDate(at(2026, 11, 22), now, true)).toBe('20:05');
+    expect(handoutDate(at(2026, 11, 14), now)).toBe('14 Dec');
+    expect(handoutDate(at(2025, 11, 22), now, true)).toBe('22 Dec 2025');
   });
 });
 

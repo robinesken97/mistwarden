@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Internal (the Handouts panel)
+- One panel for pictures, documents and lore is built and tested; it is not yet at the table, where the two old panels stay as they are.
+- A lore note opened from that panel names no folder to a player or spectator.
+
 ### Changed (documents update by themselves)
 - The Documents tab reads its list again when the DM shows, hides or moves a document, without closing and opening it.
 

@@ -1,0 +1,122 @@
+/** The Handouts panel on screen: what each role gets, and the folder head's menu. */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import HandoutsPanel from '../HandoutsPanel';
+
+let role: 'GM' | 'PLAYER' | 'SPECTATOR' = 'GM';
+const CAMPAIGN = {
+  id: 'c1',
+  memberships: [
+    { userId: 'gm', role: 'GM', user: { displayName: 'Arlo' } },
+    { userId: 'p1', role: 'PLAYER', user: { displayName: 'Jonas' } },
+  ],
+};
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: CAMPAIGN, userRole: role }) }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: role === 'GM' ? 'gm' : 'p1' } }) }));
+const socket = { onGalleryChanged: () => undefined, onDocumentsChanged: () => undefined, off: () => undefined };
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }) }));
+vi.mock('@/services/api', () => {
+  const client = Object.fromEntries(['listGallery', 'listCampaignDocuments', 'listNotes', 'getNote', 'updateGalleryPicture', 'getCampaignCharacterOverview'].map((name) => [name, vi.fn()]));
+  return { api: client, default: client };
+});
+
+import api from '@/services/api';
+
+const m = (fn: unknown) => fn as ReturnType<typeof vi.fn>;
+
+// Folder names that no player or spectator may read, sent to them anyway.
+const SECRET = ['Secret Cult', 'Hidden Vault', 'Ambush'];
+const PICTURE = { id: 'g1', assetId: 'a1', name: 'Crypt', folder: 'Secret Cult', shownToAll: true, shownTo: [], url: '/u', thumbnailUrl: '/t', updatedAt: '2026-12-03T00:00:00Z' };
+const DOC = { id: 'd1', name: 'Letter', folder: 'Lore/Hidden Vault', hidden: false, shared: true, linkedAt: '2026-12-02T00:00:00Z' };
+const LORE = { id: 'l1', title: 'Tale', kind: 'lore', folder: 'Ambush', shared: true, fromGm: true, updatedAt: '2026-11-30T00:00:00Z' };
+
+beforeEach(() => {
+  role = 'GM';
+  window.localStorage.clear();
+  for (const fn of Object.values(api)) m(fn).mockReset().mockResolvedValue({});
+  m(api.listGallery).mockResolvedValue({ pictures: [PICTURE], folders: ['Secret Cult'] });
+  m(api.listCampaignDocuments).mockResolvedValue({ documents: [DOC] });
+  m(api.listNotes).mockResolvedValue({ notes: [LORE], folders: ['Ambush'] });
+  m(api.getNote).mockResolvedValue({ note: { ...LORE, content: 'Once upon a time.' } });
+  m(api.getCampaignCharacterOverview).mockResolvedValue({ characters: [] });
+});
+afterEach(() => { vi.useRealTimers(); });
+
+async function shown() {
+  render(<QueryClientProvider client={new QueryClient()}><HandoutsPanel /></QueryClientProvider>);
+  await screen.findByRole('button', { name: 'Open Crypt' });
+}
+const readable = () => SECRET.filter((name) => document.body.innerHTML.includes(name));
+
+describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (who) => {
+  it('reads no folder name anywhere and gets no DM control', async () => {
+    role = who;
+    await shown();
+    expect(readable()).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Add' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^More for/ })).toBeNull();
+    expect(screen.queryByLabelText(/^Who sees/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'One list without folders' })).toBeNull();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search handouts' }), { target: { value: 't' } });
+    expect(readable()).toEqual([]);
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Open Crypt' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Tale' }));
+    await screen.findByText('Once upon a time.');
+    expect(readable()).toEqual([]);
+  });
+});
+
+describe('the DM', () => {
+  const head = () => screen.getByRole('button', { name: /^Secret Cult/ });
+  const menuOpen = () => screen.queryByRole('menuitem', { name: 'Add pictures here' });
+
+  it('gets folder heads without a "..." button', async () => {
+    await shown();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'More for Secret Cult' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More for Crypt' })).toBeTruthy();
+  });
+
+  it.each([
+    ['a right click', (el: HTMLElement) => fireEvent.contextMenu(el, { button: 2 })],
+    ['the context menu key', (el: HTMLElement) => fireEvent.keyDown(el, { key: 'ContextMenu' })],
+    ['Shift+F10', (el: HTMLElement) => fireEvent.keyDown(el, { key: 'F10', shiftKey: true })],
+  ])('opens a folder menu by %s without folding it', async (_way, press) => {
+    await shown();
+    press(head());
+    expect(menuOpen()).toBeTruthy();
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('opens a folder menu by a long press, and the lift does not fold it', async () => {
+    await shown();
+    vi.useFakeTimers();
+    const finger = { pointerType: 'touch', pointerId: 1, clientX: 10, clientY: 10, button: 0 };
+    fireEvent.pointerDown(head(), finger);
+    act(() => { vi.advanceTimersByTime(800); });
+    expect(menuOpen()).toBeTruthy();
+    fireEvent.pointerUp(head(), finger);
+    // The click a lifting finger brings: detail 1, as a pointer's is.
+    fireEvent.click(head(), { detail: 1 });
+    expect(head().getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('picks players in a dialog and sends nothing before Done', async () => {
+    await shown();
+    fireEvent.click(screen.getByRole('combobox', { name: 'Who sees Crypt: Everyone' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Players' }));
+    fireEvent.click(await screen.findByRole('switch', { name: 'Show to Jonas' }));
+    expect(api.updateGalleryPicture).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { shownToAll: false, shownTo: [] }));
+  });
+
+  it('offers a document the Rules folder while it is empty', async () => {
+    await shown();
+    fireEvent.click(screen.getByRole('button', { name: 'More for Letter' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Move to folder' }));
+    expect(await screen.findByRole('button', { name: /Rules/ })).toBeInTheDocument();
+  });
+});

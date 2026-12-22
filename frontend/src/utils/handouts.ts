@@ -145,20 +145,24 @@ export function timeGroups(rows: readonly HandoutRow[], now = new Date()): Hando
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Today" (a player's with the time), else "14 Dec", with the year when it is not this one. */
-export function handoutDate(iso: string, isGM: boolean, now = new Date()): string {
+/**
+ * "Today 20:05", else "14 Dec", with the year when it is not this one. Under the "Today" head (`underToday`) the
+ * time alone.
+ */
+export function handoutDate(iso: string, now = new Date(), underToday = false): string {
   const d = new Date(iso);
   if (d.toDateString() === now.toDateString()) {
-    return isGM ? 'Today' : `Today ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+    const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return underToday ? time : `Today ${time}`;
   }
   const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
   return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`;
 }
 
-/** The first half of a row's second line: for the GM who sees it, for a player what it is. */
-export function handoutLead(row: HandoutRow, isGM: boolean): string {
+/** The first half of a row's second line: for the GM who sees it (the chosen players by name), for a player what it is. */
+export function handoutLead(row: HandoutRow, isGM: boolean, nameOf: (userId: string) => string): string {
   if (!isGM) return row.kind === 'picture' ? 'Picture' : 'Document';
-  if (row.seen === 'players') return `${row.shownTo.length} player${row.shownTo.length === 1 ? '' : 's'}`;
+  if (row.seen === 'players') return row.shownTo.map(nameOf).join(', ');
   return row.seen === 'everyone' ? 'Everyone' : 'Hidden';
 }
 
