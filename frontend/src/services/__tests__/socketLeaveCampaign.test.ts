@@ -144,6 +144,7 @@ describe('the socket client after the person leaves the campaign page', () => {
     current().fire('authenticated');
     await pending;
     expect(client.isAtTable()).toBe(true);
+    expect([client.isAtTable('campaign-1'), client.isAtTable('campaign-2')]).toEqual([true, false]);
 
     current().connected = false;
     expect(client.isAtTable()).toBe(false);

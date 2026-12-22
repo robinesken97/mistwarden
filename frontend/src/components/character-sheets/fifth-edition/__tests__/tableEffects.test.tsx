@@ -119,6 +119,14 @@ describe('the list', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Shield of Faith holds: 9 against DC 14');
   });
 
+  it('says a failed check without its DC where the server answers none', async () => {
+    useGameStore.setState({ effects: [shield] });
+    socket.emitEffectDispel.mockResolvedValue({ ok: true, ended: false, check: { total: 9, bonus: 3 } });
+    render(<FifthEditionCharacterView character={dispeller()} />);
+    await userEvent.click(within(list()).getByRole('button', { name: 'Dispel Shield of Faith' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Shield of Faith holds: 9');
+  });
+
   it('says why Dispel Magic was refused', async () => {
     useGameStore.setState({ effects: [shield] });
     socket.emitEffectDispel.mockResolvedValue({ ok: false, error: 'Name the level the spell was cast at' });

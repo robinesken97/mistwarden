@@ -330,25 +330,39 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // In a form (Wild Shape, Polymorph) every change of hit points goes to the server, which meets the form first; a saved sheet would
   // write past the form, to the character's own. Temporary hit points are one field either way and stay a save.
   const inForm = heldForm(character);
-  const formRoom = inForm ? Math.max(0, inForm.maximum - inForm.current) : 0;
   const JOIN_FOR_HP = 'Join the table to change hit points in a form.';
   /** Whether a change reaches the form now; asked before anything is spent for one, and said where it does not. */
   const atTable = () => { if (socket?.isAtTable()) return true; setSheetProblem(JOIN_FOR_HP); return false; };
+  // At its campaign's table too: the server alone knows the true maximum (an effect the DM hides may raise it), so a value worked out here could
+  // lose hit points. The table of another campaign, where a token of the character was left, would refuse the change.
+  const hpByServer = () => !!inForm || (!!character.campaignId && !!socket?.isAtTable(character.campaignId));
   /**
    * Whether the server took the change: nothing is said in the chat before. `unknown`: its answer was lost and the change may have been
    * made, so nothing is offered again; the hint says to check the sheet, which is read again. Its hit points do not settle it: others
    * change them too, and a late request can still land.
    */
-  const sendFormHp = async (delta: number, hit?: Omit<Extract<CharacterHpUpdateEvent, { delta: number }>, 'characterId' | 'delta'>): Promise<'taken' | 'refused' | 'unknown'> => {
+  const sendHp = async (delta: number, hit?: Omit<Extract<CharacterHpUpdateEvent, { delta: number }>, 'characterId' | 'delta'>): Promise<{ sent: 'taken' | 'refused' | 'unknown'; regained?: number }> => {
     // After the saves waiting, so what was saved with the change is there first.
     await saves.current;
-    if (!atTable() || !socket) return 'refused';
+    if ((inForm && !atTable()) || !socket) return { sent: 'refused' };
     const answer = await socket.changeCharacterHp({ characterId: character.id, delta, ...hit });
-    if (answer.ok) return 'taken';
+    if (answer.ok) return { sent: 'taken', regained: answer.regained };
     setSheetProblem(answer.error);
-    if (!('local' in answer)) return 'refused';
+    if (!('local' in answer)) return { sent: 'refused' };
     reload();
-    return 'unknown';
+    return { sent: 'unknown' };
+  };
+  /** The character regains up to `amount`, and how much of it there was room for: the server's word, else as far as this sheet knows its maximum. */
+  const regain = async (amount: number): Promise<{ sent: 'taken' | 'refused' | 'unknown'; regained: number }> => {
+    const hp = inForm ?? sheetNow.hp;
+    const maximum = inForm ? inForm.maximum : effectiveMaxHitPoints(hp?.maximum ?? 0, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce })));
+    const known = Math.min(amount, Math.max(0, maximum - (hp?.current ?? hp?.maximum ?? 0)));
+    if (!hpByServer()) {
+      const saved = await move((sheet) => changeHitPoints(sheet, 'heal', amount, false, inForce), 'The healing could not be saved.');
+      return { sent: saved ? 'taken' : 'unknown', regained: known };
+    }
+    const { sent, regained = known } = await sendHp(amount);
+    return { sent, regained };
   };
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
@@ -484,18 +498,19 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.', hidden);
         // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
         // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
-        // save owed for hit points lost, routes/characters.ts withConcentrationSave). The use counts in the same change as that damage, so a
+        // save owed for hit points lost, routes/characters.ts withConcentrationSave). Saved here, the use counts in the same change as that damage, so a
         // damage that cannot be saved does not count the use either. By hand, only said.
         const selfDice = request.overchannel ? overchannelSelfDamage(castLevel, overchannelBefore) : null;
         if (request.overchannel && counts) {
           const selfTotal = selfDice ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
           const untyped = { type: undefined, applied: inForce };
-          const hurt = inForm ? 0 : selfTotal ?? 0;
+          const byServer = hpByServer();
+          const hurt = byServer ? 0 : selfTotal ?? 0;
           const used = await move((sheet) => {
             const counted = { ...sheet, overchannelUsed: (sheet.overchannelUsed ?? 0) + 1 };
             return hurt > 0 ? changeHitPointsWithDeathSaves(counted, 'damage', hurt, automation, false, untyped).sheet : counted;
           }, 'The Overchannel use could not be saved.');
-          const sent = used && inForm && selfTotal ? await sendFormHp(-selfTotal) : 'taken';
+          const sent = used && byServer && selfTotal ? (await sendHp(-selfTotal)).sent : 'taken';
           if (used && selfDice) {
             await say(selfTotal === null || sent === 'refused' ? lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`)
               : lineText('uses', OVERCHANNEL, sent === 'taken' ? `takes ${selfTotal} necrotic damage` : null, rollText(selfDice, selfTotal)));
@@ -507,9 +522,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const self = request.heal?.healsOther ? request.heal.selfTerms ?? [] : [];
         const selfHeal = self.reduce((sum, term) => sum + term.amount, 0);
         if (selfHeal > 0 && sheetNow.hp) {
-          const room = inForm ? formRoom : Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
-          if (inForm ? await sendFormHp(selfHeal) === 'taken' : await move((sheet) => changeHitPoints(sheet, 'heal', selfHeal, false, inForce), 'The healing could not be saved.')) {
-            await say(lineText('regains', `${Math.min(selfHeal, room)} HP`, self.map((term) => term.label).join(', ')));
+          const { sent, regained } = await regain(selfHeal);
+          if (sent === 'taken') {
+            await say(lineText('regains', `${regained} HP`, self.map((term) => term.label).join(', ')));
           }
         }
         await sayTable(request.name);
@@ -563,12 +578,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
       let healed: number | null = null;
       if (total !== null && sheetNow.hp && row.heals) {
-        const room = inForm ? formRoom : Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
-        const sent = inForm ? await sendFormHp(total) : 'taken';
+        const { sent, regained } = await regain(total);
         // Healing the server refused is offered again, as a potion's that is not marked.
         if (sent === 'refused') setPendingHeal({ item: name, amount: total });
-        else if (sent === 'taken') healed = Math.min(total, room);
-        if (!inForm) await move((sheet) => changeHitPoints(sheet, 'heal', total, false, inForce), 'The healing could not be saved.');
+        else if (sent === 'taken') healed = regained;
       } else if (total !== null && verb === 'drinks' && !row.heals) setPendingHeal({ item: name, amount: total });
       await say(lineText(verb, name, healed !== null ? `healed ${healed}` : charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
     });
@@ -594,10 +607,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     featurePools: { ...featurePools, shape: sheetForm.shape },
     death,
     hitPoints: (kind, amount, critical = false, hit) => {
-      if (inForm && kind !== 'temp') {
+      if (kind !== 'temp' && hpByServer()) {
         // The server applies the defenses, and proposes the death saves itself.
         setSheetProblem(null);
-        void sendFormHp(kind === 'heal' ? amount : -amount, kind === 'heal' ? undefined : { ...(critical && { critical }), ...(hit?.type && { damageType: hit.type, magical: hit.magical, silvered: hit.silvered, adamantine: hit.adamantine }) });
+        void sendHp(kind === 'heal' ? amount : -amount, kind === 'heal' ? undefined : { ...(critical && { critical }), ...(hit?.type && { damageType: hit.type, magical: hit.magical, silvered: hit.silvered, adamantine: hit.adamantine }) });
         return;
       }
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
@@ -634,10 +647,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       // Kept on offer where it cannot reach the form, and offered again where the server refused it.
       if (!heal || (inForm && !atTable())) return;
       setPendingHeal(null);
-      if (inForm) {
-        setSheetProblem(null);
-        void sendFormHp(heal.amount).then((sent) => { if (sent === 'refused') setPendingHeal(heal); });
-      } else void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount, false, inForce), 'The healing could not be saved.');
+      setSheetProblem(null);
+      void regain(heal.amount).then(({ sent }) => { if (sent === 'refused') setPendingHeal(heal); });
     },
     dismissHeal: () => setPendingHeal(null),
     rollConSave: concentrationSave.roll,
@@ -811,7 +822,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
                 await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, table).sheet);
-                if (form) await sendFormHp(form.maximum - form.current);
+                if (form) await sendHp(form.maximum - form.current);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
               })

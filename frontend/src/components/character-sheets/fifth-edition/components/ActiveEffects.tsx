@@ -145,7 +145,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, symbol
       setRowProblem(
         !answer.ok ? `${view.effect.name} was not dispelled: ${answer.error}`
           : answer.ended ? null
-            : `${view.effect.name} holds: ${answer.check?.total ?? '?'} against DC ${answer.check?.dc ?? '?'}`,
+            : `${view.effect.name} holds: ${answer.check?.total ?? '?'}${answer.check?.dc === undefined ? '' : ` against DC ${answer.check.dc}`}`,
       );
     });
   };

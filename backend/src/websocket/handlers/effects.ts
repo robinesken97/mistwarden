@@ -71,7 +71,7 @@ export function registerEffectHandlers(io: Server, socket: AuthenticatedSocket):
   /**
    * EFFECT.DISPEL — Dispel Magic on one spell effect (services/effectDispel.ts).
    * Takes `{ id, slotLevel, casterCharacterId?, spellLevel?, checkBonus? }`. A spell of a level above the slot needs an ability check with the
-   * caster's spellcasting ability, DC 10 + its level, rolled on the server and posted. Answered `{ ok: true, ended, check? }` or `{ ok: false, error }`.
+   * caster's spellcasting ability, DC 10 + its level, rolled on the server and posted. Answered `{ ok: true, ended, check? }` (its `dc` only to who is told the level) or `{ ok: false, error }`.
    */
   socket.on('effect.dispel', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
