@@ -53,7 +53,7 @@ function Floating({ anchor, title, subtitle, menu, onClose, children }: WindowPr
     };
   });
   return (
-    <FloatingLayer>
+    <>
       {/* A press beside the window only closes it: it never reaches a Cast button under it. */}
       <div aria-hidden="true" data-cast-backdrop="" className="fixed inset-0 z-100" onClick={onClose} />
       <div ref={panel} role="dialog" aria-label={title}
@@ -61,7 +61,7 @@ function Floating({ anchor, title, subtitle, menu, onClose, children }: WindowPr
         {!menu && <div className="mb-u24"><DialogHeading icon={WandSparkles} title={title} subtitle={subtitle} /></div>}
         {children}
       </div>
-    </FloatingLayer>
+    </>
   );
 }
 
@@ -71,10 +71,13 @@ export default function CastPopover({ shows, ...props }: CastPopoverProps) {
   useLayoutEffect(() => { justShown(); return justShown; }, [shows]);
   return (
     // What happens in the window, in either shape (portals bubble through), stops here; an early press stops before it does anything.
-    <div className="contents" onClickCapture={holdEarlyPress} onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={once}>
-      {phone
-        ? <Modal open onClose={props.onClose} title={props.title} subtitle={props.subtitle} icon={WandSparkles} size="sm" phoneSheet layer="overlay">{props.children}</Modal>
-        : <Floating {...props} />}
-    </div>
+    // Drawn on <body> itself: an element left in the row would take the row's place as the group's last.
+    <FloatingLayer>
+      <div className="contents" onClickCapture={holdEarlyPress} onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={once}>
+        {phone
+          ? <Modal open onClose={props.onClose} title={props.title} subtitle={props.subtitle} icon={WandSparkles} size="sm" phoneSheet layer="overlay">{props.children}</Modal>
+          : <Floating {...props} />}
+      </div>
+    </FloatingLayer>
   );
 }

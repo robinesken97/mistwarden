@@ -34,13 +34,17 @@ const settled = () => act(async () => {});
 
 describe('cast guards', () => {
   // Only the clock is faked: what has just appeared takes no press until it is moved on.
-  beforeEach(() => { settle.ms = 350; vi.useFakeTimers({ toFake: ['Date'] }); });
+  // The pause at the start: a window the test before left open has just gone.
+  beforeEach(() => { settle.ms = 350; vi.useFakeTimers({ toFake: ['Date'] }); pause(); });
   afterEach(() => { settle.ms = 0; vi.useRealTimers(); });
 
   it("a double tap's second tap presses nothing in the menu that has just opened, nor beside it", async () => {
     const l = live();
-    await open(caster(), l);
+    const view = await open(caster(), l);
+    const inSheet = view.container.querySelectorAll('*').length;
     tap(castButton());
+    // Nothing is added to the sheet: an element in the row would take its place as the group's last.
+    expect(view.container.querySelectorAll('*')).toHaveLength(inSheet);
     tap(row(4));
     tap(document.querySelector('[data-cast-backdrop]')!);
     expect(l.cast).not.toHaveBeenCalled();

@@ -37,7 +37,7 @@ export interface RollEntryProps {
   symbol?: ReactNode;
   /** The damage type of a fixed damage ("5"): its symbol fills the square where a die would stand, so the flat number rolls too. */
   damageType?: DamageType | null;
-  /** On the entry's two columns, where its die has to stand on another block's line. */
+  /** Instead of the die's 44 px column, where the entry has to stand on another block's lines. */
   className?: string;
 }
 
@@ -62,7 +62,7 @@ export default function RollEntry({ expression, headline, at, label, onRoll, die
   }
   const hasDie = dieForExpression(expression) !== null;
   return (
-    <div className={cn('grid grid-cols-[2.75rem_minmax(0,1fr)] items-center gap-x-3', className)}>
+    <div className={cn('grid items-center gap-x-3', className ?? 'grid-cols-[2.75rem_minmax(0,1fr)]')}>
       {hasDie || damageType
         ? <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" symbol={damageType ? <DamageTypeIcon type={damageType} size={24} /> : undefined} {...dieAttrs} />
         : <span aria-hidden />}
