@@ -781,6 +781,27 @@ describe('a save with an area', () => {
       await prisma.activeEffect.deleteMany({ where: { campaignId } });
     }
   });
+
+  it.each([
+    ['the DM acts with a player\'s hidden token', 'gm', false, {}],
+    ['a player asks for in secret', 'alice', true, { secret: true }],
+  ] as const)('leaves a GM-only effect out of a secret save that %s: the actor\'s player is sent it', async (_name, asker, visible, more) => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, visible } : t))) } });
+    const hex = { name: 'Hex', source: { kind: 'spell', name: 'Hex' }, modifiers: [{ kind: 'minusDice', target: 'save.all', dice: { count: 1, sides: 4 } }] };
+    await prisma.activeEffect.create({ data: { campaignId, effect: toJson(hex), hidden: true, targetCharacterId: bobPcId } });
+    try {
+      const { eventId } = await ask(asker, 'combat.request', { kind: 'save', mapId, actorTokenId: 'pc', targetTokenIds: ['bob'], ability: 'dex', ...more });
+      await ask('gm', 'combat.resolve', { eventId });
+      await until(() => last('gm', eventId!)?.stage === 'resolved' && last('alice', eventId!)?.stage === 'resolved', 'the resolved event');
+      const event = last('gm', eventId!)!;
+      expect(event.secret).toBe(true);
+      expect(last('bob', eventId!)).toBeUndefined();
+      const roll = await prisma.diceRoll.findUniqueOrThrow({ where: { id: event.targets[0].roll!.rollId! } });
+      expect(roll.expression).toMatch(/^1d20[+-]\d+$/);
+    } finally {
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    }
+  });
 });
 
 describe('another player\'s character in a resolved event', () => {

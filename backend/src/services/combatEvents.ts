@@ -501,7 +501,7 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
 
 /**
  * The audience of the event's own rolls (the attack, the damage): who is sent the event. Of a target's save: who is
- * sent that target's roll (readsSaveOf), its controller included. Worked out from the event before it is resolved, so a roll never reaches
+ * sent the event (a secret one: the actor's controller) and that target's roll (readsSaveOf), its controller included. Worked out from the event before it is resolved, so a roll never reaches
  * someone the finished event would not.
  */
 async function audiences(campaignId: string, event: CombatEvent): Promise<{ event: CombatRoll['audience']; target: (tokenId: string) => CombatRoll['audience'] }> {
@@ -516,7 +516,7 @@ async function audiences(campaignId: string, event: CombatEvent): Promise<{ even
   };
   return {
     event: Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && gets.has(userId)), { namedTo }),
-    target: (tokenId) => Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && readsSaveOf(viewerOf({ userId, role }), tokenId)), { namedTo }),
+    target: (tokenId) => Object.assign((userId: string | undefined, role: string | undefined) => role === 'GM' || (!!userId && gets.has(userId) && readsSaveOf(viewerOf({ userId, role }), tokenId)), { namedTo }),
   };
 }
 
