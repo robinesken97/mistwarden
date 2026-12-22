@@ -42,6 +42,7 @@ import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
+import { registerFormHooks } from '../services/transform';
 
 /**
  * WebSocket Event Handlers — orchestrator.
@@ -68,6 +69,8 @@ export function registerEventHandlers(io: Server): void {
   registerDeathSaveHooks();
   // A combatant's sheet change sends its movement budget again (services/movement.ts).
   registerMovementHooks();
+  // A Wild Shape ends as its druid falls unconscious (services/transform.ts).
+  registerFormHooks();
 
   io.on('connection', async (socket: AuthenticatedSocket) => {
     logger.debug('ws connection attempt', { socketId: socket.id });

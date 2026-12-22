@@ -186,7 +186,8 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       if (!campaignId) return true;
       if (!socket || !joined) return false;
       return (await socket.sendChatMessage({
-        content: `${character.name} ${text}`,
+        content: text,
+        sheet: { characterId: character.id },
         type: MessageType.PLAYER,
         clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
       })).ok;

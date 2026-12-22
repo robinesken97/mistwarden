@@ -37,6 +37,9 @@ export const DiceRollSchema = z.object(
     // whether it is hidden off the token itself (services/dice.ts).
     tokenId: z.string({ error: 'tokenId must be text' }).max(100, { error: 'tokenId must be 100 characters or fewer' }).nullish(),
     mapId: z.string({ error: 'mapId must be text' }).max(100, { error: 'mapId must be 100 characters or fewer' }).nullish(),
+    // The sheet the roll is made from, of any game system: says whose roll it is, so that the name goes only to who may
+    // know it (services/dice.ts), and changes nothing about the dice. `characterId` below is the reroll rules'.
+    sheetId: z.string({ error: 'sheetId must be text' }).min(1).max(100).nullish(),
     // A foretold d20 of this character spent as the roll's d20 (services/dice.ts, utils/foretold.ts).
     foretold: z
       .object(
