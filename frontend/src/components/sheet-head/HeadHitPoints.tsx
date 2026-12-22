@@ -40,7 +40,7 @@ export default function HeadHitPoints({ current, max, temp = 0, word, right, onP
   const line = 'flex items-baseline gap-2 whitespace-nowrap';
   const fraction = max > 0 ? Math.max(0, Math.min(1, current / max)) : 0;
   return (
-    <div data-head-hp className="mt-4.25">
+    <div data-head-hp className="mt-[0.89375rem]">
       <div className="flex items-baseline gap-2">
         {onPress || buttonProps ? (
           <button type="button" aria-label={said} {...buttonProps} onClick={onPress ?? buttonProps?.onClick} className={cn(line, PRESS, '-mx-2 -my-1.5 px-2 py-1.5')}>
@@ -51,7 +51,7 @@ export default function HeadHitPoints({ current, max, temp = 0, word, right, onP
         )}
         {/* No height of their own: centred on the figure's capitals, whatever stands in them. */}
         {(word || right) && (
-          <div className="ml-auto flex h-0 items-center gap-3 self-center">
+          <div className="ml-auto flex h-0 items-center gap-4 self-center">
             {word && <span className={cn('text-xl font-bold', WORD_TONE[word], INK)}>{word}</span>}
             {right}
           </div>

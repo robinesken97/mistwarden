@@ -52,11 +52,12 @@ function LinedHead({ icon, children }: { icon: ReactNode; children: string }) {
 const nameOf = (ability: Ability) => ability[0].toUpperCase() + ability.slice(1);
 const COLUMN = 'w-[2.875rem] shrink-0';
 
-export default function HeadAbilities({ abilities, saves }: { abilities?: HeadAbility[]; saves?: HeadSave[] }) {
+/** `creature`: a stat block's sketch draws 16.5 px over "Abilities", a sheet's 14. */
+export default function HeadAbilities({ abilities, saves, creature }: { abilities?: HeadAbility[]; saves?: HeadSave[]; creature?: boolean }) {
   return (
     <>
       {abilities && (
-        <div data-head-abilities className="mt-3.5">
+        <div data-head-abilities className={creature ? 'mt-[1.03125rem]' : 'mt-3.5'}>
           <LinedHead icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>
             Abilities
           </LinedHead>

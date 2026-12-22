@@ -1,15 +1,19 @@
 // Added for Mistwarden on 2026-12-22.
 /**
  * The first lines of the head of a sheet or a stat block: the name (with a pill such as "View only"), the type line under
- * it, its parts wrapping whole, and at the right the state rings and buttons. The name's capitals stand at the top of this
- * box, so the card's 16 px of padding is the ink above them. Rings and buttons are centred on name and type line together
+ * it, its parts wrapping whole, and at the right the state rings and buttons. As the sketches draw it: the box is at least
+ * 44 px high with name and type line centred in it, the owner gives 12 px of padding above. Rings and buttons are centred on name and type line together
  * and overhang them, so they never move the name; a type line too long to stand beside them runs full width under them, and
- * they are centred on the name alone.
+ * they are centred on the name alone. A stat block's sketch wraps beside them instead and ends the type line 10 px short.
  */
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { INK, INK_ROW } from './types';
+
+/** The sketches' hairline between the type's parts: as high as the capitals, 8 px of air on each side. */
+const SEPARATOR = '[&_.library-row-parts]:ml-[-1.0625rem]! [&_.library-row-parts>*]:pl-[1.0625rem]! [&_.library-row-parts>*]:before:top-0! [&_.library-row-parts>*]:before:left-2! [&_.library-row-parts>*]:before:h-[1cap]!';
+import { SKETCH_LINE } from './InkIcon';
 
 interface HeadNameProps {
   name: string;
@@ -19,9 +23,11 @@ interface HeadNameProps {
   /** State rings (and a "+10" pill), then the head's buttons (IconButton ghost size="hit"). */
   rings?: ReactNode;
   buttons?: ReactNode;
+  /** A stat block: its sketch wraps a long type line beside the rings and buttons, never under them. */
+  creature?: boolean;
 }
 
-export default function HeadName({ name, type, pill, rings, buttons }: HeadNameProps) {
+export default function HeadName({ name, type, pill, rings, buttons, creature }: HeadNameProps) {
   const box = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState(false);
 
@@ -33,7 +39,8 @@ export default function HeadName({ name, type, pill, rings, buttons }: HeadNameP
       if (!row || !slot) return setWide(false);
       // The parts' own widths, so the answer is the same in both layouts.
       const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-      const need = [...row.children].reduce((sum, part) => sum + (part as HTMLElement).offsetWidth + gap, -gap);
+      // The row's negative margin hides the first part's separator padding.
+      const need = [...row.children].reduce((sum, part) => sum + (part as HTMLElement).offsetWidth + gap, -gap + (parseFloat(getComputedStyle(row).marginLeft) || 0));
       setWide(need > root.clientWidth - slot.offsetWidth - 8);
     };
     measure();
@@ -45,7 +52,7 @@ export default function HeadName({ name, type, pill, rings, buttons }: HeadNameP
 
   const typed = !!type && type.length > 0;
   return (
-    <div ref={box} data-head-name className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2">
+    <div ref={box} data-head-name className="grid min-h-11 grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2">
       <div className="col-start-1 row-start-1 flex min-w-0 items-start gap-2">
         <h2 className={cn('min-w-0 font-body text-2xl leading-[1.875rem] font-bold break-words text-ink', INK)}>{name}</h2>
         {pill && (
@@ -57,7 +64,7 @@ export default function HeadName({ name, type, pill, rings, buttons }: HeadNameP
         )}
       </div>
       {typed && (
-        <div className={cn('parts-line col-start-1 row-start-2 mt-3 text-sm', wide && 'col-span-2')}>
+        <div className={cn('parts-line col-start-1 row-start-2 mt-3 text-sm', SEPARATOR, creature ? '[&_.library-row-parts]:w-[calc(100%+0.4375rem)]!' : '[&_.library-row-parts]:w-[calc(100%+1.0625rem)]!', wide && !creature && 'col-span-2')}>
           <p className="library-row-parts">
             {type.map((part, i) => <span key={i}>{part}</span>)}
           </p>
@@ -65,10 +72,10 @@ export default function HeadName({ name, type, pill, rings, buttons }: HeadNameP
       )}
       {(rings || buttons) && (
         // -mr-1.5: the glyph where the sketches draw it, its 32 px fill 10 px from the card's edge.
-        <div data-head-slot className={cn(INK_ROW, 'col-start-2 row-start-1 gap-3.5 self-center text-2xl font-bold', typed && !wide && 'row-span-2', !!buttons && '-mr-1.5')}>
+        <div data-head-slot className={cn(INK_ROW, 'col-start-2 row-start-1 self-center text-2xl font-bold', creature ? 'gap-2.5' : 'gap-3.5', typed && (creature || !wide) && 'row-span-2', !!buttons && '-mr-1.5')}>
           {rings && <span className="flex items-center gap-1.5">{rings}</span>}
-          {/* The sketches draw a head button's glyph at 20 px. */}
-          {buttons && <span className="flex items-center gap-3 [&_button>svg]:size-5">{buttons}</span>}
+          {/* The sketches' head button: 20 px glyph, a 44 px fill that takes 32 px of the row. */}
+          {buttons && <span className={cn('flex items-center gap-4 [&_button]:-mx-1.5 [&_button]:size-11! [&_button]:rounded-[0.625rem]! [&_button>svg]:size-5', SKETCH_LINE)}>{buttons}</span>}
         </div>
       )}
     </div>

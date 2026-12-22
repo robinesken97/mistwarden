@@ -9,7 +9,7 @@ import { useState } from 'react';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { cn } from '@/utils/cn';
-import { INK, INK_ROW } from './types';
+import { INK, INK_ROW, ON_BRAND } from './types';
 import { turnFields, turnSlotName, type Turn, type TurnField, type TurnSlotId } from './turnState';
 import TurnSymbol from './TurnSymbol';
 import InkIcon from './InkIcon';
@@ -18,22 +18,25 @@ import { endOnInk } from './bearing';
 interface HeadTurnProps {
   turn: Turn;
   menu?: (slot: TurnSlotId) => FlatMenuItem[];
+  /** A stat block: its sketch draws 24 px over the line, a sheet's 16. */
+  creature?: boolean;
 }
 
 interface Open { slot: TurnSlotId; button: HTMLButtonElement; byKeyboard: boolean }
 
-/** The visible fill is 28 px high and 8 px past the words, the tap area 44. */
-const FIELD = 'relative isolate outline-hidden before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:h-7 before:-translate-y-1/2 before:rounded-lg before:transition-colors hover:before:bg-fill aria-expanded:before:bg-fill focus-visible:before:outline-2 focus-visible:before:outline-brand after:absolute after:-inset-x-2 after:top-1/2 after:h-11 after:-translate-y-1/2';
+/** The tap area is 44 px high; the visible fill is each sketch's own, a sheet's 28 px and 8 past the words, a stat block's the whole 44 at the words' width. */
+const FILL = { sheet: 'before:-inset-x-2 before:h-7', creature: 'before:inset-x-0 before:h-11' };
+const FIELD = 'relative isolate outline-hidden before:absolute before:top-1/2 before:-z-10 before:-translate-y-1/2 before:rounded-lg before:transition-colors hover:before:bg-fill aria-expanded:before:bg-fill focus-visible:before:outline-2 focus-visible:before:outline-brand after:absolute after:-inset-x-2 after:top-1/2 after:h-11 after:-translate-y-1/2';
 /** Under 330 px of row the count of Bonus and Reaction stands above the end of its word, so the four still fit. */
 const BADGE_ABOVE = '@max-[20.625rem]:absolute @max-[20.625rem]:-top-[11px] @max-[20.625rem]:right-0 @max-[20.625rem]:ml-0 @max-[20.625rem]:h-3.5 @max-[20.625rem]:min-w-3.5 @max-[20.625rem]:px-[3px]';
 
-function Field({ field: { slot, word, used, badge }, live }: { field: TurnField; live: boolean }) {
+function Field({ field: { slot, word, used, badge }, live, trim }: { field: TurnField; live: boolean; trim: boolean }) {
   return (
     <span className={cn(INK_ROW, 'relative gap-1.5 text-sm font-semibold whitespace-nowrap', used || !live ? 'text-ink-muted' : 'text-ink')}>
       <InkIcon size={16}><TurnSymbol slot={slot} size={16} className={used ? 'opacity-55' : live ? 'text-brand-ink' : undefined} /></InkIcon>
-      <span ref={endOnInk} className={cn('tabular-nums', INK)}>{word}</span>
+      <span ref={trim ? endOnInk : undefined} className={cn('tabular-nums', INK)}>{word}</span>
       {badge && (
-        <span data-turn-badge className={cn('-ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold text-brand-text', slot !== 'action' && BADGE_ABOVE)}>
+        <span data-turn-badge className={cn('-ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold', ON_BRAND, slot !== 'action' && BADGE_ABOVE)}>
           <span className={INK}>{badge}</span>
         </span>
       )}
@@ -42,7 +45,7 @@ function Field({ field: { slot, word, used, badge }, live }: { field: TurnField;
   );
 }
 
-export default function HeadTurn({ turn, menu }: HeadTurnProps) {
+export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
   const [open, setOpen] = useState<Open | null>(null);
   const fields = turnFields(turn);
   const at = open?.button.getBoundingClientRect();
@@ -53,8 +56,9 @@ export default function HeadTurn({ turn, menu }: HeadTurnProps) {
   };
 
   return (
-    <div data-head-turn className="@container mt-4 border-t border-hairline pt-4 pb-[7px]">
+    <div data-head-turn className={cn('@container border-t border-hairline pb-[7px]', creature ? 'mt-6 pt-[1.125rem]' : 'mt-4 pt-4')}>
       <div className="flex justify-between">
+        {/* A sheet's sketch ends every word on its ink, a stat block's does not. */}
         {fields.map((field) => (menu ? (
           <button
             key={field.slot}
@@ -65,13 +69,13 @@ export default function HeadTurn({ turn, menu }: HeadTurnProps) {
             // The open menu closes on a press elsewhere; its own field closes it by the click.
             onMouseDown={open?.slot === field.slot ? (e) => e.stopPropagation() : undefined}
             onClick={(e) => setOpen(open?.slot === field.slot ? null : { slot: field.slot, button: e.currentTarget, byKeyboard: e.detail === 0 })}
-            className={FIELD}
+            className={cn(FIELD, creature ? FILL.creature : FILL.sheet)}
           >
-            <Field field={field} live />
+            <Field field={field} live trim={!creature} />
           </button>
         ) : (
           <div key={field.slot} role="group" aria-label={field.said}>
-            <Field field={field} live={false} />
+            <Field field={field} live={false} trim={!creature} />
           </div>
         )))}
       </div>

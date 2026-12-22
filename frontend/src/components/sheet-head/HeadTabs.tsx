@@ -9,7 +9,7 @@ import { useRef, type ElementType } from 'react';
 import { cn } from '@/utils/cn';
 import InkIcon from './InkIcon';
 import { tabKeyTarget } from '@/utils/tabKeys';
-import { INK, INK_ROW } from './types';
+import { INK, INK_ROW, ON_BRAND } from './types';
 
 export interface HeadTab<Id extends string> {
   id: Id;
@@ -64,7 +64,7 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
             <span className="relative flex h-5 w-5.5 items-center">
               <InkIcon size={22} cut="ends"><Icon className={cn('size-5.5', on && 'text-brand-ink')} aria-hidden="true" /></InkIcon>
               {!!badge && (
-                <span className="absolute -top-1 left-[1.5625rem] inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold text-brand-text">
+                <span className={cn('absolute -top-1 left-[1.5625rem] inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold', ON_BRAND)}>
                   <span className={INK}>{badge}</span>
                 </span>
               )}

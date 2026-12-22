@@ -64,7 +64,7 @@ const characterFacts = (armor: number, pressable = true) => [ac(armor, pressable
 const RINGS = [
   <HeadState key="conc" label="Concentrating on Bless" tone="concentration" onClick={noop}><StateIcon name="concentrating" size={18} /></HeadState>,
   <HeadState key="deaf" label="Deafened" tone="harm" onClick={noop}><StateIcon name="deafened" size={18} /></HeadState>,
-  <HeadState key="insp" label="Heroic Inspiration" tone="ready" onClick={noop}><Star className="size-4.5" strokeWidth={1.6} absoluteStrokeWidth aria-hidden="true" /></HeadState>,
+  <HeadState key="insp" label="Heroic Inspiration" tone="ready" onClick={noop}><Star className="size-4.5" aria-hidden="true" /></HeadState>,
 ];
 const more = <IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />;
 const creatureButtons = <><IconButton ghost size="hit" icon={Pin} label="Pin" /><IconButton ghost size="hit" icon={X} label="Close" /></>;
@@ -141,26 +141,26 @@ function Case({ id, title, name, head, tabs }: CaseProps & { id: string; title: 
   const [active, setActive] = useState('sheet');
   return (
     <Card id={id} title={title}>
-      <div className="px-4 pt-4">
+      <div className="px-4 pt-3">
         {name}
         {head}
       </div>
       {tabs && (
         <>
           <HeadTabs id={`head-${id}`} tabs={tabs} active={active} onSelect={setActive} />
-          <div {...sheetTabPanel(`head-${id}`, active)} className="h-4" />
+          <div {...sheetTabPanel(`head-${id}`, active)} className="h-0" />
         </>
       )}
     </Card>
   );
 }
 
-function Shrunk({ id, title, ...props }: { id: string; title: string } & Omit<Parameters<typeof HeadShrunk>[0], 'onOpen'>) {
+function Shrunk({ id, title, creature, ...props }: { id: string; title: string } & Omit<Parameters<typeof HeadShrunk>[0], 'onOpen'>) {
   return (
     <Card id={id} title={title}>
-      <HeadShrunk onOpen={noop} end={more} {...props} />
-      <HeadTabs id={`head-${id}`} tabs={SHEET_TABS} active="sheet" onSelect={noop} flush />
-      <div {...sheetTabPanel(`head-${id}`, 'sheet')} className="h-4" />
+      <HeadShrunk onOpen={noop} end={creature ? <IconButton ghost size="hit" icon={X} label="Close" /> : more} creature={creature} {...props} />
+      <HeadTabs id={`head-${id}`} tabs={creature ? BLOCK_TABS : SHEET_TABS} active="sheet" onSelect={noop} flush />
+      <div {...sheetTabPanel(`head-${id}`, 'sheet')} className="h-0" />
     </Card>
   );
 }
@@ -226,31 +226,33 @@ export default function SheetHeadDev() {
         <Case id="unknown" title="Unknown speed" name={fighter} tabs={noSpells} head={maren({ ...FRESH, movement: { left: null, label: 'Moved 15 ft' } })} />
         <Case id="no-movement" title="No movement rule" name={fighter} tabs={noSpells} head={maren({ action: one, bonus: one, reaction: one })} />
 
-        <Case id="bandit" title="Bandit" tabs={BLOCK_TABS} name={<HeadName name="Bandit" type={['Medium humanoid', 'CR 1/8', 'any non-lawful alignment']} buttons={creatureButtons} />} head={(
+        <Case id="bandit" title="Bandit" tabs={BLOCK_TABS} name={<HeadName creature name="Bandit" type={['Medium humanoid', 'CR 1/8', 'non-lawful']} buttons={creatureButtons} />} head={(
           <>
             <HeadHitPoints current={11} max={11} onPress={noop} />
-            <HeadFacts facts={[ac(12), speed(30, 'Walk'), init('+1', 'Init.')]} />
-            <HeadAbilities abilities={abilities([11, 12, 12, 10, 10, 10])} saves={saves([0, 1, 1, 0, 0, 0], [])} />
+            <HeadFacts facts={[ac(12), speed(30), init('+1')]} />
+            <HeadAbilities creature abilities={abilities([11, 12, 12, 10, 10, 10])} saves={saves([0, 1, 1, 0, 0, 0], [])} />
+            <HeadTurn turn={FRESH} menu={turnMenu} creature />
           </>
         )} />
-        <Case id="dragon" title="Adult dragon" tabs={BLOCK_TABS} name={<HeadName name="Adult Black Dragon" type={['Huge dragon', 'CR 14', 'chaotic evil']} buttons={creatureButtons} />} head={(
+        <Case id="dragon" title="Adult dragon" tabs={BLOCK_TABS} name={<HeadName creature name="Adult Black Dragon" type={['Huge dragon', 'CR 14', 'chaotic evil']} buttons={creatureButtons} />} head={(
           <>
             <HeadHitPoints current={119} max={195} onPress={noop} right={(
               <>
-                <span className="flex items-center gap-1.5 text-sm font-medium text-ink-muted"><InkIcon size={16}><DamageTypeIcon type="acid" size={16} /></InkIcon><span className={INK}>Immune</span></span>
+                <span className="flex items-center gap-1.5 text-sm text-ink-muted"><InkIcon size={16}><DamageTypeIcon type="acid" size={16} /></InkIcon><span className={INK}>Immune</span></span>
                 <button type="button" className="hit-44 flex items-center gap-1.5 text-sm font-semibold text-brand-ink"><InkIcon size={16}><RotateCcw className="size-4" aria-hidden="true" /></InkIcon><span className={INK}>Undo −76</span></button>
               </>
             )} />
             <HeadFacts facts={[ac(19), speed(40, 'Walk'), move('fly', 80, 'Fly'), move('swim', 40, 'Swim'), init('+2', 'Init.')]} />
-            <HeadAbilities abilities={abilities([23, 14, 21, 14, 13, 17])} saves={saves([6, 7, 10, 2, 6, 8], [1, 2, 4, 5])} />
-            <HeadTurn turn={{ ...FRESH, movement: { left: 40 } }} menu={turnMenu} />
+            <HeadAbilities creature abilities={abilities([23, 14, 21, 14, 13, 17])} saves={saves([6, 7, 10, 2, 6, 8], [1, 2, 4, 5])} />
+            <HeadTurn turn={{ ...FRESH, movement: { left: 40 } }} menu={turnMenu} creature />
           </>
         )} />
-        <Case id="mage" title="Mage" tabs={MAGE_TABS} name={<HeadName name="Mage" type={['Medium humanoid', 'CR 6', 'any alignment']} buttons={creatureButtons} />} head={(
+        <Case id="mage" title="Mage" tabs={MAGE_TABS} name={<HeadName creature name="Mage" type={['Medium humanoid', 'CR 6', 'any alignment']} rings={<HeadState label="Concentrating on Greater Invisibility" tone="concentration" onClick={noop}><StateIcon name="concentrating" size={18} /></HeadState>} buttons={creatureButtons} />} head={(
           <>
             <HeadHitPoints current={40} max={40} onPress={noop} />
-            <HeadFacts facts={[ac(12), speed(30, 'Walk'), init('+2', 'Init.')]} />
-            <HeadAbilities abilities={abilities([9, 14, 11, 17, 12, 11])} saves={saves([-1, 2, 0, 6, 4, 0], [3, 4])} />
+            <HeadFacts facts={[ac(12), speed(30), init('+2')]} />
+            <HeadAbilities creature abilities={abilities([9, 14, 11, 17, 12, 11])} saves={saves([-1, 2, 0, 6, 4, 0], [3, 4])} />
+            <HeadTurn turn={FRESH} menu={turnMenu} creature />
           </>
         )} />
 
@@ -306,11 +308,28 @@ export default function SheetHeadDev() {
             <HeadTurn turn={FRESH} menu={turnMenu} />
           </>
         )} />
-        <Case id="bare" title="A viewer with no numbers" name={<HeadName name="Stranger" />} head={<div className="h-4" />} />
+        <Case id="widest" title="Widest head" tabs={SHEET_TABS} name={(
+          <HeadName name="Ilse" type={['Human', 'Wizard 17']} buttons={more} rings={(
+            <>
+              {RINGS}
+              <button type="button" className="hit-44 inline-flex h-7 min-w-8 items-center justify-center rounded-full border border-hairline px-2 text-sm font-bold text-ink"><span className={INK}>+10</span></button>
+            </>
+          )} />
+        )} head={(
+          <>
+            <HeadHitPoints current={104} max={104} temp={12} onPress={noop} />
+            <HeadFacts facts={characterFacts(15)} />
+            <HeadAbilities abilities={abilities([8, 14, 14, 20, 12, 10])} saves={saves([-1, 2, 2, 11, 7, 0], [3, 4])} />
+            <HeadTurn turn={{ ...FRESH, action: { left: 1, label: '1 attack', extra: 1 } }} menu={turnMenu} />
+          </>
+        )} />
+        <Case id="bare" title="A viewer with no numbers" name={<HeadName name="Stranger" />} head={<div className="h-0" />} />
 
+        <Shrunk id="shrunk-dragon" title="Shrunk, creature" name="Adult Black Dragon" hp={{ current: 119, max: 195 }} ac={19} turn={{ ...FRESH, movement: { left: 40 } }} creature />
         <Shrunk id="shrunk" title="Shrunk" name="Aldric" hp={{ current: 38, max: 44, temp: 5 }} ac={18} turn={FRESH} />
         <Shrunk id="shrunk-two" title="Shrunk, two actions" name="Maren" hp={{ current: 44, max: 44 }} ac={18} turn={{ ...FRESH, action: { left: 2 } }} />
         <Shrunk id="shrunk-used" title="Shrunk, all used" name="Maren" hp={{ current: 44, max: 44 }} ac={18} turn={{ action: { left: 0 }, bonus: { left: 0 }, reaction: { left: 0 }, movement: { left: 0 } }} />
+        <Shrunk id="shrunk-widest" title="Shrunk, widest" name="Ilse" hp={{ current: 104, max: 104, temp: 12 }} ac={15} turn={{ ...FRESH, action: { left: 1, label: '1 attack', extra: 1 } }} />
         <Shrunk id="shrunk-long" title="Shrunk, long name" name="Seraphina Quillon Vanderbergen" hp={{ current: 104, max: 104, temp: 12 }} ac={15} turn={FRESH} />
         <Shrunk id="shrunk-peace" title="Shrunk, outside a fight" name="Aldric" hp={{ current: 38, max: 44 }} ac={18} />
       </main>
