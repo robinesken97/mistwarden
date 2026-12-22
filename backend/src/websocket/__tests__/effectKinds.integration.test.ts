@@ -44,7 +44,7 @@ let gm: ClientSocket;
 let player: ClientSocket;
 const open: ClientSocket[] = [];
 
-type Answer = { ok: boolean; error?: string; applied?: string[]; ended?: boolean; check?: { dc: number; total: number; bonus: number } };
+type Answer = { ok: boolean; error?: string; applied?: string[]; ended?: boolean; check?: { dc?: number; total: number; bonus: number } };
 const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function eventually<T>(read: () => Promise<T>, ok: (value: T) => boolean): Promise<T> {
@@ -237,6 +237,42 @@ describe('effect.dispel', () => {
       expect(await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, ended: false, check: { dc: 19 } });
       expect((await wizardData()).spellcasting.slots).toMatchObject({ '3': { expended: 1 } });
       expect((await rowsOn({ targetTokenId: goblin })).length).toBe(1);
+    });
+  });
+
+  describe('the DC, which says the level the spell was cast at', () => {
+    beforeAll(() => sleep(1100)); // effect.dispel is capped at 10 a second per socket
+    /** The DM's casting from a creature whose sheet and token are not the player's. */
+    const fromAlly = async (level: number) => (await call(gm, 'effect.apply', { targets: [{ tokenId: goblin }], sourceTokenId: ally, effect: castSpellEffect(srdSpellEffect('Barkskin')!, level) })).applied![0];
+    const next = <T>(socket: ClientSocket, event: string) => new Promise<T>((resolve) => { socket.once(event, resolve); });
+
+    it('is told to the GM alone where the player is not told the level', async () => {
+      const id = await fromAlly(7);
+      const [rolled, line] = [next<{ label?: string | null }>(player, 'dice.rolled'), next<{ content: string }>(gm, 'chat.system')];
+      const answer = await call(player, 'effect.dispel', { id, slotLevel: 3, casterCharacterId: wizardChar });
+      expect(answer).toMatchObject({ ok: true, check: { total: expect.any(Number), bonus: 4 } });
+      expect(answer.check).not.toHaveProperty('dc');
+      expect(answer.ended).toBe(answer.check!.total >= 17);
+      expect((await rolled).label ?? null).toBeNull();
+      expect((await line).content).toBe('Dispel Magic on Barkskin: DC 17');
+      expect(await prisma.diceRoll.count({ where: { campaignId, label: { contains: 'DC' } } })).toBe(0);
+    });
+
+    it('is told to a player with the campaign\'s target numbers, and to the GM in the answer', async () => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+      try {
+        expect(await call(player, 'effect.dispel', { id: await fromAlly(7), slotLevel: 3, casterCharacterId: wizardChar })).toMatchObject({ ok: true, check: { dc: 17 } });
+      } finally {
+        await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false } });
+      }
+      expect(await call(gm, 'effect.dispel', { id: await fromAlly(7), slotLevel: 3, checkBonus: 0 })).toMatchObject({ ok: true, check: { dc: 17 } });
+    });
+
+    it('refuses a caster with no spellcasting ability whatever the level, where the player is not told it', async () => {
+      await prisma.character.update({ where: { id: wizardChar }, data: { data: toJson(wizardSheet({ ability: undefined })) } });
+      for (const level of [2, 7]) {
+        expect(await call(player, 'effect.dispel', { id: await fromAlly(level), slotLevel: 3, casterCharacterId: wizardChar })).toEqual({ ok: false, error: 'Ilse has no spellcasting ability' });
+      }
     });
   });
 });
