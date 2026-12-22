@@ -123,7 +123,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
       {/* The line of parts, 24 px of ink under the head as the prompt card's lead (ui/PromptCard). Covers is a group after it: a hairline, 16 / line / 16 (rules §2, group break). */}
       {!picking && <div className="mt-2">
         <p className="parts-line text-sm"><span className="library-row-parts">{areaFactParts(area)}</span></p>
-        <RowGroup as="div" className="row-group-ruled" title="Covers" count={covers.length > 0 ? covers.length : undefined}>
+        <RowGroup as="div" title="Covers" count={covers.length > 0 ? covers.length : undefined}>
           {covers.length === 0
             ? <Hint className="group-empty">No tokens you can see.</Hint>
             : covers.length <= LIST_ROWS

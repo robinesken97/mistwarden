@@ -49,7 +49,7 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
             return <div key={item.id} role="separator" className="h-2 bg-ink/5" />;
           case 'heading':
             return (
-              <BlockHeader key={item.id} as="p" tone="sub" className="px-4 pt-4 pb-3 h-auto! select-none">{item.label}</BlockHeader>
+              <BlockHeader key={item.id} as="p" tone="menu" className="px-4 pt-4 pb-3 h-auto! select-none">{item.label}</BlockHeader>
             );
           case 'text':
             return (

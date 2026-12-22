@@ -374,11 +374,11 @@ const InventoryBody: React.FC<InventoryListProps & { rows: InventoryItem[]; link
       {groups.length === 0 ? (
         <p className="py-4 text-center text-ink-muted">No items</p>
       ) : (
-        // The rows' columns follow the section's width, not the screen's. The first group starts with a group line under the coins, 16 / line / 16; without coins it stands 12 px under the head's line, no line of its own.
+        // The rows' columns follow the section's width, not the screen's. Every group starts with its group head.
         <div className="@container">
-          {/* The row groups of every list (ui/Row RowGroup, ROWS): a hairline with 16 px of ink on both sides, the sub-header and its count, 16 px to the first row. */}
-          {groups.map((group, g) => (
-            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length} className={cn(g === 0 && (currency ? 'row-group-ruled' : 'mt-3'))}>
+          {/* The row groups of every list (ui/Row RowGroup, ROWS): the group head and its count. */}
+          {groups.map((group) => (
+            <RowGroup key={group.label} as="div" headAs="h4" data-inventory-group={group.label} title={group.label} count={group.entries.length}>
               <ul>
                 {group.entries.map((entry) => {
                   const kind = group.byKind ? entryKind(entry) : undefined;

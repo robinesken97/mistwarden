@@ -79,8 +79,7 @@ export function AutomationGroups({ values, onChange }: { values: AutomationValue
   return (
     <>
       {AUTOMATION_GROUPS.map(({ title, rules }) => (
-        // The row list's group break (ui/Row RowGroup): a hairline, 16 px of ink to the sub-header, 16 to the first row.
-        <RowGroup key={title} as="div" headAs="h4" title={title} role="group" aria-label={title} className="row-group-ruled">
+        <RowGroup key={title} as="div" headAs="h4" title={title} role="group" aria-label={title}>
           {rules.map(({ key, label, note }) => (
             <Fragment key={key}>
               <AutomationRuleRow ruleKey={key} label={label} note={note} values={values} onChange={onChange} />

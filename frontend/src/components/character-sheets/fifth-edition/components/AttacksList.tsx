@@ -656,7 +656,7 @@ const AttackEntry: React.FC<{
       {after.length > 0 && <div className="mt-3 flex flex-col gap-4">{after}</div>}
       {offers.length > 0 && (
         // Last, its rows give their air back, so the next block or separator measures from the ring.
-        <RowGroup as="div" headAs="h4" title="Options" className={cn('row-group-ruled', shown.length === 0 && '-mb-(--row-air)')}>
+        <RowGroup as="div" headAs="h4" title="Options" className={cn(shown.length === 0 && '-mb-(--row-air)')}>
           <ul aria-label={`Options on ${attack.name}`}>
             {offers.map((o) => (
               <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name} held={o.reckless && reckless!.held} refused={o.reckless ? reckless!.refused : null}
@@ -667,7 +667,7 @@ const AttackEntry: React.FC<{
       )}
       {(spellRows.length > 0 || menu.length > 0) && (
         // One block for everything that can come on top of this weapon's damage, closed or opened: a feature's Add, a running spell's switch. Last, so its rows give their air back.
-        <RowGroup as="div" headAs="h4" title="Can be added" className={cn(offers.length === 0 && 'row-group-ruled', '-mb-(--row-air)')}
+        <RowGroup as="div" headAs="h4" title="Can be added" className="-mb-(--row-air)"
           note="Dice that can come on top of this weapon's damage. Spells count while they run, features with Add on the next roll.">
           <ul aria-label={`Can be added on ${attack.name}`}>
             {menu.map((o) => (
