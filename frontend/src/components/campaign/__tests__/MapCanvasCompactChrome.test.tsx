@@ -118,7 +118,7 @@ vi.mock('@/services/api', () => {
 import MapCanvasOnly from '../MapCanvas';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
-import { useTableChrome } from '@/stores/tableChromeStore';
+import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
   return {
@@ -214,9 +214,9 @@ describe('the phone rail', () => {
     expect(rail().parentElement).toHaveStyle({ bottom: '0px' });
     expect(classesOf(rail().parentElement!)).toEqual(expect.arrayContaining(['absolute', 'top-0', 'items-center']));
     // jsdom lays nothing out, so any dock covers the whole of its map.
-    act(() => { useTableChrome.setState({ mapCover: 338 }); });
+    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, bottom: 338 } }); });
     expect(screen.queryByRole('navigation', { name: 'Map tools' })).toBeNull();
-    act(() => { useTableChrome.setState({ mapCover: 0 }); });
+    act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
     expect(rail()).toBeInTheDocument();
   });
 
@@ -232,9 +232,17 @@ describe('the dock at the map’s foot', () => {
 
   it('stands above an open dock', () => {
     render(<MapCanvas />);
-    act(() => { useTableChrome.setState({ mapCover: 200 }); });
+    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, bottom: 200 } }); });
     expect(dock()).toHaveStyle({ bottom: '200px' });
-    act(() => { useTableChrome.setState({ mapCover: 0 }); });
+    act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
+  });
+
+  it('keeps inside what is uncovered on all four sides', () => {
+    render(<MapCanvas />);
+    act(() => { useTableChrome.setState({ mapCover: { top: 40, right: 12, bottom: 200, left: 24 } }); });
+    expect(dock()).toHaveStyle({ top: '40px', right: '12px', bottom: '200px', left: '24px' });
+    act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
+    expect(dock()).toHaveStyle({ top: '0px', right: '0px', bottom: '0px', left: '0px' });
   });
 
   it('shows the details card a tap shows at the map’s bottom left, as wide as its content', () => {

@@ -42,13 +42,13 @@ import {
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
-import type { TableLayout } from '@/constants/layout';
+import { ABOVE_PHONE_TABS_CLASS, DOCK_TABS, DOCK_TABS_CLASS, type TableLayout } from '@/constants/layout';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
-import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome, NO_COVER } from '@/stores/tableChromeStore';
 import { setDeathSaveNoticeSlot } from '@/components/campaign/DeathSaveTurnNotice';
 import { SHEET_WIDTH, useSheet } from '@/components/campaign/compact/BottomSheet';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
@@ -144,10 +144,6 @@ function AtmospherePill({ onOpen, label = 'Atmosphere' }: { onOpen: () => void; 
     </button>
   );
 }
-
-/** The dock's tab row: 56 px and its border on a phone, 52 and its border on a tablet, above the home indicator. */
-const DOCK_TABS_PHONE = 'calc(57px + env(safe-area-inset-bottom))';
-const DOCK_TABS_TABLET = 'calc(53px + env(safe-area-inset-bottom))';
 
 /** A Library tile at the top of the phone's ⋯ sheet: its icon over a 12 px label, 64 px tall. */
 function LibraryTile({ icon: Icon, label, tour, onSelect }: { icon: LucideIcon; label: string; tour: string; onSelect: () => void }) {
@@ -303,7 +299,7 @@ export default function DesktopTable({
   const dockPanel = useRef<HTMLElement>(null);
   const [dragHeight, setDragHeight] = useState<number | null>(null);
   const drag = useRef<{ y: number; height: number; moved: boolean } | null>(null);
-  const tabRows = layout === 'phone' ? DOCK_TABS_PHONE : DOCK_TABS_TABLET;
+  const tabRows = DOCK_TABS[layout === 'phone' ? 'phone' : 'tablet'];
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
   const snapHeights = () => {
     const room = area.current?.clientHeight ?? 0;
@@ -350,18 +346,21 @@ export default function DesktopTable({
   useLayoutEffect(() => {
     const el = dockPanel.current;
     if (!docked || !el) {
-      useTableChrome.setState({ mapCover: 0 });
+      useTableChrome.setState({ mapCover: NO_COVER });
       return undefined;
     }
     const measure = () => {
-      if (!drag.current) useTableChrome.setState({ mapCover: dock.open ? el.offsetHeight : 0 });
+      if (drag.current) return;
+      const bottom = dock.open ? el.offsetHeight : 0;
+      // The same object while the foot stays as it is, so a resize that changes nothing draws nothing.
+      if (useTableChrome.getState().mapCover.bottom !== bottom) useTableChrome.setState({ mapCover: { ...NO_COVER, bottom } });
     };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     observer?.observe(el);
     return () => {
       observer?.disconnect();
-      useTableChrome.setState({ mapCover: 0 });
+      useTableChrome.setState({ mapCover: NO_COVER });
     };
   }, [docked, dock.open, dock.size, dragHeight]);
   const dockStyle = (dragged = dockDrag): React.CSSProperties => {
@@ -388,8 +387,8 @@ export default function DesktopTable({
         'flex shrink-0',
         layout === 'wide' && 'w-[5.75rem] flex-col gap-1 overflow-y-auto px-1.5 py-2 bg-surface border-r border-hairline',
         docked && 'border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
-        layout === 'tablet' && 'h-[calc(53px+env(safe-area-inset-bottom))]',
-        layout === 'phone' && 'h-[calc(57px+env(safe-area-inset-bottom))]',
+        layout === 'tablet' && DOCK_TABS_CLASS.tablet,
+        layout === 'phone' && DOCK_TABS_CLASS.phone,
         layout === 'phone-landscape' && 'h-full',
       )}
     >
@@ -692,7 +691,7 @@ export default function DesktopTable({
           framed={!phone}
           onOpenChange={(open) => { if (!open) setMoreView('rows'); }}
           listClassName={layout === 'phone'
-            ? 'bottom-[calc(57px+env(safe-area-inset-bottom))]'
+            ? ABOVE_PHONE_TABS_CLASS
             : moreView === 'display' || layout === 'phone-landscape' ? 'w-72' : undefined}
         >
           {moreView === 'display' ? (
