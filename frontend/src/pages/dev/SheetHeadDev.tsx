@@ -9,8 +9,9 @@
 
 import { useState, type ReactNode } from 'react';
 import {
-  Backpack, BookOpen, CircleCheckBig, Footprints, MoreHorizontal, PawPrint, Pin, ScrollText, Shield,
-  Sparkles, Star, Target, RotateCcw, UserRound, X, Zap,
+  Backpack, BookOpen, Check, CircleCheckBig, Footprints, MoreHorizontal, PawPrint, Pin, ScrollText, Shield,
+  Sparkles, Star, RotateCcw, UserRound, X, Zap,
+  type LucideIcon,
 } from 'lucide-react';
 import HeadAbilities, { type HeadAbility, type HeadSave } from '@/components/sheet-head/HeadAbilities';
 import HeadFacts, { type HeadFact } from '@/components/sheet-head/HeadFacts';
@@ -22,7 +23,7 @@ import HeadName from '@/components/sheet-head/HeadName';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
 import HeadTurn from '@/components/sheet-head/HeadTurn';
-import { INK } from '@/components/sheet-head/types';
+import { INK, ON_BRAND } from '@/components/sheet-head/types';
 import type { Turn, TurnSlotId } from '@/components/sheet-head/turnState';
 import ActionIcon from '@/components/ui/ActionIcon';
 import Button from '@/components/ui/Button';
@@ -87,21 +88,35 @@ const turnMenu = (slot: TurnSlotId): FlatMenuItem[] => slot === 'movement'
 /** A part the owner puts between the head's own: 12 under what is above it. */
 const Sentence = ({ children }: { children: string }) => <p className="mt-3 text-sm text-ink-muted">{children}</p>;
 
-function Marks({ label, filled, tone }: { label: string; filled: number; tone: string }) {
+function Marks({ label, filled, mark: Mark, tone }: { label: string; filled: number; mark: LucideIcon; tone: string }) {
   return (
     <span className="flex items-center gap-2 text-sm text-ink-muted" role="img" aria-label={`${label}: ${filled} of 3`}>
       <span className={INK}>{label}</span>
-      <span className="flex gap-1.5">{[0, 1, 2].map((i) => <i key={i} className={cn('size-4.5 rounded-full', i < filled ? tone : 'border border-ink-muted')} />)}</span>
+      <span className="flex gap-1.5">{[0, 1, 2].map((i) => (
+        <i key={i} className={cn('flex size-4.5 items-center justify-center rounded-full', i < filled ? tone : 'ring-[1.5px] ring-ink/30 ring-inset')}>
+          {i < filled && <Mark className="size-3" strokeWidth={3} aria-hidden="true" />}
+        </i>
+      ))}</span>
     </span>
   );
 }
 
 const deathSaves = (
   <>
-    <Button variant="primary" className="mt-3 w-full"><DieIcon face={20} size={22} className="mr-2 inline-block text-current!" />Death save</Button>
-    <div className="mt-3 flex justify-between"><Marks label="Successes" filled={1} tone="bg-success" /><Marks label="Failures" filled={2} tone="bg-danger" /></div>
+    {/* The sketch's primary button: a lilac fill with the glyph's dark ink. */}
+    <button type="button" className={cn('mt-3 flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-brand-ink text-base font-semibold', ON_BRAND)}>
+      <DieIcon face={20} size={22} className="text-current!" /><span className={INK}>Death save</span>
+    </button>
+    <div className="mt-3 flex items-center justify-between">
+      <Marks label="Successes" filled={1} mark={Check} tone="bg-success-ink text-canvas" />
+      <Marks label="Failures" filled={2} mark={X} tone="bg-ring-harm text-ink" />
+    </div>
   </>
 );
+
+const UNCONSCIOUS = <HeadState label="Unconscious" tone="harm" onClick={noop}><StateIcon name="unconscious" size={18} /></HeadState>;
+const DOWN_TABS = SHEET_TABS.map((t) => (t.badge ? { ...t, badge: 1 } : t));
+const DEAD_TABS = SHEET_TABS.map((t) => (t.badge ? { ...t, badge: undefined } : t));
 
 function FormSwitch() {
   const half = 'flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg text-sm';
@@ -256,11 +271,11 @@ export default function SheetHeadDev() {
           </>
         )} />
 
-        <Case id="dying" title="Dying" tabs={SHEET_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} rings={<HeadState label="Unconscious" tone="harm"><Target className="size-4.5" aria-hidden="true" /></HeadState>} buttons={more} />} head={down('Dying', deathSaves)} />
-        <Case id="stable" title="Stable" tabs={SHEET_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} buttons={more} />} head={down('Stable', <Sentence>Unconscious. 1 HP returns in 1d4 hours.</Sentence>)} />
-        <Case id="dead" title="Dead" tabs={SHEET_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} buttons={more} />} head={down('Dead', <Sentence>Only magic brings Aldric back.</Sentence>)} />
+        <Case id="dying" title="Dying" tabs={DOWN_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} rings={UNCONSCIOUS} buttons={more} />} head={down('Dying', deathSaves)} />
+        <Case id="stable" title="Stable" tabs={DOWN_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} rings={UNCONSCIOUS} buttons={more} />} head={down('Stable', <Sentence>Unconscious. 1 HP returns in 1d4 hours.</Sentence>)} />
+        <Case id="dead" title="Dead" tabs={DEAD_TABS} name={<HeadName name="Aldric" type={['Human', 'Paladin 5']} buttons={more} />} head={down('Dead', <Sentence>Only magic brings Aldric back.</Sentence>)} />
 
-        <Case id="form" title="Wild Shape" tabs={noSpells} name={<HeadName name="Tamsin" type={['Brown Bear', 'Large beast', 'CR 1']} rings={<HeadState label="Wild Shape" tone="concentration"><PawPrint className="size-4.5" aria-hidden="true" /></HeadState>} buttons={more} />} head={(
+        <Case id="form" title="Wild Shape" tabs={noSpells} name={<HeadName name="Tamsin" type={['Brown Bear', 'Large beast', 'CR 1']} rings={<HeadState label="Wild Shape" tone="concentration" onClick={noop}><PawPrint className="size-4.5" aria-hidden="true" /></HeadState>} buttons={more} />} head={(
           <>
             <FormSwitch />
             <HeadHitPoints current={34} max={34} onPress={noop} />

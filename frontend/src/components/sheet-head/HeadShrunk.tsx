@@ -16,7 +16,8 @@ import InkIcon, { SKETCH_LINE } from './InkIcon';
 
 interface HeadShrunkProps {
   name: string;
-  hp?: { current: number; max: number; temp?: number };
+  /** Without `max` no "/ max" and no bar. */
+  hp?: { current: number; max?: number; temp?: number };
   ac?: number | string;
   /** Left out outside a fight. */
   turn?: Turn;
@@ -43,15 +44,15 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature }
       <h2 className={cn('pointer-events-none max-w-max min-w-min grow-[999] basis-0 font-body text-base leading-5 font-bold text-ink', INK)}>{name}</h2>
       <div className="pointer-events-none flex min-w-max flex-1 items-center gap-2">
         {hp && (
-          <div role="img" aria-label={`Hit points ${hp.current}${temp > 0 ? `, ${temp} temporary` : ''}, of ${hp.max}`} className="relative">
+          <div role="img" aria-label={`Hit points ${hp.current}${temp > 0 ? `, ${temp} temporary` : ''}${hp.max === undefined ? '' : `, of ${hp.max}`}`} className="relative">
             <span className={cn(INK_ROW, 'gap-1.5 text-sm whitespace-nowrap')}>
               <InkIcon size={16}><Heart className="size-4 text-ink-muted" aria-hidden="true" /></InkIcon>
               <span className={INK}>
-                <b className="text-ink">{hp.current}{temp > 0 && <span className="text-info-ink">{` +${temp}`}</span>}</b> <span className="text-ink-muted">{`/ ${hp.max}`}</span>
+                <b className="text-ink">{hp.current}{temp > 0 && <span className="text-info-ink">{` +${temp}`}</span>}</b>{hp.max !== undefined && <span className="text-ink-muted">{` / ${hp.max}`}</span>}
               </span>
             </span>
             {/* Hangs under the figures, which stay on the name's line. */}
-            <HpBar hp={{ current: hp.current, max: hp.max, temp }} fill={headBarFill(hp.max > 0 ? Math.max(0, Math.min(1, hp.current / hp.max)) : 0)} className={cn(HEAD_BAR, 'absolute inset-x-0 top-full mt-[5px] h-1')} />
+            {hp.max !== undefined && <HpBar hp={{ current: hp.current, max: hp.max, temp }} fill={headBarFill(hp.current, hp.max)} className={cn(HEAD_BAR, 'absolute inset-x-0 top-full mt-[5px] h-1')} />}
           </div>
         )}
         <div className="ml-auto flex items-center gap-2">

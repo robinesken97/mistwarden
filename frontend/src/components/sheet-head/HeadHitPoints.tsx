@@ -16,7 +16,8 @@ const WORD_TONE = { Dying: 'text-danger-ink', Stable: 'text-info-ink', Dead: 'te
 
 interface HeadHitPointsProps {
   current: number;
-  max: number;
+  /** Left out where the maximum is unknown: no "/ max" and no bar. */
+  max?: number;
   temp?: number;
   word?: keyof typeof WORD_TONE;
   right?: ReactNode;
@@ -25,20 +26,18 @@ interface HeadHitPointsProps {
 }
 
 export default function HeadHitPoints({ current, max, temp = 0, word, right, onPress, buttonProps }: HeadHitPointsProps) {
-  const hp = { current, max, temp };
-  const said = `Hit points ${current}${temp > 0 ? `, ${temp} temporary` : ''}, of ${max}${word ? `, ${word}` : ''}`;
+  const said = `Hit points ${current}${temp > 0 ? `, ${temp} temporary` : ''}${max === undefined ? '' : `, of ${max}`}${word ? `, ${word}` : ''}`;
   const figures = (
     <>
       <InkIcon size={20} className="self-center"><Heart className="size-5 text-ink-muted" aria-hidden="true" /></InkIcon>
       <span className="flex items-baseline gap-2">
         <span className={cn('text-[2rem] font-bold text-ink', INK)}>{current}</span>
         {temp > 0 && <span className={cn('text-xl font-bold text-info-ink', INK)}>{`+${temp}`}</span>}
-        <span className={cn('text-xl font-medium text-ink-muted', INK)}>{`/ ${max}`}</span>
+        {max !== undefined && <span className={cn('text-xl font-medium text-ink-muted', INK)}>{`/ ${max}`}</span>}
       </span>
     </>
   );
   const line = 'flex items-baseline gap-2 whitespace-nowrap';
-  const fraction = max > 0 ? Math.max(0, Math.min(1, current / max)) : 0;
   return (
     <div data-head-hp className="mt-[0.89375rem]">
       <div className="flex items-baseline gap-2">
@@ -57,7 +56,7 @@ export default function HeadHitPoints({ current, max, temp = 0, word, right, onP
           </div>
         )}
       </div>
-      <HpBar hp={hp} fill={headBarFill(fraction)} className={cn(HEAD_BAR, 'mt-[0.65625rem] h-1.5')} />
+      {max !== undefined && <HpBar hp={{ current, max, temp }} fill={headBarFill(current, max)} className={cn(HEAD_BAR, 'mt-[0.65625rem] h-1.5')} />}
     </div>
   );
 }

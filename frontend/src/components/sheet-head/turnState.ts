@@ -17,7 +17,7 @@ export interface Turn {
   bonus: TurnCount;
   reaction: TurnCount;
   /** Left out while the campaign counts no movement. `left` in feet, null for an unknown speed (`label`: "Moved 15 ft"). */
-  movement?: { left: number | null; label?: string };
+  movement?: { left: number; label?: string } | { left: null; label: string };
 }
 
 export interface TurnField {

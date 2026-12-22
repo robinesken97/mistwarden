@@ -9,6 +9,7 @@ import HeadFacts from '../HeadFacts';
 import HeadHitPoints from '../HeadHitPoints';
 import HeadName from '../HeadName';
 import HeadShrunk from '../HeadShrunk';
+import HeadState from '../HeadState';
 import HeadTabs from '../HeadTabs';
 import HeadTurn from '../HeadTurn';
 import { turnFields } from '../turnState';
@@ -106,6 +107,30 @@ it('spreads what the owner gives onto each value’s button, and shows bare valu
   expect(screen.getByRole('group', { name: 'Speed 30' })).toBeInTheDocument();
   expect(screen.getByRole('group', { name: 'Charisma saving throw +6' })).toHaveTextContent('+6');
   expect(screen.getByRole('button', { name: 'Dexterity saving throw fails' })).toHaveTextContent('Fail');
+});
+
+it('keeps the faded tile under a dead character’s saves, which cannot be pressed', () => {
+  render(<HeadAbilities saves={[{ ability: 'strength', bonus: '+4', proficient: true, dim: true }, { ability: 'charisma', bonus: '+6' }]} />);
+  expect(screen.getByRole('group', { name: 'Strength saving throw +4, proficient' })).toHaveClass('bg-fill/42', 'text-ink-muted');
+  expect(screen.getByRole('group', { name: 'Charisma saving throw +6' }).className).not.toContain('bg-');
+});
+
+it('is a button for a state ring only with a callback', () => {
+  const onClick = vi.fn();
+  const { rerender } = render(<HeadState label="Unconscious" tone="harm" onClick={onClick}>Zz</HeadState>);
+  fireEvent.click(screen.getByRole('button', { name: 'Unconscious' }));
+  expect(onClick).toHaveBeenCalled();
+  rerender(<HeadState label="Unconscious" tone="harm">Zz</HeadState>);
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getByRole('img', { name: 'Unconscious' })).toBeInTheDocument();
+});
+
+it('leaves out the maximum and its bar where it is unknown', () => {
+  const { container } = render(<><HeadHitPoints current={12} /><HeadShrunk name="Aldric" hp={{ current: 7 }} onOpen={() => {}} /></>);
+  expect(screen.getByRole('img', { name: 'Hit points 12' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Hit points 7' })).toBeInTheDocument();
+  expect(container.textContent).not.toMatch(/\/|undefined/);
+  expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
 it('leaves out what a viewer has no numbers for', () => {

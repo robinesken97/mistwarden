@@ -94,10 +94,10 @@ export default function HeadAbilities({ abilities, saves, creature }: { abilitie
               const said = `${nameOf(ability)} saving throw ${fail ? 'fails' : bonus}${proficient ? ', proficient' : ''}`;
               const tile = cn(
                 COLUMN, 'relative flex h-10 items-center justify-center rounded-lg text-base',
-                proficient ? 'font-bold text-brand-ink' : 'font-medium text-ink-secondary',
-                (dim || fail) && 'text-ink-muted',
-                // The fill is what says "press me": a bare figure where nothing can be pressed.
-                (buttonProps || fail) && (dim || fail ? 'bg-fill/40' : proficient ? 'bg-brand-ink/22' : 'bg-fill'),
+                proficient ? 'font-bold' : 'font-medium',
+                dim || fail ? 'text-ink-muted' : proficient ? 'text-brand-ink' : 'text-ink-secondary',
+                // The fill is what says "press me" (a faded one: not on your own); nothing else to press is a bare figure.
+                (buttonProps || fail || dim) && (dim || fail ? 'bg-fill/42' : proficient ? 'bg-brand-ink/22' : 'bg-fill'),
               );
               const content = <span className={INK}>{fail ? 'Fail' : bonus}</span>;
               return buttonProps ? (
