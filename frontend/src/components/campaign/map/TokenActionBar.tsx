@@ -17,6 +17,9 @@ export interface BarAction {
 /** Room kept between the bar and the token, and between the bar and the map's edges. */
 const GAP = 8;
 
+/** The part of the map the bar stands in: its far edges (`width`, `height`) and, where something covers the near ones, `left` and `top`. */
+export interface BarBounds { left?: number; top?: number; width: number; height: number }
+
 /**
  * Where the bar stands, in the map's pixels: centred over the token, or
  * under it when there is no room above; kept inside `bounds` on both sides.
@@ -24,11 +27,11 @@ const GAP = 8;
 export function barPlace(
   anchor: { x: number; top: number; bottom: number },
   bar: { width: number; height: number },
-  bounds: { width: number; height: number },
+  bounds: BarBounds,
 ): { left: number; top: number } {
-  const left = Math.max(GAP, Math.min(bounds.width - bar.width - GAP, anchor.x - bar.width / 2));
+  const left = Math.max((bounds.left ?? 0) + GAP, Math.min(bounds.width - bar.width - GAP, anchor.x - bar.width / 2));
   const above = anchor.top - GAP - bar.height;
-  const top = above >= GAP ? above : Math.min(anchor.bottom + GAP, bounds.height - bar.height - GAP);
+  const top = above >= (bounds.top ?? 0) + GAP ? above : Math.min(anchor.bottom + GAP, bounds.height - bar.height - GAP);
   return { left, top };
 }
 
@@ -36,7 +39,7 @@ export function barPlace(
 export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
   actions: BarAction[];
   anchor: { x: number; top: number; bottom: number };
-  bounds: { width: number; height: number };
+  bounds: BarBounds;
   label: string;
   /** Shown before the buttons: how many tokens a selection of several holds. */
   caption?: string;

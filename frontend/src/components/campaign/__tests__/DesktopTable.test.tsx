@@ -11,7 +11,7 @@ import DesktopTable from '../DesktopTable';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
-import { LIBRARY_KEY, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { LIBRARY_KEY, NO_COVER, openLibrary, storedLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import type { Campaign, NowPlaying } from '@/types';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 
@@ -223,6 +223,22 @@ describe('the dock', () => {
     renderTable({ layout: 'phone' });
     act(() => openLibrary('documents'));
     expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Panel height' })).toBeNull();
+  });
+});
+
+describe('what the dock covers of the map', () => {
+  it('is its height at the foot while open, and nothing while folded', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(338);
+    renderTable({ layout: 'tablet' });
+    const cover = () => useTableChrome.getState().mapCover;
+    expect(cover()).toEqual(NO_COVER);
+
+    fireEvent.click(tab('Gallery'));
+    expect(cover()).toEqual({ ...NO_COVER, bottom: 338 });
+
+    fireEvent.click(tab('Gallery'));
+    expect(cover()).toEqual(NO_COVER);
+    height.mockRestore();
   });
 });
 

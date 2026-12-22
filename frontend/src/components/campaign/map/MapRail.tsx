@@ -213,7 +213,10 @@ export interface MapRailProps {
   slim?: boolean;
   /** Centred on the map's right edge (tablet, phone) rather than at its top. */
   centred?: boolean;
-  /** How much of the map's foot an open dock covers, which a centred rail stays above. */
+  /** How much of the map is covered at its top and its right edge; the rail stands clear of it. */
+  top?: number;
+  right?: number;
+  /** The same at the foot, which a centred rail stays above. */
   bottom?: number;
 }
 
@@ -222,7 +225,7 @@ export interface MapRailProps {
  * with a line between groups, or in two (`twoColumns`): the tools inside,
  * the view and the GM's layers outside.
  */
-export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, bottom = 0 }: MapRailProps) {
+export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
   const groups = [view, tools, gm].map((g) => g.filter(Boolean));
   const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0 bg-hairline', slim && '-my-[2.5px]')} aria-hidden="true" />;
   const column = (parts: ReactNode[][], key: string) => (
@@ -240,15 +243,16 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
         'z-30 flex gap-1 p-1 rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs',
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
       )}
+      style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
     >
       {hint}
       {twoColumns ? [column([t], 'inner'), column([v, g], 'outer')] : column([v, t, g], 'one')}
     </nav>
   );
   if (!centred) return rail;
-  // A box as tall as the map shown above the dock, clear of a phone's notch on the right, the rail centred in it.
+  // A box as tall as the map shown (`inset`: already clear of what covers it), clear of a phone's notch on the right, the rail centred in it.
   return (
-    <div data-rail-area="" className="pointer-events-none absolute top-0 right-[max(0.5rem,env(safe-area-inset-right))] z-30 flex items-center" style={{ bottom }}>
+    <div data-rail-area="inset" className="pointer-events-none absolute top-0 right-[max(0.5rem,env(safe-area-inset-right))] z-30 flex items-center" style={{ top: top || undefined, bottom, right: right ? `calc(${right}px + 0.5rem)` : undefined }}>
       {rail}
     </div>
   );
