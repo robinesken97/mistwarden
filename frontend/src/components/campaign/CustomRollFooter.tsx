@@ -24,6 +24,9 @@ interface CustomRollFooterProps {
  * dice panel on another tab — which files the roll under their own name
  * rather than their character's.
  */
+/** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
+export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
+
 export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   const [expression, setExpression] = useState('');
   const [label, setLabel] = useState('');
@@ -42,9 +45,10 @@ export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
     if (e.key === 'Enter' && !e.nativeEvent.isComposing) submit();
   };
 
-  // A group of its own under a hairline (16 px of ink either side, as a group break), on the text line of the sections above (px-3), its parts 12 px apart.
+  // A group of its own, on the text line of the sections above (px-3), its parts 12 px apart. No line of its own over the head:
+  // the sections fade out above it (PICKER_SCROLL).
   return (
-    <div className="flex shrink-0 flex-col gap-3 px-3 py-4">
+    <div className="flex shrink-0 flex-col gap-3 px-3 pb-4">
       <BlockHeader as="div" tone="sub" className="[--sub-above:1rem] [--sub-has:.75rem]">Custom roll</BlockHeader>
       <div className="flex gap-u8">
         <Input

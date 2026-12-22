@@ -29,6 +29,7 @@ import {
   setFantasyD20Bonus,
 } from './fantasyD20StatBlock';
 import { Select } from '@/components/ui/Input';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface FantasyD20ProficiencyEditorProps {
   statBlock: NpcStatBlock;
@@ -107,18 +108,14 @@ export default function FantasyD20ProficiencyEditor({
       </p>
 
       <section>
-        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-gray">
-          Saving Throws
-        </h4>
+        <BlockHeader tone="sub">Saving Throws</BlockHeader>
         {FANTASY_D20_SAVES.map((save) =>
           bonusInput('savingThrows', save.key, save.label, saves[save.key] ?? 0)
         )}
       </section>
 
       <section>
-        <h4 className="mb-1 text-xs font-semibold uppercase tracking-wide text-stone-gray">
-          Skills
-        </h4>
+        <BlockHeader tone="sub">Skills</BlockHeader>
         {listedSkills.length === 0 && (
           <p className="py-1 text-xs text-ink-muted">
             No trained skills. Add one below — creatures are untrained in

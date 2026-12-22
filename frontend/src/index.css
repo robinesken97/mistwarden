@@ -1150,6 +1150,8 @@ select:not([multiple], [size]) {
 .row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
 /* A ruled group with rows right under the line: the line is a row's own: 12 / line / 12, as between two rows. */
 .row-group.row-group-ruled:has(> .row-list:first-child) { padding-top: var(--row-air); }
+/* A group that ends in rows: their own 12 px of air is the rest of the 16 over the line (the next rule wins for rows under it). */
+.row-group:has(> :is(.row, [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row, [data-row], [data-row-item]):last-child) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-group + .row-group.row-group-ruled:has(> .row-list:first-child) { margin-top: 0; }
 /* After a row, whose own 12 px of air is below its ink: the rest of the 16. */
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }

@@ -45,7 +45,7 @@ import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { LinkedDerivedAttacks, useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
-import CustomRollFooter from './CustomRollFooter';
+import CustomRollFooter, { PICKER_SCROLL } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -359,7 +359,7 @@ export default function CharacterRollPicker({
       )}
 
       {/* Content */}
-      <div className={`flex-1 min-h-0 overflow-y-auto${compact ? ' overscroll-contain' : ''}`}>
+      <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain')}>
         {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
             draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
         {rulesCount && !loading && (frightened || attacks || sunlight) && (

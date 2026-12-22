@@ -49,6 +49,7 @@ import type {
   HorrorD100SheetSpecialty,
 } from '@/types/game-systems/horrorD100Sheet';
 import { Select } from '@/components/ui/Input';
+import { BlockHeader } from '@/components/ui/Block';
 
 interface SkillsListProps {
   /** The skills block from character data; a sheet read as stored may lack some of it. */
@@ -507,9 +508,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       {/* Skills by category */}
       {HORROR_D100_SKILL_CATEGORIES.map((category) => (
         <div key={category.name}>
-          <h4 className="text-sm font-bold text-ink uppercase tracking-wider mb-2 px-2">
-            {category.name}
-          </h4>
+          <BlockHeader tone="sub">{category.name}</BlockHeader>
           <div className="space-y-0.5">
             {category.skills.map((entry) => {
               if (entry.kind === 'fixed') return fixedRow(entry.key);
@@ -526,9 +525,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       {/* Skills of the character's own */}
       {(editable || own.length > 0) && (
         <div>
-          <h4 className="text-sm font-bold text-ink uppercase tracking-wider mb-2 px-2">
-            Own Skills
-          </h4>
+          <BlockHeader tone="sub">Own Skills</BlockHeader>
           <div className="space-y-0.5">
             {own.map((entry, index) =>
               isSkill(entry) ? (

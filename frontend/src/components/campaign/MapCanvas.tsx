@@ -160,7 +160,7 @@ import { tokenMenuHasItems, tokenMenuItems, type TokenMenuActions, type TokenMen
 import { doorMenuItems } from './map/doorMenuItems';
 import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailCard, type MapControlsActions, type RailCardKey } from './map/mapControlItems';
 import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Slider } from './map/cardParts';
-import { Hint } from '@/components/ui/Block';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
@@ -5837,7 +5837,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       <MenuSeparator />
       {/* Switches: pressing one keeps the list open, and sends nothing to anyone. */}
       <div data-keep-open="" className="flex flex-col gap-2 px-4 pt-2 pb-3">
-        <GroupHeading>Display</GroupHeading>
+        <BlockHeader as="div" tone="menu">Display</BlockHeader>
         {lookingThrough && <Hint>Looking through someone shows what that player sees; choose Nobody to change these.</Hint>}
         {fogEnabled && (<>
           <Binary label="Fog tint" hint="Fog as players see it, as a tint." value={shownFogTint} onChange={setGmFogTint} disabled={lookingThrough} />
