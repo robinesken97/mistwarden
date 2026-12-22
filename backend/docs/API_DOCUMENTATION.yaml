@@ -17976,6 +17976,88 @@ paths:
         '404':
           description: 'Flexible (`null`/`undefined`) `gameSystem` only: `templateName` is not `blank` or `basic`. The body''s `error` is `Template Not Found`.'
 
+  /api/campaigns/{campaignId}/log:
+    get:
+      tags: [Campaigns]
+      summary: The campaign's log in one stream
+      description: >
+        Dice rolls, combat events with their rolls, and chat messages in one
+        stream for a campaign member, newest first by time, then id. Paging is
+        by keyset, as for the message history: send `pagination.nextCursor`
+        back as `cursor`. A cursor not in the form this server issues is a 400
+        ("Invalid cursor"), as is a `limit` outside 1 to 100.
+
+        Everything is filtered server-side for the caller: rolls and messages
+        by the rules of their own routes, an event as the caller stands now
+        and never saying more than when it was made. An event kept from the
+        caller takes no place on the page, and neither `hasMore` nor
+        `nextCursor` tells of it. Only where more than about 900 events in a
+        row are kept from the caller can `items` be shorter than `limit`, or
+        empty, while `hasMore` is true.
+
+        Rolls and events from before the last history clear are omitted; an
+        event made before and changed after it stays, without the rolls from
+        before.
+      operationId: getCampaignLog
+      security:
+        - cookieAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CampaignId'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: cursor
+          in: query
+          description: From the previous response's `pagination.nextCursor`. Omit for the newest page.
+          schema:
+            type: string
+      responses:
+        '200':
+          description: One page of the log
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [kind]
+                      properties:
+                        kind: { type: string, enum: [roll, event, message] }
+                        roll:
+                          type: object
+                          description: For `roll`. A roll of no combat event, as `getCampaignDiceRolls` returns it.
+                        event:
+                          type: object
+                          description: For `event`. The combat event as the socket's `combat.event` sends it, whatever its stage.
+                        rolls:
+                          type: array
+                          description: For `event`. Its rolls the caller is sent, oldest first, as `getCampaignDiceRolls` returns them.
+                          items: { type: object }
+                        message:
+                          $ref: '#/components/schemas/Message'
+                  pagination:
+                    type: object
+                    properties:
+                      limit: { type: integer }
+                      hasMore: { type: boolean }
+                      nextCursor:
+                        type: string
+                        nullable: true
+                        description: Send as `cursor` for the next page. Null when the history is exhausted.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/dice-rolls:
     get:
       tags: [Campaigns]
