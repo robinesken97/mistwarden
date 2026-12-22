@@ -91,7 +91,7 @@ export function useHandouts() {
   const players = useMemo(() => (campaign?.memberships ?? []).filter((m) => m.role !== 'GM'), [campaign?.memberships]);
   const rows = useMemo(() => handoutRows(lists, { isGM, playerIds: players.map((m) => m.userId) }), [lists, isGM, players]);
   const pictureFolders = useMemo(() => galleryFolders(lists.pictures, lists.order), [lists]);
-  const { loose, folders } = useMemo(() => groupHandouts(rows, pictureFolders), [rows, pictureFolders]);
+  const folders = useMemo(() => groupHandouts(rows, pictureFolders), [rows, pictureFolders]);
 
   // What is open closes once a read no longer lists it.
   const opened = rows.find((r) => r.key === openKey) ?? null;
@@ -170,7 +170,8 @@ export function useHandouts() {
 
   const renameFolder = async (from: string, to: string): Promise<string | null> => {
     const name = folderFor(to);
-    if (name === from) return null;
+    // '' is the group without a folder, which has no name to change.
+    if (!from || name === from) return null;
     const inside = rows.filter((r) => r.mine && r.folder === from);
     // The gallery's own rename keeps the folder's place in the order; it cannot rename to no folder.
     const asFolder = name !== '' && inside.some((r) => r.kind === 'picture');
@@ -275,7 +276,7 @@ export function useHandouts() {
 
   return {
     isGM, loading, error: actionError ?? loadError, reload,
-    rows, loose, folders, players,
+    rows, folders, players,
     flat, toggleFlat, folded, toggleFolder,
     opened, open,
     busyKey, uploading,

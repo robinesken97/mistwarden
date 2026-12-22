@@ -199,6 +199,17 @@ describe('filing', () => {
     expect(api.updateCampaignDocument).toHaveBeenCalledWith('c1', 'd1', { folder: 'Handouts/Harbour' });
   });
 
+  it('neither renames nor orders the group without a folder', async () => {
+    const hook = await loaded();
+    expect(hook.result.current.folders[0]).toMatchObject({ name: '', order: null });
+    await act(async () => {
+      await hook.result.current.renameFolder('', 'Act 9');
+      await hook.result.current.moveFolder('', 1);
+    });
+    expect(api.updateCampaignDocument).not.toHaveBeenCalled();
+    expect(api.orderGalleryFolders).not.toHaveBeenCalled();
+  });
+
   it("orders the pictures' folders alone, and renames a picture", async () => {
     m(api.listGallery).mockResolvedValue({ pictures: [PICTURE, { ...PICTURE, id: 'g2', folder: 'Act 2' }], folders: ['Act 1', 'Act 2'] });
     m(api.listCampaignDocuments).mockResolvedValue({ documents: [{ ...DOC, folder: 'Rules' }] });

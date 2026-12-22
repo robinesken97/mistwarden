@@ -1,7 +1,7 @@
 /** The Handouts list: three sources as one, newest first, folders joined by name. */
 import { describe, it, expect } from 'vitest';
 import {
-  documentAudience, galleryFolders, groupHandouts, handoutDate, handoutLead, handoutRows, pictureAudience, viewFolder,
+  documentAudience, galleryFolders, groupHandouts, handoutDate, handoutLead, handoutRows, pictureAudience, timeGroups, viewFolder,
 } from '../handouts';
 import type { CampaignDocument, GalleryPicture, PersonalNoteSummary } from '@/types';
 
@@ -56,18 +56,34 @@ describe('folders', () => {
       .toEqual(['', '', '', 'Act 1', 'Act 1/Arc', 'Rules', 'Rules/Combat', 'Handoutsx/a', 'Act/Lore']);
   });
 
-  it("joins by exact name: pictures' folders in the server's order, then the others by name, loose rows without a head", () => {
+  it("joins by exact name: no folder first, then pictures' folders in the server's order, then the others by name", () => {
     const pictures = [picture('p1', { folder: 'Zoo' }), picture('p2', { folder: 'Act 1' }), picture('loose')];
     const list = rows({
       pictures,
       documents: [doc('loose doc'), doc('in act', { folder: 'Handouts/Act 1', linkedAt: '2026-12-09T10:00:00Z' }), doc('book', { folder: 'Rules' }), doc('ten', { folder: 'Handouts/Part 10' })],
       notes: [note('two', { folder: 'Part 2' }), note('other case', { folder: 'act 1' })],
     });
-    const { loose, folders } = groupHandouts(list, galleryFolders(pictures, ['Zoo', 'Act 1']));
-    expect(loose.map((r) => r.id)).toEqual(['loose', 'loose doc']);
+    const [none, ...folders] = groupHandouts(list, galleryFolders(pictures, ['Zoo', 'Act 1']));
+    expect(none).toMatchObject({ name: '', title: 'No folder', order: null });
+    expect(none.rows.map((r) => r.id)).toEqual(['loose', 'loose doc']);
     expect(folders.map((f) => f.name)).toEqual(['Zoo', 'Act 1', 'act 1', 'Part 2', 'Part 10', 'Rules']);
     expect(folders[1].rows.map((r) => r.id)).toEqual(['in act', 'p2']);
     expect(folders.slice(0, 3).map((f) => f.order)).toEqual([{ up: false, down: true }, { up: true, down: false }, null]);
+  });
+
+  it('keeps a real folder called "No folder" apart, and has no such group when everything is filed', () => {
+    const named = rows({ documents: [doc('a', { folder: 'Handouts/No folder' }), doc('b')] });
+    expect(groupHandouts(named, []).map((f) => [f.name, f.title])).toEqual([['', 'No folder'], ['No folder', 'No folder']]);
+    expect(groupHandouts(rows({ documents: [doc('a', { folder: 'Rules' })] }), []).map((f) => f.name)).toEqual(['Rules']);
+  });
+
+  it('gives a player no folder of any kind, though the server sends them with documents and lore', () => {
+    const list = rows({
+      pictures: [picture('p', { folder: 'Secret' })],
+      documents: [doc('d', { folder: 'Handouts/Secret' })],
+      notes: [note('n', { fromGm: true, folder: 'Secret' })],
+    }, false);
+    expect(list.map((r) => r.folder)).toEqual(['', '', '']);
   });
 });
 
@@ -80,6 +96,35 @@ describe('dates', () => {
     expect(handoutDate(at(2026, 11, 22), true, now)).toBe('Today');
     expect(handoutDate(at(2026, 11, 14), false, now)).toBe('14 Dec');
     expect(handoutDate(at(2025, 11, 22), true, now)).toBe('22 Dec 2025');
+  });
+});
+
+describe('timeGroups', () => {
+  const at = (y: number, m: number, d: number, h = 12, min = 0) => new Date(y, m, d, h, min).toISOString();
+  const groups = (dates: Record<string, string>, now: Date) =>
+    timeGroups(rows({ documents: Object.entries(dates).map(([id, linkedAt]) => doc(id, { linkedAt })) }), now)
+      .map((g) => [g.title, g.rows.map((r) => r.id)]);
+
+  it('splits today from the rest of its month at local midnight, and months at their border', () => {
+    expect(groups({ a: at(2026, 11, 22, 0, 0), b: at(2026, 11, 21, 23, 59), c: at(2026, 11, 1, 0, 0), d: at(2026, 10, 30, 23, 59) }, new Date(2026, 11, 22, 21)))
+      .toEqual([['Today', ['a']], ['December', ['b', 'c']], ['November', ['d']]]);
+  });
+
+  it('names the year when it is another one', () => {
+    expect(groups({ a: at(2027, 0, 1, 0, 0), b: at(2026, 11, 31, 23, 59), c: at(2025, 11, 5) }, new Date(2027, 0, 2)))
+      .toEqual([['January', ['a']], ['December 2026', ['b']], ['December 2025', ['c']]]);
+  });
+
+  it("counts a server's clock running ahead as today, and returns no empty group", () => {
+    expect(groups({ a: at(2026, 11, 23, 0, 1) }, new Date(2026, 11, 22, 23, 59))).toEqual([['Today', ['a']]]);
+    expect(timeGroups([])).toEqual([]);
+  });
+
+  it('keeps entries of the same time in one order, however the server sent them', () => {
+    const same = [doc('x', { name: 'Same' }), doc('b'), doc('y', { name: 'Same' })];
+    const order = (documents: CampaignDocument[]) => timeGroups(rows({ documents }), new Date(2026, 11, 22))[0].rows.map((r) => r.id);
+    expect(order(same)).toEqual(['b', 'x', 'y']);
+    expect(order([...same].reverse())).toEqual(['b', 'x', 'y']);
   });
 });
 
