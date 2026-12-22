@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (dice log)
+- The Dice tab and the character page's roll log group entries under a head per person or turn with a bar for each round. An attack and its damage are one entry with the number to hit and the damage at the right; the dice, formula and sources open on a press. A natural 20 and a natural 1 show their own die.
+
 ### Added (what a roll belongs to)
 - A roll keeps what it belongs to, for the dice log to come: damage from the sheet, the roll menu, the inventory and a creature's card names the attack it follows, an attack says whether it is a critical hit (from 19 with Improved Critical), and a roll in a running fight carries the round, whose turn it is and the token that rolled. Players are told a turn as the turn order names it to them, never a hidden creature's. Older rolls and older clients keep working.
 - The dice log says a die that was rolled again and why ("Lucky: 1 → 14"), which only the stored roll knew.

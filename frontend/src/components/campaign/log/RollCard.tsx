@@ -75,9 +75,10 @@ function DiceBlock({ roll, title }: { roll: DiceRolledEvent; title?: string }) {
   const boxes = <RolledBoxes roll={roll} kind={kind} />;
   const count = diceCount(roll);
   const sums = (damageByType(roll) ?? []).filter((s) => s.type);
+  // A named block is a group: 16 of ink above and below its line.
   return (
-    <div data-dice-block className="flex flex-col gap-u12 border-t border-ink/12 py-3">
-      {title && <span className={cn('text-sm leading-5 font-semibold text-ink-muted', CAP)}>{title}</span>}
+    <div data-dice-block className={cn('flex flex-col gap-u12 border-t border-ink/12', title ? 'py-4' : 'py-3')}>
+      {title && <span className={cn('text-base leading-5 font-semibold text-brand', CAP)}>{title}</span>}
       {(count > 0 || formula) && (
         <div className="flex flex-wrap items-center gap-x-u12 gap-y-u8">
           {count > FOLD_AT ? <DiceFold count={count} face={null}>{boxes}</DiceFold> : boxes}
@@ -215,7 +216,7 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
             {figure}
           </div>
           {open && (
-            <div data-dice className="mt-u12 -mb-3">
+            <div data-dice className={rolls.length > 1 ? 'mt-u16 -mb-4' : 'mt-u12 -mb-3'}>
               {rolls.map((r, i) => <DiceBlock key={r.id ?? i} roll={r} title={rolls.length > 1 ? (i === 0 ? 'To hit' : 'Damage') : undefined} />)}
             </div>
           )}
