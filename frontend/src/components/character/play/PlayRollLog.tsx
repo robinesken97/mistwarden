@@ -1,7 +1,8 @@
 /**
  * The play page's roll log: one bar at the top of the screen, kept there while
  * the sheet scrolls. Closed it is a single line, the newest roll or cast with
- * its total at the right; it opens to the list, oldest at the top and newest at
+ * its total at the right and, where it is not the sheet's, whose it is in front;
+ * it opens to the list, oldest at the top and newest at
  * the bottom as the table's log, each entry a card: a roll is the dice panel's
  * own DiceResult (dense) in a framed card, a sheet line (a cast) is built like
  * it. A roll never opens it. Added for Mistwarden on 2026-12-11.
@@ -36,6 +37,8 @@ interface PlayRollLogProps {
   /** The dev page's ?attack=head variant of an attack's entry (EventLog); the app keeps the default. */
   attackInHead?: boolean;
   userId: string;
+  /** The sheet's name: the closed bar names the creature or person of a roll that is not its own. */
+  sheetName?: string;
   /** Users who are GMs of the campaign, to name who rolled; none without one. */
   gmUserIds?: ReadonlySet<string>;
   /** Says where the rolls go: the campaign's table, or this page alone. */
@@ -97,12 +100,13 @@ const columnsOf = (items: PlayLogItem[]) => combatColumns(
 );
 
 /** An event on the closed bar: what it was, and the damage or the d20 it rolled. */
-function EventBar({ event }: { event: CombatEventSent }) {
+function EventBar({ event, sheetName }: { event: CombatEventSent; sheetName?: string }) {
   const head = eventHead(event);
+  const actor = head.actor?.realName ?? head.actor?.name;
   const total = (head.damage ?? head.roll)?.total;
   return (
     <>
-      <span className={`min-w-0 flex-1 text-sm ${CAP}`}><EventLine head={head} /></span>
+      <span className={`min-w-0 flex-1 text-sm ${CAP}`}>{actor && actor !== sheetName && <><Who>{actor}</Who>{' '}</>}<EventLine head={head} /></span>
       {total !== undefined && <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{total}</span>}
     </>
   );
@@ -174,13 +178,17 @@ function LineCard({ entry, onResultColumn }: { entry: LineEntry; onResultColumn:
   );
 }
 
-export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, attackInHead = false, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
+export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, attackInHead = false, userId, sheetName, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const items = playLogItems(entries, events, viewerIsGm);
   const columns = columnsOf(items);
   const hasEvents = items.some((item) => item.kind === 'event');
   const newest = items[items.length - 1];
+  // Whose the newest roll is, as this reader is sent it (DiceResult's heading): its creature, or another person's name for a plain roll.
+  const subject = newest?.kind === 'roll'
+    ? newest.roll.realName || newest.roll.characterName || (newest.roll.userId !== userId ? newest.roll.userName || 'A deleted account' : null)
+    : null;
   // An event grows in place as its saves come in.
   const newestEvent = newest?.kind === 'event' ? newest.event : null;
 
@@ -199,16 +207,16 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="touch-target flex min-h-11 w-full items-center gap-3 rounded-t-[inherit] px-3 text-left text-ink sm:px-6 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
+        className="touch-target flex min-h-11 w-full items-center gap-3 rounded-t-[inherit] px-3 py-3 text-left text-ink sm:px-6 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand"
       >
         <span className={`shrink-0 text-sm font-semibold ${CAP}`}>Roll log</span>
         {!newest ? (
           <span className={`min-w-0 flex-1 text-sm text-ink-secondary ${CAP}`}>No rolls yet</span>
-        ) : newest.kind === 'event' ? <EventBar event={newest.event} /> : newest.kind === 'line' ? (
+        ) : newest.kind === 'event' ? <EventBar event={newest.event} sheetName={sheetName} /> : newest.kind === 'line' ? (
           <span className={`min-w-0 flex-1 text-sm ${CAP}`}><LineText text={newest.text} who={newest.who} short /></span>
         ) : (
           <>
-            <span className={`min-w-0 flex-1 text-sm font-bold ${CAP}`}>{rollName(newest.roll)}</span>
+            <span className={`min-w-0 flex-1 text-sm font-bold ${CAP}`}>{subject && subject !== sheetName && <><Who>{subject}</Who>{' '}</>}{rollName(newest.roll)}</span>
             <span className={`shrink-0 text-base font-bold [font-variant-numeric:lining-nums_tabular-nums] ${CAP}`}>{newest.roll.result}</span>
           </>
         )}

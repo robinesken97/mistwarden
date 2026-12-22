@@ -8,7 +8,7 @@ import type { DiceRollBreakdown } from '@/types';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { damageByType, soundDamageParts, type TypedRoll } from '@/utils/rules/effects/damageParts';
 
-// The server's kinds (validators/dice.ts) and `heal`, which the log reads off a purpose only ("Cure Wounds Healing"): the server stores no heal kind.
+// As the server's (validators/dice.ts, which its contract test holds to this list): the page sends the kind it reads off a purpose ("Cure Wounds Healing": heal).
 export const ROLL_KINDS = ['attack', 'save', 'check', 'damage', 'initiative', 'hitdie', 'custom', 'heal'] as const;
 export type RollKind = (typeof ROLL_KINDS)[number];
 
