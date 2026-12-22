@@ -290,7 +290,7 @@ export default function BlocksGallery() {
           </ul>
         </SettingsCard>
 
-        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, sub-headers in the accent without one. 12 px inside a block, 24 px between blocks">
+        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, group heads between two lines. 12 px inside a block, 24 px between blocks">
           <BlockStack>
             <Block>
               <BlockHeader icon={Wand2}>Spell</BlockHeader>

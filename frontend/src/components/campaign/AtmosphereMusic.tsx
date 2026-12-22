@@ -302,7 +302,7 @@ export function QueueList({ isGM, userId }: { isGM: boolean; userId: string | un
 
   return (
     <section aria-label="Queue">
-      <div className="mb-3 flex min-h-8 items-center justify-between gap-2">
+      <div className="group-head-row">
         <BlockHeader tone="sub">Up next</BlockHeader>
         {isGM && (
           <span className="flex items-center gap-3 text-sm text-ink-secondary">
