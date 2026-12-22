@@ -54,18 +54,26 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoo
         // In the phone sheet the row text stands on the head's lines, and the fill reaches past them. Without a note the first row's words stand 24 px of ink under the head.
         className={cn('grid gap-x-1.5 max-sm:-mx-3', !note && 'max-sm:-mt-u16', symbols ? 'grid-cols-[0_auto_1fr_1.25rem_auto_1.25rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
         <div ref={list} role="menu" aria-label={`${verb} ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown} className="col-span-full grid grid-cols-subgrid">
-        {rows.map((row, i) => (
+        {rows.map((row, i) => {
+          // "1st level": the ordinal stands in a slot of its own width; "Ritual" is one word.
+          const [ordinal, word] = row.label.split(' ');
+          return (
           <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
             onClick={() => onChoose(row.choice)}
             className="col-span-full grid min-h-11 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) [[data-side=top]_&]:[order:var(--flipped)]">
-            <span className={cn('col-start-2 mx-1.5 text-start whitespace-nowrap lining-nums', CAP)}>{row.label}</span>
+            {/* The slot is as wide as "2nd", the widest ordinal in every theme font (the hidden line over it), so "level" starts on one x. */}
+            <span className={cn('col-start-2 mx-1.5 text-start whitespace-nowrap lining-nums tabular-nums', CAP)}>{word ? <><span className="inline-block before:invisible before:block before:h-0 before:content-['2nd']">{ordinal}</span> {word}</> : row.label}</span>
             {symbols && <span className="col-start-4 flex justify-center text-ink-secondary">{row.what?.symbol}</span>}
+            {/* A dice term takes tabular figures here: with proportional ones "1d8" and "2d8" do not stand under each other. */}
             {/* The words stand on their column's middle, on one line: only a sentence wraps (WebKit broke "same effect" in a menu sized too narrow). */}
-            <span className={cn('text-center text-sm leading-5 text-ink-secondary [font-variant-numeric:lining-nums] has-[[data-dice-term]]:text-base', symbols ? 'col-start-5' : 'col-start-3', typeof row.what?.text === 'string' && row.what.text.length > 24 ? 'max-w-56 justify-self-center text-balance' : 'whitespace-nowrap', CAP)}>{row.what?.text}</span>
+            <span className={cn('text-center text-sm leading-5 text-ink-secondary [font-variant-numeric:lining-nums] has-[[data-dice-term]]:text-base [&_[data-dice-term]]:tabular-nums', symbols ? 'col-start-5' : 'col-start-3', typeof row.what?.text === 'string' && row.what.text.length > 24 ? 'max-w-56 justify-self-center text-balance' : 'whitespace-nowrap', CAP)}>{row.what?.text}</span>
             {symbols && <span className="col-start-6 flex justify-center text-ink-secondary">{row.what?.after}</span>}
-            <span className={cn('mx-1.5 justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', symbols ? 'col-start-8' : 'col-start-4', CAP)}>{row.left}</span>
+            {/* At the end of its column, so "left" stands on one x and a longer count grows to the left. Where the sheet is too narrow
+                for "1 pact + 2 left" it wraps: nowrap would push every row's count off the screen. */}
+            <span className={cn('mx-1.5 justify-self-end text-end text-balance text-sm text-ink-muted lining-nums tabular-nums', symbols ? 'col-start-8' : 'col-start-4', CAP)}>{row.left}</span>
           </button>
-        ))}
+          );
+        })}
         </div>
         {foot}
       </div>

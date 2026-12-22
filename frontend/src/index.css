@@ -54,6 +54,7 @@
      per theme so they always clear WCAG AA (themes.ts deriveReadableTokens).
      Use `-ink` whenever the color is text. */
   --color-brand-ink: rgb(var(--rgb-brand-ink));
+  --color-on-brand: rgb(var(--rgb-on-brand));
   --color-accent-ink: rgb(var(--rgb-accent-ink));
   --color-spirit-ink: rgb(var(--rgb-spirit-ink));
   --color-danger-ink: rgb(var(--rgb-danger-ink));
@@ -503,6 +504,7 @@
        these defaults match the Mistwarden palette (the default theme) so the app renders
        correctly during the first paint, before a theme is applied. */
     --rgb-brand-ink: 186 175 230;
+    --rgb-on-brand: 22 18 40;
     --rgb-brand-text: 59 59 59;
     --rgb-brand-hover: 179 167 228;
     --rgb-danger-fill: 200 70 60;
