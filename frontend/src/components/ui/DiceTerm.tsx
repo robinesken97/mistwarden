@@ -99,7 +99,7 @@ export default function DiceTerm({ groups, size, tap = true, after, className }:
         const plus = i < groups.length - 1;
         const tail = plus ? <span data-plus="" className={cn('font-medium text-ink-muted', CAP)}>+</span> : after;
         return (
-          <span key={i} className="flex items-start [&:has(+[data-wrapped])_[data-plus]]:hidden">
+          <span key={i} className="flex items-start [&:has(+[data-wrapped])_[data-plus]]:sr-only">
             {i > 0 && <span aria-hidden="true" data-lead="" className={cn("hidden font-medium text-ink-muted after:content-['+'] [[data-wrapped]>&]:block", big ? 'mr-3.5' : 'mr-2.5', CAP)} />}
             <span className={cn('grid justify-items-start gap-y-3', !!tail && 'grid-cols-[max-content_1fr]')}>
               {term}
