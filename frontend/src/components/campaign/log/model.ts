@@ -34,11 +34,11 @@ export interface LogTurnHead {
   at: string;
   /** Every entry under it is DM only. */
   dmOnly: boolean;
-  /** Null: fewer than two results, or an amount in it is not told. */
+  /** Null: fewer than two amounts, or one is not told. */
   sum: LogSum | null;
 }
 
-/** What the turn's targets took and got back. `type` null: several types ("54 damage"). DM-only entries count only where all are. */
+/** What the turn's rows say their targets took and got back. `type` null: several types. DM-only entries count only where all are. */
 export interface LogSum { damage: { total: number; type: DamageType | null } | null; heal: number | null }
 
 /** An attack, a spell with its targets, a roll: a box of its own unless `joined`. */
@@ -103,13 +103,15 @@ export interface LogState {
   text: string;
   /** `set`: it is on. `proposed`: it waits for the DM. `notSet`: the event is applied and this was not put on ("not set"). The last two reach the DM only. */
   status: 'set' | 'proposed' | 'notSet';
+  /** The players are not sent it. */
+  dmOnly: boolean;
 }
 
 export type LogPart =
   /** `tone`: the small ring's, as LogRing. */
   | { kind: 'spell'; name: string; tone: SpellKind }
   | { kind: 'weapon'; name: string }
-  /** `dc` null: not told, the abilities stand alone. Several abilities: the target may choose. */
+  /** `dc` null: not told, the abilities stand alone. Several abilities: the target may choose. None: the row's name says it. */
   | { kind: 'save'; dc: number | null; abilities: AbilityKey[] }
   /** What changed the damage: half, Resisted, Immune, Vulnerable. */
   | { kind: 'mark'; mark: MarkKind }
@@ -124,7 +126,7 @@ export interface LogMiddle {
     | { kind: 'dice'; dice: LogDie[] }
     /** Three dice or more: "8d6 + 3". */
     | { kind: 'term'; expression: string }
-    /** No roll was made: this condition or effect decided it. `dmOnly`: the players are not told which. */
+    /** No roll was made: this condition or effect decided it, its name stands where the caption does (over it, where there is one). `dmOnly`: the players are not told which. */
     | { kind: 'reason'; name: string; dmOnly: boolean }
     /** The total alone: the die is not told. */
     | { kind: 'total'; total: number }
@@ -152,15 +154,15 @@ export type LogResult =
     basis: 'rolled' | 'taken';
     /** False: only proposed to the DM, drawn muted. */
     applied: boolean;
-    /** The damage types under the figure. `amount` null: the share of this type is not told, or it is the only type. */
+    /** The damage types under the figure. `amount` null: the share of this type is not told, or it is the only one. */
     types: Array<{ type: DamageType; amount: number | null }>;
   }
   | {
     kind: 'word';
-    /** "Hit", "Miss", "Success", "Fail", "Waiting", "DM's call", "No effect", "Not healed". */
+    /** "Hit", "Miss", "Success", "Fail", "Waiting", "DM's call", "Not healed". */
     word: string;
     tone: 'success' | 'danger' | 'plain' | 'muted';
-    /** "automatic", or why a creature was not healed ("undead"). */
+    /** "automatic", "No effect", or why a creature was not healed ("undead"). */
     caption: string | null;
   };
 
@@ -175,12 +177,12 @@ export interface LogDie {
   rerolled?: { from: number; reason: string };
 }
 
-/** Dice of one term, or a flat number alone (`dice` empty). */
+/** Every die of one damage type (a plain roll: every die) with its flat number, or a flat number alone (`dice` empty). */
 export interface LogTerm {
   dice: LogDie[];
   /** The dice are taken off (Bane). */
   negative?: true;
-  /** The flat part that stands after the dice; on the last term of its type. */
+  /** The flat number that stands after the dice; null for none. */
   bonus: number | null;
   /** Null: no damage, or its type is not told. */
   type: DamageType | null;
@@ -193,7 +195,7 @@ export interface LogRollLine {
   /** The formula as the log writes it; null where it is not told. */
   expression: string | null;
   mode: 'advantage' | 'disadvantage' | null;
-  /** Why it was rolled in that mode ("Poisoned"). */
+  /** Why it was rolled in that mode ("Poisoned"), or in none ("Invisible, Poisoned cancel"). */
   reason: string | null;
   /** What the rules added, by name ("Disciple of Life +4"). */
   added: RollTerm[];
