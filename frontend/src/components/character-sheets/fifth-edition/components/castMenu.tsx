@@ -35,7 +35,8 @@ export default function CastMenu({ name, rows, onChoose }: { name: string; rows:
     // One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets.
     <div ref={list} role="menu" aria-label={`Cast ${name}`} data-cast-menu="" onKeyDown={onKeyDown}
       // In the phone sheet the row text stands on the head's lines, and the fill reaches past them.
-      className="grid min-w-64 grid-cols-[0_auto_minmax(0,1fr)_auto_0] gap-x-3 max-sm:-mx-3">
+      // The minimum width holds "same effect" beside "1 pact left": WebKit's first layout sizes the menu too narrow for it and breaks the words.
+      className="grid min-w-80 grid-cols-[0_auto_minmax(0,1fr)_auto_0] gap-x-3 max-sm:-mx-3">
       {rows.map((row, i) => (
         <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
           // The second click of a double click is not a second choice.
@@ -45,7 +46,7 @@ export default function CastMenu({ name, rows, onChoose }: { name: string; rows:
           {/* The words stand on the column's middle; their symbol hangs left of them in a slot of its own, with an empty one opposite. */}
           <span className="grid min-w-0 grid-cols-[1.125rem_auto_1.125rem] items-center justify-center gap-x-1.5 text-sm leading-5 text-ink-secondary">
             <span className="flex justify-center">{row.what?.symbol}</span>
-            <span className={cn('min-w-0 text-center [font-variant-numeric:lining-nums]', CAP)}>{row.what?.text}</span>
+            <span className={cn('min-w-0 text-center text-balance [font-variant-numeric:lining-nums]', CAP)}>{row.what?.text}</span>
           </span>
           <span className={cn('justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', CAP)}>{row.left}</span>
         </button>
