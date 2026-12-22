@@ -173,6 +173,7 @@ describe('the attack a damage roll belongs to', () => {
     ['a secret attack, the damage open', () => roll('alice', { ...attack, secret: true })],
     ['another creature\'s attack', () => roll('alice', { ...attack, characterName: 'Pellow' })],
     ['a roll that is no attack', () => roll('alice', { ...attack, kind: 'check' })],
+    ['a die rolled alone for an attack', () => roll('alice', { ...attack, expression: '1d6' })],
     ['a row from before kinds', async () => (await prisma.diceRoll.create({ data: { campaignId, userId: ids.alice, expression: '1d20', result: 9, breakdown: {}, characterName: 'Aldra', purpose: 'Longsword Attack' } })).id],
     ['an id that is no roll', () => Promise.resolve(randomUUID())],
     ['no id at all, a number', () => Promise.resolve(7)],

@@ -148,7 +148,8 @@ export interface CombatRoll {
 
 /**
  * The attack roll a damage roll may name: this roller's own in this campaign, for the same creature and sent to the same
- * members. Anything else would tell a reader of the damage of an attack they were not sent, or whose it was.
+ * members, and with a d20 (a die rolled alone for an attack is not the attack). Anything else would
+ * tell a reader of the damage of an attack they were not sent, or whose it was.
  */
 async function attackOf(
   id: string,
@@ -157,7 +158,7 @@ async function attackOf(
   const { breakdown, ...same } = damage;
   const attack = await prisma.diceRoll.findFirst({ where: { id, kind: 'attack', ...same }, select: { breakdown: true } });
   const readers = (b: unknown) => JSON.stringify([rollSheet(b)?.characterId ?? null, rollNamedTo(b)?.sort() ?? null]);
-  return attack && readers(attack.breakdown) === readers(breakdown) ? id : undefined;
+  return attack && keptD20(attack.breakdown as unknown as RollResult) !== null && readers(attack.breakdown) === readers(breakdown) ? id : undefined;
 }
 
 /**

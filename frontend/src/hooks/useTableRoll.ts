@@ -38,7 +38,7 @@ export function useTableRoll(
       : socket ? await socket.rollDice({ ...roll, ...attackFor(roll) }) : { ok: false as const, error: 'Not connected to server' };
     if (!answer.ok) showToast(`Roll not made: ${answer.error}`, 'error');
     else {
-      if (roll.kind === 'attack') lastAttacks.set(creatureOf(roll), { id: answer.id, name: attackName(roll), at: Date.now() });
+      rememberAttack(roll, answer.id);
       onMade?.(answer.id);
     }
     return answer.ok;
@@ -48,18 +48,39 @@ export function useTableRoll(
 /** How long after an attack a damage roll still counts as its. */
 const ATTACK_KEPT_MS = 10 * 60 * 1000;
 
-/** The last attack made here for each creature, shared by the sheet, the roll menu, the inventory and the creature's card. */
-const lastAttacks = new Map<string, { id: string; name: string; at: number }>();
+/** The attacks made here, newest first, shared by the sheet, the roll menu, the inventory and the creature's card. */
+let lastAttacks: Array<{ id: string; roll: DiceRollEvent; at: number }> = [];
 
-const creatureOf = (roll: DiceRollEvent) => roll.tokenId ?? roll.characterId ?? roll.characterName ?? '';
-/** What was attacked with: the label without the rules' reason and a repeated attack's number ("Longsword 2"). */
-const attackName = (roll: DiceRollEvent) => splitReason(roll.label ?? '', roll.purpose).what.replace(/ \d+$/, '');
+/** The character a roll is made for: a roll that spends something names it only there. */
+const characterOf = (roll: DiceRollEvent) =>
+  roll.characterId ?? roll.foretold?.characterId ?? roll.dieAction?.characterId ?? roll.extraD20?.characterId ?? roll.grantedDie?.characterId;
+
+/** One creature's rolls do not all carry the same id: judged by the surest one both have, so two goblins stay two. */
+function sameCreature(a: DiceRollEvent, b: DiceRollEvent): boolean {
+  for (const idOf of [(r: DiceRollEvent) => r.tokenId, characterOf, (r: DiceRollEvent) => r.characterName]) {
+    if (idOf(a) && idOf(b)) return idOf(a) === idOf(b);
+  }
+  return false;
+}
+
+/** What a roll is made with: its label, or its purpose's where it has none, without the rules' reason. */
+const rolledWith = (roll: DiceRollEvent) => splitReason(roll.label ?? rollKindLabel({ purpose: roll.purpose }).label, roll.purpose).what;
+
+/** A die rolled alone for an attack (Bardic Inspiration's) is not the attack. */
+function rememberAttack(roll: DiceRollEvent, id: string): void {
+  if (roll.kind !== 'attack' || !/d20(?!\d)/i.test(roll.expression)) return;
+  const at = Date.now();
+  lastAttacks = [{ id, roll, at }, ...lastAttacks.filter((a) => at - a.at <= ATTACK_KEPT_MS)];
+}
 
 /** The creature's last attack, for damage of the same weapon or spell: "Longsword", "Longsword (Two-handed)", "Longsword 2". */
 function attackFor(roll: DiceRollEvent): Pick<DiceRollEvent, 'attackRollId'> {
-  const last = roll.kind === 'damage' ? lastAttacks.get(creatureOf(roll)) : undefined;
-  if (!last?.name || Date.now() - last.at > ATTACK_KEPT_MS || !roll.label?.startsWith(last.name)) return {};
-  return /^$|^ \(| \d+$/.test(roll.label.slice(last.name.length)) ? { attackRollId: last.id } : {};
+  const last = roll.kind === 'damage' ? lastAttacks.find((a) => sameCreature(a.roll, roll)) : undefined;
+  if (!last || Date.now() - last.at > ATTACK_KEPT_MS) return {};
+  // A repeated attack's number ("Longsword 2") is not the weapon's name.
+  const name = rolledWith(last.roll).replace(/ \d+$/, '');
+  const label = rolledWith(roll);
+  return name && label.startsWith(name) && /^$|^ \(| \d+$/.test(label.slice(name.length)) ? { attackRollId: last.id } : {};
 }
 
 function withKind(roll: DiceRollEvent, purpose: string): DiceRollEvent {
