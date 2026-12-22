@@ -8,6 +8,7 @@
  *   and nothing of a creature out of their sight;
  * - healing, an effect and a cast only told (`heal`, `effect`, `cast`) go the same way, to the targets chosen;
  * - hit points are read again when the event is applied, so a drop to 0 is judged by what the creature has then;
+ * - an apply that fails part way, or meets another, lands every part of the event once;
  * - a spell cast again while it is held keeps the new rows (the client saves the sheet after it sent the request).
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -28,6 +29,8 @@ import { clearOffers } from '../../services/reactions';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { seenBy } from '../../services/effects';
 import * as damageHandlers from '../handlers/damage';
+import { CLOSING, refuseEventWrites } from '../../__tests__/helpers/refuseEventWrites';
+import * as effectControl from '../../services/effectControl';
 import { SRD_SPECIES_FEATURES } from '../../utils/rules/effects/srdFeatures.species';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import type { Socket as ClientSocket } from 'socket.io-client';
@@ -348,14 +351,18 @@ describe('putting the effect on', () => {
     expect(gmTarget(eventId!).consequences).toEqual([{ kind: 'effect', name: 'Levitate', status: 'applied', effectId: expect.any(String) }]);
   });
 
-  it('puts no effect on a target whose damage failed, and leaves it proposed for the GM', async () => {
+  it('puts no effect on a target whose damage failed, and leaves both for the GM to apply', async () => {
     const hurt = jest.spyOn(damageHandlers, 'damageToken').mockRejectedValueOnce(new Error('hit points unavailable'));
     try {
       const { eventId } = await save('gm', { targetTokenIds: ['orc'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+4' } });
       expect(hurt).toHaveBeenCalled();
       expect(await rows()).toHaveLength(0);
-      expect(last('gm', eventId!)!.stage).toBe('applied');
+      expect(last('gm', eventId!)!.stage).toBe('resolved');
       expect(gmTarget(eventId!).consequences).toEqual([{ kind: 'condition', condition: 'blinded', status: 'proposed' }]);
+      // Applied again, both land.
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      expect(names(await rows())).toEqual(['Sunburst']);
+      expect(gmTarget(eventId!)).toMatchObject({ damage: { amount: 5, applied: true }, consequences: [{ status: 'applied' }] });
     } finally {
       hurt.mockRestore();
     }
@@ -763,3 +770,123 @@ describe('hit points read again when the event is applied', () => {
 
 // The fixtures below serve the tests of the commits that follow.
 void [AC];
+
+describe('an event applied where a write or a send fails, and applied again', () => {
+  let allowWrites = async () => {};
+  const refuseWrites = async (when: string) => { allowWrites = await refuseEventWrites(campaignId, when); };
+  const sheetHp = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as { hp: { current: number } }).hp.current;
+  const orcHp = async () => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'orc')!.hp!.current;
+  const apply = (eventId?: string) => ask('gm', 'combat.apply', { eventId });
+  const REST = { ok: false, error: 'Not all of it could be applied. Apply it again for the rest.' };
+  const DONE = { ok: false, error: 'That event is applied already' };
+  /** Five damage and Blinded on the orc (a token) and Brannoc (a sheet), both failing the save. */
+  const sunburst = async () => {
+    const { eventId } = await save('gm', { targetTokenIds: ['orc', 'bob'], ability: 'con', spell: { name: 'Sunburst', slotLevel: 8 }, damage: { expression: '1d1+4' } });
+    if (last('gm', eventId!)!.targets[1].pending) await ask('bob', 'combat.save', { eventId, tokenId: 'bob', choice: 'fail' });
+    await until(() => ['resolved', 'applied'].includes(last('gm', eventId!)?.stage ?? ''), 'the resolved event');
+    return eventId!;
+  };
+  const landedOnce = async (eventId: string) => {
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+    expect(names(await rows())).toEqual(['Sunburst', 'Sunburst']);
+    expect(last('gm', eventId)).toMatchObject({ stage: 'applied', targets: Array(2).fill({ damage: { amount: 5, applied: true }, consequences: [{ status: 'applied', effectId: expect.any(String) }] }) });
+    expect(await apply(eventId)).toEqual(DONE);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+  };
+  beforeEach(() => automation({ effects: 'suggest' }));
+  afterEach(async () => { await allowWrites(); jest.restoreAllMocks(); });
+
+  it('lands the damage and the effect once where the event could not be closed', async () => {
+    const eventId = await sunburst();
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    expect(await apply(eventId)).toEqual(REST);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('takes the change back from the one target whose part could not be written, and lands only the rest the second time', async () => {
+    const eventId = await sunburst();
+    await refuseWrites(`NEW.data->'targets'->1->'damage'->>'applied' = 'true'`);
+    expect(await apply(eventId)).toEqual(REST);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 300]);
+    expect((await rows()).map((r) => r.targetTokenId)).toEqual(['orc']);
+    // The players hear of no amount yet: the event still waits.
+    expect(last('alice', eventId)?.targets.map((t) => t.damage?.amount) ?? []).not.toContain(5);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('puts no row on where the event could not say so, and leaves the damage dealt', async () => {
+    const eventId = await sunburst();
+    await refuseWrites(`NEW.data->'targets'->0->'consequences'->0->>'status' = 'applied'`);
+    expect(await apply(eventId)).toEqual(REST);
+    expect([await orcHp(), await sheetHp(rogueId)]).toEqual([10, 295]);
+    expect(await rows()).toHaveLength(0);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('answers the GM\'s own event under auto, and leaves what failed for combat.apply', async () => {
+    await automation({ effects: 'auto' });
+    await refuseWrites(CLOSING);
+    const eventId = await sunburst();
+    expect(last('gm', eventId)).toMatchObject({ stage: 'resolved' });
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    await landedOnce(eventId);
+  });
+
+  it('heals once, and only once the maximum the same spell raises is up', async () => {
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'heal', mapId, actorTokenId: 'pc', heal: { expression: '5' }, targetTokenIds: ['bob'], spell: { name: 'Aid', slotLevel: 2 } });
+    await refuseWrites(`NEW.data->'targets'->0->'consequences'->0->>'status' = 'applied'`);
+    expect(await apply(eventId)).toEqual(REST);
+    expect(await sheetHp(rogueId)).toBe(300);
+    await allowWrites();
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    await sheet(rogueId, { ...rogue(), hp: { maximum: 300, current: 290, temporary: 0 } });
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(await sheetHp(rogueId)).toBe(290);
+    expect(names(await rows())).toEqual(['Aid']);
+  });
+
+  it('lands a waiting hit\'s damage once', async () => {
+    const { eventId } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4' }, stopAfterHit: true });
+    expect(await ask('alice', 'combat.damage', { eventId, additions: [] })).toMatchObject({ ok: true });
+    await refuseWrites(CLOSING);
+    expect(await apply(eventId)).toEqual(REST);
+    await allowWrites();
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(await orcHp()).toBe(10);
+  });
+
+  it('counts a change as landed where only what follows it failed', async () => {
+    const eventId = await sunburst();
+    const after = jest.spyOn(effectControl, 'controlSavesOnDamage').mockRejectedValue(new Error('no reader could be told'));
+    expect(await apply(eventId)).toEqual({ ok: true });
+    expect(after).toHaveBeenCalledTimes(2);
+    await landedOnce(eventId);
+  });
+
+  it('lands once where two GMs apply at once, and where another apply comes between the check and the write', async () => {
+    const eventId = await sunburst();
+    const answers = await Promise.all([apply(eventId), apply(eventId)]);
+    expect(answers).toEqual(expect.arrayContaining([{ ok: true }, DONE]));
+    await landedOnce(eventId);
+
+    const { eventId: other } = await ask('alice', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d1+29' }, damage: { expression: '1d1+4' } });
+    const real = damageHandlers.damageToken;
+    jest.spyOn(damageHandlers, 'damageToken').mockImplementationOnce(async (...args) => {
+      await prisma.$executeRaw`UPDATE "CombatEvent" SET data = jsonb_set(data, '{stage}', '"applied"') WHERE id = ${other}`;
+      return real(...args);
+    });
+    await apply(other);
+    expect(await orcHp()).toBe(10);
+  });
+});
