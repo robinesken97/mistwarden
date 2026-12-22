@@ -48,7 +48,6 @@ const KNOWN: ReadonlyMap<string, { icon: StateIcon; kind: StateKind }> = new Map
   paralyzed: { icon: 'paralyzed', kind: 'harmful' },
   petrified: { icon: 'petrified', kind: 'harmful' },
   poisoned: { icon: 'poisoned', kind: 'harmful' },
-  poison: { icon: 'poisoned', kind: 'harmful' },
   prone: { icon: 'prone', kind: 'harmful' },
   restrained: { icon: 'restrained', kind: 'harmful' },
   stunned: { icon: 'stunned', kind: 'harmful' },

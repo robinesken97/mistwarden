@@ -36,10 +36,10 @@ export type CutMode = 'ink' | 'word' | 'name';
  * Cuts a 24-unit symbol drawn at `size` px to what is drawn in it, so a gap is a gap between ink (the approved log's script
  * does the same). Run again on the cut box it changes nothing.
  */
-export function cutToInk(svg: SVGSVGElement, size: number, mode: CutMode) {
-  if (!svg.getBBox) return;
+export function cutToInk(svg: SVGSVGElement, size: number, mode: CutMode): boolean {
+  if (!svg.getBBox) return false;
   const box = svg.getBBox();
-  if (!box.width) return;
+  if (!box.width) return false;
   const k = size / 24;
   const stroked = [...svg.querySelectorAll('path')].some((path) => !['', 'none'].includes(getComputedStyle(path).stroke));
   const px = stroked ? 0.8 / k : 0;
@@ -51,14 +51,21 @@ export function cutToInk(svg: SVGSVGElement, size: number, mode: CutMode) {
   svg.style.height = `${(height * k) / 16}rem`;
   // The box is the ink of the shapes, the stroke's outer half outside it. Beside a name the sketch clips it at the box.
   svg.style.overflow = mode === 'name' ? 'hidden' : 'visible';
+  return true;
 }
 
 /** A symbol cut to its ink. `flat`: it takes no height of its line and hangs out of it, so it never moves the words. */
 export function Cut({ size, mode = 'ink', flat = false, className, children }: { size: number; mode?: CutMode; flat?: boolean; className?: string; children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
+  const done = useRef<{ svg: SVGSVGElement; key: string }>(null);
+  // Measuring forces a layout, so only for a symbol, size or mode not cut yet.
+  // shortcut: one mounted in a hidden box stays uncut until its row is drawn again; watch its size if the log ever mounts hidden.
   useLayoutEffect(() => {
     const svg = ref.current?.querySelector('svg');
-    if (svg) cutToInk(svg, size, mode);
+    if (!svg) return;
+    const key = `${size} ${mode} ${svg.innerHTML}`;
+    if (done.current?.svg === svg && done.current.key === key) return;
+    if (cutToInk(svg, size, mode)) done.current = { svg, key };
   });
   // The stroke of a path and a rect keeps its 1.6 px at every size, the other shapes' is scaled, as the sketch draws its symbols.
   return <span ref={ref} className={cn('flex shrink-0 [&_:is(path,rect)]:[vector-effect:non-scaling-stroke]', flat && 'h-0 items-center', className)}>{children}</span>;

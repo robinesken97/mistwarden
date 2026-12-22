@@ -80,7 +80,9 @@ function extras(roll: LogRollLine | null): string[] {
   if (!roll) return [];
   const again = roll.terms.flatMap((t) => t.dice).flatMap((d) => (d.rerolled ? [`Rerolled a ${d.rerolled.from} (${d.rerolled.reason}).`] : []));
   const added = roll.added.map((a) => `${a.text}.`);
-  return [...(roll.mode && roll.reason ? [`${capital(roll.mode)}: ${roll.reason}.`] : []), ...added, ...again];
+  // No mode where the two cancel: the reason alone says why it was rolled straight.
+  const why = roll.reason ? [`${roll.mode ? `${capital(roll.mode)}: ${roll.reason}` : capital(roll.reason)}.`] : [];
+  return [...why, ...added, ...again];
 }
 
 function Sentences({ notes, lines, className }: { notes: readonly LogNote[]; lines: readonly string[]; className?: string }) {
@@ -88,7 +90,7 @@ function Sentences({ notes, lines, className }: { notes: readonly LogNote[]; lin
   return (
     <div data-log-notes="" className={cn('text-sm leading-5 text-ink-muted', className)}>
       {notes.map((note, i) => <p key={`n${i}`}>{noteText(note)}</p>)}
-      {lines.map((line) => <p key={line}>{line}</p>)}
+      {lines.map((line, i) => <p key={`l${i}`}>{line}</p>)}
     </div>
   );
 }

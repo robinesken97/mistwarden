@@ -5,9 +5,10 @@
 // It draws what `model.ts` hands it and decides nothing. Which rows are open is kept here, by their keys.
 // ============================================
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { EyeOff, Heart } from 'lucide-react';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import { useMinuteClock } from '@/hooks/useMinuteClock';
 import { cn } from '@/utils/cn';
 import LogRow, { Name } from './LogRow';
 import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model';
@@ -54,6 +55,7 @@ function Sum({ sum }: { sum: LogSum }) {
 }
 
 function TurnHead({ head }: { head: LogTurnHead }) {
+  useMinuteClock(); // "just now" moves on while nothing else happens
   return (
     <header data-log-turn="" className="flex min-h-6 items-center gap-2 pr-2 pl-1.5">
       <LogRing ring={head.ring} name={head.name.text} head />
@@ -92,7 +94,7 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
           row={row}
           label={asked.get(row.key)}
           open={open.has(row.key)}
-          onToggle={() => onToggle(row.key)}
+          onToggle={onToggle}
           ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
           // The head over the box says it where all of it is the DM's; else the box's first row does.
           dmNote={i === 0 && entry.dmOnly && !headSaysDm}
@@ -127,11 +129,12 @@ function Group({ group, open, onToggle, afterRound, first }: { group: LogGroup; 
 
 export default function LogStream({ blocks, defaultOpen }: { blocks: readonly LogBlock[]; /** Row keys open at first. */ defaultOpen?: readonly string[] }) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(defaultOpen));
-  const toggle = (key: string) => setOpen((before) => {
+  // The same function for good, so a row that did not change is not drawn again.
+  const toggle = useCallback((key: string) => setOpen((before) => {
     const next = new Set(before);
     if (!next.delete(key)) next.add(key);
     return next;
-  });
+  }), []);
   return (
     // Text as the approved sketch draws it: the browser's own smoothing, not the app's thinner one, and figures that are not tabular in formulas.
     <div className="@container/log [-webkit-font-smoothing:auto] [&_[data-dice-term]]:[font-variant-numeric:lining-nums]!">

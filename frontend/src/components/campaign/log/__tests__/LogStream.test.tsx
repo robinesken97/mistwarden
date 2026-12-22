@@ -1,7 +1,11 @@
 // Added for Mistwarden on 2026-12-22.
-import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { createElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { knownStateIcon } from '@/utils/tokenStates';
+import type { LogBlock, LogRollLine } from '../model';
 import LogStream from '../LogStream';
+import { Cut } from '../parts';
 import { EVENING, LONG, STATES, openable } from '@/pages/dev/logRows/samples';
 
 const row = (container: HTMLElement, key: string) => container.querySelector<HTMLElement>(`[data-log-row="${key}"]`)!;
@@ -82,7 +86,8 @@ describe('the log rows', () => {
 
   it("finds a spell's ring by the spell's name, not as a school", () => {
     const { container } = render(<LogStream blocks={EVENING} />);
-    const ring = (key: string) => row(container, key).querySelector('[aria-hidden="true"]')!.innerHTML;
+    // The drawing alone: the two rings differ in colour anyway.
+    const ring = (key: string) => row(container, key).querySelector('[aria-hidden="true"]')!.firstElementChild!.innerHTML;
     expect(ring('fireball-head')).not.toBe(ring('misty'));
   });
 
@@ -129,5 +134,54 @@ describe('the log rows', () => {
     const { container } = render(<LogStream blocks={EVENING} />);
     expect(container.querySelector('[data-log-group="tamsin"] [data-log-sum="heal"]')).toHaveTextContent(/^7 healing$/);
     expect(container.querySelector('[data-log-group="tamsin"] [data-log-sum="damage"]')).toHaveTextContent('11 Fire damage');
+  });
+
+  it('says why a roll was straight, and both of two dice rolled again', () => {
+    const rerolled = { from: 1, reason: 'Halfling Luck' };
+    const hit: LogRollLine = {
+      terms: [{ dice: [{ faces: 20, value: 12, rerolled }, { faces: 20, value: 14, rerolled }], bonus: 2, type: null }],
+      total: 28, expression: null, mode: null, reason: 'Invisible, Poisoned cancel', added: [],
+    };
+    const base = EVENING.find((block) => block.kind === 'group')!;
+    if (base.kind !== 'group') throw new Error('no group');
+    const [entry] = base.entries;
+    const blocks: LogBlock[] = [{ ...base, entries: [{ ...entry, head: null, rows: [{ ...entry.rows[0], key: 'straight', details: { kind: 'roll', of: 'roll', roll: hit, notes: [] } }] }] }];
+    const errors = vi.spyOn(console, 'error');
+    const { container } = render(<LogStream blocks={blocks} defaultOpen={['straight']} />);
+    const lines = [...container.querySelectorAll('[data-log-notes] p')].map((p) => p.textContent);
+    expect(lines).toEqual(['Invisible, Poisoned cancel.', 'Rerolled a 1 (Halfling Luck).', 'Rerolled a 1 (Halfling Luck).']);
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
+  });
+
+  it('gives the "Poison" effect its symbol here only, never to a damage term', () => {
+    const { container } = render(<LogStream blocks={EVENING} />);
+    expect(row(container, 'poisoned').querySelector('[data-state] svg')).not.toBeNull();
+    expect(knownStateIcon('Poison')).toBeFalsy();
+  });
+
+  it('moves "just now" on while nothing else happens', () => {
+    vi.useFakeTimers();
+    const base = EVENING.find((block) => block.kind === 'group' && block.head)!;
+    if (base.kind !== 'group' || !base.head) throw new Error('no turn head');
+    const { container } = render(<LogStream blocks={[{ ...base, head: { ...base.head, at: new Date().toISOString() } }]} />);
+    expect(container.querySelector('time')).toHaveTextContent('just now');
+    act(() => { vi.advanceTimersByTime(120_000); });
+    expect(container.querySelector('time')).toHaveTextContent('2 min ago');
+    vi.useRealTimers();
+  });
+
+  it('measures a symbol again only when the symbol or its size changes', () => {
+    const measure = vi.fn(() => ({ x: 4, y: 2, width: 16, height: 20 }) as DOMRect);
+    const svgs = SVGElement.prototype as SVGElement & { getBBox?: () => DOMRect };
+    svgs.getBBox = measure;
+    const cut = (size: number, d: string) => createElement(Cut, { size, children: <svg viewBox="0 0 24 24"><path d={d} /></svg> });
+    const { rerender } = render(cut(16, 'M4 2h16'));
+    rerender(cut(16, 'M4 2h16'));
+    expect(measure).toHaveBeenCalledTimes(1);
+    rerender(cut(12, 'M4 2h16'));
+    rerender(cut(12, 'M4 2v20'));
+    expect(measure).toHaveBeenCalledTimes(3);
+    delete svgs.getBBox;
   });
 });

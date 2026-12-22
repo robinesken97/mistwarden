@@ -5,7 +5,7 @@
 // same lighter surface.
 // ============================================
 
-import { Fragment, useId, type ReactNode } from 'react';
+import { Fragment, memo, useId, type ReactNode } from 'react';
 import { BowArrow, EyeOff, Heart, ShieldCheck, ShieldHalf, Skull, Sword } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
@@ -38,7 +38,8 @@ export function Name({ name }: { name: LogName }) {
 
 function State({ state }: { state: LogState }) {
   const down = state.kind === 'down' || state.kind === 'killed';
-  const icon = state.kind === 'condition' || state.kind === 'effect' ? knownStateIcon(state.text) : null;
+  // The sketch's "Poison" effect wears the Poisoned symbol here; elsewhere "Poison" is a damage type.
+  const icon = state.kind === 'condition' || state.kind === 'effect' ? knownStateIcon(/^poison$/i.test(state.text) ? 'Poisoned' : state.text) : null;
   const word = state.kind === 'down' ? 'Down' : state.kind === 'killed' ? 'Killed' : capital(state.text);
   const pending = state.status !== 'set';
   return (
@@ -244,7 +245,7 @@ const LINE_DOWN = 'w-px self-stretch bg-hairline';
 interface LogRowProps {
   row: LogRowData;
   open: boolean;
-  onToggle: () => void;
+  onToggle: (key: string) => void;
   /** A hairline over it: every row but a box's first, and none beside an open one. */
   ruled?: boolean;
   /** Say "DM only" in the second line. */
@@ -254,7 +255,7 @@ interface LogRowProps {
   className?: string;
 }
 
-export default function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, className }: LogRowProps) {
+function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, className }: LogRowProps) {
   const detailsId = useId();
   const { ring, name, states, second, middle, result, tint, details } = row;
   const opens = details !== null;
@@ -275,7 +276,7 @@ export default function LogRow({ row, open, onToggle, ruled = false, dmNote = fa
       )}
     >
       <Tag
-        {...(opens ? { type: 'button' as const, onClick: onToggle, 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined } : {})}
+        {...(opens ? { type: 'button' as const, onClick: () => onToggle(row.key), 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined } : {})}
         className={cn(GRID, opens && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink')}
       >
         <span className="flex h-0 items-center justify-center"><LogRing ring={ring} name={name.text} /></span>
@@ -294,3 +295,5 @@ export default function LogRow({ row, open, onToggle, ruled = false, dmNote = fa
     </div>
   );
 }
+
+export default memo(LogRow);
