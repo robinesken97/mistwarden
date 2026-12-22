@@ -24,7 +24,8 @@
  * - no secret event, no secret roll, no `trigger.fired` / `trigger.resolved` (the GM's open trigger cards,
  *   services/areaTriggers.ts openTriggers, are re-sent through `trigger.fired`);
  * - the REST reads a page makes on load: the campaign, the roster, the map, its areas, the dice history, another
- *   player's sheet (read by all members, by design: services/sheetHp.ts), NPC sheets and another's choices (404).
+ *   player's sheet (read by all members, by design: services/sheetHp.ts), NPC sheets and another's choices (404);
+ * - a document shown to one player by name, its picture, and the event that says a list changed.
  * The GM is checked to receive each sentinel in each form a member's check looks for (AC_FORMS and the rest), in both
  * stretches, so a sentinel that never left the server cannot make a check pass.
  *
@@ -37,7 +38,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { cleanupUsers, createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { clearState, getState, setState } from '../initiativeState';
@@ -779,6 +780,91 @@ describe('the REST reads a page makes on load', () => {
       'advancement', 'automation', 'id', 'inspirationAsPoints', 'inspirationEffect', 'name', 'optionalRules', 'requireLevelUpApproval', 'rules', 'trackEncumbrance',
     ]);
     expect(JSON.stringify(res.body)).not.toMatch(/@test\.mistwarden\.local|"passwordHash"|"email"|"foretold"/);
+  });
+});
+
+/**
+ * A document the GM shows to Alice alone, written in the campaign, with a map picture in it: the list, the read, the asset
+ * list and the picture are the GM's and hers. Then it is shown to Bob in her place. `documents.changed` reaches those whose
+ * own list changed, with the campaign's id alone; the rest hear nothing, and nobody is told who else sees it.
+ */
+describe('a document shown to one player by name', () => {
+  const TITLE = `Sealed Letter ${runId}`;
+  const agents = {} as Record<Who | 'stranger', ReturnType<typeof request.agent>>;
+  const stretch = {} as Record<Who, Array<[string, unknown]>>;
+  let documentId: string, pictureId: string, strangerId: string;
+  const documents = () => `/api/campaigns/${campaignId}/documents`;
+  const capture = async (body: object) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await agents.gm.patch(`${documents()}/${documentId}`).send(body)).status).toBe(200);
+    await barrier();
+    for (const who of WHO) stretch[who] = [...heard[who]];
+  };
+  /** What each may read of it: the list, the document, the asset list, the picture inside it. */
+  const reads = async (who: Who) => {
+    const [list, read, docs, maps, picture] = await Promise.all([
+      agents[who].get(documents()), agents[who].get(`/api/assets/documents/${documentId}`),
+      agents[who].get(`/api/assets?campaignId=${campaignId}&type=DOCUMENT`), agents[who].get(`/api/assets?campaignId=${campaignId}&type=MAP`),
+      agents[who].get(`/api/assets/${pictureId}`),
+    ]);
+    const assets = JSON.stringify([docs.body, maps.body]);
+    return { list: list.body, read: read.status, picture: picture.status, assets, all: JSON.stringify([list.body, read.body, assets, picture.body]) };
+  };
+
+  beforeAll(async () => {
+    strangerId = (await createTestUser({ email: email('stranger'), displayName: 'Sweep stranger' })).id;
+    for (const who of [...WHO, 'stranger'] as const) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    pictureId = (await prisma.asset.create({ data: {
+      type: 'MAP', scope: 'CAMPAIGN', campaignId, uploadedById: ids.gm, filename: 'letter.png', originalName: 'letter.png',
+      mimeType: 'image/png', fileSize: 1, filePath: '/nonexistent/letter.png', name: `Letter seal ${runId}`,
+    } })).id;
+    const written = await agents.gm.post('/api/assets/documents').send({ name: TITLE, format: 'md', content: `![](/api/assets/maps/${pictureId})`, scope: 'CAMPAIGN', campaignId });
+    expect(written.status).toBe(201);
+    documentId = written.body.asset.id;
+    await capture({ hidden: true, shownTo: [ids.alice] });
+  });
+  afterAll(async () => {
+    await agents.gm.delete(`/api/assets/${documentId}`);
+    await prisma.asset.deleteMany({ where: { id: { in: [documentId, pictureId] } } });
+    await cleanupUsers([strangerId]);
+  });
+
+  it('reads whole to the GM and to Alice, and to no one else', async () => {
+    for (const who of WHO) {
+      const got = await reads(who);
+      const sees = who === 'gm' || who === 'alice';
+      expect({ who, listed: got.list.documents.length, read: got.read, picture: got.picture }).toEqual({ who, listed: sees ? 1 : 0, read: sees ? 200 : 404, picture: sees ? 200 : 404 });
+      expect({ who, inAssets: [documentId, pictureId].map((id) => got.assets.includes(id)) }).toEqual({ who, inAssets: [sees, sees] });
+      if (!sees) expect(got.all).not.toMatch(new RegExp(`${TITLE}|${documentId}`));
+      if (who !== 'gm') expect(got.all).not.toContain('shownTo');
+    }
+    expect((await agents.gm.get(documents())).body.documents[0]).toMatchObject({ hidden: true, shownTo: [ids.alice] });
+    expect((await agents.alice.get(documents())).body.documents[0].hidden).toBe(false);
+    expect((await agents.stranger.get(documents())).status).toBe(403);
+    for (const id of [`documents/${documentId}`, documentId, pictureId]) expect((await agents.stranger.get(`/api/assets/${id}`)).status).toBe(404);
+  });
+
+  const changes = (who: Who) => stretch[who].filter(([event]) => event === 'documents.changed').map(([, payload]) => payload);
+  it('told everyone who lost it, and not Alice, who sees it as before', () => {
+    expect(Object.fromEntries(WHO.map((who) => [who, changes(who)]))).toEqual({
+      gm: [{ campaignId }], alice: [], bob: [{ campaignId }], carl: [{ campaignId }], spec: [{ campaignId }],
+    });
+    for (const who of WHO) expect(JSON.stringify(stretch[who])).not.toMatch(new RegExp(`${TITLE}|${documentId}`));
+  });
+
+  it('shown to Bob in her place: both are told, Carl and the spectator are not, and the reads follow', async () => {
+    await capture({ hidden: true, shownTo: [ids.bob] });
+    expect(Object.fromEntries(WHO.map((who) => [who, changes(who)]))).toEqual({
+      gm: [{ campaignId }], alice: [{ campaignId }], bob: [{ campaignId }], carl: [], spec: [],
+    });
+    for (const who of MEMBERS) {
+      const got = await reads(who);
+      expect({ who, read: got.read, picture: got.picture }).toEqual({ who, read: who === 'bob' ? 200 : 404, picture: who === 'bob' ? 200 : 404 });
+    }
   });
 });
 

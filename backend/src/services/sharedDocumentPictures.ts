@@ -9,7 +9,8 @@
 //
 // "Shared with the campaign" is what the campaign's document list shows and
 // its members may read: a document linked to it (CampaignDocument), and one
-// written or uploaded in it (a CAMPAIGN document of that campaign). Of those,
+// written or uploaded in it (a CAMPAIGN document of that campaign), but for
+// those the GM keeps from the member who asks (utils/documentViewers.ts). Of those,
 // only the ones whose text the campaign's GM controls now count, since
 // showing the picture is the GM's choice: a document the GM uploaded or
 // wrote, written in the campaign or linked to it from their own library or
@@ -18,7 +19,7 @@
 // there, a global one someone else uploaded and the GM linked, and a
 // document of another campaign linked to it (whose GM, later someone else,
 // could rewrite it), count for nothing. The members of the campaign are exactly
-// those the document is shared with.
+// those the document is shared with, unless the GM hides it or lists some.
 //
 // A picture counts when the document's text holds its address,
 // `/api/assets/<kind>/<id>`, with no letter, digit, hyphen or underscore
@@ -52,6 +53,7 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { storedFilePath } from '../utils/storedPath';
 import { errorCode } from '../utils/errors';
+import { maySeeDocument } from '../utils/documentViewers';
 
 /** How much of a document is read for addresses: far more than any handout, so a picture's address past it does not count. */
 export const MAX_SCANNED_BYTES = 1024 * 1024;
@@ -306,8 +308,8 @@ function countsFor(doc: SharedDocument, campaignId: string, gms: ReadonlySet<str
 
 /**
  * For each of `campaignIds`, which of `candidates` (asset ids of that
- * campaign's library) the documents shared with it name; a picture counts
- * only for its own campaign.
+ * campaign's library) the documents of it that `userId`, a member who is not
+ * its GM, may see name; a picture counts only for its own campaign.
  *
  * Each statement reads one table, by an index or whole, and the rest is
  * put together here: a statement joining the documents' pictures to the
@@ -319,7 +321,8 @@ function countsFor(doc: SharedDocument, campaignId: string, gms: ReadonlySet<str
  */
 export async function picturesInSharedDocuments(
   campaignIds: string[],
-  candidates: ReadonlySet<string>
+  candidates: ReadonlySet<string>,
+  userId: string
 ): Promise<Map<string, Set<string>>> {
   const result = new Map<string, Set<string>>();
   if (campaignIds.length === 0 || candidates.size === 0) return result;
@@ -341,10 +344,10 @@ export async function picturesInSharedDocuments(
       where: { type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId: { in: [...gmsOf.keys()] }, uploadedById: { in: gmIds } },
       select,
     }),
-    prisma.campaignDocument.findMany({ where: { campaignId: { in: [...gmsOf.keys()] } }, select: { campaignId: true, assetId: true, hidden: true } }),
+    prisma.campaignDocument.findMany({ where: { campaignId: { in: [...gmsOf.keys()] } }, select: { campaignId: true, assetId: true, hidden: true, shownTo: true } }),
   ]);
-  // Mistwarden, 2026-12-12: a document the GM has hidden from the players lends them none of its pictures.
-  const hiddenIn = new Set(links.filter((link) => link.hidden).map((link) => `${link.campaignId}:${link.assetId}`));
+  // Mistwarden, 2026-12-12: a document the GM keeps from this player lends them none of its pictures.
+  const hiddenIn = new Set(links.filter((link) => !maySeeDocument(link, userId, false)).map((link) => `${link.campaignId}:${link.assetId}`));
   const linkedDocs = links.length === 0 ? [] : await prisma.asset.findMany({
     where: { id: { in: [...new Set(links.map((link) => link.assetId))] }, type: 'DOCUMENT', uploadedById: { in: gmIds } },
     select,
@@ -357,7 +360,7 @@ export async function picturesInSharedDocuments(
   const byId = new Map(linkedDocs.map((doc) => [doc.id, doc]));
   for (const link of links) {
     const doc = byId.get(link.assetId);
-    if (doc && !link.hidden && countsFor(doc, link.campaignId, gmsOf.get(link.campaignId) ?? new Set(), true)) count(doc.id, link.campaignId);
+    if (doc && !hiddenIn.has(`${link.campaignId}:${link.assetId}`) && countsFor(doc, link.campaignId, gmsOf.get(link.campaignId) ?? new Set(), true)) count(doc.id, link.campaignId);
   }
   if (counts.size === 0) return result;
 
