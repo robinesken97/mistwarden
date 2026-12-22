@@ -140,3 +140,25 @@ it('names who rolled, muted and short, when it is not the sheet\'s own player, a
   expect(within(own).getByText('(you rolled)')).toHaveClass('sr-only');
   expect(within(own).queryByText('Ilse')).toBeNull();
 });
+
+const bar = (given: Partial<DiceRolledEvent>) => {
+  render(<PlayRollLog entries={[{ key: 'r1', kind: 'roll', roll: { ...roll, ...given } }]} userId="me" sheetName="Tamsin" where="Here." />);
+  return screen.getByRole('button', { name: /roll log/i });
+};
+
+it.each([
+  ['another creature\'s roll', { userId: 'dm', userName: 'Arlo', characterName: 'Hooded Stranger' }, 'Roll logHooded Stranger Initiative17'],
+  ['the viewer\'s own roll for another creature', { characterName: 'Goblin' }, 'Roll logGoblin Initiative17'],
+  ['the GM\'s copy of a hidden creature\'s', { userId: 'dm', characterName: 'Unknown creature', realName: 'Night Hag' }, 'Roll logNight Hag Initiative17'],
+  ['another person\'s roll without a creature', { userId: 'tomas', userName: 'Tomas', characterName: null }, 'Roll logTomas Initiative17'],
+])('names %s on the closed bar', (_what, given, read) => {
+  expect(bar(given)).toHaveTextContent(read);
+});
+
+it.each([
+  ['the sheet\'s own roll', {}],
+  ['a roll another person made for the sheet', { userId: 'dm', userName: 'Arlo' }],
+  ['the viewer\'s own roll without a creature', { characterName: null }],
+])('puts no name before %s on the closed bar', (_what, given) => {
+  expect(bar(given).textContent).toBe('Roll logInitiative17');
+});

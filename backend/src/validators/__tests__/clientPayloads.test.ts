@@ -13,6 +13,7 @@ import { ReactionResolveSchema } from '../economy';
 import { FormCharacterSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
 import { AreaMoveSchema } from '../movement';
+import { DiceRollSchema } from '../dice';
 
 const fixture = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/services/__tests__/fixtures/clientPayloads.json'), 'utf8')) as Record<string, unknown>;
 
@@ -45,4 +46,16 @@ describe('the client\'s payloads', () => {
       }
     });
   }
+});
+
+// The page reads a roll's kind off its purpose (rollKinds.ts rollKindLabel) and sends it with `dice.roll`: each must pass.
+describe("the kinds of roll the client sends", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/utils/rollKinds.ts'), 'utf8');
+  const kinds = [...(source.match(/export const ROLL_KINDS = \[([^\]]*)\]/)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]);
+
+  it('are read from the client', () => expect(kinds).toContain('attack'));
+
+  it('are all kinds the server takes', () => {
+    expect(kinds.filter((kind) => !DiceRollSchema.safeParse({ expression: '1d8', kind }).success)).toEqual([]);
+  });
 });

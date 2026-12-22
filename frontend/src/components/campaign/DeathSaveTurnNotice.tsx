@@ -65,13 +65,20 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
  * are (compact/BottomSheet.tsx), mounted after an open panel, so it is in
  * front of it; a dialog opened later is in front of it. Compact: under the
  * header, clear of the bottom bar. Wide: at the foot of the map, clear of the
- * panel, its chat field and the toasts at the top right. A screen under 640 px high scrolls it. Mounted once.
+ * panel, its chat field and the toasts at the top right, 16 px under the
+ * header at most. Once it does not fit it scrolls, held at the newest
+ * (column-reverse). The scroller is 12 px wider than the cards: its bar lies
+ * beside them, and their shadows are not cut at the sides. Mounted once.
  */
 export function TableNoticeHost() {
   return (
     <FloatingLayer>
-      <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 flex justify-center px-3 min-[1024px]:top-auto min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]">
-        <div ref={setFloatSlot} className="pointer-events-auto flex w-full max-w-[48rem] flex-col gap-2 empty:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))] [@media(max-height:40rem)]:max-h-[calc(100dvh-8rem)] [@media(max-height:40rem)]:overflow-y-auto" />
+      <div className="pointer-events-none fixed inset-x-0 top-[calc(3.5rem+env(safe-area-inset-top))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-50 flex items-start justify-center px-3 min-[1024px]:top-[calc(4.5rem+env(safe-area-inset-top))] min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))] min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]">
+        <div className="pointer-events-auto flex max-h-full w-full max-w-[48rem] flex-col has-[>div>:empty]:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
+          <div className="-mx-3 -mb-3 flex min-h-0 flex-col-reverse overflow-y-auto px-3 pb-3">
+            <div ref={setFloatSlot} className="flex shrink-0 flex-col gap-2" />
+          </div>
+        </div>
       </div>
     </FloatingLayer>
   );

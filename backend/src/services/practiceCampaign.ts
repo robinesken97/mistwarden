@@ -925,6 +925,7 @@ const PRACTICE_ROLLS: ReadonlyArray<{ roll: DiceRollInput; faces: number[]; toke
   { roll: { expression: '1d20+2', kind: 'initiative', characterName: 'Wolf', purpose: 'Initiative', label: 'Initiative +2' }, faces: [13], token: 'Wolf' },
   { roll: { expression: '1d10+2', kind: 'hitdie', characterName: PRACTICE_CHARACTER_NAME, purpose: 'Spend a Hit Die (Fighter)', label: 'Fighter d10 (1)' }, faces: [8] },
   { roll: { expression: '1d20', kind: 'custom', characterName: 'Warden', purpose: 'Climbing Check', label: 'Climbing +0' }, faces: [9] },
+  { roll: { expression: '1d8+2', kind: 'heal', characterName: 'Scout', purpose: 'Cure Wounds', label: 'Cure Wounds (Healing 1d8+2)' }, faces: [5] },
   { roll: { expression: '3d6' }, faces: [4, 2, 5] },
   { roll: { expression: '1d20+2', kind: 'check', characterName: 'Cellar Rat', purpose: 'Stealth Check', label: 'Stealth +2', secret: true }, faces: [17], token: 'Cellar Rat' },
 ];
