@@ -848,6 +848,96 @@ describe('a character in a form: its page, and who may revert it', () => {
 });
 
 /**
+ * The beasts a druid may take (services/transform.ts formOptions, `character.form.options`): the character's player and the
+ * GM alone are answered, each row with exactly five fields. Nothing of the stat block, no creature the feature refuses, none
+ * of a source or campaign that is not theirs; the campaign's own creatures reach the GM only, since a name may give one away.
+ */
+describe('the beasts a character may become', () => {
+  const FIELDS = ['challengeRating', 'creatureType', 'id', 'name', 'speed'];
+  const MARK = `Marker${runId}`;
+  const HIDDEN_TAG = `custom:sweep-${runId}`;
+  type Row = Record<string, unknown> & { name: string };
+  type Listed = Reply & { options?: Row[] };
+  const options = (who: Who, characterId: string) => ask(who, 'character.form.options', { characterId }) as Promise<Listed>;
+  const named = (what: string) => `${what} ${runId}`;
+  const mine = (answer: Listed) => (answer.options ?? []).map((o) => o.name).filter((n) => n.includes(runId));
+  let druidId = '', npcDruidId = '', otherCampaignId = '';
+
+  beforeAll(async () => {
+    const druid = toJson(sheet('Rowan', { class: 'Druid', classes: [{ name: 'Druid', level: 2 }], level: 2, featuresAndTraits: [{ name: 'Wild Shape', uses: { max: 2, used: 0, recharge: 'short' } }] }));
+    druidId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Rowan', gameSystem: 'FIFTH_EDITION', data: druid } })).id;
+    npcDruidId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: 'Sedge', gameSystem: 'FIFTH_EDITION', data: druid } })).id;
+    otherCampaignId = (await prisma.campaign.create({ data: { name: `Elsewhere ${runId}`, ownerId: ids.carl, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
+    await prisma.librarySource.create({ data: { tag: HIDDEN_TAG, edition: '2014' } });
+    await prisma.campaignSource.create({ data: { campaignId, tag: HIDDEN_TAG, allowed: false } });
+    const creature = (name: string, extra: Record<string, unknown> = {}, speed = '40 ft.') => ({
+      name: named(name), gameSystem: 'FIFTH_EDITION' as const, source: 'srd', challengeRating: '1/4', creatureType: 'Medium beast', size: { width: 1, height: 1 },
+      imageUrl: `/api/assets/tokens/${MARK}`,
+      statBlock: {
+        ac: 12, hpMax: 9, speed, notes: MARK, abilities: { str: 10, dex: 12, con: 12, int: 3, wis: 12, cha: 6 },
+        traits: [{ name: MARK, description: MARK }], actions: [{ name: MARK, description: MARK }],
+      },
+      ...extra,
+    });
+    await prisma.creatureTemplate.createMany({ data: [
+      creature('Marten'),
+      creature('Imported Marten', { source: `custom:${MARK}` }),
+      creature('Shambler', { creatureType: 'Medium undead' }),
+      creature('Beastmaster', { creatureType: 'Medium humanoid (beastfolk)' }),
+      creature('Great Elk', { challengeRating: '1/2' }),
+      creature('Kestrel', {}, '10 ft., fly 60 ft.'),
+      creature('Otter', {}, '20 ft., swim 40 ft.'),
+      creature('Barred Marten', { source: HIDDEN_TAG }),
+      creature('Own Marten', { source: 'homebrew', campaignId }),
+      creature('Foreign Marten', { source: 'homebrew', campaignId: otherCampaignId }),
+    ] });
+  });
+  afterAll(async () => {
+    await prisma.creatureTemplate.deleteMany({ where: { name: { endsWith: ` ${runId}` }, imageUrl: `/api/assets/tokens/${MARK}` } });
+    await prisma.librarySource.deleteMany({ where: { tag: HIDDEN_TAG } });
+    await prisma.campaignSource.deleteMany({ where: { campaignId, tag: HIDDEN_TAG } });
+    await prisma.character.deleteMany({ where: { id: { in: [druidId, npcDruidId] } } });
+    await prisma.campaign.deleteMany({ where: { id: otherCampaignId } });
+  });
+
+  it('gives its player those it may take and nothing else, five fields each', async () => {
+    const answer = await options('alice', druidId);
+    expect(answer.ok).toBe(true);
+    expect(mine(answer)).toEqual([named('Imported Marten'), named('Marten')]);
+    expect(Object.keys(answer).sort()).toEqual(['ok', 'options']);
+    for (const row of answer.options!) expect(Object.keys(row).sort()).toEqual(FIELDS);
+    expect(JSON.stringify(answer)).not.toContain(MARK);
+  });
+
+  it('gives the GM the campaign\'s own creatures too, still five fields, none of another campaign or a barred source', async () => {
+    const answer = await options('gm', druidId);
+    expect(mine(answer)).toEqual([named('Imported Marten'), named('Marten'), named('Own Marten')]);
+    for (const row of answer.options!) expect(Object.keys(row).sort()).toEqual(FIELDS);
+    expect(JSON.stringify(answer)).not.toContain(MARK);
+  });
+
+  it('refuses another player and a spectator, the same for a character of the GM\'s as for one that is not there', async () => {
+    const nobody = await options('bob', randomUUID());
+    expect(nobody).toEqual({ ok: false, error: 'Character not found' });
+    for (const who of ['bob', 'carl'] as const) for (const id of [druidId, npcDruidId]) expect(await options(who, id)).toEqual(nobody);
+    expect(await options('alice', npcDruidId)).toEqual(nobody);
+    for (const id of [druidId, npcDruidId]) expect(await options('spec', id)).toEqual({ ok: false, error: 'A spectator cannot change a character' });
+  });
+
+  it('refuses a socket of no campaign, and the GM of another one', async () => {
+    const stranger = await server.connectClient(await server.loginAs(ids.carl));
+    const listed = () => stranger.timeout(10000).emitWithAck('character.form.options', { characterId: druidId }) as Promise<Listed>;
+    expect(await listed()).toEqual({ ok: false, error: 'Not authenticated to a campaign' });
+    await prisma.campaignMembership.create({ data: { userId: ids.carl, campaignId: otherCampaignId, role: 'GM', characterIds: [] } });
+    const joined = new Promise((resolve) => { stranger.once('authenticated', resolve); });
+    stranger.emit('authenticate', { campaignId: otherCampaignId });
+    await joined;
+    expect(await listed()).toEqual({ ok: false, error: 'Character not found' });
+    stranger.disconnect();
+  });
+});
+
+/**
  * A form's hit points (Mistwarden, 2026-12-20): the bars, their numbers and the party overview show a character's form's
  * hit points (utils/characterHp.ts `form`), so they go out with the hit points, to exactly whom the hit points go. The GM
  * turns the Warden's bar on, so every member is sent its sheet's hit points but not its sheet (services/sheetHp.ts),

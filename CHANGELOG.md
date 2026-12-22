@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the beasts a druid may become)
+- The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
+- Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.
+
 ### Fixed (an ended effect ends its concentration)
 - When the last effect of a concentration spell ends, the caster's concentration on it ends too, and damage asks for no more saves, where the effect is the whole spell (Bless, Hold Person). It stays while another creature or an area still has the spell, and for a spell that goes on without a creature in it (Web, Entangle, Hunter's Mark, Branding Smite, Faerie Fire, Mislead, Pass without Trace) or that the SRD effects do not hold by concentration (Heat Metal, Eyebite). A spell's full duration, Dispel Magic and a long rest end it for every spell.
 
