@@ -7,6 +7,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (feature pools on the sheet)
 - Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
 
+### Fixed (extra dice on attacks)
+- A critical hit also doubles the dice put on the damage roll from "Can be added" (Sneak Attack, Divine Smite); flat bonuses stay as they are.
+- With Improved Critical (or Superior Critical), a 19 (or 18) on a weapon attack is a critical hit: the sheet offers the critical damage, as for a 20. A spell attack still needs a 20, on the sheet and in the combat log.
+- Rage's bonus is offered only on a melee attack made with Strength, Divine Strike's die is radiant, and a feature named like "Sneak Attack (2d6)" follows the Sneak Attack rule and keeps the damage type symbols in the log.
+- Bless and Bane dice are rolled with attacks from the sheet and the roll picker, spell attacks included; a GM-only effect stays out of an open roll, which the attack's roll menu says, and a natural 20 still counts with them.
+- A rider switched off by hand on an attack is on again at the next cast of its spell, and Spiritual Weapon no longer gets Dueling's +2 damage.
+
 ### Fixed (small numbers of the 5E rules)
 - Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
 - Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). A hidden Hunter's Mark keeps its row under the weapon, its switch off. The sheet's roll menu tells the DM where one was left out. Secret rolls count them.

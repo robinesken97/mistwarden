@@ -5,7 +5,7 @@ import type { CharacterData } from '@/types';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
-import { attackDamageRoll, listedAttacks, sheetAttackModifiers } from './sheetAttacks';
+import { attackDamageRoll, attackRollDice, listedAttacks, sheetAttackModifiers } from './sheetAttacks';
 import type { EffectView } from '@/types/effects';
 import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
@@ -274,7 +274,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
       if (!atk.name) continue;
       // Attack roll
       const atkBonus = atk.attackBonus ?? 0;
-      const atkExpr = `1d20${fmt(atkBonus)}`;
+      const atkExpr = `1d20${attackRollDice(atk, mods, data)}${fmt(atkBonus)}`;
       combat.push({
         label:             `${atk.name} (Attack ${fmt(atkBonus)})`,
         expression:        atkExpr,
