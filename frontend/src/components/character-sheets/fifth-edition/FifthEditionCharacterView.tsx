@@ -30,6 +30,7 @@ import type { DiceRolledEvent } from '@/types';
 import { EquipmentPlaces } from './components/EquipmentPlaces';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
+import DeathButtons from './components/DeathButtons';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { ConcentrationTile, SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
@@ -901,6 +902,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           </span>
         ))}
       </section>
+      {live?.death && <DeathButtons sheet={data} actions={live.death} />}
     </div>
   );
 

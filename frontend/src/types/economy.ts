@@ -33,7 +33,12 @@ export interface TurnEconomy {
   moving?: 'climb' | 'swim';
   /** This turn's weapon changes that were free (`economy.equip`); the GM and the token's player see it. Absent for none; cleared with the turn. */
   weaponChanges?: number;
+  /** Each Dash and Disengage taken this turn, in order (`economy.set` `undo` takes the last back); the GM and the token's player see it. */
+  taken?: TakenMove[];
 }
+
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, and whether ki paid for it. */
+export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
 export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 'ready' | 'search' | 'useObject';
@@ -51,6 +56,8 @@ export interface EconomyUseRequest {
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
+  /** 1 ki paid for it (Step of the Wind): kept on the record so taking it back returns it. */
+  ki?: true;
 }
 
 /** `economy.set`: the economy by hand; `readied: null` drops a readied action. */
@@ -64,6 +71,8 @@ export interface EconomySetRequest {
     moving?: 'climb' | 'swim' | null;
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
     surprised?: boolean;
+    /** Take the last Dash or Disengage back and free the slot it marked; `of` is how many there are, so it happens once. */
+    undo?: { action: TakenMove['action']; of: number };
   };
 }
 

@@ -71,7 +71,12 @@ export interface TurnEconomy {
   moving?: 'climb' | 'swim';
   /** This turn's weapon changes that were free (economy.equip, utils/rules/equipCosts.ts). Absent for none; gone with the next turn start. */
   weaponChanges?: number;
+  /** Each Dash and Disengage taken this turn, in order, so the last one can be taken back (economy.set `undo`). */
+  taken?: TakenMove[];
 }
+
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, and whether ki paid for it (the client spends and returns the ki). */
+export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true }
 
 /** Nothing spent. */
 export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });
@@ -79,9 +84,9 @@ export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, r
 /** A combatant's economy, fresh where a stored fight from before C-p07 has none. */
 export const economyOf = (entry: CombatantEntry): TurnEconomy => entry.economy ?? freshEconomy();
 
-/** The economy without what a readied action waits for and the count of free weapon changes: the table sees the action spent, not the plan. */
+/** The economy without what a readied action waits for, the count of free weapon changes and what paid for a Dash: the table sees the action spent, not the plan. */
 function withoutTrigger(economy: TurnEconomy): TurnEconomy {
-  const { readied: _readied, weaponChanges: _weaponChanges, ...rest } = economy;
+  const { readied: _readied, weaponChanges: _weaponChanges, taken: _taken, ...rest } = economy;
   return rest;
 }
 

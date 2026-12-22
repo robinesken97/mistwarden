@@ -1121,6 +1121,13 @@ select:not([multiple], [size]) {
 .slot-quantity:has([role=combobox]) { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
 /* The slot's width is the row's inline --slots. */
 .library-row-slots:has(> .library-row-cell > .slot-quantity input) { --slots: 4rem !important; }
+/* The turn card's Bonus and Use (StandardActions): one over the other in a narrow card, side by side where the row has room for both.
+   Both stay direct children of the cell, so each still counts as a filled control of the row (the frame rules below). */
+[data-turn-action] .library-row-cell:has(> button + button) { flex-direction: column; gap: .5rem; }
+@container (min-width: 26rem) {
+  [data-turn-action] .library-row-slots:has(> .library-row-cell > button + button) { --slots: 10.75rem !important; }
+  [data-turn-action] .library-row-cell:has(> button + button) { flex-direction: row; gap: .75rem; }
+}
 /* Under an attack, whose roll tiles are 44 px: a row's ring stands centred in a column as wide, so rings, tiles and text stand on the attack's two lines; --row-text is where that text starts. */
 [data-attack-entry] { --row-text: 3.5rem; }
 [data-attack-entry] .library-row-static.library-row-slots { grid-template-columns: 2.75rem minmax(0, 1fr) var(--slots,); }

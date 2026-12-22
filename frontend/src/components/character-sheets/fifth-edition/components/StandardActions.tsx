@@ -9,7 +9,9 @@
  * start a contest against the creature selected on the map). An action in
  * force reads Active, and line 2 says until when in the accent; tapping
  * Active takes it back; a readied action reads Fire for the DM (ready.fire). Ready asks for its trigger, Shove for prone or push,
- * in the row's details. Out of a fight the economy does not exist: the
+ * in the row's details. Where the sheet has Cunning Action or Step of the Wind
+ * (useBonusMoves), Dash, Disengage and Hide have Bonus in a second slot, and
+ * Active stands in the slot that was taken last. Out of a fight the economy does not exist: the
  * section keeps its one line of the standard actions.
  */
 
@@ -21,6 +23,7 @@ import { useGameStore, useEffectsOfCharacter } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useBonusMoves } from '@/components/character/useBonusMoves';
 import { StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { ActionDisc } from '@/components/campaign/tokenCard/stateTone';
 import { RowGroup } from '@/components/ui/Row';
@@ -88,6 +91,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
 
   const tokenId = combatant.tokenId;
   const economy: TurnEconomy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
+  const turn = useBonusMoves({ characterId: characterId!, tokenId, economy, socket, say: (problem) => showToast(problem, 'error') });
   const said = (answer: { ok: boolean; error?: string }) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); };
   const set = (patch: Parameters<typeof socket.setEconomy>[0]['patch']) => void socket.setEconomy({ tokenId, patch }).then(said);
   // In By hand the server never marks the slot, so a used action does not lock the buttons there.
@@ -103,12 +107,14 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
     }
     if (key === 'ready' && !extra.trigger) { setOpen(open === 'ready' ? null : 'ready'); return; }
     setOpen(null);
+    // Dash and Disengage go through the one guard their Bonus button has.
+    if (key === 'dash' || key === 'disengage') { void turn.take(key, false); return; }
     void socket.takeStandardAction({ tokenId, action: key, ...(extra.trigger && { trigger: extra.trigger }) }).then(said);
   };
   // Active taken back: the flag cleared, Dodging ended.
   const undo = (key: TurnRowKey) => {
-    if (key === 'dash') set({ dashed: false });
-    else if (key === 'disengage') set({ disengaged: false });
+    if (key === 'dash') void turn.undo('dash', { dashed: false });
+    else if (key === 'disengage') void turn.undo('disengage', { disengaged: false });
     else if (key === 'ready') set({ readied: null });
     else if (key === 'dodge' && dodging?.canEnd) socket.emitEffectEnd(dodging.id);
   };
@@ -123,29 +129,35 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">
         {TURN_ROWS.map(({ key, name: row, meta }) => {
           const until = activeUntil(key, economy, !!dodging);
-          const gone = actionGone || (key === 'ready' && economy.reaction);
+          const gone = actionGone || (key === 'ready' && economy.reaction) || (key === 'disengage' && !!until);
+          const move = key === 'dash' || key === 'disengage' || key === 'hide' ? turn.moves[key] : undefined;
+          const byBonus = !!until && !!move && turn.byBonus(key as 'dash' | 'disengage');
+          const active = (
+            <Button variant="soft" aria-pressed="true" aria-label={`${row}${byBonus ? ' as a bonus action' : ''} is active. Take it back`} onClick={() => undo(key)}
+              disabled={key === 'dodge' && !dodging?.canEnd} className="w-full bg-fill-on! text-brand-ink!">Active</Button>
+          );
+          const main = key === 'ready' && until && isGm
+            // The DM says the trigger happened: the player gets the reaction card (ready.fire).
+            ? <Button variant="soft-accent" aria-label={`Fire ${name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className="w-full">Fire</Button>
+            : until && !byBonus
+            ? active
+            : (
+              <Button variant="soft" aria-label={`Use ${row}`} aria-expanded={key === 'ready' || key === 'shove' ? open === key : undefined}
+                disabled={gone} onClick={() => use(key)} className="w-full">Use</Button>
+            );
+          const bonus = move && (byBonus ? active : (
+            <Button variant="soft" aria-label={`Use ${row} as a bonus action${move.ki ? ' for 1 ki' : ''}`} disabled={turn.off(key as 'dash' | 'disengage' | 'hide')}
+              onClick={() => void turn.take(key as 'dash' | 'disengage' | 'hide', true)} className="w-full">Bonus</Button>
+          ));
           return (
             <StaticLibraryRow
               key={key}
               data-turn-action={key}
               symbol={<ActionDisc name={key} />}
               name={row}
-              parts={[until ? <span className="text-brand-ink">{until}</span> : meta]}
-              slots={[{
-                width: USE_SLOT,
-                node: key === 'ready' && until && isGm
-                  // The DM says the trigger happened: the player gets the reaction card (ready.fire).
-                  ? <Button variant="soft-accent" aria-label={`Fire ${name}'s readied action`} onClick={() => void socket.fireReady(tokenId).then(said)} className="w-full">Fire</Button>
-                  : until
-                  ? (
-                    <Button variant="soft" aria-pressed="true" aria-label={`${row} is active. Take it back`} onClick={() => undo(key)}
-                      disabled={key === 'dodge' && !dodging?.canEnd} className="w-full bg-fill-on! text-brand-ink!">Active</Button>
-                  )
-                  : (
-                    <Button variant="soft" aria-label={`Use ${row}`} aria-expanded={key === 'ready' || key === 'shove' ? open === key : undefined}
-                      disabled={gone} onClick={() => use(key)} className="w-full">Use</Button>
-                  ),
-              }]}
+              parts={[until ? <span className="text-brand-ink">{until}</span> : meta, ...(move?.ki ? [move.ki.left ? `Ki ${move.ki.left}/${move.ki.max}` : 'No ki left'] : [])]}
+              // Bonus and Use share one cell: one over the other in a narrow card, so line 2 keeps its width (index.css [data-turn-action]).
+              slots={[{ width: USE_SLOT, node: bonus ? <>{bonus}{main}</> : main }]}
             >
               {open === 'ready' && key === 'ready' && (
                 <form className={DETAILS} onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim() }); }}>

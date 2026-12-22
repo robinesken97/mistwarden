@@ -18,13 +18,14 @@ export const MOVE_ACTIONS = ['standUp'] as const;
 /** The longest trigger Ready stores. */
 export const READY_TRIGGER_MAX = 200;
 
-/** `economy.use`: take a standard action; `slot` bonus for Cunning Action and the like; `spend: false` keeps the slot in suggest mode. */
+/** `economy.use`: take a standard action; `slot` bonus for Cunning Action and the like; `spend: false` keeps the slot in suggest mode; `ki` for Step of the Wind (only kept for `undo`). */
 export const EconomyUseSchema = z.object({
   tokenId: id,
   action: z.enum([...STANDARD_ACTIONS, ...MOVE_ACTIONS], { error: `action must be one of ${[...STANDARD_ACTIONS, ...MOVE_ACTIONS].join(', ')}` }),
   slot: z.enum(['action', 'bonus']).optional(),
   spend: z.boolean().optional(),
   trigger: z.string().trim().min(1).max(READY_TRIGGER_MAX).optional(),
+  ki: z.literal(true).optional(),
 }).strict().refine((d) => d.action !== 'ready' || !!d.trigger, { error: 'Ready needs a trigger: what the reaction waits for' });
 export type EconomyUse = z.infer<typeof EconomyUseSchema>;
 
@@ -34,6 +35,7 @@ export const EQUIP_COUNT_MAX = 20;
 /**
  * `economy.set`: the economy by hand; `readied: null` drops a readied action; `moving` climbing or swimming (null:
  * walking). `surprised` is the combatant's, not the turn's, and the DM's alone to set (services/turnEconomy.ts).
+ * `undo` takes the last Dash or Disengage back; `of` is how many the sender saw, so it happens once.
  */
 export const EconomySetSchema = z.object({
   tokenId: id,
@@ -49,6 +51,7 @@ export const EconomySetSchema = z.object({
     surprised: z.boolean().optional(),
     /** This turn's free weapon changes made (economy.equip counts them); by hand when the table does it itself. */
     weaponChanges: z.number().int().min(0).max(EQUIP_COUNT_MAX).optional(),
+    undo: z.object({ action: z.enum(['dash', 'disengage']), of: z.number().int().min(1) }).strict().optional(),
   }).strict(),
 }).strict();
 export type EconomySet = z.infer<typeof EconomySetSchema>;

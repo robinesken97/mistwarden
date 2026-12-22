@@ -65,7 +65,7 @@ import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '.
 import { rollForMember } from './dice';
 import { skillCheckExpression } from './effectClock';
 import { resendInitiativeState } from './initiative';
-import { getState, setState, economyOf, freshEconomy, type TurnEconomy } from '../websocket/initiativeState';
+import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -199,8 +199,12 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : 'The action is used this turn.';
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
+    const move = data.action === 'dash' || data.action === 'disengage'
+      ? { action: data.action, ...(slot === 'bonus' && { bonus: true as const }), ...(spend && { spent: true as const }), ...(data.ki && { ki: true as const }) }
+      : null;
     return {
       ...e,
+      ...(move && { taken: [...(e.taken ?? []), move] }),
       ...(spend && { [slot]: true }),
       ...(data.action === 'dash' && { dashed: true, dashes: e.dashed ? (e.dashes ?? 1) + 1 : 1 }),
       ...(data.action === 'disengage' && { disengaged: true }),
@@ -285,30 +289,55 @@ async function standUp(io: Server, actor: EconomyActor, token: Token, settings: 
   return changed;
 }
 
+/** The economy with its last `action` taken back and the slot that one marked free again; a refusal where the sender's count is stale. */
+function takeBack(e: TurnEconomy, { action, of }: { action: TakenMove['action']; of: number }): TurnEconomy | string {
+  const taken = e.taken ?? [];
+  const actions = taken.map((t) => t.action);
+  const at = actions.lastIndexOf(action);
+  if (at < 0 || actions.filter((a) => a === action).length !== of) return 'Already taken back.';
+  const gone = taken[at];
+  const next: TurnEconomy = { ...e, taken: taken.filter((_, i) => i !== at), ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
+  if (action === 'disengage') return { ...next, disengaged: of > 1 };
+  const dashes = (e.dashes ?? 1) - 1;
+  return { ...next, dashed: dashes > 0, dashes };
+}
+
+/** The record after a change by hand: a dropped Dash or Disengage forgets it, a slot given back is not freed a second time. */
+function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolean; dashed?: boolean; disengaged?: boolean }): TakenMove[] {
+  return taken
+    .filter((t) => (t.action === 'dash' ? patch.dashed : patch.disengaged) !== false)
+    .map(({ spent, ...t }) => ({ ...t, ...(spent && (t.bonus ? patch.bonus : patch.action) !== false && { spent }) }));
+}
+
 /** Change the economy by hand. `surprised` is the DM's, and marks the combatant rather than its turn. */
 export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  const { readied, moving, surprised, ...patch } = data.patch;
+  const { readied, moving, surprised, undo, ...patch } = data.patch;
   if (surprised !== undefined && actor.role !== 'GM') return refuse('Only the DM can mark a creature surprised');
   // Surprise alone may be marked before the fight starts, as the DM sets the order up.
-  if (surprised !== undefined && readied === undefined && moving === undefined && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
+  if (surprised !== undefined && readied === undefined && moving === undefined && !undo && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
     markSurprised(actor.campaignId, data.tokenId, surprised);
     await resendInitiativeState(io, actor.campaignId);
     const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === data.tokenId);
     return { ok: true, economy: entry ? economyOf(entry) : freshEconomy() };
   }
-  const settings = patch.movementFt !== undefined || patch.dashed !== undefined ? await campaignSettings(actor.campaignId) : null;
+  const dropsDash = patch.dashed === false || undo?.action === 'dash';
+  const settings = patch.movementFt !== undefined || patch.dashed !== undefined || dropsDash ? await campaignSettings(actor.campaignId) : null;
   const counted = !!settings && movementRule(settings.automation) === 'auto';
   if (counted && patch.movementFt !== undefined && actor.role !== 'GM') return refuse('Only the DM can change the feet moved');
   // Dash doubles the budget, so a player gets it from the action (economy.use), never by hand.
   if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
-  const speeds = counted && patch.dashed === false ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
+  const speeds = counted && dropsDash ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
-    const next: TurnEconomy = { ...e, ...patch };
+    const back = undo ? takeBack(e, undo) : e;
+    if (typeof back === 'string') return back;
+    const next: TurnEconomy = { ...back, ...patch };
     const speed = speeds && e.dashed ? turnSpeed(speeds, e.moving) : null;
-    if (speed !== null && next.movementFt > movementBudgetFt(speed, {})) return 'Already moved with it';
+    if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) return 'Already moved with it';
     if (!next.dashed) delete next.dashes;
+    if (next.taken) next.taken = keptMoves(next.taken, patch);
+    if (!next.taken?.length) delete next.taken;
     if (readied === null) delete next.readied;
     if (moving === null) delete next.moving;
     else if (moving) next.moving = moving;

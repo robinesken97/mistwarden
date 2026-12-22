@@ -3,8 +3,9 @@
 // The token card's movement block (page p08, approved move-tele mock cards
 // 4 to 7), for a creature in the fight: the figures Moved of the budget and Left, a bar of the
 // share of its speed it has used, when the count starts again, then Dash as a
-// button row (it spends the action and gives the speed again for the turn), and
-// the Automation line. Nothing outside a fight.
+// button row (it spends the action and gives the speed again for the turn;
+// Bonus beside it where the character's sheet has Cunning Action or Step of the
+// Wind, useBonusMoves), and the Automation line. Nothing outside a fight.
 //
 // The feet moved and the budget are the server's (map/movementBudget.ts),
 // which refuses a move past it (backend services/movement.ts), so Left never
@@ -32,6 +33,8 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/movementBudget';
+import { useBonusMoves } from '@/components/character/useBonusMoves';
+import { useGameStore } from '@/stores/gameStore';
 import { ActionDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -87,7 +90,10 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
   // (Dash can then only have come from the action); with both used the source is unknown and the turn's chips give an action back.
   const undoDash = () => send(() => socket.setEconomy({ tokenId: token.id, patch: { dashed: false, ...(!bonusUsed && { action: false }) } }));
   const takeDash = () => send(() => socket.takeStandardAction({ tokenId: token.id, action: 'dash' }));
-  const dashRefusal = !dashed && actionUsed ? 'The action is used this turn.' : null;
+  const dash = {
+    dashed: !!dashed, actionUsed, disabled: !canDash || busy, distance: speed === null ? 'Double speed' : `${dashed ? budgetFt : speed * 2} ft`,
+    onUse: () => void takeDash(), onUndo: () => void undoDash(),
+  };
   const setMoving = (mode: MoveMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
   const standRow = prone && (
     <Row
@@ -141,12 +147,9 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       <Hint>Moved is counted from the token&apos;s path and starts again each turn.</Hint>
       {/* A list of its own, no gap: the rows' own 12 / line / 12; 24 px of ink from the note above (index.css .hint + .row-list). */}
       <BlockRows>
-      <Row
-        lead={<ActionDisc name="dash" />}
-        title="Dash"
-        line={<Parts parts={dashRefusal ? [dashRefusal] : [dashed ? 'Action used' : 'Action', speed === null ? 'Double speed' : `${dashed ? budgetFt : speed * 2} ft`]} />}
-        trailing={<Button variant="soft" className={SLOT_BUTTON} aria-label={dashed ? 'Undo Dash' : 'Use Dash'} disabled={!canDash || busy || !!dashRefusal} onClick={() => void (dashed ? undoDash() : takeDash())}>{dashed ? 'Undo' : 'Use'}</Button>}
-      />
+      {token.characterId && canDash
+        ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
+        : <DashRow {...dash} />}
       {standRow}
       {(['climb', 'swim'] as const).map((mode) => (
         <Row
@@ -164,5 +167,52 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
         <AutomationHint ruleKey="movement">Counted by the app.</AutomationHint>
       </div>
     </Block>
+  );
+}
+
+interface DashRowProps {
+  dashed: boolean;
+  actionUsed: boolean;
+  disabled: boolean;
+  /** The budget the turn has with Dash. */
+  distance: string;
+  onUse: () => void;
+  onUndo: () => void;
+  /** Dash as a bonus action, for a sheet that has it. `taken`: it was the last one, so Undo stands in its place. */
+  bonus?: { taken: boolean; off: boolean; ki?: { left: number; max: number }; onTake: () => void };
+}
+
+function DashRow({ dashed, actionUsed, disabled, distance, onUse, onUndo, bonus }: DashRowProps) {
+  const undoable = dashed && !bonus?.taken;
+  const refusal = !dashed && actionUsed ? 'The action is used this turn.' : null;
+  const ki = bonus?.ki ? [bonus.ki.left ? `Ki ${bonus.ki.left}/${bonus.ki.max}` : 'No ki left'] : [];
+  return (
+    <Row
+      lead={<ActionDisc name="dash" />}
+      title="Dash"
+      line={<Parts parts={[...(refusal ? [refusal] : [undoable || actionUsed ? 'Action used' : 'Action', distance]), ...ki]} />}
+      trailing={<>
+        {bonus && (bonus.taken
+          ? <Button variant="soft" className={SLOT_BUTTON} aria-label="Undo Dash" disabled={disabled} onClick={onUndo}>Undo</Button>
+          : <Button variant="soft" className={SLOT_BUTTON} aria-label={`Use Dash as a bonus action${bonus.ki ? ' for 1 ki' : ''}`} disabled={disabled || bonus.off} onClick={bonus.onTake}>Bonus</Button>)}
+        <Button variant="soft" className={SLOT_BUTTON} aria-label={undoable ? 'Undo Dash' : 'Use Dash'} disabled={disabled || (!undoable && actionUsed)} onClick={undoable ? onUndo : onUse}>{undoable ? 'Undo' : 'Use'}</Button>
+      </>}
+    />
+  );
+}
+
+/** The Dash row of a character's token, for who may move it: its sheet says whether the bonus action takes Dash too. */
+function BonusDashRow({ characterId, tokenId, say, without, ...row }: DashRowProps & { characterId: string; tokenId: string; say: (problem: string | null) => void; without: { dashed: false; action?: false } }) {
+  const economy = useGameStore((s) => s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy) ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
+  const turn = useBonusMoves({ characterId, tokenId, economy, socket, say });
+  const press = (job: () => Promise<void>) => () => { say(null); void job(); };
+  const move = turn.moves.dash;
+  return (
+    <DashRow
+      {...row}
+      onUse={press(() => turn.take('dash', false))}
+      onUndo={press(() => turn.undo('dash', without))}
+      bonus={move && { taken: row.dashed && turn.byBonus('dash'), off: turn.off('dash'), ki: move.ki, onTake: press(() => turn.take('dash', true)) }}
+    />
   );
 }

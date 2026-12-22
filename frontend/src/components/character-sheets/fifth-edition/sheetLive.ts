@@ -73,6 +73,8 @@ export interface DeathSaveLive {
 export interface SheetLive {
   /** Spends and gives back a feature's pool points (components/character/useFeaturePools.ts). */
   featurePools?: import('@/components/character/useFeaturePools').FeaturePoolActions;
+  /** Stabilize and Revive under the Death Saves block. */
+  death?: import('@/components/character/useDeathActions').DeathActions;
   /** `critical`: damage from a critical hit, two death save failures at 0 hit points. */
   /** `against`: what the hit is of (its type), so the character's resistances act on it; without it the damage is as typed. */
   hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean, against?: { type: DamageType } & HitTraits) => void;
