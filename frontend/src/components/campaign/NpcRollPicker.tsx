@@ -172,7 +172,7 @@ export default function NpcRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && hasAnyRolls && (
-        <div className="shrink-0 px-3 py-2 border-b border-moss-green/10 bg-parchment/30">
+        <div className="shrink-0 px-3 py-2 border-b border-hairline bg-parchment/30">
           <div className="text-xs text-warm-gray mb-1">Roll mode</div>
           <div className="relative">
             <button
@@ -185,7 +185,7 @@ export default function NpcRollPicker({
               <ChevronDown className="w-3.5 h-3.5 text-warm-gray" />
             </button>
             {modeOpen && (
-              <div className="absolute left-0 right-0 mt-1 bg-paper border border-ink-muted/20 rounded-lg shadow-lg z-10">
+              <div className="absolute left-0 right-0 mt-1 bg-paper border border-float-edge rounded-lg shadow-lg z-10">
                 {ROLL_MODES.map((m) => (
                   <button
                     key={m}
@@ -214,7 +214,7 @@ export default function NpcRollPicker({
         )}
 
         {hasAnyRolls && (
-          <div className="divide-y divide-moss-green/10">
+          <div className="divide-y divide-hairline">
             <Section title="Abilities"     rolls={rolls.abilities}    onRoll={handleRollOption} compact={compact} />
             <Section title="Saving throws" rolls={rolls.savingThrows} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills"        rolls={rolls.skills}       onRoll={handleRollOption} compact={compact} />
@@ -244,7 +244,7 @@ export default function NpcRollPicker({
     <FloatingLayer>
       <div
         ref={pickerRef}
-        className="fixed z-60 bg-soft-cream border-2 border-moss-green/30 rounded-lg shadow-2xl overflow-hidden flex flex-col"
+        className="fixed z-60 bg-soft-cream border-2 border-float-edge rounded-lg shadow-2xl overflow-hidden flex flex-col"
         style={{
           left:       pos ? pos.x : anchorX,
           top:        pos ? pos.y : anchorY,
@@ -255,7 +255,7 @@ export default function NpcRollPicker({
         }}
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-3 py-2 bg-moss-green/10 border-b border-moss-green/20">
+        <div className="shrink-0 flex items-center justify-between px-3 py-2 bg-moss-green/10 border-b border-hairline">
           <div className="flex items-center gap-2">
             <Dices className="w-4 h-4 text-brand-ink" />
             <span className="text-sm font-semibold text-stone-gray truncate">

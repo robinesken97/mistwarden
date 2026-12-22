@@ -250,16 +250,16 @@ const LOOKS: Record<string, string> = {
   [`${ITEM} text-brand-ink hover:bg-moss-green/10 transition-colors disabled:opacity-50`]: ' (brand, dims)',
   [`${ITEM} text-danger-ink hover:bg-danger/10 transition-colors`]: ' (danger)',
 };
-const SEPARATOR = 'h-px bg-moss-green/20 my-1';
-const SUBMENU = 'bg-parchment/80 border-t border-moss-green/10 px-2 py-1 space-y-0.5';
+const SEPARATOR = 'h-px bg-hairline my-1';
+const SUBMENU = 'bg-parchment/80 border-t border-hairline px-2 py-1 space-y-0.5';
 const SUBMENU_ITEM = 'w-full px-2 py-1.5 pointer-coarse:min-h-11 text-left text-xs text-charcoal hover:bg-moss-green/10 rounded-sm transition-colors';
 const SUBMENU_WAIT = 'text-xs text-stone-gray px-2 py-1';
-const DOOR_HEADING = 'px-4 py-1.5 text-xs font-semibold text-stone-gray border-b border-moss-green/10 select-none';
+const DOOR_HEADING = 'px-4 py-1.5 text-xs font-semibold text-stone-gray border-b border-hairline select-none';
 const DOOR_NOTE = 'px-4 py-2 text-sm text-stone-gray italic select-none';
-const MENU = 'fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-moss-green/20 shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
+const MENU = 'fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-float-edge shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
 /** The token's menu: 288 px wide (frame t3), under a header naming the token. */
-const TOKEN_MENU = 'fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-moss-green/20 shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
-const TOKEN_HEADER = 'mb-1 flex shrink-0 items-center gap-3 border-b border-ink/10 px-4 pt-1 pb-2';
+const TOKEN_MENU = 'fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-float-edge shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain';
+const TOKEN_HEADER = 'mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-4 pt-1 pb-2';
 /** The token menu's header: its name, then its line (whose controller, its HP), if any. */
 function tokenHeader(): string[] {
   const header = Array.from(theMenu().children).find((row) => row.className === TOKEN_HEADER);

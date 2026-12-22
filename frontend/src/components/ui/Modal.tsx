@@ -320,7 +320,7 @@ export default function Modal({
               transition={{ duration: 0.2 }}
               className={cn(
                 'w-full relative rounded-ui-lg border shadow-2xl',
-                panelClassName ?? cn('p-u16 sm:p-u24 border-ink/10 bg-surface', SIZE_CLASSES[size]),
+                panelClassName ?? cn('p-u16 sm:p-u24 border-float-edge bg-surface', SIZE_CLASSES[size]),
                 FOOT_AIR, !panelClassName && FOOT_AIR_SM,
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0'

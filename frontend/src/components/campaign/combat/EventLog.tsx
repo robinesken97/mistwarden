@@ -160,7 +160,7 @@ const wideGrid = (indented: boolean): CSSProperties => ({ gridTemplateColumns: `
 /** The text column starts 12 px after the ring, as an ordinary roll's (--row-lead-gap), not after the grid's 16 px column gap (Robin: the names of one list on one x). */
 const TEXT_PULL = '-ml-(--text-pull)';
 /** A column's hairline at its left, as tall as the entry's text block (rules 2, R19), 16 px of air to its content. */
-const SEP = 'relative self-stretch pl-4 before:absolute before:left-0 before:inset-y-0 before:w-px before:bg-ink/12';
+const SEP = 'relative self-stretch pl-4 before:absolute before:left-0 before:inset-y-0 before:w-px before:bg-hairline';
 /** A value column: its content centred on the column's own line (rules 2, Robin 18.12.), from its hairline to the next one (the 16 px column gap mirrors the air after the hairline). */
 const VALUE = cn(SEP, 'flex items-center justify-center');
 /** A value column of values on their line (OnLine): its lines stretched across it. */

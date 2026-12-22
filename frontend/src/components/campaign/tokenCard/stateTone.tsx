@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-14.
-import type { SpellKind } from '@/utils/spellKinds';
+import type { RingKind } from '@/utils/spellKinds';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
 import StateIcon from '@/components/ui/StateIcon';
 import ActionIcon from '@/components/ui/ActionIcon';
@@ -11,13 +11,14 @@ import { cn } from '@/utils/cn';
 /**
  * The filled badge of a ring kind (utils/spellKinds: `stateRingKind`,
  * `effectRingKind`), as the map's badge: what harms danger red, what helps
- * success green, everything else the plain disc in its grey ring.
+ * success green, concentration lilac, everything else the plain disc in its grey ring.
  */
-export const STATE_KIND_TONE: Readonly<Record<SpellKind, string>> = {
+export const STATE_KIND_TONE: Readonly<Record<RingKind, string>> = {
   harms: 'bg-danger ring-danger-ink/70',
   helps: 'bg-success ring-success-ink/70',
   // `!` over the white of the two filled kinds: on a light theme's fill a white symbol is gone.
   plain: 'bg-fill text-ink! ring-ring-plain',
+  concentration: 'bg-brand text-brand-text! ring-brand-ink/70',
 };
 
 /**
@@ -25,7 +26,7 @@ export const STATE_KIND_TONE: Readonly<Record<SpellKind, string>> = {
  * 8): its 28 px pictogram on a disc of its kind's colour, ringed as the map's
  * badge. Fills EffectRow's ring whole.
  */
-export function StateDisc({ icon, kind }: { icon: StateIconName; kind: SpellKind }) {
+export function StateDisc({ icon, kind }: { icon: StateIconName; kind: RingKind }) {
   return <span className={cn('grid size-10 place-items-center rounded-full text-white ring-2', STATE_KIND_TONE[kind])}><StateIcon name={icon} size={28} /></span>;
 }
 

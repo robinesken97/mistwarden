@@ -100,7 +100,7 @@ export default function FantasyD20ProficiencyEditor({
 
   return (
     <div className="space-y-3 pl-1">
-      <p className="rounded-ui border border-moss-green/20 bg-parchment/40 px-2 py-1.5 text-xs text-ink-muted">
+      <p className="rounded-ui border border-hairline bg-parchment/40 px-2 py-1.5 text-xs text-ink-muted">
         Fantasy d20 stat blocks list final modifiers, so these are entered
         directly rather than derived. Compare against the creature-building
         benchmarks for the creature&apos;s level.

@@ -80,7 +80,7 @@ export const ProficiencyDot: React.FC<{ proficient: boolean; expertise: boolean 
   </span>
 );
 
-const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-ink/10 px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
+const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem] items-center gap-x-2 break-inside-avoid rounded-lg border-b border-dotted border-hairline px-1.5 py-1 text-left text-sm pointer-coarse:min-h-11 pointer-coarse:text-base';
 
 export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll: rolls }) => {
   const onRoll = skill.rest === 'off' ? undefined : rolls;

@@ -77,7 +77,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) =
     <div className="p-4 space-y-4 overflow-x-auto">
       <table className="w-full border-collapse">
         <thead>
-          <tr className="bg-moss-green/10 border-b-2 border-moss-green/30">
+          <tr className="bg-moss-green/10 border-b-2 border-hairline">
             {section.columns.map((column) => (
               <th key={column.id} className="px-2 py-2 relative group" style={{ width: column.width }}>
                 <div className="flex items-center gap-2">
@@ -117,7 +117,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) =
           {section.rows.map((row, rowIndex) => (
             <tr
               key={row.id}
-              className={`border-b border-stone-gray/20 group ${
+              className={`border-b border-hairline group ${
                 rowIndex % 2 === 0 ? 'bg-ink/5' : ''
               }`}
             >

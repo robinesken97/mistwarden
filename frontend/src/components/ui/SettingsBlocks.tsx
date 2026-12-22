@@ -79,7 +79,7 @@ interface SettingsPageProps {
 export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, children }: SettingsPageProps) {
   return (
     <div className="min-h-page bg-canvas text-ink">
-      <header className={cn('flex min-h-16 items-center gap-3 border-b border-ink/10 py-2 xl:gap-4', PAGE_PAD)}>
+      <header className={cn('flex min-h-16 items-center gap-3 border-b border-hairline py-2 xl:gap-4', PAGE_PAD)}>
         <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-brand/18 font-bold text-brand-ink"><span className={CAP}>M</span></span>
         <span className="min-w-0 flex-1 break-words font-heading text-lg font-semibold xl:text-xl">{title}</span>
         <button
@@ -93,7 +93,7 @@ export function SettingsPage({ title, onBack, tabs, tab, onTab, heading, note, c
         </button>
       </header>
 
-      <nav aria-label="Settings sections" className={cn('border-b border-ink/10 py-2.5 xl:py-3', PAGE_PAD)}>
+      <nav aria-label="Settings sections" className={cn('border-b border-hairline py-2.5 xl:py-3', PAGE_PAD)}>
         {/* Equal columns on a phone, so the row is flush; the tabs' own width from the tablet up. */}
         <div className="grid gap-1.5 md:flex" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
           {tabs.map((t) => (
@@ -173,7 +173,7 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
   const list = body === 'list';
   const spacing = head ? cn(gap ? (list ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' && 'mt-3', !!gap && list && '-mb-(--row-air)') : 'card-body';
   return (
-    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
+    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-hairline bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
       <div className={cn('flex items-center justify-between gap-3', head === 'a' && 'h-11')}>
         {/* The heading itself cap-trimmed, so the section starts at its capitals. */}
         {Icon

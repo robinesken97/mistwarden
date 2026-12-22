@@ -166,7 +166,7 @@ export function stamp(timestamp: string): string {
  * The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts). The hairline sits in
  * the gap before the part; the line is a clipped wrapping flex row, so a part that wraps under the name starts its line without one.
  */
-const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
+const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-hairline before:content-['']";
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -522,7 +522,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
       </div>
 
       {/* Breakdown */}
-      <div className="mt-u12 pt-u12 border-t border-ink/12">
+      <div className="mt-u12 pt-u12 border-t border-hairline">
         <div className="text-xs text-ink-secondary space-y-1">
           {/* Formula */}
           {breakdown?.formula && (
@@ -589,7 +589,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.3, delay: 0.2 }}
           className={`
-            mt-u12 pt-u12 border-t border-ink/12 text-center text-sm font-bold
+            mt-u12 pt-u12 border-t border-hairline text-center text-sm font-bold
             ${isCriticalSuccess ? 'text-success-ink' : ''}
             ${isCriticalFail ? 'text-danger-ink' : ''}
           `}

@@ -119,7 +119,7 @@ export default function MapGridPreview({
       ref={canvasRef}
       width={Math.floor(PREVIEW_PX * dpr)}
       height={Math.floor(PREVIEW_PX * dpr)}
-      className="w-full rounded-sm border border-moss-green/30 bg-parchment/50"
+      className="w-full rounded-sm border border-hairline bg-parchment/50"
       style={{ aspectRatio: '1 / 1' }}
       aria-label="Grid alignment preview"
     />

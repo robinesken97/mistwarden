@@ -205,7 +205,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
         className="flex h-full w-full flex-col min-[1800px]:[zoom:1.25]"
       >
         {/* Header: a phone gets the step's title and the steps menu; wider, one centred row of title and pills. */}
-        <header className={cn('shrink-0 border-b border-ink/12', GUTTER)}>
+        <header className={cn('shrink-0 border-b border-hairline', GUTTER)}>
           <div className="flex items-center gap-2 py-3 sm:hidden">
             <button type="button" aria-label="Close" onClick={onClose} disabled={saving} className={cn(FRAME_BUTTON, 'w-11')}><X className="size-[18px]" aria-hidden="true" /></button>
             <div className="min-w-0 flex-1">
@@ -228,7 +228,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
         </header>
 
         {/* The steps: eight bars on a phone (its menu below), eight buttons wider. */}
-        <nav aria-label="Steps" className={cn('shrink-0 sm:border-b sm:border-ink/12 sm:py-3', GUTTER)}>
+        <nav aria-label="Steps" className={cn('shrink-0 sm:border-b sm:border-hairline sm:py-3', GUTTER)}>
           <div aria-hidden="true" className="grid grid-cols-8 gap-1 pb-2.5 sm:hidden">
             {STEPS.map((s, i) => <span key={s.id} className={cn('h-1.5 rounded-full', BAR_LOOK[stepState(s.id, i)])} />)}
           </div>
@@ -272,7 +272,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
         </main>
 
         {/* Footer: a phone and portrait three equal buttons; from 1024 px Back | Step N of 8 | Skip, Next. */}
-        <footer className={cn('grid shrink-0 grid-cols-3 items-center gap-2 border-t border-ink/12 pb-3 pt-2.5 sm:h-[76px] sm:py-0 lg:flex lg:h-[72px] lg:gap-2.5', GUTTER)}>
+        <footer className={cn('grid shrink-0 grid-cols-3 items-center gap-2 border-t border-hairline pb-3 pt-2.5 sm:h-[76px] sm:py-0 lg:flex lg:h-[72px] lg:gap-2.5', GUTTER)}>
           <button type="button" onClick={() => go(index - 1)} disabled={index === 0 || saving} className={cn(FRAME_BUTTON, 'px-4 max-lg:h-12')}>
             <ArrowLeft className="size-4 max-lg:hidden" aria-hidden="true" />
             <span className="sm:hidden">‹ Back</span><span className="max-sm:hidden lg:hidden">‹ {prev?.label ?? 'Back'}</span><span className="max-lg:hidden">{prev?.label ?? 'Back'}</span>

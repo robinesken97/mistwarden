@@ -68,7 +68,7 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
       )}
     >
       <button type="button" onClick={() => onStep(-1)} title="−1 HP" aria-label={`One hit point less for ${label}`} {...hold}
-        className={cn(STEP, 'w-11 border-r border-ink/15 hover:bg-danger/10 hover:text-danger-ink')}>
+        className={cn(STEP, 'w-11 border-r border-hairline hover:bg-danger/10 hover:text-danger-ink')}>
         <Minus className="size-4" aria-hidden="true" />
       </button>
       <label className={'flex min-w-0 flex-1 cursor-text items-center justify-center gap-1 text-sm tabular-nums whitespace-nowrap'}>
@@ -97,7 +97,7 @@ export default function HpStepper({ current, max, temp, label, onSet, onStep, on
         {!alone && <span className="text-ink-muted">/ {max}</span>}
       </label>
       <button type="button" onClick={() => onStep(1)} title="+1 HP" aria-label={`One hit point more for ${label}`} {...hold}
-        className={cn(STEP, 'w-11 border-l border-ink/15 hover:bg-success/10 hover:text-success-ink')}>
+        className={cn(STEP, 'w-11 border-l border-hairline hover:bg-success/10 hover:text-success-ink')}>
         <Plus className="size-4" aria-hidden="true" />
       </button>
     </div>

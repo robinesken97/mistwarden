@@ -333,7 +333,7 @@ export default function MFAVerifyPage() {
         </div>
 
         {/* Back to Login */}
-        <div className="text-center pt-4 border-t border-warm-gray/20">
+        <div className="text-center pt-4 border-t border-hairline">
           {/* The waiting sign-in is ended first: while it is set, the
              sign-in page sends the user straight back here. */}
           <button

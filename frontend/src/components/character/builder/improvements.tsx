@@ -15,7 +15,7 @@ import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented } from './ui';
 
 const MODES: Array<{ value: Improvement['mode']; label: string }> = [{ value: 'one', label: '+2 to one' }, { value: 'two', label: '+1 to two' }, { value: 'feat', label: 'Feat' }];
 // A phone: a card per slot, stacked. Wider: rows of one list, label | controls | remove; from 1024 px the controls are two columns, the same in every row.
-const ROW = 'grid grid-cols-[minmax(0,1fr)_44px] gap-x-3 gap-y-2 border-l-[3px] p-3 max-sm:rounded-[10px] max-sm:border max-sm:border-l-[3px] max-sm:border-y-ink/12 max-sm:border-r-ink/12 sm:grid-cols-[96px_minmax(0,1fr)_44px] lg:grid-cols-[112px_340px_minmax(0,1fr)_44px]';
+const ROW = 'grid grid-cols-[minmax(0,1fr)_44px] gap-x-3 gap-y-2 border-l-[3px] p-3 max-sm:rounded-[10px] max-sm:border max-sm:border-l-[3px] max-sm:border-y-hairline max-sm:border-r-hairline sm:grid-cols-[96px_minmax(0,1fr)_44px] lg:grid-cols-[112px_340px_minmax(0,1fr)_44px]';
 const LABEL = 'col-start-1 row-start-1 flex h-11 items-center text-[1rem] font-bold text-ink';
 const COL_A = 'max-sm:col-span-2 sm:col-start-2 lg:col-start-2';
 const COL_B = 'max-sm:col-span-2 sm:col-start-2 lg:col-start-3';
@@ -154,7 +154,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
         </p>
       )}
       {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className="text-[13px] text-ink-muted">Your species gives a feat: add it as an extra feat.</p>}
-      <div className="flex flex-col max-sm:gap-2.5 sm:divide-y sm:divide-ink/12 sm:overflow-hidden sm:rounded-[10px] sm:border sm:border-ink/12">
+      <div className="flex flex-col max-sm:gap-2.5 sm:divide-y sm:divide-hairline sm:overflow-hidden sm:rounded-[10px] sm:border sm:border-hairline">
         {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => {
           const feat = state.speciesFeats[i] ?? null;
           return (

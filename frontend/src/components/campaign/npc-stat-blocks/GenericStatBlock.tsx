@@ -20,7 +20,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
   return (
     <div className="space-y-2 text-xs text-ink">
       {/* Header */}
-      <div className="border-b-2 border-moss-green/40 pb-1.5">
+      <div className="border-b-2 border-hairline pb-1.5">
         <h3 className="text-sm font-bold text-brand-ink">{tokenName}</h3>
         <div className="italic text-ink-muted">
           {statBlock.creatureType || 'Creature'}
@@ -68,7 +68,7 @@ export default function GenericStatBlock({ statBlock, tokenName }: Props) {
       {statBlock.legendaryActions?.length ? <ActionList title="Legendary Actions" items={statBlock.legendaryActions} /> : null}
 
       {statBlock.notes && (
-        <div className="text-ink-muted italic border-t border-moss-green/20 pt-1.5">
+        <div className="text-ink-muted italic border-t border-hairline pt-1.5">
           {statBlock.notes}
         </div>
       )}
@@ -95,7 +95,7 @@ function DetailLines({ statBlock }: { statBlock: NpcStatBlock }) {
   if (entries.length === 0) return null;
 
   return (
-    <div className="space-y-0.5 border-y border-moss-green/20 py-1.5">
+    <div className="space-y-0.5 border-y border-hairline py-1.5">
       {entries.map(([label, value]) => (
         <div key={label}>
           <span className="font-semibold text-brand-ink">{label}</span> {value}
@@ -108,7 +108,7 @@ function DetailLines({ statBlock }: { statBlock: NpcStatBlock }) {
 function ActionList({ title, items }: { title: string; items: Array<{ name: string; description: string }> }) {
   return (
     <div>
-      <div className="font-bold text-brand-ink uppercase tracking-wide border-b border-moss-green/20 pb-0.5 mb-1">
+      <div className="font-bold text-brand-ink uppercase tracking-wide border-b border-hairline pb-0.5 mb-1">
         {title}
       </div>
       <div className="space-y-1.5">

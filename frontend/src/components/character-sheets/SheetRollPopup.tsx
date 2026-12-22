@@ -162,7 +162,7 @@ export function SheetRollPopup({ at, onClose, ...panel }: SheetRollPopupProps) {
         role="dialog"
         aria-label={panel.purpose}
         aria-describedby={panel.breakdown ? breakdownId : undefined}
-        className="fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-ink/10 rounded-lg shadow-xl overflow-y-auto overscroll-contain"
+        className="fixed z-60 w-[min(25rem,calc(100vw-1rem))] max-h-[calc(100dvh-1rem)] bg-paper border border-float-edge rounded-lg shadow-xl overflow-y-auto overscroll-contain"
         style={{ left: place?.left ?? at.clientX, top: place?.top ?? at.clientY, visibility: place ? 'visible' : 'hidden' }}
       >
         <SheetRollTable {...panel} breakdownId={breakdownId} onDone={onClose} />
@@ -187,7 +187,7 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
 }
 
 /** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
-const SECTION = 'p-4 border-t border-ink/10';
+const SECTION = 'p-4 border-t border-hairline';
 
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
 const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>
