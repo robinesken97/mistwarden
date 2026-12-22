@@ -38,7 +38,8 @@ export type LogBlock<R extends DiceRolledEvent = DiceRolledEvent> =
  */
 export const HEAD_GAP_MS = 5 * 60_000;
 const QUARTER_MS = 15 * 60_000;
-const sameStretch = (before: number, now: number) => now - before <= HEAD_GAP_MS && Math.floor(now / QUARTER_MS) === Math.floor(before / QUARTER_MS);
+// `before` is later than `now` where a damage rolled since hangs on the attack above.
+const sameStretch = (before: number, now: number) => now - before <= HEAD_GAP_MS && Math.floor(now / QUARTER_MS) <= Math.floor(before / QUARTER_MS);
 
 /** The characters' pictures by their name, as a head names them. */
 export const characterPictures = (characters: ReadonlyArray<{ name: string; tokenImageUrl?: string | null }>): Record<string, string> =>
@@ -46,7 +47,10 @@ export const characterPictures = (characters: ReadonlyArray<{ name: string; toke
 
 export const rollSubject = (roll: DiceRolledEvent): string => roll.realName ?? roll.characterName ?? roll.userName ?? 'A deleted account';
 
-/** `kept`: the group each entry stood in last time, filled here; a list that passes it keeps a head's key while the entries under it come and go. */
+/**
+ * `kept`: the group and the round bar each entry stood under last time, filled here; a list that passes it keeps their keys while the
+ * entries under them come and go.
+ */
 export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSource<R>>, kept: Map<string, string> = new Map()): Array<LogBlock<R>> {
   const listed = new Set(items.flatMap((i) => (i.kind === 'roll' && i.roll.id ? [i.roll.id] : [])));
   const damageOf = new Map<string, Array<{ key: string; roll: R }>>();
@@ -63,6 +67,7 @@ export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSou
   let open = null as Extract<LogBlock<R>, { kind: 'group' }> | null;
   let openBy = '';
   let lastAt = 0;
+  let bar: string | null = null;
   const used = new Set<string>();
   const unused = (key: string) => {
     let free = key;
@@ -80,7 +85,8 @@ export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSou
     if (itemRound !== round) {
       round = itemRound;
       open = null;
-      if (round !== null) blocks.push({ kind: 'round', key: unused(`round:${round}`), round });
+      bar = round === null ? null : unused(kept.get(`bar:${item.key}`) ?? `round:${round}`);
+      if (bar) blocks.push({ kind: 'round', key: bar, round: round! });
     }
 
     const turn = roll ? roll.fight?.turn : item.kind === 'event' ? item.event.turn : null;
@@ -107,14 +113,19 @@ export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSou
       by = `name:${name}:${head.hidden}`;
       joins = openBy === by && sameStretch(lastAt, Date.parse(at));
     }
-    lastAt = Date.parse(at);
+    // The damage that hangs on an attack is part of its row, for the next row's gap too.
+    const hung = (roll?.id && damageOf.get(roll.id)) || [];
+    lastAt = Math.max(Date.parse(at), ...hung.map((d) => Date.parse(d.roll.timestamp)));
 
     if (!open || !joins) {
       open = { kind: 'group', key: unused(kept.get(item.key) ?? `group:${item.key}`), head, at, rows: [] };
       openBy = by;
       blocks.push(open);
     }
-    kept.set(item.key, open.key);
+    for (const { key } of [item, ...hung]) {
+      kept.set(key, open.key);
+      if (bar) kept.set(`bar:${key}`, bar);
+    }
 
     // Whose row it is, where the head does not say so: by token where both are known, else by name.
     const headNow = open.head;
@@ -125,7 +136,7 @@ export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSou
       return { kind: 'roll', key, roll: r, damage, who: other ? rollSubject(r) : undefined, hidden: !!r.realName && !(headNow?.hidden && !other) };
     };
     if (item.kind === 'roll') {
-      const [first, ...more] = (item.roll.id && damageOf.get(item.roll.id)) || [];
+      const [first, ...more] = hung;
       open.rows.push(rollRow(item.key, item.roll, first?.roll), ...more.map((m) => rollRow(m.key, m.roll)));
     } else if (item.kind === 'line') {
       const who = otherThanHead(name, undefined, !!headNow?.hidden) ? name : undefined;

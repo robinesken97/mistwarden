@@ -26,30 +26,27 @@ const SYMBOL_CLASS = cn('mr-1 inline-block size-4', ICON_ON_CAPS_16);
 const LEVEL_PART = "relative inline-block pl-4 [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[.1875rem] before:h-3.5 before:w-px before:bg-ink/18 before:content-[''] supports-[text-box:trim-both_cap_alphabetic]:before:top-[calc((1cap-.875rem)/2)]";
 
 /**
- * The event heads' wording: "casts [wand] Meteor Swarm | 9th level": "casts" is glued to the symbol and the name's first word, the level (after the parts' short hairline,
- * rules 2) to the name's last, so neither the verb, the symbol nor the level stands alone on a line; the name wraps at its words between.
+ * The event heads' wording: "casts [wand] Meteor Swarm | 9th level". "casts" is glued to the symbol and the name's first word, so it never
+ * stands alone; the level (after the parts' short hairline, rules 2) to the name's last word. A one-word name may leave its level behind:
+ * `levelBelow` hides it here where the head writes it on the line below (EventLog, two head lines).
  */
-function GluedSpellAndLevel({ name, level }: { name: string; level: string }) {
+function GluedSpellAndLevel({ name, level, levelBelow }: { name: string; level: string; levelBelow: boolean }) {
   const words = name.split(' ');
   const first = words.shift();
   const last = words.pop();
-  const symbol = <CastSymbol name={name} className={SYMBOL_CLASS} />;
-  const levelPart = <><span className="sr-only"> </span><span className={LEVEL_PART}>{level}</span></>;
+  const levelPart = <span data-level="" hidden={levelBelow}><span className="sr-only"> </span><span className={LEVEL_PART}>{level}</span></span>;
   return (
     <span>
-      {/* A one-word name is one piece with its level; "casts" joined to it too would not fit a phone's line, so there it may break off. */}
-      {last === undefined
-        ? <>casts{' '}<span className="whitespace-nowrap">{symbol}<What>{first}</What>{levelPart}</span></>
-        : <span className="whitespace-nowrap">casts{' '}{symbol}<What>{first}</What></span>}
+      <span className="whitespace-nowrap">casts{' '}<CastSymbol name={name} className={SYMBOL_CLASS} /><What>{first}</What></span>
       {words.length > 0 && <What>{' '}{words.join(' ')}</What>}
-      {last !== undefined && <>{' '}<span className="whitespace-nowrap"><What>{last}</What>{levelPart}</span></>}
+      {last === undefined ? levelPart : <>{' '}<span className="whitespace-nowrap"><What>{last}</What>{levelPart}</span></>}
     </span>
   );
 }
 
 /** "casts [wand] Meteor Swarm | 9th level": the level after the parts' short hairline (rules 2), in one unbreakable piece with the name's last word. */
-export default function SpellAndLevel({ name, level, glueVerb = false }: { name: string; level: string; /** The event heads: "casts" stays with the symbol and the first word, the name wraps at its words (the ordinary logs keep the one piece below). */ glueVerb?: boolean }) {
-  if (glueVerb) return <GluedSpellAndLevel name={name} level={level} />;
+export default function SpellAndLevel({ name, level, glueVerb = false, levelBelow = false }: { name: string; level: string; /** The event heads: "casts" stays with the symbol and the first word, the name wraps at its words (the ordinary logs keep the one piece below). */ glueVerb?: boolean; levelBelow?: boolean }) {
+  if (glueVerb) return <GluedSpellAndLevel name={name} level={level} levelBelow={levelBelow} />;
   const words = name.split(' ');
   const last = words.pop();
   return (

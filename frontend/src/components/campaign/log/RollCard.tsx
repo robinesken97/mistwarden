@@ -76,7 +76,8 @@ function DiceBlock({ roll, title }: { roll: DiceRolledEvent; title?: string }) {
   const sums = (damageByType(roll) ?? []).filter((s) => s.type);
   return (
     <div data-dice-block className="flex flex-col gap-u16">
-      {title && <span className={cn('text-base leading-5 font-semibold text-brand-ink', CAP)}>{title}</span>}
+      {/* The 16 px under a word count to its descender (the g of "Damage"), as above to the die symbol of "to hit". */}
+      {title && <span className={cn('text-base leading-5 font-semibold text-brand-ink', CAP, /[gjpqy]/.test(title) && 'mb-[.1875rem]')}>{title}</span>}
       {(count > 0 || formula) && (
         <div className="flex flex-wrap items-center gap-x-u12 gap-y-u8">
           {count > FOLD_AT ? <DiceFold count={count} face={null}>{boxes}</DiceFold> : boxes}
@@ -135,10 +136,10 @@ export default function RollCard({ roll, damage, who, hidden = false, userId, ro
         : types.length > 0 ? types.map((type) => <DamageTypeIcon key={type} type={type} size={16} named />)
           : ownSymbol}
       value={<><span className="sr-only">= </span>{dealt.result}</>}
-      word={heal ? 'healing' : types.length > 0 && types.length <= 2 ? types.map((t) => damageTypeName(t).toLowerCase()).join(' + ') : undefined}
+      word={heal ? 'healing' : types.length > 0 && types.length <= 2 ? types.map((t) => damageTypeName(t).toLowerCase()).join('\u00a0+ ') : undefined}
     />
   ) : (
-    <Figure key="own" symbol={ownSymbol} value={<><span className="sr-only">= </span>{roll.result}</>} word={attack ? 'to hit' : undefined} />
+    <Figure key="own" symbol={ownSymbol} value={<><span className="sr-only">= </span>{roll.result}</>} word={attack ? 'to\u00a0hit' : undefined} />
   );
 
   const terms = reads.flatMap((r) => r.terms);
@@ -172,7 +173,8 @@ export default function RollCard({ roll, damage, who, hidden = false, userId, ro
           className={cn('absolute -inset-x-2 top-1 bottom-1 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand', !open && 'group-hover:bg-fill')}
         />
         <div className="relative">
-          <div className="flex items-center gap-u12">
+          {/* 8, not 12: at 360 px "Secret" and the chevron stay on the name's line, the figure's own slot pads the rest. */}
+          <div className="flex items-center gap-u8">
             <div className="flex min-w-0 flex-1 flex-col gap-u16">
               {!shownWho && <span className="sr-only">{subject}</span>}
               {attribution && <span className="sr-only">{attribution}</span>}
@@ -198,7 +200,7 @@ export default function RollCard({ roll, damage, who, hidden = false, userId, ro
                 </span>
               </div>
               {attack && dealt && (
-                <div data-dice-line="to-hit" className={cn('text-sm leading-5 text-ink-muted lining-nums', CAP)}>
+                <div data-dice-line="to-hit" className={cn('text-sm leading-5 text-ink-muted lining-nums', CAP, open && 'mb-[.15625rem]')}>
                   {face ? <CritDie face={face} attack className={cn('mr-1', ICON_ON_CAPS_16, 'size-4')} />
                     : <Dices aria-hidden="true" strokeWidth={1.8} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />}
                   <b className="font-semibold text-ink">{roll.result}</b> to hit

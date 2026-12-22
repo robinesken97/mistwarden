@@ -162,7 +162,7 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
                 userId={userId}
                 isGmRoller={(id) => gmUserIds?.has(id) === true}
                 pictures={pictures}
-                events={{ columns, viewerIsGm, form: 'auto', attackInHead }}
+                events={{ columns, viewerIsGm, attackInHead }}
                 style={rollColumns([], columns.totals)}
               />
             )}

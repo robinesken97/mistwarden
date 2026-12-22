@@ -23,9 +23,9 @@ describe('SpellAndLevel', () => {
     expect(container.textContent).toBe('casts Meteor Swarm 9th level');
   });
 
-  it('with glueVerb a one-word name may leave "casts" behind, where the line has no room for all of it', () => {
+  it('with glueVerb "casts" never stands alone before a one-word name, only the level may move on', () => {
     const { container } = render(<SpellAndLevel name="Fireball" level="3rd level" glueVerb />);
-    expect([...container.querySelectorAll('.whitespace-nowrap')].map((e) => e.textContent)).toEqual(['Fireball 3rd level']);
+    expect([...container.querySelectorAll('.whitespace-nowrap')].map((e) => e.textContent)).toEqual(['casts Fireball']);
     expect(container.textContent).toBe('casts Fireball 3rd level');
   });
 });

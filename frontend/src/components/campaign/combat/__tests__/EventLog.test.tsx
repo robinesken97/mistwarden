@@ -254,6 +254,26 @@ describe('what a row says (r2)', () => {
     expect(line).toHaveClass('relative', 'z-10');
   });
 
+  it('writes a cast\'s level on the second head line where it does not fit beside the spell', () => {
+    const event = sampleEvents('gm')['ev-fire'];
+    const levels = (deed: number) => {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => deed });
+      Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 200 });
+      try {
+        const { container, unmount } = render(<EventEntry event={event} rolls={sampleRolls('gm')} columns={combatColumns([event])} viewerIsGm form="narrow" />);
+        const [first, second] = container.querySelectorAll<HTMLElement>('[data-log-entry="head"] .row-line');
+        const shown = [first.querySelector<HTMLElement>('[data-level]')!.hidden, second.textContent!.includes('3rd level')];
+        unmount();
+        return shown;
+      } finally {
+        delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+        delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+      }
+    };
+    expect(levels(150)).toEqual([false, false]);
+    expect(levels(250)).toEqual([true, true]);
+  });
+
   it('clips the group line at a head only where a row follows', () => {
     const event = sampleEvents('gm')['ev-fire'];
     const head = (e: typeof event) => render(<EventEntry event={e} rolls={sampleRolls('gm')} columns={combatColumns([e])} viewerIsGm form="narrow" time={false} />).container.querySelector('[data-log-entry="head"]')!;

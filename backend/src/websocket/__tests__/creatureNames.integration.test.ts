@@ -237,6 +237,26 @@ describe('a GM\'s roll from a sheet the players read as "Unknown creature"', () 
     }
   });
 
+  it('carries none where one player is sent the token by name and the other is not', async () => {
+    const own = (id: string, who: Who, x: number) => token({ id, name: id, controlledBy: ids[who], type: 'player', position: { x, y: 1 } });
+    // A wall parts Bob from Alice and the Warden.
+    await place([own('b', 'bob', 1), own('a', 'alice', 7), warden({ position: { x: 8, y: 1 } })]);
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'w', x1: 250, y1: 0, x2: 250, y2: 500, type: 'wall' }]) } });
+    const id = await roll('gm', NPC, { sheetId: npcId });
+    const [alice, bob, gm] = [await read('alice', id), await read('bob', id), await read('gm', id)];
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: [] } });
+    for (const copy of alice) expect(copy.characterName).toBe('Warden');
+    for (const copy of bob) expect(copy.characterName).toBe(UNKNOWN);
+    for (const copy of gm) expect(copy.realName ?? null).toBeNull();
+  });
+
+  it('carries none where the players read the token\'s own name beside the sheet\'s', async () => {
+    await place([token({ id: 'g2', name: 'Goblin 2', characterId: goblinId })]);
+    const id = await roll('gm', 'Goblin', { sheetId: goblinId });
+    for (const copy of await read('alice', id)) expect(copy.characterName).toBe('Goblin 2');
+    for (const copy of await read('gm', id)) expect(copy.realName ?? null).toBeNull();
+  });
+
   it('carries none where the players read the same name', async () => {
     await place([]);
     const id = await roll('gm', 'Aldra', { sheetId: pcId });

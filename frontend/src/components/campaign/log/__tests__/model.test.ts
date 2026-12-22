@@ -150,6 +150,35 @@ describe('logBlocks', () => {
     ]))).toEqual(['-: e0', 'R1', 'Maren*: a e1', '-: e2', 'Wolf*: e3']);
   });
 
+  it('keeps a head when its attack drops off and only the damage that hung on it is left', () => {
+    const kept = new Map<string, string>();
+    const attack = roll('a'), first = roll('b', { attackRollId: 'a' }), more = roll('c', { attackRollId: 'a' }), last = roll('d');
+    const [before] = logBlocks([attack, first, more, last], kept);
+    expect(logBlocks([first, more, last], kept).map((b) => b.key)).toEqual([before.key]);
+    expect(logBlocks([more, last], kept).map((b) => b.key)).toEqual([before.key]);
+  });
+
+  it('counts the damage hung on an attack as the row before', () => {
+    const at = (minute: number) => new Date(Date.UTC(2026, 11, 22, 21, minute)).toISOString();
+    expect(shape(logBlocks([roll('a', { timestamp: at(0) }), roll('b', { timestamp: at(4), attackRollId: 'a' }), roll('c', { timestamp: at(6) })])))
+      .toEqual(['Maren: a+b c']);
+    // A damage rolled in the next quarter hour does not split off what was rolled before it.
+    expect(shape(logBlocks([roll('a', { timestamp: at(12) }), roll('b', { timestamp: at(16), attackRollId: 'a' }), roll('c', { timestamp: at(13) })])))
+      .toEqual(['Maren: a+b c']);
+  });
+
+  it('keeps the round bars when an earlier fight, or the first row under a bar, drops off', () => {
+    const kept = new Map<string, string>();
+    const fight = { round: 1, turn: maren, tokenId: 't1' };
+    const old = [roll('a', { fight }), roll('b')];
+    const now = [roll('c', { fight }), roll('d', { attackRollId: 'c', fight }), roll('e', { fight })];
+    const bars = (items: LogSource[]) => logBlocks(items, kept).flatMap((b) => (b.kind === 'round' ? [b.key] : []));
+    const [, second] = bars([...old, ...now]);
+    expect(bars(now)).toEqual([second]);
+    expect(bars(now.slice(1))).toEqual([second]);
+    expect(bars(now.slice(2))).toEqual([second]);
+  });
+
   it("keeps a sheet's line under the open head without moving the round", () => {
     const line = (key: string, who?: string): LogSource => ({ kind: 'line', key, text: 'Maren casts Bless', timestamp: time(), who });
     expect(shape(logBlocks([

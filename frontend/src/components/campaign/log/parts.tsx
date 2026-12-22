@@ -30,7 +30,7 @@ export const CARD = 'rounded-xl bg-surface px-4 text-ink';
  */
 export function Figure({ symbol, value, word }: { symbol?: ReactNode; value: ReactNode; word?: ReactNode }) {
   return (
-    <span data-figure className="grid w-(--log-column,5.0625rem) shrink-0 grid-cols-[minmax(0,1fr)_var(--roll-box,1.9375rem)_minmax(0,1fr)] items-center">
+    <span data-figure className="ml-(--log-hang,0px) grid w-(--log-column,5.0625rem) shrink-0 grid-cols-[minmax(0,1fr)_var(--roll-box,1.9375rem)_minmax(0,1fr)] items-center">
       {/* The row is one 16 px symbol; two symbols over each other make it taller, never reach out of it. */}
       <span className="mr-1.5 flex min-h-4 w-4 flex-col items-center justify-center justify-self-end">{symbol}</span>
       <span data-number className={cn('self-center text-center text-xl leading-6 font-extrabold lining-nums', CAP)}>{value}</span>

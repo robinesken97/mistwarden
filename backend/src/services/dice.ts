@@ -465,8 +465,9 @@ export async function rollForMember(
   if (moment) facts.fight = await storedFight(roller.campaignId, moment, {
     userId: roller.userId, tokenId: token?.id, characterId: madeFor, namedTo: (namedRead ?? (token && combat?.audience.namedTo?.(token.id)))?.list,
   });
-  const toldAnother = !!told && [...told.values()].some((t) => !t.whole && t.name !== (characterName ?? sheet!.name));
-  const audienceKept = { ...(sheet && { sheet: { characterId: sheet.id, name: characterName ?? sheet.name, ...sheetWords, ...(told && { names: Object.fromEntries([...told].map(([id, t]) => [id, t.name])) }), ...(toldAnother && { veiled: true as const }) } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) };
+  const others = [...(told?.values() ?? [])].filter((t) => !t.whole);
+  const unknownToAll = others.length > 0 && others.every((t) => t.name === UNKNOWN_CREATURE);
+  const audienceKept = { ...(sheet && { sheet: { characterId: sheet.id, name: characterName ?? sheet.name, ...sheetWords, ...(told && { names: Object.fromEntries([...told].map(([id, t]) => [id, t.name])) }), ...(unknownToAll && { veiled: true as const }) } }), ...(secret && audience && audience.sentTo.length > 0 && audience), ...(namedTo && { namedTo }), ...(namedTo && combat?.alsoNames?.length && { alsoNames: combat.alsoNames }) };
   if (kind === 'damage' && parsed.data.attackRollId) {
     const attackRollId = await attackOf(parsed.data.attackRollId, {
       campaignId: roller.campaignId, userId: roller.userId, secret, characterName: storedName || null, realName, combatEventId: combat?.combatEventId ?? null, breakdown: audienceKept,
