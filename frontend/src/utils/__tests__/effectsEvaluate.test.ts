@@ -89,6 +89,10 @@ describe('a spell on the sheet by hand and on the table at once counts once', ()
     expect(names('form')).toEqual(['spell Bless', 'item Ward']);
     expect(collectModifiers({ sheet: data, mind: 'form' }).map((m) => m.source.kind)).toEqual(['manual']);
   });
+
+  it('a table effect of that name that carries no modifiers leaves the sheet\'s entry counting', () => {
+    expect(dice(byHand('Bless'), bless({ modifiers: [] }))).toBe('+1d4');
+  });
 });
 
 describe('set: a base of its own against the usual one and against armor', () => {

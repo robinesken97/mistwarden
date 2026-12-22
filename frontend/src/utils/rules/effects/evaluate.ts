@@ -72,10 +72,10 @@ function counting(applied: readonly Effect[] | undefined): Effect[] {
  * older fields are read through: `acBase` is a base of its own without body
  * armor where it beats the usual one (Mage Armor: 13 + Dexterity), `acBonus`
  * adds to the Armor Class. No migration: stored effects keep both.
- * An entry named as a spell that runs on the table (`counted`, Bless) is that spell: only the table's counts.
+ * An entry named as a spell that runs on the table with modifiers (`counted`, Bless) is that spell: only the table's counts.
  */
 function activeEffectModifiers(data: unknown, counted: readonly Effect[]): SourcedModifier[] {
-  const running = new Set(counted.filter(isRunningSpell).map((e) => e.name.trim().toLowerCase()));
+  const running = new Set(counted.filter((e) => isRunningSpell(e) && e.modifiers.length > 0).map((e) => e.name.trim().toLowerCase()));
   return list(rec(data).activeEffects).flatMap((raw) => {
     const e = rec(raw);
     const name = named(e.name, 'Effect');
