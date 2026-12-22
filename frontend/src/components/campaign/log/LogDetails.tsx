@@ -170,8 +170,8 @@ export default function LogDetails({ details, label, shown }: { details: LogDeta
   const { toHit, damage, slot, notes } = details;
   return (
     <>
-      {/* The line runs through the ledger only, never through a sentence under it. */}
-      <div data-log-ledger="" className="relative after:absolute after:top-0 after:right-[5.125rem] after:bottom-3 after:w-px after:bg-hairline @max-[23.125rem]/log:after:right-20">
+      {/* The line comes down from the row's (12.5 px up, where that one ends) and runs through the ledger only, never through a sentence under it. */}
+      <div data-log-ledger="" className="relative after:absolute after:-top-[0.78125rem] after:right-[5.125rem] after:bottom-3 after:w-px after:bg-hairline @max-[23.125rem]/log:after:right-20">
         {toHit && <LedgerLine kind="hit" roll={toHit} />}
         {damage && <LedgerLine kind="damage" roll={damage} />}
       </div>

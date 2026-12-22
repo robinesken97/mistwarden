@@ -10,7 +10,7 @@ import { EyeOff, Heart } from 'lucide-react';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { useMinuteClock } from '@/hooks/useMinuteClock';
 import { cn } from '@/utils/cn';
-import LogRow, { Name } from './LogRow';
+import LogRow, { Name, Status } from './LogRow';
 import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model';
 import { CAP, Cut, Hidden, LogRing } from './parts';
 
@@ -72,7 +72,7 @@ function TurnHead({ head }: { head: LogTurnHead }) {
   );
 }
 
-// Under its row like a second line: 12 px of ink to it, on the text column.
+// Under several rows like a second line: 12 px of ink to them, on the text column.
 const STATUS = cn(CAP, '-mt-2 pr-2 pb-3 pl-14 text-sm leading-5 text-ink-muted [p+&]:mt-0 @max-[23.125rem]/log:pl-12');
 
 /** One box: an entry and those joined to it. Its head row where it has one, a row per target, and what became of the whole thing. */
@@ -85,6 +85,12 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
     const save = e.head?.second.find((part) => part.kind === 'save');
     return save?.kind === 'save' && save.abilities.length ? e.rows.map((row) => [row.key, `${save.abilities.map((a) => a.toUpperCase()).join(' or ')} save`] as const) : [];
   }));
+  // What became of an entry is the third line of its head or only row; over several targets alone it stands under them all.
+  const third = new Map(entries.flatMap((e) => {
+    const row = e.head ?? (e.rows.length === 1 ? e.rows[0] : null);
+    return e.status && row ? [[row.key, e.status] as const] : [];
+  }));
+  const under = entries.filter((e) => e.status && !e.head && e.rows.length !== 1);
   return (
     <div data-log-entry={entry.key} data-dm-only={entry.dmOnly ? '' : undefined} className={cn('rounded-xl bg-fill', entry.dmOnly && 'outline-1 -outline-offset-1 outline-ink/40 outline-dashed')}>
       {entry.who && <p className="px-2 pt-3 text-sm font-semibold text-ink-secondary"><Name name={entry.who} /></p>}
@@ -93,6 +99,7 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
           key={row.key}
           row={row}
           label={asked.get(row.key)}
+          status={third.get(row.key)}
           open={open.has(row.key)}
           onToggle={onToggle}
           ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
@@ -101,14 +108,10 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
           // An open row is rounded all round, a closed one only where it meets the box's corners.
           className={isOpen(i)
             ? cn('rounded-xl', isOpen(i - 1) && 'mt-1')
-            : cn(i === 0 && !entry.who && 'rounded-t-xl', i === rows.length - 1 && !entries.some((e) => e.status) && 'rounded-b-xl')}
+            : cn(i === 0 && !entry.who && 'rounded-t-xl', i === rows.length - 1 && under.length === 0 && 'rounded-b-xl')}
         />
       ))}
-      {entries.map(({ key, status }) => status && (
-        <p key={key} data-log-status={status.kind} className={STATUS}>
-          {status.kind === 'notApplied' ? 'Not applied yet.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}
-        </p>
-      ))}
+      {under.map(({ key, status }) => status && <p key={key} data-log-status={status.kind} className={STATUS}><Status status={status} /></p>)}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { SlotGem } from '@/components/character-sheets/fifth-edition/components/
 import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import StateIcon from '@/components/ui/StateIcon';
 import type { Ability } from '@/utils/levelUp';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { AbilityKey } from '@/utils/rules/effects/model';
@@ -127,10 +128,22 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   );
 }
 
-/** A spell's disc in the second line: 18 px with a 1 px ring, over the line box so the words keep their place. */
+// 18 px with a 1 px ring, over the line box so the words keep their place.
+const LINE_DISC = '-my-1 size-[1.125rem] [box-shadow:inset_0_0_0_1px_var(--disc-ring)]! [&>svg]:size-[0.8125rem]!';
+
+/** A spell's disc in the second line. */
 export function LineDisc({ spell, tone }: { spell: string; tone: SpellKind }) {
   const spec = spellSymbol({ name: spell });
-  return <SymbolDisc {...spec} ring={KIND_RING[tone]} fill="transparent" glyph={INK} className="-my-1 size-[1.125rem] [box-shadow:inset_0_0_0_1px_var(--disc-ring)]! [&>svg]:size-[0.8125rem]!">{glyphOf(spec, 'size-[0.8125rem]')}</SymbolDisc>;
+  return <SymbolDisc {...spec} ring={KIND_RING[tone]} fill="transparent" glyph={INK} className={LINE_DISC}>{glyphOf(spec, 'size-[0.8125rem]')}</SymbolDisc>;
+}
+
+/** Concentration's lilac mark (rules §5), as large as a spell's disc. */
+export function ConcentrationDisc() {
+  return (
+    <SymbolDisc ring={KIND_RING.concentration} fill="transparent" glyph={INK} className={LINE_DISC}>
+      <StateIcon name="concentrating" size={13} />
+    </SymbolDisc>
+  );
 }
 
 /** The sheet's slot gem at the sketch's 13 px of ink, in the accent; it takes the room of the capitals and hangs out evenly. */

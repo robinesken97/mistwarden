@@ -5,7 +5,7 @@
 // same lighter surface.
 // ============================================
 
-import { Fragment, memo, useId, type ReactNode } from 'react';
+import { Fragment, memo, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { BowArrow, EyeOff, Heart, ShieldCheck, ShieldHalf, Skull, Sword } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
@@ -19,8 +19,8 @@ import { isRangedWeapon } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
 import LogDetails from './LogDetails';
-import type { LogCaption, LogMiddle, LogName, LogPart, LogResult, LogRow as LogRowData, LogState } from './model';
-import { CAP, Cut, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility } from './parts';
+import type { LogCaption, LogEntry, LogMiddle, LogName, LogPart, LogResult, LogRow as LogRowData, LogState } from './model';
+import { CAP, ConcentrationDisc, Cut, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility } from './parts';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Between two things read one after the other. */
@@ -36,44 +36,100 @@ export function Name({ name }: { name: LogName }) {
   );
 }
 
-function State({ state }: { state: LogState }) {
+/** `at`: its place among the row's states, for the measure. `line`: it stands in the second line, not beside the name. */
+function State({ state, at, line = false }: { state: LogState; at: number; line?: boolean }) {
+  const concentration = state.text === 'Concentration broken';
   const down = state.kind === 'down' || state.kind === 'killed';
   // The sketch's "Poison" effect wears the Poisoned symbol here; elsewhere "Poison" is a damage type.
   const icon = state.kind === 'condition' || state.kind === 'effect' ? knownStateIcon(/^poison$/i.test(state.text) ? 'Poisoned' : state.text) : null;
   const word = state.kind === 'down' ? 'Down' : state.kind === 'killed' ? 'Killed' : capital(state.text);
   const pending = state.status !== 'set';
+  const words = (
+    <>
+      {word}
+      {state.status === 'notSet' && ' not set'}
+      {state.status === 'proposed' && <Hidden> proposed</Hidden>}
+      {state.dmOnly && <Hidden>, the players are not told</Hidden>}
+    </>
+  );
   return (
-    <span data-state={state.status} className={cn(CAP, 'relative top-[calc(-1cap/14)] text-sm leading-5 font-normal whitespace-nowrap', down && !pending ? 'text-danger-ink' : 'text-ink-muted')}>
-      <Hidden>, </Hidden>
+    <span
+      data-state={state.status}
+      data-state-at={at}
+      className={cn(
+        // Concentration's disc stands on the first line's capitals; the words wrap beside it, or under it where one does not fit.
+        concentration ? 'flex flex-wrap items-start gap-x-[0.3125rem] gap-y-3' : cn(CAP, !line && 'whitespace-nowrap'),
+        !line && 'relative top-[calc(-1cap/14)]',
+        'text-sm leading-5 font-normal',
+        down && !pending ? 'text-danger-ink' : 'text-ink-muted',
+      )}
+    >
+      {/* The second line pauses before each of its parts already. */}
+      {!line && <Hidden>, </Hidden>}
       {(down || icon) && (
         <Cut size={14} mode="name" className={cn('mr-[0.3125rem] inline-flex [vertical-align:calc(.35em-0.4375rem)]', icon && !pending && 'text-ink')}>
           {icon ? <StateIcon name={icon} size={14} /> : <Skull aria-hidden="true" size={14} strokeWidth={1.6} />}
         </Cut>
       )}
-      {word}
-      {state.status === 'notSet' && ' not set'}
-      {state.status === 'proposed' && <Hidden> proposed</Hidden>}
-      {state.dmOnly && <Hidden>, the players are not told</Hidden>}
+      {concentration ? <><span className="flex h-[1cap] items-center"><ConcentrationDisc /></span><span className={cn(CAP, 'flex-1')}>{words}</span></> : words}
     </span>
   );
 }
 
 /**
- * The name with its states beside it, on one baseline. A state that does not fit moves down with the name's last word, not
- * alone; each part is its own box so that a wrapped one starts flush, and each is cut to its capitals.
+ * The name with its states beside it, on one baseline. A state takes the name's last word down with it where the two fit a
+ * line of their own; one with no room beside that word stands in the second line (`below`, their places).
  */
-function Title({ name, states }: { name: LogName; states: readonly LogState[] }) {
+function Title({ name, states, below }: { name: LogName; states: readonly LogState[]; below: readonly number[] }) {
   if (states.length === 0) return <span className={cn(CAP, 'block')}><Name name={name} /></span>;
   const cut = name.term ? 0 : name.text.lastIndexOf(' ') + 1;
   return (
     <span className="flex flex-wrap items-baseline gap-x-1 gap-y-2">
       {cut > 0 && <span className={CAP}>{name.text.slice(0, cut)}</span>}
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-2">
-        <span className={CAP}><Name name={{ ...name, text: name.text.slice(cut) }} /></span>
-        {states.map((state, i) => <State key={i} state={state} />)}
+        <span data-log-last-word="" className={CAP}><Name name={{ ...name, text: name.text.slice(cut) }} /></span>
+        {states.map((state, i) => !below.includes(i) && <State key={i} at={i} state={state} />)}
       </span>
     </span>
   );
+}
+
+/** The states with no room beside the name's last word, filled in their order: their places. */
+export function statesBelow(room: number, name: number, widths: readonly number[], gap: number): number[] {
+  let used = name;
+  return widths.flatMap((width, i) => {
+    // The browser wraps at a layout unit (1/64 px) over: only float noise passes.
+    if (used + gap + width > room + 0.01) return [i];
+    used += gap + width;
+    return [];
+  });
+}
+
+/** Measures the text column: on the first draw, when its width changes and when the fonts are there. */
+function useStatesBelow(states: readonly LogState[]) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [below, setBelow] = useState('');
+  useLayoutEffect(() => {
+    const column = ref.current;
+    if (!column || states.length === 0) return;
+    const width = (element: Element | null) => element?.getBoundingClientRect().width ?? 0;
+    const place = () => {
+      const room = width(column);
+      // A hidden log measures nothing: the states stay where they are until it is shown.
+      if (!room) return;
+      const widths = states.map((_, i) => width(column.querySelector(`[data-state-at="${i}"]`)));
+      const gap = parseFloat(getComputedStyle(document.documentElement).fontSize) / 2;
+      setBelow(statesBelow(room, width(column.querySelector('[data-log-last-word]')), widths, gap).join());
+    };
+    place();
+    void document.fonts?.ready.then(place);
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(place);
+    observer.observe(column);
+    return () => observer.disconnect();
+  }, [states]);
+  // Until the next measure a place may point past a row that has lost a state.
+  return { ref, below: (below ? below.split(',').map(Number) : []).filter((i) => i < states.length) };
 }
 
 /** A symbol of the second line: 18 px, cut to its ink, hanging out of the line. */
@@ -117,7 +173,8 @@ function Part({ part }: { part: LogPart }) {
       );
     }
     default:
-      return <span className={CAP}>{part.text}</span>;
+      // A concentration save names what it is for (rollEntry.ts).
+      return <>{part.text === 'Concentration' && <span className="flex"><ConcentrationDisc /></span>}<span className={CAP}>{part.text}</span></>;
   }
 }
 
@@ -125,9 +182,10 @@ function Part({ part }: { part: LogPart }) {
  * The second line: whole parts, a short hairline between them. On a narrow log a part wraps whole; every part carries its
  * hairline before it, and the one at a line's start falls outside the clipped box.
  */
-function Second({ parts, dmNote }: { parts: readonly LogPart[]; dmNote: boolean }) {
+function Second({ parts, states, dmNote }: { parts: readonly LogPart[]; states: ReactNode[]; dmNote: boolean }) {
   const all = [
     ...parts.map((part, i) => <Part key={i} part={part} />),
+    ...states,
     ...(dmNote ? [<Fragment key="dm"><LineSymbol><EyeOff {...STROKE} /></LineSymbol><span className={CAP}>DM only</span></Fragment>] : []),
   ];
   return (
@@ -238,7 +296,12 @@ function Result({ result }: { result: LogResult }) {
   );
 }
 
-const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.25rem_1px_5.125rem] content-center items-center rounded-[inherit] py-3 pl-2 text-left min-h-[4.75rem] @max-[23.125rem]/log:grid-cols-[2rem_minmax(0,1fr)_1px_6.25rem_1px_5rem]';
+/** What became of the whole thing, where there is something to say. */
+export function Status({ status }: { status: NonNullable<LogEntry['status']> }) {
+  return <>{status.kind === 'notApplied' ? 'Not applied yet.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}</>;
+}
+
+const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.25rem_1px_5.125rem] items-center rounded-[inherit] py-3 pl-2 text-left min-h-[4.75rem] @max-[23.125rem]/log:grid-cols-[2rem_minmax(0,1fr)_1px_6.25rem_1px_5rem]';
 // As tall as the tallest column; the ring is left out of that (it takes no height), as the sketch has it.
 const LINE_DOWN = 'w-px self-stretch bg-hairline';
 
@@ -252,14 +315,24 @@ interface LogRowProps {
   dmNote?: boolean;
   /** What a single roll in its details is called, where the box says it ("DEX save"). */
   label?: string;
+  /** A third line under the second: the ring, die and result stand on the middle of all three. */
+  status?: LogEntry['status'];
   className?: string;
 }
 
-function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, className }: LogRowProps) {
+function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, status, className }: LogRowProps) {
   const detailsId = useId();
   const { ring, name, states, second, middle, result, tint, details } = row;
   const opens = details !== null;
   const Tag = opens ? 'button' : 'div';
+  const beside = useStatesBelow(states);
+  // Why nobody was healed is a key fact of the row, not a second word in the narrow result column.
+  const why = result?.kind === 'word' && result.word === 'Not healed' ? result.caption : null;
+  const parts: LogPart[] = why ? [...second, { kind: 'text', text: capital(why) }] : second;
+  const moved = beside.below.map((i) => <State key={`state-${i}`} at={i} state={states[i]} line />);
+  // Over an opened ledger the lines run from 12.5 px under the row's edge to 12.5 px over it, where the ledger's line starts.
+  const through = open && details?.kind === 'attack';
+  const line = cn(LINE_DOWN, through && 'my-[0.03125rem]');
   return (
     <div
       data-log-row={row.key}
@@ -277,19 +350,22 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, cla
     >
       <Tag
         {...(opens ? { type: 'button' as const, onClick: () => onToggle(row.key), 'aria-expanded': open, 'aria-controls': open ? detailsId : undefined } : {})}
-        className={cn(GRID, opens && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink')}
+        className={cn(GRID, through ? 'content-stretch' : 'content-center', opens && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink')}
       >
         <span className="flex h-0 items-center justify-center"><LogRing ring={ring} name={name.text} /></span>
-        <span className="mr-3 ml-2 flex min-w-0 flex-col @max-[23.125rem]/log:mr-1.5">
+        <span ref={beside.ref} className="mr-3 ml-2 flex min-w-0 flex-col @max-[23.125rem]/log:mr-1.5">
           <span data-log-name="" className="text-base leading-5 font-bold [overflow-wrap:anywhere] text-ink">
-            <Title name={name} states={states} />
+            <Title name={name} states={states} below={beside.below} />
           </span>
-          {(second.length > 0 || dmNote) && <Second parts={second} dmNote={dmNote} />}
+          {(parts.length > 0 || moved.length > 0 || dmNote) && <Second parts={parts} states={moved} dmNote={dmNote} />}
+          {status && <span data-log-status={status.kind} className={cn(CAP, 'mt-3 block text-sm leading-5 text-ink-muted')}>{PAUSE}<Status status={status} /></span>}
         </span>
-        <span aria-hidden="true" className={LINE_DOWN} />
+        <span aria-hidden="true" className={line} />
         <span data-log-middle="" className="flex min-w-0 flex-col items-center gap-2.5">{middle && <Middle middle={middle} />}</span>
-        <span aria-hidden="true" className={cn(LINE_DOWN, !result && 'invisible')} />
-        <span data-log-result="" className="flex min-w-0 flex-col items-center gap-3">{result && <Result result={result} />}</span>
+        {/* Both lines or one: the second goes only where a middle stands alone (a cast without a roll). */}
+        <span aria-hidden="true" className={cn(line, !result && middle && 'invisible')} />
+        {/* A word keeps 8 px to the line and to the box's edge; a figure's split types may use the room. */}
+        <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
       </Tag>
       {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div>}
     </div>

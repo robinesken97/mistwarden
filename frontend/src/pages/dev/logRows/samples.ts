@@ -192,6 +192,11 @@ export const LONG: LogBlock[] = [
 const bandit = (key: string, rest: Partial<LogRow>) => row(key, creature('Bandit'), 'Bandit', { second: [weapon('Longsword')], middle: die(15, 22, 'to hit'), ...rest });
 const notNew = (kind: 'attack' | 'damage', reason: string): LogDetails => attack(toHit(15, 7), kind === 'damage' ? roll([term([d(8, 7)], 5, 'slashing')], 12) : null, [{ kind: 'reaction', text: reason }]);
 
+const concentration = (key: string, face: number, passed: 'success' | 'danger') => row(key, { kind: 'symbol', symbol: { kind: 'ability', ability: 'con' }, tone: 'plain' }, 'CON save', {
+  second: [{ kind: 'text', text: 'Concentration' }, { kind: 'save', dc: 12, abilities: [] }],
+  middle: die(face, face + 3, 'save'), result: word(passed === 'success' ? 'Success' : 'Fail', passed), details: check('save', roll([term([d(20, face)], 3)], face + 3)),
+});
+
 /** The states the sketch does not show, in the result column's word style. */
 export const STATES: LogBlock[] = [
   round(5),
@@ -213,6 +218,8 @@ export const STATES: LogBlock[] = [
       details: attack(toHit(12, 7), roll([term([d(8, 5), d(8, 6), d(8, 2), d(8, 3)], 5, 'slashing')], 21), [{ kind: 'automatic', result: 'critical', reason: 'paralyzed', dmOnly: false }]),
     })]),
     entry('who', [bandit('other', { result: word('Miss', 'danger') })], { who: { text: 'Kesh' } }),
+    entry('concentration-saved', [concentration('held', 11, 'success')]),
+    entry('concentration-lost', [bandit('lost', { result: damage(9, ['fire']), states: [{ kind: 'other', text: 'Concentration broken', status: 'set', dmOnly: false }] })]),
   ]),
 ];
 

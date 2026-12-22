@@ -5,6 +5,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { knownStateIcon } from '@/utils/tokenStates';
 import type { LogBlock, LogRollLine } from '../model';
 import LogStream from '../LogStream';
+import { statesBelow } from '../LogRow';
 import { Cut } from '../parts';
 import { EVENING, LONG, STATES, openable } from '@/pages/dev/logRows/samples';
 
@@ -58,7 +59,9 @@ describe('the log rows', () => {
       expect(row(container, key).querySelector('[data-log-figure]')).toBeNull();
     }
     expect(row(container, 'waiting').querySelector('[data-log-result]')).toHaveTextContent('Waiting');
-    expect(row(container, 'not-healed').querySelector('[data-log-result]')).toHaveTextContent('Not healed undead');
+    // Why nobody was healed stands under the name, the column holds the outcome alone.
+    expect(row(container, 'not-healed').querySelector('[data-log-result]')).toHaveTextContent(/^, Not healed$/);
+    expect(row(container, 'not-healed').querySelector('[data-log-second]')).toHaveTextContent('Undead');
   });
 
   it('says the states the sketch lacks', () => {
@@ -69,6 +72,44 @@ describe('the log rows', () => {
     expect(row(container, 'not-healed')).toHaveTextContent('(hidden)');
     expect(container.querySelector('[data-log-entry="no-effect"]')).toHaveAttribute('data-dm-only');
     expect(container.querySelector('[data-log-entry="no-effect"]')).toHaveTextContent('DM only');
+  });
+
+  it('makes what became of an entry the third line of its row', () => {
+    const { container } = render(<LogStream blocks={STATES} />);
+    for (const key of ['proposed', 'cancelled']) expect(row(container, key).querySelector('[data-log-status]')).toBeInTheDocument();
+    const group = STATES.find((block) => block.kind === 'group');
+    if (group?.kind !== 'group') throw new Error('no group');
+    const first = group.entries.find((entry) => entry.key === 'not-applied')!;
+    const two: LogBlock[] = [{ ...group, head: null, entries: [{ ...first, rows: [first.rows[0], { ...first.rows[0], key: 'second-target' }] }] }];
+    const { container: many } = render(<LogStream blocks={two} />);
+    expect(many.querySelector('[data-log-entry] > p[data-log-status]')).toHaveTextContent('Not applied yet.');
+    expect(many.querySelector('[data-log-row] [data-log-status]')).toBeNull();
+  });
+
+  it('moves a state with no room beside the name into the second line', () => {
+    expect(statesBelow(100, 40, [30, 40], 8)).toEqual([1]);
+    expect(statesBelow(100, 40, [70, 20], 8)).toEqual([0]);
+    expect(statesBelow(100, 40, [30, 14], 8)).toEqual([]);
+    // 0.45 px too wide wraps in the browser.
+    expect(statesBelow(112, 50.31, [54.14], 8)).toEqual([0]);
+    // Spans and their rounded widths: the column 90 wide, the name 40, each state 60.
+    const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { width: this.hasAttribute('data-state-at') ? 60 : this.hasAttribute('data-log-last-word') ? 40 : 90 } as DOMRect;
+    });
+    const { container, rerender } = render(<LogStream blocks={STATES} />);
+    expect(row(container, 'not-set').querySelector('[data-log-name] [data-state]')).toBeNull();
+    expect(row(container, 'not-set').querySelectorAll('[data-log-second] [data-state]')).toHaveLength(2);
+    // A row that loses its states keeps none of their places.
+    rerender(<LogStream blocks={STATES.map((block) => (block.kind === 'group' ? { ...block, entries: block.entries.map((e) => ({ ...e, rows: e.rows.map((r) => ({ ...r, states: [] })) })) } : block))} />);
+    measured.mockRestore();
+    expect(container.querySelector('[data-state]')).toBeNull();
+  });
+
+  it('draws both lines beside an empty result column and one beside a middle alone', () => {
+    const { container } = render(<LogStream blocks={[...EVENING, ...STATES]} />);
+    const lines = (key: string) => row(container, key).querySelector('[data-log-result]')!.previousElementSibling!.className.includes('invisible');
+    expect(lines('cancelled')).toBe(false);
+    expect(lines('misty')).toBe(true);
   });
 
   it('says "DM only" once: in the head where the whole turn is, else in the row', () => {
