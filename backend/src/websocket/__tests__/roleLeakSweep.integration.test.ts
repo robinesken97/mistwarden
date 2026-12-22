@@ -1505,7 +1505,7 @@ describe('a Hit Die spent from a sheet not every member reads', () => {
   });
 });
 
-/** A save rolled from a player's companion is filed as a Hit Die spent from it (handlers/characters.ts gmsAlone). */
+/** That a companion is dying or was hit is told to nobody who may not read its sheet: its saves stay with their roller and the GM, unlike a Hit Die its player chooses to spend. */
 describe('a death save and a concentration save rolled from a player\'s companion', () => {
   type Roll = { characterName: string | null; purpose: string | null; label: string | null; secret: boolean };
   const COMPANION = `Wickham ${runId}`;
@@ -1540,14 +1540,16 @@ describe('a death save and a concentration save rolled from a player\'s companio
     setState(campaignId, fight);
   });
 
-  it.each(WHO)('its player\'s own: %s reads both rolls, named only where the sheet is theirs to read, never the DC', (who) => {
-    const name = who === 'gm' || who === 'bob' ? COMPANION : 'Unknown creature';
+  it.each(['gm', 'bob'] as const)('its player\'s own: %s reads both rolls', (who) => {
     expect(got.bob[who]).toMatchObject([
-      { characterName: name, label: 'Death Save', secret: false },
-      { characterName: name, label: 'Concentration', secret: false },
+      { characterName: COMPANION, label: 'Death Save', secret: true },
+      { characterName: COMPANION, label: 'Concentration · DC 17', secret: true },
     ]);
-    expect(text[who]).not.toContain('DC 17');
-    if (name !== COMPANION) expect(text[who]).not.toContain(COMPANION);
+  });
+
+  it.each(WHO.filter((who) => who !== 'gm' && who !== 'bob'))('its player\'s own: %s is told neither roll', (who) => {
+    expect(got.bob[who]).toEqual([]);
+    expect(text[who]).not.toContain(COMPANION);
   });
 
   it.each(MEMBERS)('the GM\'s from that companion: %s is told neither roll', (who) => {

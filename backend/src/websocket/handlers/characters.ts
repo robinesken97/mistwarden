@@ -298,14 +298,6 @@ function hitDieRollContext(value: unknown): HitDieRollContext {
   };
 }
 
-/**
- * Whether a roll asked for from `sheet` is the GM's alone: the GM's from a sheet not everybody reads (an NPC's). A player's from
- * their companion is the table's, named to who may read the sheet (its `sheetId`, services/dice.ts).
- */
-async function gmsAlone(role: string | undefined, campaignId: string, sheet: Character): Promise<boolean> {
-  return role === 'GM' && !(await sheetReadByAll(campaignId, sheet));
-}
-
 /** The 5E sheets of the campaign's party: every character a member plays, and `self`. One not everybody reads has no name here, so a roll cannot name it. */
 async function partySheets(campaignId: string, self: Character): Promise<Array<{ name: string; data: unknown }>> {
   const memberships = await prisma.campaignMembership.findMany({ where: { campaignId }, select: { characterIds: true } });
@@ -980,8 +972,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     try {
       const roller = { campaignId, userId: socket.userId!, role: socket.role };
       // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
-      // Where it is the GM's alone it is secret whether the page asked for it or not.
-      const filed = { characterName: character.name, ...context, sheetId: character.id, ...((await gmsAlone(socket.role, campaignId, character)) && { secret: true }) };
+      // The GM's from a sheet not everybody reads (an NPC's) is secret whether the page asked for it or not; a player's from
+      // their companion names it to who may know it (`sheetId`, services/dice.ts).
+      const gmsAlone = socket.role === 'GM' && !(await sheetReadByAll(campaignId, character));
+      const filed = { characterName: character.name, ...context, sheetId: character.id, ...(gmsAlone && { secret: true }) };
       const rolled = await rollForMember(io, roller, {
         ...filed, expression: die.expression,
         purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
@@ -1153,16 +1147,16 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       // A saving throw like any: what features and the table's effects add to saves (Stone of Good Luck, Aura of Protection)
       // counts, a hand-rolled d20 included. Bonus dice, advantage and disadvantage are the server's roll only.
-      // The GM's death save for an NPC, that it is dying at all, is the GM's alone (services/sheetHp.ts).
-      const secret = await gmsAlone(socket.role, socket.campaignId, character);
-      const save = await deathSaveRoller(socket.campaignId, character, secret);
+      // From a sheet not everybody reads, that it is dying at all is for its roller and the GM alone (services/sheetHp.ts).
+      const secret = !(await sheetReadByAll(socket.campaignId, character));
+      const save = await deathSaveRoller(socket.campaignId, character, secret && socket.role === 'GM');
       let bonus = save.bonus;
       let d20: number;
       if (typeof byHand === 'number') {
         d20 = byHand;
       } else {
         const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
-          expression: save.expression, characterId, sheetId: characterId, characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
+          expression: save.expression, characterId, characterName: character.name, purpose: 'Death Saving Throw', kind: 'save', label: 'Death Save',
           ...(secret && { secret: true }),
         }, socket);
         if (!rolled.ok) {
@@ -1363,19 +1357,17 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       const taken = await takeConcentrationSave(characterId);
       if (!taken) return;
       const d20 = mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20';
-      const secret = (await gmsAlone(socket.role, socket.campaignId, character)) ? true : data.secret;
-      // The DC tells the damage taken: not on a roll others read from a sheet they cannot.
-      const hideDc = secret !== true && !(await sheetReadByAll(socket.campaignId, character));
+      const secret = (await sheetReadByAll(socket.campaignId, character)) ? data.secret : true;
       // The table's effects count (Bless, Aura of Protection), a form's save too; the sheet alone for a form gone from the library.
       const save = await saveRoller(socket.campaignId, { targetCharacterId: characterId, targetTokenId: null }, 'con', [], secret === true && socket.role === 'GM');
       const rolled = await rollForMember(io, { campaignId: socket.campaignId, userId: socket.userId!, role: socket.role }, {
         expression: `${d20}${save?.dice ?? ''}${formatModifier(save?.bonus ?? fifthEditionSaveBreakdown(taken.sheet, 'constitution').total)}`,
-        characterId, sheetId: characterId, characterName: character.name,
+        characterId, characterName: character.name,
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
-        label: hideDc ? 'Concentration' : `Concentration · DC ${taken.save.dc}`,
-        // Checked by the roll's own schema (validators/dice.ts), as any roll's are. The GM's save of an NPC sheet, its
-        // name and the DC its damage set, is the GM's alone (services/sheetHp.ts).
+        label: `Concentration · DC ${taken.save.dc}`,
+        // Checked by the roll's own schema (validators/dice.ts), as any roll's are. A save from a sheet not
+        // everybody reads, its name and the DC its damage set, is for its roller and the GM alone (services/sheetHp.ts).
         tokenId: data.tokenId, mapId: data.mapId, secret,
       }, socket);
       if (!rolled.ok) {

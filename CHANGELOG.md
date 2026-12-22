@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (healing rolls, Hit Dice, prompts, the closed roll log)
 - A healing roll from the sheet is rolled again; the server refused it and the spell slot was spent without a roll.
-- A Hit Die, death save or concentration save rolled from a player's companion is a public roll (without the DC), named only to who may know it; only the DM's roll from a sheet not everybody reads stays secret. A Song of Rest die names its bard only where everybody reads that sheet. The practice campaign's dice log and the MCP's `roll_dice` know healing rolls.
+- A Hit Die spent from the sheet of a player's companion is a public roll, named only to who may know it; only the DM's roll from a sheet not everybody reads stays secret. A Song of Rest die names its bard only where everybody reads that sheet. The practice campaign's dice log and the MCP's `roll_dice` know healing rolls.
 - Several prompts at once no longer run off the screen: the stack scrolls and stays at the newest.
 - The closed roll log on a sheet names whose the newest roll is when it is not the sheet's own.
 
