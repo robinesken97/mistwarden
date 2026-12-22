@@ -199,6 +199,7 @@ const target = z.object({
   added: z.literal(true).optional(),
   passedBy: name.optional(),
   disadvantage: name.optional(),
+  automatic: z.array(z.object({ result: z.enum(['fail', 'critical']), reason: name, hidden: z.literal(true).optional() }).strict()).max(20).optional(),
 }).strict();
 
 export const CombatEventSchema = z.object({

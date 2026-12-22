@@ -48,7 +48,7 @@ const seen = (tokenIds: string[], controlled: string[] = []): Seen => ({
 });
 
 const player = (over: Partial<CombatViewer> = {}): CombatViewer => ({
-  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, readsSave: () => true, readByAll: () => false, namesSheet: () => true,
+  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, seesDown: () => false, readsSave: () => true, readByAll: () => false, namesSheet: () => true,
   seeTargetNumbers: false, seeDefenses: false, ...over,
 });
 
@@ -305,5 +305,81 @@ describe('projectCombatEvent: a creature the viewer is not sent', () => {
     expect(sent.actor).toEqual({ masked: true, name: 'Unknown creature' });
     expect(sent.turn).toEqual({ masked: true, name: 'Unknown creature' });
     expect(JSON.stringify(sent)).not.toContain('Brannoc');
+  });
+});
+
+// Added for Mistwarden on 2026-12-22. The viewers: a GM, the acting player, another player sent the actor, and one who is not (masked).
+describe('projectCombatEvent: what the actor acts with, how a target went down and what decided a result', () => {
+  const cast = (over: Partial<CombatEvent> = {}): CombatEvent => ({
+    ...save(), stage: 'applied', options: ['Heightened Spell'],
+    damage: { rollId: 'r3', parts: [{ amount: 12, type: 'fire' }], total: 12, traits: { magical: true } },
+    targets: [{ creature: creature('pc', 'Aldra'), outcome: 'fail', passedBy: 'Careful Spell', disadvantage: 'Heightened Spell' }],
+    ...over,
+  });
+  const gm = () => ({ ...player(), isGm: true });
+  const unsent = (over: Partial<CombatViewer> = {}) => player({ seen: seen(['pc'], ['pc']), ...over });
+
+  it('leaves the spell, its options and the damage\'s traits out where the actor is masked, a named player character included', () => {
+    for (const viewer of [player(), player({ controlsActor: true })]) {
+      expect(projectCombatEvent(cast(), viewer)).toMatchObject({ spell: { name: 'Fireball' }, options: ['Heightened Spell'], damage: { traits: { magical: true } }, targets: [{ passedBy: 'Careful Spell', disadvantage: 'Heightened Spell' }] });
+    }
+    expect(projectCombatEvent(cast(), gm())).toEqual(cast());
+    for (const viewer of [unsent(), unsent({ seeTargetNumbers: true, seeDefenses: true }), unsent({ readByAll: () => true })]) {
+      const sent = projectCombatEvent(cast(), viewer)!;
+      expect(sent.actor).toMatchObject({ masked: true });
+      expect(sent.damage).toEqual({ rollId: 'r3', parts: [{ amount: 12, type: 'fire' }], total: 12 });
+      expect(JSON.stringify(sent)).not.toMatch(/Fireball|Heightened|Careful|traits|"spell"|"options"/);
+    }
+    // An area with no creature behind it masks no one.
+    expect(projectCombatEvent(cast({ actor: null }), unsent())!.spell).toMatchObject({ name: 'Fireball' });
+  });
+
+  it('tells the slot of a creature\'s spell to the GM, to its own player and with playersSeeTargetNumbers; a player character\'s to all', () => {
+    const slot = (viewer: CombatViewer, event = cast()) => projectCombatEvent(event, viewer)!.spell;
+    const cantrip = cast({ spell: { id: null, name: 'Fire Bolt', slotLevel: null } });
+    for (const viewer of [gm(), player({ controlsActor: true }), player({ seeTargetNumbers: true }), player({ readByAll: (id) => id === 'mage' })]) {
+      expect(slot(viewer)).toEqual({ id: null, name: 'Fireball', slotLevel: 3 });
+      expect(slot(viewer, cantrip)).toEqual({ id: null, name: 'Fire Bolt', slotLevel: null });
+    }
+    // Left out, not null (a cantrip's), and for a cantrip as well.
+    expect(slot(player())).toEqual({ id: null, name: 'Fireball' });
+    expect(slot(player(), cantrip)).toEqual({ id: null, name: 'Fire Bolt' });
+    expect(slot(player(), cast({ actor: null }))).toEqual({ id: null, name: 'Fireball' });
+  });
+
+  it('says a creature is down where its token does, once applied, never that it was killed nor how many hit points', () => {
+    const fallen = (stage: CombatEvent['stage'], kind: 'down' | 'killed' = 'killed'): CombatEvent => ({ ...attack(), stage, targets: [{ ...attack().targets[0], consequences: [{ kind, status: 'applied' }] }] });
+    const down = (id: string) => id === 'orc';
+    for (const kind of ['down', 'killed'] as const) {
+      for (const viewer of [player({ seesDown: down }), player({ seesDown: down, controlsActor: true })]) {
+        const sent = projectCombatEvent(fallen('applied', kind), viewer)!;
+        expect(sent.targets[0].consequences).toEqual([{ kind: 'down', status: 'applied' }]);
+        expect(JSON.stringify(sent)).not.toMatch(SENTINEL);
+        expect(projectCombatEvent(fallen('resolved', kind), viewer)!.targets[0]).not.toHaveProperty('consequences');
+      }
+      // Its hit points are the viewer's to read: which of the two it was as well.
+      expect(projectCombatEvent(fallen('applied', kind), player({ seesDown: down, readsHp: down }))!.targets[0].consequences).toEqual([{ kind, status: 'applied' }]);
+    }
+    // The map does not say it (its hit points are its sheet's): neither does the event. Nor on a masked row.
+    expect(projectCombatEvent(fallen('applied'), player())!.targets[0]).not.toHaveProperty('consequences');
+    expect(projectCombatEvent(fallen('applied'), player({ seen: seen(['pc'], ['pc']), controlsActor: true, seesDown: () => true }))!.targets[0]).toEqual({ creature: { masked: true, name: 'Unknown creature' }, outcome: 'hit' });
+  });
+
+  it('gives the reason of an automatic result to who is sent the target, one only the GM may read to the GM', () => {
+    const decided = (): CombatEvent => cast({ targets: [
+      { creature: creature('bob', 'Brannoc'), outcome: 'fail', automatic: [{ result: 'fail', reason: 'Paralyzed' }, { result: 'fail', reason: 'Stunned', hidden: true }] },
+      { creature: creature('orc', 'Orc'), outcome: 'fail', automatic: [{ result: 'fail', reason: 'Stunned', hidden: true }] },
+    ] });
+    expect(projectCombatEvent(decided(), gm())!.targets.map((t) => t.automatic?.length)).toEqual([2, 1]);
+    for (const viewer of [player(), player({ controlsActor: true }), player({ seen: seen(['bob', 'orc', 'mage'], ['orc']) })]) {
+      const sent = projectCombatEvent(decided(), viewer)!;
+      expect(sent.targets[0].automatic).toEqual([{ result: 'fail', reason: 'Paralyzed' }]);
+      // Nothing says that something is kept from them.
+      expect(sent.targets[1]).toEqual({ creature: creature('orc', 'Orc'), outcome: 'fail' });
+      expect(JSON.stringify(sent)).not.toMatch(/Stunned|hidden/);
+    }
+    // A masked row says how it ended, never why.
+    const masked = projectCombatEvent(decided(), player({ seen: seen(['mage']), controlsActor: true }))!;
+    expect(masked.targets.map((t) => Object.keys(t).sort())).toEqual([['creature', 'outcome'], ['creature', 'outcome']]);
   });
 });

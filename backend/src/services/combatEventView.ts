@@ -6,7 +6,10 @@
  *
  * - A GM gets the event whole.
  * - A secret event goes to the GMs and the actor's controller only.
- * - `weapon` goes where the actor's name goes: not where the actor is masked.
+ * - What the actor acts with goes where the actor's name goes, not where the actor is masked: `weapon`, `spell`, `options`,
+ *   the damage's `traits`, and a target's `passedBy` and `disadvantage` (the names of the caster's options).
+ * - The slot a spell was cast with (`spell.slotLevel`): a player character's (`readByAll`) and the viewer's own always, any
+ *   other creature's only with `playersSeeTargetNumbers`. Left out for a cantrip too, or its absence would tell the rest.
  * - A target whose token the viewer is not sent is left out; for the actor's controller (who made the roll) it is masked
  *   (no token id; "Unknown creature", or its name where it is a player character every member reads and its token may
  *   be named in front of the table: maskedFor) with its outcome and nothing else, unless the server added it from the area: then
@@ -24,9 +27,12 @@
  *   creature's (stat block) only to its controller; the outcome to all.
  * - Damage and healing amounts, and `down` / `killed` (both tell the hit points), only once the event is `applied`, then
  *   amounts where the defenses are shown or the viewer may read that target's hit points, `down` / `killed` where they
- *   may read them. Hidden consequences never. A spell's effect on a target (`condition` / `effect` consequences) only once
+ *   may read them. Where the map sends them the token as down (`seesDown`: tokenMask.ts `down`) they get `down`, for a
+ *   kill too: which of the two it was stays the GM's. Hidden consequences never. A spell's effect on a target (`condition` / `effect` consequences) only once
  *   `applied`, without its `effectId`, and only on a target they are sent (a masked or left-out one carries none); a target
  *   with nothing to send has no `consequences` field at all (an empty list would say something waits).
+ * - What decided a result without the dice (`automatic`) goes with a target they are sent, without the entries only a GM
+ *   may read (a DM-only condition): their row then says "Fail" as any other. Never on a masked row.
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -61,6 +67,8 @@ export interface CombatViewer {
   controlsActor: boolean;
   /** The L2 rule: whether they may read this target's hit points. */
   readsHp: (tokenId: string) => boolean;
+  /** Whether this creature's token says it is down now, as the map tells everyone it is sent to (tokenMask.ts tokenSentTo `down`). */
+  seesDown: (tokenId: string) => boolean;
   /** The L3 rule: whether they are sent this target's save roll (a sheet's to who reads it whole, a plain creature's to its controller). */
   readsSave: (tokenId: string) => boolean;
   /** Whether this target is a sheet every member reads whole (a PC, services/sheetHp.ts sheetReadByAll): its defenses are the table's. */
@@ -98,19 +106,19 @@ function reactionFor(viewer: CombatViewer, reaction: CombatReaction): CombatReac
 }
 
 /** What followed, as a player is sent it: only what the server put on (`applied`), never what still waits for the GM. */
-function consequencesFor(hp: boolean, list: readonly CombatConsequence[]): CombatConsequence[] {
+function consequencesFor(hp: boolean, down: boolean, list: readonly CombatConsequence[]): CombatConsequence[] {
   return list
-    .filter((c) => c.status === 'applied' && !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp))
-    .map(({ effectId: _effectId, ...c }) => c as CombatConsequence);
+    .filter((c) => c.status === 'applied' && !c.hidden && ((c.kind !== 'down' && c.kind !== 'killed') || hp || down))
+    .map(({ effectId: _effectId, ...c }) => (c.kind === 'killed' && !hp ? { ...c, kind: 'down' } : c) as CombatConsequence);
 }
 
 /** The target fields a player may be sent as they are (the others are shaped above or withheld): a new field of CombatTarget reaches no player until it is listed here. */
-const PLAYER_TARGET_FIELDS: ReadonlySet<string> = new Set(['cover', 'outcome', 'critical', 'pending', 'passedBy', 'disadvantage']);
+const PLAYER_TARGET_FIELDS: ReadonlySet<string> = new Set(['cover', 'outcome', 'critical', 'pending']);
 
 /** A roll as a player is sent it: whether it was secret is the GM's to know. */
 const plainRoll = ({ secret: _secret, ...roll }: CombatRoll): CombatRoll => roll;
 
-function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEvent): CombatTargetSent | null {
+function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEvent, actorMasked: boolean): CombatTargetSent | null {
   const applied = event.stage === 'applied';
   const id = target.creature.tokenId;
   if (!sees(viewer, id)) {
@@ -122,13 +130,18 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
       ...(target.pending && { pending: true }),
     };
   }
-  const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ability, ...rest } = target;
+  const { creature, ac, damage, heal, consequences, reactions, added: _added, roll, ability, automatic, passedBy, disadvantage, ...rest } = target;
   const showDefenses = (viewer.seeDefenses || viewer.readByAll(id)) && damage?.secret !== true;
   // Until the GM applies it a player learns no amount (nor down / killed, which tell one): it may still change.
   const hp = applied && viewer.readsHp(id);
   const plain = Object.fromEntries(Object.entries(rest).filter(([key]) => PLAYER_TARGET_FIELDS.has(key)));
   const sent: CombatTargetSent = { ...plain, creature: creatureFor(viewer, creature), ...(roll && viewer.readsSave(id) && { roll: plainRoll(roll) }), ...(ability && viewer.readsSave(id) && { ability }) };
   if (viewer.seeTargetNumbers && ac !== undefined) sent.ac = ac;
+  if (passedBy && !actorMasked) sent.passedBy = passedBy;
+  if (disadvantage && !actorMasked) sent.disadvantage = disadvantage;
+  // Left out, not empty, where only the GM may read it: nothing says that something is kept from them.
+  const decided = (automatic ?? []).filter((a) => !a.hidden);
+  if (decided.length > 0) sent.automatic = decided;
   // Told neither defenses nor hit points, they read whether damage was put on from the stage: a token that keeps no hit points takes none, a pass with Evasion has none.
   const told = showDefenses || viewer.readsHp(id);
   if (damage) {
@@ -145,7 +158,7 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   }
   if (heal) sent.heal = { applied: heal.applied, ...(hp && { amount: heal.amount }) };
   // Never an empty list: it would say that something waits for the GM (a drop to 0) or is kept from them.
-  const followed = consequences ? consequencesFor(hp, consequences) : [];
+  const followed = consequences ? consequencesFor(hp, applied && viewer.seesDown(id), consequences) : [];
   if (followed.length > 0) sent.consequences = followed;
   if (reactions) sent.reactions = reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[];
   return sent;
@@ -155,15 +168,18 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
 export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   if (viewer.isGm) return event;
   if (event.secret && !viewer.controlsActor) return null;
-  const targets = event.targets.flatMap((t) => targetFor(viewer, t, event) ?? []);
+  const actor = event.actor && (viewer.controlsActor
+    ? { ...stripReal(viewer, event.actor), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
+    : creatureFor(viewer, event.actor));
+  // What it acts with would tell who a masked actor is.
+  const actorMasked = !!actor && 'masked' in actor;
+  const targets = event.targets.flatMap((t) => targetFor(viewer, t, event, actorMasked) ?? []);
   // Nothing of it reaches them: the actor's player included, or an area holding only creatures they are not sent would
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, ...rest } = event;
-  const actor = event.actor && (viewer.controlsActor
-    ? { ...stripReal(viewer, event.actor), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
-    : creatureFor(viewer, event.actor));
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, spell, options, damage, ...rest } = event;
+  const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
   const against: CombatEventSent['against'] = event.against?.kind === 'dc' && !(viewer.seeTargetNumbers || viewer.controlsActor || ownSave)
@@ -176,8 +192,12 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     against,
     targets,
     actor,
-    // The weapon goes where the actor's name goes: a masked actor's would tell who it is.
-    ...(weapon && !(actor && 'masked' in actor) && { weapon }),
+    ...(!actorMasked && {
+      ...(weapon && { weapon }),
+      ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }) } }),
+      ...(options && { options }),
+    }),
+    ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: damage.traits }) } }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
     ...(breakdown && viewer.controlsActor && { breakdown }),

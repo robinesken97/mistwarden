@@ -176,5 +176,8 @@ describe('tokenSentTo', () => {
     expect(tokenSentTo(hidden, false)).not.toHaveProperty('icon');
     expect(tokenSentTo(hidden, true).icon).toBe('humanoid');
     expect(tokenSentTo({ ...hidden, icon: 'fiend' }, false).icon).toBe('fiend');
+    // Named or not (Mistwarden, 2026-12-22).
+    expect(tokenSentTo({ ...hidden, nameHidden: false }, false)).not.toHaveProperty('icon');
+    expect(tokenSentTo({ ...hidden, nameHidden: false }, true).icon).toBe('humanoid');
   });
 });

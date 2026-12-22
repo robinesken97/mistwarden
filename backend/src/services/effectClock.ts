@@ -425,7 +425,7 @@ export async function rollRowSave(
     || (asked?.combat ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);
   if (read) roller = await rollerWith(false) ?? roller;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
-  if (roller.mode.autoFail) return { total: null, passed: false, named };
+  if (roller.mode.autoFail) return { total: null, passed: false, named: roller.mode.reasons.filter((r) => !r.conditional && r.effect === 'fail').map((r) => r.label) };
   if (roller.mode.autoSuccess) return { total: null, passed: true, named };
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
   if (!campaign) return null;

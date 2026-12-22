@@ -197,6 +197,21 @@ describe('CombatEventSchema', () => {
     expect(parsed.targets[1].consequences?.[2].hidden).toBe(true);
   });
 
+  it('reads what decided a result automatically, a target stored before that was kept without it, and refuses any other', () => {
+    const event = (automatic?: unknown) => ({
+      ...base, kind: 'save', actor: null, against: { kind: 'dc', dc: 13, ability: 'dex' },
+      targets: [{ creature: goblin, outcome: 'fail', ...(automatic !== undefined && { automatic }) }],
+    });
+    const reasons = [{ result: 'fail', reason: 'Paralyzed' }, { result: 'critical', reason: 'Unconscious', hidden: true }];
+    expect(CombatEventSchema.parse(event(reasons)).targets[0].automatic).toEqual(reasons);
+    expect(CombatEventSchema.parse(event()).targets[0]).not.toHaveProperty('automatic');
+    for (const wrong of [[{ result: 'success', reason: 'Paralyzed' }], [{ result: 'fail' }], [{ result: 'fail', reason: 'Paralyzed', hidden: false }], [{ result: 'fail', reason: 'Paralyzed', by: 'orc' }]]) {
+      expect(CombatEventSchema.safeParse(event(wrong)).success).toBe(false);
+    }
+    // A client never names a reason: the request has no such field.
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, automatic: reasons }).success).toBe(false);
+  });
+
   it('refuses hit points in an event', () => {
     const event = { ...base, kind: 'damage', actor: null, against: null, targets: [{ creature: goblin, hp: { current: 3, max: 7, temp: 0 } }] };
     expect(CombatEventSchema.safeParse(event).success).toBe(false);

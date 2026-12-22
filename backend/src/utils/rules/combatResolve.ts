@@ -17,8 +17,8 @@ export interface AttackRoll { total: number; face: number | null }
 /**
  * Hit or miss against `ac`. A natural 1 misses; a natural 20, or a d20 within the attacker's lower crit range
  * (`critMin`, rules/effects/attacks.ts critRangeOf), hits and is a critical hit, whatever the AC. Otherwise the total
- * against the AC; a hit is critical where the client found the target's state makes it so (`autoCrit`: paralyzed or
- * unconscious within 5 feet). Without an AC the outcome is null: the GM's call.
+ * against the AC; a hit is critical where the target's state makes it so (`autoCrit`: paralyzed or unconscious within
+ * 5 feet). Without an AC the outcome is null: the GM's call.
  */
 export function attackResult(roll: AttackRoll, ac: number | null, critMin = 20, autoCrit = false): { outcome: CombatOutcome | null; critical: boolean } {
   if (roll.face === 1) return { outcome: 'miss', critical: false };

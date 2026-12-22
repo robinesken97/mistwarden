@@ -140,6 +140,11 @@ describe('the GM\'s copy and a player\'s', () => {
     });
   });
 
+  it('heads a spell sent without its slot level with its name alone: no level is guessed, not even a cantrip\'s', () => {
+    expect(eventHead(event('fb', { spell: { id: null, name: 'Fireball' } })).spell).toMatchObject({ name: 'Fireball', slotLevel: null, level: '' });
+    expect(eventHead(event('fb', { spell: { id: null, name: 'Fire Bolt', slotLevel: null } })).spell?.level).not.toBe('');
+  });
+
   it('heads a player\'s with no DC where it was withheld, the ability still', () => {
     const withheld = event('fb', { against: { kind: 'dc', ability: 'wis', abilities: ['wis', 'cha'] } });
     expect(eventHead(withheld).against).toEqual({ kind: 'dc', dc: null, ability: 'wis', abilities: ['wis', 'cha'] });

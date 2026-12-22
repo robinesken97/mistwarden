@@ -5,8 +5,8 @@
 // names one; without it the creature type its stat block gives decides, then
 // its character's class. Byte-identical in backend/src/utils and
 // frontend/src/utils (visionParity.test.ts checks): the server works out the
-// creature type's symbol for a player, who is not sent the stat block, and
-// the GM's client works out the same one.
+// creature type's symbol for the player who controls it, who is not sent the
+// stat block, and the GM's client works out the same one.
 // ============================================
 
 export const CREATURE_TYPE_ICONS = [
