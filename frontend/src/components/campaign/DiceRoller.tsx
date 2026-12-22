@@ -992,7 +992,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
           It takes the room the controls leave and is the panel's one scroll
           area; on the compact layout the controls keep their own height. */}
       {/* -mb-4: the last row's own 16 px of air (LOG_AIR) is the log's end, so the controls' hairline stands 16 px of ink under it. */}
-      <div className="relative flex-1 min-h-0 flex flex-col -mb-4">
+      {/* Compact: the sheet is the cards' own surface, so the log lies on the page colour, edge to edge. */}
+      <div className={cn('relative flex-1 min-h-0 flex flex-col -mb-4', compact && '-mx-4 -mt-2 bg-canvas px-4 pt-2')}>
       <div
         ref={logRef}
         onScroll={handleRollsScroll}
@@ -1045,7 +1046,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
               </p>
             )}
             {/* The air under the newest entry, inside the scroll so that following it keeps it. */}
-            <div ref={rollsEndRef} className="h-4" />
+            <div ref={rollsEndRef} className="h-3" />
           </>
         )}
       </div>

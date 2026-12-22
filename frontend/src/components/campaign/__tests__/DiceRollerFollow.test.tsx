@@ -157,7 +157,7 @@ describe('the dice log following new rolls', () => {
   const damageOfFirst = (userId?: string) => ({ ...roll(51, userId), purpose: 'Attack 51 Damage', kind: 'damage', attackRollId: 'roll-2' });
   const rect = (top: number, bottom: number) => ({ top, bottom, left: 0, right: 0, width: 0, height: bottom - top, x: 0, y: top, toJSON: () => null }) as DOMRect;
   const cardAbove = () => vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.dataset.row?.split(' ').includes('roll-2') ? rect(-300, -200) : rect(0, 400);
+    return this.dataset.logIds?.split(' ').includes('roll-2') ? rect(-300, -200) : rect(0, 400);
   });
 
   it('says nothing is below when the damage lands in a card above the reader', async () => {

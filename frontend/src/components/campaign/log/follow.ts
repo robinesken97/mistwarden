@@ -3,8 +3,8 @@
 
 /** The card holding the entry, where that is not the log's last: at the end, following means going to the bottom. */
 export function olderCard(log: HTMLElement, id: string): HTMLElement | null {
-  const cards = [...log.querySelectorAll<HTMLElement>('[data-row]')];
-  const card = cards.find((c) => c.dataset.row!.split(' ').includes(id));
+  const cards = [...log.querySelectorAll<HTMLElement>('[data-log-ids]')];
+  const card = cards.find((c) => c.dataset.logIds!.split(' ').includes(id));
   return card && card !== cards[cards.length - 1] ? card : null;
 }
 

@@ -26,12 +26,13 @@ export interface RollLogListProps {
 }
 
 /**
- * The events' result column (narrow list) stands with its middle on the cards' numbers: wide enough for its unseen mirror slot, pulled
- * into the card's inset. --roll-box is the cards' number box.
+ * The events' result column (narrow list) stands with its middle on the cards' numbers: --log-result wide, pulled into the card's inset
+ * by half of that less half the cards' number box (--roll-box). Set on the column itself, over the entry's own --roll-result; a long
+ * word reaches into the inset like the cards', so the entry's row does not clip sideways here.
  */
-const COLUMN = { '--roll-box': '1.75rem', '--roll-result': '4rem', '--roll-pull': '1.125rem' };
-const COLUMN_WIDE = { '--roll-box': '2.625rem', '--roll-result': '5.5rem', '--roll-pull': '1.4375rem' };
-const EVENT_COLUMN = '[&_.row-trail]:-mr-(--roll-pull) [&_.row-trail_[data-outcome]]:[translate:calc(-1*max(0px,50%-var(--roll-box)/2-.5rem))]';
+const COLUMN = { '--roll-box': '1.75rem', '--log-result': '4rem', '--roll-pull': '1.125rem' };
+const COLUMN_WIDE = { '--roll-box': '2.625rem', '--log-result': '5.5rem', '--roll-pull': '1.4375rem' };
+const EVENT_COLUMN = '[&_.row]:[overflow-x:visible] [&_.row-trail]:-mr-(--roll-pull) [&_.row-trail]:[--roll-result:var(--log-result)] [&_.row-trail_.grid.w-full]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] [&_.row-trail_[data-outcome]]:[translate:calc(-1*max(0px,50%-var(--roll-box)/2-.5rem))]';
 
 export default function RollLogList({ items, userId, isGmRoller, events, below, style, pictures }: RollLogListProps) {
   // Three figures anywhere in the list widen the number column of all of it.
@@ -53,14 +54,14 @@ export default function RollLogList({ items, userId, isGmRoller, events, below, 
       if (row.kind === 'event') {
         // The head over the group already says who and when: the event's own line of it goes, unless it carries the Secret pill.
         const said = !!block.head && !row.who && (row.event.actor && 'realName' in row.event.actor ? row.event.actor.realName ?? row.event.actor.name : row.event.actor?.name) === block.head.name && !row.event.secret;
-        rows.push(<li key={row.key} data-row={row.key} className={cn(gap, said && '[&_[data-log-entry=head]_.row-title]:hidden')}><div className={CARD}><EventEntry event={row.event} rolls={row.rolls} {...events} time /></div></li>);
+        rows.push(<li key={row.key} data-log-ids={row.key} className={cn(gap, said && '[&_[data-log-entry=head]_.row-title]:hidden')}><div className={CARD}><EventEntry event={row.event} rolls={row.rolls} {...events} time /></div></li>);
       } else if (row.kind === 'line') {
-        rows.push(<li key={row.key} data-row={row.key} className={gap}><LineCard text={row.text} who={row.who ?? block.head?.name} named={row.who} /></li>);
+        rows.push(<li key={row.key} data-log-ids={row.key} className={gap}><LineCard text={row.text} who={row.who ?? block.head?.name} named={row.who} /></li>);
       } else {
         const ids = [row.roll.id, row.damage?.id];
         rows.push(
           // The ids the card holds, for the log to follow an entry that lands in it (follow.ts).
-          <li key={row.key} data-row={[row.key, ...ids].join(' ')} className={cn('flex flex-col gap-u8', gap)}>
+          <li key={row.key} data-log-ids={[row.key, ...ids].join(' ')} className={cn('flex flex-col gap-u8', gap)}>
             <RollCard roll={row.roll} damage={row.damage} who={row.who} hidden={row.hidden} userId={userId} rollerIsGM={row.roll.userId !== null && isGmRoller(row.roll.userId)} />
             {below && ids.includes(below.rollId) && below.node}
           </li>,
