@@ -218,7 +218,7 @@ export default function CharacterSheetEditorModal({
             would fix that but drop it straight onto the sheet's own palette
             button, which sits at the same offset inside the sheet header. A
             flow row keeps it clear of the sheet's controls at every width. */}
-        <div className="flex justify-end px-3 py-2 border-b border-moss-green/20 shrink-0">
+        <div className="flex justify-end px-3 py-2 border-b border-hairline shrink-0">
           <button
             onClick={handleCancel}
             aria-label="Close dialog"

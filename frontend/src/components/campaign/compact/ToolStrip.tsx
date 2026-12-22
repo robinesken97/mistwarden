@@ -84,7 +84,7 @@ export default function ToolStrip({ label, title, actions, hint, tools, children
       aria-label={label}
       className={cn(
         SHEET_WIDTH,
-        'pointer-events-auto relative flex flex-col gap-2 rounded-t-cozy-lg border border-b-0 border-brand/20 bg-surface-light pt-2 pb-3 text-ink shadow-2xl pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]',
+        'pointer-events-auto relative flex flex-col gap-2 rounded-t-cozy-lg border border-b-0 border-float-edge bg-surface-light pt-2 pb-3 text-ink shadow-2xl pl-[max(1rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]',
         // At most half the map's height (the dock is its size), less on a
         // short screen, so the map keeps room to work on.
         'min-h-0 max-h-[50cqh] short:max-h-[45cqh]'

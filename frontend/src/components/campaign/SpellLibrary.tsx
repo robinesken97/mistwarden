@@ -286,7 +286,7 @@ function SpellLibraryContent() {
           </div>
           {mayListSrd && (
             // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
-            <div className="space-y-1 px-4 py-2 border-t border-moss-green/10">
+            <div className="space-y-1 px-4 py-2 border-t border-hairline">
               <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
               <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
             </div>
@@ -402,7 +402,7 @@ function SpellForm({ draft, setDraft, onSubmit, busy, isAdmin, isGM }: SpellForm
         <CheckChip checked={draft.concentration} onChange={(e) => set('concentration', e.target.checked)}>Concentration</CheckChip>
         <CheckChip checked={draft.ritual} onChange={(e) => set('ritual', e.target.checked)}>Ritual</CheckChip>
       </div>
-      <fieldset className="space-y-2 border-t border-moss-green/20 pt-2">
+      <fieldset className="space-y-2 border-t border-hairline pt-2">
         <legend className="text-xs font-semibold text-brand-ink">Area</legend>
         <Select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className="w-full text-sm">
           <option value="">No area</option>

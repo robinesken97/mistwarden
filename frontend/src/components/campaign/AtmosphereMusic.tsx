@@ -36,7 +36,7 @@ import { BlockHeader } from '@/components/ui/Block';
 const DEFAULT_CROSSFADE = 4;
 /** How far an arrow key moves the seek bar (s). */
 const SEEK_STEP = 5;
-const LINE = 'border-ink/15';
+const LINE = 'border-hairline';
 /** A plain list (style B): no frame, hairlines between rows; pulled out by the rows' 12 px padding, so their text lines up with the headings and a row's fill reaches past it. */
 const FLAT_LIST = '-mx-3';
 

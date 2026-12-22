@@ -307,7 +307,7 @@ export function ItemForm({ item, from, description, origin, showWeight, onSave, 
       onClose={onClose}
       closeDisabled={saving}
       title={item ? `Edit ${item.name}` : 'New item'}
-      panelClassName="p-u16 border-ink/10 bg-surface sm:max-w-[438px]"
+      panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[438px]"
       footer={<>
         {/* Two equal buttons at every width (mock 15). */}
         <Button type="button" variant="soft" className="sm:grow! sm:basis-0!" onClick={onClose} disabled={saving}>Cancel</Button>

@@ -19,7 +19,7 @@ interface MapMenuRowsProps {
 }
 
 const COMMAND = 'w-full px-4 py-2 pointer-coarse:min-h-11 text-left text-sm';
-const SUBMENU = 'bg-parchment/80 border-t border-moss-green/10 px-2 py-1 space-y-0.5';
+const SUBMENU = 'bg-parchment/80 border-t border-hairline px-2 py-1 space-y-0.5';
 const SUBMENU_COMMAND = 'w-full px-2 py-1.5 pointer-coarse:min-h-11 text-left text-xs text-charcoal hover:bg-moss-green/10 rounded-sm transition-colors';
 
 /** A command's classes: its look, and its submenu's. */

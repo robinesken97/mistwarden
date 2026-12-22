@@ -495,7 +495,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className={`${ROW} pb-2 border-b-2 border-ink/20 text-xs text-ink-secondary font-semibold uppercase`}>
+      <div className={`${ROW} pb-2 border-b-2 border-hairline text-xs text-ink-secondary font-semibold uppercase`}>
         <span className={`${COLUMN.tick} text-center`}>✓</span>
         <span className={COLUMN.name}>Skill Name</span>
         <span className={`${COLUMN.base} text-center`}>Base</span>

@@ -1010,7 +1010,7 @@ export default function AdminPage() {
     <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
 
       {/* ---- Header ---- */}
-      <header className="bg-moss-green/10 border-b border-moss-green/20">
+      <header className="bg-moss-green/10 border-b border-hairline">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -1067,7 +1067,7 @@ export default function AdminPage() {
                   onFocus={(e) => { if (tabStripRef.current) keepInStrip(tabStripRef.current, e.currentTarget); }}
                   className={`flex items-center gap-2 shrink-0 px-4 py-2 pointer-coarse:min-h-11 rounded-t-lg text-sm font-medium transition-colors ${
                     activeTab === tab.id
-                      ? 'bg-paper text-brand-ink border border-b-paper border-moss-green/20 -mb-px'
+                      ? 'bg-paper text-brand-ink border border-b-paper border-hairline -mb-px'
                       : 'border border-transparent text-warm-gray hover:text-brand-ink hover:bg-paper/50'
                   }`}
                 >
@@ -1199,14 +1199,14 @@ export default function AdminPage() {
                 {/* Asset Breakdown Table */}
                 {stats && stats.assetBreakdown.length > 0 && (
                   <section className="glass-panel overflow-hidden">
-                    <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
+                    <div className="px-4 py-3 border-b border-hairline flex items-center gap-2">
                       <FolderOpen className="w-4 h-4 text-accent-ink" />
                       <h3 className="font-semibold text-brand-ink text-sm">Asset Breakdown</h3>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
-                          <tr className="border-b border-warm-gray/10 bg-moss-green/5">
+                          <tr className="border-b border-hairline bg-moss-green/5">
                             <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Type</th>
                             <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Count</th>
                             <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Storage</th>
@@ -1214,7 +1214,7 @@ export default function AdminPage() {
                         </thead>
                         <tbody>
                           {stats.assetBreakdown.map(row => (
-                            <tr key={row.type} className="border-b border-warm-gray/10 hover:bg-moss-green/5">
+                            <tr key={row.type} className="border-b border-hairline hover:bg-moss-green/5">
                               <td className="px-4 py-2 font-medium text-stone-gray">{row.type}</td>
                               <td className="px-4 py-2 text-right text-warm-gray">{row.count}</td>
                               <td className="px-4 py-2 text-right text-warm-gray">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
@@ -1304,7 +1304,7 @@ export default function AdminPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-warm-gray/20 bg-moss-green/5">
+                      <tr className="border-b border-hairline bg-moss-green/5">
                         <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">User</th>
                         <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Email</th>
                         <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Role</th>
@@ -1333,7 +1333,7 @@ export default function AdminPage() {
 
                           return (
                             <React.Fragment key={u.id}>
-                              <tr className="border-b border-warm-gray/10 hover:bg-moss-green/5 transition-colors">
+                              <tr className="border-b border-hairline hover:bg-moss-green/5 transition-colors">
                                 {/* User */}
                                 <td className="px-4 py-3">
                                   <div className="flex items-center gap-2">
@@ -1548,7 +1548,7 @@ export default function AdminPage() {
 
                               {/* MFA Reset Inline Confirm */}
                               {isMfaConfirm && (
-                                <tr className="bg-warning/10 border-b border-warm-gray/10">
+                                <tr className="bg-warning/10 border-b border-hairline">
                                   <td colSpan={7} className="px-6 py-4">
                                     <div className="max-w-md">
                                       <p className="text-sm font-medium text-warning-ink mb-1">
@@ -1583,7 +1583,7 @@ export default function AdminPage() {
 
                               {/* Resend invite result */}
                               {resendInviteResult?.id === u.id && (
-                                <tr className="bg-moss-green/5 border-b border-warm-gray/10">
+                                <tr className="bg-moss-green/5 border-b border-hairline">
                                   <td colSpan={7} className="px-6 py-2">
                                     <p className="text-xs text-stone-gray">{resendInviteResult.message}</p>
                                   </td>
@@ -1591,7 +1591,7 @@ export default function AdminPage() {
                               )}
                               {/* Reset Password Inline Panel */}
                               {isResetExpanded && (
-                                <tr className="bg-info/10 border-b border-warm-gray/10">
+                                <tr className="bg-info/10 border-b border-hairline">
                                   <td colSpan={7} className="px-6 py-4">
                                     <div className="max-w-md">
                                       <p className="text-sm font-medium text-stone-gray mb-3">
@@ -1603,7 +1603,7 @@ export default function AdminPage() {
                                             Temporary password generated. Share it securely — the user must change it on next login.
                                           </p>
                                           <div className="flex items-center gap-2">
-                                            <code className="flex-1 bg-paper border border-warm-gray/30 rounded-sm px-3 py-2 text-sm font-mono text-ink-secondary select-all">
+                                            <code className="flex-1 bg-paper border border-hairline rounded-sm px-3 py-2 text-sm font-mono text-ink-secondary select-all">
                                               {tempPassword}
                                             </code>
                                             <Button
@@ -1678,7 +1678,7 @@ export default function AdminPage() {
 
                               {/* Delete Inline Panel */}
                               {isDeleteExpanded && (
-                                <tr className="bg-danger/10 border-b border-warm-gray/10">
+                                <tr className="bg-danger/10 border-b border-hairline">
                                   <td colSpan={7} className="px-6 py-4">
                                     <div className="max-w-md">
                                       <p className="text-sm font-medium text-danger-ink mb-1">
@@ -1738,7 +1738,7 @@ export default function AdminPage() {
                   </table>
                 </div>
                 {users.length > 0 && (
-                  <div className="px-4 py-2 border-t border-warm-gray/10 text-xs text-warm-gray">
+                  <div className="px-4 py-2 border-t border-hairline text-xs text-warm-gray">
                     {filteredUsers.length} of {users.length} users
                   </div>
                 )}
@@ -1848,7 +1848,7 @@ export default function AdminPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-warm-gray/20 bg-moss-green/5">
+                      <tr className="border-b border-hairline bg-moss-green/5">
                         <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide w-14">Preview</th>
                         <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Name</th>
                         <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Type</th>
@@ -1876,7 +1876,7 @@ export default function AdminPage() {
 
                         return (
                           <React.Fragment key={asset.id}>
-                            <tr className={`border-b border-warm-gray/10 hover:bg-moss-green/5 transition-colors ${isDeleting ? 'opacity-50' : ''}`}>
+                            <tr className={`border-b border-hairline hover:bg-moss-green/5 transition-colors ${isDeleting ? 'opacity-50' : ''}`}>
                               {/* Thumb */}
                               <td className="px-3 py-2">
                                 <div className="w-10 h-10 rounded-sm bg-moss-green/10 overflow-hidden flex items-center justify-center shrink-0">
@@ -1902,7 +1902,7 @@ export default function AdminPage() {
                               </td>
                               {/* Type */}
                               <td className="px-3 py-2">
-                                <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-parchment border border-moss-green/20 text-stone-gray">
+                                <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-parchment border border-hairline text-stone-gray">
                                   {asset.type === AssetType.MAP && <MapPin className="w-3 h-3 text-accent-ink" />}
                                   {asset.type === AssetType.TOKEN && <UserIcon className="w-3 h-3 text-brand-ink" />}
                                   {asset.type === AssetType.AUDIO && <FileAudio className="w-3 h-3 text-spirit-ink" />}
@@ -1987,7 +1987,7 @@ export default function AdminPage() {
 
                             {/* Campaign picker row */}
                             {isScopePickerOpen && (
-                              <tr className="bg-warm-amber/5 border-b border-warm-gray/10">
+                              <tr className="bg-warm-amber/5 border-b border-hairline">
                                 <td colSpan={8} className="px-6 py-3">
                                   <div className="flex items-center gap-3 max-w-lg">
                                     <Users className="w-4 h-4 text-accent-ink shrink-0" />
@@ -2035,7 +2035,7 @@ export default function AdminPage() {
 
               {/* Footer: count + pagination */}
               {adminAssetsTotal > 0 && (
-                <div className="px-4 py-3 border-t border-warm-gray/10 flex items-center justify-between text-xs text-warm-gray">
+                <div className="px-4 py-3 border-t border-hairline flex items-center justify-between text-xs text-warm-gray">
                   <span>
                     {adminAssetsTotal} asset{adminAssetsTotal !== 1 ? 's' : ''} total
                     {(adminAssetsScope || adminAssetsType || adminAssetsSearch || adminAssetsOwner) ? ' (filtered)' : ''}
@@ -2110,7 +2110,7 @@ export default function AdminPage() {
                   </SettingsRow>
                 </div>
 
-                <div className="pt-4 border-t border-ink/10 flex items-center gap-3">
+                <div className="pt-4 border-t border-hairline flex items-center gap-3">
                   {settingsError && (
                     <p className="text-sm text-danger-ink flex-1">{settingsError}</p>
                   )}
@@ -2213,7 +2213,7 @@ export default function AdminPage() {
                   <table className="w-full text-sm">
                     <tbody>
                       {(Object.entries(serverConfig.uploadLimits) as [string, number][]).map(([type, bytes]) => (
-                        <tr key={type} className="border-b border-warm-gray/10 last:border-0">
+                        <tr key={type} className="border-b border-hairline last:border-0">
                           <td className="py-1.5 text-stone-gray font-medium w-24">{type}</td>
                           <td className="py-1.5 text-warm-gray">{formatFileSize(bytes, ADMIN_SIZES)}</td>
                           <td className="py-1.5 text-right text-xs text-warm-gray">
@@ -2259,7 +2259,7 @@ export default function AdminPage() {
               ) : serverConfig ? (
                 <table className="w-full text-sm">
                   <tbody>
-                    <tr className="border-b border-warm-gray/10">
+                    <tr className="border-b border-hairline">
                       <td className="py-1.5 text-stone-gray font-medium">Session timeout</td>
                       <td className="py-1.5 text-warm-gray">
                         {formatDuration(serverConfig.sessionTimeoutMs, 'largest')}
@@ -2412,7 +2412,7 @@ export default function AdminPage() {
             )}
 
             <section className="glass-panel overflow-hidden">
-              <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
+              <div className="px-4 py-3 border-b border-hairline flex items-center gap-2">
                 <Database className="w-4 h-4 text-brand-ink" />
                 <h3 className="font-semibold text-brand-ink text-sm">Available Backups</h3>
                 {backups.length > 0 && (
@@ -2434,7 +2434,7 @@ export default function AdminPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
-                      <tr className="border-b border-warm-gray/10 bg-moss-green/5">
+                      <tr className="border-b border-hairline bg-moss-green/5">
                         <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Filename</th>
                         <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Size</th>
                         <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Created</th>
@@ -2443,7 +2443,7 @@ export default function AdminPage() {
                     </thead>
                     <tbody>
                       {backups.map(b => (
-                        <tr key={b.filename} className="border-b border-warm-gray/10 hover:bg-moss-green/5">
+                        <tr key={b.filename} className="border-b border-hairline hover:bg-moss-green/5">
                           <td className="px-4 py-2.5 font-mono text-xs text-stone-gray">{b.filename}</td>
                           <td className="px-4 py-2.5 text-warm-gray text-xs">{formatFileSize(b.sizeBytes, ADMIN_SIZES)}</td>
                           <td className="px-4 py-2.5 text-warm-gray text-xs">{formatRelativeTime(b.createdAt)}</td>
@@ -2599,7 +2599,7 @@ export default function AdminPage() {
 
                 {/* Currently Online */}
                 <section className="glass-panel overflow-hidden">
-                  <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
+                  <div className="px-4 py-3 border-b border-hairline flex items-center gap-2">
                     <Wifi className="w-4 h-4 text-success-ink" />
                     <h3 className="font-semibold text-brand-ink text-sm">Currently Online</h3>
                     {activity?.onlineUsers && (
@@ -2614,7 +2614,7 @@ export default function AdminPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
-                          <tr className="border-b border-warm-gray/10 bg-moss-green/5">
+                          <tr className="border-b border-hairline bg-moss-green/5">
                             <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">User</th>
                             <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Email</th>
                             <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Role</th>
@@ -2624,7 +2624,7 @@ export default function AdminPage() {
                         </thead>
                         <tbody>
                           {activity.onlineUsers.map((u: AdminOnlineUser) => (
-                            <tr key={u.id} className="border-b border-warm-gray/10 hover:bg-moss-green/5">
+                            <tr key={u.id} className="border-b border-hairline hover:bg-moss-green/5">
                               <td className="px-4 py-2">
                                 <div className="flex items-center gap-2">
                                   <span className="inline-block w-2 h-2 rounded-full bg-success shrink-0" />
@@ -2653,7 +2653,7 @@ export default function AdminPage() {
 
                 {/* Recent Admin Actions */}
                 <section className="glass-panel overflow-hidden">
-                  <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
+                  <div className="px-4 py-3 border-b border-hairline flex items-center gap-2">
                     <Clock className="w-4 h-4 text-accent-ink" />
                     <h3 className="font-semibold text-brand-ink text-sm">Recent Admin Actions</h3>
                     <span className="text-xs text-warm-gray ml-auto">last 100</span>
@@ -2664,7 +2664,7 @@ export default function AdminPage() {
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
-                          <tr className="border-b border-warm-gray/10 bg-moss-green/5">
+                          <tr className="border-b border-hairline bg-moss-green/5">
                             <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Time</th>
                             <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Level</th>
                             <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">By</th>
@@ -2673,7 +2673,7 @@ export default function AdminPage() {
                         </thead>
                         <tbody>
                           {activity.recentLogs.map((log: AdminSystemLog) => (
-                            <tr key={log.id} className="border-b border-warm-gray/10 hover:bg-moss-green/5">
+                            <tr key={log.id} className="border-b border-hairline hover:bg-moss-green/5">
                               <td className="px-4 py-2 text-warm-gray text-xs whitespace-nowrap">{formatRelativeTime(log.createdAt)}</td>
                               <td className="px-4 py-2">
                                 <span className={`text-xs px-1.5 py-0.5 rounded-full ${LOG_LEVEL_COLORS[log.level] ?? 'bg-warm-gray/20 text-warm-gray'}`}>
@@ -2695,7 +2695,7 @@ export default function AdminPage() {
 
                 {/* Recent Registrations */}
                 <section className="glass-panel overflow-hidden">
-                  <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
+                  <div className="px-4 py-3 border-b border-hairline flex items-center gap-2">
                     <Users className="w-4 h-4 text-brand-ink" />
                     <h3 className="font-semibold text-brand-ink text-sm">Recent Registrations</h3>
                     <span className="text-xs text-warm-gray ml-auto">50 most recent</span>
@@ -2703,7 +2703,7 @@ export default function AdminPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-warm-gray/10 bg-moss-green/5">
+                        <tr className="border-b border-hairline bg-moss-green/5">
                           <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">User</th>
                           <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Email</th>
                           <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Role</th>
@@ -2719,7 +2719,7 @@ export default function AdminPage() {
                           </tr>
                         ) : (
                           activity.recentUsers.map(u => (
-                            <tr key={u.id} className="border-b border-warm-gray/10 hover:bg-moss-green/5">
+                            <tr key={u.id} className="border-b border-hairline hover:bg-moss-green/5">
                               <td className="px-4 py-2 font-medium text-stone-gray">{u.displayName}</td>
                               <td className="px-4 py-2 text-warm-gray">{u.email}</td>
                               <td className="px-4 py-2">
@@ -2748,7 +2748,7 @@ export default function AdminPage() {
 
                 {/* Recent Game Sessions */}
                 <section className="glass-panel overflow-hidden">
-                  <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
+                  <div className="px-4 py-3 border-b border-hairline flex items-center gap-2">
                     <CalendarDays className="w-4 h-4 text-info-ink" />
                     <h3 className="font-semibold text-brand-ink text-sm">Recent Game Sessions</h3>
                     <span className="text-xs text-warm-gray ml-auto">20 most recent</span>
@@ -2756,7 +2756,7 @@ export default function AdminPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b border-warm-gray/10 bg-moss-green/5">
+                        <tr className="border-b border-hairline bg-moss-green/5">
                           <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Campaign</th>
                           <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide"># Session</th>
                           <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Started</th>
@@ -2770,7 +2770,7 @@ export default function AdminPage() {
                           </tr>
                         ) : (
                           activity.recentSessions.map(s => (
-                            <tr key={s.id} className="border-b border-warm-gray/10 hover:bg-moss-green/5">
+                            <tr key={s.id} className="border-b border-hairline hover:bg-moss-green/5">
                               <td className="px-4 py-2 font-medium text-stone-gray">{s.campaign.name}</td>
                               <td className="px-4 py-2 text-warm-gray">#{s.sessionNumber}</td>
                               <td className="px-4 py-2 text-warm-gray text-xs">{formatDate(s.startedAt)}</td>

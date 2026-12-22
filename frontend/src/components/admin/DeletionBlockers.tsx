@@ -46,7 +46,7 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
         const heir = heirs[c.id] ?? c.members[0]?.userId ?? '';
         const busy = working === c.id;
         return (
-          <div key={c.id} className="p-2.5 rounded-lg border border-warm-gray/20 bg-surface/40 text-xs space-y-2">
+          <div key={c.id} className="p-2.5 rounded-lg border border-hairline bg-surface/40 text-xs space-y-2">
             <p className="font-medium text-brand-ink">{c.name}</p>
             {c.members.length > 0 ? (
               <div className="flex items-center gap-2">

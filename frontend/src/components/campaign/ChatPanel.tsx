@@ -781,7 +781,7 @@ export default function ChatPanel() {
           <ChatMessageSkeleton variant="short" />
         </div>
         {/* Input placeholder */}
-        <div className="p-4 border-t border-ink/12 animate-pulse">
+        <div className="p-4 border-t border-hairline animate-pulse">
           <div className="h-16 bg-moss-green/5 rounded-lg" />
         </div>
       </div>
@@ -1005,7 +1005,7 @@ export default function ChatPanel() {
       </div>
 
       {/* Input Area */}
-      <div className={`${compact ? 'px-3 py-2' : 'py-4'} border-t border-ink/12`}>
+      <div className={`${compact ? 'px-3 py-2' : 'py-4'} border-t border-hairline`}>
         <form onSubmit={handleSubmit}>
          <Block>
           {/* At the foot of the row, so the recipient and Send stay one line as the box grows. */}

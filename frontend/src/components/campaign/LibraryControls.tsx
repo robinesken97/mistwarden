@@ -49,7 +49,7 @@ export interface LibrarySearchRowProps {
 
 export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, children, count }: LibrarySearchRowProps) {
   return (
-    <div className="shrink-0 border-b border-moss-green/10 px-4 py-3">
+    <div className="shrink-0 border-b border-hairline px-4 py-3">
       <div className="flex gap-2">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />

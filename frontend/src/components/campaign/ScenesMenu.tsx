@@ -25,7 +25,7 @@ const ROW =
   'flex w-full items-center gap-3 min-h-10 px-4 text-left text-sm text-ink hover:bg-brand/10 ' +
   'focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ' +
   'disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
-const LIST = 'fixed z-60 py-1 rounded-xl border border-brand/20 bg-surface shadow-[0_10px_25px_var(--color-canvas)]';
+const LIST = 'fixed z-60 py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]';
 
 interface ScenesMenuProps {
   /** Names the menu, and the action sheet's title. */
@@ -138,7 +138,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
           >
             {caption && <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{caption}</div>}
             {items.map((item) => {
-              if (item.kind === 'separator') return <div key={item.id} role="separator" className="my-1 h-px bg-brand/20" />;
+              if (item.kind === 'separator') return <div key={item.id} role="separator" className="my-1 h-px bg-hairline" />;
               if (item.kind !== 'command') return <div key={item.id} className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{item.label}</div>;
               const Icon = item.icon;
               const busy = !item.children && item.busy?.active;

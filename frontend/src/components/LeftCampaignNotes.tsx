@@ -224,7 +224,7 @@ export default function LeftCampaignNotes() {
         {campaigns.map((campaign) => (
           <li
             key={campaign.id}
-            className="flex items-center justify-between gap-3 p-4 rounded-lg bg-parchment/50 border border-moss-green/20"
+            className="flex items-center justify-between gap-3 p-4 rounded-lg bg-parchment/50 border border-hairline"
           >
             <div className="min-w-0">
               <p className="font-semibold text-brand-ink wrap-break-word">{campaign.name}</p>

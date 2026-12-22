@@ -614,7 +614,7 @@ const AttackEntry: React.FC<{
     ...extras.map((entry, index) => damageLine(entry.damageRoll!.trim(), entry.label?.trim() || 'Alternate', entry.damageType, index)),
   ];
   // The rows are ruled by a hairline with 12 px of ink on both sides (rules §2).
-  const RULED = 'flex flex-col [&>*+*]:border-t [&>*+*]:border-ink/12 [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3';
+  const RULED = 'flex flex-col [&>*+*]:border-t [&>*+*]:border-hairline [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3';
   const after = [
     // In the roll entries' text column: a 44 px die slot, then the 12 px gap.
     ...critNotes.map((line) => <div key={line} className="grid grid-cols-[2.75rem_1fr] gap-x-3"><Hint className="col-start-2">{line}</Hint></div>),
@@ -626,7 +626,7 @@ const AttackEntry: React.FC<{
     ] : []),
   ];
   return (
-    <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-ink/12 not-first:pt-3">
+    <div data-attack-entry className="not-first:mt-3 not-first:border-t not-first:border-hairline not-first:pt-3">
       {/* The ring in the roll tiles' 44 px column, the text in theirs; the text block and the chevron centre on the ring (rules §2). */}
       <div className="relative flex items-center gap-3">
         <span className="grid w-11 shrink-0 place-items-center"><SymbolDisc {...symbol} className="size-10" /></span>

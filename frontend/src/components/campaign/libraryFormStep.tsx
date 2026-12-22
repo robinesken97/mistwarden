@@ -74,7 +74,7 @@ export function useLibraryFormStep(formOpen: boolean): LibraryFormStep {
 /** The way back from a form's step to the list, above the form. */
 export function BackToList({ onClick }: { onClick: () => void }) {
   return (
-    <div className="px-4 py-2 border-b border-moss-green/10 shrink-0">
+    <div className="px-4 py-2 border-b border-hairline shrink-0">
       <button
         type="button"
         onClick={onClick}

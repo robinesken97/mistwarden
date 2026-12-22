@@ -81,7 +81,7 @@ function getMessageStyle(type: MessageType): { bg: string; textColor: string; bo
       return {
         bg: 'bg-parchment/40',
         textColor: 'text-stone-gray',
-        borderColor: 'border-stone-gray/20',
+        borderColor: 'border-hairline',
       };
   }
 }
@@ -132,7 +132,7 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
     message.metadata.action !== 'session.paused' &&
     message.metadata.action !== 'session.ended' &&
     message.metadata.action !== 'session.resumed' && (
-      <div className="border-t border-ink/12 pt-3">
+      <div className="border-t border-hairline pt-3">
         <pre className="text-xs font-mono">
           {JSON.stringify(message.metadata, null, 2)}
         </pre>

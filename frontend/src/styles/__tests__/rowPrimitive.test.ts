@@ -249,7 +249,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(file('FeaturePointer')).not.toMatch(/StatusPill|CHIP_LINK/);
     // 12 px over every head's line, 16 at the standard actions' group line, 12 between the turn's chips.
     expect(file('FeatureGroups')).not.toMatch(/pb-2\.5'/);
-    expect(file('AttacksList')).not.toMatch(/'mt-3 border-t border-ink\/12 pt-3'/);
+    expect(file('AttacksList')).not.toMatch(/'mt-3 border-t border-hairline pt-3'/);
     expect(file('StandardActions')).not.toMatch(/grid-cols-2 gap-2"|mt-2\.5 border-t/);
   });
 
@@ -262,7 +262,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under one hairline', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
-    expect(footer).toMatch(/border-t border-ink\/12 px-3 py-4/);
+    expect(footer).toMatch(/border-t border-hairline px-3 py-4/);
     expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });
@@ -316,7 +316,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('draws the combat and session panels from the shared blocks (no hand hairline, sub-header, head or note)', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
-    expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-ink\/10|mt-2\.5/);
+    expect(src('GmCharacterOverviewModal.tsx')).not.toMatch(/border-t border-(?:hairline|ink\/10)|mt-2\.5/);
     expect(src('InitiativeTracker.tsx')).not.toMatch(/border-moss-green\/10|space-y-1"|text-xs text-stone-gray text-center|text-xs mt-1/);
     // The combatant row: no override of the row (a trailing `!`), no rounded or filled row box, no break inside a word.
     // The one `!` allowed is the name button's `min-h-0!`: it keeps its drawn size where the phone's panel gives every button 44 px (.finger-controls, unlayered).

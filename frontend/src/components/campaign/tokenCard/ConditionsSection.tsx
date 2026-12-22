@@ -14,7 +14,7 @@ import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import EffectRow from '@/components/ui/EffectRow';
 import StatusPill from '@/components/ui/StatusPill';
-import { KIND_RING, stateRingKind } from '@/utils/spellKinds';
+import { KIND_RING } from '@/utils/spellKinds';
 import { StateDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -32,7 +32,7 @@ export default function ConditionsSection({ token }: TokenCardSlotProps) {
       <ul aria-label="Conditions">
         {conditions.map((condition) => {
           const state = conditionState(condition, hidden.has(conditionKey(condition)));
-          const ring = stateRingKind(state);
+          const ring = state.ring;
           const summary = SUMMARIES.get(conditionKey(condition));
           return (
             <EffectRow

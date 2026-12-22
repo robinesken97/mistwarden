@@ -318,7 +318,7 @@ function SaveBar({
   error: string;
 }) {
   return (
-    <div className="flex items-center gap-3 pt-4 border-t border-moss-green/10 mt-4">
+    <div className="flex items-center gap-3 pt-4 border-t border-hairline mt-4">
       {error && <p className="text-xs text-danger-ink flex-1">{error}</p>}
       {success && (
         <p className="text-xs text-brand-ink flex items-center gap-1 flex-1">
@@ -706,7 +706,7 @@ export default function ProfilePage() {
   return (
     <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
       {/* Header */}
-      <header className="bg-moss-green/10 border-b border-moss-green/20">
+      <header className="bg-moss-green/10 border-b border-hairline">
         <div className="max-w-4xl mx-auto px-4 py-5 flex items-center gap-4">
           <Button onClick={() => navigate('/dashboard')} variant="secondary" className="flex items-center gap-2">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />

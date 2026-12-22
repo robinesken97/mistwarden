@@ -132,7 +132,7 @@ function CharacterCardInner({
                 exit={menuExit}
                 transition={{ duration: 0.15 }}
                 className="absolute right-0 mt-2 w-48 rounded-lg shadow-xl z-50
-                           bg-surface-light/95 backdrop-blur-panel border border-brand/20"
+                           bg-surface-light/95 backdrop-blur-panel border border-float-edge"
               >
                 <div className="py-1">
                   {canEdit && (
@@ -184,7 +184,7 @@ function CharacterCardInner({
                     Export as JSON
                   </button>
 
-                  <div className="border-t border-moss-green/20 my-1" />
+                  <div className="border-t border-hairline my-1" />
 
                   <button
                     onClick={(e) => handleMenuItemClick(e, () => onDelete(character))}
@@ -244,7 +244,7 @@ function CharacterCardInner({
         )}
 
         {!campaign && (
-          <div className="mb-4 px-3 py-2 rounded-lg bg-warm-gray/10 border border-warm-gray/30">
+          <div className="mb-4 px-3 py-2 rounded-lg bg-warm-gray/10 border border-hairline">
             <div className="flex items-center gap-2">
               <Link2 className="w-4 h-4 text-warm-gray" />
               <span className="text-sm text-warm-gray">

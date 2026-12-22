@@ -568,7 +568,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       shortDate(note.updatedAt),
     ].filter(Boolean).join(' · ');
     return (
-      <li key={note.id} className="border-t border-ink/10 first:border-t-0">
+      <li key={note.id} className="border-t border-hairline first:border-t-0">
         <button
           type="button"
           onClick={() => { void openNote(note.id); }}
@@ -644,7 +644,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
         if (inside.length === 0 && sub.length === 0) return [folderRow(path)];
         return [
           folderRow(path),
-          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-ink/10 pl-2">
+          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-hairline pl-2">
             {inside.length > 0 && <ul>{inside.map((n) => noteRow(n))}</ul>}
             {sub}
           </div>,

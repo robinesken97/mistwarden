@@ -351,7 +351,7 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
-      <div className={cn('mb-1 flex items-center justify-between gap-3', first ? 'mt-3' : 'mt-1 border-t border-ink/12 pt-4')}>
+      <div className={cn('mb-1 flex items-center justify-between gap-3', first ? 'mt-3' : 'mt-1 border-t border-hairline pt-4')}>
         <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0 [overflow-wrap:anywhere]" count={group.level || undefined}>
           {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name}>{group.name}</OriginGlyph> : group.name}
         </BlockHeader>

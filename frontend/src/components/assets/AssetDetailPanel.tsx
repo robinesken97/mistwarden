@@ -246,18 +246,18 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
         className="max-w-2xl bg-paper-white shadow-2xl overflow-y-auto"
       >
         {/* Header */}
-        <div className="sticky top-0 z-10 bg-surface border-b border-moss-green/20 py-6 pl-6 pr-4">
+        <div className="sticky top-0 z-10 bg-surface border-b border-hairline py-6 pl-6 pr-4">
           <div className="flex items-start justify-between">
             <div className="flex-1 min-w-0">
               <SlideOverTitle className="text-2xl font-bold text-brand-ink mb-1 truncate">
                 {currentAsset.name}
               </SlideOverTitle>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-moss-green/20 rounded-md text-sm text-stone-gray">
+                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-hairline rounded-md text-sm text-stone-gray">
                   {getTypeIcon()}
                   {currentAsset.type}
                 </span>
-                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-moss-green/20 rounded-md text-sm text-stone-gray">
+                <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-hairline rounded-md text-sm text-stone-gray">
                   {scopeIcon(currentAsset.scope)}
                   {assetScopeLabel(currentAsset.scope)}
                 </span>

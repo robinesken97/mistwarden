@@ -117,9 +117,9 @@ function Sheet() {
   const look = WIDE_TAB_LOOKS.initiative;
   return (
     <LayoutProvider compact layout="phone">
-      <section aria-label={look.label} className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]">
+      <section aria-label={look.label} className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-float-edge bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]">
         <PanelHeader
-          className="border-b border-ink/10"
+          className="border-b border-hairline"
           icon={look.icon}
           title={look.label}
           subtitle={wideTabSubtitle('initiative', !PLAYER)}
@@ -136,7 +136,7 @@ function Sheet() {
           </div>
         </div>
       </section>
-      <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-brand/20 bg-surface" />
+      <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-hairline bg-surface" />
     </LayoutProvider>
   );
 }

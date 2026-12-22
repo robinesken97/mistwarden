@@ -226,7 +226,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
       animate={{ opacity: 1, scale: 1 }}
       exit={cardExit}
       whileHover={{ y: -4 }}
-      className="bg-parchment/50 border border-moss-green/20 rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-shadow relative group"
+      className="bg-parchment/50 border border-hairline rounded-xl overflow-hidden shadow-md hover:shadow-xl transition-shadow relative group"
     >
       {/* Thumbnail */}
       <div className="relative w-full h-48 bg-moss-green/10 overflow-hidden">
