@@ -80,6 +80,15 @@ function Import() {
   return <ImportCharacterModal onClose={() => {}} onImport={async () => {}} existingCharacterNames={['Aria Moonshadow']} mode={TEMPLATE ? 'template' : 'character'} />;
 }
 
+/** Bardic Inspiration's dialog. The focus the trap puts on the X is taken off again, so a picture shows the head as a click leaves it. */
+function Give() {
+  useEffect(() => {
+    const t = window.setTimeout(() => (document.activeElement as HTMLElement | null)?.blur(), 300);
+    return () => window.clearTimeout(t);
+  }, []);
+  return <GiveDie campaignId="c1" selfId="me" name="Bardic Inspiration" die={6} uses={{ max: 3, used: 1 } as never} icon={<SymbolGlyph src={classPicture({ name: 'Bard' })!} />} onGive={async () => null} onClose={() => {}} />;
+}
+
 const SHEET = { identity: { name: 'Aria Moonshadow', level: 3 } } as never;
 const STALE = {
   merged: SHEET,
@@ -108,9 +117,7 @@ function Dialog() {
     return <NewCharacterModal isOpen onClose={noop} onSuccess={noop} campaign={STATE === 'campaign' ? CAMPAIGNS[0] : undefined} preselectedGameSystem={undefined} />;
   }
   if (WHICH === 'import') return <Import />;
-  if (WHICH === 'give') {
-    return <GiveDie campaignId="c1" selfId="me" name="Bardic Inspiration" die={6} uses={{ max: 3, used: 1 } as never} icon={<SymbolGlyph src={classPicture({ name: 'Bard' })!} />} onGive={async () => null} onClose={noop} />;
-  }
+  if (WHICH === 'give') return <Give />;
   if (WHICH === 'campaign') return <CreateCampaignModal isOpen onClose={noop} onSuccess={noop} />;
   if (WHICH === 'invitation') {
     const invitation = { id: 'i1', campaignId: 'c1', userId: 'u1', status: 'PENDING', createdAt: '', expiresAt: null, campaign: { ...CAMPAIGNS[0], name: STATE === 'long' ? CAMPAIGNS[3].name : CAMPAIGNS[0].name, gm: { displayName: 'Arlo' } } };
