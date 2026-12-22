@@ -5,7 +5,7 @@
 // dice. "1d8 + 3 [slashing] + 3d8 [radiant]". No die symbol before a term.
 // ============================================
 
-import { Fragment, type CSSProperties, type ReactNode } from 'react';
+import { Fragment, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { formatFormula } from '@/utils/rollFormula';
 import { readDamageType } from '@/utils/rules/effects/res';
@@ -22,12 +22,12 @@ export interface DiceGroup {
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-// 4 px after the figure, the symbol's middle on the capitals' (`--half` is half its height).
-const ON_CAPS = 'ml-1 inline-block [vertical-align:calc(.35em-var(--half))] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-var(--half))]';
+// The symbol's middle on the capitals' (`--half` is half its height).
+const ON_CAPS = 'inline-block [vertical-align:calc(.35em-var(--half))] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-var(--half))]';
 
 interface DiceTermProps {
   groups: readonly DiceGroup[];
-  /** The damage symbol: 14 in a line of text, 18 in a row, a headline and over its source (the default there). */
+  /** The damage symbol: 14 in 14 px text, 18 in a row and in 16 px text, 20 in a roll headline and over its source (the default there). */
   size?: number;
   /** The symbol says its word on a tap. Off inside a button or a row that opens: a hover still names it. */
   tap?: boolean;
@@ -38,17 +38,41 @@ interface DiceTermProps {
 
 export default function DiceTerm({ groups, size, tap = true, after, className }: DiceTermProps) {
   const stacked = groups.some((g) => g.source);
-  const px = size ?? (stacked ? 18 : 14);
+  const px = size ?? (stacked ? 20 : 14);
+  // At 20 the sketch `wuerfel-text` A: 6 px to the symbol (else 4), 14 round the plus and its side bearings (else 10).
+  const big = px === 20;
+  const root = useRef<HTMLSpanElement>(null);
+  // A group that wraps takes the "+" before it along, so no line ends in one; only the layout says where a flex line broke.
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!stacked || !el) return;
+    const place = () => {
+      const items = [...el.children] as HTMLElement[];
+      items.forEach((item) => delete item.dataset.wrapped);
+      items.forEach((item, i) => { if (i && item.offsetTop > items[i - 1].offsetTop) item.dataset.wrapped = ''; });
+    };
+    place();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(place);
+    watch.observe(el);
+    return () => watch.disconnect();
+  });
   return (
-    <span data-dice-term="" className={cn('lining-nums tabular-nums', stacked && 'flex flex-wrap items-start gap-x-2.5 gap-y-4', className)}>
+    // Several groups in a line wrap between them, also inside a row or cell that does not wrap.
+    <span ref={root} data-dice-term="" className={cn('lining-nums proportional-nums', stacked ? 'flex flex-wrap items-start gap-x-3.5 gap-y-4' : groups.length > 1 && 'whitespace-normal', className)}>
       {groups.map((g, i) => {
         const type = readDamageType(g.type);
         const term = (
           <span className={cn('whitespace-nowrap', stacked && CAP)}>
-            {formatFormula(g.expression).split(/(d\d+)/i).map((s, k) => s && <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>{s}</span>)}
+            {formatFormula(g.expression).split(/(d\d+)/i).map((s, k) => s && (
+              <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>
+                {/* The space before a modifier is the sketch's 4 px in every font; copied text keeps it. */}
+                {s.startsWith(' ') ? <><span className="inline-block w-0 whitespace-pre"> </span><span className="ml-1">{s.slice(1)}</span></> : s}
+              </span>
+            ))}
             {type
               ? (
-                <span className={ON_CAPS} style={{ '--half': `${px / 32}rem` } as CSSProperties}>
+                <span className={cn(ON_CAPS, big ? 'ml-1.5' : 'ml-1')} style={{ '--half': `${px / 32}rem` } as CSSProperties}>
                   <Tooltip content={damageTypeName(type)} tap={tap}>
                     <span role="img" aria-label={damageTypeName(type)}><DamageTypeIcon type={type} size={px} /></span>
                   </Tooltip>
@@ -60,20 +84,29 @@ export default function DiceTerm({ groups, size, tap = true, after, className }:
         if (!stacked) {
           return (
             <Fragment key={i}>
-              {/* In a line the group wraps after the plus: a space, not a margin, which would move on and indent the next line. 10 px and the symbol's side air are 12 of ink. */}
-              {i > 0 && <span className="ml-2.5 font-normal text-ink-secondary [word-spacing:.35em]">+ </span>}
-              {term}
+              {/* The line breaks at the space before the plus, which goes on with its dice. That space is the gap (10 px, at 20 px 14), not a
+                  margin, which would indent the next line; with the symbol's side air it is the same ink as after the plus: 12 px, at 20 px 16. */}
+              {i === 0 ? term : (
+                <>
+                  <span className={big ? '[word-spacing:calc(.875rem-.276em)]' : '[word-spacing:calc(.625rem-.276em)]'}> </span>
+                  <span className="whitespace-nowrap"><span className={cn('font-medium text-ink-muted', big ? '[word-spacing:.52em]' : '[word-spacing:.35em]')}>+ </span>{term}</span>
+                </>
+              )}
             </Fragment>
           );
         }
-        // The plus stands right after its dice (12 px of ink, as in a line), however long the source under them, and wraps with them: a new line starts with dice.
-        const tail = i < groups.length - 1 ? <span className={cn('font-normal text-ink-secondary', CAP)}>+</span> : after;
+        // The plus has the same ink on both sides, also under a source longer than its dice. Where the next group wraps, its own plus shows instead.
+        const plus = i < groups.length - 1;
+        const tail = plus ? <span data-plus="" className={cn('font-medium text-ink-muted', CAP)}>+</span> : after;
         return (
-          <span key={i} className={cn('grid justify-items-start gap-y-3', !!tail && 'grid-cols-[max-content_1fr]')}>
-            {term}
-            {/* In reading order the source comes before the plus: placed by row. */}
-            {g.source && <span className={cn('col-span-full row-start-2 text-sm font-normal whitespace-nowrap text-ink-muted', CAP)}>{g.source}</span>}
-            {tail && <span className="col-start-2 row-start-1 ml-2.5 flex">{tail}</span>}
+          <span key={i} className="flex items-start [&:has(+[data-wrapped])_[data-plus]]:sr-only">
+            {i > 0 && <span aria-hidden="true" data-lead="" className={cn("hidden font-medium text-ink-muted after:content-['+'] [[data-wrapped]>&]:block", big ? 'mr-3.5' : 'mr-2.5', CAP)} />}
+            <span className={cn('grid justify-items-start gap-y-3', !!tail && 'grid-cols-[max-content_1fr]')}>
+              {term}
+              {/* In reading order the source comes before the plus: placed by row. */}
+              {g.source && <span className={cn('col-span-full row-start-2 text-sm font-normal whitespace-nowrap text-ink-muted', CAP)}>{g.source}</span>}
+              {tail && <span className={cn('col-start-2 row-start-1 flex', big ? 'ml-3.5' : 'ml-2.5', plus && 'justify-self-center')}>{tail}</span>}
+            </span>
           </span>
         );
       })}

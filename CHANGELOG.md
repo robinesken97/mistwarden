@@ -21,6 +21,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (dice)
 - One set of dice everywhere (dicefont by Franco Ponticelli, CC BY 3.0), and a dice term reads the same in rows, buttons and details: count and modifier bold, the die quieter, the damage symbol right behind the dice it belongs to.
+- A dice term now matches its design exactly: wider numbers, symbols of 20 px in a roll headline, damage rows and level choices, quieter plus signs, and level choices 44 px high with a mouse too. Spell rows and "Can be added" rows write the symbol behind the dice as well. A spell whose dice are alternatives or come at different times (Spirit Guardians, Prismatic Spray, Wall of Thorns) no longer reads as a sum: "+" stands only where they land together (Flame Strike, Ice Storm, Meteor Swarm).
 
 ### Changed (one line colour)
 - Every line between rows, groups and heads, and every card frame, has the same colour in each theme; dialogs, menus and floating cards have their own edge.

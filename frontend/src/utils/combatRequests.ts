@@ -26,7 +26,7 @@ import {
   optionRider, itemHit, readDamageType, withSpellDamageMods,
   type AttackOptionOffer, type AttackRider, type DamageRollPart, type HitItem, type SourcedModifier,
 } from '@/utils/rules/effects';
-import { spellDamage } from '@/utils/spellDice';
+import { spellDamage, ADDITIVE_SPELLS } from '@/utils/spellDice';
 import { applyRollMode, type RollMode } from '@/utils/rollModes';
 import { coverOnAttack } from '@/utils/rules/targetContext';
 import type { CoverLevel } from '@/utils/rules/optionalRules';
@@ -424,13 +424,6 @@ export interface SpellCastInput {
   /** The GM's DC; ignored for a player (the server reads the sheet's). */
   dc?: number;
 }
-
-/**
- * SRD 5.1 spells whose damage entries add up in one cast (the server takes up to 8 typed parts and halves each on a passed
- * save), with the damage types a higher slot may grow: spellDamage grows the first entry only, so that entry must be one
- * of them (Flame Strike: the fire or the radiant, the caster's choice, the first entry; Ice Storm: the bludgeoning).
- */
-const ADDITIVE_SPELLS: ReadonlyMap<string, readonly string[]> = new Map([['flame strike', ['fire', 'radiant']], ['ice storm', ['bludgeoning']], ['meteor swarm', []]]);
 
 const ABILITY_BY_WORD: Record<string, AbilityKey> = Object.fromEntries(ABILITY_KEYS.map((k) => [ABILITY_LABELS[k].toLowerCase(), k]));
 
