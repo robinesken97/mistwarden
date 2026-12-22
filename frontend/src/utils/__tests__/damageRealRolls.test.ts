@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { rollDice } from '../dice-parser';
-import { damageTermTypes, displayExpression } from '../rollKinds';
+import { damageTermTypes, displayExpression, rollKindLabel, rollParts } from '../rollKinds';
 import { attackDamageRoll } from '../sheetAttacks';
 import { withGrantedDie } from '../rules/fifthEdition';
 import { damageByType, withDamageParts, type AttackRider, type DamageRollPart } from '@/utils/rules/effects';
@@ -51,6 +51,21 @@ describe('which real rolls show symbols', () => {
     const roll = serverRoll(attackDamageRoll(attack('1d8+3', [favor]), { critical: true }));
     expect(displayExpression(roll.expression)).toBe('2d8 + 2d4 + 3');
     expect(symbols(roll)).toEqual({ sums: ['piercing', 'radiant'], terms: ['piercing', 'radiant'] });
+  });
+
+  it('dice the player added, on a critical hit: each type keeps its own sum, for resistance and immunity', () => {
+    const added = [{ label: 'Sneak Attack (2d6)', expression: '2d6', type: null }, { label: 'Divine Smite', expression: '2d8', type: 'radiant' as const }, { label: 'Rage', expression: '2', type: null }];
+    const roll = serverRoll(attackDamageRoll(attack('1d8+3', [favor]), { critical: true, added }));
+    expect(damageByType(roll)!.map((p) => p.type)).toEqual(['piercing', 'radiant']);
+    const [piercing, radiant] = damageByType(roll)!;
+    expect(piercing.amount + radiant.amount).toBe(roll.result);
+    // The piercing sum holds the weapon's d8s and 3, Sneak Attack's d6s and Rage's 2; the radiant one Divine Favor's d4s and the smite's d8s.
+    const rolls = roll.breakdown.rolls.filter((r) => r.type === 'dice');
+    const faces = (i: number) => rolls[i].results!.reduce((a, b) => a + b, 0);
+    expect(radiant.amount).toBe(faces(1) + faces(3));
+    expect(piercing.amount).toBe(faces(0) + faces(2) + 3 + 2);
+    expect(symbols(roll).terms).toEqual(['piercing', 'radiant', 'piercing', 'radiant']);
+    expect(rollParts('damage', rollKindLabel({ purpose: roll.purpose }).label).damageTypes).toEqual(['piercing', 'radiant']);
   });
 
   it('a granted die (the server drops the parts): the total alone where the purpose names a rider or the bracket no longer ends the purpose', () => {

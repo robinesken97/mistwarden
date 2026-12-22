@@ -137,18 +137,21 @@ export function damageTermTypes(roll: TypedRoll & { expression: string }): Array
 /** A roll a condition failed outright (rollModes.ts autoFailRoll): logged with no dice, its purpose naming why. */
 export const autoFailed = (purpose: string | null | undefined): boolean => /\(Automatic failure:[^)]*\)\s*$/.test(purpose ?? '');
 
-/**
- * The critical text under the total: only for one d20 (an advantage roll's
- * kept die counts as one), never for damage. Two lines, always.
- */
+/** The number the roll's one d20 shows (an advantage roll's kept die), or null where there is not exactly one. */
+export function keptD20(breakdown: DiceRollBreakdown | undefined): number | null {
+  // The dice beside it (Bless, Bane) do not matter.
+  const dice = diceOf(breakdown).filter((r) => r.sides === 20);
+  if (dice.length !== 1) return null;
+  const kept = dice[0].kept ?? dice[0].results ?? [];
+  return kept.length === 1 ? kept[0] : null;
+}
+
+/** The critical text under the total: only where keptD20 reads a die, never for damage. Two lines, always. */
 export function critText(kind: RollKind | null, breakdown: DiceRollBreakdown | undefined): { text: string; tone: 'success' | 'danger'; face: 20 | 1 } | null {
   if (kind === 'damage') return null;
-  const dice = diceOf(breakdown);
-  if (dice.length !== 1 || dice[0].sides !== 20) return null;
-  const kept = dice[0].kept ?? dice[0].results ?? [];
-  if (kept.length !== 1) return null;
-  if (kept[0] === 20) return { text: kind === 'attack' ? 'Critical\nHit!' : 'Critical\nSuccess!', tone: 'success', face: 20 };
-  if (kept[0] === 1) return { text: 'Critical\nMiss!', tone: 'danger', face: 1 };
+  const d20 = keptD20(breakdown);
+  if (d20 === 20) return { text: kind === 'attack' ? 'Critical\nHit!' : 'Critical\nSuccess!', tone: 'success', face: 20 };
+  if (d20 === 1) return { text: 'Critical\nMiss!', tone: 'danger', face: 1 };
   return null;
 }
 

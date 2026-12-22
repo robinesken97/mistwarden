@@ -43,7 +43,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // shortcut: the pool refills on a short rest like one use of Channel Divinity; with two uses a rest (cleric 6) it holds only one use's worth, so the second is a hand edit. Upgrade when a pool can follow another feature's uses.
   'subclass:life domain:channel divinity: preserve life': { pool: { max: { class: 'cleric', times: 5 }, used: 0, recharge: 'short' } },
   // Divine Strike (Life Domain, 8th level): once a turn on a weapon hit, 1d8 radiant, 2d8 from 14th level.
-  'subclass:life domain:divine strike': { rider: { dice: { count: { class: 'cleric', steps: [{ level: 8, value: 1 }, { level: 14, value: 2 }] }, sides: 8 }, oncePer: 'turn' } },
+  'subclass:life domain:divine strike': { rider: { dice: { count: { class: 'cleric', steps: [{ level: 8, value: 1 }, { level: 14, value: 2 }] }, sides: 8 }, type: 'radiant', oncePer: 'turn' } },
   // Disciple of Life (Life Domain, 1st level): a healing spell of 1st level or higher heals 2 + the spell's level more.
   'subclass:life domain:disciple of life': {
     effects: [{ name: 'Disciple of Life', source: { kind: 'feature', name: 'Disciple of Life' }, modifiers: [{ kind: 'spellMod', mod: { do: 'heal', flat: 2, plusSpellLevel: true, to: 'target' } }] }],
