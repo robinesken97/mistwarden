@@ -2202,6 +2202,48 @@ describe('a hit that waits for its damage, answered by its player', () => {
 });
 
 /**
+ * The same wait on a creature with an NPC sheet: the Warden, also while Alice plays it (she reads its sheet whole). Its
+ * type is not on the sheet, so nobody is told one, Alice's word is kept as given; a player character's type is told.
+ */
+describe('a hit that waits for its damage on a creature with an NPC sheet, the player controlling both', () => {
+  const copies = {} as Record<'played' | 'kept' | 'pc', Record<'gm' | 'alice', CombatEventSent[]>>;
+  beforeAll(async () => {
+    const wait = async (target: string, controlledBy: string | null) => {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'warden' ? { ...t, controlledBy } : t))) } });
+      const asked = await ask('alice', 'combat.request', attack('pc', target, 110, { stopAfterHit: true }));
+      expect(asked).toMatchObject({ ok: true });
+      const id = asked.eventId!;
+      await until(() => last('alice', id)?.awaitsDamage === true && last('gm', id)?.awaitsDamage === true, `the hit waiting on ${target}`);
+      const resent = (who: Who) => openCombatEvents(campaignId, ROLE[who], ids[who]).then((all) => all.filter((e) => e.id === id));
+      const open = { gm: await resent('gm'), alice: await resent('alice') };
+      const additions = [{ name: 'Divine Smite', expression: '1d1', type: 'radiant', versus: { types: ['undead'], answer: true } }];
+      expect(await ask('alice', 'combat.damage', { eventId: id, additions })).toEqual({ ok: true });
+      await until(() => last('gm', id)?.stage === 'resolved' && last('alice', id)?.stage === 'resolved', 'the hit resolved');
+      return { gm: [...open.gm, ...combatEvents(heard.gm, id)], alice: [...open.alice, ...combatEvents(heard.alice, id)] };
+    };
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
+    copies.played = await wait('warden', ids.alice);
+    copies.kept = await wait('warden', null);
+    copies.pc = await wait('bob', null);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('asks Alice with the type of a player character, so its absence below is meaningful', () => {
+    const asked = copies.pc.alice.filter((c) => c.awaitsDamage);
+    expect(asked.length).toBeGreaterThan(1);
+    expect(asked.every((c) => c.damageQuestion?.targetType === 'humanoid')).toBe(true);
+  });
+
+  it.each(['played', 'kept'] as const)('names no type of the NPC sheet, live or re-sent, to its player or the DM (%s)', (how) => {
+    const asked = copies[how].alice.filter((c) => c.awaitsDamage);
+    expect(asked.length).toBeGreaterThan(1);
+    expect(asked.every((c) => c.damageQuestion !== undefined)).toBe(true);
+    expect(JSON.stringify(copies[how])).not.toMatch(/targetType|humanoid|"known"|"differs"/);
+    expect(JSON.stringify(copies[how].alice)).not.toMatch(/"additions"|"versus"/);
+  });
+});
+
+/**
  * A weapon's name follows the rule a roll names its creature by (#467, utils/logVisibility.ts rollNamedTo): on the lit
  * map with the wall, the orc east of it attacks Alice's wizard west of it with a named weapon. Alice and Bob are sent the
  * target, not the orc; Carl and the spectator are sent neither; a member who joins afterwards is on no list. None of
