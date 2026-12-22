@@ -38,8 +38,12 @@ const QUARTER_MS = 15 * 60_000;
 const sameStretch = (before: number, now: number) => now - before <= HEAD_GAP_MS && Math.floor(now / QUARTER_MS) <= Math.floor(before / QUARTER_MS);
 
 /** An amount that belongs to this event's targets and that this viewer has not been sent. Never told by why it is missing (`awaitsDamage`). */
-const lacksAmount = (event: CombatEventSent): boolean => !event.reactions?.some((r) => r.cancels) && event.targets.some((t) => {
-  const hurt = t.outcome === 'hit' || (!!event.damage && t.outcome !== 'miss' && !(t.outcome === 'success' && event.onSuccess?.damage === 'none'));
+const lacksAmount = (event: CombatEventSent, { isGm }: LogViewer): boolean => event.targets.some((t) => {
+  // Waiting, or the DM's call: whatever was rolled is no result yet.
+  if (t.pending || t.outcome === null) return !!event.damage || !!event.heal || event.against?.kind === 'ac';
+  // The DM is sent all of an applied event: a passed save without damage took none (Evasion, Sculpt Spells).
+  const spared = t.outcome === 'success' && (event.onSuccess?.damage === 'none' || (isGm && event.stage === 'applied' && !t.damage));
+  const hurt = t.outcome === 'hit' || (!!event.damage && t.outcome !== 'miss' && !spared);
   return (hurt && t.damage?.amount === undefined) || (!!event.heal && !t.heal?.withheld && t.heal?.amount === undefined);
 });
 
@@ -50,10 +54,11 @@ interface Listed { entry: LogEntry; subject: Subject | null; lacks: boolean }
 
 /** The amounts the rows say were taken and given back. A spell's own roll and a plain roll say nothing of that. */
 function sumOf(all: readonly Listed[], dmOnly: boolean): LogSum | null {
-  const counted = all.filter((l) => dmOnly || !l.entry.dmOnly);
+  const counted = all.filter((l) => (dmOnly || !l.entry.dmOnly) && l.entry.status?.kind !== 'cancelled');
   if (counted.some((l) => l.lacks)) return null;
   const figures = counted.flatMap((l) => l.entry.rows).flatMap(({ result }) => (result?.kind === 'figure' && result.basis === 'taken' ? [result] : []));
-  if (figures.length < 2) return null;
+  // A proposed amount may still change.
+  if (figures.length < 2 || figures.some((f) => !f.applied)) return null;
   const total = (of: 'damage' | 'heal') => figures.filter((f) => f.of === of).reduce((sum, f) => sum + f.value, 0);
   const hits = figures.filter((f) => f.of === 'damage');
   const types = new Set(hits.flatMap((f) => (f.types.length > 0 ? f.types.map((t) => t.type) : [null])));
@@ -70,7 +75,7 @@ const joins = (before: LogEntry | undefined, e: LogEntry) =>
 
 /**
  * `kept`: the group and the round head each entry stood under last time, filled here; a list that passes it keeps their keys while the
- * entries under them come and go.
+ * entries under them come and go. It belongs to one campaign's log and grows with it: the caller starts a new one when the campaign changes.
  */
 export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, viewer: LogViewer, kept: Map<string, string> = new Map()): LogBlock[] {
   const listed = new Set(items.flatMap((i) => (i.kind === 'roll' && i.roll.id ? [i.roll.id] : [])));
@@ -135,7 +140,7 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     }
 
     const made: Listed[] = item.kind === 'event'
-      ? [{ entry: eventEntry(item.key, item.event, item.rolls, viewer), subject, lacks: lacksAmount(item.event) }]
+      ? [{ entry: eventEntry(item.key, item.event, item.rolls, viewer), subject, lacks: lacksAmount(item.event, viewer) }]
       : [
         { entry: rollEntry(item.key, item.roll, hung[0]?.roll), subject, lacks: hung.length > 0 || rolledAlone(item.roll) },
         ...hung.slice(1).map((d) => ({ entry: rollEntry(d.key, d.roll), subject: rollSubject(d.roll), lacks: true })),

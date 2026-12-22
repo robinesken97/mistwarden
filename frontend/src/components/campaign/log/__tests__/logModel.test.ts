@@ -17,8 +17,8 @@ import type { LogBlock, LogGroup, LogRow } from '../model';
 import { rollEntry } from '../rollEntry';
 
 const token = (id: string) => ({ id }) as Token;
-const DM: LogViewer = { isGm: true, lookup: token };
-const PLAYER: LogViewer = { isGm: false, lookup: (id) => (id === 'odo' ? token(id) : undefined) };
+const DM: LogViewer = { isGm: true, lookup: token, controls: () => false };
+const PLAYER: LogViewer = { isGm: false, lookup: (id) => (id === 'odo' || id === 'ilse' ? token(id) : undefined), controls: (t) => t.id === 'odo' };
 const AT = '2026-12-22T20:14:00.000Z';
 
 const creature = (tokenId: string, name = tokenId, more: { realName?: string } = {}) => ({ tokenId, mapId: 'm', name, ...more });
@@ -131,6 +131,11 @@ describe('an attack', () => {
     expect(row.details).toMatchObject({ toHit: { terms: [], total: 22, expression: null, mode: 'advantage' }, damage: null });
   });
 
+  it('that misses says Miss and nothing under it, to the DM as well', () => {
+    const miss = attack({ ac: 25, outcome: 'miss' }, { damage: undefined });
+    for (const viewer of [DM, PLAYER]) expect(one(miss, rolls, viewer).result).toEqual({ kind: 'word', word: 'Miss', tone: 'danger', caption: null });
+  });
+
   it('says so where the DM decides', () => {
     expect(one(attack({ ac: null, outcome: null, damage: { amount: 14, applied: false, defenses: [] } }), rolls).result).toMatchObject({ word: "DM's call" });
   });
@@ -146,7 +151,7 @@ describe('names and rings', () => {
 
   it('looks nothing up for a masked creature', () => {
     const lookup = () => { throw new Error('looked up'); };
-    expect(one(event({ targets: [{ creature: masked, outcome: 'hit' }] }), [], { isGm: false, lookup })).toMatchObject({ name: { text: UNKNOWN_CREATURE }, ring: { token: null }, result: { word: 'Hit' } });
+    expect(one(event({ targets: [{ creature: masked, outcome: 'hit' }] }), [], { isGm: false, lookup, controls: () => true })).toMatchObject({ name: { text: UNKNOWN_CREATURE }, ring: { token: null }, result: { word: 'Hit' } });
   });
 
   it('titles a masked actor\'s event by its kind alone', () => {
@@ -217,6 +222,17 @@ describe('a save', () => {
     expect(row.states).toEqual([{ kind: 'condition', text: 'paralyzed', status: 'notSet', dmOnly: true }]);
     expect(one(hold({ outcome: 'success' })).result).toMatchObject({ word: 'Success', caption: 'No effect' });
     expect(one(hold({ outcome: 'success' }), [], PLAYER).result).toMatchObject({ word: 'Success', caption: null });
+  });
+
+  it('tells the DM alone the options, the cover and what others reacted with, a player their own creature\'s reaction', () => {
+    const reactions = [{ name: 'Shield', by: creature('odo') }, { name: 'Parry', by: creature('ilse') }, { name: 'Protection', by: masked }] as CombatTargetSent['reactions'];
+    const cast = hold({ outcome: 'success', passedBy: 'Sculpt Spells', disadvantage: 'Heightened Spell', cover: { label: 'Half cover', amount: 2 }, reactions }, { options: ['Heightened Spell'] });
+    expect(one(cast).details).toEqual({ kind: 'roll', of: 'save', roll: null, notes: [
+      { kind: 'passedBy', text: 'Sculpt Spells' }, { kind: 'disadvantage', text: 'Heightened Spell' }, { kind: 'cover', text: 'Half cover +2' },
+      { kind: 'reaction', text: 'Shield' }, { kind: 'reaction', text: 'Parry' }, { kind: 'reaction', text: 'Protection' }, { kind: 'option', text: 'Heightened Spell' },
+    ] });
+    expect(one(cast, [], PLAYER).details).toEqual({ kind: 'roll', of: 'save', roll: null, notes: [{ kind: 'reaction', text: 'Shield' }] });
+    expect(one(cast, [], { ...PLAYER, controls: () => false }).details).toBeNull();
   });
 
   it('names the ability chosen, only where it is sent', () => {
@@ -299,6 +315,17 @@ describe('a plain roll', () => {
     expect(plain(roll('r', '1d6*3', [[4, 6]])).details).toMatchObject({ roll: { terms: [], total: 12 } });
   });
 
+  it('calls nothing a bonus where the formula is no plain sum or takes the die off', () => {
+    const middle = (expression: string, ...faces: Array<[number, number]>) => plain(roll('r', expression, faces)).middle;
+    const term = (expression: string) => ({ show: { kind: 'term', expression }, caption: null, mode: null });
+    expect(middle('1d6*3', [4, 6])).toEqual(term('1d6*3'));
+    expect(middle('1d6/2', [4, 6])).toEqual(term('1d6/2'));
+    expect(middle('10-1d4', [3, 4])).toEqual(term('-1d4 + 10'));
+    expect(middle('1d8-1d4', [6, 8], [3, 4])).toEqual(term('1d8 - 1d4'));
+    expect(middle('1d6+3', [4, 6])).toEqual({ show: { kind: 'die', die: { faces: 6, value: 4 }, figure: '+3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null });
+    expect(middle('1d20-1d4', [12, 20], [3, 4])).toEqual({ show: { kind: 'die', die: { faces: 20, value: 12 }, figure: '-3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null });
+  });
+
   it('failed by a condition has no dice', () => {
     const row = plain({ ...roll('r', '1d20', [[1, 20]]), expression: '0', result: 0, breakdown: { expression: '0', rolls: [], total: 0, formula: '0' }, kind: 'save', label: 'Strength · Paralyzed', purpose: 'Strength Save (Automatic failure: Paralyzed)' });
     expect(row).toMatchObject({ name: { text: 'STR save' }, second: [], middle: { show: { kind: 'reason', name: 'Paralyzed', dmOnly: false } }, result: { word: 'Fail', caption: 'automatic' }, tint: null });
@@ -343,6 +370,28 @@ describe('the list', () => {
     expect(sum(hit('a', took(8)), hit('b', took(5)), hit('c', open, { damage: undefined, stage: 'rolled' }))).toBeNull();
     expect(sum(hit('a', took(8)), hit('b', took(5)), hit('c', open, { damage: undefined, stage: 'rolled', awaitsDamage: true }))).toBeNull();
     expect(sum(hit('a', took(8)), hit('b', took(5)), hit('c', { creature: masked, outcome: 'hit' }))).toBeNull();
+  });
+
+  it('gives no sum while an amount is only proposed or not decided', () => {
+    const sum = (...list: CombatEventSent[]) => groups(logBlocks(items(list), DM))[0].head?.sum;
+    const both = { damage: { total: 13, type: 'slashing' }, heal: null };
+    const open = { damage: { amount: 4, applied: false, defenses: [] } };
+    expect(sum(hit('a', took(8)), hit('b', took(5)))).toEqual(both);
+    expect(sum(hit('a', took(8)), hit('b', took(5)), hit('c', { outcome: 'hit', ...open }, { stage: 'resolved' }))).toBeNull();
+    expect(sum(hit('a', took(8)), hit('b', took(5)), hit('c', { ac: null, outcome: null, ...open }, { stage: 'resolved' }))).toBeNull();
+    expect(sum(hit('a', took(8)), hit('b', took(5)), hit('c', { ac: null, outcome: null }, { stage: 'rolled', damage: undefined }))).toBeNull();
+    const stopped = { stage: 'resolved' as const, reactions: [{ name: 'Counterspell', by: creature('ilse'), cancels: true as const }] };
+    expect(sum(hit('a', took(8)), hit('b', took(5)), hit('c', { outcome: 'hit', ...open }, stopped))).toEqual(both);
+  });
+
+  it('keeps the DM\'s sum over a passed save that took nothing, a player\'s not', () => {
+    const burst = (stage: CombatEventSent['stage']) => hit('f', took(8), {
+      kind: 'save', stage, against: { kind: 'dc', dc: 15, ability: 'dex' }, onSuccess: { damage: 'half' }, targets: [target('bandit', { ...took(8), outcome: 'fail' }), target('imp', { ...took(4), outcome: 'success' }), target('odo', { outcome: 'success' })],
+    });
+    const sum = (e: CombatEventSent, viewer: LogViewer) => groups(logBlocks(items([e]), viewer))[0].head?.sum;
+    expect(sum(burst('applied'), DM)).toEqual({ damage: { total: 12, type: 'slashing' }, heal: null });
+    expect(sum(burst('resolved'), DM)).toBeNull();
+    expect(sum(burst('applied'), PLAYER)).toBeNull();
   });
 
   it('leaves what only the DM reads out of the sum, unless it is all of it', () => {

@@ -6,7 +6,7 @@
  */
 
 import type { DiceRolledEvent, Token } from '@/types';
-import { combatEventRows, eventWord, notSetOn, type CombatEventHead, type CombatTargetRow, type RowCreature } from '@/utils/combatEventRows';
+import { combatEventRows, eventWord, notSetOn, rowCreature, type CombatEventHead, type CombatTargetRow, type RowCreature } from '@/utils/combatEventRows';
 import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { HitPart } from '@/utils/rules/effects/res';
 import { spellKind } from '@/utils/spellKinds';
@@ -17,6 +17,8 @@ export interface LogViewer {
   isGm: boolean;
   /** A token among those this viewer was sent. */
   lookup: (tokenId: string) => Token | null | undefined;
+  /** Whether a token is this player's own (utils/tokenOwnership.ts controlsToken). */
+  controls: (token: Token) => boolean;
 }
 
 export const nameOf = (c: Pick<RowCreature, 'name' | 'realName'>): LogName => (c.realName ? { text: c.realName, hidden: true } : { text: c.name });
@@ -80,7 +82,7 @@ function wordOf(row: CombatTargetRow, automatic: boolean): LogResult | null {
   if (row.heal?.withheld || row.heal?.failed) return word('Not healed', 'muted', row.heal.withheld ?? null);
   if (!row.outcome) return null;
   const [text, tone] = OUTCOME[row.outcome];
-  return word(text, tone, automatic ? 'automatic' : row.noEffect ? 'No effect' : null);
+  return word(text, tone, automatic ? 'automatic' : row.noEffect && row.outcome !== 'miss' ? 'No effect' : null);
 }
 
 /** The roll of `id` in this log, else what the event says of it. A roll that is not in the log is not looked for. */
@@ -92,14 +94,20 @@ function lineOf(rolls: readonly DiceRolledEvent[], sent: { rollId: string | null
 }
 const rollOf = (rolls: readonly DiceRolledEvent[], id: string | null) => (id === null ? undefined : rolls.find((r) => r.id === id));
 
-/** What decided or changed this target's result. */
-function notesOf(target: CombatTargetSent, row: CombatTargetRow): LogNote[] {
+const isOwn = (tokenId: string | null, viewer: LogViewer): boolean => {
+  const token = tokenId && viewer.lookup(tokenId);
+  return !!token && viewer.controls(token);
+};
+
+/** What decided or changed this target's result. A player reads of the options, the cover and the reactions no more than the log told before: their own creature's reactions. */
+function notesOf(target: CombatTargetSent, row: CombatTargetRow, viewer: LogViewer): LogNote[] {
+  const reactions = (target.reactions ?? []).filter((r) => viewer.isGm || isOwn(rowCreature(r.by).tokenId, viewer));
   return [
     ...(target.automatic ?? []).map((a): LogNote => (a.reason === NOT_CONFIRMED ? { kind: 'notConfirmed' } : { kind: 'automatic', result: a.result, reason: a.reason, dmOnly: a.hidden === true })),
-    ...(row.passedBy ? [{ kind: 'passedBy', text: row.passedBy } as const] : []),
-    ...(row.disadvantage ? [{ kind: 'disadvantage', text: row.disadvantage } as const] : []),
-    ...(row.cover ? [{ kind: 'cover', text: `${row.cover.label} +${row.cover.amount}` } as const] : []),
-    ...row.reactions.map((text) => ({ kind: 'reaction', text }) as const),
+    ...(viewer.isGm && row.passedBy ? [{ kind: 'passedBy', text: row.passedBy } as const] : []),
+    ...(viewer.isGm && row.disadvantage ? [{ kind: 'disadvantage', text: row.disadvantage } as const] : []),
+    ...(viewer.isGm && row.cover ? [{ kind: 'cover', text: `${row.cover.label} +${row.cover.amount}` } as const] : []),
+    ...reactions.map((r) => ({ kind: 'reaction', text: r.name }) as const),
   ];
 }
 
@@ -113,7 +121,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
   const saveParts: LogPart[] = dc ? [{ kind: 'save', dc: dc.dc, abilities: dc.abilities }] : [];
   const ownNotes: LogNote[] = [
     ...(dc && head.damage && event.onSuccess ? [{ kind: 'onSuccess', damage: event.onSuccess.damage, abilities: dc.abilities } as const] : []),
-    ...head.options.map((text) => ({ kind: 'option', text }) as const),
+    ...(viewer.isGm ? head.options : []).map((text) => ({ kind: 'option', text }) as const),
   ];
   // The source's own row: over several targets, over a save's damage, and alone where the event has no target.
   const alone = rows.length === 0;
@@ -141,7 +149,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     const figure = figureOf(event, target, row);
     const failedBy = row.outcome === 'fail' ? target.automatic?.find((a) => a.result === 'fail') : undefined;
     const outcome: LogCaption | null = figure && dc && row.outcome ? { text: OUTCOME[row.outcome][0], tone: OUTCOME[row.outcome][1] } : null;
-    const notes = [...notesOf(target, row), ...(headed ? [] : ownNotes)];
+    const notes = [...notesOf(target, row, viewer), ...(headed ? [] : ownNotes)];
     const common = {
       key: `${key}:${row.key}`,
       ring: ringOf(row.creature.tokenId, viewer),

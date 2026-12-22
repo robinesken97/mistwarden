@@ -108,17 +108,21 @@ export function d20Middle(roll: DiceRolledEvent | undefined, sent: { total: numb
 /** A roll whose total stands in the right column: one die with what is added, two dice, or the formula. `slot`: the spell's level, in place of "bonus". */
 export function rolledMiddle(roll: DiceRolledEvent, slot: LogCaption | null): LogMiddle | null {
   const { kind } = rollKindLabel(roll);
-  const kept = diceGroups(roll).flatMap((g) => diceOf(g, d20State(kind, roll)).filter((d) => d.state !== 'dropped'));
+  const state = d20State(kind, roll);
+  const isKept = (d: LogDie) => d.state !== 'dropped';
+  const kept = diceGroups(roll).flatMap((g) => diceOf(g, state).filter(isKept));
+  // The dice that are added: none where the formula is no plain sum, so that nothing is called a bonus that is none.
+  const plus = termsOf(roll, state).flatMap((t) => (t.negative ? [] : t.dice.filter(isKept)));
   const mode = rollMode(roll.breakdown);
   // The one d20 leads; Bless's die counts to what is added.
-  const d20 = kept.filter((d) => d.faces === 20);
-  const lead = d20.length === 1 ? d20[0] : kept.length === 1 ? kept[0] : null;
+  const d20 = plus.filter((d) => d.faces === 20);
+  const lead = d20.length === 1 ? d20[0] : kept.length === 1 ? plus[0] : undefined;
   if (lead) {
     const added = roll.result - lead.value;
     return { show: { kind: 'die', die: lead, figure: added === 0 ? null : `${added > 0 ? '+' : '-'}${Math.abs(added)}` }, caption: slot ?? (added === 0 ? null : muted('bonus')), mode };
   }
   if (kept.length === 0) return slot && { show: null, caption: slot, mode: null };
-  return { show: kept.length === 2 ? { kind: 'dice', dice: kept } : { kind: 'term', expression: displayExpression(roll.expression, roll.breakdown) }, caption: slot, mode };
+  return { show: kept.length === 2 && plus.length === 2 ? { kind: 'dice', dice: plus } : { kind: 'term', expression: displayExpression(roll.expression, roll.breakdown) }, caption: slot, mode };
 }
 
 /** The slot level a damage or healing label carries ("Cure Wounds (2nd level)"). */
