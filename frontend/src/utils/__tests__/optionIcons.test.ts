@@ -18,6 +18,13 @@ describe('optionIconKey', () => {
     expect(optionIconKey('species', 'Half Elf')).toBe('species:half-elf');
   });
 
+  it('gives an SRD subrace its species’ icon', () => {
+    expect(['High Elf', 'Hill Dwarf', 'Lightfoot Halfling', 'Rock Gnome'].map((name) => optionIconKey('species', name)))
+      .toEqual(['species:elf', 'species:dwarf', 'species:halfling', 'species:gnome']);
+    expect(optionIconKey('species', 'Half-Elf')).toBe('species:half-elf');
+    expect(optionIconKey('species', 'Moss Elf')).toBe('species');
+  });
+
   it('gives any other name the tab’s generic icon', () => {
     expect(optionIconKey('species', 'Moss Folk')).toBe('species');
     expect(optionIconKey('species', '')).toBe('species');

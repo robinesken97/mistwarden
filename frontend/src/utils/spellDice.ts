@@ -85,6 +85,15 @@ export function damageParts(damage: string | null | undefined): DamagePart[] {
   });
 }
 
+/**
+ * SRD spells whose damage is no part of casting them (a mishap, a rider on later hits, a punishment, retaliation, an accident):
+ * no damage rolls with the cast, in any slot. The die stays in the Cast at block.
+ */
+export const NO_DAMAGE_ON_CAST: ReadonlySet<string> = new Set([
+  'Bestow Curse', 'Branding Smite', 'Contact Other Plane', 'Dimension Door', 'Divine Favor', 'Dream', 'Earthquake', 'Fire Shield',
+  'Geas', 'Meld into Stone', 'Teleport', 'Web', 'Wish',
+]);
+
 export interface SpellDamageInput {
   damage: string | null | undefined;
   higherLevel: string | null | undefined;

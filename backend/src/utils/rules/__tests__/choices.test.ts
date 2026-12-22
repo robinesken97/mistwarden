@@ -184,6 +184,22 @@ describe('mechanics of other options', () => {
     expect(readChoicePicks(two.choices)[1]).toEqual({ feature, option: 'humanoids', level: 6, detail: 'gnolls and orcs (Gnoll)' });
   });
 
+  it('keeps the words typed into the feature\'s entry, when a pick is added and when one is taken back', () => {
+    const typed = sheet([{ name: 'Ranger', level: 6 }], { featuresAndTraits: [{ name: 'Favored Enemy (Beasts, the pack from the pass)', description: '' }] });
+    const two = ok(pickChoice(typed, NO_ROWS, { feature: 'class:ranger:favored enemy', option: 'Undead' }));
+    expect(names(two)).toEqual(['Favored Enemy (Beasts, Undead, the pack from the pass)']);
+    expect(names(ok(unpickChoice(two, NO_ROWS, { feature: 'class:ranger:favored enemy', option: 'Beasts' })))).toEqual(['Favored Enemy (Undead, the pack from the pass)']);
+    // A pick with a text of its own goes with exactly that text.
+    const folk = ok(pickChoice(typed, NO_ROWS, { feature: 'class:ranger:favored enemy', option: 'Humanoids', detail: 'orcs, goblins' }));
+    expect(names(ok(unpickChoice(folk, NO_ROWS, { feature: 'class:ranger:favored enemy', option: 'Humanoids' })))).toEqual(names(typed));
+  });
+
+  it('leaves no words in an entry that had none, when its last pick is taken back', () => {
+    const bare = sheet([{ name: 'Ranger', level: 6 }], { featuresAndTraits: [{ name: 'Favored Enemy', description: '' }] });
+    const one = ok(pickChoice(bare, NO_ROWS, { feature: 'class:ranger:favored enemy', option: 'Undead' }));
+    expect(names(ok(unpickChoice(one, NO_ROWS, { feature: 'class:ranger:favored enemy', option: 'Undead' })))).toEqual(['Favored Enemy']);
+  });
+
   it('Metamagic picks are stored and listed, with no effect of their own', () => {
     const feature = 'class:sorcerer:metamagic';
     const one = ok(pickChoice(sheet([{ name: 'Sorcerer', level: 3 }]), NO_ROWS, { feature, option: 'Quickened Spell' }));

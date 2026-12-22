@@ -5,12 +5,29 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (small numbers of the 5E rules)
-- Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character.
+- Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
+- Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). The sheet's roll menu tells the DM where one was left out. Secret rolls count them.
+- A spell entered on the sheet by hand with its numbers and running on the table at once (Bless) counts once.
 - Death saves count the table's bonuses to every saving throw (Aura of Protection, Bless) and roll with disadvantage from exhaustion 3 or advantage (Beacon of Hope), where conditions on rolls are automatic. A d20 typed in by hand takes the fixed bonuses only.
 - The checks of Grapple and Shove roll with the advantage, disadvantage and bonus dice that apply to each side (conditions, effects, exhaustion, a heavy load), where conditions on rolls are automatic.
 - Saves the server rolls count what they are against: Gnome Cunning on a spell, Dwarven Resilience on poison, Fey Ancestry on a charm, Brave on fear.
 - Evasion counts: a rogue or monk of level 7, or a creature with the trait, takes nothing on a passed Dexterity save for half damage and half on a failed one.
-- The reroll rules of a 5E sheet's features count for rolls from the sheet and the play page at a table, from a roll picker on a token, and for what the server rolls for the character: Halfling Lucky on every d20 test, death saves and concentration included, Great Weapon Fighting on a two-handed melee weapon's own dice.
+- The reroll rules of a 5E sheet's features count for rolls from the sheet and the play page at a table, from a roll picker on a token, and for what the server rolls for the character: Halfling Lucky on every d20 test (death saves, concentration and the saves against spells, zones and turn effects included), Great Weapon Fighting on a two-handed melee weapon's own dice. With advantage or disadvantage Lucky rolls one of the two dice again, as the rules say.
+
+### Changed (class and species with their symbols)
+- 5E sheet head: species and each class stand as their own parts, each behind its symbol, with a short hairline between them instead of the comma ("Human | Paladin 5"). Screen readers hear the sentence as before.
+- Features & traits: the group heads show the symbol of their class, species, background or feats, and a class's level stands beside its name. The four SRD subraces (High Elf, Hill Dwarf, Lightfoot Halfling, Rock Gnome) show their species' symbol.
+
+### Fixed (rules numbers on the sheet and in the Library)
+- A long rest ends the temporary hit points a character holds (before what its features give as the rest ends).
+- A dwarf in heavy armor keeps its speed without the Strength the armor asks for.
+- A Potion of Healing (and the greater, superior and supreme ones) given or taken from the Library has its roll, so drinking it heals.
+- Haste, Heroes' Feast, Irresistible Dance, Beacon of Hope and Gaseous Form no longer ask for a saving throw they only give advantage or disadvantage on. Importing the SRD spells again corrects the stored ones.
+- Passive Perception, Investigation and Insight go up by 5 with advantage and down by 5 with disadvantage (conditions, exhaustion, features), on the sheet and in the GM's character overview. A campaign that keeps conditions on rolls by hand keeps the plain score.
+- Adding or taking back an option of a class choice (Favored Enemy and the like) keeps what was typed into the feature's entry.
+- A prone creature crawls: each foot of its movement costs 2 feet, as climbing or swimming without the speed does.
+- Casting with a higher spell slot no longer rolls damage for spells whose damage is no part of casting them (Dimension Door, Bestow Curse, Geas and the like).
+- Wall of Fire and Wall of Ice roll their extra damage in a higher slot. Importing the SRD spells again corrects the stored ones.
 
 ### Changed (a smite's symbol)
 - Smites have a symbol of their own, a winged sword: Divine Smite instead of the class helmet among the features and in each weapon's "Can be added" block, Improved Divine Smite with two chevrons, Branding Smite with a star, and any other spell whose name ends in "Smite" with the sign of its first damage type. Beside a word the sword stands plain, apart from the chevrons.

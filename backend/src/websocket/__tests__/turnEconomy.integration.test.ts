@@ -118,7 +118,7 @@ describe('the turn economy', () => {
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
     expect((await sent).combatants.find((c) => c.tokenId === 'brann')?.economy).toMatchObject({ action: true, dashed: true });
     expect((await call(gm, 'economy.set', { tokenId: 'brann', patch: { reaction: true, movementFt: 30 } })).economy)
-      .toEqual({ action: true, bonus: false, reaction: true, movementFt: 30, dashed: true });
+      .toEqual({ action: true, bonus: false, reaction: true, movementFt: 30, dashed: true, dashes: 1 });
     await next(); // the cultist: Brann's is kept
     expect(economy('brann')).toMatchObject({ action: true, reaction: true });
     await next(); // Brann, round 2

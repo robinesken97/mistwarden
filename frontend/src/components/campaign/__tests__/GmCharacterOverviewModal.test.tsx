@@ -180,8 +180,8 @@ describe('GmCharacterOverviewModal', () => {
     const tile = (card: HTMLElement, name: string) => within(card).getByRole('group', { name });
     expect(tile(fighterCard, 'Hit points 36 of 44, 5 temporary')).toHaveTextContent('HP36 +5 / 44');
     expect(tile(fighterCard, 'Armor class 18')).toHaveTextContent(/^AC18$/);
-    // Passive Perception = 10 + (WIS +2 + PB +3) = 15
-    expect(tile(fighterCard, 'Passive Perception 15')).toHaveTextContent('Perception15 passive');
+    // Passive Perception = 10 + (WIS +2 + PB +3), less 5 for the disadvantage Poisoned gives = 10
+    expect(tile(fighterCard, 'Passive Perception 10')).toHaveTextContent('Perception10 passive');
     // The class's die as its symbol beside the count, not written out.
     expect(tile(fighterCard, 'Hit dice 3 of 5, d10')).toHaveTextContent(/^Hit dice3 \/ 5$/);
     expect(within(fighterCard).getByText('Poisoned')).toBeInTheDocument();

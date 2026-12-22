@@ -23,6 +23,8 @@ export interface TurnMovement {
   /** The feet it may move this turn, Dash counted; null where this viewer is not told or the speed is not known. */
   budgetFt: number | null;
   dashed: boolean;
+  /** How many times (TurnEconomy.dashes). */
+  dashes: number;
   /** Climbing or swimming this turn (TurnEconomy.moving), null walking. */
   moving: 'climb' | 'swim' | null;
   /** Surprised (CombatantEntry.surprised). */
@@ -41,11 +43,12 @@ export function useTurnMovement(tokenId: string | null | undefined): TurnMovemen
   });
   const budgetFt = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.budgetFt ?? null : null));
   const dashed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashed === true : false));
+  const dashes = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.dashes ?? 1 : 1));
   const moving = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.moving ?? null : null));
   const surprised = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.surprised === true : false));
   const actionUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.action === true : false));
   const bonusUsed = useGameStore((s) => (tokenId ? s.combat.combatants.find((c) => c.tokenId === tokenId)?.economy?.bonus === true : false));
-  return movedFt === null ? null : { movedFt, budgetFt, dashed, moving, surprised, actionUsed, bonusUsed };
+  return movedFt === null ? null : { movedFt, budgetFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed };
 }
 
 /** What the measured path from a token needs (layers/drawMovePath.ts), but its end. */
@@ -100,10 +103,10 @@ export function useMovePath(
   const x = token?.position.x;
   const y = token?.position.y;
   const size = token?.size;
-  // Climbing or swimming without the speed costs double, as the server counts it (services/movement.ts).
+  // Crawling, and climbing or swimming without the speed, cost double, as the server counts it (services/movement.ts).
   // shortcut: a character's climbing or swimming speed lives in its sheet's effects, which this map does not read; it counts as none here, the server's count is right.
   const statSpeed = token?.statBlock?.speed;
-  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') });
+  const slowed = moveIsSlowed(moved?.moving, { climb: npcSpeedOf(statSpeed, 'climb'), swim: npcSpeedOf(statSpeed, 'swim') }, token?.conditions);
   return useMemo(
     () => (x === undefined || y === undefined ? null : { from: { x, y }, rules: { feetPerSquare, diagonalRule, difficult, costly, size, slowed }, movedFt, budgetFt }),
     [x, y, size, feetPerSquare, diagonalRule, difficult, costly, slowed, movedFt, budgetFt],
