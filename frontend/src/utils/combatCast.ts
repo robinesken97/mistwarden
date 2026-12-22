@@ -14,13 +14,18 @@
  * Not atomic: a sheet that refuses the spend after the server took the request (its last slot spent meanwhile in
  * another tab) leaves the event standing with nothing spent; the sheet says why, the GM decides.
  *
- * Nothing calls it yet: no screen picks targets on the live table (the round-13 screens are mocks).
+ * A hit that waits for its damage (`awaitsDamage`) spends the same way: `damageWithAdditions` sends what is added to it
+ * first, and the sheet spends its slots and uses only on an ok answer.
+ *
+ * Nothing calls either yet: no screen picks targets on the live table (the round-13 screens are mocks).
  */
 
 import type { CombatRequestAck } from '@/services/socket';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
-import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
+import type { CombatDamageAddition, CombatDamageAnswer, CombatEventSent, CombatRequest } from '@/utils/rules/effects/combatEvent';
 import { attackDamageMode } from '@/utils/rules/attackAutomation';
+import type { DoneAck } from '@/types';
+import type { RiderSpend } from '@/utils/sheetMechanics';
 
 export type CastWithTargetsResult = { ok: true; eventIds: string[] } | { ok: false; error: string };
 
@@ -45,6 +50,42 @@ export async function castWithTargets(
     if (more.ok) eventIds.push(more.eventId);
   }
   return { ok: true, eventIds };
+}
+
+/** What is added to a waiting hit's damage: as riderDamage works it out (a leading `+` is fine), and what it costs. */
+export interface HitAddition extends CombatDamageAddition {
+  /** Once per turn (Sneak Attack): it counts in the turn of the hit, not the one now. */
+  once?: boolean;
+  /** The slot level it takes. */
+  spend?: number;
+}
+
+/** The uses the sheet records for `additions` to this hit. The same answer gives the same ids, so a second save after one that failed spends once. */
+export const additionSpends = (event: Pick<CombatEventSent, 'id' | 'damageQuestion'>, additions: readonly HitAddition[]): RiderSpend[] =>
+  additions.flatMap(({ name, once, spend }, i) => {
+    const turn = event.damageQuestion?.turnId;
+    // An id holds 64 characters (the backend's fifthEdition.schema.ts riderUses).
+    return once || spend !== undefined ? [{ id: `${event.id}:${i}:${name}`.slice(0, 64), name, ...(once && turn && { turn }), ...(spend !== undefined && { spend }) }] : [];
+  });
+
+/**
+ * Answer a waiting hit with what is added to its damage, then record what that costs through the sheet (sheetLive.ts
+ * recordRiders) on an ok answer only: one refused (rolled already, the target gone) costs nothing. `spent` is false where
+ * the sheet did not take it (it says why): the damage stands, `additionSpends` again is the second try.
+ */
+export async function damageWithAdditions(
+  send: (answer: CombatDamageAnswer) => Promise<DoneAck>,
+  recordRiders: (uses: readonly RiderSpend[]) => Promise<boolean>,
+  event: Pick<CombatEventSent, 'id' | 'damageQuestion'>,
+  additions: readonly HitAddition[],
+): Promise<{ ok: true; spent: boolean } | { ok: false; error: string }> {
+  const answer = await send({
+    eventId: event.id,
+    additions: additions.map(({ name, expression, type, versus }) => ({ name, expression: expression.trim().replace(/^\+\s*/, ''), type, ...(versus && { versus }) })),
+  });
+  if (!answer.ok) return { ok: false, error: answer.error };
+  const uses = additionSpends(event, additions);
+  return { ok: true, spent: uses.length === 0 || await recordRiders(uses) };
 }
 
 /**

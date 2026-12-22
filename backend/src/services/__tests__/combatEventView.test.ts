@@ -63,7 +63,7 @@ const seen = (tokenIds: string[], controlled: string[] = []): Seen => ({
 });
 
 const player = (over: Partial<CombatViewer> = {}): CombatViewer => ({
-  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, seesDown: () => false, readsSave: () => true, readByAll: () => false, namesSheet: () => true,
+  isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, seesDown: () => false, readsSave: () => true, readByAll: () => false, namesSheet: () => true, knowsType: () => null,
   seeTargetNumbers: false, seeDefenses: false, ...over,
 });
 
@@ -123,6 +123,28 @@ describe('projectCombatEvent: a cast with neither an attack nor a save', () => {
 describe('projectCombatEvent', () => {
   it('gives the GM the event whole', () => {
     expect(projectCombatEvent(attack(), { ...player(), isGm: true })).toEqual(attack());
+  });
+
+  it('tells everyone that a hit\'s damage is to come, the question to its actor\'s player and the GM, the type only where they may know it', () => {
+    const { damage: _damage, ...hit } = attack();
+    const waiting: CombatEvent = {
+      ...hit, stage: 'rolled', awaitsDamage: true, targets: [{ creature: creature('orc', 'Orc'), outcome: 'hit' }],
+      hit: { damage: { expression: '8471d6' }, traits: { magical: false }, turnId: 't7', turnsBegun: 0 },
+    };
+    const type = (id: string) => (id === 'orc' ? 'fiend' : null);
+    expect(projectCombatEvent(waiting, { ...player(), isGm: true, knowsType: type })).toEqual({ ...waiting, damageQuestion: { turnId: 't7', targetType: 'fiend' } });
+    const others = projectCombatEvent(waiting, player({ knowsType: type }))!;
+    expect(others).toMatchObject({ stage: 'rolled', awaitsDamage: true });
+    expect(others.damageQuestion).toBeUndefined();
+    expect(projectCombatEvent(waiting, player({ controlsActor: true }))!.damageQuestion).toEqual({ turnId: 't7' });
+    expect(projectCombatEvent(waiting, player({ controlsActor: true, knowsType: type }))!.damageQuestion).toEqual({ turnId: 't7', targetType: 'fiend' });
+    for (const sent of [others, projectCombatEvent(waiting, player({ controlsActor: true }))]) expect(JSON.stringify(sent)).not.toMatch(/8471|fiend|"hit":\{/);
+  });
+
+  it('gives what was added to a hit, with the player\'s word, to the GM alone', () => {
+    const event: CombatEvent = { ...attack(), additions: [{ name: 'Divine Smite', versus: { types: ['undead'], answer: true }, known: 'humanoid', differs: true }] };
+    expect(projectCombatEvent(event, { ...player(), isGm: true })).toEqual(event);
+    expect(projectCombatEvent(event, player({ controlsActor: true }))).not.toHaveProperty('additions');
   });
 
   it('keeps every other creature\'s AC, DC, damage, defenses and hit point news from a player with the flags off', () => {
