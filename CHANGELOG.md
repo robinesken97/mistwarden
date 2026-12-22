@@ -8,6 +8,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A Spell Scroll of a campaign character ("Spell Scroll (Fireball)" or "Scroll of Fireball") is read by the server ("Read"): class list, ability check above the highest spell slot, and what became of the scroll are told in a dialog. The check of a sheet not everybody reads is logged for the DM only. "Use" no longer takes it away without them; without a campaign it stays "Use", the check up to the table.
 - Wands and staffs that cast spells have a "Cast" row for each spell, with its level and charges. Spells a wand's own die already casts keep the die; beside "Cast" rows the plain "Use" is gone.
 - The dialog after "Read" and "Cast" shows the spell, its level, save DC or attack bonus, and the spell's damage or healing die, rolled into the log.
+- A spell without a symbol of its own shows in the dice log and the cast dialog the same symbol as its row, not a wand.
 - Ammunition has "Spend" (by hand) and, at a table, "Recover" after the fight (half of what was spent).
 
 ### Fixed (an ended effect ends its concentration)
