@@ -8,7 +8,7 @@ import type {
   Contest, ContestAck, ContestRollRequest, ContestStartRequest, EconomyAck, EconomyEquipAck, EconomyEquipRequest, EconomySetRequest, EconomyUseRequest,
   ReactionOffer, ReactionResolved, ReadyFireAck,
 } from '@/types/economy';
-import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
 import type { FormView, TransformRule } from '@/utils/rules/transform';
@@ -1179,7 +1179,12 @@ class SocketClient {
     return this.askAndSayRefusal<DoneAck>('combat.save', answer);
   }
 
-  /** GM: resolve an event at once, rolling every save still pending and skipping open reaction cards. */
+  /** The damage of a hit that waits for it (`awaitsDamage`), with what is added to it: rolled once, a second answer is refused (utils/combatCast.ts damageWithAdditions). */
+  answerDamage(answer: CombatDamageAnswer): Promise<DoneAck> {
+    return this.askAndSayRefusal<DoneAck>('combat.damage', answer);
+  }
+
+  /** GM: resolve an event at once, rolling every save still pending and a waiting hit's own damage, and skipping open reaction cards. */
   resolveCombatEvent(eventId: string): Promise<DoneAck> {
     return this.askAndSayRefusal<DoneAck>('combat.resolve', { eventId });
   }

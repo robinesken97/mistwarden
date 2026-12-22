@@ -4,7 +4,7 @@
  * ask for, and what a stored event reads back as. Fixtures use SRD 5.1 names.
  */
 
-import { CombatEventSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
+import { CombatDamageAnswerSchema, CombatEventSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 const goblin = { tokenId: 't-goblin', mapId: 'm1', name: 'Goblin' };
@@ -94,6 +94,20 @@ describe('CombatRequestSchema', () => {
     // Only `true`: a request never says it is no reaction.
     expect(CombatRequestSchema.safeParse({ ...attackRequest, reaction: false }).success).toBe(false);
     expect(CombatRequestSchema.safeParse({ ...attackRequest, weaponAttack: { range: 5, twoHanded: 'yes' } }).success).toBe(false);
+  });
+
+  it('takes the stop between hit and damage, and the answer with what is added; no roll or outcome of the client\'s', () => {
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, stopAfterHit: true }).success).toBe(true);
+    expect(CombatRequestSchema.safeParse({ ...attackRequest, stopAfterHit: false }).success).toBe(false);
+    const smite = { name: 'Divine Smite', expression: '2d8', type: 'radiant', versus: { types: ['undead', 'fiend'], answer: true } };
+    const answer = (...additions: object[]) => CombatDamageAnswerSchema.safeParse({ eventId: 'e1', additions }).success;
+    expect(answer()).toBe(true);
+    expect(answer(smite, { name: 'Sneak Attack', expression: '3d6', type: null })).toBe(true);
+    expect(answer({ ...smite, expression: '+2d8' })).toBe(false);
+    expect(answer({ ...smite, expression: '-2d8' })).toBe(false);
+    expect(answer({ ...smite, total: 12 })).toBe(false);
+    expect(answer(...Array.from({ length: 8 }, () => smite))).toBe(false);
+    expect(CombatDamageAnswerSchema.safeParse({ eventId: 'e1', additions: [], damage: { expression: '9d9' } }).success).toBe(false);
   });
 
   it('bounds the display-only breakdown', () => {
@@ -208,6 +222,20 @@ describe('CombatEventSchema', () => {
       targets: [{ creature: fighter, ac: 16, outcome: 'hit', damage: { amount: 4, applied: true, defenses: [] }, reactions: [{ name: 'Uncanny Dodge', by: fighter, damage: 'half' }] }],
     });
     expect(halved.targets[0].reactions?.[0].damage).toBe('half');
+  });
+
+  it('reads a hit that waits for its damage back whole, so the roll holds after a restart, and what was added to it', () => {
+    const event: CombatEvent = {
+      ...base, kind: 'attack', stage: 'rolled', actor: fighter, against: { kind: 'ac' }, awaitsDamage: true,
+      targets: [{ creature: goblin, ac: 15, outcome: 'hit', critical: true }],
+      hit: {
+        damage: { expression: '1d8+3', parts: [{ expression: '1d8+3', type: 'slashing' }], weapon: true }, traits: { magical: false, silvered: true },
+        weaponAttack: { range: 5, twoHanded: true }, knockOut: true, empowered: 2, overchannel: true, critDice: 1, turnId: 't1', turnsBegun: 3,
+      },
+    };
+    expect(CombatEventSchema.parse(event)).toEqual(event);
+    const answered = { ...event, awaitsDamage: undefined, hit: undefined, additions: [{ name: 'Divine Smite', versus: { types: ['undead'], answer: true }, known: 'humanoid', differs: true }] };
+    expect(CombatEventSchema.parse(answered).additions).toEqual(answered.additions);
   });
 
   it('reads the new consequence kinds and a GM-only one', () => {

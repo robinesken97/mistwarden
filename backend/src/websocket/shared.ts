@@ -420,6 +420,7 @@ export const SOCKET_CEILINGS = {
     refusal: 'Too many attacks at once. Wait a moment, then try again.',
   },
   'combat.save': gmEvent('saves'),
+  'combat.damage': gmEvent('damage rolls'),
   'combat.resolve': gmEvent('events resolved'),
   'combat.apply': gmEvent('events applied'),
   // A character's form (services/transform.ts, Mistwarden 2026-12-18): a tap each; a start writes a sheet and the maps its tokens are on.

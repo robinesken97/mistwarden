@@ -39,6 +39,10 @@
  *   with nothing to send has no `consequences` field at all (an empty list would say something waits).
  * - What decided a result without the dice (`automatic`) goes with a target they are sent, without the entries only a GM
  *   may read (a DM-only condition): their row then says "Fail" as any other. Never on a masked row.
+ * - A hit whose damage is still to come says so (`awaitsDamage`) to everyone sent the event, but not while a reaction is
+ *   open. What is still to be answered (`damageQuestion`) goes to the actor's controller and the GMs, with the target's
+ *   creature type only where they may know it (`knowsType`). What the roll needs (`hit`) and what was added to it with
+ *   the player's word on the target (`additions`) go to the GMs only: what the server knows of it is never told.
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -83,6 +87,8 @@ export interface CombatViewer {
   seeDefenses: boolean;
   /** Whether a token may name this sheet to them (services/sheetHp.ts sheetIdsSentTo): a creature's `characterId` goes only where it does. */
   namesSheet: (characterId: string) => boolean;
+  /** This target's creature type where they may know it: a GM the server's, a player only a character's whose sheet they read whole and its token names to them; null otherwise. */
+  knowsType: (tokenId: string) => string | null;
 }
 
 /** Every sheet the event's creatures are bound to: what viewersFor asks namesSheet about. */
@@ -176,9 +182,15 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
 /** What a masked actor's `cast` goes as: what is rolled against. */
 const KIND_OF_ROLL = { ac: 'attack', dc: 'save', none: 'effect' } as const;
 
+/** What a waiting hit still asks, for who may answer it. */
+function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<CombatEventSent['damageQuestion']> {
+  const targetType = viewer.knowsType(event.targets[0].creature.tokenId);
+  return { ...(event.hit?.turnId && { turnId: event.hit.turnId }), ...(targetType && { targetType }) };
+}
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
-  if (viewer.isGm) return event;
+  if (viewer.isGm) return event.awaitsDamage ? { ...event, damageQuestion: questionOf(event, viewer) } : event;
   if (event.secret && !viewer.controlsActor) return null;
   const actor = event.actor && (viewer.controlsActor
     ? { ...stripReal(viewer, event.actor), ...(viewer.seen?.sent.has(event.actor.tokenId) && { name: event.actor.realName ?? event.actor.name }) }
@@ -191,7 +203,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
@@ -206,6 +218,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
     ...(roll && { roll: plainRoll(roll) }),
     ...(maskStage && { stage: 'rolled' as const }),
+    ...(awaitsDamage && { awaitsDamage, ...(viewer.controlsActor && { damageQuestion: questionOf(event, viewer) }) }),
     against,
     targets,
     actor,

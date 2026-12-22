@@ -347,10 +347,11 @@ export const riderTurn = (combat: Pick<CombatState, 'active' | 'turnId' | 'comba
 /** SRD 5.1: "once on each of your turns", not once on every turn (Sneak Attack, Colossus Slayer). By name: sheets hold copies of the rider. */
 export const ownTurnRider = (name: string): boolean => /^(divine strike|foe slayer)\b/i.test(name);
 
-/** Whether the rider's last use was in this turn (null: outside a fight). */
+/** Whether the rider was used in this turn, in whatever order (a hit may be answered after a later turn's); null, outside a fight: whether its last use was. */
 export function riderUsed(sheet: Pick<Sheet, 'riderUses'>, name: string, turn: string | null): boolean {
-  const last = [...(sheet.riderUses ?? [])].reverse().find((u) => u.name === name);
-  return !!last && (last.turn ?? null) === turn;
+  const uses = (sheet.riderUses ?? []).filter((u) => u.name === name);
+  if (turn !== null) return uses.some((u) => u.turn === turn);
+  return uses.length > 0 && !uses[uses.length - 1].turn;
 }
 
 /** The rider's uses of this turn taken back. */

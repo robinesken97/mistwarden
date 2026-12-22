@@ -45,7 +45,7 @@ import { clearOffers, openFor, type ReactionOffer } from '../../services/reactio
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
-import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(120000);
 
@@ -2055,6 +2055,63 @@ describe('a weapon attack named by its weapon, two of them secret, one by a crea
 
   it('sends the masked actor\'s event to a player who is sent its target, so the test above is meaningful', () => {
     expect(MEMBERS.some((who) => last(who, made2.masked) !== undefined)).toBe(true);
+  });
+});
+
+/**
+ * A hit that waits for its damage (`awaitsDamage`, services/combatEventView.ts): Alice's open one on the orc, answered
+ * with her word on the orc's type, and the GM's secret one on Bob. Every member sent the event reads that the damage is
+ * still to come; what is still asked is the actor's controller's and the GM's; the stored request, the word given and
+ * what the server knows of it are the GM's alone, while it waits, once it is answered and in the re-send.
+ */
+describe('a hit that waits for its damage, answered by its player', () => {
+  const WORD = `aberration-${runId}`;
+  const waited = {} as Record<Who, Array<[string, unknown]>>;
+  const resent = {} as Record<Who, CombatEventSent[]>;
+  let open = '';
+  let secret = '';
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('alice', 'combat.request', attack('pc', 'orc', 110, { stopAfterHit: true }));
+    const hidden = await ask('gm', 'combat.request', attack('orc', 'bob', 110, { stopAfterHit: true, secret: true }));
+    for (const reply of [asked, hidden]) expect(reply).toMatchObject({ ok: true });
+    [open, secret] = [asked.eventId!, hidden.eventId!];
+    await until(() => last('gm', open)?.awaitsDamage === true && last('gm', secret)?.awaitsDamage === true, 'the two waiting hits');
+    await barrier();
+    for (const who of WHO) resent[who] = await openCombatEvents(campaignId, ROLE[who], ids[who]);
+    const additions = [{ name: 'Divine Smite', expression: '1d1', type: 'radiant', versus: { types: [WORD], answer: true } }];
+    expect(await ask('alice', 'combat.damage', { eventId: open, additions })).toEqual({ ok: true });
+    expect(await ask('gm', 'combat.damage', { eventId: secret, additions })).toEqual({ ok: true });
+    await until(() => last('gm', open)?.stage === 'resolved' && last('gm', secret)?.stage === 'resolved', 'both resolved');
+    await barrier();
+    for (const who of WHO) waited[who] = [...heard[who]];
+  });
+
+  it('sends the GM the question, the word and what the server knows, so their absence below is meaningful', () => {
+    const copies = combatEvents(waited.gm, open) as CombatEvent[];
+    expect(copies.some((c) => c.awaitsDamage && c.hit !== undefined)).toBe(true);
+    expect(copies.some((c) => (c as CombatEventSent).damageQuestion?.targetType === 'humanoid')).toBe(true);
+    expect(copies.at(-1)?.additions).toEqual([{ name: 'Divine Smite', versus: { types: [WORD], answer: true }, known: 'humanoid', differs: true }]);
+  });
+
+  it.each(MEMBERS)('%s receives no event and no field outside their allowlist: the wait is the one new path, its question Alice\'s alone', (who) => {
+    const allowed = ALLOWED(false)[who];
+    allowed['combat.event'] = new Set([...(allowed['combat.event'] ?? []), 'awaitsDamage', ...(who === 'alice' ? ['damageQuestion', 'damageQuestion.turnId'] : [])]);
+    if (who === 'alice') allowed['ack:combat.damage'] = new Set(['ok']);
+    expect(outsideAllowlist(waited[who], allowed)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s reads that the damage is to come, and nothing of the word given or the target\'s type, live or re-sent', (who) => {
+    const copies = [...combatEvents(waited[who], open), ...resent[who].filter((e) => e.id === open)];
+    expect(copies.filter((c) => c.awaitsDamage).length).toBeGreaterThan(1);
+    expect(copies.some((c) => c.damageQuestion !== undefined)).toBe(who === 'alice');
+    const all = JSON.stringify([waited[who], resent[who]]);
+    expect(all).not.toContain(WORD);
+    expect(all).not.toMatch(/"hit":\{|"additions"|"versus"|"differs"|"known"|targetType|humanoid/);
+    expect(all).not.toContain(secret);
   });
 });
 

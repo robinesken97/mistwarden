@@ -25,11 +25,14 @@
  * (projectCombatEvent). A save asked of a player's creature waits for them:
  * the target is `pending` until they roll it, enter a d20 rolled at the table,
  * or let it fail (`CombatSaveAnswer`), or the GM resolves the event at once.
+ *
+ * Hit, then damage (2026-12-22): an attack asked for with `stopAfterHit` stops on a hit with `awaitsDamage`, before its
+ * damage is rolled, until the actor's controller or a GM answers with what is added to it (`CombatDamageAnswer`).
  */
 
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
-import type { AbilityKey, Effect, EffectCondition } from './model';
+import type { AbilityKey, DamageType, Effect, EffectCondition } from './model';
 import type { DefenseLevel, HitPart, HitTraits, PartDefense } from './res';
 
 /**
@@ -222,6 +225,8 @@ export interface CombatAutomatic {
  * - `resolved`: the window is closed and every outcome and amount is final, not yet applied (the GM's to accept under suggest).
  * - `applied`: hit points changed and consequences put on (or proposed), as the automation says.
  * An event no reaction can answer goes from `rolled` to `resolved` at once.
+ * A hit that waits for its damage (`awaitsDamage`) is `rolled`: after the window that may turn it into a miss (Shield),
+ * before the one that may halve the damage (Uncanny Dodge), so such an event may go back from `awaitingReaction` once.
  */
 export const COMBAT_EVENT_STAGES = ['rolled', 'awaitingReaction', 'resolved', 'applied'] as const;
 export type CombatEventStage = (typeof COMBAT_EVENT_STAGES)[number];
@@ -230,6 +235,42 @@ export type CombatEventStage = (typeof COMBAT_EVENT_STAGES)[number];
 export interface CombatOnSuccess {
   damage: 'half' | 'none';
   from: 'spell' | 'area' | 'gm' | 'default';
+}
+
+/**
+ * Server only: what a hit's damage roll needs, stored between the hit and the damage (services/combatEvents.ts). The AC,
+ * the outcome and the critical stay the hit's; the target's defenses, form and hit points are read when the damage is rolled.
+ */
+export interface CombatHit {
+  /** The attack's own damage, as the request sent it. */
+  damage: { expression: string; parts?: DamageRollPart[]; weapon?: boolean };
+  /** As the hit was made: with the effects on the actor then (Magic Weapon). */
+  traits: HitTraits;
+  weaponAttack?: CombatAttackRequest['weaponAttack'];
+  knockOut?: true;
+  /** The cast's options that touch the damage: how many dice Empowered Spell rerolls, Overchannel's most damage. */
+  empowered?: number;
+  overchannel?: true;
+  /** The extra weapon dice of its critical hit (critDiceOf). */
+  critDice?: number;
+  /** The fight's turn the hit was made in: a use once per turn counts there, however late the answer comes. Absent outside a fight. */
+  turnId?: string;
+  /** How many turns the target had begun then, so that a reaction of a later turn is not spent on this hit (services/reactions.ts CardMoment). */
+  turnsBegun: number;
+}
+
+/** What the player said of the target for an addition that asks (Divine Smite: undead or fiend). A note for the GM: it changes no dice. */
+export interface CombatVersus {
+  types: string[];
+  answer: boolean;
+}
+
+/** GM only: something added to a hit's damage. `known`: the target's type as the server knows it; `differs`: the answer says otherwise. */
+export interface CombatAddition {
+  name: string;
+  versus?: CombatVersus;
+  known?: string;
+  differs?: true;
 }
 
 /** The event as the server resolved and stored it. */
@@ -249,6 +290,12 @@ export interface CombatEvent {
   /** An attack's d20 roll (or a lone check's). */
   roll?: CombatRoll;
   damage?: CombatDamageRolled;
+  /** A hit whose damage is still to be rolled: it waits for `combat.damage` (CombatDamageAnswer) or the GM's `combat.resolve`. */
+  awaitsDamage?: true;
+  /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
+  hit?: CombatHit;
+  /** GM only: what was added to the damage after the hit. */
+  additions?: CombatAddition[];
   heal?: CombatHealRolled;
   /** The spell, its library row where it has one, and the slot it was cast with (null for a cantrip). */
   spell?: { id: string | null; name: string; slotLevel: number | null };
@@ -300,7 +347,13 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit'> & {
+  /**
+   * With `awaitsDamage`, to who may answer it (the actor's controller and the GMs). `turnId`: the turn of the hit, for uses
+   * once per turn. `targetType`: the target's creature type, only where this viewer may know it (a GM; a character's sheet
+   * they read), so that they need not be asked; absent, the question is the same whatever the creature is.
+   */
+  damageQuestion?: { turnId?: string; targetType?: string };
   /** Without `from` where the actor is masked: it may name a spell. */
   onSuccess?: { damage: CombatOnSuccess['damage']; from?: CombatOnSuccess['from'] };
   /** Without `slotLevel` where the viewer is not told the slot (a creature's cast); null stays a cantrip's. */
@@ -353,6 +406,11 @@ export interface CombatAttackRequest {
    * reaction not spent this round. The server marks it spent, and gives it back where the attack cannot be rolled.
    */
   reaction?: true;
+  /**
+   * Stop after a hit (or one the server cannot decide): the event waits with `awaitsDamage`, `damage` is rolled once
+   * `combat.damage` says what is added to it. Ignored without `damage` or where the campaign's damage is rolled by hand.
+   */
+  stopAfterHit?: true;
   spell?: { id?: string; name: string; slotLevel?: number };
   casting?: CombatCasting;
   /** An earlier event's group this attack belongs to (the second ray of one cast): its slot is not spent again. */
@@ -454,6 +512,24 @@ export type CombatSaveAnswer =
   | { eventId: string; tokenId: string; choice: 'roll'; ability?: AbilityKey }
   | { eventId: string; tokenId: string; choice: 'face'; face: number; ability?: AbilityKey }
   | { eventId: string; tokenId: string; choice: 'fail' };
+
+/** Extra dice added to a hit's damage: `expression` without a sign in front, `type` null for the weapon's own (the first part's). */
+export interface CombatDamageAddition {
+  name: string;
+  expression: string;
+  type: DamageType | null;
+  versus?: CombatVersus;
+}
+
+/**
+ * A hit's damage asked for (`combat.damage`), by the actor's controller or a GM: the stored damage with `additions` after
+ * it, at most eight parts and 200 characters together. Answered once: a second answer is refused. The server spends
+ * nothing for an addition: the sheet does on an ok answer (frontend utils/combatCast.ts damageWithAdditions).
+ */
+export interface CombatDamageAnswer {
+  eventId: string;
+  additions: CombatDamageAddition[];
+}
 
 /** The prompt card of a pending save (`combat.save.prompt`), to the creature's controller and the GMs. The DC is theirs to see: it is their own save. */
 export interface CombatSavePrompt {

@@ -148,7 +148,7 @@ describe('projectCombatEvent: a creature\'s sheet', () => {
     against: { kind: 'ac' }, round: 1, turn: creature('vt', 'npc-sheet'), secret: false, createdAt: '2026-12-18T10:00:00.000Z',
   };
   const viewer = (over: Partial<CombatViewer> = {}): CombatViewer => ({
-    isGm: false, controlsActor: false, readsHp: () => false, seesDown: () => false, readsSave: () => false, readByAll: () => false, seeTargetNumbers: false, seeDefenses: false,
+    isGm: false, controlsActor: false, readsHp: () => false, seesDown: () => false, readsSave: () => false, readByAll: () => false, knowsType: () => null, seeTargetNumbers: false, seeDefenses: false,
     seen: { tokenIds: new Set(['vt', 'pt']), sent: new Set(['vt', 'pt']), characterIds: new Set(), controlled: new Set(), raw: new Map() },
     namesSheet: (id) => id === 'pc-sheet', ...over,
   });

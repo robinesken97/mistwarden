@@ -22,6 +22,7 @@ import {
   COMBAT_EVENT_STAGES,
   COMBAT_OUTCOMES,
   type CombatConsequence,
+  type CombatDamageAnswer,
   type CombatEvent,
   type CombatRequest,
   type CombatSaveAnswer,
@@ -65,20 +66,25 @@ const breakdown = z
   .max(BREAKDOWN_MAX_PARTS)
   .refine((parts) => JSON.stringify(parts).length <= BREAKDOWN_MAX_CHARS, { error: `breakdown must be ${BREAKDOWN_MAX_CHARS} characters of JSON or fewer` });
 
+/** What an attack's damage roll is made of, as the request sends it and as a hit keeps it (CombatHit). */
+const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict();
+const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional() }).strict();
+
 const CombatAttackRequestSchema = z.object({
   kind: z.literal('attack'),
   mapId: id,
   actorTokenId: id,
   targetTokenId: id,
   roll: z.object({ expression }).strict(),
-  damage: z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict().optional(),
+  damage: attackDamage.optional(),
   traits: traits.optional(),
   cover: z.enum(['half', 'threeQuarters']).optional(),
   autoCrit: z.boolean().optional(),
   knockOut: z.boolean().optional(),
-  weaponAttack: z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional() }).strict().optional(),
+  weaponAttack: weaponAttack.optional(),
   weapon: weapon.optional(),
   reaction: z.literal(true).optional(),
+  stopAfterHit: z.literal(true).optional(),
   spell: spell.optional(),
   casting: casting.optional(),
   groupId: id.optional(),
@@ -131,6 +137,19 @@ export const CombatSaveAnswerSchema = z.discriminatedUnion('choice', [
   z.object({ eventId: id, tokenId: id, choice: z.literal('face'), face: whole(1, 20), ability: ability.optional() }).strict(),
   z.object({ eventId: id, tokenId: id, choice: z.literal('fail') }).strict(),
 ]);
+
+const versus = z.object({ types: z.array(z.string().min(1).max(40)).min(1).max(20), answer: z.boolean() }).strict();
+/** `combat.damage`: a hit's damage asked for, with what is added to it (CombatDamageAnswer). The attack's own part is one of the eight. */
+export const CombatDamageAnswerSchema = z.object({
+  eventId: id,
+  additions: z.array(z.object({
+    name,
+    // The server puts the plus between the parts itself.
+    expression: expression.regex(/^\s*[^\s+-]/, { error: 'An addition starts with its dice or a number' }),
+    type: damageType.nullable(),
+    versus: versus.optional(),
+  }).strict()).max(7),
+}).strict();
 
 /** `combat.resolve` (the GM resolves an event at once, rolling the saves still pending) and `combat.apply` (the GM accepts a resolved event). */
 export const CombatEventIdSchema = z.object({ eventId: id }).strict();
@@ -226,6 +245,19 @@ export const CombatEventSchema = z.object({
     total: amount,
     traits: traits.optional(),
   }).strict().optional(),
+  awaitsDamage: z.literal(true).optional(),
+  hit: z.object({
+    damage: attackDamage,
+    traits,
+    weaponAttack: weaponAttack.optional(),
+    knockOut: z.literal(true).optional(),
+    empowered: whole(0, 100).optional(),
+    overchannel: z.literal(true).optional(),
+    critDice: whole(0, 100).optional(),
+    turnId: id.optional(),
+    turnsBegun: whole(0, 1_000_000),
+  }).strict().optional(),
+  additions: z.array(z.object({ name, versus: versus.optional(), known: z.string().min(1).max(100).optional(), differs: z.literal(true).optional() }).strict()).max(7).optional(),
   heal: z.object({ rollId: id.nullable(), total: amount }).strict().optional(),
   spell: z.object({ id: id.nullable(), name, slotLevel: whole(1, 9).nullable() }).strict().optional(),
   weapon: weapon.optional(),
@@ -252,5 +284,6 @@ type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 /** The request schema takes exactly what the client's type sends. */
 export const requestInStep: Same<z.infer<typeof CombatRequestSchema>, CombatRequest> = true;
 export const answerInStep: Same<z.infer<typeof CombatSaveAnswerSchema>, CombatSaveAnswer> = true;
+export const damageAnswerInStep: Same<z.infer<typeof CombatDamageAnswerSchema>, CombatDamageAnswer> = true;
 /** What a stored event reads back as is a CombatEvent. */
 export const eventInStep: z.output<typeof CombatEventSchema> extends CombatEvent ? true : false = true;

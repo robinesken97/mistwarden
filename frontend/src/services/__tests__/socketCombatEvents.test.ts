@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import payloads from './fixtures/clientPayloads.json';
-import type { CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
+import type { CombatDamageAnswer, CombatRequest, CombatSaveAnswer } from '@/utils/rules/effects/combatEvent';
 import type { CreatureUpdateRequest, FormStartRequest } from '@/services/socket';
 
 /** A stand-in socket.io Socket: records each acknowledged emit and answers it with `answer`. */
@@ -74,12 +74,14 @@ describe('the combat event methods', () => {
     expect(current().asked).toEqual(payloads['combat.request'].map((data) => ({ event: 'combat.request', data })));
   });
 
-  it('sends combat.save, combat.resolve and combat.apply as the fixture has them', async () => {
+  it('sends combat.save, combat.damage, combat.resolve and combat.apply as the fixture has them', async () => {
     for (const answer of payloads['combat.save']) await client.answerSave(answer as CombatSaveAnswer);
+    for (const answer of payloads['combat.damage']) await client.answerDamage(answer as CombatDamageAnswer);
     await client.resolveCombatEvent('event-1');
     await client.applyCombatEvent('event-1');
     expect(current().asked).toEqual([
       ...payloads['combat.save'].map((data) => ({ event: 'combat.save', data })),
+      ...payloads['combat.damage'].map((data) => ({ event: 'combat.damage', data })),
       { event: 'combat.resolve', data: payloads['combat.resolve'][0] },
       { event: 'combat.apply', data: payloads['combat.apply'][0] },
     ]);

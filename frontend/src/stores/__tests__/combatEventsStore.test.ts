@@ -51,6 +51,20 @@ describe('an event', () => {
     expect(kept.targets[0].ac).toBeUndefined();
   });
 
+  it('goes from its first reaction window back to waiting for its damage, and never from a later one', () => {
+    const hit = (more: Partial<CombatEventSent>) => event('e1', { kind: 'attack', against: { kind: 'ac' }, targets: [target('orc', { outcome: 'hit' })], ...more });
+    const waiting = hit({ awaitsDamage: true });
+    state().eventArrived(hit({ stage: 'awaitingReaction' }));
+    state().eventArrived(hit({}));
+    expect(allEvents(state())[0].stage).toBe('awaitingReaction');
+    state().eventArrived(waiting);
+    expect(allEvents(state())).toEqual([waiting]);
+    const rolled = hit({ stage: 'awaitingReaction', damage: { rollId: 'r2', total: 7, parts: [] } });
+    state().eventArrived(rolled);
+    state().eventArrived(waiting);
+    expect(allEvents(state())).toEqual([rolled]);
+  });
+
   it('is listed by round, by stage, oldest first', () => {
     state().eventArrived(event('late', { round: 2, stage: 'resolved', createdAt: '2026-12-19T10:00:02.000Z' }));
     state().eventArrived(event('early', { round: 2, stage: 'applied', createdAt: '2026-12-19T10:00:01.000Z' }));
