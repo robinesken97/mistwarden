@@ -5,7 +5,7 @@
 import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { diceExpressionProblem } from '@/utils/diceExpression';
-import { rollKindLabel } from '@/utils/rollKinds';
+import { rollKindLabel, splitReason } from '@/utils/rollKinds';
 import type { DiceRollEvent, DiceRolledEvent } from '@/types';
 import type socketClient from '@/services/socket';
 
@@ -20,6 +20,8 @@ import type socketClient from '@/services/socket';
  * A roll the dice parser refuses is not sent: the server rolls by the same
  * parser and would refuse it for the same reason, which is said here. A
  * sheet hands it one when its damage is clicked and is not dice.
+ *
+ * A damage roll names the attack roll it belongs to (attackFor).
  */
 export function useTableRoll(
   socket: typeof socketClient | null | undefined
@@ -33,11 +35,31 @@ export function useTableRoll(
     const problem = diceExpressionProblem(roll.expression);
     const answer = problem !== null
       ? { ok: false as const, error: problem }
-      : socket ? await socket.rollDice(roll) : { ok: false as const, error: 'Not connected to server' };
+      : socket ? await socket.rollDice({ ...roll, ...attackFor(roll) }) : { ok: false as const, error: 'Not connected to server' };
     if (!answer.ok) showToast(`Roll not made: ${answer.error}`, 'error');
-    else onMade?.(answer.id);
+    else {
+      if (roll.kind === 'attack') lastAttacks.set(creatureOf(roll), { id: answer.id, name: attackName(roll), at: Date.now() });
+      onMade?.(answer.id);
+    }
     return answer.ok;
   }, [socket, showToast]);
+}
+
+/** How long after an attack a damage roll still counts as its. */
+const ATTACK_KEPT_MS = 10 * 60 * 1000;
+
+/** The last attack made here for each creature, shared by the sheet, the roll menu, the inventory and the creature's card. */
+const lastAttacks = new Map<string, { id: string; name: string; at: number }>();
+
+const creatureOf = (roll: DiceRollEvent) => roll.tokenId ?? roll.characterId ?? roll.characterName ?? '';
+/** What was attacked with: the label without the rules' reason and a repeated attack's number ("Longsword 2"). */
+const attackName = (roll: DiceRollEvent) => splitReason(roll.label ?? '', roll.purpose).what.replace(/ \d+$/, '');
+
+/** The creature's last attack, for damage of the same weapon or spell: "Longsword", "Longsword (Two-handed)", "Longsword 2". */
+function attackFor(roll: DiceRollEvent): Pick<DiceRollEvent, 'attackRollId'> {
+  const last = roll.kind === 'damage' ? lastAttacks.get(creatureOf(roll)) : undefined;
+  if (!last?.name || Date.now() - last.at > ATTACK_KEPT_MS || !roll.label?.startsWith(last.name)) return {};
+  return /^$|^ \(| \d+$/.test(roll.label.slice(last.name.length)) ? { attackRollId: last.id } : {};
 }
 
 function withKind(roll: DiceRollEvent, purpose: string): DiceRollEvent {

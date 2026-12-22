@@ -14,6 +14,7 @@ import { CampaignRole, type DiceRollDetail, type DiceRolledEvent } from '@/types
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { DamageType } from '@/utils/rules/effects/model';
 import type { HitPart } from '@/utils/rules/effects';
+import { rerollLogText } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import { rollKindLabel, rollMode, displayExpression, critText, splitReason, autoFailed, rollParts, damageTermTypes, KIND_WORD, type RollKind } from '@/utils/rollKinds';
 
@@ -406,6 +407,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
           <div className={cn(LINE_GAP, 'flex flex-wrap items-center gap-x-u12 gap-y-(--row-l2)')}>
             {foldDice(<RolledBoxes roll={roll} kind={kind} />)}
             {formulaLine && <span data-dice-line="expr" className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}>{formulaLine}</span>}
+            <RerollNote roll={roll} label={label} />
           </div>
           )}
           {/* The chips: a critical's word, the terms the rules added (a feature's bonus in the brand outline, dice counted at their highest in green), a rider's die beside its name. */}
@@ -599,6 +601,20 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
         </motion.div>
       )}
     </motion.div>
+  );
+}
+
+/**
+ * The dice a feature rolled again, each with its reason: "Lucky: 1 → 14". From the roll's own dice, since the server writes
+ * them into the purpose alone and the log draws the label; left out where the label holds them (a roll without a kind).
+ */
+export function RerollNote({ roll, label = '' }: { roll: Pick<DiceRolledEvent, 'breakdown'>; label?: string }) {
+  const notes = (Array.isArray(roll.breakdown?.rolls) ? roll.breakdown.rolls : []).flatMap((group) => (group.rerolls ?? []).map((r) => rerollLogText([r]))).filter((text) => !label.includes(text));
+  if (notes.length === 0) return null;
+  return (
+    <div data-dice-rerolls className="flex flex-wrap gap-x-u12 gap-y-(--row-l2) text-base leading-(--row-l2-lh) text-ink-muted lining-nums">
+      {notes.map((text, i) => <span key={i} className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>{text}</span>)}
+    </div>
   );
 }
 
