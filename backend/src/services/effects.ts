@@ -44,7 +44,6 @@ import { Prisma, type ActiveEffect, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { readFormHp } from '../utils/characterHp';
 import { getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
@@ -66,7 +65,7 @@ import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditi
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
-import { emitToSheetHpReaders, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
+import { emitHitPoints, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
 
 export { clearEffectConditions, type EndedRow };
@@ -444,19 +443,16 @@ export async function dropEndedEffectTempHp(io: Server, campaignId: string): Pro
     if (marked.length === 0) return;
     const live = new Set((await prisma.activeEffect.findMany({ where: { campaignId, id: { in: marked.map((m) => m.effectId) } }, select: { id: true } })).map((r) => r.id));
     for (const { id, effectId } of marked.filter((m) => !live.has(m.effectId))) {
-      const hp = await prisma.$transaction(async (tx) => {
+      const ended = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
         const fresh = await tx.character.findUnique({ where: { id }, select: { data: true } });
         const data = fresh?.data as { hp?: { maximum?: unknown; current?: unknown; temporary?: unknown } } | null;
         const after = data?.hp ? tempHpAfterEffectEnds(data.hp, effectId) : null;
-        if (!after) return null;
+        if (!after) return false;
         await tx.character.update({ where: { id }, data: { data: toJson({ ...data, hp: after }) } });
-        const max = typeof after.maximum === 'number' ? after.maximum : 0;
-        // A form keeps its hit points: sent beside the own ones, as every hit point send does (utils/characterHp.ts).
-        const form = readFormHp((after as { form?: unknown }).form);
-        return { current: typeof after.current === 'number' ? after.current : max, max, temp: typeof after.temporary === 'number' ? after.temporary : 0, ...(form && { form }) };
+        return true;
       });
-      if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
+      if (ended) await emitHitPoints(io, campaignId, id);
     }
   });
 }
@@ -600,7 +596,7 @@ const sendKept = (campaignId: string, sheets: readonly Character[]): Promise<voi
  * those held for the GM. Who may is in the file's head; a refusal changes
  * nothing, and the rows of one call are created together.
  */
-export async function applyEffect(io: Server, member: EffectMember, data: EffectApply): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
+export async function applyEffect(io: Server, member: EffectMember, data: EffectApply, /** Run last in the transaction that creates the rows, with the ids in force: a throw takes them back (services/combatEvents.ts landed). */ within?: (tx: Prisma.TransactionClient, applied: readonly string[]) => Promise<void>): Promise<EffectOutcome<{ applied: string[]; pending: string[]; created: string[] }>> {
   const gm = member.role === 'GM';
   if (member.role === 'SPECTATOR') return refuse('Spectators cannot apply effects');
   if (!gm && data.hidden) return refuse('Only the DM can apply a hidden effect');
@@ -689,7 +685,10 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     const repeatOf = (t: Target) => repeats.find((r) => ('characterId' in t ? r.targetCharacterId === t.characterId : r.targetTokenId === t.tokenId));
     for (const r of repeats) (r.pending ? pending : applied).push(r.id);
     const targets = resolved.targets.filter((t) => !repeatOf(t));
-    if (targets.length === 0) return { ok: true } as const;
+    if (targets.length === 0) {
+      await within?.(tx, applied);
+      return { ok: true } as const;
+    }
     const replaced = await sameSpellRows(tx, member.campaignId, { sourceCharacterId, sourceTokenId }, effect, targets.filter((t) => !pendingFor(t)).map(onTargetOf));
     if (replaced.some((r) => r.control)) return refuse(CONTROLLED);
     for (const t of targets) {
@@ -729,6 +728,7 @@ export async function applyEffect(io: Server, member: EffectMember, data: Effect
     kept = await keepTempHp(tx, replaced, (old) => rows.find((r) => r.targetCharacterId === old.targetCharacterId)!.id as string);
     await tx.activeEffect.createMany({ data: rows });
     if (replaced.length > 0) await endRows(tx, { id: { in: replaced.map((r) => r.id) } }, ended);
+    await within?.(tx, applied);
     return { ok: true } as const;
   });
   // A refusal commits the drop too: tell the campaign.
@@ -854,6 +854,9 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
   const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { hidden } });
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
+  // The hit points a player is told leave out what a hidden effect gives (services/sheetHp.ts hitPointsSent).
+  const row = await prisma.activeEffect.findUnique({ where: { id }, select: { targetCharacterId: true } });
+  if (row?.targetCharacterId) await emitHitPoints(io, member.campaignId, row.targetCharacterId);
   return { ok: true };
 }
 

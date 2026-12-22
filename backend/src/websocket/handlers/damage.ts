@@ -9,6 +9,7 @@
 // ============================================
 
 import { Server } from 'socket.io';
+import type { Prisma } from '@prisma/client';
 import { AuthenticatedSocket } from '../auth';
 import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
@@ -94,6 +95,8 @@ export async function damageToken(
   hit: { mapId: string; tokenId: string; parts: Array<{ amount: number; type: DamageType | null }>; traits: HitTraits; attackerCharacterId?: string | null },
   /** Called with the outcome once it is stored, before the table is told: a sender's answer comes first. */
   answer?: (outcome: TokenDamageOutcome) => void,
+  /** Run last in the transaction that writes the hit: a throw takes it back (services/combatEvents.ts landed). */
+  within?: (tx: Prisma.TransactionClient, amount: number) => Promise<void>,
 ): Promise<{ error: string } | TokenDamageOutcome> {
   const { mapId, tokenId, parts, traits } = hit;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
@@ -120,6 +123,7 @@ export async function damageToken(
     const hidden = new Set(held.filter((h) => h.hidden).map((h) => h.effect.source.name));
     const secret = hitBy.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((name) => hidden.has(name)));
     const killed = droppedToZero(hp.current, next.current) ? { name: tokenPublicName(token), hostile: token.disposition === 'hostile' } : null;
+    await within?.(tx, amount);
     return { hp: next, amount, token, defense: { parts: hitBy.parts, lines: defenseLines(hitBy.parts), unread: hitBy.unread }, secret, killed };
   });
   if ('error' in written) return { error: written.error as string };
@@ -146,7 +150,7 @@ export async function damageToken(
  * sent the map and order again, as after damage. Null where the token is on
  * no map of the campaign, is a character's, or keeps no hit points.
  */
-export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
+export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number, /** As damageToken's. */ within?: (tx: Prisma.TransactionClient, gained: number) => Promise<void>): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
   if (!mapId) return null;
@@ -159,7 +163,9 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     const hp = applyHitPointChange(token.hp, Math.max(0, amount));
     tokens[index] = { ...token, hp };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return { hp, gained: Math.max(0, hp.current - token.hp.current) };
+    const gained = Math.max(0, hp.current - token.hp.current);
+    await within?.(tx, gained);
+    return { hp, gained };
   });
   if (!healed) return null;
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });

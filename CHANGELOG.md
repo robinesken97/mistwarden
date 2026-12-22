@@ -18,6 +18,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The server can show a campaign's document to some players by name, not only to everyone or nobody. A player's list, the file and the pictures in it follow, and the DM and the players concerned are told when it changes. Nothing in the app sets it yet.
 - A document hidden at one table no longer drops out of the asset list of its own campaign's players.
 
+### Fixed (combat entries and hit points)
+- Damage, healing and effects of a combat entry land exactly once, also when the server stops in between or Apply is pressed twice. Where a part could not be stored, Apply does only the rest.
+- A hit point maximum raised by an effect the DM hides is told to the DM alone: players read the maximum and the current hit points without it, on the roster, the token bars, the sheet and in healing. The roster now counts a raised maximum (Aid) from the start.
+- A character that leaves its campaign, or a copy of it, no longer keeps hit points above its own maximum.
+
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
 - The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.

@@ -94,18 +94,19 @@ describe('healing under a stronger casting of Aid the GM hides', () => {
   const heal = (socket: ClientSocket, delta: number) => call(socket, 'character.hp.update', { characterId: charA, delta }) as Promise<HpAnswer>;
   const aid = (level: number, hidden: boolean) => call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: castSpellEffect(srdSpellEffect('Aid')!, level), ...(hidden && { sourceTokenId: 'tokA', hidden: true }) });
 
-  it('goes to the true maximum, none lost and none past it, and answers what was regained and nothing else', async () => {
+  it('goes to the true maximum, none lost and none past it, and answers what was regained up to the maximum the player reads', async () => {
     expect(await aid(2, false)).toMatchObject({ ok: true });
     expect(await aid(4, true)).toMatchObject({ ok: true });
     // The player reads 25 (Aid at 2nd level), the true maximum is 35.
-    expect(await heal(p1, 18)).toEqual({ ok: true, regained: 18 });
+    expect(await heal(p1, 18)).toEqual({ ok: true, regained: 15 });
     expect((await storedHp())).toMatchObject({ current: 28, maximum: 20 });
-    expect(await heal(p1, 18)).toEqual({ ok: true, regained: 7 });
+    expect(await heal(p1, 18)).toEqual({ ok: true, regained: 0 });
     expect((await storedHp())).toMatchObject({ current: 35, maximum: 20 });
     expect(await heal(p1, 18)).toEqual({ ok: true, regained: 0 });
     // Damage regains nothing, and counts from where the hit points stand.
     expect(await heal(p1, -3)).toEqual({ ok: true });
     expect((await storedHp()).current).toBe(32);
+    expect(await heal(gm, 18)).toEqual({ ok: true, regained: 3 });
   });
 
   it('answers the form\'s hit points for a character in one, and heals from 0', async () => {

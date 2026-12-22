@@ -217,7 +217,7 @@ const target = z.object({
     unread: z.array(z.string().max(500)).max(20).optional(),
     secret: z.literal(true).optional(),
   }).strict().optional(),
-  heal: z.object({ amount, applied: z.boolean(), withheld: z.enum(['undead', 'construct']).optional() }).strict().optional(),
+  heal: z.object({ amount, applied: z.boolean(), told: amount.optional(), withheld: z.enum(['undead', 'construct']).optional() }).strict().optional(),
   consequences: consequences.optional(),
   reactions: reactions.optional(),
   pending: z.literal(true).optional(),
@@ -287,3 +287,6 @@ export const answerInStep: Same<z.infer<typeof CombatSaveAnswerSchema>, CombatSa
 export const damageAnswerInStep: Same<z.infer<typeof CombatDamageAnswerSchema>, CombatDamageAnswer> = true;
 /** What a stored event reads back as is a CombatEvent. */
 export const eventInStep: z.output<typeof CombatEventSchema> extends CombatEvent ? true : false = true;
+/** Every field at every depth. The line above does not notice an optional one the strict schema lacks, and an event stored with it is unreadable. */
+type Fields<T> = T extends readonly (infer U)[] ? Fields<U> : T extends object ? { [K in keyof T]-?: Fields<NonNullable<T[K]>> } : true;
+export const eventFieldsInStep: Same<Fields<z.output<typeof CombatEventSchema>>, Fields<CombatEvent>> = true;

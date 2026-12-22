@@ -259,16 +259,19 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   const applied = event.stage === 'applied';
   // What Apply puts on: a target whose outcome the server left open is the GM's, by hand.
   const decided = event.targets.filter((t) => t.outcome !== null && t.outcome !== undefined);
-  const total = decided.reduce((n, t) => n + (t.damage?.amount ?? 0), 0);
+  // What has not landed yet: an Apply that failed halfway leaves the rest to the next one.
+  const toHurt = decided.flatMap((t) => (t.damage && !t.damage.applied ? [t.damage] : []));
+  const total = toHurt.reduce((n, damage) => n + (damage.amount ?? 0), 0);
   const open = event.targets.filter((t) => t.outcome === null).map((t) => gmName(t.creature));
   const effects = [...effectsOn(event, (c) => c.status === 'proposed')];
   const conditions = [...effectsOn(event, (c) => c.kind === 'condition' && c.status === 'proposed').keys()].map((c) => c.toLowerCase());
   // An effect that is no condition has no row of its own: it is said here.
   const named = [...effectsOn(event, (c) => c.kind === 'effect' && c.status === 'proposed')];
   const put = event.targets.filter((t) => t.consequences?.some((c) => c.status === 'proposed' && effectName(c))).length;
-  const hit = decided.filter((t) => t.damage).length;
-  const healed = event.targets.filter((t) => t.heal && !t.heal.withheld).length;
+  const hit = toHurt.length;
+  const healed = event.targets.filter((t) => t.heal && !t.heal.withheld && !t.heal.applied).length;
   const verb = event.heal && healed > 0 ? `Apply ${event.heal.total} healing${healed > 1 ? ` to ${healed}` : ''}` : total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
+  const landed = event.targets.some((t) => t.damage?.applied || t.heal?.applied || t.consequences?.some((c) => c.status === 'applied'));
   const ac = event.targets[0]?.ac;
   // Applied: the rows say "not set", the note says why. An attack's numbers stand in its row, so the note only names the AC.
   const note = applied ? 'The creature takes no more effects, or the caster no longer concentrates on the spell.' : (
@@ -293,8 +296,8 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
       className={cn(PLACE, 'max-w-[36rem]')}
     >
       {applied ? null
-        // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for.
-        : verb === 'Done' ? (event.spell && (!event.against || decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit')) ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
+        // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for. Not one already put on.
+        : verb === 'Done' ? (event.spell && !landed && (!event.against || decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit')) ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
           : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
             : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
               : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}
