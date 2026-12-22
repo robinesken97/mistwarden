@@ -10,9 +10,8 @@ import type { Token } from '@/types';
 import { DAMAGE_TYPES, type DamageType, type Effect } from '@/utils/rules/effects/model';
 import { roundsInWords } from '@/utils/spells';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
 import { areaSizeLabel } from './layers/drawOverlays';
-import { INLINE_SYMBOL } from '../LibraryRow';
 
 const damageType = (type: string | null): DamageType | null => ((DAMAGE_TYPES as readonly string[]).includes(type ?? '') ? type as DamageType : null);
 
@@ -50,13 +49,7 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
   const type = damageType(area.damageType);
   return [
     (area.followTokenId || !area.damage) && area.effect !== 'protection' && areaSizeLabel(area),
-    !area.followTokenId && area.damage && (
-      // The symbol sits on the dice's cap band, the dice on the line's baseline beside the other parts (LibraryRow metaNodes).
-      <span className="whitespace-nowrap">
-        {type && <span className={INLINE_SYMBOL}><DamageTypeIcon type={type} size={14} named /></span>}
-        {area.damage}
-      </span>
-    ),
+    !area.followTokenId && area.damage && <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: area.damage, type }]} size={18} /></span>,
     area.followTokenId ? <span className="text-brand-ink">Follows {follow ? tokenDisplayName(follow) : 'a token'}</span> : 'Stays',
     area.remainingRounds !== null ? roundsInWords(area.remainingRounds) : null,
   ].filter(Boolean);
@@ -64,14 +57,8 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
 
 /** A trigger's dice with its type's symbol, and its save, for a meta line: "🔥 5d8", "DC 14 DEX". `named` false inside a button: no tooltip of its own there. */
 export function triggerParts(dice: string | null, type: string | null, save: { ability: string | null; dc: number | null } | null, named = true): ReactNode[] {
-  const known = damageType(type);
   return [
-    dice && (
-      <span className="whitespace-nowrap">
-        {known && <span className={INLINE_SYMBOL}><DamageTypeIcon type={known} size={14} named={named} /></span>}
-        {dice}
-      </span>
-    ),
+    dice && <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: dice, type: damageType(type) }]} size={18} tap={named} /></span>,
     save?.ability && `${save.dc !== null ? `DC ${save.dc} ` : ''}${save.ability.toUpperCase()}`,
   ].filter(Boolean);
 }

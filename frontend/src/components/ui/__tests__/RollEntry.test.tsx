@@ -11,7 +11,9 @@ describe('RollEntry', () => {
   });
   it('a formula with dice shows its die', () => {
     render(<RollEntry expression="1d8+2" headline="1d8 + 2" label="Damage 1d8+2" />);
-    expect(screen.getByText('1d8 + 2').closest('.grid')!.querySelector('button')).not.toBeNull();
+    const term = document.querySelector('[data-dice-term]')!;
+    expect(term).toHaveTextContent('1d8 + 2');
+    expect(term.closest('.grid')!.querySelector('button')).not.toBeNull();
   });
   it('the line under the formula stands 12 px of ink below it and is trimmed to its capitals', () => {
     render(<RollEntry expression="1d8+2" headline="1d8 + 2" label="Damage" >Slashing</RollEntry>);
@@ -29,6 +31,11 @@ describe('RollEntry', () => {
       fireEvent.click(button);
       expect(onRoll).toHaveBeenCalledTimes(1);
       expect(screen.getByText('5').closest('.grid')!.children).toHaveLength(2);
+    });
+    it('writes the symbol once: in the square, not behind the figure too', () => {
+      const { container } = render(<RollEntry expression="5" headline="5" dice={[{ expression: '5', type: 'piercing' }]} label="Damage 5" damageType="piercing" />);
+      expect(container.querySelectorAll('svg')).toHaveLength(1);
+      expect(container.querySelector('[data-dice-term] svg')).toBeNull();
     });
     it('shows the square disabled where nothing can roll it, as a die is', () => {
       render(<RollEntry expression="5" headline="5" label="Damage 5" damageType="fire" />);

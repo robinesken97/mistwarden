@@ -44,6 +44,8 @@ import LibraryField from '@/components/ui/LibraryField';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { armorOf } from '@/utils/rules/fifthEdition';
 import { armorClassPart } from '@/utils/libraryRows';
+import { damageParts } from '@/utils/spellDice';
+import DiceTerm from '@/components/ui/DiceTerm';
 import { baseFits, dependentName, familyOfBase, isBaseDependent, variantName, type VariantBonus } from '@/utils/rules/effects/itemVariants';
 import { ITEM_KINDS, ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
 import { cn } from '@/utils/cn';
@@ -358,11 +360,12 @@ export function ItemDescription({ campaignId, item, inRow = false, showWeight = 
     cost && !(inRow && cost === priceForRow(item.costCp)) && cost,
     showWeight && item.weightLb !== null && `${item.weightLb.toLocaleString('en-US')} lb`,
   ].filter((part): part is string => !!part);
+  const dice = damageParts(item.damage);
   // Nothing to say (no fact the row lacks, no description): nothing at all, no placeholder.
   if (extra.length === 0 && !full.isLoading && !full.data?.description) return null;
   return (
     <Block>
-      {extra.map((part) => <Hint key={part}>{part}</Hint>)}
+      {extra.map((part) => <Hint key={part}>{part === item.damage && dice.length ? <DiceTerm groups={dice} size={18} /> : part}</Hint>)}
       {full.isLoading && <Hint>Loading description</Hint>}
       {/* prose-notes sets its own size and colour (unlayered CSS), so the Hint's are forced. */}
       {full.data?.description && <Hint as="div" className="prose-notes text-[13px]! leading-[18px]! text-ink!"><Markdown>{full.data.description}</Markdown></Hint>}
@@ -400,6 +403,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
   if (!family && !dependent) return null;
   const base = family ? item : variant.base;
   const value = base && variantValue(base, variant.bonus);
+  const dice = damageParts(value);
   const noun = item.kind === 'weapon' ? 'weapon' : 'armor';
   return (
     <>
@@ -419,7 +423,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
         </Block>
       )}
       {base && (
-        <p className="text-sm leading-5 text-ink-muted"><b className="font-bold text-ink">{givenName({ item, variant })}</b>{value && <> {value}</>}</p>
+        <p className="text-sm leading-5 text-ink-muted"><b className="font-bold text-ink">{givenName({ item, variant })}</b>{value && <> {dice.length ? <DiceTerm groups={dice} size={18} /> : value}</>}</p>
       )}
     </>
   );

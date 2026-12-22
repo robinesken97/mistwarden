@@ -27,6 +27,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
 import Button from '@/components/ui/Button';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
 import TitleTile from '@/components/ui/TitleTile';
 import CombatantPicture, { tokenPictureEntry } from '@/components/campaign/CombatantPicture';
 import { CLOSE_BUTTON, SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
@@ -61,7 +62,7 @@ export function areaFactParts(area: AreaFacts) {
     <span key="size" className="whitespace-nowrap"><Ruler aria-hidden="true" strokeWidth={1.6} className={cn(SYMBOL, 'size-[18px] text-ink-secondary')} />{areaSizeLabel(area)}</span>,
     area.damage && (
       <span key="damage" className="whitespace-nowrap text-ink">
-        {type && <DamageTypeIcon type={type} size={18} className={SYMBOL} />}{area.damage}{type && ` ${damageTypeName(type)}`}
+        <DiceTerm groups={[{ expression: area.damage, type }]} size={18} />
       </span>
     ),
     // The look, unless the damage already names it.

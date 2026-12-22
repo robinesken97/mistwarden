@@ -8,8 +8,7 @@
 // ============================================
 
 import type { ReactNode } from 'react';
-import { DIE_GLYPHS, DieIcon } from '@/components/ui/DieButton';
-import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
+import DiceTerm from '@/components/ui/DiceTerm';
 import TermParts, { TermName } from '@/components/ui/TermParts';
 import { NOT_PROFICIENT } from '@/utils/breakdownText';
 import { damageRiderOptions } from '@/utils/featureBlocks';
@@ -28,7 +27,6 @@ export interface ExtraDice { label: string; dice: string }
 export interface WorkGroup { terms: BreakdownTerm[]; dice: ExtraDice[]; /** Tooltips by part label: where a part comes from. */ tips?: Record<string, string> }
 
 const diceOf = (roll: string) => /^\d*d\d+/i.exec(roll)?.[0];
-const faceOf = (dice: string) => Number(/d(\d+)/i.exec(dice)?.[1]);
 const signed = (dice: string) => (dice.startsWith('-') || dice.startsWith('+') ? dice : `+${dice}`);
 
 /** A feature or a spell as a term: a class feature stands with its class's symbol, a running spell with its own. */
@@ -50,10 +48,10 @@ export function toHitTerms(a: Pick<DerivedAttack, 'toHit' | 'proficient'>, optio
   return [...terms, ...options];
 }
 
-/** The die of a damage roll ("1d8" of "1d8+3") as its first term, with its symbol. Empty where the roll has no die (an unarmed strike's flat 4). */
+/** The die of a damage roll ("1d8" of "1d8+3") as its first term. Empty where the roll has no die (an unarmed strike's flat 4). */
 function dieTerm(roll: string): BreakdownTerm[] {
   const dice = diceOf(roll);
-  return dice && faceOf(dice) in DIE_GLYPHS ? [{ label: dice, amount: 0, kind: 'die', key: String(faceOf(dice)) }] : [];
+  return dice ? [{ label: dice, amount: 0, kind: 'die' }] : [];
 }
 
 /**
@@ -79,7 +77,7 @@ export const riderDiceOf = (riders: ReadonlyArray<{ name: string; damage: unknow
 export function dieTips(a: Pick<DerivedAttack, 'dieFrom' | 'source' | 'derivedFrom'>, roll: string): Record<string, string> | undefined {
   const dice = diceOf(roll);
   const from = a.dieFrom ?? (a.source === 'library' ? 'the Item Library' : a.source === 'feature' ? a.derivedFrom.feature : undefined);
-  return dice && from && faceOf(dice) in DIE_GLYPHS ? { [dice]: `Die from ${from}.` } : undefined;
+  return dice && from ? { [dice]: `Die from ${from}.` } : undefined;
 }
 
 /** The class features the sheet lists whose dice the damage roll's menu adds (Sneak Attack): never in a row's number. A smite without a slot left stays, to say so. */
@@ -118,17 +116,12 @@ export function castableExtras(sheet: FifthEditionCharacterData | undefined, run
   });
 }
 
-/** Dice as a figure: the die's symbol, then the dice in bold ("3d6"). `sign` is written before the symbol ('+' or the minus sign). */
+/** Dice as a figure ("3d6"), `sign` ('+' or the minus sign) before them. */
 export function DiceFigure({ dice, sign }: { dice: string; sign?: string }) {
-  const face = faceOf(dice);
-  return (
-    <span className="font-semibold text-ink lining-nums tabular-nums">
-      {sign}{face in DIE_GLYPHS && <DieIcon face={face as keyof typeof DIE_GLYPHS} size={14} className={cn(sign ? 'mx-1' : 'mr-1', 'inline-block', ICON_ON_CAPS_14)} />}{dice}
-    </span>
-  );
+  return <DiceTerm groups={[{ expression: `${sign ?? ''}${dice}` }]} />;
 }
 
-/** Dice an effect adds, as one part: its name with its symbol, then the dice with theirs. */
+/** Dice an effect adds, as one part: its name with its symbol, then the dice. */
 function DicePart({ extra }: { extra: ExtraDice }) {
   return (
     <span className="whitespace-nowrap">
