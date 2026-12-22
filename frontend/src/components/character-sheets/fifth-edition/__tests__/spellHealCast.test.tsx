@@ -15,13 +15,17 @@ const pick = (level: number) => fireEvent.click(row(level));
 const HEAL = { id: 'h', name: 'Heal', level: 6, school: 'Evocation', classes: ['Cleric'], healing: '70', higherLevel: '10' };
 const CURE = { id: 'c', name: 'Cure Wounds', level: 1, school: 'Evocation', classes: ['Cleric'], healing: '1d8+mod', higherLevel: '1d8' };
 const DOOR = { id: 'd', name: 'Dimension Door', level: 4, school: 'Conjuration', classes: ['Cleric'], damage: '4d6 force' };
+// Entries that add up, alternatives, and one of five rays.
+const STRIKE = { id: 'f', name: 'Flame Strike', level: 5, school: 'Evocation', classes: ['Cleric'], damage: '4d6 fire; 4d6 radiant' };
+const SPIRITS = { id: 's', name: 'Spirit Guardians', level: 3, school: 'Conjuration', classes: ['Cleric'], damage: '3d8 radiant; 3d8 necrotic' };
+const SPRAY = { id: 'p', name: 'Prismatic Spray', level: 7, school: 'Evocation', classes: ['Cleric'], damage: '10d6 fire; 10d6 acid; 10d6 lightning; 10d6 poison; 10d6 cold' };
 const HARM = { id: 'x', name: 'Harm', level: 6, school: 'Necromancy', classes: ['Cleric'], damage: '14d6 necrotic' };
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => null,
   useLibraryReadable: () => true,
-  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'x' ? HARM : row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
+  useLinkedSpells: (_campaign: unknown, rows: Array<{ librarySpellId?: string }>) => ({ linked: rows.map((row) => (row.librarySpellId === 'x' ? HARM : row.librarySpellId === 'f' ? STRIKE : row.librarySpellId === 's' ? SPIRITS : row.librarySpellId === 'p' ? SPRAY : row.librarySpellId === 'h' ? HEAL : row.librarySpellId === 'd' ? DOOR : row.librarySpellId ? CURE : null)) }),
 }));
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -156,5 +160,27 @@ describe('casting a healing spell', () => {
     expect(screen.getAllByRole('menuitem').map((r) => r.getAttribute('data-cast-row'))).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9']);
     expect(row(1)).toHaveTextContent('1st level1d8 + 31 left');
     expect(row(9)).toHaveTextContent('9th level9d8 + 31 left');
+  });
+});
+
+describe('a spell with several damage entries', () => {
+  it.each([
+    ['Flame Strike', 'f', 5, true], ['Spirit Guardians', 's', 3, false], ['Prismatic Spray', 'p', 7, false],
+  ] as const)('%s joins them with a plus only where they add up', (name, id, level, sum) => {
+    open([], { name, spells: [{ name, level, prepared: true, librarySpellId: id }], slots: { [level]: { total: 1, expended: 0 }, [level + 1]: { total: 1, expended: 0 } } });
+    const facts = [...document.querySelectorAll('[data-fact^="effect"]')];
+    const count = name === 'Prismatic Spray' ? 5 : 2;
+    expect(facts).toHaveLength(sum ? 1 : count);
+    expect(facts.map((fact) => fact.textContent).join('').includes('+')).toBe(sum);
+    // The cast menu says the same: one term, or a part each with a hairline between.
+    expect(row(level).textContent!.includes('+')).toBe(sum);
+    expect(row(level).querySelectorAll('.library-row-parts > span')).toHaveLength(sum ? 0 : count);
+  });
+
+  it('writes the healing heart behind its dice, in the row and in the cast menu', () => {
+    open([], { mode: 'manual' });
+    const before = (box: Element) => box.querySelector('[data-dice-term]')!.compareDocumentPosition(box.querySelector('[aria-label="Healing"]')!) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(before(document.querySelector('[data-fact="effect"]')!)).toBeTruthy();
+    expect(before(row(1))).toBeTruthy();
   });
 });

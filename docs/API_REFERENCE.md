@@ -618,6 +618,25 @@ These messages are no longer written: they fired on every socket authentication 
 
 Matching is on `metadata.action` (`user.joined` / `user.left`), **not** on the message text: the wording is display copy that could change or be translated, while the action tag is what the writer meant. Other system messages and the conversation itself are untouched.
 
+### `GET /api/campaigns/:campaignId/log`
+
+The campaign's log in one stream, newest first: dice rolls, combat events with their rolls, and chat messages. **Requires campaign membership**, a spectator's included.
+
+**Query params:**
+- `limit` — entries to return (default: 50, 1 to 100)
+- `cursor` — from the previous response's `pagination.nextCursor`. Omit for the newest page. It is opaque; one this server did not make is a `400`.
+
+**Response `200`:** `{ items, pagination }`, where `pagination` is `{ limit, hasMore, nextCursor }` as for `messages`. Each item is one of:
+- `{ kind: "roll", roll }`: a roll that belongs to no combat event, as `dice-rolls` returns it
+- `{ kind: "event", event, rolls }`: a combat event as the socket's `combat.event` sends it, whatever its stage, with its rolls as `dice-rolls` returns them, oldest first. It stands at the time it was made. Its rolls never appear as a `roll` of their own.
+- `{ kind: "message", message }`: as `messages` returns it
+
+Entries are ordered by time, then id. An event kept from the caller leaves no trace: it takes no place on the page, and neither `hasMore` nor `nextCursor` tells of it. Only where more than about 900 events in a row are kept from the caller can `items` be shorter than `limit`, or empty, while `hasMore` is true. Follow `nextCursor` until `hasMore` is false.
+
+**Visibility is enforced here, not in the client.** Rolls and messages follow the rules of their own routes. An event is sent as the caller stands now, and never says more than it did when it was made: a creature its rolls name to others only stays masked after it is shown or handed to the caller, a creature's new owner reads what it did before as any other member and no total of a save they did not roll (a character every member reads aside), and a secret event reaches nobody but GMs and who rolled for its actor. A creature whose token is gone, or on a map the table is not showing, is masked or left out for everyone but GMs. An event that cannot be read is left out with its rolls.
+
+Rolls and events from before the GM last cleared the history are excluded; an event made before and changed after stays, without the rolls from before. Messages stay.
+
 ### `GET /api/campaigns/:campaignId/dice-rolls`
 
 Roll history for a campaign, newest first; rolls with the same timestamp are ordered by id, so the order is the same on every request. Paging is by offset: a roll made while someone pages back moves the older rolls down by one, so the next page repeats one. **Requires campaign membership.**

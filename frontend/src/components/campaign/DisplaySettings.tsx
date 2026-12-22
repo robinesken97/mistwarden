@@ -122,15 +122,15 @@ export function DisplaySettings() {
         </SettingsRow>
       </div>
       <div>
-        <RowGroup as="div" role="group" aria-label="Show on map" title="Show on map" note="Only on your screen. Changes the drawing, the effects apply either way." className="row-group-ruled">
+        <RowGroup as="div" role="group" aria-label="Show on map" title="Show on map" note="Only on your screen. Changes the drawing, the effects apply either way.">
           {AREA_SWITCHES.map(({ key, label, hint }) => (
             <SettingsRow key={key} label={label} hint={hint} hintId={`${showId}-${key}`}>
               <OnOff label={label} checked={shown[key]} onChange={(v) => { setShown((was) => ({ ...was, [key]: v })); setAreaShow({ [key]: v }); }} describedBy={`${showId}-${key}`} />
             </SettingsRow>
           ))}
         </RowGroup>
-        {/* Out of the Show on map group: a group of its own, so the group break parts them. */}
-        <RowGroup as="div">
+        {/* Out of the Show on map group: a group of its own, without a head, so a line parts them. */}
+        <RowGroup as="div" className="row-group-ruled">
         <ChoiceSegments
           label="Large map pictures"
           value={light ? 'light' : 'full'}

@@ -177,7 +177,7 @@ describe('Replace one (a swap on a class level)', () => {
     expect(screen.getByRole('button', { name: 'Replace one' })).toHaveAttribute('aria-pressed', 'true');
     // The note stands directly under the sub-header of the group it explains; the off button is "Done" (a count on it would read as done).
     const chosen = screen.getByRole('region', { name: 'Chosen' });
-    expect(within(chosen).getByText('Choose one to replace.').previousElementSibling).toBe(within(chosen).getByRole('heading', { name: /Chosen/ }));
+    expect(within(chosen).getByText('Choose one to replace.').previousElementSibling).toBe(within(chosen).getByRole('heading', { name: /Chosen/ }).closest('.group-head'));
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     expect(screen.queryByText(/of 3 chosen/)).toBeNull();
     // One Cancel, the footer's: none beside the hint.

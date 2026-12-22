@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (titles)
 - Every dialog, panel, prompt and card title is set in the text face, full ink, 20 px, with a muted second line under it; the small type beside titles, in the chat and in section heads is 14 px.
 
+### Changed (group heads)
+- A group inside a card or dialog has one head everywhere: a line, the word, a line, with its symbol, count or note beside the word; 28 px above it and 16 px to its first row, and no other line between groups. Menus keep their plain heads.
+
 ### Changed (the map above an open dock)
 - With the dock open, Fit map, zooming by button or key, stepping to a token and the selected token's action bar use the part of the map above the dock.
 - Zooming out never zooms in after the dock is closed, and a dragged DM tools card goes back to where it was dropped once the dock no longer pushes it away.
@@ -17,12 +20,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
+- `GET /api/campaigns/:id/log`: rolls, combat events and chat messages in one paged stream, each as the reader may see it, past fights included. A creature shown to a player later stays masked in the dice history of what it did before. Nothing reads the new route yet.
 
 ### Fixed (long rest and a raised maximum)
 - A long rest at the table fills the hit points to the maximum the server knows: an effect that raises it (Aid), also one the DM hides, no longer leaves the character short.
 
 ### Changed (dice)
 - One set of dice everywhere (dicefont by Franco Ponticelli, CC BY 3.0), and a dice term reads the same in rows, buttons and details: count and modifier bold, the die quieter, the damage symbol right behind the dice it belongs to.
+- A dice term now matches its design exactly: wider numbers, symbols of 20 px in a roll headline, damage rows and level choices, quieter plus signs, and level choices 44 px high with a mouse too. Spell rows and "Can be added" rows write the symbol behind the dice as well. A spell whose dice are alternatives or come at different times (Spirit Guardians, Prismatic Spray, Wall of Thorns) no longer reads as a sum: "+" stands only where they land together (Flame Strike, Ice Storm, Meteor Swarm).
 
 ### Changed (one line colour)
 - Every line between rows, groups and heads, and every card frame, has the same colour in each theme; dialogs, menus and floating cards have their own edge.

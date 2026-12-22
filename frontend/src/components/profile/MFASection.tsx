@@ -185,7 +185,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
           </p>
         </div>
         <div>
-          <div className="flex items-center justify-between mb-2">
+          <div className="group-head-row">
             <BlockHeader as="div" tone="sub">New backup codes</BlockHeader>
             <button onClick={copyAll} className="flex items-center gap-1 text-xs text-brand-ink hover:underline">
               {copyState === 'copied' ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}

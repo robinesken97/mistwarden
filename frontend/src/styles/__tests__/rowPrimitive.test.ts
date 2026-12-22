@@ -72,10 +72,7 @@ const SUB_HEADER_BY_HAND = [
   /<BlockHeader\b(?=[^>]*\btone="sub")[^>]*>[^\n]*<\/BlockHeader>\s*(?:\{\/\*[^\n]*\*\/\}\s*)?(?:\{[^\n]*\(\s*)?<\w+\b[^>]*className="[^"]*(?<![\w])-?m[ty]-\d/g,
   /className="[^"]*\bborder-t\b[^"]*\bpt-[^4"][^"]*"[^>]*>\s*<(?:BlockHeader\b[^>]*\btone="sub"|GroupHeading)/g,
 ];
-const SUB_HEADERS: Record<string, [number, string]> = {
-  '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx': [1, 'the sheet\'s Notes panel: the sheet wave'],
-  '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx': [1, 'the sheet\'s own skills: the sheet wave'],
-};
+const SUB_HEADERS: Record<string, [number, string]> = {};
 
 function audit(match: (file: string, source: string) => number, allowed: Record<string, [number, string]>) {
   const found = Object.fromEntries(Object.entries(SOURCES).map(([file, source]) => [file, match(file, source)]).filter(([, n]) => (n as number) > 0)) as Record<string, number>;
@@ -184,7 +181,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--grp-head', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
     // A plain 1fr over and under a Library row's lines let the clipped second line make the row 74 to 86 px high, not 64.
@@ -236,7 +233,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(places).not.toMatch(/not-first:border-t|not-last:border-b/);
     const inventory = Object.entries(SOURCES).find(([file]) => file.endsWith('/InventoryList.tsx'))?.[1] ?? '';
     expect(inventory).not.toMatch(/'mt-2\.5'|mb-1\.5 grid/);
-    expect(inventory).toMatch(/row-group-ruled/);
+    expect(inventory).not.toMatch(/row-group-ruled/);
   });
 
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
@@ -260,9 +257,10 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     }
   });
 
-  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under one hairline', () => {
+  it('keeps the roll pickers\' custom-roll footer on the sections\' text line (px-3), under its group head', () => {
     const footer = Object.entries(SOURCES).find(([file]) => file.endsWith('/CustomRollFooter.tsx'))?.[1] ?? '';
-    expect(footer).toMatch(/border-t border-hairline px-3 py-4/);
+    expect(footer).toMatch(/px-3 pb-4/);
+    expect(footer).not.toMatch(/border-t/);
     expect(footer).not.toMatch(/px-4/);
     expect(footer).not.toMatch(/Fireball Damage/);
   });

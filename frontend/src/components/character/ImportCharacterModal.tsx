@@ -307,7 +307,7 @@ export default function ImportCharacterModal({
             </div>
 
             {/* Character Preview */}
-            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'} className="row-group-ruled">
+            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'}>
               <BlockStack>
                 {/* Name */}
                 <Block>

@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-22.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import DiceTerm from '../DiceTerm';
 import RolledDie from '../RolledDie';
@@ -20,6 +20,14 @@ describe('DiceTerm', () => {
     const { container } = render(<DiceTerm groups={groups} />);
     expect(container).toHaveTextContent('1d8 + 3Longsword+3d8Divine Smite, undead');
     expect(screen.getAllByRole('img')).toHaveLength(2);
+  });
+
+  it('takes the plus along with the group that wraps', () => {
+    // jsdom has no layout: the second group reports a line of its own.
+    const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return this.previousElementSibling ? 40 : 0; });
+    const { container } = render(<DiceTerm groups={[{ expression: '1d8', source: 'Longsword' }, { expression: '3d8', source: 'Divine Smite' }]} />);
+    expect([...container.querySelector('[data-dice-term]')!.children].map((item) => item.hasAttribute('data-wrapped'))).toEqual([false, true]);
+    top.mockRestore();
   });
 
   it('writes a fixed damage as its figure, and a type it does not know as the word', () => {

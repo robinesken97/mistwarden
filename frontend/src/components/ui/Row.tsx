@@ -98,9 +98,9 @@ export function Row({ lead, title, line, lineId, tag, pill, trailing, grip, acti
 }
 
 /**
- * A group of rows under a sub-header (accent 16/600, its count beside it). A group after a group starts with a hairline,
- * 16 px of ink on both sides of it (`row-group-ruled`: also under other content); the first row or control comes 16 px of
- * ink under the sub-header (index.css --sub-gap), a note 12. No hairline over that row.
+ * A group of rows under a group head (ui/Block BlockHeader tone="sub": line, word and count, line). 28 px of ink above
+ * the head (index.css --grp-head), no other hairline between groups; the first row or control comes 16 px of ink under
+ * it (--sub-gap), a note 12. `row-group-ruled`: a group without a head that a row's own hairline sets apart.
  */
 export function RowGroup({ title, count, note, as = 'section', headAs = 'h3', className, children, ...rest }: {
   title?: ReactNode; count?: ReactNode; as?: 'section' | 'div'; headAs?: 'h3' | 'h4' | 'div'; className?: string; children: ReactNode;

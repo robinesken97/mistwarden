@@ -79,6 +79,15 @@ describe('flanking', () => {
   });
 });
 
+describe('the sections of the popup', () => {
+  it('draws no line of its own around one: a group head brings its own two', () => {
+    panel(table([ORC]), rules('auto'));
+    const heads = document.querySelectorAll('.group-head');
+    expect(heads.length).toBeGreaterThan(0);
+    heads.forEach((head) => expect(head.closest('.divide-y, .border-t, [class*="-ruled"]')).toBeNull());
+  });
+});
+
 describe('range', () => {
   it('Auto: long range rolls with disadvantage', () => {
     const onRoll = panel(table([FAR_ORC]), rules('auto', LONGBOW, 'Longbow Attack'), 'Longbow Attack');

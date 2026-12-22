@@ -86,6 +86,16 @@ export function damageParts(damage: string | null | undefined): DamagePart[] {
 }
 
 /**
+ * SRD 5.1 spells whose damage entries add up in one cast (the server takes up to 8 typed parts and halves each on a passed
+ * save), with the damage types a higher slot may grow: spellDamage grows the first entry only, so that entry must be one
+ * of them (Flame Strike: the fire or the radiant, the caster's choice, the first entry; Ice Storm: the bludgeoning).
+ */
+export const ADDITIVE_SPELLS: ReadonlyMap<string, readonly string[]> = new Map([['flame strike', ['fire', 'radiant']], ['ice storm', ['bludgeoning']], ['meteor swarm', []]]);
+
+/** Whether a spell's damage entries are one sum ("+"); else they may be alternatives (Spirit Guardians) or fall at different moments (Wall of Thorns). */
+export const damageAddsUp = (name: string): boolean => ADDITIVE_SPELLS.has(name.trim().toLowerCase());
+
+/**
  * SRD spells whose damage is no part of casting them (a mishap, a rider on later hits, a punishment, retaliation, an accident):
  * no damage rolls with the cast, in any slot. The die stays in the Cast at block. A later attack, bite, failed save or blast counts here too.
  * Left out on purpose: spells whose area deals its damage on entering it or on a turn (Moonbeam, Cloudkill, Weird). Their cast rolls it.
