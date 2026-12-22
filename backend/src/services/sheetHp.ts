@@ -21,17 +21,27 @@
 // saves and the hit dice. A reader the rule keeps them from is sent no
 // `character.hp.updated` and no `deathSave.result` at all (a numberless event
 // would still say the creature was hit).
+//
+// Which numbers they are sent: the maximum with the effects in force, the real
+// one to the GM; a player's leaves out the effects hidden from the players, and
+// their current hit points stop at it (hitPointsSent, 2026-12-22).
 // ============================================
 
+import type { GameSystem, Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { campaignSockets, stillInCampaign } from '../websocket/utils';
-import { seenBy, sentTokenHp, type Seen } from './effects';
-import { extractCharacterHp } from '../utils/characterHp';
+import { inForce, seenBy, sentTokenHp, type Seen } from './effects';
+import { extractCharacterHp, type CharacterHpInfo } from '../utils/characterHp';
+import { withConcentrationSave } from '../utils/concentrationSaves';
+import { characterForReader } from '../utils/gmNotes';
 import { rollSheet } from '../utils/logVisibility';
 import { readJsonObject } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import { collectModifiers, hpMaxBonus } from '../utils/rules/effects/evaluate';
+import { readEffects } from '../utils/rules/effects';
+import { effectiveMaxHitPoints } from '../utils/rules/hitPoints';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { SheetIdSent } from '../utils/spirit-layer';
 import { tokenDisplayName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
@@ -286,6 +296,91 @@ export async function emitToSheetHpReaders(
   }
 }
 
+/** A sheet as its hit points are read from it. */
+interface HpSource { id: string; gameSystem: GameSystem | null; data: unknown }
+
+/** What the table's effects in force add to a sheet's hit point maximum: `all` of them (what the rules and the GM go by), and those a player may know of (`known`: none hidden from the players). */
+export interface HpMaxBonus { all: number; known: number }
+
+/** Each 5E sheet's HpMaxBonus (Aid: +5), under its id: the table's rows on it and the sheet's own (evaluate.ts hpMaxBonus). Any other system has none. */
+export async function hpMaxBonuses(db: Prisma.TransactionClient | typeof prisma, campaignId: string, sheets: readonly HpSource[]): Promise<Map<string, HpMaxBonus>> {
+  const fifth = sheets.filter((s) => s.gameSystem === 'FIFTH_EDITION');
+  if (fifth.length === 0) return new Map();
+  const rows = await db.activeEffect.findMany({ where: { ...inForce(campaignId), targetCharacterId: { in: fifth.map((s) => s.id) } }, select: { effect: true, hidden: true, targetCharacterId: true } });
+  return new Map(fifth.map(({ id, data }) => {
+    const on = rows.filter((r) => r.targetCharacterId === id);
+    const bonusOf = (these: typeof rows) => hpMaxBonus(data, collectModifiers({ sheet: data, applied: these.flatMap((r) => readEffects([r.effect]) ?? []) }));
+    const all = bonusOf(on);
+    return [id, { all, known: on.some((r) => r.hidden) ? bonusOf(on.filter((r) => !r.hidden)) : all }];
+  }));
+}
+
+/** Current hit points as a player is told them: no higher than the maximum they know, where a hidden effect raises it. */
+export const knownCurrentHp = (current: number, storedMax: number, bonus: HpMaxBonus): number =>
+  bonus.known < bonus.all ? Math.min(current, effectiveMaxHitPoints(storedMax, bonus.known)) : current;
+
+/**
+ * The hit points of these sheets as they are sent, everywhere a number of them goes (`character.hp.updated`, the roster):
+ * the maximum with the effects in force, the real one to a GM; anyone else is sent it without the effects hidden from
+ * them, and current hit points no higher than that, or the number would tell of the effect. Null for a sheet that keeps none.
+ */
+export async function hitPointsSent(campaignId: string, sheets: readonly HpSource[]): Promise<(sheetId: string, isGm: boolean) => CharacterHpInfo | null> {
+  const read = sheets.map((s) => ({ ...s, data: readJsonObject(sheetAsRead(s.gameSystem, s.data as Prisma.JsonValue)) }));
+  const bonuses = await hpMaxBonuses(prisma, campaignId, read);
+  const stored = new Map(read.map((s) => [s.id, extractCharacterHp(s.gameSystem, s.data)]));
+  return (sheetId, isGm) => {
+    const hp = stored.get(sheetId) ?? null;
+    const bonus = bonuses.get(sheetId);
+    if (!hp || !bonus) return hp;
+    return { ...hp, current: isGm ? hp.current : knownCurrentHp(hp.current, hp.max, bonus), max: effectiveMaxHitPoints(hp.max, isGm ? bonus.all : bonus.known) };
+  };
+}
+
+/** `character.hp.updated`: the sheet's hit points as they are stored now, to each who may read them, as they may (hitPointsSent). `more`: the rest of the payload, for that reader. */
+export async function emitHitPoints(io: Server, campaignId: string, characterId: string, more: (reader: HpReader) => Record<string, unknown> = () => ({})): Promise<void> {
+  const sheet = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, gameSystem: true, data: true } });
+  if (!sheet) return;
+  const hpFor = await hitPointsSent(campaignId, [sheet]);
+  await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', (reader) => ({ characterId, hp: hpFor(characterId, reader.role === 'GM'), ...more(reader) }));
+}
+
+/**
+ * The current hit points a player is sent in the whole sheet, where they are not the stored ones: capped as hitPointsSent
+ * caps them. Null where the sheet goes out as it is (the maximum in it is the stored one, which no effect changes).
+ */
+export async function cappedForPlayers(campaignId: string | null, sheet: HpSource): Promise<number | null> {
+  const hp = (sheet.data as { hp?: { current?: unknown; maximum?: unknown } } | null)?.hp;
+  if (!campaignId || typeof hp?.current !== 'number' || typeof hp.maximum !== 'number') return null;
+  const bonus = (await hpMaxBonuses(prisma, campaignId, [sheet])).get(sheet.id);
+  const known = bonus ? knownCurrentHp(hp.current, hp.maximum, bonus) : hp.current;
+  return known < hp.current ? known : null;
+}
+
+/** A sheet's data with these current hit points; as it is for null (cappedForPlayers). */
+export function withCurrentHp<T>(data: T, current: number | null): T {
+  const sheet = data as { hp?: Record<string, unknown> };
+  return current === null ? data : { ...data, hp: { ...sheet.hp, current } };
+}
+
+/**
+ * withConcentrationSave for a change a player typed: the damage is what they see lost, counted from the current hit points
+ * they were `shown` (cappedForPlayers). Null, or no lower than the stored ones, is the plain rule. `next` itself where no save is owed.
+ */
+export function withConcentrationSaveAsShown<T>(stored: unknown, next: T, shown: number | null): T {
+  const current = (sheet: unknown) => (sheet as { hp?: { current?: unknown } } | null)?.hp?.current;
+  const [was, now] = [current(stored), current(next)];
+  if (shown === null || typeof was !== 'number' || typeof now !== 'number' || shown >= was) return withConcentrationSave(stored, next);
+  const seen = withCurrentHp(next, Math.min(now, shown));
+  const owing = withConcentrationSave(withCurrentHp(stored, shown), seen);
+  return owing === seen ? next : withCurrentHp(owing, now);
+}
+
+/** A sheet as `isGm` or a player is answered it (utils/gmNotes.ts characterForReader), its hit points as a player may know them. */
+export async function characterSentTo<C extends { id: string; campaignId: string | null; gameSystem: GameSystem | null; data: Prisma.JsonValue }>(character: C, isGm: boolean, readerId?: string): Promise<C> {
+  const sent = characterForReader(character, isGm, readerId);
+  return isGm ? sent : { ...sent, data: withCurrentHp(sent.data, await cappedForPlayers(character.campaignId, character)) };
+}
+
 /**
  * The tokens bound to this sheet changed (picture, sight, conditions): the
  * pages that may know refetch the map. Sent without the sheet, and only to
@@ -375,8 +470,9 @@ export async function sheetHpReaders(io: Server, campaignId: string, characterId
  */
 export async function resendSheetHp(io: Server, campaignId: string, characterId: string, sentBefore: ReadonlySet<string> = new Set()): Promise<void> {
   const character = await prisma.character.findUnique({ where: { id: characterId }, select: { id: true, userId: true, gameSystem: true, data: true } });
-  const hp = character && extractCharacterHp(character.gameSystem, readJsonObject(sheetAsRead(character.gameSystem, character.data)));
-  if (!character || !hp) return;
+  if (!character) return;
+  const hp = (await hitPointsSent(campaignId, [character]))(characterId, false);
+  if (!hp) return;
   const sockets = await campaignSockets(io, campaignId);
   const may = await sheetHpRule(campaignId, [character], sockets.map(readerOf));
   for (const s of stillInCampaign(sockets, campaignId)) {
