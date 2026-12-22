@@ -15,6 +15,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The level a creature's spell was cast at shows with the target numbers on its effects too (which of two castings of one spell counts is the same for everyone), and an unseen creature's cast reads as the attack or the save it asks for.
 - A save an effect asks for each turn names its DC to the player only with the target numbers.
 - A reaction card names the attacker and its spell to the DM even where the player does not see it.
+- The check of Dispel Magic names its DC only to who is told the spell's level, and to the DM in a line of their own. Healing and damage entered on a sheet at the table are worked out by the server, against the hit point maximum it knows.
 - The server also resolves healing, a spell that only leaves an effect (Bless) and a cast that does neither (Misty Step) as combat entries, with the healing rolled once for all targets. No screen asks for them yet.
 
 ### Changed (extra dice and spell slots under a weapon)

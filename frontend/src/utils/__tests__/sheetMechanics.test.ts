@@ -153,6 +153,8 @@ describe('spending a hit die', () => {
     expect(spendHitDieAndHeal(hurt, 0, 9).hp?.current).toBe(10);
     expect(spendHitDieAndHeal(hurt, 0, -1).hp?.current).toBe(4);
     expect(spendHitDieAndHeal(hurt, 0, 5).hitDice?.[0].remaining).toBe(1);
+    // Hit points above the maximum known here are never lowered.
+    expect(spendHitDieAndHeal({ ...hurt, hp: { ...hurt.hp, current: 14 } }, 0, 5).hp?.current).toBe(14);
     expect(() => spendHitDieAndHeal(hurt, 1, 5)).toThrow('No hit dice remaining');
   });
 });

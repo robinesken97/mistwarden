@@ -634,7 +634,8 @@ export function awardXp(sheet: Sheet, amount: number): Sheet {
 /**
  * One hit die of the pool at `index` spent and its roll's `total` healed, off the table (the play
  * page with no table to roll at; at one the server rolls and heals, character.hitdice.spend):
- * at least 0, raised by the sheet's `hitDie` rest hooks (hitDieHealing), never past the maximum.
+ * at least 0, raised by the sheet's `hitDie` rest hooks (hitDieHealing), never past the maximum
+ * and never below where the hit points stand (an effect of the table may hold them above it).
  * Throws as spendHitDie does.
  */
 export function spendHitDieAndHeal(sheet: Sheet, index: number, total: number): Sheet {
@@ -644,7 +645,7 @@ export function spendHitDieAndHeal(sheet: Sheet, index: number, total: number): 
   const current = typeof hp.current === 'number' ? hp.current : hp.maximum;
   // Off a table only the sheet's own effects count toward the maximum (Aid: +5).
   const max = effectiveMaxHitPoints(hp.maximum, hpMaxBonus(sheet, collectModifiers({ sheet })));
-  return { ...spent, hp: { ...hp, current: Math.min(max, current + hitDieHealing(sheet, Math.max(0, total))) } };
+  return { ...spent, hp: { ...hp, current: Math.max(current, Math.min(max, current + hitDieHealing(sheet, Math.max(0, total)))) } };
 }
 
 /** One hit die of the pool at `index` spent; throws when there is none left, as the server's `character.hitdice.spend` refuses it. */

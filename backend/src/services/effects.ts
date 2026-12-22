@@ -66,7 +66,7 @@ import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditi
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
-import { emitToSheetHpReaders, sheetIdsSentTo, sheetReadRule } from './sheetHp';
+import { emitToSheetHpReaders, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
 
 export { clearEffectConditions, type EndedRow };
@@ -192,6 +192,28 @@ function outweighedRows(rows: readonly ActiveEffect[]): Set<string> {
   }));
 }
 
+/** What tells a reader the levels spells were cast at: the campaign's `playersSeeTargetNumbers`, and the sheets they read whole. */
+interface LevelRule { numbers: boolean; readsWhole: SheetIdSent }
+type SourceIds = Pick<ActiveEffect, 'sourceTokenId' | 'sourceCharacterId'>;
+
+/** Whether the character is `viewer`'s own; `owners` maps characterId to userId. */
+const ownedBy = (viewer: Viewer, owners: ReadonlyMap<string, string>) => (characterId: string | null): boolean =>
+  viewer.role === 'PLAYER' && viewer.userId !== undefined && characterId !== null && owners.get(characterId) === viewer.userId;
+
+/** Whether the creature an effect came from is one `viewer` is sent; an effect with no source keeps none back. */
+function sourceKnownTo(row: SourceIds, viewer: Viewer, seen: Seen, owners: ReadonlyMap<string, string>): boolean {
+  return (!row.sourceTokenId && !row.sourceCharacterId)
+    || (!!row.sourceTokenId && seen.tokenIds.has(row.sourceTokenId))
+    || (!!row.sourceCharacterId && (ownedBy(viewer, owners)(row.sourceCharacterId) || seen.characterIds.has(row.sourceCharacterId)));
+}
+
+/** Whether `viewer` is told the level a row's spell was cast at, and what follows from it (Dispel Magic's DC); see projectEffects. */
+export function levelTold(row: SourceIds, viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, levels: LevelRule): boolean {
+  if (viewer.isGm) return true;
+  return !!seen && sourceKnownTo(row, viewer, seen, owners)
+    && (levels.numbers || (!!row.sourceCharacterId && levels.readsWhole(row.sourceCharacterId)) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId)));
+}
+
 /**
  * The rows as `viewer` is sent them. `owners` names each character's owner
  * (characterId to userId). The GM gets everything; anyone else an allowlist:
@@ -223,10 +245,10 @@ function outweighedRows(rows: readonly ActiveEffect[]): Set<string> {
  *   does. Weighed among the rows they may be sent, so it tells of no hidden one.
  *   shortcut: a sheet with several bound tokens they are sent is named by the first; send them all only if that ever matters.
  */
-export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: { numbers: boolean; readsWhole: SheetIdSent } = { numbers: false, readsWhole: NO_SHEET_IDS }): EffectView[] {
+export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: LevelRule = { numbers: false, readsWhole: NO_SHEET_IDS }): EffectView[] {
   const out: EffectView[] = [];
   const player = viewer.role === 'PLAYER' && viewer.userId !== undefined;
-  const owns = (characterId: string | null) => player && characterId !== null && owners.get(characterId) === viewer.userId;
+  const owns = ownedBy(viewer, owners);
   const named = (characterId: string) => owns(characterId) || namesSheet(characterId);
   // The token bound to the sheet that they are sent, standing in for a sheet they are not named.
   const boundTokenOf = (characterId: string) => (seen ? [...seen.tokenIds].find((id) => seen.raw.get(id)?.characterId === characterId) : undefined);
@@ -265,12 +287,9 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       ? owns(row.targetCharacterId) || seen.characterIds.has(row.targetCharacterId)
       : seen.tokenIds.has(row.targetTokenId ?? '');
     if (!sees && !(row.pending && mine)) continue;
-    const sourceKnown = (!row.sourceTokenId && !row.sourceCharacterId)
-      || (!!row.sourceTokenId && seen.tokenIds.has(row.sourceTokenId))
-      || (!!row.sourceCharacterId && (owns(row.sourceCharacterId) || seen.characterIds.has(row.sourceCharacterId)));
+    const sourceKnown = sourceKnownTo(row, viewer, seen, owners);
     const canEnd = player && !byArea && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
     const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, ...shown } = effect;
-    const levelTold = sourceKnown && (levels.numbers || (!!row.sourceCharacterId && levels.readsWhole(row.sourceCharacterId)) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId)));
     // The mark only where its creature is one they are sent.
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     // A marked sheet they are not named goes as its token they are sent.
@@ -283,7 +302,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, ...target, canEnd, canAccept: false,
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(levelTold && spellLevel !== undefined && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(spellLevel !== undefined && levelTold(row, viewer, seen, owners, levels) && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
@@ -348,6 +367,25 @@ async function ownersOf(campaignId: string, rows: readonly ActiveEffect[]): Prom
   return new Map(characters.map((c) => [c.id, c.userId]));
 }
 
+/** The LevelRule of each of these readers for these rows, read once. */
+async function levelRules(campaignId: string, rows: readonly SourceIds[], owners: ReadonlyMap<string, string>, readers: readonly HpReader[], seen: Map<string, Seen>): Promise<(viewer: Viewer) => LevelRule> {
+  // Whose casts tell their level: the sheets each reader may read whole.
+  const sources = new Map(rows.flatMap((r) => {
+    const userId = owners.get(r.sourceCharacterId ?? '');
+    return userId ? [[r.sourceCharacterId!, { id: r.sourceCharacterId!, userId }] as const] : [];
+  }));
+  const [{ whole }, numbers] = await Promise.all([sheetReadRule(campaignId, [...sources.values()], readers, seen), playersSeeNumbers(prisma, campaignId)]);
+  return (viewer) => ({ numbers, readsWhole: (id) => sources.has(id) && whole(viewer, sources.get(id)!) });
+}
+
+/** `levelTold` for one row and one member, as `effects.state` tells it to them. */
+export async function memberToldLevel(member: EffectMember, row: ActiveEffect): Promise<boolean> {
+  if (member.role === 'GM') return true;
+  const viewer = { isGm: false, userId: member.userId, role: member.role ?? 'PLAYER' };
+  const [seen, owners] = await Promise.all([seenBy(member.campaignId, [viewer]), ownersOf(member.campaignId, [row])]);
+  return levelTold(row, viewer, seen.get(member.userId) ?? null, owners, (await levelRules(member.campaignId, [row], owners, [viewer], seen))(viewer));
+}
+
 /**
  * Send the campaign's effects to the given sockets, or to every socket in
  * it, each as they may see them. Read afresh each time; a change that lands
@@ -376,19 +414,14 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   }
   const players = live.filter((r) => r.role !== 'GM' && r.userId).map((r) => ({ userId: r.userId as string, role: r.role ?? 'PLAYER' }));
   const sheets = rows.flatMap((r) => [r.targetCharacterId, r.sourceCharacterId, readEffects([r.effect])?.[0]?.markTargetId]);
-  const [seen, owners, namesOf, numbers] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets), playersSeeNumbers(prisma, campaignId)]);
-  // Whose casts tell their level: the sheets each reader may read whole.
-  const sources = new Map(rows.flatMap((r) => {
-    const userId = owners.get(r.sourceCharacterId ?? '');
-    return userId ? [[r.sourceCharacterId!, { id: r.sourceCharacterId!, userId }] as const] : [];
-  }));
-  const { whole } = await sheetReadRule(campaignId, [...sources.values()], players, seen);
+  const [seen, owners, namesOf] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets)]);
+  const levelsOf = await levelRules(campaignId, rows, owners, players, seen);
   if (overtaken()) return;
   for (const r of live) {
     if (r.role === 'GM') r.emit('effects.state', { effects: projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners) });
     else if (r.userId) {
       const viewer = { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' };
-      r.emit('effects.state', { effects: projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), { numbers, readsWhole: (id) => sources.has(id) && whole(viewer, sources.get(id)!) }) });
+      r.emit('effects.state', { effects: projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), levelsOf(viewer)) });
     }
   }
 }
