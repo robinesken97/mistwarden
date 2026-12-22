@@ -38,7 +38,7 @@ import { resendInitiativeState } from '../../services/initiative';
 import { getState, markDeathSaveRolled, unmarkDeathSaveRolled } from '../initiativeState';
 import { rollForMember } from '../../services/dice';
 import { dropProposal, propose, sendProposals, openProposals, takeProposal, type DeathSaveStep } from '../../services/deathSaveProposals';
-import { withConcentrationSave, type PendingConcentrationSave } from '../../utils/concentrationSaves';
+import type { PendingConcentrationSave } from '../../utils/concentrationSaves';
 import { fifthEditionSaveBreakdown, formatModifier, wearsAdamantine } from '../../utils/rules/fifthEdition';
 import { keptD20 } from '../../utils/rules/combatResolve';
 import { grantDie, grantRefusal, grantSpellDie } from '../../utils/featureSpend';
@@ -506,9 +506,9 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     const bonus = await maxBonusOf(tx, campaignId, characterId, character.gameSystem, read);
     const applied = applyHpDelta(character.gameSystem, read, change, mode, critical, buffers, bonus.all);
     if ('error' in applied) return null;
-    const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
-    const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
     const before = hpCurrentOf(read);
+    const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSaveAsShown(read, applied.data, before === null ? null : toldHp(read, before, bonus), true) : applied.data;
+    const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
     const form = character.gameSystem === 'FIFTH_EDITION' ? formOf(read) : null;
     const stood = before ?? applied.hp.max;
     const inForm = Math.max(0, (applied.hp.form?.current ?? 0) - (form?.current ?? 0));
@@ -742,16 +742,19 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // Adamantine armor turns a critical hit into a normal one: at 0 hit points one death save failure, not two.
         // shortcut: the attacker's roll has doubled the dice already (it does not know the target's armor); the doubled amount stands. Read the target's armor in the roll popup's target context to undo it.
         const crit = critical && !(character.gameSystem === 'FIFTH_EDITION' && wearsAdamantine(read));
-        const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode, bonus.all) : applyHpDelta(character.gameSystem, read, change, mode, crit, buffers, bonus.all);
+        const stoodAt = hpCurrentOf(read);
+        const isGm = socket.role === 'GM';
+        // A player who types the number they were sent changes nothing: the stored one stays, as for a saved sheet.
+        const target = !isGm && stoodAt !== null && !formOf(read) && delta === toldHp(read, stoodAt, bonus) ? stoodAt : delta;
+        const applied = setting ? applyHpSet(character.gameSystem, read, target, mode, bonus.all) : applyHpDelta(character.gameSystem, read, change, mode, crit, buffers, bonus.all);
         if ('error' in applied) return applied;
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
-        // A player's typed number, and an amount that takes all there is, count from the current hit points they were sent; any other amount is their own.
-        const stoodAt = hpCurrentOf(read);
-        const shown = socket.role !== 'GM' && stoodAt !== null && (setting || applied.hp.current <= 0) ? toldHp(read, stoodAt, bonus) : null;
-        const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSaveAsShown(read, applied.data, shown) : applied.data;
+        // A player's typed number, and an amount that takes all there is, count from the current hit points they were sent; any other amount of theirs is their own.
+        const shown = stoodAt !== null && (isGm || setting || applied.hp.current <= 0) ? toldHp(read, stoodAt, bonus) : null;
+        const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSaveAsShown(read, applied.data, shown, isGm) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
         // The current hit points as who healed is told them: the GM the stored ones, a player no more than they know of.
-        const known = (current: number) => (socket.role === 'GM' ? current : toldHp(read, current, bonus));
+        const known = (current: number) => (isGm ? current : toldHp(read, current, bonus));
         const stood = extractCharacterHp(character.gameSystem, read as Record<string, unknown>);
         const room = stood && hpInPlay({ ...applied.hp, current: known(applied.hp.current) }).current - hpInPlay({ ...stood, current: known(stood.current) }).current;
         return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, room };
@@ -1374,7 +1377,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         characterId, characterName: character.name,
         purpose: `Constitution Save (Concentration)${mode === 'advantage' ? ' (Advantage)' : mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
         kind: 'save',
-        label: `Concentration · DC ${taken.save.dc}`,
+        // One roll for every reader: a hidden save's DC is said to the GM in the result alone.
+        label: taken.save.hidden ? 'Concentration' : `Concentration · DC ${taken.save.dc}`,
         // Checked by the roll's own schema (validators/dice.ts), as any roll's are. A save from a sheet not
         // everybody reads, its name and the DC its damage set, is for its roller and the GM alone (services/sheetHp.ts).
         tokenId: data.tokenId, mapId: data.mapId, secret,
@@ -1390,10 +1394,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       // Ended only while it still holds the spell the save was for.
       const { character: updated } = await endSheetConcentration(socket.campaignId, characterId, (sheet) => ends && (sheet as ConcentrationSheet)?.concentration?.spell === taken.spell);
       await emitCharacterUpdated(socket.campaignId, updated, { characterId, userId: socket.userId, tokensChanged: false });
-      const result = { characterId, spell: taken.spell, dc: taken.save.dc, damage: taken.save.damage, total, passed, ended: ends };
+      const { hidden, ...numbers } = taken.save;
+      const result = { characterId, spell: taken.spell, total, passed, ended: ends };
       for (const s of stillInCampaign(await campaignSockets(io, socket.campaignId), socket.campaignId)) {
         const { role, userId } = s as unknown as AuthenticatedFields;
-        if (role === 'GM' || (role !== 'SPECTATOR' && userId === character.userId)) s.emit('concentration.result', result);
+        if (role === 'GM' || (role !== 'SPECTATOR' && userId === character.userId)) s.emit('concentration.result', { ...result, ...((role === 'GM' || !hidden) && numbers) });
       }
     } catch (error) {
       logger.error('concentration.roll failed', { err: error });

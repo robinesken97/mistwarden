@@ -33,6 +33,7 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentr
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
+import { sheetKeepingHiddenSaves } from '../utils/concentrationSaves';
 import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
@@ -758,7 +759,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A Horror d100 sheet in the shape before 1.7.0, from a tab opened
     // before the upgrade or a script, is converted to the rebuilt sheet first.
     let sheetData: unknown = data;
-    const sent = sheetAsSent(sheetSystem, data);
+    const sent = sheetKeepingHiddenSaves(sheetAsSent(sheetSystem, data), character.data);
     if (sheetSystem && data !== undefined) {
       const validationResult = validateCharacterData(
         sheetSystem,
@@ -859,8 +860,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     }
     // A player who was sent current hit points capped (services/sheetHp.ts) and saves them as they came keeps the stored ones.
     // A level-up adds one gain to the maximum and to what it was sent: the stored ones gain the same. Any other number is taken as typed.
-    const capped = sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm ? await cappedForPlayers(character.campaignId, character) : null;
-    if (capped !== null) {
+    const capped = sheetSystem === 'FIFTH_EDITION' && data !== undefined ? await cappedForPlayers(character.campaignId, character) : null;
+    if (capped !== null && !isGm) {
       const stored = (character.data as { hp: { current: number; maximum: number } }).hp;
       const sent = (sheetData as { hp?: { current?: unknown; maximum?: unknown } }).hp;
       if (typeof sent?.current === 'number' && typeof sent.maximum === 'number') {
@@ -899,7 +900,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSaveAsShown(character.data, sheetData, capped);
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSaveAsShown(character.data, sheetData, capped, isGm);
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.

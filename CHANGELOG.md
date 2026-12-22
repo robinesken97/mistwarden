@@ -22,6 +22,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Damage, healing and effects of a combat entry land exactly once, also when the server stops in between or Apply is pressed twice. Where a part could not be stored, Apply does only the rest.
 - A hit point maximum raised by an effect the DM hides is told to the DM alone: players read the maximum and the current hit points without it, on the roster, the token bars, the sheet and in healing. The roster now counts a raised maximum (Aid) from the start.
 - A character that leaves its campaign, or a copy of it, no longer keeps hit points above its own maximum.
+- A concentration save for damage above 0 hit points, on a character whose hit points the players are shown lower, tells its DC and damage to the DM alone. The player still rolls it, and reads whether it held.
+- A player who types the current hit points they are shown at the table no longer lowers the stored ones.
 
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.

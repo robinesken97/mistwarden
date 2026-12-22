@@ -46,12 +46,13 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
   /** The token the roll is made for (the server masks or hides it as the token says), and a secret roll. */
   rollContext?: { tokenId?: string; mapId?: string; secret?: boolean };
   /** Without a joined table: rolls the save in the page's own log and saves the sheet (no `roll` where nothing can roll), or takes it off. */
-  local?: { roll?: (save: { dc: number; damage: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
+  local?: { roll?: (save: { dc: number }, spell: string) => Promise<{ total: number; passed: boolean } | null>; dismiss: () => void };
 }): ConcentrationSave {
   const [result, setResult] = useState<ConcentrationCheck | null>(null);
   const owed = concentration?.pendingSaves?.[0] ?? null;
   const spell = concentration?.spell ?? '';
   const table = !!socket && mayRoll;
+  const dc = owed?.dc;
 
   useEffect(() => {
     if (!socket) return;
@@ -65,8 +66,8 @@ export function useConcentrationSave({ socket, characterId, concentration, mayRo
 
   const roll = table
     ? () => { setResult(null); socket!.emitConcentrationRoll({ characterId, mode: rollMode, ...rollContext }); }
-    : local?.roll && mayRoll && owed
-      ? () => { void local.roll!(owed, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
+    : local?.roll && mayRoll && owed && dc !== undefined // without its DC only the server can judge it
+      ? () => { void local.roll!({ dc }, spell).then((rolled) => { if (rolled) setResult({ ...owed, spell, result: rolled }); }); }
       : undefined;
 
   // Auto: the owner's page rolls it as soon as it shows it, once for each save owed. Two pages of the owner's asking

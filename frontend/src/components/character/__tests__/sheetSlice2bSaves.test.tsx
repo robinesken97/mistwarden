@@ -174,6 +174,16 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
     expect(srv.data().concentration).toEqual({ ...fly, pendingSaves: [] });
     expect(live(hook).concentrationCheck).toBeNull();
   });
+  it('offers no roll away from the table for a hidden save, whose DC only the server knows, and Dismiss works', async () => {
+    const { hook, srv, rollTotal } = setup({ data: sheet({ concentration: { ...fly, pendingSaves: [{ hidden: true }] } }), campaign: { automation: { concentration: 'auto' } } });
+    await flush();
+    expect(live(hook).concentrationCheck).toMatchObject({ spell: 'Fly' });
+    expect(live(hook).rollConSave).toBeUndefined();
+    expect(rollTotal).not.toHaveBeenCalled();
+    act(() => live(hook).dismissConcentrationCheck());
+    await flush();
+    expect(srv.data().concentration?.pendingSaves).toEqual([]);
+  });
   it('shows nothing with none owed', () => {
     expect(live(setup({ data: sheet({ concentration: fly }) }).hook).concentrationCheck).toBeNull();
     expect(live(setup().hook).concentrationCheck).toBeNull();
@@ -191,13 +201,13 @@ describe('a concentration save owed, read off the sheet (the server notes it, wh
 });
 
 describe('a concentration save owed at a joined table', () => {
-  function table(opts: { notOwner?: boolean; mode?: string } = {}) {
+  function table(opts: { notOwner?: boolean; mode?: string; save?: { dc?: number; damage?: number; hidden?: true } } = {}) {
     const handlers = new Map<string, (payload: never) => void>();
     const socket = {
       on: (event: string, handler: (payload: never) => void) => { handlers.set(event, handler); }, off: vi.fn(),
       emitConcentrationRoll: vi.fn(), emitConcentrationDismiss: vi.fn(), emitDeathSaveProposalsRequest: vi.fn(),
     };
-    const srv = server(sheet({ concentration: { ...fly, pendingSaves: [{ dc: 12, damage: 25 }] } }));
+    const srv = server(sheet({ concentration: { ...fly, pendingSaves: [opts.save ?? { dc: 12, damage: 25 }] } }));
     const hook = renderHook(() => {
       const [held, setCharacter] = useState(() => character(srv.data()));
       return useSheetActions({
@@ -227,6 +237,16 @@ describe('a concentration save owed at a joined table', () => {
     const gm = table({ mode: 'auto', notOwner: true });
     await flush();
     expect(gm.socket.emitConcentrationRoll).not.toHaveBeenCalled();
+  });
+  it('rolls a hidden save, sent without its numbers, the same way: on the button and in auto', async () => {
+    const { hook, socket, handlers } = table({ save: { hidden: true } });
+    await flush();
+    act(() => hook.result.current.sheetProps.live!.rollConSave!());
+    expect(socket.emitConcentrationRoll).toHaveBeenCalledWith({ characterId: 'c1', mode: 'normal' });
+    act(() => handlers.get('concentration.result')!({ characterId: 'c1', spell: 'Fly', total: 15, passed: true, ended: false } as never));
+    const auto = table({ save: { hidden: true }, mode: 'auto' });
+    await flush();
+    expect(auto.socket.emitConcentrationRoll).toHaveBeenCalledTimes(1);
   });
 });
 
