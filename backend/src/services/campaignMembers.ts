@@ -11,6 +11,7 @@
 import { inSerializableTransaction } from '../utils/serializable';
 import { clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
 import { rememberDeparture } from '../websocket/memberDepartures';
+import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
 import logger from '../utils/logger';
 
 /** Why a member was not taken out: not a member, the GM, or the campaign's owner. */
@@ -35,11 +36,14 @@ export type TakeOutRefusal = 'not-member' | 'gm' | 'owner';
  * (utils/serializable.ts): a GM hand-over landing in between could otherwise
  * give this member the seat just before they were taken out, leaving the
  * campaign with no GM.
+ *
+ * A form a character of theirs is in ends with it (services/transform.ts), added to `forms` for tellTableMemberLeft.
  */
 export async function takeMemberOut(
   campaignId: string,
   userId: string,
-  reason: MemberLeftReason
+  reason: MemberLeftReason,
+  forms: LeftForm[] = []
 ): Promise<TakeOutRefusal | null> {
   const checkFirst = reason === 'left' ? 'owner' : 'gm';
   return inSerializableTransaction(async (tx): Promise<TakeOutRefusal | null> => {
@@ -65,6 +69,7 @@ export async function takeMemberOut(
     // with it: a character that still named the campaign stayed readable by
     // every member and editable by the GM, and each save the owner made was
     // still sent to the table they had left.
+    forms.splice(0, forms.length, ...(await endFormsLeaving(tx, { userId, campaignId })));
     await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null } });
     // Before the delete commits. Read only while the membership is absent,
     // so a transaction that is refused or run again leaves nothing wrong.
@@ -78,10 +83,10 @@ export async function takeMemberOut(
  * Tell everyone a member taken out of the campaign is gone: their open
  * connections to it leave it, each told why (`reason`: the GM removed them,
  * or they left), the table is sent who is online now, and its pages refresh
- * their member lists (`roster.updated`, `member.left`). Never throws: the
- * membership is already gone.
+ * their member lists (`roster.updated`, `member.left`). `forms`: those that
+ * ended with it (takeMemberOut). Never throws: the membership is already gone.
  */
-export async function tellTableMemberLeft(userId: string, campaignId: string, reason: MemberLeftReason): Promise<void> {
+export async function tellTableMemberLeft(userId: string, campaignId: string, reason: MemberLeftReason, forms: readonly LeftForm[] = []): Promise<void> {
   // A socket caches the campaign from when it authenticated, so without this
   // the person carries on playing until they close the tab. Best-effort: a
   // socket layer that is not up must not fail the request.
@@ -93,4 +98,5 @@ export async function tellTableMemberLeft(userId: string, campaignId: string, re
   // Worked out after the clear, so the set no longer counts them.
   await broadcastPresence(campaignId);
   announceRosterChange(userId, [campaignId], 'member.left');
+  await formsLeft(forms);
 }

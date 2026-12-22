@@ -105,6 +105,7 @@ describe('the combat event methods', () => {
 
   it('sends the form, creature and area requests as the fixture has them', async () => {
     for (const request of payloads['character.form.start']) await client.startForm(request as FormStartRequest);
+    await client.formOptions('char-1');
     await client.revertForm('char-1');
     await client.viewForm('char-1');
     await client.getCreature('map-1', 'dragon');
@@ -112,6 +113,7 @@ describe('the combat event methods', () => {
     await client.moveArea(payloads['area.move'][0]);
     expect(current().asked).toEqual([
       ...payloads['character.form.start'].map((data) => ({ event: 'character.form.start', data })),
+      { event: 'character.form.options', data: payloads['character.form.options'][0] },
       { event: 'character.form.revert', data: payloads['character.form.revert'][0] },
       { event: 'character.form.view', data: payloads['character.form.view'][0] },
       { event: 'token.creature.get', data: payloads['token.creature.get'][0] },
@@ -120,13 +122,15 @@ describe('the combat event methods', () => {
     ]);
   });
 
-  it('says a refused change once, and a refused read not at all', async () => {
+  it('says a refused change of a creature once; a refused read and a refused form are answered alone', async () => {
     current().answer = { ok: false, error: 'Only the DM can see a creature\'s legendary actions and recharges' };
     await client.getCreature('map-1', 'dragon');
     await client.viewForm('char-1');
     expect(said).toEqual([]);
     current().answer = { ok: false, error: 'It has no use of Wild Shape left' };
     expect(await client.startForm(payloads['character.form.start'][0] as FormStartRequest)).toEqual({ ok: false, error: 'It has no use of Wild Shape left' });
+    expect(said).toEqual([]);
+    await client.updateCreature(payloads['token.creature.update'][0] as CreatureUpdateRequest);
     expect(said).toEqual(['It has no use of Wild Shape left']);
   });
 

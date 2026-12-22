@@ -57,9 +57,10 @@ import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
 import { INCAPACITATING } from '../utils/creatureState';
+import { diedOfExhaustion } from '../utils/rules/hitPoints';
 import { preferBookRows } from '../utils/preferBookRows';
 import { extractAssetId } from '../utils/asset-urls';
-import { canReadAssetById } from './permissions';
+import { canReadAsset, canReadAssetById } from './permissions';
 import { TokenSizeSchema } from '../validators/tokens';
 import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
@@ -252,13 +253,18 @@ async function libraryCreature(member: FormMember, creatureId: string) {
 }
 
 /** A creature a character may become, as `character.form.options` lists it: these five fields and no other. */
-export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null }
+/** `picture`: the creature's own, where the viewer may be shown it (listedPicture). */
+export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
+
+/** What the list of options is limited to, for the line above it. */
+export type FormLimit = Pick<TransformRule, 'maxCr' | 'types' | 'noSpeeds'>;
 
 /**
  * The creatures the character's transforming feature allows now (Wild Shape), by challenge and then name, one per name
- * (preferBookRows). For the character's owner and the GM; anyone else is answered as for a character that is not there.
+ * (preferBookRows; two books' rows that read the same are one), and the limit they were chosen by. For the character's
+ * owner and the GM; anyone else is answered as for a character that is not there.
  */
-export async function formOptions(member: FormMember, characterId: string): Promise<FormOutcome<{ options: FormOption[] }>> {
+export async function formOptions(member: FormMember, characterId: string): Promise<FormOutcome<{ options: FormOption[]; limit: FormLimit }>> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true, gameSystem: true, data: true } });
   if (!character || !mayRevert(member, character)) return refuse('Character not found');
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
@@ -268,19 +274,30 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   const { hidden, prefers } = await campaignLibrary(member.campaignId);
   // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types it allows.
   const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, creatureType: true } });
-  const ofType = preferBookRows(names, prefers).filter((c) =>
+  // The campaign's own creature stands for its name only where it can be taken itself: else the library's stays.
+  const own = await prisma.creatureTemplate.findMany({
+    where: { AND: [choosable(member, hidden), { campaignId: member.campaignId }] },
+    select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
+  });
+  const unfit = new Set(own.filter((c) => formRefusal(c, rule) !== null).map((c) => c.id));
+  const ofType = preferBookRows(names.filter((c) => !unfit.has(c.id)), prefers).filter((c) =>
     c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())));
   const creatures = await prisma.creatureTemplate.findMany({
     where: { id: { in: ofType.map((c) => c.id) } },
-    select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
+    select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true },
+    // A fixed order: of two that read the same below, the same one stands for both every time.
+    orderBy: { id: 'asc' },
   });
   const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-  const options = creatures.filter((c) => formRefusal(c, rule) === null).map((c): FormOption => {
+  const options = await Promise.all(creatures.filter((c) => formRefusal(c, rule) === null).map(async (c): Promise<FormOption> => {
     const block = rec(c.statBlock);
-    return { id: c.id, name: c.name, challengeRating: c.challengeRating ?? text(block.challengeRating), creatureType: c.creatureType ?? text(block.creatureType), speed: text(block.speed) };
-  });
+    const picture = await listedPicture(member, c.imageUrl);
+    return { id: c.id, name: c.name, challengeRating: c.challengeRating ?? text(block.challengeRating), creatureType: c.creatureType ?? text(block.creatureType), speed: text(block.speed), ...(picture && { picture }) };
+  }));
   const challenge = (o: FormOption) => parseChallengeRating(o.challengeRating) ?? 0;
-  return { ok: true, options: options.sort((a, b) => challenge(a) - challenge(b) || a.name.localeCompare(b.name)) };
+  const distinct = new Map(options.map((o) => [JSON.stringify([o.name.toLowerCase(), o.challengeRating, o.creatureType, o.speed]), o]));
+  const { maxCr, types, noSpeeds } = rule;
+  return { ok: true, limit: { maxCr, types, noSpeeds }, options: [...distinct.values()].sort((a, b) => challenge(a) - challenge(b) || a.name.localeCompare(b.name)) };
 }
 
 const NOT_5E = 'Only a 5E character can take a creature\'s shape';
@@ -290,6 +307,7 @@ const NO_FEATURE = 'The character has no feature that transforms';
 function cannotAct(sheet: unknown): string | null {
   const own = rec(rec(sheet).hp).current;
   if (typeof own === 'number' && own <= 0) return 'The character is at 0 hit points and can\'t take a form';
+  if (diedOfExhaustion(rec(sheet).exhaustionLevel)) return 'The character is dead and can\'t take a form';
   const held = conditionsOf(sheet);
   const why = INCAPACITATING.find((c) => held.includes(c));
   return why ? `The character is ${why} and can't take a form` : null;
@@ -350,8 +368,9 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
 
   const outcome = await withMapsLocked(mapIds, async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
-    const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
-    if (!fresh) return refuse('Character not found');
+    const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true, campaignId: true } });
+    // Read again under the lock: a character that left meanwhile would take the form with it.
+    if (!fresh || fresh.campaignId !== campaignId) return refuse('Character not found');
     if (formOf(fresh.data)) return refuse('The character is in a form already: revert first');
     const unable = data.source.kind === 'feature' ? cannotAct(fresh.data) : null;
     if (unable) return refuse(unable);
@@ -485,8 +504,50 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
   return true;
 }
 
-/** A feature's form on an unconscious character (SRD 5.1, Wild Shape: "You automatically revert if you fall unconscious"); a spell's lasts. */
-const endsUnconscious = (sheet: unknown): boolean => formOf(sheet)?.source.kind === 'feature' && conditionsOf(sheet).includes('unconscious');
+/** A form taken off a sheet as its character left the campaign (or joined one, where an older version left it on): what formsLeft carries through. */
+export interface LeftForm { campaignId: string; characterId: string; form: StoredForm; rows: EndedRow[] }
+
+/**
+ * End the form of every character `where` names, inside the transaction that takes them out of their campaign: off the
+ * sheet and its row ended, whatever follows the commit. A form that stayed would lock the sheet at no table, with no
+ * Revert. One an older version left on a character without a campaign ends too, at the table its row still stands at. The caller hands the answer to formsLeft once it has committed.
+ */
+export async function endFormsLeaving(tx: Prisma.TransactionClient, where: Prisma.CharacterWhereInput): Promise<LeftForm[]> {
+  const ids = (await tx.character.findMany({ where, select: { id: true } })).map((c) => c.id);
+  if (ids.length === 0) return [];
+  await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
+  const left: LeftForm[] = [];
+  for (const { id, campaignId, data } of await tx.character.findMany({ where: { id: { in: ids } }, select: { id: true, campaignId: true, data: true } })) {
+    const form = formOf(data);
+    if (!form) continue;
+    await tx.character.update({ where: { id }, data: { data: toJson(withoutForm(data)) } });
+    const rows: EndedRow[] = [];
+    const row = !campaignId && form.effectId ? await tx.activeEffect.findUnique({ where: { id: form.effectId }, select: { campaignId: true } }) : null;
+    const at = campaignId ?? row?.campaignId;
+    if (!at) continue;
+    if (form.effectId) await endRows(tx, { id: form.effectId, campaignId: at }, rows);
+    left.push({ campaignId: at, characterId: id, form, rows });
+  }
+  return left;
+}
+
+/** What follows forms ended by endFormsLeaving, at the table left behind: the tokens and the order look as before, the effects are sent, a caster's concentration ends. The sheet itself goes to nobody there any more. Never throws. */
+export async function formsLeft(left: readonly LeftForm[]): Promise<void> {
+  for (const { campaignId, characterId, form, rows } of left) {
+    try {
+      const io = getSocketInstance();
+      await formEnded(io, campaignId, characterId, form, 'ended');
+      await endConcentrationOfEffects(rows);
+      if (form.effectId) await resendEffects(campaignId, io);
+    } catch (err) {
+      logger.warn('a form ended with its character leaving was not carried through', { err, campaignId, characterId });
+    }
+  }
+}
+
+/** A feature's form on an unconscious character (SRD 5.1, Wild Shape: "You automatically revert if you fall unconscious") or a dead one (exhaustion 6); a spell's lasts. */
+const endsUnconscious = (sheet: unknown): boolean =>
+  formOf(sheet)?.source.kind === 'feature' && (conditionsOf(sheet).includes('unconscious') || diedOfExhaustion(rec(sheet).exhaustionLevel));
 
 let unhook: (() => void) | null = null;
 
@@ -602,7 +663,7 @@ export type FormPage = {
   view: FormView | null;
   /** The rounds left on the row that times it; null for a form with no clock (a lasting True Polymorph). */
   remainingRounds: number | null;
-  /** The creature's picture where the app serves it to this viewer (services/permissions.ts canReadAsset), else null. */
+  /** The creature's picture where this viewer may be shown it (listedPicture), else null. */
   picture: string | null;
   /** The viewer may end the form (revertForm): the owner and the GM. */
   canRevert: boolean;
@@ -624,7 +685,7 @@ export async function viewForm(member: FormMember, characterId: string): Promise
   if (!form) return { ok: true, form: null, view: null, remainingRounds: null, picture: null, canRevert };
   const row = form.effectId ? await prisma.activeEffect.findFirst({ where: { id: form.effectId, campaignId: member.campaignId }, select: { remainingRounds: true } }) : null;
   const view = await formViewOf(character.data, await effectsOn(member.campaignId, character.id, member.role === 'GM'));
-  return { ok: true, form: publicForm(form), view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member.userId, character.data), canRevert };
+  return { ok: true, form: publicForm(form), view, remainingRounds: row?.remainingRounds ?? null, picture: await pictureFor(member, character.data), canRevert };
 }
 
 /** The table's effects on a character a viewer is shown: every one for the GM, none hidden for anyone else (services/effects.ts projectEffects). */
@@ -632,14 +693,32 @@ async function effectsOn(campaignId: string, characterId: string, gm: boolean): 
   return (await heldEffectsOn(prisma, campaignId, { characterId })).filter((h) => gm || !h.hidden).map((h) => h.effect);
 }
 
-/** The picture of the form's creature where the app serves it to `userId` (an asset they may read), else null; none once the library no longer has it. */
-async function pictureFor(userId: string, sheet: unknown): Promise<string | null> {
+/** The picture of the form's creature where the viewer may be shown it (listedPicture), else null; none once the library no longer has it. */
+async function pictureFor(member: FormMember, sheet: unknown): Promise<string | null> {
   const form = formOf(sheet);
   if (!form) return null;
   const row = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { imageUrl: true } });
-  const url = row?.imageUrl ?? null;
+  return listedPicture(member, row?.imageUrl ?? null);
+}
+
+/** `url` where the app serves it to `userId` (an asset they may read), else null. */
+async function servedPicture(url: string | null, userId: string): Promise<string | null> {
   const assetId = extractAssetId(url);
   return url && assetId && (await canReadAssetById(assetId, userId, false)) ? url : null;
+}
+
+/**
+ * `url` as the list of options and the form's page show it. A player gets a picture only where it is theirs to read whatever stands on a
+ * map: the instance's, one of this campaign's, or their own upload. By the serving rule alone, a picture would appear
+ * there once a hidden token bears it, and say that the creature is there.
+ */
+async function listedPicture(member: FormMember, url: string | null): Promise<string | null> {
+  if (member.role === 'GM') return servedPicture(url, member.userId);
+  const id = extractAssetId(url);
+  const asset = id ? await prisma.asset.findUnique({ where: { id }, select: { id: true, type: true, scope: true, uploadedById: true, campaignId: true } }) : null;
+  if (!asset) return null;
+  const apartFromTokens = asset.scope === 'GLOBAL' || asset.uploadedById === member.userId || (asset.scope === 'CAMPAIGN' && asset.campaignId === member.campaignId);
+  return apartFromTokens && (await canReadAsset(asset, member.userId, false)) ? url : null;
 }
 
 /**

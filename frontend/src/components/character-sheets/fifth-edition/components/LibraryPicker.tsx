@@ -281,7 +281,7 @@ function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
 /** The hit count's word: "1 spell", "3 spells". */
 const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
 
-export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, onDone, action = 'Add', chosenId, toggles }: {
+export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, onDone, action = 'Add', chosenId, toggles, summary = toggles?.summary, noSearch = toggles?.noSearch, size }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
@@ -307,6 +307,11 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   /** The row already chosen (a field's value): filled one step lighter, an accent check in place of the action. */
   chosenId?: string;
   toggles?: PickerToggles;
+  /** The same two as `toggles` holds them, for a picker that takes one. */
+  summary?: React.ReactNode;
+  noSearch?: boolean;
+  /** A wider dialog, for rows whose facts need it (beasts and their speeds). */
+  size?: 'lg';
 }) {
   const [said, setSaid] = useState<PickReply>('');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -323,7 +328,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   // One set of columns for the whole list, so every row's toggle and action stand in the same place.
   const symbols = shownRows.some((r) => r.symbol);
   const details = shownRows.some((r) => r.details);
-  const columns = [symbols && '2.5rem', 'minmax(0,1fr)', details && '2.75rem', '5rem'].filter(Boolean).join(' ');
+  // The wide picker (creatures) has longer second lines: its buttons are 72 px on a phone, so two movements share a line.
+  const columns = [symbols && '2.5rem', 'minmax(0,1fr)', details && '2.75rem', size ? 'clamp(4.5rem,18vw,5rem)' : '5rem'].filter(Boolean).join(' ');
   // As tall as the whole list needs (a choice of three is no sheet of 90 % of the screen), never shorter than HEIGHT_MIN, at most the screen's share. Taken
   // while the list is whole and no row is open, and it never shrinks: a search or a filter leaves the dialog where it stands. Until a list is read, and where
   // it opens filtered (a level first, weapons first), the full height.
@@ -398,6 +404,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       onClose={onClose}
       title={title}
       icon={icon}
+      size={size}
       layer="overlay"
       fitContent
       closeDisabled={toggles?.busy}
@@ -414,7 +421,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       <div ref={bodyRef} className="flex min-h-0 flex-col" style={{ height: height ?? '90dvh' }}>
       <div ref={headRef} className="flex shrink-0 flex-col gap-3 pb-3 empty:hidden">
         {/* The search field: the icon, the query, the hit count; the field is the input's frame. */}
-        {!toggles?.noSearch && <div className={cn(!!toggles?.beside && 'flex items-center gap-3')}><label className={cn('grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand', !!toggles?.beside && 'min-w-0 flex-1')}>
+        {!noSearch && <div className={cn(!!toggles?.beside && 'flex items-center gap-3')}><label className={cn('grid h-11 grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-x-2 rounded-xl bg-fill pr-4 pl-3 text-ink-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand', !!toggles?.beside && 'min-w-0 flex-1')}>
           <Search className="size-4" aria-hidden="true" />
           <input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={`Search ${what}`} aria-label={`Search ${what}`}
             className="h-full min-w-0 bg-transparent text-base text-ink outline-none placeholder:text-ink-muted [&::-webkit-search-cancel-button]:hidden" />
@@ -422,11 +429,11 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
           {!query.isLoading && !query.isError && !(byGroup.length === 1 && byGroup[0].group) && <span aria-live="polite" className={cn('text-sm whitespace-nowrap tabular-nums [text-box:trim-both_cap_alphabetic]', !!toggles?.beside && 'max-sm:hidden')}>{hits(found, what)}</span>}
         </label>{toggles?.beside && <div className="shrink-0">{toggles.beside}</div>}</div>}
         {/* No search field: the lone button has a row of its own, at the right. */}
-        {toggles?.noSearch && toggles.beside && <div className="flex justify-end">{toggles.beside}</div>}
-        {toggles?.summary}
+        {noSearch && toggles?.beside && <div className="flex justify-end">{toggles.beside}</div>}
+        {summary}
         {/* 12 px from the last box or note to the list's hairline (a filled box keeps 12 from its frame to a hairline). The Library's filter row: the first filter's words on the text line, 4 px of box (about 20 of ink) from the search field and from the list's hairline. */}
         {/* Under a hint line the filter's fill (open, 44 px) stands 12 px from it, so it never runs into the words (rules §3, the pending ghost select under a label: 12 to the fill). Otherwise the Library's row: the words 4 px of box from the field. */}
-        {filterList.length > 0 && <div className={cn('-mb-2', !toggles?.summary && '-mt-2')}><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
+        {filterList.length > 0 && <div className={cn('-mb-2', !summary && '-mt-2')}><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
       {/* The hairlines stand on the text line (this box); the scroll area inside reaches the card's edge, so the bar is in the margin and not on the Choose buttons. */}
       <div className="flex min-h-0 flex-1 flex-col border-y border-ink/12">

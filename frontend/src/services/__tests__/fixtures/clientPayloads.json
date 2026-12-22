@@ -167,6 +167,9 @@
       "characterId": "char-1"
     }
   ],
+  "character.form.options": [
+    { "characterId": "char-1" }
+  ],
   "character.form.view": [
     {
       "characterId": "char-1"

@@ -11,7 +11,7 @@ import type {
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
-import type { FormView } from '@/utils/rules/transform';
+import type { FormView, TransformRule } from '@/utils/rules/transform';
 import type { FifthEditionForm } from '@/types/game-systems/fifthEdition';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
 import type {
@@ -106,6 +106,10 @@ export interface FormStartRequest {
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
 export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
+/** A creature the character's feature allows as a form, as `character.form.options` lists it (backend services/transform.ts formOptions). */
+export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
+/** `limit`: what the list was chosen by, for the line above it. */
+export type FormOptionsAck = { ok: true; options: FormOption[]; limit: Pick<TransformRule, 'maxCr' | 'types' | 'noSpeeds'> } | { ok: false; error: string };
 /**
  * The form's page (backend services/transform.ts viewForm FormPage), for whoever reads the sheet whole; `form` without
  * the copy of its creature, which `view` reads. Without a form
@@ -238,6 +242,8 @@ class SocketClient {
   private refusedBeforeJoin = false;
   /** The current socket has joined the campaign. */
   private joined = false;
+  /** The connection that joined: socket.io reconnects on its own under a new id, and is not at the table until it has joined again. */
+  private joinedAs: string | undefined;
   private reconnectDelay = 1000; // Start with 1 second
   private isConnecting = false;
   private campaignId: string | null = null;
@@ -380,6 +386,7 @@ class SocketClient {
         this.signInChecks = 0;
         this.refusedRetries = 0;
         this.joined = true;
+        this.joinedAs = this.socket?.id;
         resolve();
       });
 
@@ -558,6 +565,11 @@ class SocketClient {
 
   isConnected(): boolean {
     return this.socket?.connected ?? false;
+  }
+
+  /** Whether the connection stands and has joined its campaign: what is sent now is taken as this member's. */
+  isAtTable(): boolean {
+    return this.isConnected() && !!this.joinedAs && this.socket?.id === this.joinedAs;
   }
 
   /** Whether the current socket has joined its campaign at least once. */
@@ -874,6 +886,11 @@ class SocketClient {
     this.socket?.emit('character.hp.update', data);
   }
 
+  /** The same change with the server's answer, for a caller that says it or spends for it; a refusal's reason comes on the `error` event too. `local`: no answer came, so the change may have been made. */
+  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<DoneAck | { ok: false; error: string; local?: true }> {
+    return this.askFor<Extract<DoneAck, { ok: true }>>('character.hp.update', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  }
+
   /** The character takes these temporary hit points in place of any it has. */
   emitCharacterTemporaryHp(data: CharacterTemporaryHpEvent) {
     this.socket?.emit('character.hp.temporary', data);
@@ -1184,17 +1201,23 @@ class SocketClient {
 
   // ============================================
   // A character's form, a creature's legendary actions (backend handlers/transform.ts, handlers/creatureCombat.ts)
-  // A refusal is said once through the `error` listeners, as for the combat events.
+  // A creature's refused change is said once through the `error` listeners, as for the combat events; a form's refusal is
+  // answered alone, the sheet says it (components/character/useSheetForm.ts).
   // ============================================
 
   /** The character takes a creature's shape; the sheet comes again as `character.updated`. */
   startForm(request: FormStartRequest): Promise<FormStartAck> {
-    return this.askAndSayRefusal<Extract<FormStartAck, { ok: true }>>('character.form.start', request);
+    return this.askFor<Extract<FormStartAck, { ok: true }>>('character.form.start', request, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** Back to the character's own shape. */
   revertForm(characterId: string): Promise<DoneAck> {
-    return this.askAndSayRefusal<{ ok: true }>('character.form.revert', { characterId });
+    return this.askFor<{ ok: true }>('character.form.revert', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
+  }
+
+  /** The creatures the character may become now, for its owner and the GM; nothing said on a refusal (a read). */
+  formOptions(characterId: string): Promise<FormOptionsAck> {
+    return this.askFor<Extract<FormOptionsAck, { ok: true }>>('character.form.options', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** The form and its values over the sheet, for whoever reads the sheet whole; nothing said on a refusal (a read). */

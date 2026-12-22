@@ -16,7 +16,8 @@ import type { HitDieRoll } from '@/utils/hitDice';
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
-import type { Campaign, Character, InspirationEffect } from '@/types';
+import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect } from '@/types';
+import { longRestHeals } from '@/utils/rules/tableRules';
 import type { Advancement } from '@/types/librarySources';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { RollMode } from '@/utils/rollModes';
@@ -49,6 +50,8 @@ import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useFeaturePools } from './useFeaturePools';
 import { useDeathActions } from './useDeathActions';
+import { useSheetForm } from './useSheetForm';
+import { heldForm, type SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
@@ -140,6 +143,11 @@ export interface SheetActionProps {
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
   /** Gives up a granted die whose time is over; for the owner and the GM. */
   onDropDie?: (die: HeldDie) => void;
+  /** The form's values while the sheet holds one (useSheetForm.ts). */
+  form?: SheetForm;
+  onRevertForm?: () => void;
+  /** The table's rule: a creature in a form may cast a new spell. */
+  castInForm?: boolean;
 }
 
 export interface SheetActions {
@@ -318,6 +326,30 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     move, say,
     table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,
   });
+  const sheetForm = useSheetForm({ character, socket, canEdit, effects: tableEffects, reload, warn: setSheetProblem });
+  // In a form (Wild Shape, Polymorph) every change of hit points goes to the server, which meets the form first; a saved sheet would
+  // write past the form, to the character's own. Temporary hit points are one field either way and stay a save.
+  const inForm = heldForm(character);
+  const formRoom = inForm ? Math.max(0, inForm.maximum - inForm.current) : 0;
+  const JOIN_FOR_HP = 'Join the table to change hit points in a form.';
+  /** Whether a change reaches the form now; asked before anything is spent for one, and said where it does not. */
+  const atTable = () => { if (socket?.isAtTable()) return true; setSheetProblem(JOIN_FOR_HP); return false; };
+  /**
+   * Whether the server took the change: nothing is said in the chat before. `unknown`: its answer was lost and the change may have been
+   * made, so nothing is offered again; the hint says to check the sheet, which is read again. Its hit points do not settle it: others
+   * change them too, and a late request can still land.
+   */
+  const sendFormHp = async (delta: number, hit?: Omit<Extract<CharacterHpUpdateEvent, { delta: number }>, 'characterId' | 'delta'>): Promise<'taken' | 'refused' | 'unknown'> => {
+    // After the saves waiting, so what was saved with the change is there first.
+    await saves.current;
+    if (!atTable() || !socket) return 'refused';
+    const answer = await socket.changeCharacterHp({ characterId: character.id, delta, ...hit });
+    if (answer.ok) return 'taken';
+    setSheetProblem(answer.error);
+    if (!('local' in answer)) return 'refused';
+    reload();
+    return 'unknown';
+  };
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
 
@@ -393,6 +425,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     && (e.concentrationOf ?? e.sourceCharacterId) === character.id && spellKey(e.effect.source.name) === spellKey(spell));
 
   const cast = (request: CastRequest) => {
+    // Nothing is spent on a cast whose own healing or damage cannot reach the form.
+    const reachesSelf = (request.heal?.healsOther && request.heal.selfTerms?.length)
+      || (request.overchannel && request.spend && overchannelSelfDamage(request.slotLevel ?? request.spellLevel, sheetNow.overchannelUsed ?? 0));
+    if (inForm && reachesSelf && !atTable()) return Promise.resolve();
     const held = sheetNow.concentration ?? null;
     const hidden = runsHidden(request.name);
     const endsHidden = !!held && runsHidden(held.spell);
@@ -453,14 +489,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         if (request.overchannel && counts) {
           const selfTotal = selfDice ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
           const untyped = { type: undefined, applied: inForce };
-          const hurt = selfTotal ?? 0;
+          const hurt = inForm ? 0 : selfTotal ?? 0;
           const used = await move((sheet) => {
             const counted = { ...sheet, overchannelUsed: (sheet.overchannelUsed ?? 0) + 1 };
             return hurt > 0 ? changeHitPointsWithDeathSaves(counted, 'damage', hurt, automation, false, untyped).sheet : counted;
           }, 'The Overchannel use could not be saved.');
+          const sent = used && inForm && selfTotal ? await sendFormHp(-selfTotal) : 'taken';
           if (used && selfDice) {
-            await say(selfTotal === null ? lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`)
-              : lineText('uses', OVERCHANNEL, `takes ${selfTotal} necrotic damage`, rollText(selfDice, selfTotal)));
+            await say(selfTotal === null || sent === 'refused' ? lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`)
+              : lineText('uses', OVERCHANNEL, sent === 'taken' ? `takes ${selfTotal} necrotic damage` : null, rollText(selfDice, selfTotal)));
           }
         } else if (selfDice) {
           await say(lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`));
@@ -469,8 +506,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         const self = request.heal?.healsOther ? request.heal.selfTerms ?? [] : [];
         const selfHeal = self.reduce((sum, term) => sum + term.amount, 0);
         if (selfHeal > 0 && sheetNow.hp) {
-          const room = Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
-          if (await move((sheet) => changeHitPoints(sheet, 'heal', selfHeal, false, inForce), 'The healing could not be saved.')) {
+          const room = inForm ? formRoom : Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+          if (inForm ? await sendFormHp(selfHeal) === 'taken' : await move((sheet) => changeHitPoints(sheet, 'heal', selfHeal, false, inForce), 'The healing could not be saved.')) {
             await say(lineText('regains', `${Math.min(selfHeal, room)} HP`, self.map((term) => term.label).join(', ')));
           }
         }
@@ -513,6 +550,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // `n` charges at once roll more (chargedUseRoll); `spend` false rolls without taking them off (the ammoCharges rule said no).
   const itemUsed = (index: number, name: string, change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData, verb: 'uses' | 'drinks', n = 1, spend = true) => {
     const row = sheetNow.inventory?.[index];
+    // A healing item is not spent where its healing cannot reach the form.
+    if (inForm && row?.heals && !atTable()) return;
     const charges = row?.charges ? row.charges.max - row.charges.used - (spend ? n : 0) : null;
     void (spend ? move(change, 'The item could not be saved.') : Promise.resolve(true)).then(async (done) => {
       if (!done || !row) return;
@@ -523,9 +562,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       // offers the roll as Heal n (or Dismiss) for the player to decide; a wand's or another item's roll is no healing and offers nothing.
       let healed: number | null = null;
       if (total !== null && sheetNow.hp && row.heals) {
-        const room = Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
-        healed = Math.min(total, room);
-        await move((sheet) => changeHitPoints(sheet, 'heal', total, false, inForce), 'The healing could not be saved.');
+        const room = inForm ? formRoom : Math.max(0, effectiveMaxHitPoints(sheetNow.hp.maximum, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce }))) - (sheetNow.hp.current ?? sheetNow.hp.maximum));
+        const sent = inForm ? await sendFormHp(total) : 'taken';
+        // Healing the server refused is offered again, as a potion's that is not marked.
+        if (sent === 'refused') setPendingHeal({ item: name, amount: total });
+        else if (sent === 'taken') healed = Math.min(total, room);
+        if (!inForm) await move((sheet) => changeHitPoints(sheet, 'heal', total, false, inForce), 'The healing could not be saved.');
       } else if (total !== null && verb === 'drinks' && !row.heals) setPendingHeal({ item: name, amount: total });
       await say(lineText(verb, name, healed !== null ? `healed ${healed}` : charges !== null ? `${charges} of ${row.charges!.max} charges left` : null, expression ? rollText(expression, total) : null));
     });
@@ -548,9 +590,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload, sheet: sheetNow, onRoll, filed: rollName === undefined ? undefined : { characterName: rollName, ...rollContext } });
 
   const live: SheetLive | undefined = canEdit ? {
-    featurePools,
+    featurePools: { ...featurePools, shape: sheetForm.shape },
     death,
     hitPoints: (kind, amount, critical = false, hit) => {
+      if (inForm && kind !== 'temp') {
+        // The server applies the defenses, and proposes the death saves itself.
+        setSheetProblem(null);
+        void sendFormHp(kind === 'heal' ? amount : -amount, kind === 'heal' ? undefined : { ...(critical && { critical }), ...(hit?.type && { damageType: hit.type, magical: hit.magical, silvered: hit.silvered, adamantine: hit.adamantine }) });
+        return;
+      }
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';
       // A typed hit meets the character's defenses, the table's effects on it included (utils/rules/effects/res.ts); without a type,
@@ -580,7 +628,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       void move((sheet) => startConcentration(sheet, { ...spell, startedAt: at }).sheet, 'The concentration could not be saved.');
     },
     pendingHeal,
-    applyHeal: () => { const heal = pendingHeal; setPendingHeal(null); if (heal) void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount, false, inForce), 'The healing could not be saved.'); },
+    applyHeal: () => {
+      const heal = pendingHeal;
+      // Kept on offer where it cannot reach the form, and offered again where the server refused it.
+      if (!heal || (inForm && !atTable())) return;
+      setPendingHeal(null);
+      if (inForm) {
+        setSheetProblem(null);
+        void sendFormHp(heal.amount).then((sent) => { if (sent === 'refused') setPendingHeal(heal); });
+      } else void move((sheet) => changeHitPoints(sheet, 'heal', heal.amount, false, inForce), 'The healing could not be saved.');
+    },
     dismissHeal: () => setPendingHeal(null),
     rollConSave: concentrationSave.roll,
     dismissConcentrationCheck: concentrationSave.dismiss,
@@ -638,10 +695,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   } : undefined;
 
   const sheetProps: SheetActionProps = {
+    form: sheetForm.form,
+    onRevertForm: sheetForm.revert,
+    castInForm: table.castInForm,
     rollMode,
     onRollModeChange: setRollMode,
     // At a table the server rolls and heals; off it the roll is made here first, and the die is spent only once it is.
-    onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && rollTotal
+    onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && rollTotal && !inForm
       ? (index, roll) => rolled(roll.expression, roll.purpose).then(async (total) => {
         if (total !== null) await move((sheet) => spendHitDieAndHeal(sheet, index, total), 'The hit die could not be saved.');
       })
@@ -683,6 +743,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       set: (values) => void move((sheet) => withForetoldRolls(sheet, values), 'The foretold rolls could not be saved.'),
     } : undefined,
   };
+
+  // The table heals the form: away from it a rest neither does nor says so.
+  const restForm = rest && socket?.isAtTable() ? restedForm(character, rest, table) : null;
 
   const dialogs = (
     <>
@@ -734,7 +797,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <ConfirmDialog
           isOpen
           title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
-          message={`${restTakes(table.restVariant, rest)} ${restChanges(character, rest, automation, table).length ? 'This changes:' : 'Nothing on the sheet changes.'}`}
+          message={`${restTakes(table.restVariant, rest)} ${restChanges(character, rest, restForm, automation, table).length ? 'This changes:' : 'Nothing on the sheet changes.'}`}
           confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
           variant="info"
           isLoading={resting}
@@ -742,10 +805,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
           onConfirm={() => {
             setResting(true);
             setSheetProblem(null);
+            const form = restForm;
             // A long rest rolls the foretelling feature's new d20s first, outside the saved change (it runs again on a retry); not rolled, the old ones stay.
             void (async () => (rest === 'long' && foretelling && rollForetoldDice ? rollForetoldDice(foretelling.count).catch(() => null) : null))()
               .then(async (values) => {
                 await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, table).sheet);
+                if (form) await sendFormHp(form.maximum - form.current);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
                 else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
               })
@@ -754,9 +819,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .finally(() => setResting(false));
           }}
         >
-          {restChanges(character, rest, automation, table).length > 0 && (
+          {restChanges(character, rest, restForm, automation, table).length > 0 && (
             <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
-              {restChanges(character, rest, automation, table).map((line) => (
+              {restChanges(character, rest, restForm, automation, table).map((line) => (
                 <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
                   <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
                   <span className="min-w-0">{line}</span>
@@ -784,6 +849,14 @@ function undoMessage(character: Character): string {
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken. */
-function restChanges(character: Character, kind: RestKind, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules): string[] {
-  return takeRest(character.data as FifthEditionCharacterData, kind, undefined, undefined, automation, undefined, table).changes;
+function restChanges(character: Character, kind: RestKind, form: ReturnType<typeof restedForm>, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules): string[] {
+  const data = character.data as FifthEditionCharacterData;
+  const changes = takeRest(data, kind, undefined, undefined, automation, undefined, table).changes;
+  return form ? [`${form.name} hit points ${form.current} → ${form.maximum}`, ...changes] : changes;
+}
+
+/** The form a rest heals: a long rest that restores hit points restores the form's too (the character's own are takeRest's). */
+function restedForm(character: Character, kind: RestKind, table?: TableRules) {
+  const form = heldForm(character);
+  return kind === 'long' && form && form.current < form.maximum && longRestHeals(table?.longRestHealing ?? 'full') ? form : null;
 }
