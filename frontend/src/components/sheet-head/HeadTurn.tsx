@@ -40,7 +40,7 @@ function Field({ field: { slot, word, used, badge }, live, trim }: { field: Turn
           <span className={INK}>{badge}</span>
         </span>
       )}
-      {used && <span data-turn-strike aria-hidden="true" className="absolute inset-x-0 top-1/2 h-[1.5px] -translate-y-1/2 bg-ink-muted" />}
+      {used && <span data-turn-strike aria-hidden="true" className="absolute inset-x-0 top-1/2 h-[0.09375rem] -translate-y-1/2 bg-ink-muted" />}
     </span>
   );
 }
@@ -51,6 +51,8 @@ export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
   // Where the sketch puts it: centred under the field, inside the row's edges, 4 px under the field's 44 px.
   const at = open?.button.getBoundingClientRect();
   const row = open?.button.closest('[data-head-turn]')?.getBoundingClientRect();
+  // The menu's sizes are in rem, so they grow with the root from 1920 px.
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const close = () => {
     if (open?.byKeyboard) open.button.focus();
     setOpen(null);
@@ -83,8 +85,8 @@ export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
       {menu && open && at && row && (
         <CharacterContextMenu
           key={open.slot}
-          x={Math.max(row.left, Math.min(at.left + at.width / 2 - 100, row.right - 200))}
-          y={at.top + at.height / 2 + 26}
+          x={Math.max(row.left, Math.min(at.left + at.width / 2 - 6.25 * rem, row.right - 12.5 * rem))}
+          y={at.top + at.height / 2 + 1.625 * rem}
           items={menu(open.slot)}
           title={turnSlotName(open.slot)}
           autoFocus={open.byKeyboard}

@@ -30,7 +30,7 @@ interface HeadShrunkProps {
 /** The line through a used symbol, cut out of its ground. */
 const STRIKE = 'h-0.5 rounded-full bg-ink-muted shadow-[0_0_0_1.5px_rgb(var(--rgb-bg-surface))]';
 /** Over the circle with the plus it spares the plus. */
-const BONUS_STRIKE = 'h-[5px] bg-[linear-gradient(rgb(var(--rgb-bg-surface))_1.5px,rgb(var(--rgb-ink-muted))_1.5px_3.5px,rgb(var(--rgb-bg-surface))_3.5px)] [mask-image:radial-gradient(circle,transparent_5px,#000_5.5px)]';
+const BONUS_STRIKE = 'h-[0.3125rem] bg-[linear-gradient(rgb(var(--rgb-bg-surface))_1.5px,rgb(var(--rgb-ink-muted))_1.5px_3.5px,rgb(var(--rgb-bg-surface))_3.5px)] [mask-image:radial-gradient(circle,transparent_5px,#000_5.5px)]';
 
 export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature }: HeadShrunkProps) {
   const temp = hp?.temp ?? 0;
