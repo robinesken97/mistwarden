@@ -47,6 +47,7 @@ import { normaliseRole } from '../legacy/gameSystemAliases';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
+import { takeOffDocumentLists } from '../utils/documentViewers';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
@@ -1784,6 +1785,7 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
           user: { select: MEMBER_USER_SELECT },
         },
       });
+      if (role === 'GM') await takeOffDocumentLists(tx, userId, [campaignId]);
       return { ok: true, updated } as const;
     });
     if (!outcome.ok) {
@@ -1910,6 +1912,8 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
         where: { userId_campaignId: { userId: incomingId, campaignId } },
         data: { role: 'GM' },
       });
+      // The GM sees every document, and the lists name players alone.
+      await takeOffDocumentLists(tx, incomingId, [campaignId]);
       // The NPC sheets go with the seat (Character.npc, services/sheetHp.ts): marked, and the new GM's, so the old GM,
       // a player now, reads none of them as their owner and no player reads them as his. A sheet of his not marked yet
       // is one he kept as GM: an NPC. His marked player characters stay his.

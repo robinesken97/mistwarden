@@ -42,6 +42,7 @@ import logger from '../utils/logger';
 import { destroyUserLoginSessions } from './sessionStore';
 import { isOnlyAdmin } from './platformAdmins';
 import { inSerializableTransaction } from '../utils/serializable';
+import { takeOffDocumentLists } from '../utils/documentViewers';
 import { getSocketInstance } from '../websocket/utils';
 import { playlistDeletedEverywhere } from './nowPlaying';
 
@@ -188,6 +189,7 @@ export async function deleteAccount(userId: string): Promise<AccountDeletion> {
     // The campaigns they were in, read before the cascade removes the rows.
     const campaignIds = (await tx.campaignMembership.findMany({ where: { userId }, select: { campaignId: true } }))
       .map((m) => m.campaignId);
+    await takeOffDocumentLists(tx, userId, campaignIds);
     // Their personal uploads, read while the rows still name them.
     const uploads = await tx.asset.findMany({
       where: { uploadedById: userId, scope: 'USER' },
