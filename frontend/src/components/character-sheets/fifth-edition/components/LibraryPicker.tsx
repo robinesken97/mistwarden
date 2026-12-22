@@ -447,17 +447,13 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         {byGroup.map(({ group, rows: list }, g, groups) => {
           const note = group !== undefined && toggles?.groupNote?.group === group ? toggles.groupNote.text : undefined;
           return (
-          // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
-          <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0 last:pb-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-hairline')}>
+          // The count is every match of the group, also past the 200 drawn.
+          <section key={group ?? ''} aria-label={group} className="relative flow-root">
             {group && (
-              // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 16 from the
-              // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it.
-              // The count muted 16/400 on the header's baseline right beside it (BlockHeader count, as the token roster's and the creature library's); a class's symbol before it, 20 px in the accent ink.
+              // Under a list the last row's air stands over the head; a filled row (the chosen one) starts and ends at its frame, its ink.
               <BlockHeader tone="sub" as="h3" count={rows.filter((r) => r.group === group).length} icon={groupPicture?.(group) && <SymbolGlyph src={groupPicture(group)!} />} className={cn(
-                // The first group, under the filter row or not: the group break's 16 of ink under the list's hairline.
-                'mt-(--grp-line)',
-                // A filled first row (the chosen one) starts at its frame, which is its ink: the whole 16 px, not the 4 that its own air completes.
-                note ? 'mb-3' : !toggles && (list[0].id === chosenId || list[0].chosen) ? 'mb-(--sub-gap)' : 'mb-[calc(var(--sub-gap)-var(--row-air))]')}>{group}</BlockHeader>
+                g > 0 && !(chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId) && '[--sub-air:var(--row-air)]',
+                note ? '[--sub-gap:var(--row-note)]' : !(!toggles && (list[0].id === chosenId || list[0].chosen)) && '[--sub-has:var(--row-air)]')}>{group}</BlockHeader>
             )}
             {/* A note on the whole group: 12 px of ink under the sub-header's words (describing text under its title), then 24 to the first row (a lead text's, rules §1). */}
             {note && <Hint id={toggles!.groupNote!.id} className="mb-[calc(1.5rem-var(--row-air))] lining-nums">{note}</Hint>}

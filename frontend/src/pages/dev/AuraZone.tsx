@@ -21,7 +21,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { api } from '@/services/api';
 import { GameSystem } from '@/types/gameSystem';
 import { Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Sep, Slider } from '@/components/campaign/map/cardParts';
-import { Hint } from '@/components/ui/Block';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import { RailPopover } from '@/components/campaign/map/MapRail';
 import { GRID_SWATCHES, GRID_WIDTHS } from '@/components/campaign/map/mapControlItems';
 import GmFogControls from '@/components/campaign/GmFogControls';
@@ -188,7 +188,7 @@ function RailCards() {
           <h2 className="text-sm text-ink-muted">Look menu, Display</h2>
           <div className="w-72 max-w-full rounded-xl border border-ink/10 bg-paper">
             <div className="flex flex-col gap-2 px-4 pt-2 pb-3">
-              <GroupHeading>Display</GroupHeading>
+              <BlockHeader as="div" tone="menu">Display</BlockHeader>
               <Binary label="Fog tint" hint="Fog as players see it, as a tint" value onChange={noop} />
               <Binary label="Hidden tokens" hint="Tokens hidden from players" off="Hidden" on="Shown" value onChange={noop} />
             </div>

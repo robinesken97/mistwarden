@@ -28,15 +28,14 @@ export function Caption({ children, value, slider = false, id }: { children: Rea
 }
 
 /**
- * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The sub-header
- * (ui/Block BlockHeader tone="sub", 16/600 accent), 16 px of ink to its first row or control, 16 from the hairline that starts its group.
+ * Whom a group of settings reaches: "Only on your screen", "For everyone on this scene". The group head
+ * (ui/Block BlockHeader tone="sub"), 28 px of ink above it, 16 to its first row or control.
  */
 export function GroupHeading({ children }: { children: ReactNode }) {
-  // The card's column spaces it (index.css ROWS): 16 px of ink under a Sep's line, 16 to its first row or control.
   return <BlockHeader tone="sub" as="div">{children}</BlockHeader>;
 }
 
-/** A line between groups: 16 px of ink above and below it, as every group break (index.css ROWS, [data-card-body] > [data-sep]). */
+/** A line before a part without a group head (a destructive button, a mode row): 16 px of ink above and below (index.css ROWS, [data-card-body] > [data-sep]). */
 export function Sep({ wide = false }: { wide?: boolean }) {
   return <div aria-hidden="true" data-sep className={cn('h-px shrink-0 bg-(--row-rule)', wide && '-mx-4')} />;
 }

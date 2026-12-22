@@ -6,7 +6,7 @@
 // ============================================
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Bomb, Sparkles, Undo2, Wand2, X } from 'lucide-react';
+import { ArrowRight, Bomb, ShieldCheck, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import RolledDie from '@/components/ui/RolledDie';
@@ -35,6 +35,7 @@ import { FeedLine, What, Who } from '@/components/ui/FeedLine';
 import DiceResult from '@/components/campaign/DiceResult';
 import HealChipSample from './HealChipSample';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { OriginGlyph } from '@/components/campaign/OptionIcon';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ButtonRow, CardButton } from '@/components/campaign/map/cardParts';
 import { drawMapTip, type MapTipTone } from '@/components/campaign/map/mapTip';
@@ -126,6 +127,28 @@ function PickerSample() {
   );
 }
 
+/** The group heads of the approved sketches (sheet, then log), in their column (384 px, 16 inset), to lay one over the other. */
+function HeadSample() {
+  const heads = [
+    ...['Attacks', 'Actions', 'Reactions', 'Skills'].map((t) => <BlockHeader tone="sub">{t}</BlockHeader>),
+    <BlockHeader tone="sub" end="Level 5"><OriginGlyph kind="class" name="Paladin">Paladin</OriginGlyph></BlockHeader>,
+    <BlockHeader tone="sub">Rest</BlockHeader>,
+    <BlockHeader tone="sub">Senses and proficiencies</BlockHeader>,
+    <BlockHeader tone="sub" size={14} icon={<svg viewBox="1 3 22 18" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-3 w-[.9167rem]"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>}>Abilities</BlockHeader>,
+    <BlockHeader tone="sub" size={14} icon={ShieldCheck}>Saves</BlockHeader>,
+    <BlockHeader tone="sub">Outside a fight</BlockHeader>,
+    <BlockHeader tone="sub">Round 2</BlockHeader>,
+  ];
+  return (
+    <main className="flex min-h-page flex-col items-start bg-canvas p-4 text-ink">
+      <div className="flex w-96 flex-col bg-paper px-4">
+        {/* The log's column is 372 px wide, the sheet's 352. */}
+        {heads.map((head, i) => <div key={i} data-head className={`py-2 [&>.group-head]:m-0! ${i > 8 ? '-mx-2.5' : ''}`}>{head}</div>)}
+      </div>
+    </main>
+  );
+}
+
 export default function BlocksGallery() {
   const [type, setType] = useState<DamageType>('bludgeoning');
   const [arrows, setArrows] = useState(12);
@@ -136,6 +159,7 @@ export default function BlocksGallery() {
   const [darkness, setDarkness] = useState(false);
   if (new URLSearchParams(window.location.search).has('picker')) return <main className="min-h-page bg-canvas"><PickerSample /></main>;
   if (new URLSearchParams(window.location.search).has('heal')) return <HealChipSample />;
+  if (new URLSearchParams(window.location.search).has('heads')) return <HeadSample />;
   return (
     <main className="relative z-10 flex min-h-page flex-col items-center bg-canvas px-4 py-6 text-ink md:px-6">
       <div className="w-full max-w-[85rem]">
@@ -281,7 +305,7 @@ export default function BlocksGallery() {
           </ul>
         </SettingsCard>
 
-        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, sub-headers in the accent without one. 12 px inside a block, 24 px between blocks">
+        <SettingsCard title="Section headers and rhythm" note="16/20 semibold headers with a 20 px accent icon, group heads between two lines. 12 px inside a block, 24 px between blocks">
           <BlockStack>
             <Block>
               <BlockHeader icon={Wand2}>Spell</BlockHeader>

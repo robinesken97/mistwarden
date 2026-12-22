@@ -164,7 +164,7 @@ const ACTION_RING = KIND_RING.plain;
 
 /** A section: a sub-header over its content, a hairline over it (16 px of ink either side) as every group of rows. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return <RowGroup as="div" title={label} className="row-group-ruled col-span-full min-w-0">{children}</RowGroup>;
+  return <RowGroup as="div" title={label} className="col-span-full min-w-0">{children}</RowGroup>;
 }
 
 export default function GmCharacterOverviewModal({
@@ -512,8 +512,8 @@ export default function GmCharacterOverviewModal({
                   {/* Row 5: spell slots, the sheet's strip read-only in the character's colour */}
                   <Section label="Spell slots">
                     {hasSlots && sheet?.spellcasting ? (
-                      // The strip brings 12 px of its own over its chips, for the sheet; the group's 16 are enough here.
-                      <div className="-mt-u12" style={sheetAccentVariables(sheet.themeColor)}>
+                      // The strip brings 24 px over and under its chips, for the sheet; here the head already gives the air above, and 12 stay over the line under it.
+                      <div className="-mt-u24 -mb-u12" style={sheetAccentVariables(sheet.themeColor)}>
                         <SpellSlotStrip spellcasting={sheet.spellcasting} />
                       </div>
                     ) : (

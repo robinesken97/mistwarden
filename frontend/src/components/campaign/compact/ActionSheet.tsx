@@ -151,7 +151,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
                     <ChevronLeft className="h-5 w-5 shrink-0" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">Back to {title}</span>
                   </button>
-                  <BlockHeader as="p" tone="sub" className="px-4 pt-4 pb-3 h-auto! select-none">{submenu.label}</BlockHeader>
+                  <BlockHeader as="p" tone="menu" className="px-4 pt-4 pb-3 h-auto! select-none">{submenu.label}</BlockHeader>
                   {submenu.busy?.active ? (
                     <p className="px-4 py-3 text-sm text-ink-muted">{submenu.busy.label}</p>
                   ) : (
