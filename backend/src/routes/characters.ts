@@ -29,7 +29,7 @@ import { CreateCharacterSchema, UpdateCharacterSchema } from '../validators/char
 import { afterLifecycle, clearEffectConditions, endEffectsOfCharacter, endRows, type EndedRow } from '../services/effects';
 import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLinks } from '../services/itemLinks';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
-import { areasOfRecast, concentrationChange, effectsOfConcentration } from '../services/areaConcentration';
+import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
@@ -1019,7 +1019,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         const ended: EndedRow[] = [];
         const held = moved ? { campaignId, id: { in: await effectsOfConcentration(campaignId, id, character.data, sheetData) } } : { campaignId, concentrationOf: id };
         await afterLifecycle(campaignId, 'concentration ended', await endRows(prisma, held, ended));
-        await clearEffectConditions(ended);
+        // The save says what the sheet concentrates on now: a spell cast again keeps its new concentration.
+        await clearEffectConditions(ended, { concentration: false });
       }
     }
 
@@ -1559,13 +1560,17 @@ router.delete('/:id', authenticated, async (req: AuthenticatedRequest, res: Resp
 
     // Off every member's list as it goes, so no list names a character that
     // is not there, and the campaign's open pages take it off their roster.
+    const ended: EndedRow[] = [];
     const deletedFrom = await prisma.$transaction(async (tx) => {
       const held = await holdCharacter(tx, id);
       await removeFromEveryMemberCharacters(tx, id);
+      // The effects on it would go with it (the database's cascade), and the casters who held them would never hear.
+      await endRows(tx, { targetCharacterId: id }, ended);
       await tx.character.delete({ where: { id } });
       return held?.campaignId ?? null;
     });
     if (deletedFrom) await announceCharacter(deletedFrom, 'character.deleted', id, userId, character.npc);
+    await endConcentrationOfEffects(ended);
 
     return res.status(200).json({
       message: 'Character deleted successfully',

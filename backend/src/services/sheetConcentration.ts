@@ -33,6 +33,6 @@ export async function endSheetConcentration(campaignId: string, characterId: str
     return tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutConcentration(fresh.data)) } });
   });
   if (effectsEnded > 0) await resendEffects(campaignId, getSocketInstance());
-  await clearEffectConditions(rows);
+  await clearEffectConditions(rows, { concentration: false });
   return { character, ended };
 }
