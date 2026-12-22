@@ -34,7 +34,7 @@ export interface LogTurnHead {
   at: string;
   /** Every entry under it is DM only. */
   dmOnly: boolean;
-  /** Null: fewer than two amounts, or one is not told. */
+  /** Null: fewer than two amounts, or one is not told, not decided or only proposed. */
   sum: LogSum | null;
 }
 
@@ -214,5 +214,5 @@ export type LogNote =
   | { kind: 'automatic'; result: 'fail' | 'critical'; reason: string; dmOnly: boolean }
   /** DM only: a critical hit was asked for and the server found no reason, so it is none. */
   | { kind: 'notConfirmed' }
-  /** `option`: a casting option used. `passedBy`: the option that made it pass without a roll. `disadvantage`: what gave its save that. `reaction`: one that changed this result. `cover`: "Half cover +2". */
+  /** DM only, but for the reactions of a player's own creature. `option`: a casting option used. `passedBy`: the option that made it pass without a roll. `disadvantage`: what gave its save that. `reaction`: one that changed this result. `cover`: "Half cover +2". */
   | { kind: 'option' | 'passedBy' | 'disadvantage' | 'reaction' | 'cover'; text: string };
