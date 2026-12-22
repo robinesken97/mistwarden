@@ -141,17 +141,19 @@ export default function BlocksGallery() {
       <div className="w-full max-w-[85rem]">
       <h1 className="font-heading text-xl font-semibold">Shared blocks</h1>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
-        {/* The content of the approved dice sketch (wuerfel-text A), to lay over it: a 368 px card body. The level choice is inert, so it takes no focus. */}
-        <SettingsCard title="Dice terms as sketched" note="The damage line and the level choice">
-          <div className="flex w-[368px] max-w-full flex-col gap-6 bg-surface">
-            <div data-sample="dice-single"><RollEntry expression="1d8+3" headline="1d8 + 3" label="Damage, Longsword" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }]} /></div>
-            <div data-sample="dice-two"><RollEntry expression="1d8+3+3d8" headline="1d8 + 3 + 3d8" label="Damage, Longsword and Divine Smite" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }]} /></div>
-            <div data-sample="dice-level" inert>
-              <CastMenu name="Divine Smite" verb="Add" onChoose={() => {}}
-                rows={[1, 2].map((level) => ({ choice: level, label: level === 1 ? '1st level' : '2nd level', left: '', what: { text: <DiceTerm groups={[{ expression: `${level + 1}d8` }]} />, after: <DamageTypeIcon type="radiant" size={20} named /> } }))} />
+        {/* The content of the approved dice sketch (wuerfel-text A), to lay over it: a 368 px card body, so not on a phone. The level choice is inert, so it takes no focus. */}
+        <div className="max-md:hidden">
+          <SettingsCard title="Dice terms as sketched" note="The damage line and the level choice">
+            <div className="flex w-[368px] max-w-full flex-col gap-6 bg-surface">
+              <div data-sample="dice-single"><RollEntry expression="1d8+3" headline="1d8 + 3" label="Damage, Longsword" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }]} /></div>
+              <div data-sample="dice-two"><RollEntry expression="1d8+3+3d8" headline="1d8 + 3 + 3d8" label="Damage, Longsword and Divine Smite" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }]} /></div>
+              <div data-sample="dice-level" inert>
+                <CastMenu name="Divine Smite" verb="Add" onChoose={() => {}}
+                  rows={[1, 2].map((level) => ({ choice: level, label: level === 1 ? '1st level' : '2nd level', left: '', what: { text: <DiceTerm groups={[{ expression: `${level + 1}d8` }]} />, after: <DamageTypeIcon type="radiant" size={20} named /> } }))} />
+              </div>
             </div>
-          </div>
-        </SettingsCard>
+          </SettingsCard>
+        </div>
 
         <SettingsCard title="Damage types" note="Each symbol in its colour, beside its word">
           <div className="flex flex-wrap gap-x-4 gap-y-3">
