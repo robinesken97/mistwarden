@@ -403,6 +403,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
   if (!family && !dependent) return null;
   const base = family ? item : variant.base;
   const value = base && variantValue(base, variant.bonus);
+  const dice = damageParts(value);
   const noun = item.kind === 'weapon' ? 'weapon' : 'armor';
   return (
     <>
@@ -422,7 +423,7 @@ function GiveAs({ item, variant, onChange, onPickBase }: { item: ItemSummary; va
         </Block>
       )}
       {base && (
-        <p className="text-sm leading-5 text-ink-muted"><b className="font-bold text-ink">{givenName({ item, variant })}</b>{value && <> {value}</>}</p>
+        <p className="text-sm leading-5 text-ink-muted"><b className="font-bold text-ink">{givenName({ item, variant })}</b>{value && <> {dice.length ? <DiceTerm groups={dice} /> : value}</>}</p>
       )}
     </>
   );
