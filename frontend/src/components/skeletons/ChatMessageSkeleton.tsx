@@ -12,7 +12,7 @@ export default function ChatMessageSkeleton({ variant = 'medium' }: ChatMessageS
   const bodyWidth = variant === 'short' ? 'w-2/3' : variant === 'long' ? 'w-full' : 'w-4/5';
 
   return (
-    <div className="p-3 rounded-lg border border-stone-gray/10 bg-parchment/20 animate-pulse">
+    <div className="p-3 rounded-lg border border-hairline bg-parchment/20 animate-pulse">
       {/* Header: username + timestamp */}
       <div className="flex items-center gap-2 mb-2">
         <div className="h-3 w-20 bg-stone-gray/20 rounded-sm" />

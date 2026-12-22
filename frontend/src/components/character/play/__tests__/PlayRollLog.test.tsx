@@ -44,7 +44,7 @@ async function open(list: PlayLogEntry[] = entries, gmUserIds?: ReadonlySet<stri
 it('draws a roll as the dice panel\'s dense DiceResult in a framed card', async () => {
   const log = await open();
   const card = log.getAllByRole('listitem')[0];
-  expect(card.className).toMatch(/border-ink\/12/);
+  expect(card.className).toMatch(/border-hairline/);
   expect(card.querySelector('[data-dice-card]')).not.toBeNull();
   expect(card).toHaveTextContent('Initiative');
   expect(card).toHaveTextContent('17');
@@ -53,7 +53,7 @@ it('draws a roll as the dice panel\'s dense DiceResult in a framed card', async 
 it('draws a cast as a card with its total at the right and its expression on its own line', async () => {
   const log = await open();
   const card = log.getAllByRole('listitem')[1];
-  expect(card.className).toMatch(/border-ink\/12/);
+  expect(card.className).toMatch(/border-hairline/);
   expect(card).toHaveTextContent('Tamsin');
   expect(card).toHaveTextContent('casts');
   expect(card.querySelector('b')).toHaveTextContent('Fireball');

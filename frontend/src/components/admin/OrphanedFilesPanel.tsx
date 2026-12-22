@@ -120,10 +120,10 @@ export default function OrphanedFilesPanel() {
                 {report.total > listed && ` The first ${listed.toLocaleString()} are listed; delete them, then check again for the rest.`}
               </p>
               {listed > 0 && (
-                <div className="max-h-72 overflow-auto rounded-lg border border-warm-gray/20">
+                <div className="max-h-72 overflow-auto rounded-lg border border-hairline">
                   <table className="w-full text-xs">
                     <thead>
-                      <tr className="border-b border-warm-gray/20 bg-moss-green/5 text-left text-warm-gray uppercase tracking-wide">
+                      <tr className="border-b border-hairline bg-moss-green/5 text-left text-warm-gray uppercase tracking-wide">
                         <th className="px-3 py-2 font-semibold">File</th>
                         <th className="px-3 py-2 font-semibold whitespace-nowrap">Size</th>
                         <th className="px-3 py-2 font-semibold whitespace-nowrap">Last changed</th>
@@ -131,7 +131,7 @@ export default function OrphanedFilesPanel() {
                     </thead>
                     <tbody>
                       {report.files.map((f) => (
-                        <tr key={f.path} className="border-b border-warm-gray/10 last:border-0">
+                        <tr key={f.path} className="border-b border-hairline last:border-0">
                           <td className="px-3 py-1.5 font-mono break-all text-stone-gray">{f.path}</td>
                           <td className="px-3 py-1.5 whitespace-nowrap text-warm-gray">{formatFileSize(f.size)}</td>
                           <td className="px-3 py-1.5 whitespace-nowrap text-warm-gray">{formatDateTime(f.modifiedAt)}</td>

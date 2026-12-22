@@ -345,7 +345,7 @@ export default function SetupWizardPage() {
         </AnimatePresence>
 
         {/* Navigation Buttons */}
-        <div className="flex items-center justify-between pt-6 border-t border-warm-gray/20">
+        <div className="flex items-center justify-between pt-6 border-t border-hairline">
           <Button
             type="button"
             onClick={handleBack}

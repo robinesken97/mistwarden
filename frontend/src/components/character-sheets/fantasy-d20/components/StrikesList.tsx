@@ -98,7 +98,7 @@ export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike,
         return (
           <div
             key={`${strike.name}-${index}`}
-            className={`bg-paper border-2 border-ink/10 rounded-lg p-4 shadow-xs transition-shadow group ${isClickable ? 'cursor-pointer hover:not-has-[[data-not-a-roll]:hover]:bg-accent/10 hover:not-has-[[data-not-a-roll]:hover]:border-accent/30 hover:shadow-md select-none [-webkit-touch-callout:none]' : 'hover:shadow-md'}`}
+            className={`bg-paper border-2 border-hairline rounded-lg p-4 shadow-xs transition-shadow group ${isClickable ? 'cursor-pointer hover:not-has-[[data-not-a-roll]:hover]:bg-accent/10 hover:not-has-[[data-not-a-roll]:hover]:border-accent/30 hover:shadow-md select-none [-webkit-touch-callout:none]' : 'hover:shadow-md'}`}
             onClick={isClickable ? () => onRollStrike?.(attackExpr, attackPurpose) : undefined}
             {...(isClickable ? rollTarget(attackExpr, attackPurpose, 'FANTASY_D20') : undefined)}
           >
@@ -179,7 +179,7 @@ export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike,
 
             {/* Notes */}
             {strike.notes && (
-              <div className="mt-2 text-sm text-ink-secondary italic border-t border-ink/10 pt-2">
+              <div className="mt-2 text-sm text-ink-secondary italic border-t border-hairline pt-2">
                 {strike.notes}
               </div>
             )}

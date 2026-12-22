@@ -46,6 +46,14 @@ describe('Active effects', () => {
     expect(within(screen.getByRole('button')).getByText('2')).toBeTruthy();
   });
 
+  it('colours each symbol by what its state does, and the badge red if one harms', () => {
+    render(<ActiveEffectsCard onPick={vi.fn()} tokens={[token('tok-r', 'Rogue', { conditions: ['Poisoned', 'Blessed', 'Invisible'] })]} />);
+    // The three symbols as the row lists them, then the badge of the harmful state.
+    const tones = [...screen.getByRole('button').querySelectorAll('.rounded-full.text-white.ring-1, .rounded-full.text-white.ring-\\[1\\.5px\\]')]
+      .map((el) => ['bg-danger', 'bg-success', 'bg-fill'].find((c) => el.classList.contains(c)));
+    expect(tones).toEqual(['bg-danger', 'bg-success', 'bg-fill', 'bg-danger']);
+  });
+
   it('shows at most eight symbols and counts the rest, so a row keeps one line', () => {
     const many = ['Blinded', 'Charmed', 'Deafened', 'Frightened', 'Grappled', 'Incapacitated', 'Paralyzed', 'Petrified', 'Poisoned', 'Prone', 'Restrained'];
     render(<ActiveEffectsCard onPick={vi.fn()} tokens={[token('tok-g', 'Guard', { conditions: many })]} />);

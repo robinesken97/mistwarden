@@ -97,7 +97,7 @@ export default function AboutDialog({ open, onClose }: AboutDialogProps) {
           </p>
         </div>
 
-        <div className="space-y-4 border-t border-brand/15 pt-4">
+        <div className="space-y-4 border-t border-hairline pt-4">
           <p>
             The open game rules Mistwarden&apos;s sheets draw on are not under its licence. Each is credited here as its
             own licence asks.

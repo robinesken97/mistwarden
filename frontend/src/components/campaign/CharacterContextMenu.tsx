@@ -135,7 +135,7 @@ export default function CharacterContextMenu({
         // focus ring, which a scrolling box would cut off.
         className={cn(
           'fixed z-50 pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain',
-          look === 'panel' ? 'float-edge flex w-[200px] flex-col rounded-xl border border-ink/10 bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)]' : 'bg-soft-cream border-2 border-moss-green/30 rounded-lg shadow-2xl py-2 min-w-[200px]',
+          look === 'panel' ? 'flex w-[200px] flex-col rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)]' : 'bg-soft-cream border-2 border-float-edge rounded-lg shadow-2xl py-2 min-w-[200px]',
         )}
         style={{
           left: pos ? pos.x : x,

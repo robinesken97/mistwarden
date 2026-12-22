@@ -143,7 +143,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
   return (
     <section
       aria-label={`${name} stat block`}
-      className="pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col rounded-xl border border-brand/20 bg-surface/95 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
+      className="pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col rounded-xl border border-float-edge bg-surface/95 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
       <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-4 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
@@ -173,7 +173,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
         />
       </div>
       {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
-      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-ink/10 px-4 pt-2 pb-4">{children}</div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4">{children}</div>
     </section>
   );
 }

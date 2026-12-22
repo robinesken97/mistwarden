@@ -10,7 +10,7 @@ interface AssetCardSkeletonProps {
 export default function AssetCardSkeleton({ viewMode = 'grid' }: AssetCardSkeletonProps) {
   if (viewMode === 'list') {
     return (
-      <div className="bg-parchment/50 border border-moss-green/10 rounded-lg p-4 animate-pulse">
+      <div className="bg-parchment/50 border border-hairline rounded-lg p-4 animate-pulse">
         <div className="flex items-center gap-4">
           {/* Thumbnail */}
           <div className="shrink-0 w-20 h-20 bg-moss-green/10 rounded-lg" />
@@ -40,7 +40,7 @@ export default function AssetCardSkeleton({ viewMode = 'grid' }: AssetCardSkelet
   }
 
   return (
-    <div className="bg-parchment/50 border border-moss-green/10 rounded-xl overflow-hidden animate-pulse">
+    <div className="bg-parchment/50 border border-hairline rounded-xl overflow-hidden animate-pulse">
       {/* Thumbnail */}
       <div className="w-full h-48 bg-moss-green/10" />
 

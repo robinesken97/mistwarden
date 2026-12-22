@@ -178,7 +178,7 @@ function SceneCard({ map, state, menu, tap, busy, children, showFolder }: SceneC
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={cardExit}
-      className={cn('relative flex shrink-0 flex-col gap-2 rounded-xl border bg-paper p-2', state === 'active' ? 'border-brand' : 'border-ink/10')}
+      className={cn('relative flex shrink-0 flex-col gap-2 rounded-xl border bg-paper p-2', state === 'active' ? 'border-brand' : 'border-hairline')}
     >
       <div className="flex items-center gap-2.5">
         <SceneThumb map={map} className="h-[54px] w-[84px] rounded-lg" />
@@ -240,7 +240,7 @@ interface PinnedTileProps {
 /** A pinned scene: its picture with the pin (which unpins it), its name, and Show, which makes it the active scene. */
 function PinnedTile({ map, active, showing, onShow, onUnpin }: PinnedTileProps) {
   return (
-    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-brand/30 bg-paper">
+    <div className="flex min-w-0 flex-col overflow-hidden rounded-xl border border-hairline bg-paper">
       <div className="relative h-[70px]">
         <SceneThumb map={map} className="h-full w-full" />
         {/* The 22-px badge 6 px in from the corner; the button around it a finger's size. */}
@@ -785,7 +785,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         if (inside.length === 0 && sub.length === 0) return [folderRow(path)];
         return [
           folderRow(path),
-          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-ink/10 pl-2">
+          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-hairline pl-2">
             {inside.map((map) => renderScene(map))}
             {sub}
           </div>,
@@ -819,7 +819,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   /** As the Library's Tokens · Creatures · Spells · Items · Options tiles (LibraryTabs), the line 14 px under them. */
   const sceneTabs = (
     <div className="pb-1.5">
-    <div className="border-b border-moss-green/10 pb-3">
+    <div className="border-b border-hairline pb-3">
       <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-4 grid grid-cols-2 gap-2">
         {tabs.map((t) => {
           const on = t.id === tab;

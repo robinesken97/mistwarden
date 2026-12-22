@@ -657,7 +657,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         )}
       </div>
       {mayListSrdCreature && (
-        <SrdCredit className="border-t border-ink/12 p-4" />
+        <SrdCredit className="border-t border-hairline p-4" />
       )}
       </LibraryScroll>
       </div>{/* the list */}
@@ -1076,7 +1076,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
     <div
       className={cn(
         'bg-parchment/40 p-4 space-y-3 overflow-y-auto',
-        asStep ? 'flex-1 min-h-0' : 'border-t border-moss-green/20 max-h-[70vh]'
+        asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[70vh]'
       )}
     >
       <div className="flex items-center justify-between">
@@ -1320,7 +1320,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       </div>
 
       {/* ── Advanced Stats (collapsible) ── */}
-      <div className="border-t border-moss-green/10 pt-2">
+      <div className="border-t border-hairline pt-2">
         <button
           type="button"
           onClick={() => setShowAdvanced(!showAdvanced)}

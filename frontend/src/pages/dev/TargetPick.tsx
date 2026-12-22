@@ -62,7 +62,7 @@ const WAITING_3 = ['odo', 'tamsin'];
 const NONE: string[] = [];
 
 /** The rail beside the map from 820 px, full height; under the map below that (a phone only shrinks: the same two parts). */
-const RAIL = 'flex min-h-0 w-full shrink-0 flex-col border-t border-ink/12 bg-surface max-[819px]:max-h-[60dvh] min-[820px]:w-[24rem] min-[820px]:border-l min-[820px]:border-t-0 min-[1280px]:w-[28rem]';
+const RAIL = 'flex min-h-0 w-full shrink-0 flex-col border-t border-hairline bg-surface max-[819px]:max-h-[60dvh] min-[820px]:w-[24rem] min-[820px]:border-l min-[820px]:border-t-0 min-[1280px]:w-[28rem]';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 /**
@@ -76,7 +76,7 @@ function Marker({ n, className }: { n: number; className?: string }) {
 
 function Header({ title, sub, note }: { title: string; sub: string; note?: ReactNode }) {
   return (
-    <header className="shrink-0 border-b border-ink/12 bg-surface">
+    <header className="shrink-0 border-b border-hairline bg-surface">
       <div className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2">
         <h1 className={cn('m-0 font-heading text-lg leading-6 font-bold text-ink', CAP)}>{title}</h1>
         <p className={cn('m-0 text-sm leading-5 text-ink-muted', CAP)}>{sub}</p>

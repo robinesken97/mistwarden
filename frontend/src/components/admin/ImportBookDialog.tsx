@@ -229,7 +229,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
             ) : (
               <ul>
                 {brings.map((t) => (
-                  <li key={t.kind} className="flex min-h-11 items-center justify-between gap-3 border-t border-ink/10 first:border-t-0">
+                  <li key={t.kind} className="flex min-h-11 items-center justify-between gap-3 border-t border-hairline first:border-t-0">
                     <span>
                       <span className="font-semibold tabular-nums">{countOf(t.kind, t.found)}</span>
                       {t.kept > 0 && <span className="text-ink-muted">, {t.kept} kept as stored</span>}
@@ -248,7 +248,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
             )}
             {check.errors.map((e) => <p key={e} className="mt-1 text-danger-ink">{e}</p>)}
             {check.warnings.length > 0 && (
-              <details className="mt-2 border-t border-ink/10">
+              <details className="mt-2 border-t border-hairline">
                 <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
                   {check.warnings.length === 1 ? '1 warning to check' : `${check.warnings.length} warnings to check`}
                 </summary>

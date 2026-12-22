@@ -323,7 +323,7 @@ export default function GalleryPanel() {
     const who = shownNames(p);
     const headingId = `gallery-picture-${p.id}`;
     return (
-      <li key={p.id} className="flex flex-col gap-u8 border-t border-ink/10 py-u8 first:border-t-0">
+      <li key={p.id} className="flex flex-col gap-u8 border-t border-hairline py-u8 first:border-t-0">
         <div className="relative flex items-center gap-2.5">
           {/* As tall as the ⋯ beside it (44 on a touch screen and in the narrow layouts' finger-sized panels), so the hairline above has the same air as the one below. */}
           <img src={p.thumbnailUrl} alt="" loading="lazy" className="h-10 pointer-coarse:h-11 [.finger-controls_&]:h-11 w-16 shrink-0 rounded-lg bg-ink/5 object-cover" />
@@ -505,7 +505,7 @@ export default function GalleryPanel() {
               return (
                 <div key={folder} className="flex flex-col">
                   <FolderRow name={folder} count={inside.length} noun="picture" open={open} onToggle={() => toggleFolder(folder)} menu={folderMenu(folder)} />
-                  {open && <div className="ml-2 border-l border-ink/10 pl-2">{pictureList(inside)}</div>}
+                  {open && <div className="ml-2 border-l border-hairline pl-2">{pictureList(inside)}</div>}
                 </div>
               );
             })}

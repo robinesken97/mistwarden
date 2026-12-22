@@ -150,7 +150,7 @@ function BackupCodesLeftBanner({ left, onDismiss }: { left: number; onDismiss: (
   return (
     <div
       role="status"
-      className={`${low ? 'bg-warning/15 border-warning/40 text-warning-ink' : 'bg-moss-green/10 border-moss-green/30 text-brand-ink'} border-b text-sm px-4 py-2 flex items-center justify-center gap-3`}
+      className={`${low ? 'bg-warning/15 border-warning/40 text-warning-ink' : 'bg-moss-green/10 border-hairline text-brand-ink'} border-b text-sm px-4 py-2 flex items-center justify-center gap-3`}
     >
       <span>{text}</span>
       <button type="button" onClick={onDismiss} className="underline text-xs">

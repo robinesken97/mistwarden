@@ -61,7 +61,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 max-sm:items-end max-sm:p-0">
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="new-character-title"
-        className="flex max-h-[95dvh] w-full max-w-[840px] flex-col gap-5 overflow-y-auto rounded-[14px] border border-ink/12 bg-surface p-7 text-ink max-sm:rounded-b-none max-sm:border-b-0 max-sm:p-4">
+        className="flex max-h-[95dvh] w-full max-w-[840px] flex-col gap-5 overflow-y-auto rounded-[14px] border border-float-edge bg-surface p-7 text-ink max-sm:rounded-b-none max-sm:border-b-0 max-sm:p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 id="new-character-title" className="font-heading text-2xl font-bold leading-[1.2]">New character</h1>
@@ -114,7 +114,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
           </div>
         )}
 
-        <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4 max-sm:grid max-sm:grid-cols-2">
+        <div className="flex justify-end gap-2.5 border-t border-hairline pt-4 max-sm:grid max-sm:grid-cols-2">
           <button type="button" onClick={onClose} className="h-11 whitespace-nowrap rounded-[10px] border border-ink/12 px-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">Cancel</button>
           <button type="button" onClick={() => onChoose(way, campaign, join)}
             className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-brand px-5 font-bold text-brand-text hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">

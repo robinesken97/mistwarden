@@ -19,6 +19,7 @@ it('reads the stylesheets as text, so the check is looking at the right files', 
 it('wraps every --rgb-* variable in rgb()', () => {
   const bare = Object.entries(stylesheets).flatMap(([file, source]) =>
     source.split('\n').flatMap((line, i) =>
-      /(?<!rgba?\()var\(--rgb-/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : []));
+      // One channel variable naming another stays bare channels.
+      /(?<!rgba?\()var\(--rgb-/.test(line) && !/^\s*--rgb-[\w-]+:\s*var\(--rgb-[\w-]+\);/.test(line) ? [`${file}:${i + 1}: ${line.trim()}`] : []));
   expect(bare).toEqual([]);
 });

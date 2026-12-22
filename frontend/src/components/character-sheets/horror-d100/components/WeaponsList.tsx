@@ -137,7 +137,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
       ) : (
         <div className="sm:overflow-x-auto">
           <table className="w-full text-sm block sm:table">
-            <thead className="hidden sm:table-header-group bg-ink/10 border-b-2 border-ink/20">
+            <thead className="hidden sm:table-header-group bg-ink/10 border-b-2 border-hairline">
               <tr>
                 <th className="px-3 py-2 text-left font-semibold text-ink">Weapon</th>
                 <th className="px-3 py-2 text-left font-semibold text-ink">Skill</th>
@@ -171,7 +171,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                 return (
                 <tbody key={index} className="block sm:table-row-group border border-ink/20 rounded-md p-3 mb-3 sm:border-0 sm:rounded-none sm:p-0 sm:mb-0">
                 <tr
-                  className={`grid grid-cols-2 gap-x-3 gap-y-2 sm:table-row ${editable || hasNotes ? '' : 'sm:border-b sm:border-ink/20'} group ${rollsSkill ? 'cursor-pointer hover:not-has-[[data-not-a-roll]:hover]:bg-ink/5 select-none' : 'hover:bg-ink/5'}`}
+                  className={`grid grid-cols-2 gap-x-3 gap-y-2 sm:table-row ${editable || hasNotes ? '' : 'sm:border-b sm:border-hairline'} group ${rollsSkill ? 'cursor-pointer hover:not-has-[[data-not-a-roll]:hover]:bg-ink/5 select-none' : 'hover:bg-ink/5'}`}
                   onClick={rollsSkill ? () => onRoll!('1d100', skillPurpose) : undefined}
                   title={rollsSkill ? `Click to roll ${weapon.skill} (target: ${skillValue}%)` : undefined}
                   {...(rollsSkill ? sheetRoll : undefined)}
@@ -349,7 +349,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                 {/* The weapon's notes, under its row: a box in the editor,
                     and on the read-only sheet a line where there are any. */}
                 {(editable || hasNotes) && (
-                  <tr className="block sm:table-row sm:border-b sm:border-ink/20">
+                  <tr className="block sm:table-row sm:border-b sm:border-hairline">
                     <td colSpan={editable ? 9 : 8} className="block sm:table-cell pt-2 sm:pt-0 sm:px-3 sm:pb-2">
                       {editable ? (
                         <textarea

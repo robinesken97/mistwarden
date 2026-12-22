@@ -67,7 +67,7 @@ export default function SessionToolbar({
     <div className="flex items-center gap-1" role="toolbar" aria-label="DM tools">
       {TOOL_GROUPS.map((group, groupIndex) => (
         <div key={groupIndex} className="flex items-center gap-1">
-          {groupIndex > 0 && <div className="h-6 w-px bg-moss-green/20 mx-1" aria-hidden="true" />}
+          {groupIndex > 0 && <div className="h-6 w-px bg-hairline mx-1" aria-hidden="true" />}
           {group.map(({ key, label, icon }) => (
             <Tooltip key={key} content={label} side="bottom">
               <Button

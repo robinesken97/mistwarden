@@ -73,7 +73,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
     <SlideOver
       open={isOpen}
       onClose={onClose}
-      className="max-w-md bg-soft-cream border-l border-moss-green/20 shadow-2xl overflow-y-auto"
+      className="max-w-md bg-soft-cream border-l border-hairline shadow-2xl overflow-y-auto"
     >
       {/* Header */}
       <AtmosphereHead subtitle={isGM ? 'Moods, music and weather' : 'The music at the table'} />
@@ -100,7 +100,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         </section>
 
         {/* Info note */}
-        <div className="p-3 rounded-lg bg-moss-green/5 border border-moss-green/15">
+        <div className="p-3 rounded-lg bg-moss-green/5 border border-hairline">
           <p className="text-xs text-stone-gray">
             Moods, weather and music sync to all players in real time, and the music goes on when your page is closed. Each player taps Sound on once; they can turn their own device down. Atmosphere state is restored when players rejoin.
           </p>

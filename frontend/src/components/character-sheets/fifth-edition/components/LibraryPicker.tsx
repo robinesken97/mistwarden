@@ -436,7 +436,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
         {filterList.length > 0 && <div className={cn('-mb-2', !summary && '-mt-2')}><LibraryFilterRow inline>{filterList}</LibraryFilterRow></div>}
       </div>
       {/* The hairlines stand on the text line (this box); the scroll area inside reaches the card's edge, so the bar is in the margin and not on the Choose buttons. */}
-      <div className="flex min-h-0 flex-1 flex-col border-y border-ink/12">
+      <div className="flex min-h-0 flex-1 flex-col border-y border-hairline">
       <div ref={scrollRef} className={cn('relative min-h-0 flex-1 overflow-y-auto', SCROLL_TO_EDGE)}>
       <div ref={listRef} className="flow-root">
         {query.isLoading && <p className="py-6 text-sm text-ink-muted">Loading {what}...</p>}
@@ -448,7 +448,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
           const note = group !== undefined && toggles?.groupNote?.group === group ? toggles.groupNote.text : undefined;
           return (
           // The count is every match of the group, also past the 200 drawn. After a group whose last row is the chosen one, its fill stands in for the hairline, as between rows.
-          <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0 last:pb-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-ink/12')}>
+          <section key={group ?? ''} aria-label={group} className={cn('relative flow-root border-t pb-[calc(var(--grp-line)-var(--row-air))] first:border-t-0 last:pb-0', chosenId !== undefined && groups[g - 1]?.rows[groups[g - 1].rows.length - 1].id === chosenId ? 'border-transparent' : 'border-hairline')}>
             {group && (
               // ROWS group break: 16 px of ink on both sides of the group's hairline (the last row's 12 of air and the section's 4), 16 from the
               // sub-header's baseline to the first row's ink (--sub-gap, 12 of it that row's own air). flow-root: the first group's margin stays inside it.
@@ -474,7 +474,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                 const where = twice.has(r.id) && group ? ` (${group})` : '';
                 return (
                   // The chosen row's fill stands in for the hairlines on either side of it (r5 G1, as a menu's chosen row).
-                  <li key={r.id} className={cn('border-t', filled || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-ink/12')}>
+                  <li key={r.id} className={cn('border-t', filled || list[i - 1]?.id === chosenId ? 'border-transparent' : 'border-hairline')}>
                     {/* ROWS: the row air (12 px of ink, the 44 px button's frame included), the name cap-trimmed so the meta sits 8 px under it and the symbol and button centre on the text block. */}
                     <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', filled && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}

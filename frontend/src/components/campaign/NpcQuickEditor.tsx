@@ -663,7 +663,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
       className="max-w-sm bg-paper-white shadow-2xl overflow-y-auto flex flex-col"
     >
       {/* ── Header ── */}
-      <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
+      <div className="flex items-center gap-3 px-5 py-4 border-b border-hairline bg-parchment/60 sticky top-0 z-10">
         {/* Hidden file input for image upload */}
         <input
           ref={imageFileRef}
@@ -751,7 +751,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   )}
                   {isUploadingImage ? 'Uploading' : 'Upload'}
                 </button>
-                <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
+                <span aria-hidden="true" className="h-4 w-px self-center bg-hairline" />
                 {framedAssetId && (<>
                   <button
                     type="button"
@@ -760,7 +760,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   >
                     Adjust framing
                   </button>
-                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
+                  <span aria-hidden="true" className="h-4 w-px self-center bg-hairline" />
                 </>)}
                 <button
                   onClick={() => setShowImagePicker(false)}
@@ -811,7 +811,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             {current.creatureTemplateId && current.imageUrl && (
               <div className="mt-2 space-y-1.5">
                 {showDuplicateNamePrompt ? (
-                  <div className="rounded-ui border border-moss-green/30 bg-parchment/40 p-2.5 space-y-2">
+                  <div className="rounded-ui border border-hairline bg-parchment/40 p-2.5 space-y-2">
                     <p className="text-xs text-stone-gray">
                       This is an SRD creature. A custom copy will be created in your campaign library.
                     </p>
@@ -983,7 +983,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                   >
                     {editingStatBlock ? 'View' : 'Edit'}
                   </button>
-                  <span aria-hidden="true" className="h-4 w-px self-center bg-ink/20" />
+                  <span aria-hidden="true" className="h-4 w-px self-center bg-hairline" />
                   <button
                     onClick={handleRemoveStatBlock}
                     className="touch-target inline-flex items-center justify-center text-xs text-danger-ink hover:text-danger-ink transition-colors"

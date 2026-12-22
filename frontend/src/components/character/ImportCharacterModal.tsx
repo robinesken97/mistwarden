@@ -349,7 +349,7 @@ export default function ImportCharacterModal({
 
             {/* Data Preview */}
             <RowGroup title={isTemplate ? 'Sheet Data' : 'Character Data'}>
-              <div className="bg-paper rounded-sm border border-moss-green/20 p-3 max-h-48 overflow-y-auto">
+              <div className="bg-paper rounded-sm border border-hairline p-3 max-h-48 overflow-y-auto">
                 <pre className="text-xs text-ink-muted whitespace-pre-wrap">
                   {JSON.stringify(previewData.data, null, 2)}
                 </pre>

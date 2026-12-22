@@ -193,7 +193,7 @@ export function DisplaySettingsButton() {
           data-tour="display-panel"
           role="group"
           aria-label={DISPLAY_SETTINGS_LABEL}
-          className="absolute right-0 top-full z-80 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-ui border border-ink/10 bg-paper p-3 shadow-xl"
+          className="absolute right-0 top-full z-80 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-ui border border-float-edge bg-paper p-3 shadow-xl"
         >
           <h2 className="mb-2 text-sm font-semibold text-ink">{DISPLAY_SETTINGS_LABEL}</h2>
           <DisplaySettings />
