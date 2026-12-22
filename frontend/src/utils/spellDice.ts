@@ -87,11 +87,12 @@ export function damageParts(damage: string | null | undefined): DamagePart[] {
 
 /**
  * SRD spells whose damage is no part of casting them (a mishap, a rider on later hits, a punishment, retaliation, an accident):
- * no damage rolls with the cast, in any slot. The die stays in the Cast at block.
+ * no damage rolls with the cast, in any slot. The die stays in the Cast at block. A later attack, bite, failed save or blast counts here too.
+ * Left out on purpose: spells whose area deals its damage on entering it or on a turn (Moonbeam, Cloudkill, Weird). Their cast rolls it.
  */
 export const NO_DAMAGE_ON_CAST: ReadonlySet<string> = new Set([
-  'Bestow Curse', 'Branding Smite', 'Contact Other Plane', 'Dimension Door', 'Divine Favor', 'Dream', 'Earthquake', 'Fire Shield',
-  'Geas', 'Meld into Stone', 'Teleport', 'Web', 'Wish',
+  'Bestow Curse', 'Branding Smite', 'Contact Other Plane', 'Delayed Blast Fireball', 'Dimension Door', 'Divine Favor', 'Dream', 'Earthquake',
+  'Faithful Hound', 'Fire Shield', 'Flame Blade', 'Geas', 'Meld into Stone', 'Phantasmal Killer', 'Teleport', 'Web', 'Wish',
 ]);
 
 export interface SpellDamageInput {
