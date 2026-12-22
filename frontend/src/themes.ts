@@ -21,7 +21,7 @@
  */
 
 import { TOKEN_HUES } from './utils/tokenColours';
-import { AA_LARGE, ensureReadableChannels, ensureReadableOnAll, parseRgb, readableTextOn, relativeLuminance } from './utils/color';
+import { AA_LARGE, AA_TEXT, contrastRatioChannels, ensureReadableChannels, ensureReadableOnAll, parseRgb, readableTextOn, relativeLuminance } from './utils/color';
 
 export interface ThemeColors {
   brand: string;
@@ -398,6 +398,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
   ];
   const andInkWash = [...everywhere, ...onFill, over(colors.ink, basis.paper, 0.1), over(colors.ink, basis.bgSurface, 0.1)];
   const brandText = ensureReadableChannels('255 255 255', colors.brand);
+  const brandInk = ensureReadableOnAll(colors.brand, andItsTint(colors.brand));
 
   return {
     '--rgb-ink-secondary': ensureReadableOnAll(colors.inkSecondary, andInkWash),
@@ -416,7 +417,9 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
     '--rgb-danger-fill': ensureReadableChannels(colors.danger, '255 255 255'),
     // brand is a fill in ~290 places (buttons, borders) AND text in ~470.
     // The fill keeps the authored color; text uses this readable shade of it.
-    '--rgb-brand-ink': ensureReadableOnAll(colors.brand, andItsTint(colors.brand)),
+    '--rgb-brand-ink': brandInk,
+    // A symbol or figure on a brand-ink fill: a night blue, white where that fill is too dark for it.
+    '--rgb-on-brand': contrastRatioChannels('22 18 40', brandInk) >= AA_TEXT ? '22 18 40' : ensureReadableChannels('255 255 255', brandInk),
     '--rgb-accent-ink': ensureReadableOnAll(colors.accent, andItsTint(colors.accent)),
     '--rgb-spirit-ink': ensureReadableOnAll(colors.spirit, andItsTint(colors.spirit)),
     '--rgb-danger-ink': ensureReadableOnAll(colors.danger, andItsTint(colors.danger)),

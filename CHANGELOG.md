@@ -10,6 +10,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A token dragged with the mouse across one of these cards stays in your hand; dropped on a card it goes back.
 - The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.
 
+### Added (the head of the new sheet and stat block)
+- One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
+
+### Fixed (the slot level menu)
+- In the Cast and Add menus "level", the dice and "left" stand under each other in every row; on a narrow phone a long pact count wraps instead of running off the screen.
+
 ### Fixed (a higher slot rolls every damage of a spell)
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
 
