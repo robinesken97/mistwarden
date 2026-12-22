@@ -38,8 +38,16 @@ export default function RolledDie({ faces, value, size = 32, state }: RolledDieP
           <span key={i} aria-hidden="true" data-die-drawing={url} className="block shrink-0 bg-current"
             style={{ width: rem, height: rem, maskImage: `url("${url}")`, WebkitMaskImage: `url("${url}")`, maskSize: 'contain', WebkitMaskSize: 'contain', maskPosition: 'center', WebkitMaskPosition: 'center', maskRepeat: 'no-repeat', WebkitMaskRepeat: 'no-repeat' }} />
         ))
-        // From 24 px the number is bold and as high as a drawing's (.225 of the die); smaller it keeps the log's 16 px to stay readable.
-        : <DieBox className="border border-ink/20" style={{ minWidth: rem, height: rem, ...(size >= SMALLEST && { fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: `${(size * 0.31) / 16}rem` }) }}><span className={tone}>{value}</span></DieBox>}
+        : (
+          // A d3 or d7 has no drawing. From 24 px its number is drawn in SVG, bold and as high as a drawing's (.225 of the die); smaller it keeps the log's 16 px.
+          <DieBox className="relative border border-ink/20" style={{ minWidth: rem, height: rem }}>
+            {size < SMALLEST ? <span className={tone}>{value}</span> : (
+              <svg aria-hidden="true" viewBox={`0 0 ${size} ${size}`} className={cn('absolute inset-0 size-full overflow-visible fill-current font-sans font-bold', tone)}>
+                <text x="50%" y="50%" dy="0.36em" textAnchor="middle" fontSize={size * 0.31}>{value}</text>
+              </svg>
+            )}
+          </DieBox>
+        )}
     </span>
   );
 }
