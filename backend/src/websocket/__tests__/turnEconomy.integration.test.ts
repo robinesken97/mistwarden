@@ -114,11 +114,19 @@ afterAll(async () => {
 describe('the turn economy', () => {
   it('is cleared at the combatant\'s own turn start, and sent with the order', async () => {
     await start();
-    const sent = waitForEvent<CombatState>(player, 'initiative.state');
+    // The state of the start itself may still be on its way: wait for one with the Dash.
+    const sent = new Promise<CombatState>((resolve) => {
+      const take = (state: CombatState) => {
+        if (!state.combatants.find((c) => c.tokenId === 'brann')?.economy?.dashed) return;
+        player.off('initiative.state', take);
+        resolve(state);
+      };
+      player.on('initiative.state', take);
+    });
     expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'dash' })).ok).toBe(true);
     expect((await sent).combatants.find((c) => c.tokenId === 'brann')?.economy).toMatchObject({ action: true, dashed: true });
     expect((await call(gm, 'economy.set', { tokenId: 'brann', patch: { reaction: true, movementFt: 30 } })).economy)
-      .toEqual({ action: true, bonus: false, reaction: true, movementFt: 30, dashed: true, dashes: 1 });
+      .toEqual({ action: true, bonus: false, reaction: true, movementFt: 30, dashed: true, dashes: 1, taken: [{ action: 'dash', spent: true }] });
     await next(); // the cultist: Brann's is kept
     expect(economy('brann')).toMatchObject({ action: true, reaction: true });
     await next(); // Brann, round 2
@@ -157,6 +165,130 @@ describe('the turn economy', () => {
     expect(await effects()).toHaveLength(1);
     await next(); // Brann's next turn
     expect(await effects()).toHaveLength(0);
+  });
+});
+
+describe('taking a Dash or Disengage back', () => {
+  const use = (extra: Record<string, unknown> = {}, action = 'dash') => call(player, 'economy.use', { tokenId: 'brann', action, ...extra });
+  const undo = (of: number, action = 'dash') => call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action, of } } });
+
+  it('takes the last Dash only and frees the slot it used', async () => {
+    await start();
+    expect((await use()).ok).toBe(true);
+    expect((await use({ slot: 'bonus', ki: true })).economy)
+      .toMatchObject({ action: true, bonus: true, dashes: 2, taken: [{ action: 'dash', spent: true }, { action: 'dash', bonus: true, spent: true, ki: true }] });
+    expect((await undo(2)).economy).toMatchObject({ action: true, bonus: false, dashed: true, dashes: 1, taken: [{ action: 'dash', spent: true }] });
+    const last = (await undo(1)).economy!;
+    expect(last).toEqual({ action: false, bonus: false, reaction: false, movementFt: 0, dashed: false });
+  });
+
+  it('takes nothing back twice, nor where none was taken', async () => {
+    await start();
+    expect(await undo(1)).toEqual({ ok: false, error: 'Already taken back.' });
+    await use();
+    await use({ slot: 'bonus' });
+    expect((await undo(2)).ok).toBe(true);
+    // A second tap or a second device still counts two.
+    expect(await undo(2)).toEqual({ ok: false, error: 'Already taken back.' });
+    expect(economy('brann')).toMatchObject({ action: true, dashes: 1 });
+  });
+
+  it('frees no slot it did not spend: by hand, or already given back by hand', async () => {
+    await start();
+    await automation({ standardActions: 'manual' });
+    await use({ slot: 'bonus' });
+    await call(player, 'economy.set', { tokenId: 'brann', patch: { bonus: true } });
+    expect((await undo(1)).economy).toMatchObject({ bonus: true, dashed: false });
+    await automation({});
+    await use({ slot: 'bonus' }, 'disengage').then((a) => expect(a.error).toBe('The bonus action is used this turn.'));
+    await call(player, 'economy.set', { tokenId: 'brann', patch: { bonus: false } });
+    await use({ slot: 'bonus' }, 'disengage');
+    await call(player, 'economy.set', { tokenId: 'brann', patch: { bonus: false } });
+    await call(player, 'economy.set', { tokenId: 'brann', patch: { bonus: true } }); // spent on something else
+    expect((await undo(1, 'disengage')).economy).toMatchObject({ bonus: true, disengaged: false });
+  });
+
+  it('keeps the movement already made, and forgets the record where an old client drops the Dash', async () => {
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', speed: 30, hp: { current: 10, maximum: 10, temporary: 0 } }) } });
+    await start();
+    await use();
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 45 } });
+    expect(await undo(1)).toEqual({ ok: false, error: 'Already moved with it' });
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 0 } });
+    const dropped = (await call(player, 'economy.set', { tokenId: 'brann', patch: { dashed: false } })).economy!;
+    expect(dropped).toMatchObject({ dashed: false });
+    expect(dropped.taken).toBeUndefined();
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } }) } });
+  });
+
+  it.each([0, 45])('keeps the Dash and the %i feet walked where the action is freed by hand, and takes a second', async (feet) => {
+    await start();
+    await use();
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: feet } });
+    expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { action: false } })).economy)
+      .toMatchObject({ action: false, dashed: true, dashes: 1, movementFt: feet });
+    expect((await use()).economy).toMatchObject({ action: true, dashes: 2, movementFt: feet });
+  });
+
+  it('frees only the bonus action slot where the move was walked with, and no second time by Take back', async () => {
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', speed: 30, hp: { current: 10, maximum: 10, temporary: 0 } }) } });
+    await start();
+    const tap = (action: string) => call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action, of: 1, slot: 'bonus' } } });
+    for (const action of ['dash', 'disengage']) {
+      await use({ slot: 'bonus', ki: true }, action);
+      await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 45 } });
+      // The square tells for a Disengage.
+      if (action === 'disengage') await move('brann', 4);
+      const freed = await tap(action);
+      expect(freed).not.toHaveProperty('ki');
+      expect(freed.economy).toMatchObject({ bonus: false, movementFt: 45 });
+      expect(freed.economy!.taken!.at(-1)).toMatchObject({ action, bonus: true, ki: true });
+      expect(freed.economy!.taken!.at(-1)).not.toHaveProperty('spent');
+      expect((await undo(1, action)).ok).toBe(false);
+      // Stale by then: nothing holds the slot any more.
+      expect(await tap(action)).toEqual({ ok: false, error: 'Already taken back.' });
+    }
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } }) } });
+  });
+
+  it('keeps a Disengage once it was walked with, not for steps taken before it', async () => {
+    await start();
+    await move('brann', 2);
+    await use({ slot: 'bonus', ki: true }, 'disengage');
+    expect(await undo(1, 'disengage')).toMatchObject({ ok: true, ki: true });
+    await use({ slot: 'bonus', ki: true }, 'disengage');
+    await move('brann', 4);
+    expect(await undo(1, 'disengage')).toEqual({ ok: false, error: 'Already moved while disengaged.' });
+    expect(economy('brann')).toMatchObject({ bonus: true, disengaged: true });
+    // Put back on the square it was taken on (the DM's correction), it counts as not walked.
+    await move('brann', 2);
+    expect((await undo(1, 'disengage')).ok).toBe(true);
+  });
+
+  it('counts standing up as no walk, and by hand compares the feet', async () => {
+    const sheet = (more: object) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 }, ...more }) } });
+    await sheet({ speed: 30 });
+    await start();
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('brann', 1, { controlledBy: playerId, type: 'player', disposition: null, characterId: charId, conditions: ['prone'] })]) } });
+    await use({ slot: 'bonus' }, 'disengage');
+    expect((await call(player, 'economy.use', { tokenId: 'brann', action: 'standUp' })).economy!.movementFt).toBeGreaterThan(0);
+    // This one cost no ki.
+    const back = await undo(1, 'disengage');
+    expect(back.ok).toBe(true);
+    expect(back).not.toHaveProperty('ki');
+    await automation({ movement: 'manual' });
+    await use({ slot: 'bonus' }, 'disengage');
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 45 } });
+    expect(await undo(1, 'disengage')).toEqual({ ok: false, error: 'Already moved while disengaged.' });
+    await sheet({});
+  });
+
+  it('is the player\'s own token only, and the record goes to nobody else', async () => {
+    await start();
+    expect((await call(player, 'economy.set', { tokenId: 'cultist', patch: { undo: { action: 'dash', of: 1 } } })).error).toBe('You can only act for your own token');
+    const seen = waitForEvent<CombatState>(player, 'initiative.state');
+    await call(gm, 'economy.use', { tokenId: 'cultist', action: 'dash' });
+    expect((await seen).combatants.find((c) => c.tokenId === 'cultist')?.economy?.taken).toBeUndefined();
   });
 });
 

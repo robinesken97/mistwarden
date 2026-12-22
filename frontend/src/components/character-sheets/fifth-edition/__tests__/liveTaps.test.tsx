@@ -109,6 +109,12 @@ describe('spell slots', () => {
 });
 
 describe('the slots strip: chips with pips, a number past eight', () => {
+  it('offers Stabilize to a dying creature on a sheet that has no death saves stored', () => {
+    render(<FifthEditionCharacterView character={fifthEditionCharacter({ hp: { current: 0, maximum: 30, temporary: 0 }, deathSaves: undefined })} live={live({ death: { stabilize: vi.fn(), revive: vi.fn() } })} />);
+    expect(screen.queryByRole('heading', { name: 'Death Saves' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Stabilize' })).toBeInTheDocument();
+  });
+
   const edge = (totals: number[]) => fifthEditionCharacter({
     spellcasting: { ability: 'intelligence', spells: [], slots: Object.fromEntries(totals.map((total, i) => [String(i + 1), { total, expended: 1 }])) },
   });

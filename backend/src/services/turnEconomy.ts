@@ -65,7 +65,7 @@ import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '.
 import { rollForMember } from './dice';
 import { skillCheckExpression } from './effectClock';
 import { resendInitiativeState } from './initiative';
-import { getState, setState, economyOf, freshEconomy, type TurnEconomy } from '../websocket/initiativeState';
+import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
@@ -199,8 +199,15 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : 'The action is used this turn.';
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
+    const move = data.action === 'dash' || data.action === 'disengage'
+      ? {
+          action: data.action, ...(slot === 'bonus' && { bonus: true as const }), ...(spend && { spent: true as const }), ...(data.ki && { ki: true as const }),
+          ...(data.action === 'disengage' && { movementFt: e.movementFt, at: { ...found.token.position } }),
+        }
+      : null;
     return {
       ...e,
+      ...(move && { taken: [...(e.taken ?? []), move] }),
       ...(spend && { [slot]: true }),
       ...(data.action === 'dash' && { dashed: true, dashes: e.dashed ? (e.dashes ?? 1) + 1 : 1 }),
       ...(data.action === 'disengage' && { disengaged: true }),
@@ -285,30 +292,71 @@ async function standUp(io: Server, actor: EconomyActor, token: Token, settings: 
   return changed;
 }
 
+const TAKEN_BACK = 'Already taken back.';
+
+/**
+ * The economy with its last `action` (with `slot`, the one that marked the bonus action) taken back and the slot that one marked free again, and whether it had cost ki; a
+ * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted.
+ */
+function takeBack(e: TurnEconomy, { action, of, slot }: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at']): { economy: TurnEconomy; ki?: true } | string {
+  const taken = e.taken ?? [];
+  const at = taken.reduce((last, t, i) => (t.action === action && (!slot || (t.spent && t.bonus)) ? i : last), -1);
+  if (at < 0 || taken.filter((t) => t.action === action).length !== of) return TAKEN_BACK;
+  const gone = taken[at];
+  // What was walked since went without opportunity attacks: the Disengage has done its work. Where the movement is counted
+  // the square tells (standing up costs feet and leaves no square), else the feet.
+  const walked = standsAt && gone.at
+    ? standsAt.x !== gone.at.x || standsAt.y !== gone.at.y
+    : gone.movementFt !== undefined && e.movementFt > gone.movementFt;
+  if (walked) return 'Already moved while disengaged.';
+  const next: TurnEconomy = { ...e, taken: taken.filter((_, i) => i !== at), ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
+  const dashes = (e.dashes ?? 1) - 1;
+  return { economy: action === 'disengage' ? { ...next, disengaged: of > 1 } : { ...next, dashed: dashes > 0, dashes }, ...(gone.ki && { ki: true as const }) };
+}
+
+/** The record after a change by hand: a dropped Dash or Disengage forgets it, a slot given back is not freed a second time. */
+function keptMoves(taken: TakenMove[], patch: { action?: boolean; bonus?: boolean; dashed?: boolean; disengaged?: boolean }): TakenMove[] {
+  return taken
+    .filter((t) => (t.action === 'dash' ? patch.dashed : patch.disengaged) !== false)
+    .map(({ spent, ...t }) => ({ ...t, ...(spent && (t.bonus ? patch.bonus : patch.action) !== false && { spent }) }));
+}
+
 /** Change the economy by hand. `surprised` is the DM's, and marks the combatant rather than its turn. */
-export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy }>> {
+export async function setEconomy(io: Server, actor: EconomyActor, data: EconomySet): Promise<Outcome<{ economy: TurnEconomy; ki?: true }>> {
   const found = await controlledCombatant(actor, data.tokenId);
   if (!found.ok) return found;
-  const { readied, moving, surprised, ...patch } = data.patch;
+  const { readied, moving, surprised, undo, ...patch } = data.patch;
   if (surprised !== undefined && actor.role !== 'GM') return refuse('Only the DM can mark a creature surprised');
   // Surprise alone may be marked before the fight starts, as the DM sets the order up.
-  if (surprised !== undefined && readied === undefined && moving === undefined && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
+  if (surprised !== undefined && readied === undefined && moving === undefined && !undo && Object.keys(patch).length === 0 && !getState(actor.campaignId).active) {
     markSurprised(actor.campaignId, data.tokenId, surprised);
     await resendInitiativeState(io, actor.campaignId);
     const entry = getState(actor.campaignId).combatants.find((c) => c.tokenId === data.tokenId);
     return { ok: true, economy: entry ? economyOf(entry) : freshEconomy() };
   }
-  const settings = patch.movementFt !== undefined || patch.dashed !== undefined ? await campaignSettings(actor.campaignId) : null;
+  const dropsDash = patch.dashed === false || undo?.action === 'dash';
+  const settings = patch.movementFt !== undefined || patch.dashed !== undefined || undo ? await campaignSettings(actor.campaignId) : null;
   const counted = !!settings && movementRule(settings.automation) === 'auto';
   if (counted && patch.movementFt !== undefined && actor.role !== 'GM') return refuse('Only the DM can change the feet moved');
   // Dash doubles the budget, so a player gets it from the action (economy.use), never by hand.
   if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
-  const speeds = counted && patch.dashed === false ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
+  const speeds = counted && dropsDash ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
+  let ki: true | undefined;
+  // A tapped bonus action field still frees its slot where the move has to stand (walked with): kept on record, no ki back.
+  const stands = (e: TurnEconomy, refusal: string) => (undo?.slot ? { ...e, bonus: false, taken: keptMoves(e.taken!, { bonus: false }) } : refusal);
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
-    const next: TurnEconomy = { ...e, ...patch };
+    const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined) : { economy: e };
+    if (typeof back === 'string') return back === TAKEN_BACK ? back : stands(e, back);
+    ({ ki } = back);
+    const next: TurnEconomy = { ...back.economy, ...patch };
     const speed = speeds && e.dashed ? turnSpeed(speeds, e.moving) : null;
-    if (speed !== null && next.movementFt > movementBudgetFt(speed, {})) return 'Already moved with it';
+    if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) {
+      ki = undefined;
+      return stands(e, 'Already moved with it');
+    }
     if (!next.dashed) delete next.dashes;
+    if (next.taken) next.taken = keptMoves(next.taken, patch);
+    if (!next.taken?.length) delete next.taken;
     if (readied === null) delete next.readied;
     if (moving === null) delete next.moving;
     else if (moving) next.moving = moving;
@@ -319,7 +367,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   await resendInitiativeState(io, actor.campaignId);
   // Marked on its own turn: the turn prompt is said now.
   if (surprised && getState(actor.campaignId).currentTokenId === data.tokenId) await promptSurprise(io, actor.campaignId);
-  return changed;
+  return { ...changed, ...(ki && { ki }) };
 }
 
 /** Mark a combatant of the fight surprised, or not. */

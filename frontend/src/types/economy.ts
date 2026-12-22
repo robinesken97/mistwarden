@@ -33,7 +33,12 @@ export interface TurnEconomy {
   moving?: 'climb' | 'swim';
   /** This turn's weapon changes that were free (`economy.equip`); the GM and the token's player see it. Absent for none; cleared with the turn. */
   weaponChanges?: number;
+  /** Each Dash and Disengage taken this turn, in order (`economy.set` `undo` takes the last back); the GM and the token's player see it. */
+  taken?: TakenMove[];
 }
+
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether it cost ki, and for a Disengage the feet moved and the square stood on when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number; at?: { x: number; y: number } }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
 export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 'ready' | 'search' | 'useObject';
@@ -51,6 +56,8 @@ export interface EconomyUseRequest {
   slot?: 'action' | 'bonus';
   spend?: boolean;
   trigger?: string;
+  /** It cost 1 ki (Step of the Wind): kept on the record so taking it back returns it. */
+  ki?: true;
 }
 
 /** `economy.set`: the economy by hand; `readied: null` drops a readied action. */
@@ -64,10 +71,13 @@ export interface EconomySetRequest {
     moving?: 'climb' | 'swim' | null;
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
     surprised?: boolean;
+    /** Take the last Dash or Disengage back and free the slot it marked; `of` is how many there are, so it happens once. */
+    undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' };
   };
 }
 
-export type EconomyAck = { ok: true; economy: TurnEconomy } | { ok: false; error: string };
+/** `ki`: the move an `undo` took back had cost ki, so it goes back to the sheet. */
+export type EconomyAck = { ok: true; economy: TurnEconomy; ki?: true } | { ok: false; error: string };
 
 /**
  * `economy.equip`: a change of equipment, charged as the campaign's rules say

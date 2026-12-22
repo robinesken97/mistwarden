@@ -29,7 +29,7 @@ import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } fro
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
-import { fifthEditionSaveBreakdown, formatModifier, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
+import { exhaustionRuleOf, fifthEditionSaveBreakdown, formatModifier, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
@@ -48,6 +48,7 @@ import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTab
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useFeaturePools } from './useFeaturePools';
+import { useDeathActions } from './useDeathActions';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
@@ -312,6 +313,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
     }
   };
+  const death = useDeathActions(move, secretRoll ? undefined : say, exhaustionRuleOf(rules));
   const featurePools = useFeaturePools({
     move, say,
     table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,
@@ -547,6 +549,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const live: SheetLive | undefined = canEdit ? {
     featurePools,
+    death,
     hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';

@@ -1121,6 +1121,9 @@ select:not([multiple], [size]) {
 .slot-quantity:has([role=combobox]) { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
 /* The slot's width is the row's inline --slots. */
 .library-row-slots:has(> .library-row-cell > .slot-quantity input) { --slots: 4rem !important; }
+/* The revival spells (DeathButtons): the hit points, the penalty, how long dead. Where the three do not fit on one line, how long dead starts its own, in every row alike. */
+[data-revival] { container-type: inline-size; }
+@container (width < 36rem) { [data-revival] .library-row-parts > :nth-child(3) { flex-basis: 100%; } }
 /* Under an attack, whose roll tiles are 44 px: a row's ring stands centred in a column as wide, so rings, tiles and text stand on the attack's two lines; --row-text is where that text starts. */
 [data-attack-entry] { --row-text: 3.5rem; }
 [data-attack-entry] .library-row-static.library-row-slots { grid-template-columns: 2.75rem minmax(0, 1fr) var(--slots,); }
