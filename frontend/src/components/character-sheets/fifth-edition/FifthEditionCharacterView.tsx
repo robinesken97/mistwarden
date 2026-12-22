@@ -359,9 +359,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const tableMods = useMemo(() => modsWith(tableEffects), [modsWith, tableEffects]);
   // A roll the players read leaves GM-only effects out whole (dice, bonus, advantage), as the server's rolls do (services/effectClock.ts effectsOn).
   const rolledEffects = useMemo(() => (rollRules?.secret ? tableEffects : tableEffects.filter((e) => !e.hidden)), [tableEffects, rollRules?.secret]);
+  const heldBack = useMemo(() => tableEffects.filter((e) => !rolledEffects.includes(e)), [tableEffects, rolledEffects]);
   const rolledMods = useMemo(() => modsWith(rolledEffects), [modsWith, rolledEffects]);
   /** What the GM reads with a test such an effect would have changed. */
-  const leftOut = (on: RollSelector): string[] => (rolledEffects.length < tableEffects.length && collectModifiers({ applied: tableEffects.filter((e) => e.hidden && !e.pending && !e.effect.off).map((e) => e.effect) })
+  const leftOut = (on: RollSelector): string[] => (heldBack.length > 0 && collectModifiers({ applied: heldBack.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) })
     .some(({ modifier: m }) => ('target' in m ? [`${on.kind}.all`, `${on.kind}.${on.ability}`, `skill.${on.skill}`, `${on.skill}`].includes(m.target) : m.kind === 'roll' && m.on.kind === on.kind && (!m.on.ability || m.on.ability === on.ability)))
     ? ['A hidden effect is not counted, the roll is public.'] : []);
   /** The dice effects add to a save or a check (Bless, Bane), as they follow its d20: "+1d4". */
@@ -1058,7 +1059,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} characterId={character.id}
+            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id}
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
@@ -1119,7 +1120,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         concentration: data.concentration && <ConcentrationTile held={data.concentration} live={live} />,
         actions: (actions, reactions) => (
           <SheetAttacksList form={{ actions, reactions }} opened={{ keys: openAttacks, toggle: toggleAttack }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} characterId={character.id} />
+            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id} />
         ),
         standard: <StandardActionsSection characterId={character.id} />,
         // They stay on the character in a form: the Overview's own blocks, in its order (Conditions, then Active Effects).

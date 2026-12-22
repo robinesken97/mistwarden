@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (small numbers of the 5E rules)
 - Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
-- Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). The sheet's roll menu tells the DM where one was left out. Secret rolls count them.
+- Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). A hidden Hunter's Mark keeps its row under the weapon, its switch off. The sheet's roll menu tells the DM where one was left out. Secret rolls count them.
 - A spell entered on the sheet by hand with its numbers and running on the table at once (Bless) counts once: in rolls, the Armor Class and the hit point maximum, in a form (Wild Shape, Polymorph) too.
 - Death saves count the table's bonuses to every saving throw (Aura of Protection, Bless) and roll with disadvantage from exhaustion 3 or advantage (Beacon of Hope), where conditions on rolls are automatic. A d20 typed in by hand takes the fixed bonuses only.
 - The checks of Grapple and Shove roll with the advantage, disadvantage and bonus dice that apply to each side (conditions, effects, exhaustion, a heavy load), where conditions on rolls are automatic.
