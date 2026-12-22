@@ -61,7 +61,7 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
     <div aria-hidden className="col-span-full mt-u6 border-t border-hairline max-sm:mx-3" />
     <div className="col-span-full grid min-h-11 grid-cols-subgrid items-center pt-u6">
       <span className={`col-span-2 col-start-2 mx-1.5 text-base ${CAP}`}>{against}</span>
-      <span className={`col-start-4 justify-self-end text-sm font-semibold ${CAP}`}>+</span>
+      <span className={`col-start-4 justify-self-end text-sm font-medium text-ink-muted ${CAP}`}>+</span>
       <span className={`col-start-5 justify-self-center text-base whitespace-nowrap ${CAP}`}><DiceFigure dice={versus.dice} /></span>
       <span className="col-span-2 col-start-7 mx-1.5 flex justify-self-end">{toggle}</span>
     </div>

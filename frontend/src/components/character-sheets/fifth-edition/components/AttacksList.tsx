@@ -178,7 +178,7 @@ interface RiderContext {
 /** The dice with their damage symbol behind them (a type without dice: symbol and word), then one key fact: the second line of every row of the "Can be added" block. */
 const extraParts = (type: DamageType | null | undefined, dice: string | null, fact: React.ReactNode, /** A higher slot or the target adds to these dice. */ more = false): React.ReactNode[] => [
   type && !dice ? <TypeName key="type" type={type} /> : null,
-  dice ? <span key="dice" className="whitespace-nowrap"><DiceFigure dice={dice} type={type} size={18} />{more && <span className="font-semibold text-ink">+</span>}</span> : null,
+  dice ? <span key="dice" className="whitespace-nowrap"><DiceFigure dice={dice} type={type} size={18} />{more && <span className="font-medium text-ink-muted">+</span>}</span> : null,
   fact,
 ].filter(Boolean);
 
