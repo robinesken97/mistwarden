@@ -115,8 +115,8 @@ export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };
 
 /** `effect.mark`'s answer: where the mark is now (a character's id, or a token's). */
 export type EffectMarkAck = { ok: true; markTargetId: string } | { ok: false; error: string };
-/** `effect.dispel`'s answer (backend services/effectDispel.ts): whether it ended, and the check where one was rolled. */
-export type EffectDispelAck = { ok: true; ended: boolean; check?: { dc: number; total: number; bonus: number } } | { ok: false; error: string };
+/** `effect.dispel`'s answer (backend services/effectDispel.ts): whether it ended, and the check where one was rolled, its `dc` only to who is told the spell's level. */
+export type EffectDispelAck = { ok: true; ended: boolean; check?: { dc?: number; total: number; bonus: number } } | { ok: false; error: string };
 /** `effect.dispel`: Dispel Magic on one effect, with a slot of 3rd to 9th level, from a caster's sheet. */
 export interface EffectDispelRequest { id: string; slotLevel: number; casterCharacterId?: string; spellLevel?: number; checkBonus?: number; /** The caster's sheet spent the slot already (Dispel Magic cast from its spell list): nothing more is spent. */ slotSpent?: boolean }
 
