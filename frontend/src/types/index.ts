@@ -1769,6 +1769,8 @@ export interface DiceRollEvent {
   /** The token rolled for, on its map: the server names the roll by it. */
   tokenId?: string;
   mapId?: string;
+  /** The sheet the roll is made from, of any game system: the server gives its name only to who may know it (`characterId` below is the reroll rules'). */
+  sheetId?: string;
   /** A foretold d20 of this character spent as the roll's d20: the server checks the sheet holds it and takes it out. */
   foretold?: { characterId: string; value: number };
   /**

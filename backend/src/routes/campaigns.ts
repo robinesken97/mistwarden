@@ -48,9 +48,9 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
-import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
+import { membershipForReader, readableSheetIds, rollSheetsRead, sheetReadRule } from '../services/sheetHp';
 import { classIcon } from '../utils/tokenIcons';
-import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollSheet, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -2290,23 +2290,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
     // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
     const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
-    // A roll from a sheet some member may not read whole is stored under the token's name, the sheet's in
-    // `breakdown.sheet` (services/dice.ts): the sheet's name goes back only to who reads that sheet whole, and the key to no one.
-    // A roll whose creature the reader is not sent by name (utils/logVisibility.ts rollNamedTo) names neither.
-    const sheetIds = [...new Set(rolls.flatMap((r) => rollSheet(r.breakdown)?.characterId ?? []))];
-    const sheets = isGM || sheetIds.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: sheetIds }, campaignId }, select: { id: true, userId: true } });
-    const reader = { userId, role: req.campaignMembership?.role };
-    const mayRead = (await sheetReadRule(campaignId, sheets, [reader])).whole;
-    const readsSheet = (breakdown: unknown) => {
-      const sheet = rollSheet(breakdown);
-      return !!sheet && (isGM || sheets.some((c) => c.id === sheet.characterId && mayRead(reader, c)));
-    };
-    const shown = (breakdown: unknown, characterName: string | null, unnamed: boolean) => {
-      const sheet = rollSheet(breakdown);
-      if (!sheet) return { breakdown: withoutAudience(breakdown), characterName };
-      const { sheet: _kept, ...rest } = withoutAudience(breakdown as Record<string, unknown>);
-      return { breakdown: rest, characterName: !unnamed && readsSheet(breakdown) ? sheet.name : characterName };
-    };
+    // A roll from a sheet some member may not read whole names it as its reader may know it (utils/logVisibility.ts rollAsSentTo).
+    const readsSheet = await rollSheetsRead(campaignId, rolls.map((r) => r.breakdown), { userId, role: req.campaignMembership?.role });
 
     // Shaped to match the `dice.rolled` socket payload so the panel can hold
     // replayed and live rolls in one list without special-casing either.
@@ -2316,7 +2301,8 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
         id: roll.id,
         userId: sent.anonymous ? null : roll.userId,
         userName: sent.anonymous ? null : roll.user?.displayName ?? null,
-        ...shown(roll.breakdown, sent.characterName, sent.unnamed),
+        breakdown: withoutAudience(roll.breakdown),
+        characterName: sent.characterName,
         expression: roll.expression,
         result: roll.result,
         purpose: sent.purpose,

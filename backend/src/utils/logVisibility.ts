@@ -23,7 +23,7 @@ export const messagesVisibleTo = (userId: string, isGM = false): Prisma.MessageW
  * so its name reads "Unknown creature"). No migration; the ids never leave the server (`withoutAudience`).
  */
 export interface RollAudience { sentTo: string[]; shapeOnly: string[] }
-const AUDIENCE_KEYS = ['sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight'] as const;
+const AUDIENCE_KEYS = ['sheet', 'sentTo', 'shapeOnly', 'namedTo', 'alsoNames', 'attackRollId', 'critical', 'critMin', 'fight'] as const;
 
 export function rollAudience(breakdown: unknown): RollAudience {
   const b = (breakdown && typeof breakdown === 'object' ? breakdown : {}) as Record<string, unknown>;
@@ -125,10 +125,12 @@ const rollAlsoNames = (breakdown: unknown): string[] => {
 
 /**
  * What a roll from a sheet some member may not read whole keeps in its breakdown (services/dice.ts): the sheet's name, and
- * the purpose and label as such a member reads them, without that name and without its features' (absent before 2026-12-22).
+ * the purpose and label as such a member reads them, without that name and without its features', and what each member was
+ * told the creature is called then, under their user id (`names`; a member who joined later reads the roll's own name).
+ * The last three are absent before 2026-12-22.
  */
 export const rollSheet = (breakdown: unknown) =>
-  (breakdown as { sheet?: { characterId: string; name: string | null; purpose?: string | null; label?: string | null } } | null)?.sheet;
+  (breakdown as { sheet?: { characterId: string; name: string | null; purpose?: string | null; label?: string | null; names?: Record<string, string> } } | null)?.sheet;
 
 /**
  * What a stored roll reads as to this viewer: a roll sent to members by sight is a public one to them, the roller included
@@ -142,11 +144,16 @@ export function rollAsSentTo(
   isGM: boolean,
   readsSheet = false,
 ): { secret: boolean; characterName: string | null; anonymous: boolean; unnamed: boolean; purpose: string | null; label: string | null } {
-  const sheet = isGM || readsSheet || roll.userId === viewerId ? undefined : rollSheet(roll.breakdown);
-  const { purpose = roll.purpose, label = roll.label } = sheet ?? {};
-  const words = withoutNames({ characterName: roll.characterName, purpose: purpose ?? null, label: label ?? null }, [sheet?.name], roll.characterName ?? undefined);
+  const sheet = rollSheet(roll.breakdown);
+  const own = { characterName: roll.characterName, purpose: roll.purpose ?? null, label: roll.label ?? null };
+  const words = !sheet ? own
+    : isGM || readsSheet ? { ...own, characterName: sheet.name }
+    : {
+      ...withoutNames({ ...own, purpose: sheet.purpose ?? own.purpose, label: sheet.label ?? own.label }, [sheet.name], roll.characterName ?? undefined),
+      characterName: sheet.names && Object.hasOwn(sheet.names, viewerId) ? sheet.names[viewerId] : roll.characterName,
+    };
   const unnamed = unnamedTo(roll, viewerId, isGM);
-  const told = unnamed ? withoutNames(words, [roll.characterName, rollSheet(roll.breakdown)?.name, ...rollAlsoNames(roll.breakdown)]) : words;
+  const told = unnamed ? withoutNames(words, [roll.characterName, sheet?.name, ...rollAlsoNames(roll.breakdown)]) : words;
   const as = { secret: roll.secret, ...told, anonymous: false, unnamed };
   const { sentTo, shapeOnly } = rollAudience(roll.breakdown);
   if (isGM || !roll.secret || sentTo.length === 0) return as;

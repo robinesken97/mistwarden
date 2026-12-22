@@ -2,8 +2,10 @@
 /**
  * A roll, or a line in the chat, made for a creature whose sheet not every member reads names it to nobody who may not
  * know it: whichever field of the roll says whose it is (services/dice.ts), and for a line by the sheet it is said for
- * (services/chat.ts). A creature no player is sent does nothing the players hear of. A player's own character is named
- * as before, and the GM reads everything under the sheet's name.
+ * (services/chat.ts). A creature with a token no player is sent does nothing the players hear of; one with no token at
+ * all acts in the open as "Unknown creature". A player's own character is named as before, and the GM reads everything
+ * under the sheet's name. The last table holds every kind of roll against every reader: live, the history and the AI
+ * summary must say the same.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -17,6 +19,8 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { visibleLog } from '../../services/playerAi';
+import * as effects from '../../services/effects';
+import { rollForMember } from '../../services/dice';
 
 jest.setTimeout(60000);
 
@@ -27,6 +31,9 @@ const NPC = 'Orvane Thistle';
 const UNKNOWN = 'Unknown creature';
 /** What tells who the NPC is, or what it can do: its name and its features'. */
 const TELLS = /Orvane|Thistle|Quorble/;
+/** An NPC sheet of the GM's from before the mark (Character.npc null), an NPC a player owns, and an NPC sheet named as a common creature. */
+const UNMARKED = 'Sable Fenwick';
+const COMPANION = 'Rook Ashdown';
 
 type Who = 'gm' | 'alice' | 'bob';
 const WHO = ['gm', 'alice', 'bob'] as const;
@@ -34,7 +41,7 @@ type Roll = { id: string; characterName: string | null; purpose: string | null; 
 type Line = { id: string; content: string; type: string; metadata?: unknown };
 
 let server: WsTestServer;
-let campaignId: string, mapId: string, otherMapId: string, npcId: string, pcId: string;
+let campaignId: string, mapId: string, otherMapId: string, npcId: string, pcId: string, unmarkedId: string, companionId: string, goblinId: string;
 const ids = {} as Record<Who, string>;
 const sockets = {} as Record<Who, ClientSocket>;
 const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
@@ -80,12 +87,16 @@ const linesOf = async (who: Who, id: string) => ((await agents[who].get(`/api/ca
 beforeAll(async () => {
   for (const who of WHO) ids[who] = (await createTestUser({ email: email(who), displayName: `Names ${who}` })).id;
   campaignId = (await prisma.campaign.create({ data: { name: `Names ${runId}`, ownerId: ids.gm, vibeSettings: {}, gameSystem: 'FIFTH_EDITION' } })).id;
-  npcId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: NPC, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(NPC)) } })).id;
+  npcId = (await prisma.character.create({ data: { userId: ids.gm, campaignId, name: NPC, npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(NPC)) } })).id;
   pcId = (await prisma.character.create({ data: { userId: ids.alice, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Aldra')) } })).id;
+  const npcSheet = async (owner: Who, name: string, npc: true | null) => (await prisma.character.create({ data: { userId: ids[owner], campaignId, name, npc, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(name)) } })).id;
+  unmarkedId = await npcSheet('gm', UNMARKED, null);
+  companionId = await npcSheet('alice', COMPANION, true);
+  goblinId = await npcSheet('gm', 'Goblin', true);
   await prisma.campaignMembership.createMany({
     data: [
-      { userId: ids.gm, campaignId, role: 'GM', characterIds: [npcId] },
-      { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [pcId] },
+      { userId: ids.gm, campaignId, role: 'GM', characterIds: [npcId, unmarkedId, goblinId] },
+      { userId: ids.alice, campaignId, role: 'PLAYER', characterIds: [pcId, companionId] },
       { userId: ids.bob, campaignId, role: 'PLAYER', characterIds: [] },
     ],
   });
@@ -126,7 +137,7 @@ const roll = async (who: Who, name: string, data: object) => {
   return made.id;
 };
 
-describe.each([...KINDS, ['its name alone', () => ({})] as [string, (id: string) => object]])('a GM\'s roll for a creature, known by %s', (_kind, fields) => {
+describe.each<[string, (id: string) => object]>([...KINDS, ['its sheet', (id) => ({ sheetId: id })], ['its name alone', () => ({})]])('a GM\'s roll for a creature, known by %s', (_kind, fields) => {
   it('names the creature by its token to the players, live, in the history and in the AI summary', async () => {
     await place([warden()]);
     const from = new Date();
@@ -135,14 +146,14 @@ describe.each([...KINDS, ['its name alone', () => ({})] as [string, (id: string)
     expect(await rollsOf('gm', id)).toMatchObject([{ characterName: NPC, purpose: expect.stringContaining(`${NPC} Athletics`), label: `${NPC} Athletics` }]);
     for (const who of ['alice', 'bob'] as const) {
       expect(live<Roll>(who, id)).toMatchObject([{ characterName: 'Warden', secret: false }]);
-      expect(await rollsOf(who, id)).toMatchObject([{ secret: false }]);
+      expect(await rollsOf(who, id)).toMatchObject([{ characterName: 'Warden', secret: false }]);
       expect(JSON.stringify([live(who, id), await rollsOf(who, id)])).not.toMatch(TELLS);
       expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toMatch(TELLS);
     }
   });
 
-  it('is the GMs\' alone where no player is sent the creature, unless the GM says otherwise', async () => {
-    await place([]);
+  it('is the GMs\' alone where no player is sent its token, unless the GM says otherwise', async () => {
+    await place([], [warden()]);
     const kept = await roll('gm', NPC, fields(npcId));
     expect(live<Roll>('gm', kept)).toMatchObject([{ characterName: NPC, secret: true }]);
     for (const who of ['alice', 'bob'] as const) expect([live(who, kept), await rollsOf(who, kept)]).toEqual([[], []]);
@@ -231,7 +242,7 @@ describe('a line in the chat said for a sheet', () => {
   });
 
   it.each<[string, () => Promise<unknown>, () => object]>([
-    ['from the roster, with no token on the map', () => place([]), () => ({ characterId: npcId })],
+    ['from the roster, with its token on a map being prepared', () => place([], [warden()]), () => ({ characterId: npcId })],
     ['with its token on a map being prepared', () => place([], [warden()]), () => ({ characterId: npcId, tokenId: 'npc', mapId: otherMapId })],
     ['with its token hidden', () => place([warden({ visible: false })]), () => ({ characterId: npcId, tokenId: 'npc', mapId })],
     ['said in secret', () => place([warden()]), () => ({ characterId: npcId, tokenId: 'npc', mapId, secret: true })],
@@ -244,6 +255,30 @@ describe('a line in the chat said for a sheet', () => {
       expect(await read(who, id)).toEqual(nothing);
       expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain('Fireball');
     }
+  });
+
+  it('goes to everyone from a sheet with no token at all: as "Unknown creature", and by its name to who reads it', async () => {
+    await place([]);
+    const line = `${LINES[0]} on`;
+    for (const [who, characterId, name] of [['gm', npcId, NPC], ['alice', companionId, COMPANION], ['gm', companionId, COMPANION]] as const) {
+      const from = new Date();
+      const id = await say(who, `${line} ${name}`, { characterId });
+      for (const reader of WHO) {
+        const as = reader === 'gm' || (reader === 'alice' && characterId === companionId) ? name : UNKNOWN;
+        expect(await read(reader, id)).toEqual(both(`${as} ${line} ${as}`));
+        expect(await visibleLog(campaignId, ids[reader], reader === 'gm', from, new Date())).toContain(`${as} ${line} ${as}`);
+        expect(JSON.stringify((await linesOf(reader, id))[0].metadata)).not.toContain(name);
+      }
+    }
+  });
+
+  it('names a sheet of the GM\'s that was never marked an NPC\'s as before, and keeps it once it has a token', async () => {
+    await place([]);
+    const open = await say('gm', LINES[1], { characterId: unmarkedId });
+    for (const who of WHO) expect(await read(who, open)).toEqual(both(`${UNMARKED} ${LINES[1]}`));
+    await place([], [token({ id: 'later', name: 'Reeve', characterId: unmarkedId })]);
+    const kept = await say('gm', LINES[1], { characterId: unmarkedId });
+    for (const who of ['alice', 'bob'] as const) expect(await read(who, kept)).toEqual(nothing);
   });
 
   it('names a creature whose name is kept as the table knows it, and by its own name to the player who plays it', async () => {
@@ -266,4 +301,94 @@ describe('a line in the chat said for a sheet', () => {
       expect(await ask('bob', 'chat.message', { content: LINES[1], type: 'PLAYER', sheet: { characterId } })).toMatchObject({ ok: false, error: 'Character not found' });
     }
   });
+});
+
+/**
+ * Every kind of roll against every reader: what each of the GM, the player Alice and the player Bob is told of whose roll
+ * it is, null for not told of the roll at all. A new kind of roll gets its row here.
+ */
+describe('live, in the history and in the AI summary a roll reads the same to each reader', () => {
+  type Told = Record<Who, string | null | undefined>;
+  const all = (name: string | undefined, gm = name): Told => ({ gm, alice: name, bob: name });
+  const gmOnly = (gm: string): Told => ({ gm, alice: null, bob: null });
+  const hers = (gm: string, bob: string): Told => ({ gm, alice: gm, bob });
+  const goblin = (over: object = {}) => token({ id: 'goblin', name: 'Goblin', ...over });
+  const wolf = (over: object = {}) => token({ id: 'wolf', name: 'Grey Wolf', characterId: companionId, ...over });
+  const nowhere = () => place([]);
+
+  it.each<[string, () => Promise<unknown>, Who, string | undefined, () => object, Told]>([
+    ['the GM\'s with no name', nowhere, 'gm', undefined, () => ({}), all(undefined)],
+    ['a player\'s with no name', nowhere, 'alice', undefined, () => ({}), all(undefined)],
+    ['the GM\'s under a free name', nowhere, 'gm', 'The innkeeper', () => ({}), all('The innkeeper')],
+    ['a player\'s own character', nowhere, 'alice', 'Aldra', () => ({ sheetId: pcId, characterId: pcId }), all('Aldra')],
+
+    ['an NPC with no token, by its character', nowhere, 'gm', NPC, () => ({ characterId: npcId }), all(UNKNOWN, NPC)],
+    ['an NPC with no token, by its sheet', nowhere, 'gm', NPC, () => ({ sheetId: npcId }), all(UNKNOWN, NPC)],
+    ['an NPC with no token, by a foretold d20', nowhere, 'gm', NPC, () => ({ foretold: { characterId: npcId, value: 17 } }), all(UNKNOWN, NPC)],
+    ['an NPC with no token, by its name', nowhere, 'gm', NPC, () => ({}), all(UNKNOWN, NPC)],
+    ['an NPC with no token, in secret', nowhere, 'gm', NPC, () => ({ sheetId: npcId, secret: true }), gmOnly(NPC)],
+
+    ['an NPC whose token players see, by its character', () => place([warden()]), 'gm', NPC, () => ({ characterId: npcId }), all('Warden', NPC)],
+    ['an NPC whose token players see, by its token', () => place([warden()]), 'gm', NPC, () => ({ tokenId: 'npc', mapId }), all('Warden', NPC)],
+    ['an NPC whose token players see, by its name', () => place([warden()]), 'gm', NPC, () => ({}), all('Warden', NPC)],
+    ['an NPC seen as a shape', () => place([warden({ obscured: true })]), 'gm', NPC, () => ({ sheetId: npcId }), all(UNKNOWN, NPC)],
+    ['an NPC a player plays', () => place([warden({ controlledBy: ids.alice })]), 'gm', NPC, () => ({ characterId: npcId }), hers(NPC, 'Warden')],
+    ['an NPC a player plays, from the player', () => place([warden({ controlledBy: ids.alice })]), 'alice', NPC, () => ({ sheetId: npcId, tokenId: 'npc', mapId }), hers(NPC, 'Warden')],
+    ['an NPC whose token is hidden', () => place([warden({ visible: false })]), 'gm', NPC, () => ({ foretold: { characterId: npcId, value: 17 } }), gmOnly(NPC)],
+    ['an NPC whose token is hidden, in the open', () => place([warden({ visible: false })]), 'gm', NPC, () => ({ sheetId: npcId, secret: false }), all(UNKNOWN, NPC)],
+    ['an NPC on a map being prepared', () => place([], [warden()]), 'gm', NPC, () => ({ sheetId: npcId }), gmOnly(NPC)],
+    ['an NPC on a map being prepared, by its token', () => place([], [warden()]), 'gm', NPC, () => ({ tokenId: 'npc', mapId: otherMapId }), gmOnly(NPC)],
+
+    ['a sheet never marked, with no token, by its sheet', nowhere, 'gm', UNMARKED, () => ({ sheetId: unmarkedId }), all(UNMARKED)],
+    ['a sheet never marked, with no token, by a foretold d20', nowhere, 'gm', UNMARKED, () => ({ foretold: { characterId: unmarkedId, value: 17 } }), all(UNMARKED)],
+    ['a sheet never marked, with no token, by its name', nowhere, 'gm', UNMARKED, () => ({}), all(UNMARKED)],
+    ['a sheet never marked, with no token, by its character', nowhere, 'gm', UNMARKED, () => ({ sheetId: unmarkedId, characterId: unmarkedId }), all(UNKNOWN, UNMARKED)],
+    ['a sheet never marked, on a map being prepared', () => place([], [token({ id: 'later', name: 'Reeve', characterId: unmarkedId })]), 'gm', UNMARKED, () => ({}), gmOnly(UNMARKED)],
+
+    ['a player\'s companion, by its sheet', nowhere, 'alice', COMPANION, () => ({ sheetId: companionId }), hers(COMPANION, UNKNOWN)],
+    ['a player\'s companion, by its character', nowhere, 'alice', COMPANION, () => ({ characterId: companionId }), hers(COMPANION, UNKNOWN)],
+    ['a player\'s companion, by its name', nowhere, 'alice', COMPANION, () => ({}), hers(COMPANION, UNKNOWN)],
+    ['a player\'s companion with a token', () => place([wolf()]), 'alice', COMPANION, () => ({ sheetId: companionId }), hers(COMPANION, 'Grey Wolf')],
+    ['a player\'s companion, in secret', nowhere, 'alice', COMPANION, () => ({ sheetId: companionId, secret: true }), { gm: COMPANION, alice: COMPANION, bob: null }],
+    ['a player\'s companion, from the GM', nowhere, 'gm', COMPANION, () => ({ sheetId: companionId }), hers(COMPANION, UNKNOWN)],
+
+    ['a name a token the players see bears, and an unused NPC sheet', () => place([goblin()]), 'gm', 'Goblin', () => ({}), all('Goblin')],
+    ['a name a hidden token bears, and an unused NPC sheet', () => place([goblin({ visible: false })]), 'gm', 'Goblin', () => ({}), all(UNKNOWN, 'Goblin')],
+    ['a name an NPC sheet with a hidden token bears', () => place([goblin(), goblin({ id: 'ambush', visible: false, characterId: goblinId })]), 'gm', 'Goblin', () => ({}), gmOnly('Goblin')],
+  ])('%s', async (_kind, set, who, name, fields, told) => {
+    await set();
+    const from = new Date();
+    const purpose = name ? `${name} Athletics` : 'Athletics';
+    const id = await roll(who, name ?? '', { characterName: name, purpose, label: purpose, ...fields() });
+    for (const reader of WHO) {
+      const said = ({ characterName, purpose: p, label, secret }: Roll) => ({ characterName, purpose: p, label, secret });
+      const heardLive = live<Roll>(reader, id).map(said);
+      expect({ reader, history: (await rollsOf(reader, id)).map(said) }).toEqual({ reader, history: heardLive });
+      const as = told[reader];
+      const log = await visibleLog(campaignId, ids[reader], reader === 'gm', from, new Date());
+      if (as === null) {
+        expect({ reader, heardLive }).toEqual({ reader, heardLive: [] });
+        expect(log).not.toContain('Athletics');
+        continue;
+      }
+      expect({ reader, heardLive }).toMatchObject({ reader, heardLive: [{ characterName: as ?? null }] });
+      expect(log).toContain(`${as ?? `Names ${who}`} rolled 1d20 (${heardLive[0].purpose})`);
+      if (name && as !== name) expect(JSON.stringify([heardLive, log])).not.toContain(name);
+      else expect(heardLive[0].purpose).toContain(purpose);
+    }
+  });
+});
+
+it('a roll is refused for a sheet its roller does not play, and allowed for one everybody reads', async () => {
+  await place([warden()]);
+  for (const sheetId of [npcId, companionId, randomUUID()]) expect(await ask('bob', 'dice.roll', { expression: '1d20', sheetId })).toMatchObject({ ok: false, error: 'Character not found' });
+  expect(await ask('bob', 'dice.roll', { expression: '1d20', sheetId: pcId })).toMatchObject({ ok: true });
+});
+
+it('counts the players\' sight once for a GM\'s roll from an NPC sheet', async () => {
+  await place([warden()]);
+  const seen = jest.spyOn(effects, 'seenBy');
+  await rollForMember(server.io, { campaignId, userId: ids.gm, role: 'GM' }, { expression: '1d20', characterName: NPC, tokenId: 'npc', mapId });
+  expect(seen).toHaveBeenCalledTimes(1);
+  seen.mockRestore();
 });

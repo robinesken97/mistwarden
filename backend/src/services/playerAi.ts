@@ -15,6 +15,7 @@ import { prisma } from '../config/database';
 import { messagesVisibleTo, rollAsSentTo, rollsVisibleTo } from '../utils/logVisibility';
 import { combatRollsKeptFrom } from './combatEvents';
 import { gmLineFor } from '../websocket/utils';
+import { rollSheetsRead } from './sheetHp';
 
 export const BACKSTORY_LENGTHS = { short: 80, medium: 200, long: 400 } as const;
 export type BackstoryLength = keyof typeof BACKSTORY_LENGTHS;
@@ -91,11 +92,12 @@ export async function visibleLog(campaignId: string, userId: string, isGM: boole
   const cleared = campaign?.rollHistoryClearedAt;
   // The dice history's own second filter: a combat event's rolls only for who is sent the event (services/combatEvents.ts).
   const keptFrom = await combatRollsKeptFrom(campaignId, userId, isGM ? 'GM' : 'PLAYER', rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
+  const readsSheet = await rollSheetsRead(campaignId, rolls.map((r) => r.breakdown), { userId, role: isGM ? 'GM' : 'PLAYER' });
   const lines = [
     ...messages.map((m) => ({ at: m.createdAt, text: `${m.type === 'SYSTEM' ? 'System' : m.user?.displayName ?? 'Someone'}: ${gmLineFor(m, isGM, userId).content}` })),
     ...rolls.filter((r) => (!cleared || r.rolledAt > cleared) && !keptFrom.has(r.id)).map((r) => ({
       at: r.rolledAt,
-      text: ((sent) => `${sent.characterName ?? r.user?.displayName ?? 'Someone'} rolled ${r.expression}${sent.purpose ? ` (${sent.purpose})` : ''}: ${r.result}`)(rollAsSentTo(r, userId, isGM)),
+      text: ((sent) => `${sent.characterName ?? r.user?.displayName ?? 'Someone'} rolled ${r.expression}${sent.purpose ? ` (${sent.purpose})` : ''}: ${r.result}`)(rollAsSentTo(r, userId, isGM, readsSheet(r.breakdown))),
     })),
   ]
     .sort((a, b) => a.at.getTime() - b.at.getTime())

@@ -29,6 +29,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { campaignSockets, stillInCampaign } from '../websocket/utils';
 import { seenBy, sentTokenHp, type Seen } from './effects';
 import { extractCharacterHp } from '../utils/characterHp';
+import { rollSheet } from '../utils/logVisibility';
 import { readJsonObject } from '../utils/prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { tokenSentTo } from '../utils/tokenMask';
@@ -58,9 +59,9 @@ export interface SheetReadRule {
  * sheets are PCs (Character.npc false; a sheet not marked yet, null, by its
  * owner being a PLAYER member, as sendHpUpdated always judged it), and, only where a non-GM asks about an NPC sheet they do not own, what
  * the map sends them (seenBy). A non-GM who is not the owner gets nothing of
- * an NPC sheet but its hit points, and those only where `hp` holds.
+ * an NPC sheet but its hit points, and those only where `hp` holds. `sight`: seenBy of these readers, where the caller has read it.
  */
-export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet[], readers: readonly HpReader[]): Promise<SheetReadRule> {
+export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet[], readers: readonly HpReader[], sight?: Map<string, Seen>): Promise<SheetReadRule> {
   // The mark, read once for the sheets the caller did not give it for. It is the mark of the sheet's own campaign: one
   // gone from the database, or now in another campaign (its tokens left here), is judged unmarked.
   const unread = sheets.filter((s) => s.npc === undefined).map((s) => s.id);
@@ -81,7 +82,7 @@ export async function sheetReadRule(campaignId: string, sheets: readonly HpSheet
     if (!r.userId || r.role === 'GM') continue;
     if (sheets.some((s) => npcSheets.has(s.id) && s.userId !== r.userId)) asking.set(r.userId, r.role ?? 'SPECTATOR');
   }
-  const seen = asking.size === 0 ? new Map<string, Seen>() : await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
+  const seen = asking.size === 0 ? new Map<string, Seen>() : sight ?? await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
   // Per reader, the NPC sheets a token sent to them with its hit points is bound to, and those a token they control is
   // bound to: the GM handed them that creature to play, so they read its sheet as its owner does.
   const viaToken = new Map<string, Set<string>>();
@@ -177,10 +178,10 @@ export async function tokenNamesSentTo(
   campaignId: string,
   readers: readonly HpReader[],
   characterId: string,
-  opts: { tokenId?: string; withHp?: boolean } = {},
+  opts: { tokenId?: string; withHp?: boolean; sight?: Map<string, Seen> } = {},
 ): Promise<Map<string, string>> {
   const asking = new Map(readers.flatMap((r) => (r.userId ? [[r.userId, r.role ?? 'SPECTATOR'] as const] : [])));
-  const seen = await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
+  const seen = opts.sight ?? await seenBy(campaignId, [...asking].map(([userId, role]) => ({ userId, role })));
   const names = new Map<string, string>();
   for (const userId of asking.keys()) {
     const s = seen.get(userId);
@@ -193,24 +194,44 @@ export async function tokenNamesSentTo(
   return names;
 }
 
-/**
- * What each member, GMs aside, is told of the creature acting from this sheet now, under their user id: `whole` where they
- * may read the sheet, else the name of its token as they are sent it (tokenNamesSentTo; "Unknown creature" for one sent
- * as a shape). No entry for a member sent no token of it, who is told nothing it does (services/dice.ts, services/chat.ts).
- */
-export async function creatureToldTo(campaignId: string, sheet: HpSheet, tokenId?: string): Promise<Map<string, { whole: boolean; name: string }>> {
+/** What one member may know of a creature acting from a sheet (creatureToldTo). */
+export interface CreatureTold {
+  /** They may read the sheet. */
+  whole: boolean;
+  /** They are sent its token, as a shape too (`sent`), and by name (`named`). */
+  sent: boolean;
+  named: boolean;
+  /** The name of its token as they are sent it (tokenNamesSentTo). */
+  name: string;
+}
+
+/** What each member, GMs aside, may know of the creature acting from this sheet now, under their user id; the map read once for all of it. */
+export async function creatureToldTo(campaignId: string, sheet: HpSheet, tokenId?: string): Promise<Map<string, CreatureTold>> {
   const members = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
-  const rule = await sheetReadRule(campaignId, [sheet], members);
-  const names = await tokenNamesSentTo(campaignId, members, sheet.id, { tokenId });
-  const seen = await seenBy(campaignId, members);
-  const told = new Map<string, { whole: boolean; name: string }>();
-  for (const member of members) {
-    const s = seen.get(member.userId);
-    const whole = rule.whole(member, sheet);
-    const sent = [...(s?.sent ?? [])].some((id) => (tokenId ? id === tokenId : s!.raw.get(id)?.characterId === sheet.id));
-    if (whole || sent) told.set(member.userId, { whole, name: names.get(member.userId) ?? UNKNOWN_CREATURE });
-  }
-  return told;
+  const sight = await seenBy(campaignId, members);
+  const rule = await sheetReadRule(campaignId, [sheet], members, sight);
+  const names = await tokenNamesSentTo(campaignId, members, sheet.id, { tokenId, sight });
+  return new Map(members.map((member) => {
+    const s = sight.get(member.userId);
+    const its = (id: string) => (tokenId ? id === tokenId : s!.raw.get(id)?.characterId === sheet.id);
+    return [member.userId, {
+      whole: rule.whole(member, sheet), sent: [...(s?.sent ?? [])].some(its), named: [...(s?.tokenIds ?? [])].some(its), name: names.get(member.userId) ?? UNKNOWN_CREATURE,
+    }] as const;
+  }));
+}
+
+/** Whether a token on any of the campaign's maps is bound to this sheet, one being prepared included. */
+export async function hasToken(campaignId: string, characterId: string): Promise<boolean> {
+  return (await prisma.map.count({ where: { campaignId, tokens: { array_contains: [{ characterId }] } } })) > 0;
+}
+
+/** Whether `reader` may read whole the sheet a stored roll was made from: `readsSheet` of utils/logVisibility.ts rollAsSentTo, for the history and the AI summary alike. */
+export async function rollSheetsRead(campaignId: string, breakdowns: readonly unknown[], reader: HpReader): Promise<(breakdown: unknown) => boolean> {
+  const ids = [...new Set(breakdowns.flatMap((b) => rollSheet(b)?.characterId ?? []))];
+  const sheets = reader.role === 'GM' || ids.length === 0 ? [] : await prisma.character.findMany({ where: { id: { in: ids }, campaignId }, select: { id: true, userId: true, npc: true } });
+  const { whole } = await sheetReadRule(campaignId, sheets, [reader]);
+  const read = new Set(sheets.filter((s) => whole(reader, s)).map((s) => s.id));
+  return (breakdown) => read.has(rollSheet(breakdown)?.characterId ?? '');
 }
 
 /**

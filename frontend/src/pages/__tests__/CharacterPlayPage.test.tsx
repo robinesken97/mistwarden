@@ -244,7 +244,7 @@ describe('a character in a campaign', () => {
     const user = userEvent.setup();
     renderPage();
     await user.click(await screen.findByRole('button', { name: /Strength Save/ }));
-    await waitFor(() => expect(mocks.rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Aldra', purpose: expect.stringContaining('Save') })));
+    await waitFor(() => expect(mocks.rollDice).toHaveBeenCalledWith(expect.objectContaining({ sheetId: expect.any(String), characterName: 'Aldra', purpose: expect.stringContaining('Save') })));
     await user.click(screen.getByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
     await waitFor(() => expect(mocks.sendChatMessage).toHaveBeenCalledWith(expect.objectContaining({ content: 'casts Fire Bolt', sheet: { characterId: expect.any(String) } })));

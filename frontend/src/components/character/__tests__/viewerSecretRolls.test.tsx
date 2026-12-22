@@ -11,7 +11,7 @@ import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
-const said = vi.hoisted(() => ({ logLine: undefined as ((text: string) => Promise<boolean>) | undefined }));
+const said = vi.hoisted(() => ({ logLine: undefined as ((text: string) => Promise<boolean>) | undefined, rollTotal: undefined as ((expression: string, purpose: string) => Promise<number | null>) | undefined }));
 const rollDice = vi.fn();
 const sendChatMessage = vi.fn();
 
@@ -26,7 +26,7 @@ vi.mock('@/services/api', () => ({ api: { getUser: vi.fn().mockRejectedValue(new
 // The line every sheet action says goes through the hook's `logLine`: said here by itself, without a cast.
 vi.mock('../useSheetActions', async (original) => {
   const real = await original<typeof import('../useSheetActions')>();
-  return { ...real, useSheetActions: (options: Parameters<typeof real.useSheetActions>[0]) => { said.logLine = options.logLine; return real.useSheetActions(options); } };
+  return { ...real, useSheetActions: (options: Parameters<typeof real.useSheetActions>[0]) => { Object.assign(said, { logLine: options.logLine, rollTotal: options.rollTotal }); return real.useSheetActions(options); } };
 });
 vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
   FifthEditionCharacterView: ({ onRoll, rollRules }: { onRoll?: (expression: string, purpose: string) => void; rollRules?: { secret?: boolean } }) => (
@@ -63,6 +63,15 @@ describe('rolls from a character sheet', () => {
     await act(async () => { fireEvent.click(screen.getByText('Perception')); });
     expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+3', tokenId: 'tok-1', mapId: 'map-1' }));
     expect(rollDice.mock.calls[0][0]).not.toHaveProperty('secret');
+  });
+
+  // Whoever rolls from it: the owner of an NPC companion sends no token (backend services/dice.ts).
+  it('say which sheet they are from, a cast\'s damage too', async () => {
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} />);
+    await act(async () => { await said.rollTotal!('8d6', 'Fireball Damage'); });
+    expect(rollDice.mock.lastCall![0]).toMatchObject({ expression: '8d6', sheetId: 'char-1' });
+    await act(async () => { fireEvent.click(screen.getByText('Perception')); });
+    expect(rollDice.mock.lastCall![0]).toMatchObject({ expression: '1d20+3', sheetId: 'char-1', characterId: 'char-1' });
   });
 
   // Which decides whether the GM-only effects the GM holds count in the numbers (FifthEditionCharacterView rolledMods).

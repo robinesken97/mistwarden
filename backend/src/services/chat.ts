@@ -15,10 +15,14 @@
  * player its token is handed to, and the server puts the name before it. For
  * a sheet every member reads it is a message to everyone. For any other the
  * GMs read it under the sheet's name, and a member only where they are sent
- * the creature, as they are told it (services/sheetHp.ts creatureToldTo).
+ * the creature, as they are told it (services/sheetHp.ts creatureToldTo). One
+ * for a sheet with no token on any map goes to everyone, as "Unknown
+ * creature" (under its own name for a sheet of the GM's never marked an
+ * NPC's: services/dice.ts unmarkedAlone).
  * For either, one said in secret, for a hidden token or for a token on a map
  * the table is not shown goes to the GMs and the sender alone. A line not
- * for everyone is stored empty, with what each reader was told in its
+ * the same for everyone is stored empty (or, with no token, as "Unknown
+ * creature"'s, for who joins later), with what each reader was told in its
  * metadata (`gmContent`, `told`, `sentTo`), which is never sent: the history
  * and the players' AI summary read it back (websocket/utils.ts gmLineFor).
  */
@@ -30,9 +34,9 @@ import { chatMessageLimiter } from '../websocket/shared';
 import { campaignSockets } from '../websocket/utils';
 import { withoutNames } from '../utils/logVisibility';
 import { toJson } from '../utils/prisma-json';
-import { characterRollPublicName } from '../utils/tokenDisplayName';
-import { rolledToken } from './dice';
-import { creatureToldTo, sheetReadByAll, sheetReadRule } from './sheetHp';
+import { characterRollPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
+import { rolledToken, unmarkedAlone } from './dice';
+import { creatureToldTo, hasToken, sheetReadByAll, sheetReadRule } from './sheetHp';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import type { ChatMessageBroadcast } from '../websocket/handlers/chat';
 import { WHISPER_RECIPIENT_REFUSAL, WHISPER_SELF_REFUSAL } from '../validators/chat';
@@ -54,12 +58,12 @@ export interface ChatInput {
   sheet?: { characterId: string; tokenId?: string; mapId?: string; secret?: boolean };
 }
 
-/** A sheet's line: to everyone as `content`, or, with `told`, to the GMs as `content` and to these members as each is told it. */
-interface SheetLine { content: string; told?: Record<string, string> }
+/** A sheet's line: to everyone as `content`, or, with `told`, to the GMs as `content` and to these members as each is told it; `open` is how anyone else reads it, where they may. */
+interface SheetLine { content: string; told?: Record<string, string>; open?: string }
 
 async function sheetLine(sender: ChatSender, text: string, asked: NonNullable<ChatInput['sheet']>): Promise<SheetLine | null> {
   const { campaignId, userId, role } = sender;
-  const sheet = await prisma.character.findFirst({ where: { id: asked.characterId, campaignId }, select: { id: true, userId: true, name: true } });
+  const sheet = await prisma.character.findFirst({ where: { id: asked.characterId, campaignId }, select: { id: true, userId: true, name: true, npc: true } });
   if (!sheet || role === 'SPECTATOR') return null;
   const everyone = await sheetReadByAll(campaignId, sheet);
   const mine = role === 'GM' || sheet.userId === userId || (!everyone && (await sheetReadRule(campaignId, [sheet], [sender])).whole(sender, sheet));
@@ -69,14 +73,15 @@ async function sheetLine(sender: ChatSender, text: string, asked: NonNullable<Ch
   const own = `${sheet.name} ${text}`;
   const secret = asked.secret === true || (token !== undefined && (token.visible === false || !found!.shown));
   if (everyone && !secret) return { content: `${characterRollPublicName(token, userId) ?? sheet.name} ${text}` };
+  const placed = !!token || await hasToken(campaignId, sheet.id);
+  if (!secret && unmarkedAlone(sender, sheet, placed)) return { content: own };
+  const named = (name: string) => `${name} ${withoutNames({ characterName: null, purpose: text, label: null }, [sheet.name], name).purpose}`;
   const told: Record<string, string> = {};
   if (!secret) {
-    for (const [id, as] of await creatureToldTo(campaignId, sheet, token?.id)) {
-      told[id] = as.whole ? own : `${as.name} ${withoutNames({ characterName: null, purpose: text, label: null }, [sheet.name], as.name).purpose}`;
-    }
+    for (const [id, as] of await creatureToldTo(campaignId, sheet, token?.id)) if (as.whole || as.sent || !placed) told[id] = as.whole ? own : named(as.name);
   }
   if (role !== 'GM') told[userId] = own;
-  return { content: own, told };
+  return { content: own, told, ...(!secret && !placed && { open: named(UNKNOWN_CREATURE) }) };
 }
 
 export interface ChatOptions {
@@ -106,9 +111,9 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
   }
 
   // A line for a sheet: named by the server, for who may know what the creature does.
-  const line = input.sheet && !whisperTo ? await sheetLine(sender, input.content, input.sheet) : { content: input.content };
+  const line: SheetLine | null = input.sheet && !whisperTo ? await sheetLine(sender, input.content, input.sheet) : { content: input.content };
   if (!line) return { ok: false, status: 404, error: 'Character not found' };
-  const { told } = line;
+  const { told, open } = line;
 
   // The type is decided by the sender's role, not by the request: a
   // player's message is always PLAYER. The GM's is GM unless they ask to
@@ -136,7 +141,7 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
     const message = await prisma.message.create({
       data: {
         campaignId, userId, type, recipientId: whisperTo?.id ?? null,
-        ...(told ? { content: '', metadata: toJson({ gmContent: line.content, told, sentTo: Object.keys(told) }) } : { content: line.content }),
+        ...(told ? { content: open ?? '', metadata: toJson({ gmContent: line.content, told, sentTo: Object.keys(told) }) } : { content: line.content }),
       },
     });
     return { user, message };
@@ -177,7 +182,7 @@ export async function sendChatMessage(io: Server, sender: ChatSender, input: Cha
   for (const s of await campaignSockets(io, campaignId)) {
     const reader = s as unknown as AuthenticatedSocket;
     if (whisperTo && reader.userId !== userId && reader.userId !== whisperTo.id) continue;
-    const content = told && reader.role !== 'GM' ? told[reader.userId ?? ''] : payload.content;
+    const content = told && reader.role !== 'GM' ? told[reader.userId ?? ''] ?? open : payload.content;
     if (content === undefined) continue;
     s.emit('chat.message', { ...payload, content, ...(reader.userId === userId && clientId !== undefined && { clientId }) });
   }
