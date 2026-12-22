@@ -755,7 +755,8 @@
     "pendingSaves": [
       {
         "dc": 12,
-        "damage": 25
+        "damage": 25,
+        "hidden": true
       }
     ]
   },

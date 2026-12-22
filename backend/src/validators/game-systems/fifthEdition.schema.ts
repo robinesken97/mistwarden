@@ -14,6 +14,7 @@ import { fifthEditionFeatureEntrySchema, featureUsesFields, notOverspent } from 
 import { FEATURE_USES_MAX, FORETOLD_MAX } from '../../utils/featureEntries';
 import { GRANT_DIE_SIDES, GRANTED_DICE_MAX, GRANTED_DIE_TEXT_MAX, REROLL_ROLL_KINDS, type RerollRollKind } from '../../utils/rules/fifthEdition';
 import { isExactAssetAddress } from '../../utils/asset-urls';
+import { isNumberless } from '../../utils/concentrationSaves';
 import { alliesAndOrganizationsSchema } from './alliesAndOrganizations.schema';
 import {
   FIFTH_EDITION_ACTIVE_EFFECTS_MAX,
@@ -526,10 +527,12 @@ const concentrationSchema = z.object({
   startedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'startedAt is a date and time').optional(),
   duration: shortText.optional(),
   // Constitution saves owed for damage taken while concentrating (utils/concentrationSaves.ts), oldest first.
-  pendingSaves: z.array(z.object({
+  // One without its numbers is a player's copy of a hidden save: a save of the sheet puts them back first, anywhere else it says nothing.
+  pendingSaves: z.preprocess((saves) => (Array.isArray(saves) ? saves.filter((s) => !isNumberless(s)) : saves), z.array(z.object({
     dc: z.number().int().min(10),
     damage: z.number().int().min(1),
-  })).max(10).optional(),
+    hidden: z.literal(true).optional(),
+  })).max(10).optional()),
 });
 
 /**

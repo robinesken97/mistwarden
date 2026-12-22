@@ -21,6 +21,7 @@ import { prisma } from '../config/database';
 import { toJson } from './prisma-json';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { sheetHidingForetold } from './foretold';
+import { sheetHidingSaves } from './concentrationSaves';
 
 /** The sheet field that is the GM's alone, by game system. */
 const GM_ONLY_FIELD: Partial<Record<SupportedGameSystem, string>> = {
@@ -59,7 +60,8 @@ export function sheetKeepingGmNotes(gameSystem: GameSystem | null, incoming: unk
  * The character as this reader is sent it. The GM always gets the field,
  * empty when nothing is written yet, so the editor knows to offer the box;
  * anyone else never gets it. A Horror d100 sheet still in the shape before
- * 1.7.0 is sent converted, and nothing is written.
+ * 1.7.0 is sent converted, and nothing is written. A concentration save
+ * hidden from the players goes to the GM alone with its numbers.
  */
 export function characterForReader<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(
   stored: C,
@@ -68,7 +70,9 @@ export function characterForReader<C extends { gameSystem: GameSystem | null; da
   readerId?: string
 ): C {
   const read = readAs(stored, isGm);
-  return readerId !== undefined && !isGm ? sheetHidingForetold(read, readerId) : read;
+  if (isGm) return read;
+  const told = { ...read, data: sheetHidingSaves(read.data) };
+  return readerId !== undefined ? sheetHidingForetold(told, readerId) : told;
 }
 
 function readAs<C extends { gameSystem: GameSystem | null; data: Prisma.JsonValue }>(stored: C, isGm: boolean): C {
