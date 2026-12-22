@@ -7,6 +7,7 @@ import { extractAssetId, isExactAssetAddress, isSameOriginPath } from '../utils/
 import { escapeLikePattern } from '../utils/likePattern';
 import { sessionLetsPlayersAct } from '../utils/drawingRules';
 import { picturesInSharedDocuments } from './sharedDocumentPictures';
+import { documentsSeenBy, maySeeDocument } from '../utils/documentViewers';
 
 /**
  * Permission Verification Helpers
@@ -546,7 +547,7 @@ export async function mapPictureAssetIdsHiddenFrom(userId: string, campaignIds: 
   const candidateIds = new Set(candidates.map((a) => a.id));
   const [atOtherTables, documents, gallery] = await Promise.all([
     picturesAtTables(tables),
-    picturesInSharedDocuments(ids, candidateIds),
+    picturesInSharedDocuments(ids, candidateIds, userId),
     picturesShownInGallery(ids, candidateIds, userId),
   ]);
   const picturesIn = new Map([...own].map(([campaignId, pictures]): [string, CampaignMapPictures] => [campaignId, {
@@ -599,7 +600,7 @@ async function mapPictureHiddenInCampaign(
   const own = campaignMapPictures(maps, currentMapId, seesSpiritPlane);
   if (!mapPictureHidden(asset, userId, { ...own, inSharedDocuments: new Set(), atOtherTables: new Map() })) return false;
   const [documents, atOtherTables, gallery] = await Promise.all([
-    picturesInSharedDocuments([campaignId], new Set([asset.id])),
+    picturesInSharedDocuments([campaignId], new Set([asset.id]), userId),
     tablesOf(userId, asset.id).then(picturesAtTables),
     picturesShownInGallery([campaignId], new Set([asset.id]), userId),
   ]);
@@ -812,8 +813,8 @@ export async function canReadAsset(
     // A player hears the campaign's sound only as it plays: the track on now
     // and the next one, loaded ahead for the crossfade (Mistwarden).
     if (membership && asset.type === 'AUDIO') return asset.uploadedById === userId || audioQueuedIn([asset.campaignId], asset.id);
-    // Mistwarden, 2026-12-12: a document the GM has hidden from the Documents tab is not served to the players either.
-    if (membership && asset.type === 'DOCUMENT' && (await documentHiddenIn(asset.id, asset.campaignId))) return false;
+    // Mistwarden, 2026-12-12: a document the GM keeps from this player on the Documents tab is not served to them either.
+    if (membership && asset.type === 'DOCUMENT' && (await documentHiddenIn(asset.id, asset.campaignId, userId))) return false;
     if (membership) return !(await mapPictureHiddenInCampaign(asset, asset.campaignId, userId));
     // Scoped to one campaign, but a map in another may point at it.
     if (await assetUsedInUserCampaign(asset.id, userId, asset.uploadedById)) return true;
@@ -900,17 +901,21 @@ async function documentSharedWithUser(assetId: string, userId: string): Promise<
     where: {
       assetId,
       campaign: { memberships: { some: { userId } } },
-      // Mistwarden, 2026-12-12: a hidden one reaches only the campaign's GM.
-      OR: [{ hidden: false }, { campaign: { memberships: { some: { userId, role: 'GM' } } } }],
+      // Mistwarden, 2026-12-12: a hidden one reaches only the campaign's GM and the members it is shown to.
+      OR: [documentsSeenBy(userId), { campaign: { memberships: { some: { userId, role: 'GM' } } } }],
     },
     select: { id: true },
   });
   return link !== null;
 }
 
-/** Whether the campaign's GM keeps this document from the players (CampaignDocument.hidden). */
-async function documentHiddenIn(assetId: string, campaignId: string): Promise<boolean> {
-  return (await prisma.campaignDocument.count({ where: { assetId, campaignId, hidden: true } })) > 0;
+/** Whether the campaign's GM keeps this document from this member, who is not the GM. */
+async function documentHiddenIn(assetId: string, campaignId: string, userId: string): Promise<boolean> {
+  const link = await prisma.campaignDocument.findUnique({
+    where: { campaignId_assetId: { campaignId, assetId } },
+    select: { hidden: true, shownTo: true },
+  });
+  return !maySeeDocument(link, userId, false);
 }
 
 /**

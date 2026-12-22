@@ -56,7 +56,9 @@ The schema is in [`schema.prisma`](./schema.prisma) — 44 models grouped by dom
 - `CampaignDocument` — shares a `DOCUMENT` asset with one campaign. A document
   is private to its uploader until linked; the link is what lets that
   campaign's members read it, and `canReadAsset` in `services/permissions.ts`
-  is where that is decided. Deleting the campaign removes the link and keeps the
+  is where that is decided. `hidden` keeps it from the players but for the
+  members in `shownTo` (`utils/documentViewers.ts`), and a member who leaves is
+  taken off that list. Deleting the campaign removes the link and keeps the
   document; deleting the asset removes every link to it
 - `GalleryPicture` — (Mistwarden) a `MAP` asset filed in one campaign's gallery,
   with a name, a folder and who sees it (`shownToAll`, or the user ids in

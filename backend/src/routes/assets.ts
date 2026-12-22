@@ -36,6 +36,7 @@ import {
 import { assetUsageFor } from '../services/assetUsage';
 import { mayRemoveAsset } from '../services/assetRemoval';
 import { recordDocumentPictures, assetIdsNamedInBytes, assetIdsNamedInFile } from '../services/sharedDocumentPictures';
+import { maySeeDocument } from '../utils/documentViewers';
 import { UpdateAssetScopeSchema } from '../validators/assetScope';
 import { AssetFramingSchema } from '../validators/assetFraming';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
@@ -317,11 +318,16 @@ router.get('/', authenticated, async (req: AuthenticatedRequest, res: Response) 
     // asks too). Only campaign assets: a member's own personal upload is
     // theirs wherever it is used.
     const hideMapPictures = async (memberCampaignIds: string[]) => {
-      // Mistwarden, 2026-12-12: and the documents the GM has hidden from the Documents tab.
-      const [pictures, hiddenDocs] = await Promise.all([
+      // Mistwarden, 2026-12-12: and the documents the GM keeps from this member on the Documents tab. Only in the
+      // document's own campaign, as canReadAsset asks: hidden at another table it is shared with, it stays listed here.
+      const [pictures, hiddenLinks] = await Promise.all([
         mapPictureAssetIdsHiddenFrom(userId, memberCampaignIds),
-        prisma.campaignDocument.findMany({ where: { campaignId: { in: memberCampaignIds }, hidden: true }, select: { assetId: true } }),
+        prisma.campaignDocument.findMany({
+          where: { campaignId: { in: memberCampaignIds }, hidden: true },
+          select: { assetId: true, campaignId: true, hidden: true, shownTo: true, asset: { select: { campaignId: true } } },
+        }),
       ]);
+      const hiddenDocs = hiddenLinks.filter((link) => link.asset.campaignId === link.campaignId && !maySeeDocument(link, userId, false));
       const hidden = [...pictures, ...hiddenDocs.map((link) => link.assetId)];
       if (hidden.length > 0) conditions.push({ OR: [{ scope: { not: 'CAMPAIGN' } }, { id: { notIn: hidden } }] });
     };
