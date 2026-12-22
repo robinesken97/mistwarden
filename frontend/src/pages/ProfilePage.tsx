@@ -873,7 +873,7 @@ export default function ProfilePage() {
             <MFASection />
           </div>
 
-          <RowGroup title="Change Password" className="row-group-ruled">
+          <RowGroup title="Change Password">
             <form onSubmit={handleChangePassword} className="space-y-6 max-w-sm">
               {pwError && (
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>

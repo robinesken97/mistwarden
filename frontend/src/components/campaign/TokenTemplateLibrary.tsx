@@ -45,6 +45,7 @@ import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { BackToList, useLibraryFormStep } from './libraryFormStep';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { OnOff } from '@/components/ui/SettingsBlocks';
+import { BlockHeader } from '@/components/ui/Block';
 import { Select } from '@/components/ui/Input';
 
 function defaultStatBlockForNpc(): NpcStatBlock {
@@ -723,13 +724,12 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[60vh]'
       )}
     >
-      <div className="flex items-center justify-between">
-        <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-brand-ink uppercase tracking-wide">
-          {isEdit ? 'Edit Template' : 'New Token Template'}
-        </h3>
+      {/* The row, not the head, keeps the air: the X stands on the head's middle. */}
+      <div className="mt-3 mb-4 flex items-center gap-2">
+        <BlockHeader tone="sub" ref={headingRef} tabIndex={-1} className="m-0! flex-1">{isEdit ? 'Edit Template' : 'New Token Template'}</BlockHeader>
         {/* As a step, Back to the list above the form does this. */}
         {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="text-stone-gray hover:text-ink p-0.5">
+          <button onClick={onCancel} aria-label="Close form" className="-my-1 p-0.5 text-stone-gray hover:text-ink">
             <X className="w-4 h-4" />
           </button>
         )}

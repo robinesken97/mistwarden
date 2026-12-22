@@ -164,7 +164,7 @@ const ACTION_RING = KIND_RING.plain;
 
 /** A section: a sub-header over its content, a hairline over it (16 px of ink either side) as every group of rows. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return <RowGroup as="div" title={label} className="row-group-ruled col-span-full min-w-0">{children}</RowGroup>;
+  return <RowGroup as="div" title={label} className="col-span-full min-w-0">{children}</RowGroup>;
 }
 
 export default function GmCharacterOverviewModal({

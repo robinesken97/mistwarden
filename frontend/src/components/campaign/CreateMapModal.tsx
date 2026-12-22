@@ -422,14 +422,14 @@ export default function CreateMapModal({
               </Block>
 
               {/* Two-column section: controls (left) + grid preview (right) */}
-              <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
+              <div className="mt-7 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start">
 
                 {/* ── Left: Dimensions + Grid Settings ── */}
                 <div className="space-y-6">
 
                   {/* Map Dimensions */}
                   <div>
-                    <BlockHeader tone="sub" className="mb-(--sub-gap)">Map Dimensions</BlockHeader>
+                    <BlockHeader tone="sub" className="[--sub-above:var(--grp-head)]">Map Dimensions</BlockHeader>
                     <div className="space-y-6">
                       <MapDimensionField
                         label="Width (grid squares)"
@@ -523,8 +523,8 @@ export default function CreateMapModal({
                   )}
 
                   {/* Grid Settings */}
-                  <div className="mt-10 flex flex-col gap-6">
-                    <BlockHeader tone="sub" className="mb-[calc(var(--sub-gap)-1.5rem)]">Grid Settings</BlockHeader>
+                  <div className="flex flex-col gap-6">
+                    <BlockHeader tone="sub" className="[--sub-above:1.5rem] [--sub-has:1.5rem]">Grid Settings</BlockHeader>
 
                     {/* A drawn map is painted on its own squares, so only a picture's grid has a type and offset. */}
                     {!drawing && (

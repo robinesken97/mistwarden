@@ -13,8 +13,7 @@
 // Blocks 24 px apart, a block's parts 12 (ui/Block.tsx); a field's label is
 // muted 14 under the 16/600 group headers (round 7b).
 // Terrain mock (14.12.): the groups (Label and who sees it, Stays on the map,
-// Tokens inside, Walls) are lilac sub-headers, each set apart by a hairline,
-// 16 px from the line to the sub-header (GROUP); Duration, Follows, Difficult terrain and the
+// Tokens inside, Walls) are group heads; Duration, Follows, Difficult terrain and the
 // wall switches are settings rows (BlockRow), a hairline above each but the
 // first under its sub-header. Difficult terrain is a switch of its own, apart
 // from Nothing, Slowed and Damage (Spike Growth is both).
@@ -79,8 +78,6 @@ const TEXT_BOX = 'input-field h-11 w-full rounded-xl border-transparent text-bas
 export const DICE_BOX = NUMBER_BOX.replace('w-14', 'w-18');
 /** A save DC's box: two digits (DCs run to 30). */
 const DC_BOX = NUMBER_BOX.replace('w-14', 'w-12');
-/** A group under a lilac sub-header: the group break of every row list (index.css .block-group, ROWS): a hairline 16 px of ink under what is above, 16 to the sub-header's capitals. */
-const GROUP = 'block-group';
 /** A closed ghost select at a settings row's end: it overhangs the row's padding, its chevron's ink ends on the content edge (index.css --chevron-ink-in). */
 const GHOST_IN_ROW = '-my-2.5 -mr-[calc(.5rem+var(--chevron-ink-in))] min-h-11! w-auto shrink-0 text-base';
 
@@ -367,7 +364,7 @@ export default function SpellAreaCard({
         </SettingsRow>
       )}
       {mayDraw && persist && (<>
-        <Block className={isGM ? GROUP : undefined}>
+        <Block>
           {/* The DM's label heads two controls (a sub-header), a player's only the field. */}
           {isGM
             ? <BlockHeader as="label" htmlFor="spell-area-label" tone="sub">Label and who sees it</BlockHeader>
@@ -399,7 +396,7 @@ export default function SpellAreaCard({
           </Select>
         </Block>
         {/* Stays on the map: Duration and Follows as settings rows, the control at the right (terrain mock 17). */}
-        <Block className={GROUP}>
+        <Block>
           <BlockHeader as="h4" tone="sub">Stays on the map</BlockHeader>
           <BlockRows>
             <BlockRow
@@ -444,7 +441,7 @@ export default function SpellAreaCard({
             )}
           </BlockRows>
         </Block>
-        <Block className={GROUP}>
+        <Block>
           <BlockHeader as="h4" tone="sub">Tokens inside</BlockHeader>
           <Seg
             size="field"
@@ -484,7 +481,7 @@ export default function SpellAreaCard({
           </BlockRows>
         </Block>
         {isGM && config.shape === 'line' && (
-          <RowGroup as="div" headAs="h4" title="Walls" note="Walls and lines only. Wall of Fire blocks neither, it burns what crosses it." className={GROUP}>
+          <RowGroup as="div" headAs="h4" title="Walls" note="Walls and lines only. Wall of Fire blocks neither, it burns what crosses it.">
             <BlockRows>
               <BlockRow label="Blocks sight" hint="Tokens cannot see through it.">
                 <OnOff label="Blocks sight" checked={choices.blocksSight} onChange={choices.setBlocksSight} />
@@ -592,7 +589,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
   // The spells of the placed areas, for their school's symbol; asked only where an area came from one.
   const spells = useCampaignSpellsQuery(campaignId ?? null, !!campaignId && placed.some((a) => a.spellId));
   return (
-    <Block className={GROUP}>
+    <Block>
       <BlockHeader tone="sub" as="h4" count={placed.length}>Areas on this scene</BlockHeader>
       <ul aria-label="Areas on this scene" className="row-list">
         {placed.map((area) => {

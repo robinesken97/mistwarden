@@ -84,10 +84,9 @@ import MoveToFolderDialog from './MoveToFolderDialog';
 import { folderName, folderOrderAfterMove, matchesSearch, positionAfterMove } from '@/utils/folders';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import SlideOver, { PanelTabsContext, SlideOverHeader } from '@/components/ui/SlideOver';
-import { SectionHeader } from '@/components/ui/PanelHeader';
 import { tabKeyTarget } from '@/utils/tabKeys';
 import StatusPill from '@/components/ui/StatusPill';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { ROW_LINE, ROW_TITLE, RowGroup } from '@/components/ui/Row';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { assetAddressVersion, extractAssetId } from '@/utils/assetUrl';
@@ -920,8 +919,8 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         <LibraryScroll className="scroll-py-u8 px-4">
         <div id={`${tabsId}-panel`} role="tabpanel" aria-label={tab === 'scenes' ? 'Scenes' : 'Templates'} className="flex flex-col">
           {query ? (
-            <section aria-label="Search results" className="flex shrink-0 flex-col gap-2 pt-2.5">
-              <SectionHeader title="Results" count={hits.length} className="px-1" />
+            <section aria-label="Search results" className="flex shrink-0 flex-col gap-2">
+              <BlockHeader tone="sub" count={hits.length} className="px-1 [--sub-has:.5rem]">Results</BlockHeader>
               {hits.length === 0 && <LibraryEmpty icon={MapIcon} title={tab === 'scenes' ? 'No scene is named like that.' : 'No template is named like that.'} />}
               <AnimatePresence>
                 {hits.map((map) => (map.isTemplate
@@ -958,7 +957,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
           ) : (
             <>
               {pinsShown && (
-                <RowGroup title="Pinned" className="shrink-0 pt-4">
+                <RowGroup title="Pinned" className="shrink-0">
                   <div className="flex flex-col gap-2">
                     <div className="grid grid-cols-2 gap-2">
                       {pins.map((map) => (
@@ -977,7 +976,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                 </RowGroup>
               )}
               {flat ? (
-                <RowGroup as="div" title={pinsShown ? 'All scenes' : undefined} className={cn('shrink-0', pinsShown ? 'pt-4' : 'pt-2.5')}>
+                <RowGroup as="div" title={pinsShown ? 'All scenes' : undefined} className={cn('shrink-0', !pinsShown && 'pt-2.5')}>
                   <div className="flex flex-col gap-2">
                     <AnimatePresence>
                       {[...scenes].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })).map((map) => renderScene(map, true))}
@@ -985,7 +984,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
                   </div>
                 </RowGroup>
               ) : (
-                <RowGroup as="div" title={noFolderShown ? 'No folder' : undefined} className={cn('shrink-0', noFolderShown ? 'pt-4' : 'pt-2.5')}>
+                <RowGroup as="div" title={noFolderShown ? 'No folder' : undefined} className={cn('shrink-0', !noFolderShown && 'pt-2.5')}>
                   <div className="flex flex-col gap-2">
                     <AnimatePresence>
                       {scenes.filter((m) => !m.folder).map((map) => renderScene(map))}

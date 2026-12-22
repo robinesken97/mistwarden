@@ -102,7 +102,7 @@ function liveScreen(start: 'narrow' | 'wide') {
 const classes = (element: Element | null) => (element?.getAttribute('class') ?? '').split(/\s+/).filter(Boolean);
 
 /** The form's heading row, which holds its own X where it has one. */
-const headingRow = (name: string) => screen.getByRole('heading', { name }).parentElement as HTMLElement;
+const headingRow = (name: string) => screen.getByRole('heading', { name }).closest('.group-head')?.parentElement as HTMLElement;
 /** The form itself: the box its heading row sits in. */
 const form = (name: string) => headingRow(name).parentElement;
 

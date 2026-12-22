@@ -20,18 +20,19 @@ interface ShortcutsPanelProps {
 
 /**
  * One group of rows in the window's one table, so both groups share one key column and the descriptions start at one x. Rows are ruled (12 / line / 12,
- * measured to the key cap's frame); the first row under the sub-header has no hairline, and a group after a group starts with one, 16 of ink on each side.
+ * measured to the key cap's frame); the first row under the group head has no hairline.
  */
-function ShortcutGroup({ caption, shortcuts, first, more }: { caption: string; shortcuts: MapShortcut[]; first?: boolean; /** Another group follows: its hairline is 16 of ink from this group's last key cap (the row's 12 and 4 more). */ more?: boolean }) {
+function ShortcutGroup({ caption, shortcuts, first }: { caption: string; shortcuts: MapShortcut[]; first?: boolean }) {
   return (
     <tbody>
       <tr>
-        <th scope="colgroup" colSpan={2} className={cn('p-0 pb-[calc(var(--sub-gap)-var(--row-air))] text-left font-normal', !first && 'border-t border-hairline pt-4')}>
-          <BlockHeader as="div" tone="sub">{caption}</BlockHeader>
+        <th scope="colgroup" colSpan={2} className="p-0 text-left font-normal">
+          {/* 28 px over it: under the dialog's head its 24, under a group the last row's air. */}
+          <BlockHeader as="div" tone="sub" className={cn('[--sub-has:var(--row-air)]', first ? '[--sub-above:1.5rem]' : '[--sub-air:var(--row-air)]')}>{caption}</BlockHeader>
         </th>
       </tr>
       {shortcuts.map((s) => (
-        <tr key={`${s.who}:${s.does}`} className={cn('border-t border-hairline [&:nth-child(2)]:border-t-0', more && '[&:last-child>td]:pb-4')}>
+        <tr key={`${s.who}:${s.does}`} className={cn('border-t border-hairline [&:nth-child(2)]:border-t-0',)}>
           <td className="py-3 pr-3 align-middle">
             <div className="flex flex-wrap gap-1">
               {s.keys.map((k, i) => (
@@ -68,7 +69,7 @@ export default function ShortcutsPanel({ open, onClose, role }: ShortcutsPanelPr
             <th scope="col">What they do</th>
           </tr>
         </thead>
-        <ShortcutGroup caption="On the map" shortcuts={map} first more={walls.length > 0} />
+        <ShortcutGroup caption="On the map" shortcuts={map} first />
         {walls.length > 0 && <ShortcutGroup caption="Walls and undo, yours alone" shortcuts={walls} />}
       </table>
     </Modal>

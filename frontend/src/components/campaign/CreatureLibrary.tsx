@@ -532,19 +532,16 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         <div className="border-b border-(--row-rule)">
           <button
             onClick={() => setShowFavorites(!showFavorites)}
-            className="touch-target min-h-11 w-full flex items-center justify-between px-4 py-2 hover:bg-moss-green/5 transition-colors"
+            aria-expanded={showFavorites}
+            className="touch-target flex w-full items-start px-4 pt-7 pb-4 transition-colors hover:bg-moss-green/5"
           >
-            <BlockHeader as="div" tone="sub" count={ofType(favoriteCreatures).length}>Favorites</BlockHeader>
-            {showFavorites ? (
-              <ChevronDown className="w-3.5 h-3.5 text-stone-gray" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5 text-stone-gray" />
-            )}
+            <BlockHeader as="div" tone="sub" count={ofType(favoriteCreatures).length} className="m-0! flex-1"
+              end={showFavorites ? <ChevronDown className="-my-1 size-3.5 text-stone-gray" /> : <ChevronRight className="-my-1 size-3.5 text-stone-gray" />}>Favorites</BlockHeader>
           </button>
           {showFavorites && (
             <div className="bg-warning/2 pb-1">
               {/* The note explains the whole group, so it stands under the sub-header. */}
-              <div className="-mt-1 px-4 pb-4"><Hint>Favorites are per campaign.</Hint></div>
+              <div className="-mt-1 px-4 pb-3"><Hint>Favorites are per campaign.</Hint></div>
               {isLoadingFavorites ? (
                 <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -1079,13 +1076,12 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[70vh]'
       )}
     >
-      <div className="flex items-center justify-between">
-        <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-brand-ink uppercase tracking-wide">
-          {isEdit ? 'Edit Creature' : 'Create Custom Creature'}
-        </h3>
+      {/* The row, not the head, keeps the air: the X stands on the head's middle. */}
+      <div className="mt-3 mb-4 flex items-center gap-2">
+        <BlockHeader tone="sub" ref={headingRef} tabIndex={-1} className="m-0! flex-1">{isEdit ? 'Edit Creature' : 'Create Custom Creature'}</BlockHeader>
         {/* As a step, Back to the list above the form does this. */}
         {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="text-stone-gray hover:text-ink p-0.5">
+          <button onClick={onCancel} aria-label="Close form" className="-my-1 p-0.5 text-stone-gray hover:text-ink">
             <X className="w-4 h-4" />
           </button>
         )}

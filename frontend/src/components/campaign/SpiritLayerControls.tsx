@@ -11,7 +11,7 @@ import { useTokenListIgnoringMovement } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import campaignService from '@/services/campaign.service';
 import type { Token } from '@/types';
-import { Binary, Caption, ColourGrid, GroupHeading, Seg, Sep } from './map/cardParts';
+import { Binary, Caption, ColourGrid, GroupHeading, Seg } from './map/cardParts';
 import { parseSpiritStyle } from '@/utils/styleAllowlists';
 import { apiErrorMessage } from '@/utils/errors';
 import { Select } from '@/components/ui/Input';
@@ -260,7 +260,6 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
       <Binary label="Planes" off="Active" on="Both" choices value={gmViewBothPlanes} onChange={setGmViewBothPlanes} />
       <Binary label="Spirit tokens" hint="Spirit tokens on your screen" off="Hidden" on="Shown" value={spiritTokensShown} onChange={onSpiritTokensShownChange} />
 
-      <Sep />
       <GroupHeading>For everyone in this campaign</GroupHeading>
       {/* The server opens or closes the veil; the control waits for its answer. */}
       <Binary label="Spirit realm" hint="Open, players may cross into it." off="Closed" on="Open" value={enabled} disabled={isTogglingLayer} onChange={(open) => { if (open !== enabled) handleToggleLayer(); }} />
@@ -283,7 +282,6 @@ export default function SpiritLayerControls({ spiritTokensShown, onSpiritTokensS
         />
       </>)}
 
-      <Sep />
       <GroupHeading>For everyone on this scene</GroupHeading>
       {!viewedMap ? (
         <Hint>No scene is loaded.</Hint>

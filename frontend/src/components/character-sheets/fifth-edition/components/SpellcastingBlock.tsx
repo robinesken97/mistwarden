@@ -784,17 +784,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       </div>
       {groups.map(({ level, inLevel, shown, pools }) => {
         const name = level === 0 ? 'Cantrips' : ordinal(level);
-        // The group break of rows: 16 px of ink on both sides of its hairline, 16 from the head to its first row.
-        // One line in every SRD case; a homebrew total (or both pools on a phone) wraps and the head grows.
+        // Slots stand with the level in the head's middle. One line in every SRD case; a homebrew total (or both pools on a phone) wraps and the head grows.
         const head = (
-          <div className="row-sub flex h-auto! min-h-(--row-sub) flex-wrap items-center gap-x-3 gap-y-5 text-base [--row-sub:1cap]">
-            <BlockHeader tone="sub" as="h4" size={16}>{name}</BlockHeader>
-            {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}
-          </div>
+          <BlockHeader tone="sub" as="h4" end={level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}>{name}</BlockHeader>
         );
         if (shown.length === 0) {
           return (
-            <RowGroup as="div" key={level} data-spell-level={level} className="row-group-ruled">
+            <RowGroup as="div" key={level} data-spell-level={level}>
               {head}
               <Hint className="group-empty">{inLevel > 0 ? 'No match.' : limit.prepares ? 'No spell prepared.' : 'No spell known.'}</Hint>
             </RowGroup>
@@ -802,7 +798,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         }
         const places = columnPlaces(shown.length);
         return (
-          <RowGroup as="div" key={level} data-spell-level={level} className="row-group-ruled">
+          <RowGroup as="div" key={level} data-spell-level={level}>
             {head}
             <ul className="grid grid-cols-1 gap-x-6 @min-[64.5rem]:grid-cols-2">
               {shown.map((entry, i) => <SpellRow key={`${entry.spell.name}-${entry.index}-${i}`} {...entry} {...ctx} place={places[i]} first={i === 0} />)}

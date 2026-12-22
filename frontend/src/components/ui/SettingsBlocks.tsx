@@ -238,11 +238,10 @@ export function RowLabel({ label, hint, hintId, tag }: { label: React.ReactNode;
 }
 
 /**
- * A sub-header group of a dialog (ui/Row RowGroup): a hairline 16 px of ink under what is above, 16 px from the line to
- * the sub-header's capitals, then its rows, the first 16 px of ink under it.
+ * A group of a dialog under its group head (ui/Row RowGroup).
  */
 export function SettingsGroup({ title, className, children }: { title: string; className?: string; children: React.ReactNode }) {
-  return <RowGroup title={title} data-group="" className={cn('row-group-ruled', className)}>{children}</RowGroup>;
+  return <RowGroup title={title} data-group="" className={className}>{children}</RowGroup>;
 }
 
 interface SettingsRowProps {

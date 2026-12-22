@@ -47,6 +47,7 @@ import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import CustomRollFooter from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { cn } from '@/utils/cn';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
 import { useCompactLayout } from '@/contexts/LayoutContext';
@@ -129,9 +130,9 @@ const Section: React.FC<SectionProps> = ({ title, rolls, mode: _mode, onRoll, co
   if (rolls.length === 0) return null;
 
   return (
-    // 16 px under the last row, as above the next section's heading: the hairline between them has equal air.
-    <div className="pb-4">
-      <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">{title}</BlockHeader></div>
+    // The last row's own air counts to the 28 px over the next head.
+    <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
+      <BlockHeader tone="sub" as="h4" className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
       {rolls.map((opt, i) => {
         const fails = failsFor?.(opt);
         const row = (
@@ -362,11 +363,9 @@ export default function CharacterRollPicker({
         {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
             draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
         {rulesCount && !loading && (frightened || attacks || sunlight) && (
-          <div data-roll-situation className="border-b border-hairline px-3 pb-1.5 pt-4">
-            <BlockHeader tone="sub" as="h4">Situation</BlockHeader>
-            <div className="mt-[calc(var(--sub-gap)-var(--row-air))]">
-              <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
-            </div>
+          <div data-roll-situation className="px-3 not-last:-mb-(--row-air)">
+            <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)]">Situation</BlockHeader>
+            <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
           </div>
         )}
         {loading && (
@@ -385,8 +384,8 @@ export default function CharacterRollPicker({
             nothing else rollable on it: being in a fight does not depend on
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
-          <div className="border-b border-hairline pb-4">
-            <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">Initiative</BlockHeader></div>
+          <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
+            <BlockHeader tone="sub" as="h4" className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>Initiative</BlockHeader>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
               className={rollRow(compact)}
@@ -414,7 +413,7 @@ export default function CharacterRollPicker({
         )}
 
         {!loading && !error && rolls && (
-          <div className="divide-y divide-hairline">
+          <div>
             {/* Headed as the sheet names them: a Horror d100 sheet has characteristics. */}
             <Section title={gameSystem === 'HORROR_D100' ? 'Characteristics' : 'Abilities'} rolls={rolls.abilities} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills" rolls={rolls.skills} mode={mode} onRoll={handleRollOption} compact={compact} />
