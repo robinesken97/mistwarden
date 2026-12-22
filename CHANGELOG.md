@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (one line colour)
+- Every line between rows, groups and heads, and every card frame, has the same colour in each theme; dialogs, menus and floating cards have their own edge.
+
 ### Changed (what a spell's ring says)
 - The ring round a spell, an effect or a condition says what it does: green helps or heals, red harms or hinders, grey neither, in place of the school's and the rarity's colour (school and rarity stay as words and pills). Eight more spells have a symbol of their own, and a token without picture or symbol shows the first letter of its name instead of a figure.
 
