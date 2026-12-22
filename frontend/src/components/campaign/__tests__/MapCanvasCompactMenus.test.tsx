@@ -133,6 +133,7 @@ vi.mock('@/services/api', () => {
 
 import MapCanvasOnly from '../MapCanvas';
 import { LayoutProvider } from '@/contexts/LayoutContext';
+import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 import { useGameStore } from '@/stores/gameStore';
 
 function mapNamed(id: string, extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -476,4 +477,17 @@ describe('a token near the foot of the screen', () => {
     mouse.move(surface(), { clientX: 125, clientY: 300 });
     expect(screen.getAllByText('Low Scout')).toHaveLength(2);
   });
+
+  // Uncovered: x from 80, y 100 to 640; two squares in from there and from the sheet's top.
+  it.each([['above the sheet', 1, 300], ['under the top cards', 19, 200]])(
+    'is panned clear of an uneven cover, %s', (_where, row, y) => {
+      useTableChrome.setState({ mapCover: { top: 100, right: 0, bottom: 60, left: 80 } });
+      render(<MapCanvas />);
+      show(token('tok-edge', 'Edge Scout', 0, row));
+      rightClick(0, row);
+
+      mouse.move(surface(), { clientX: 180, clientY: y });
+      expect(screen.getAllByText('Edge Scout')).toHaveLength(2);
+      useTableChrome.setState({ mapCover: NO_COVER });
+    });
 });

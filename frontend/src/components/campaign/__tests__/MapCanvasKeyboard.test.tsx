@@ -1077,6 +1077,20 @@ describe('with part of the map covered', () => {
     expect(await menuAt()).toEqual(menu);
   });
 
+  it('leaves the view alone when the cover changes', async () => {
+    useTableChrome.setState({ mapCover: NO_COVER });
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 2, 17));
+    select('tok-goblin');
+    press('0', { ctrlKey: true });
+    const before = [zoomShown(), await menuAt()];
+    await act(async () => { press('Escape'); });
+
+    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, right: 200, bottom: 40 } }); });
+
+    expect([zoomShown(), await menuAt()]).toEqual(before);
+  });
+
   it('zooms about the middle of the uncovered part', async () => {
     render(<MapCanvas />);
     show(token('tok-goblin', 'Goblin', 2, 17));

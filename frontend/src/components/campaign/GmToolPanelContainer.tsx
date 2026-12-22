@@ -10,7 +10,7 @@
  * the map's band.
  */
 
-import { createContext, useContext, useState, useRef, useCallback, useEffect, type ReactNode, type RefObject } from 'react';
+import { createContext, useContext, useState, useRef, useCallback, useLayoutEffect, type ReactNode, type RefObject } from 'react';
 import { GripHorizontal, X } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { stackCornerTop, type TopBand } from './map/toolbarLayout';
@@ -105,15 +105,21 @@ export function StackHandle({ children }: { children: ReactNode }) {
 
 export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, onHide, topLimit = 0, roomBelow, label = 'DM tools', corner: cornerAt, cover = NO_COVER }: GmToolPanelContainerProps) {
   // Where the stack was dropped, in pixels from the map container's top left
-  // corner; null for its place in the top right corner. It was fixed to the
-  // window, so it stayed put when the map moved or shrank and could be left
-  // off the map.
-  const [position, setPosition] = useState<{ x: number; y: number } | null>(null);
+  // corner, and how tall it was there; null for its place in the top right
+  // corner. It was fixed to the window, so it stayed put when the map moved or
+  // shrank and could be left off the map.
+  const [position, setPosition] = useState<{ x: number; y: number; height?: number } | null>(null);
+  // Where it is drawn while the map or its cover leaves no room there. The
+  // dropped place is kept, and the stack returns to it with the room.
+  const [shown, setShown] = useState<{ x: number; y: number } | null>(null);
   const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  /** The nearest position that keeps the whole stack on the map. */
-  const onTheMap = useCallback((x: number, y: number) => {
+  /**
+   * The nearest position that keeps the whole stack on the map, counted no
+   * taller than `tallest`: moved up it may grow, which must not move it.
+   */
+  const onTheMap = useCallback((x: number, y: number, tallest = Infinity) => {
     const container = containerRef.current;
     const panel = panelRef.current;
     if (!container || !panel) return { x, y };
@@ -125,7 +131,7 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     const stack = panel.getBoundingClientRect();
     return {
       x: Math.max(cover.left, Math.min(x, map.width - cover.right - stack.width)),
-      y: Math.max(topLimit, cover.top, Math.min(y, map.height - cover.bottom - stack.height)),
+      y: Math.max(topLimit, cover.top, Math.min(y, map.height - cover.bottom - Math.min(stack.height, tallest))),
     };
   }, [containerRef, topLimit, cover]);
 
@@ -144,7 +150,8 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
   const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag) return;
-    setPosition(onTheMap(drag.origX + e.clientX - drag.startX, drag.origY + e.clientY - drag.startY));
+    const at = onTheMap(drag.origX + e.clientX - drag.startX, drag.origY + e.clientY - drag.startY);
+    setPosition({ ...at, height: panelRef.current?.getBoundingClientRect().height });
   }, [onTheMap]);
 
   const handlePointerUp = useCallback(() => {
@@ -152,17 +159,15 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
   }, []);
 
   // The map changes size with the window and the side panels; a stack
-  // dropped near its far edge is brought back onto it. A hidden stack has
-  // no size and is left alone; the observer's first report, as it starts
-  // observing, brings it back onto the map as it shows.
-  const moved = position !== null;
-  useEffect(() => {
-    if (!moved || hidden) return undefined;
-    const keepOnTheMap = () => setPosition((at) => {
-      if (!at) return at;
-      const next = onTheMap(at.x, at.y);
-      return next.x === at.x && next.y === at.y ? at : next;
-    });
+  // dropped near its far edge is drawn back on it. A hidden stack has no
+  // size and is left alone until it shows.
+  useLayoutEffect(() => {
+    if (!position || hidden) return undefined;
+    const keepOnTheMap = () => {
+      const next = onTheMap(position.x, position.y, position.height);
+      setShown((at) => (at?.x === next.x && at.y === next.y ? at : next));
+    };
+    keepOnTheMap();
     window.addEventListener('resize', keepOnTheMap);
     const container = containerRef.current;
     const observer = container && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(keepOnTheMap) : null;
@@ -171,15 +176,16 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
       window.removeEventListener('resize', keepOnTheMap);
       observer?.disconnect();
     };
-  }, [moved, hidden, onTheMap, containerRef]);
+  }, [position, hidden, onTheMap, containerRef]);
 
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const underBand = stackCornerTop(band, STACK_WIDTH_REM * rem, CORNER_RIGHT_REM * rem);
   const corner = cornerAt ? `${cornerAt.top}px` : underBand !== null ? `${underBand}px` : CORNER_TOP;
-  const top = position ? `${position.y}px` : corner;
+  const at = position && (shown ?? position);
+  const top = at ? `${at.y}px` : corner;
   const style: React.CSSProperties = {
     position: 'absolute',
-    ...(position ? { left: position.x, top: position.y } : { top: corner, right: cornerAt ? cornerAt.right : CORNER_RIGHT_REM * rem }),
+    ...(at ? { left: at.x, top: at.y } : { top: corner, right: cornerAt ? cornerAt.right : CORNER_RIGHT_REM * rem }),
     width: STACK_WIDTH_REM * rem,
     zIndex: 30,
     maxHeight: `max(${SHORTEST}, calc(100% - ${top} - ${roomBelow !== undefined ? `${roomBelow}px` : ROOM_BELOW}))`,

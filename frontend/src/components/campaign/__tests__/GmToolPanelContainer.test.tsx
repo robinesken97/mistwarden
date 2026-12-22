@@ -115,24 +115,27 @@ const box = (left: number, top: number, width: number, height: number) =>
  */
 function renderInMap(extra: { topLimit?: number; cover?: MapCover } = {}) {
   let mapBox = box(100, 50, 800, 600);
-  function Map({ band, hidden = false }: { band: TopBand | null; hidden?: boolean }) {
+  let height = 300;
+  function Map({ band, hidden = false, cover = extra.cover }: { band: TopBand | null; hidden?: boolean; cover?: MapCover }) {
     const ref = useRef<HTMLDivElement>(null);
     return (
       <div ref={ref} data-testid="map">
-        <GmToolPanelContainer containerRef={ref} band={band} hidden={hidden} topLimit={extra.topLimit} cover={extra.cover}><p>Lights</p></GmToolPanelContainer>
+        <GmToolPanelContainer containerRef={ref} band={band} hidden={hidden} topLimit={extra.topLimit} cover={cover}><p>Lights</p></GmToolPanelContainer>
       </div>
     );
   }
   const { rerender } = render(<Map band={null} />);
   const setBand = (band: TopBand | null) => rerender(<Map band={band} />);
   const setHidden = (hidden: boolean) => rerender(<Map band={null} hidden={hidden} />);
+  const setCover = (cover?: MapCover) => rerender(<Map band={null} cover={cover} />);
+  const setHeight = (next: number) => { height = next; };
   const map = screen.getByTestId('map');
   const stack = map.firstElementChild as HTMLElement;
   map.getBoundingClientRect = () => mapBox;
   stack.getBoundingClientRect = () => {
     const left = parseFloat(stack.style.left);
     const top = parseFloat(stack.style.top);
-    return Number.isNaN(left) ? box(mapBox.right - 208, mapBox.top + 56, 200, 300) : box(mapBox.left + left, mapBox.top + top, 200, 300);
+    return Number.isNaN(left) ? box(mapBox.right - 208, mapBox.top + 56, 200, height) : box(mapBox.left + left, mapBox.top + top, 200, height);
   };
   const handle = screen.getByTitle(/Drag to move the panels/);
   const drag = (dx: number, dy: number) => {
@@ -144,7 +147,7 @@ function renderInMap(extra: { topLimit?: number; cover?: MapCover } = {}) {
     mapBox = box(100, 50, width, height);
     act(() => { window.dispatchEvent(new Event('resize')); });
   };
-  return { stack, handle, drag, resize, setBand, setHidden };
+  return { stack, handle, drag, resize, setBand, setHidden, setCover, setHeight };
 }
 
 // A dragged stack was fixed to the window: it stayed where it was dropped
@@ -191,6 +194,26 @@ describe('moving the DM tool panels', () => {
     resize(500, 400);
     expect(stack.style.left).toBe('300px');
     expect(stack.style.top).toBe('100px');
+  });
+
+  // The dock opening over a dragged stack moved it up for good.
+  it('returns the stack to where it was dropped once the cover or a smaller map gives the room back', () => {
+    const { stack, drag, resize, setCover, setHeight } = renderInMap();
+    drag(-300, 200);
+    expect(stack.style.top).toBe('256px');
+
+    setCover({ top: 0, right: 0, bottom: 338, left: 0 });
+    expect(stack.style.top).toBe('0px');
+    // Moved up it has room to grow, which must not move where it was dropped.
+    setHeight(400);
+    setCover(undefined);
+    expect(stack.style.top).toBe('256px');
+
+    resize(500, 400);
+    expect(stack.style.top).toBe('100px');
+    resize(800, 600);
+    expect(stack.style.top).toBe('256px');
+    expect(stack.style.left).toBe('292px');
   });
 
   // A map moved between two arrangements of the page waits in a box of no
