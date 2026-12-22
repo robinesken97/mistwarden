@@ -142,11 +142,11 @@ export async function damageToken(
 /**
  * Hit points back to a token without a sheet, as a turn hook's heal gives
  * them (services/effectClock.ts runHook: Regeneration, the Regenerate spell
- * on a creature): never above its maximum, under the map's lock. The table is
+ * on a creature) or a healing cast (services/combatEvents.ts), `gained` what it got: never above its maximum, under the map's lock. The table is
  * sent the map and order again, as after damage. Null where the token is on
  * no map of the campaign, is a character's, or keeps no hit points.
  */
-export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number): Promise<{ hp: { current: number; max: number; temp: number }; mapId: string } | null> {
+export async function healToken(io: Server, campaignId: string, tokenId: string, amount: number): Promise<{ hp: { current: number; max: number; temp: number }; gained: number; mapId: string } | null> {
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const mapId = maps.find((m) => readTokens(m.tokens).some((t) => t.id === tokenId))?.id;
   if (!mapId) return null;
@@ -159,7 +159,7 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     const hp = applyHitPointChange(token.hp, Math.max(0, amount));
     tokens[index] = { ...token, hp };
     await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
-    return hp;
+    return { hp, gained: Math.max(0, hp.current - token.hp.current) };
   });
   if (!healed) return null;
   const current = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
@@ -168,7 +168,7 @@ export async function healToken(io: Server, campaignId: string, tokenId: string,
     if (map) await broadcastMapData(io, campaignId, map);
   }
   if (getCombatState(campaignId).combatants.some((c) => c.tokenId === tokenId)) await sendInitiativeState(io, campaignId);
-  return { hp: healed, mapId };
+  return { ...healed, mapId };
 }
 
 export function registerDamageHandlers(io: Server, socket: AuthenticatedSocket): void {

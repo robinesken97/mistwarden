@@ -33,7 +33,7 @@ import {
 } from '@/components/campaign/DiceResult';
 import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
-import { combatColumns, combatEventRows, eventDamageDice, notSetOn, type CombatColumns, type CombatEventHead, type CombatTargetRow, type DamageDice, type RowCreature, type RowDamage } from '@/utils/combatEventRows';
+import { combatColumns, combatEventRows, eventDamageDice, eventWord, notSetOn, type CombatColumns, type CombatEventHead, type CombatTargetRow, type DamageDice, type RowCreature, type RowDamage } from '@/utils/combatEventRows';
 import type { Ability } from '@/utils/levelUp';
 import { displayExpression, rollMode } from '@/utils/rollKinds';
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES } from '@/utils/rules/fifthEdition';
@@ -174,16 +174,17 @@ const EMPTY = <div aria-hidden="true" />;
 /** A creature by the name the viewer is sent; the GM's own name of one kept from the table in its place, marked as the dice log marks it (DiceResult). */
 const Name = ({ creature }: { creature: RowCreature }) => <><Who>{creature.realName ?? creature.name}</Who>{creature.realName && <>{' '}<span className="whitespace-nowrap font-normal text-ink-muted">(hidden)</span></>}</>;
 
-/** What the head says was done: "casts [wand] Fireball | 3rd level", "makes an [sword] attack", "asks for a saving throw". */
+/** What the head says was done: "casts [wand] Fireball | 3rd level", "makes an [sword] attack", "asks for a saving throw"; healing and effects without a spell to name: "Healing", "Effect". */
 function Deed({ head, mode }: { head: CombatEventHead; /** The attack's advantage or disadvantage where its d20 stands in the head (attackInHead). */ mode?: 'advantage' | 'disadvantage' | null }) {
   if (head.spell) return <SpellAndLevel name={head.spell.name} level={head.spell.level} glueVerb />;
+  if (!head.against && eventWord(head) !== 'Saving throw') return <What>{eventWord(head)}</What>;
   if (head.against?.kind !== 'ac') return head.actor ? <>asks for a <What>saving throw</What></> : <What>Saving throw</What>;
   return <>makes an <span className="whitespace-nowrap"><Sword aria-hidden="true" strokeWidth={1.6} className={cn('mr-1 inline-block size-4 text-ink', ICON_ON_CAPS_16)} /><What>attack</What>{mode && <>{' '}<ModeMark mode={mode} /></>}</span></>;
 }
 
 /** An event in a few words and its number, for a log closed to one line (the sheet's bar). */
 export function EventLine({ head }: { head: CombatEventHead }) {
-  return head.spell ? <span className="text-ink-muted">casts <What>{head.spell.name}</What></span> : <What>{head.against?.kind === 'ac' ? 'Attack' : 'Saving throw'}</What>;
+  return head.spell ? <span className="text-ink-muted">casts <What>{head.spell.name}</What></span> : <What>{eventWord(head)}</What>;
 }
 
 /**
@@ -267,7 +268,7 @@ function HeadRow({ head, rows, dice, time, noDamage, form, lineGrid, inHead, rol
   const damage = head.damage;
   // attackInHead: the attacker's d20 line, its total and the outcome of its one target are the head's.
   const d20 = inHead ? d20Parts(head.roll, rolls, 'attack') : null;
-  const facts = [...againstParts(head.against, rows), ...damageTerms(dice)];
+  const facts = [...againstParts(head.against, rows), ...damageTerms(dice), ...(head.heal ? [<span key="heal">Heals {head.heal.total}</span>] : [])];
   const lines = (
     <>
       <div className="row-title flex items-start gap-2 text-base">
@@ -391,7 +392,12 @@ function TargetRow({ row, head, rolls, columns, form, amountMiddle, inHead, prop
   const type = (head.damage?.parts.length === 1 && head.damage.parts[0].type) || null;
   const conditions = row.consequences.flatMap((c) => (c.kind === 'condition' ? [{ name: c.condition, notSet: notSetOn(head.stage, c) }] : []));
   const amount = row.damage?.amount != null ? row.damage : null;
-  const name = <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>;
+  const name = (
+    <>
+      <div className="row-title text-base"><span className={CAP}><Name creature={row.creature} /></span></div>
+      {(row.heal?.withheld || row.heal?.failed) && <div className="row-line text-sm text-ink-muted">Not healed{row.heal.withheld && `: ${row.heal.withheld}`}.</div>}
+    </>
+  );
   // "SAVE [symbol] DEX": the kind word in its ink and the ability, inline on one baseline. No DC or Armor Class: it stands once, in the head.
   // An attack's mode arrow has no other place in a card: the kind word's line stays for it.
   const said = loose && !mode && (head.against?.kind !== 'dc' || head.against.abilities.length === 1);
