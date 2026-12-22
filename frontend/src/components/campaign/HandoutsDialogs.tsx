@@ -85,7 +85,7 @@ export function HandoutDialogs({ dialog, h, onClose }: { dialog: HandoutDialog |
   }
   const unshare = row.kind === 'document' && row.doc.shared;
   const [title, message] = row.kind === 'picture'
-    ? ['Remove picture', `Take "${row.name}" out of the gallery? Players no longer see it. The file stays in the asset library.`]
+    ? ['Remove picture', `Take "${row.name}" out of Handouts? Players no longer see it. The file stays in the asset library.`]
     : unshare
       ? ['Remove from campaign', `Remove "${row.name}" from this campaign? Players will no longer be able to read it. The document itself is not deleted.`]
       : row.kind === 'lore'

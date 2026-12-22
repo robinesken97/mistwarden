@@ -36,7 +36,7 @@ interface ScenesMenuProps {
   /** The button's classes and content; it gets aria-haspopup and aria-expanded. */
   buttonClassName?: string;
   children?: ReactNode;
-  /** Open without a button: under `rect`, the focus back to `from` on Escape. */
+  /** Open without a button: under `rect`; on Escape the focus back to where it was, else to `from`. */
   opened?: { rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>; from: HTMLElement | null };
   /** With `opened`: the menu closed itself. */
   onClose?: () => void;
@@ -74,12 +74,14 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const subList = useRef<HTMLDivElement>(null);
+  // With `opened` the menu mounts as it opens: this is read before its first row takes the focus.
+  const [hadFocus] = useState(() => document.activeElement as HTMLElement | null);
 
   const close = (focusButton = false) => {
     setOpen(false);
     setSub(null);
     setAt(null);
-    if (focusButton) (given ? given.from : button.current)?.focus();
+    if (focusButton) (given ? (hadFocus !== document.body && hadFocus) || given.from : button.current)?.focus();
     onClose?.();
   };
 
@@ -97,9 +99,11 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
   useEffect(() => {
     if (!open || sheet) return;
     list.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus({ preventScroll: true });
+    // A button that toggles this menu closes it itself; a press on a row or head it was opened from closes it like any other.
+    const toggle = given?.from?.getAttribute('aria-haspopup') === 'menu' ? given.from : button.current;
     const onPress = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (![button.current, given?.from, list.current, subList.current].some((el) => el?.contains(target))) close();
+      if (![toggle, list.current, subList.current].some((el) => el?.contains(target))) close();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); close(true); }

@@ -29,6 +29,7 @@ import { useHandouts } from '@/hooks/useHandouts';
 import { useLongPress } from '@/hooks/useLongPress';
 import { AssetScope, AssetType } from '@/types';
 import { cn } from '@/utils/cn';
+import { matchesSearch } from '@/utils/folders';
 import { handoutDate, handoutLead, timeGroups, type HandoutRow } from '@/utils/handouts';
 import { BigPicture, HandoutDialogs, HandoutRing, type HandoutDialog } from './HandoutsDialogs';
 import { LibraryScroll } from './LibraryScroll';
@@ -69,8 +70,8 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadTo = useRef('');
 
-  const q = query.trim().toLowerCase();
-  const shown = h.rows.filter((r) => (kind === 'all' || (kind === 'picture') === (r.kind === 'picture')) && (!q || r.name.toLowerCase().includes(q)));
+  const q = query.trim();
+  const shown = h.rows.filter((r) => (kind === 'all' || (kind === 'picture') === (r.kind === 'picture')) && matchesSearch(r.name, q));
   const inFolders = h.isGM && !h.flat && !q;
   const names = new Map(h.players.map((m) => [m.userId, m.user?.displayName ?? 'Player']));
   const nameOf = (id: string) => names.get(id) ?? 'Player';
@@ -212,7 +213,8 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     <span className="library-row-parts text-sm [&>*+*]:pl-[1.0625rem]! [&>*+*]:before:left-2! [&>*+*]:before:top-0! [&>*+*]:before:h-[1cap]!">
       <span>{handoutLead(row, h.isGM, nameOf)}</span>
       {h.isGM && !inFolders && row.folder && <span>{row.folder}</span>}
-      <span>{handoutDate(row.date, now, underToday)}</span>
+      {/* A picture's and a lore note's updatedAt moves on a folder rename, too much to tell a player; 5b-2 D brings a real "shown at". */}
+      {(h.isGM || row.kind === 'document') && <span>{handoutDate(row.date, now, underToday)}</span>}
     </span>
   );
 
@@ -268,12 +270,17 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
         onClick={() => h.toggleFolder(folder.name)}
         // A long name wraps: the button is as tall as its lines, not the 44 px the finger rules give a head's button (hit-44 keeps
         // the tap area), and its tooltip wrapper is a block, or the head's cap trim would count one line.
-        className="hit-44 flex min-h-0! my-0! items-center gap-2 rounded-sm text-center select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
+        className="hit-44 block min-h-0! my-0! rounded-sm text-center select-none [-webkit-touch-callout:none] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
       >
-        <span className={CAP}>{folder.title}</span>
-        <span className={cn('font-normal text-ink-muted', CAP)}>{rows.length}</span>
-        {/* 12 px of ink to the head's line on both sides: the right chevron's ink is narrower than the open one's. */}
-        <Chevron strokeWidth={2.75} className={cn('-my-1 size-3.5 shrink-0', isOpen ? '-mx-0.5' : '-mx-1')} aria-hidden="true" />
+        {/* Count and chevron are words of the name: no space before them, so they stay on the line of its last word. */}
+        <span className={cn('block', CAP)}>
+          {folder.title}
+          <span className="whitespace-nowrap">
+            <span className="ml-2 font-normal text-ink-muted">{rows.length}</span>
+            {/* Centred on the capitals. 12 px of ink to the head's line on both sides: the right chevron's ink is narrower than the open one's. */}
+            <Chevron strokeWidth={2.75} className={cn('inline-block size-3.5 align-[calc(.5cap_-_.4375rem)]', isOpen ? 'ml-1.5 -mr-0.5' : 'ml-1 -mr-1')} aria-hidden="true" />
+          </span>
+        </span>
       </button>
     );
     return (
@@ -313,7 +320,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
 
   const toggle = h.isGM && (
     <Tooltip side="bottom" content={h.flat ? 'Show folders.' : 'Show one list.'}>
-      <Button variant="soft-ghost" iconOnly icon={h.flat ? Folder : List} aria-label="One list without folders" aria-pressed={h.flat} onClick={h.toggleFlat} />
+      <Button variant="soft-ghost" iconOnly icon={h.flat ? Folder : List} className="[&>svg]:size-5 [&>svg]:[stroke-width:1.6]" aria-label="One list without folders" aria-pressed={h.flat} onClick={h.toggleFlat} />
     </Tooltip>
   );
 
@@ -324,7 +331,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
         <div className="flex gap-2">
           <div className="relative min-w-0 flex-1 rounded-ui bg-fill">
             <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search handouts" aria-label="Search handouts" className={cn('h-11 border-transparent bg-transparent pl-[38px] text-base [&::-webkit-search-cancel-button]:hidden', query && 'pr-11')} />
+            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search handouts" aria-label="Search handouts" className={cn('h-11 border-transparent bg-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', query && 'pr-11')} />
             {query && (
               <button type="button" aria-label="Clear the search" onClick={() => setQuery('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
                 <X className="size-[18px]" aria-hidden="true" />
@@ -347,7 +354,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
         <div {...menuHandlers}>
           {h.loading ? (
             <p role="status" className={cn(NONE, 'flex items-center justify-center gap-2')}><Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading</p>
-          ) : empty ? <p className={NONE}>{empty}</p> : groups}
+          ) : empty ? <p className={cn(NONE, CAP)}>{empty}</p> : groups}
         </div>
       </LibraryScroll>
 

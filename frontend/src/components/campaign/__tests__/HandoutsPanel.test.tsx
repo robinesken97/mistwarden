@@ -120,3 +120,57 @@ describe('the DM', () => {
     expect(await screen.findByRole('button', { name: /Rules/ })).toBeInTheDocument();
   });
 });
+
+describe('the row menu', () => {
+  const row = () => screen.getByRole('button', { name: 'Open Crypt' });
+  const rename = () => screen.queryByRole('menuitem', { name: 'Rename' });
+
+  it('closes on a press on the row it came from, not on its own "..." button', async () => {
+    await shown();
+    fireEvent.contextMenu(row(), { button: 2 });
+    expect(rename()).toBeTruthy();
+    fireEvent.pointerDown(row());
+    expect(rename()).toBeNull();
+
+    const more = screen.getByRole('button', { name: 'More for Crypt' });
+    fireEvent.click(more);
+    fireEvent.pointerDown(more);
+    expect(rename()).toBeTruthy();
+    fireEvent.click(more);
+    expect(rename()).toBeNull();
+  });
+
+  it('gives the focus back to the element that had it, on Escape', async () => {
+    await shown();
+    row().focus();
+    fireEvent.keyDown(row(), { key: 'F10', shiftKey: true });
+    expect(document.activeElement).not.toBe(row());
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(rename()).toBeNull();
+    expect(document.activeElement).toBe(row());
+  });
+
+  it('leaves a second DM\'s lore note with "Open" alone: no select, no move, no delete', async () => {
+    await shown();
+    expect(screen.queryByRole('combobox', { name: /^Who sees Tale/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More for Tale' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Open']);
+  });
+});
+
+it('finds a name by its words in any order', async () => {
+  m(api.listGallery).mockResolvedValue({ pictures: [PICTURE, { ...PICTURE, id: 'g2', name: 'Map of the Harbour' }], folders: ['Secret Cult'] });
+  await shown();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search handouts' }), { target: { value: 'harbour map' } });
+  expect(screen.getByRole('button', { name: 'Open Map of the Harbour' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open Crypt' })).toBeNull();
+});
+
+it('shows a player no date for a picture or a lore note, a document its own', async () => {
+  role = 'PLAYER';
+  await shown();
+  const text = (name: string) => screen.getByRole('button', { name: `Open ${name}` }).parentElement!.textContent;
+  expect(text('Crypt')).not.toMatch(/Dec/);
+  expect(text('Tale')).not.toMatch(/Nov/);
+  expect(text('Letter')).toMatch(/2 Dec/);
+});
