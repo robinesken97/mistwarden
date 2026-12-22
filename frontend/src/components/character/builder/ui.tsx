@@ -9,6 +9,7 @@
 import { Minus, Plus, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import type { Origin } from '@/utils/characterBuilder';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** A control's frame. */
 export const CONTROL = 'rounded-[10px] border border-ink/12 focus-visible:outline-2 focus-visible:outline-brand';
@@ -17,7 +18,7 @@ export const CARD = 'rounded-[14px] border border-hairline bg-surface';
 export const SECTION = 'border-t-2 border-brand/50 pt-2';
 export const SECTION_LABEL = 'text-xs font-bold tracking-[.04em] text-brand-ink uppercase';
 /** A card's title with its rule below, as the Abilities and Skills boards draw it. */
-export const CARD_TITLE = 'border-b-2 border-brand/50 pb-1.5 text-xs font-bold tracking-[.04em] text-brand-ink uppercase';
+export const CARD_TITLE = cn(CARD_TITLE_CLASS, 'border-b-2 border-brand/50 pb-4 [text-box:trim-both_cap_alphabetic]');
 export const MUTED = 'text-ink-muted';
 
 export const ORIGIN_DOT: Record<Origin, string> = {

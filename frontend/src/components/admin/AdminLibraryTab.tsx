@@ -30,6 +30,7 @@ import ClassIconDialog from './ClassIconDialog';
 import {
   KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, duplicateRows, importedDay, sortSources, sourceName, tagLabel, totalCounts,
 } from './adminLibrary';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 const ADMIN_LIBRARY = ['admin-library'] as const;
 const ADMIN_SETTINGS = ['admin-settings'] as const;
@@ -164,7 +165,7 @@ export default function AdminLibraryTab() {
     <div className="flex flex-col gap-6">
       <div className={cn('flex gap-3', phone ? 'flex-col items-stretch' : 'items-center justify-between gap-4')}>
         <div>
-          <h2 className={cn('font-heading font-semibold text-ink', phone ? 'text-2xl' : 'text-[28px] leading-tight')}>Library</h2>
+          <h2 className={CARD_TITLE_CLASS}>Library</h2>
           <p className={SUB}>Books on this server. Every campaign and the builder without a campaign read from here.</p>
         </div>
         <Button onClick={() => setImportOpen(true)} className="flex h-11 items-center justify-center px-4! py-0! font-bold whitespace-nowrap">Import book</Button>

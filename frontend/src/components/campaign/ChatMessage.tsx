@@ -186,17 +186,17 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
                   type="button"
                   onClick={() => onWhisperBack(message)}
                   title={`Whisper to ${whisperPeer}`}
-                  className="-my-3 inline-flex items-center align-middle text-xs font-semibold text-accent-ink underline-offset-2 hover:underline"
+                  className="-my-3 inline-flex items-center align-middle text-sm font-semibold text-accent-ink underline-offset-2 hover:underline"
                 >
                   {whisperLabel}
                 </button>
               ) : (
-                <span className="text-xs font-semibold text-accent-ink">{whisperLabel}</span>
+                <span className="text-sm font-semibold text-accent-ink">{whisperLabel}</span>
               )}
               <span className="sr-only">{onlyYou}</span>
             </>
           ) : (
-            <span className={`text-xs font-semibold ${nameColor}`}>
+            <span className={`text-sm font-semibold ${nameColor}`}>
               {displayName}
               {isCurrentUser && !isSystem && ' (You)'}
             </span>
@@ -205,12 +205,12 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
           {notSentReason ? null : isPending ? (
             <>
               {' '}
-              <span className="whitespace-nowrap text-xs text-ink-muted">sending…</span>
+              <span className="whitespace-nowrap text-sm text-ink-muted">sending…</span>
             </>
           ) : (
             <>
               {' '}
-              <span className="whitespace-nowrap text-xs text-ink-muted" title={sentAt}>
+              <span className="whitespace-nowrap text-sm text-ink-muted" title={sentAt}>
                 {messageAge(message.createdAt, now)}
               </span>
             </>
@@ -233,7 +233,7 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
       {/* Message Header */}
       <div className="flex items-center gap-2">
         {/* Icon for special message types */}
-        {/* 14 px beside 12 px words: the icons overhang the line, so every message head is as tall as its capitals. */}
+        {/* The 14 px icons overhang the line, so every message head is as tall as its capitals. */}
         {isSystem && <Bot className="-my-1 w-3.5 h-3.5 text-brand-ink" />}
         {isWhisper && (
           <span title={onlyYou} className="-my-1 inline-flex shrink-0">
@@ -249,18 +249,18 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
                 type="button"
                 onClick={() => onWhisperBack(message)}
                 title={`Whisper to ${whisperPeer}`}
-                className={`touch-hit min-w-0 text-left text-xs font-semibold text-accent-ink underline-offset-2 hover:underline ${CAP}`}
+                className={`touch-hit min-w-0 text-left text-sm font-semibold text-accent-ink underline-offset-2 hover:underline ${CAP}`}
               >
                 {whisperLabel}
               </button>
             ) : (
-              <span className={`min-w-0 text-left text-xs font-semibold text-accent-ink ${CAP}`}>{whisperLabel}</span>
+              <span className={`min-w-0 text-left text-sm font-semibold text-accent-ink ${CAP}`}>{whisperLabel}</span>
             )}
             <span className="sr-only">{onlyYou}</span>
           </>
         ) : (
         /* Username */
-        <span className={`text-xs font-semibold ${nameColor} ${CAP}`}>
+        <span className={`text-sm font-semibold ${nameColor} ${CAP}`}>
           {displayName}
           {isCurrentUser && !isSystem && ' (You)'}
         </span>
@@ -268,9 +268,9 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
 
         {/* Timestamp / pending indicator */}
         {notSentReason ? null : isPending ? (
-          <span className={`shrink-0 whitespace-nowrap text-xs text-ink-muted ${CAP}`}>sending…</span>
+          <span className={`shrink-0 whitespace-nowrap text-sm text-ink-muted ${CAP}`}>sending…</span>
         ) : (
-          <span className={`shrink-0 whitespace-nowrap text-xs text-ink-muted ${CAP}`} title={sentAt}>
+          <span className={`shrink-0 whitespace-nowrap text-sm text-ink-muted ${CAP}`} title={sentAt}>
             {messageAge(message.createdAt, now)}
           </span>
         )}

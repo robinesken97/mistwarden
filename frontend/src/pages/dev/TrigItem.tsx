@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Zap } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import type { AreaDamageEvent, MapArea, TriggerFiredEvent } from '@/types/areas';
@@ -174,7 +175,7 @@ export default function TrigItem() {
             </section>
             <section className="flex flex-col gap-2">
               <h2 className="text-sm text-ink-muted">Spell area card, Place Trigger (DM)</h2>
-              <RailCard title="Spell area" onClose={noop}>
+              <RailCard title="Spell area" icon={Zap} onClose={noop}>
                 <SpellAreaCard
                   campaignId={CAMPAIGN} isGM mayDraw coarsePointer={false} userId="dm" tokens={[]}
                   config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}

@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (titles)
+- Every dialog, panel, prompt and card title is set in the text face, full ink, 20 px, with a muted second line under it; the small type beside titles, in the chat and in section heads is 14 px.
+
 ### Changed (group heads)
 - A group inside a card or dialog has one head everywhere: a line, the word, a line, with its symbol, count or note beside the word; 28 px above it and 16 px to its first row, and no other line between groups. Menus keep their plain heads.
 

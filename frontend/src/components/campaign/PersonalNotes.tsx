@@ -65,6 +65,7 @@ import { folderName, folderOrderAfterMove, matchesSearch, positionAfterMove } fr
 import { cn } from '@/utils/cn';
 import type { NoteKind, PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
+import { TITLE_FACE } from '@/components/ui/PanelHeader';
 
 /** Matches the server's cap; the counter turns amber as it is approached. */
 const MAX_CONTENT = 100_000;
@@ -736,7 +737,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
         />
       ) : (
         <div className="flex flex-col gap-1.5 px-1">
-          <h3 className="text-base leading-6 font-semibold text-ink [overflow-wrap:anywhere]">{title}</h3>
+          <h3 className={`text-base leading-6 [overflow-wrap:anywhere] ${TITLE_FACE}`}>{title}</h3>
           {(openSummary?.folder || openSummary?.updatedAt) && (
             <p className="text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">
               {openSummary.folder && <><Folder className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><span className="sr-only">In folder </span>{openSummary.folder} · </>}

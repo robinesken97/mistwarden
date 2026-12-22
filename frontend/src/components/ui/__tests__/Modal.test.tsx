@@ -137,7 +137,7 @@ describe('Modal on a phone', () => {
     // The box is the hit area at every pointer, so no separate touch area. The fill (hover, press) and the ring belong to the icon, a 32 px square
     // centred on the glyph (Robin 19.12.), not to the box, which reaches the card's edge on a phone.
     expect(c).toEqual(expect.arrayContaining([
-      'size-11', 'left-4', 'pr-2', '[&>svg]:box-content', '[&>svg]:p-[0.4375rem]', '[&>svg]:-mr-[0.1875rem]', 'hover:[&>svg]:bg-fill', 'active:[&>svg]:bg-fill-on', 'focus-visible:[&>svg]:outline-2',
+      'size-11', 'left-4', 'pr-2', '[&>svg]:box-content', '[&>svg]:size-5', '[&>svg]:p-[0.375rem]', '[&>svg]:mr-0.5', 'hover:[&>svg]:bg-fill', 'active:[&>svg]:bg-fill-on', 'focus-visible:[&>svg]:outline-2',
     ]));
     expect(c).not.toContain('bg-fill');
     expect(c).not.toContain('hover:bg-fill');

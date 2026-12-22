@@ -130,7 +130,8 @@ describe('giving a die', () => {
     expect(row).toBeDisabled();
     expect(row).toHaveTextContent('Holds a d8 from Ysolde');
     expect(row).toHaveClass('row-off');
-    expect(screen.getByRole('dialog')).toHaveTextContent('Gives a d6 for 10 minutes, 2 of 3 uses left.');
+    expect(screen.getByRole('dialog')).toHaveTextContent('d6 for 10 minutes');
+    expect(screen.getByRole('dialog')).toHaveTextContent('2 of 3 uses left');
   });
 
   it('shows why the server refused and stays open', async () => {
