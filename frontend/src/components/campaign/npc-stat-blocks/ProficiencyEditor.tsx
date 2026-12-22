@@ -214,7 +214,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
       </div>
 
       <section>
-        <BlockHeader tone="sub">Saving Throws</BlockHeader>
+        <BlockHeader tone="sub" as="h4">Saving Throws</BlockHeader>
         {saveRows.map((row) => (
           <ProficiencyRowItem
             key={row.key}
@@ -227,7 +227,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
       </section>
 
       <section>
-        <BlockHeader tone="sub">Skills</BlockHeader>
+        <BlockHeader tone="sub" as="h4">Skills</BlockHeader>
         {skillRows.map((row) => (
           <ProficiencyRowItem
             key={row.key}

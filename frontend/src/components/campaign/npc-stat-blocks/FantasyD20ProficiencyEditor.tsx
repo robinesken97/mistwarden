@@ -108,14 +108,14 @@ export default function FantasyD20ProficiencyEditor({
       </p>
 
       <section>
-        <BlockHeader tone="sub">Saving Throws</BlockHeader>
+        <BlockHeader tone="sub" as="h4">Saving Throws</BlockHeader>
         {FANTASY_D20_SAVES.map((save) =>
           bonusInput('savingThrows', save.key, save.label, saves[save.key] ?? 0)
         )}
       </section>
 
       <section>
-        <BlockHeader tone="sub">Skills</BlockHeader>
+        <BlockHeader tone="sub" as="h4">Skills</BlockHeader>
         {listedSkills.length === 0 && (
           <p className="py-1 text-xs text-ink-muted">
             No trained skills. Add one below — creatures are untrained in

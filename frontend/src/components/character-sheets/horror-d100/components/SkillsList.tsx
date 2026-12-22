@@ -508,7 +508,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       {/* Skills by category */}
       {HORROR_D100_SKILL_CATEGORIES.map((category) => (
         <div key={category.name}>
-          <BlockHeader tone="sub">{category.name}</BlockHeader>
+          <BlockHeader tone="sub" as="h4">{category.name}</BlockHeader>
           <div className="space-y-0.5">
             {category.skills.map((entry) => {
               if (entry.kind === 'fixed') return fixedRow(entry.key);
@@ -525,7 +525,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       {/* Skills of the character's own */}
       {(editable || own.length > 0) && (
         <div>
-          <BlockHeader tone="sub">Own Skills</BlockHeader>
+          <BlockHeader tone="sub" as="h4">Own Skills</BlockHeader>
           <div className="space-y-0.5">
             {own.map((entry, index) =>
               isSkill(entry) ? (
