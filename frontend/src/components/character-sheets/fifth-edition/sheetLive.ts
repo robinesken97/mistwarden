@@ -41,6 +41,8 @@ export interface CastRequest {
   metamagic?: Metamagic[];
   /** Overchannel: the damage rolled with the cast at its most; from the second use after a long rest the caster takes necrotic damage. */
   overchannel?: boolean;
+  /** The server resolves the cast (utils/combatCast.ts): the sheet puts no effect of it in force. */
+  onServer?: boolean;
 }
 
 /** The result of a healing item, before it is added to the hit points. */

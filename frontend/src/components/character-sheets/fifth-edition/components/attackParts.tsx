@@ -17,7 +17,7 @@ import { featureSourceOf, type ItemKindSymbol } from '@/utils/termElement';
 import type { FifthEditionCharacterData, FifthEditionSpell } from '@/types/game-systems/fifthEdition';
 import { cn } from '@/utils/cn';
 import { attackFits, canSneakAttack, collectModifiers, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
-import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
 /** Dice an effect or a rider adds to a roll: no number, so no term ("Bless +1d4"). */
@@ -102,10 +102,10 @@ export interface CastableExtra { name: string; /** The sheet's own row of it. */
 export function castableExtras(sheet: FifthEditionCharacterData | undefined, running: readonly string[], edition?: string, target?: AttackTarget): CastableExtra[] {
   if (!sheet) return [];
   const prepares = fifthEditionPreparedMax(sheet, edition).prepares;
-  const names = new Set(running.map((n) => n.trim().toLowerCase()));
+  const names = new Set(running.map(spellKey));
   const seen = new Set<string>();
   return (sheet.spellcasting?.spells ?? []).flatMap((spell) => {
-    const key = spell.name?.trim().toLowerCase();
+    const key = spell.name && spellKey(spell.name);
     if (!key || seen.has(key) || names.has(key) || !((spell.level ?? 0) === 0 || !prepares || isPrepared(spell))) return [];
     seen.add(key);
     const effect = srdSpellEffect(spell.name);
