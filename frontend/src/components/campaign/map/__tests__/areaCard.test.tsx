@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import AreaCard, { AreaCardFloat, areaFactParts, areaTitle, DOCK_BELOW, type AreaCardProps } from '../AreaCard';
 import type { Token } from '@/types';
+import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
 
 const SPHERE: AreaCardProps['area'] = { label: 'Flaming Sphere', shape: 'sphere', sizeFt: 5, widthFt: null, element: 'fire', damage: '2d6', damageType: 'fire', audience: 'ALL' };
 const move = (over: Partial<AreaCardProps['move']> = {}): AreaCardProps['move'] => ({ reach: { feet: 30, cost: 'bonus' }, armed: false, refused: false, words: null, ready: true, busy: false, go: vi.fn(async () => undefined), ...over });
@@ -158,7 +159,7 @@ describe('the card on the map', () => {
   /** An area's box, square, with its top-left at x, y. */
   const at = (x: number, y: number, size = 100) => ({ minX: x, minY: y, maxX: x + size, maxY: y + size });
   type Box = ReturnType<typeof at>;
-  const float = (box: Box, bounds: { width: number; height: number }, over: Partial<AreaCardProps> = {}, extra: { bottomInset?: number } = {}) => (
+  const float = (box: Box, bounds: { width: number; height: number }, over: Partial<AreaCardProps> = {}, extra: { cover?: MapCover } = {}) => (
     <AreaCardFloat area={SPHERE} covers={[]} move={move()} onClose={() => undefined} box={box} bounds={bounds} {...extra} {...over} />
   );
   const put = () => screen.getByRole('dialog', { name: 'Spell area' }).style;
@@ -237,7 +238,7 @@ describe('the card on the map', () => {
   });
 
   it('docks across a narrow canvas to the edge farther from the area, idle too: area high, card at the foot', () => {
-    render(float(at(50, 70), phone, {}, { bottomInset: 40 }));
+    render(float(at(50, 70), phone, {}, { cover: { ...NO_COVER, bottom: 40 } }));
     const s = put();
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
     expect(num(s.left)).toBe(8);
@@ -273,13 +274,31 @@ describe('the card on the map', () => {
     cleanup();
     // Low in the canvas: from the top there is room for the head, Move and its line only; the floor holds.
     const tight = at(100, 100, 60);
-    render(float(tight, { width: 360, height: 300 }, {}, { bottomInset: 0 }));
+    render(float(tight, { width: 360, height: 300 }));
     expect(num(put().maxHeight)).toBeGreaterThanOrEqual(160);
   });
 
   it('chooses the edge by the area\'s middle: a tall area high on the canvas that ends low docks the card at the foot', () => {
     render(float({ minX: 50, maxX: 150, minY: 100, maxY: 450 }, phone, { move: armedMove() }));
     expect(screen.getByRole('dialog').getAttribute('data-docked')).toBe('bottom');
+  });
+
+  it('stands and docks inside what is uncovered on all four sides', () => {
+    const cover = { top: 50, right: 30, bottom: 40, left: 100 };
+    render(float(at(200, 100), { width: 900, height: 700 }, {}, { cover }));
+    expect(rect()).toEqual({ left: 200, top: 208 });
+    cleanup();
+    // Low on the map it stands no lower than 8 px above what covers the foot.
+    render(float(at(200, 550), { width: 900, height: 700 }, {}, { cover }));
+    expect(rect().top + CARD.height).toBeLessThanOrEqual(700 - 40 - 8);
+    expect(rect().top).toBeGreaterThanOrEqual(50 + 8);
+    cleanup();
+    // 490 wide with 130 of it covered is narrow: the card docks across the 360 that are left.
+    render(float(at(200, 120), { width: 490, height: 690 }, {}, { cover }));
+    const s = put();
+    expect(num(s.left)).toBe(108);
+    expect(num(s.width)).toBe(344);
+    expect(num(s.bottom)).toBe(48);
   });
 
   it('does not dock on a canvas of 480 px or more', () => {

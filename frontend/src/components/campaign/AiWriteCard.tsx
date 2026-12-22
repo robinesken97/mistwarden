@@ -17,6 +17,7 @@ import { Loader2, Wand, X } from 'lucide-react';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
+import { PHONE_SHEET_EDGES, SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
 import Markdown from '@/components/common/Markdown';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { ButtonRow, Seg } from './map/cardParts';
@@ -166,7 +167,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         height={height}
         onHeightChange={setHeight}
         onClose={onClose}
-        edges={{ top: '3.25rem', bottom: 'calc(57px + env(safe-area-inset-bottom))' }}
+        edges={PHONE_SHEET_EDGES}
       >
         <div className="flex flex-col gap-2 px-4 pb-4">{body}</div>
       </BottomSheet>
@@ -192,7 +193,7 @@ function Card({ open, onClose, children }: { open: boolean; onClose: () => void;
         </button>
       </div>
       {/* The scroller spans the card's padding, so a field's focus ring is not cut at its sides. */}
-      <div className="-mx-4 flex max-h-[calc(100dvh-8rem)] flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-u24 pb-4">{children}</div>
+      <div className={`-mx-4 flex ${SHEET_MAX_HEIGHT_CLASS} flex-col gap-2 overflow-y-auto overscroll-contain px-4 pt-u24 pb-4`}>{children}</div>
     </section>
   );
 }

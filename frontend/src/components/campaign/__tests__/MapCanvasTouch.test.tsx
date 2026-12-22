@@ -563,6 +563,29 @@ describe('a carry let go of before the finger lifts', () => {
     expect(sentOf('token.move.end')).toEqual([]);
   });
 
+  // Cards that lie over the map (data-table-card): the pointer stays captured by
+  // the map, so the token would be put down under the card.
+  it.each(['touch', 'mouse'] as const)('goes back where it was picked up when a %s lets it go over a card', (kind) => {
+    const card = document.createElement('div');
+    card.setAttribute('data-table-card', '');
+    const inCard = card.appendChild(document.createElement('span'));
+    document.elementFromPoint = () => inCard;
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    const finger = contact('touch', 1);
+    const pointer = kind === 'touch' ? finger : mouse;
+    const move = (to: ReturnType<typeof square>) => (kind === 'touch' ? finger.move(surface(), to) : mouse.move(surface(), to, 1));
+    pointer.down(surface(), square(0, 19));
+    move(square(1, 19));
+    move(square(2, 19));
+
+    pointer.up(surface(), square(2, 19));
+
+    expect(lastMove()).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 });
+    expect(sentOf('token.move.end')).toEqual([]);
+    Reflect.deleteProperty(document, 'elementFromPoint');
+  });
+
   it('goes back where it was picked up when the browser takes the pointer', () => {
     render(<MapCanvas />);
     const finger = carry();
