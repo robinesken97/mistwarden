@@ -14,7 +14,7 @@ import ElementIcon from '@/components/ui/ElementIcon';
 import TogglePill from '@/components/ui/TogglePill';
 import { AutomationHint, Block, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, damageTypeName } from '@/components/ui';
 import DiceTerm from '@/components/ui/DiceTerm';
-import TermParts from '@/components/ui/TermParts';
+import TermParts, { PartsLine } from '@/components/ui/TermParts';
 import CastPopover from './CastPopover';
 import CastMenu, { type CastRow } from './castMenu';
 import { holdEarlyPress, justShown } from './justShown';
@@ -24,7 +24,7 @@ import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spends
 import { spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
-import { NO_DAMAGE_ON_CAST, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
+import { NO_DAMAGE_ON_CAST, damageAddsUp, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
 import {
   extendedDuration, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable,
@@ -493,7 +493,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const shown = preview(level);
     // Damage that is no part of casting it (Dimension Door's mishap) is not what a slot does.
     const damage = linked && NO_DAMAGE_ON_CAST.has(linked.name) ? [] : shown.damage;
-    const symbol = (type: string) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={18} named />; };
+    const symbol = (type: string) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={20} named />; };
     if (linked?.projectiles) {
       const count = linked.projectiles + (linked.projectilesPerSlot ?? 0) * (level - spell.level);
       const part = damage[0];
@@ -501,10 +501,14 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     }
     // A higher-level paragraph the app cannot reduce to dice or targets says it itself.
     if (rises && upcast && !upcast.startsWith('+')) return { text: upcast.length <= SHORT_TEXT ? upcast : 'more in its details' };
-    if (shown.heal) return { symbol: <Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} />, text: dice(shown.heal.plain) };
+    if (shown.heal) return { after: <Heart role="img" aria-label="Healing" className="size-5 text-success-ink" strokeWidth={1.8} />, text: dice(shown.heal.plain) };
     if (damage.length === 1) return { after: symbol(damage[0].type), text: dice(damage[0].expression) };
     // Several damages: each with its symbol behind its own dice.
-    if (damage.length) return { text: <DiceTerm groups={damage.map((part) => ({ expression: rollHeadline(part.expression), type: part.type }))} size={18} tap={false} /> };
+    if (damage.length) {
+      const groups = damage.map((part) => ({ expression: rollHeadline(part.expression), type: part.type }));
+      const term = (of: typeof groups) => <DiceTerm groups={of} size={20} tap={false} />;
+      return { text: damageAddsUp(spell.name) ? term(groups) : <PartsLine center spoken className="text-base" parts={groups.map((group) => term([group]))} /> };
+    }
     if (targets) {
       const count = targets.base + targets.per * (level - spell.level);
       return { text: `${count} ${targets.kind}${count === 1 ? '' : 's'}` };

@@ -159,14 +159,8 @@ export function TermPart({ term }: { term: BreakdownTerm }) {
   return <span className="whitespace-nowrap"><TermName term={term} />{term.kind === 'die' || term.label === NOT_PROFICIENT ? null : ' '}<TermAmount term={term} /></span>;
 }
 
-/**
- * The terms as a line of parts, a short hairline between two; whole parts wrap on a narrow line. `before` is a first part of the
- * caller's (the value the terms add up to), `after` more parts at the end (dice an effect adds, which are no number). The sentence
- * of the terms stays the accessible name. `center`: the line stands centred under a figure (a tile); no part then starts a line with
- * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline. `tips`: a tooltip
- * for the part of that label (where a part's source is said, not shown).
- */
-export default function TermParts({ terms, before, after, className, center, tips }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean; tips?: Readonly<Record<string, string>> }) {
+/** Marks the parts that open a line of a centred row of parts (`data-line-start`, index.css hides their hairline). */
+function useLineStarts(center: boolean | undefined) {
   const line = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = line.current;
@@ -184,6 +178,18 @@ export default function TermParts({ terms, before, after, className, center, tip
     watch.observe(el);
     return () => watch.disconnect();
   });
+  return line;
+}
+
+/**
+ * The terms as a line of parts, a short hairline between two; whole parts wrap on a narrow line. `before` is a first part of the
+ * caller's (the value the terms add up to), `after` more parts at the end (dice an effect adds, which are no number). The sentence
+ * of the terms stays the accessible name. `center`: the line stands centred under a figure (a tile); no part then starts a line with
+ * a hairline, so the parts that open a line are marked (`data-line-start`) as the line wraps and index.css hides their hairline. `tips`: a tooltip
+ * for the part of that label (where a part's source is said, not shown).
+ */
+export default function TermParts({ terms, before, after, className, center, tips }: { terms: readonly BreakdownTerm[]; before?: ReactNode; after?: readonly ReactNode[]; className?: string; center?: boolean; tips?: Readonly<Record<string, string>> }) {
+  const line = useLineStarts(center);
   return (
     <p className={cn('parts-line parts-ink text-sm', center && 'parts-center', className)}>
       <span className="sr-only">{termsText(terms)}</span>
@@ -198,10 +204,13 @@ export default function TermParts({ terms, before, after, className, center, tip
 }
 
 /** Parts of the caller's own as one line, a short hairline between two (a note: "[symbol] Reliable Talent | [d20] at least 10"). */
-export function PartsLine({ parts, className, spoken }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean }) {
+export function PartsLine({ parts, className, spoken, center }: { parts: readonly ReactNode[]; className?: string; /** The parts are the only words there are: screen readers read them. */ spoken?: boolean; center?: boolean }) {
+  const line = useLineStarts(center);
+  // Centred it stands in a menu row's button, where no <p> may.
+  const Box = center ? 'span' : 'p';
   return (
-    <p className={cn('parts-line text-sm', className)}>
-      <span className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
-    </p>
+    <Box className={cn('parts-line block text-sm', center && 'parts-center', className)}>
+      <span ref={line} className="library-row-parts" aria-hidden={spoken ? undefined : true}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
+    </Box>
   );
 }

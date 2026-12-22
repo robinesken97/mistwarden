@@ -12,6 +12,7 @@ import { DieButton, DieIcon } from '@/components/ui/DieButton';
 import RolledDie from '@/components/ui/RolledDie';
 import DiceTerm from '@/components/ui/DiceTerm';
 import RollEntry from '@/components/ui/RollEntry';
+import CastMenu from '@/components/character-sheets/fifth-edition/components/castMenu';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import StateIcon from '@/components/ui/StateIcon';
@@ -140,6 +141,20 @@ export default function BlocksGallery() {
       <div className="w-full max-w-[85rem]">
       <h1 className="font-heading text-xl font-semibold">Shared blocks</h1>
       <div className="mt-6 grid gap-6 md:grid-cols-2">
+        {/* The content of the approved dice sketch (wuerfel-text A), to lay over it: a 368 px card body, so not on a phone. The level choice is inert, so it takes no focus. */}
+        <div className="max-md:hidden">
+          <SettingsCard title="Dice terms as sketched" note="The damage line and the level choice">
+            <div className="flex w-92 max-w-full flex-col gap-6 bg-surface">
+              <div data-sample="dice-single"><RollEntry expression="1d8+3" headline="1d8 + 3" label="Damage, Longsword" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }]} /></div>
+              <div data-sample="dice-two"><RollEntry expression="1d8+3+3d8" headline="1d8 + 3 + 3d8" label="Damage, Longsword and Divine Smite" onRoll={() => {}} dice={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }]} /></div>
+              <div data-sample="dice-level" inert>
+                <CastMenu name="Divine Smite" verb="Add" onChoose={() => {}}
+                  rows={[1, 2].map((level) => ({ choice: level, label: level === 1 ? '1st level' : '2nd level', left: '', what: { text: <DiceTerm groups={[{ expression: `${level + 1}d8` }]} />, after: <DamageTypeIcon type="radiant" size={20} named /> } }))} />
+              </div>
+            </div>
+          </SettingsCard>
+        </div>
+
         <SettingsCard title="Damage types" note="Each symbol in its colour, beside its word">
           <div className="flex flex-wrap gap-x-4 gap-y-3">
             {DAMAGE_TYPES.map((t) => (
@@ -186,7 +201,7 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Dice terms" note="One group, a flat modifier, two groups, with their sources, a fixed damage">
           <div className="flex flex-col items-start gap-4 [&>*]:[text-box:trim-both_cap_alphabetic]">
-            <DiceTerm groups={[{ expression: '2d6', type: 'fire' }]} />
+            <DiceTerm groups={[{ expression: '2d6', type: 'fire' }]} size={18} />
             <DiceTerm groups={[{ expression: '1d20+7' }]} />
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing' }, { expression: '3d8', type: 'radiant' }]} size={18} />
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite' }]} />
