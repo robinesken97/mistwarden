@@ -38,8 +38,8 @@ it('words one left, more than one, a part of an Attack action, none left and the
 it('leaves movement out without the rule and says an unknown speed in the owner’s words', () => {
   expect(turnFields({ action: one, bonus: one, reaction: one })).toHaveLength(3);
   expect(words({ ...fresh, movement: { left: null, label: 'Moved 15 ft' } })[3])
-    .toEqual(['15 ft', false, undefined, 'Movement: Moved 15 ft']);
-  expect(turnFields({ ...fresh, movement: { left: null, label: 'Moved 15 ft' } })[3].lead).toBe('Moved ');
+    .toEqual(['Moved 15', false, undefined, 'Movement: Moved 15 ft']);
+  expect(turnFields({ ...fresh, movement: { left: null, label: 'Moved 15 ft' } })[3].tail).toBe(' ft');
 });
 
 it('opens the owner’s menu for the field pressed and runs its command', () => {

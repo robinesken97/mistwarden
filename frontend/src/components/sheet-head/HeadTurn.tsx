@@ -35,13 +35,13 @@ const FIELD = 'relative isolate outline-hidden before:absolute before:top-1/2 be
  */
 const BADGE_ABOVE = '@max-[20.625rem]:absolute @max-[20.625rem]:-top-[14px] @max-[20.625rem]:right-0 @max-[20.625rem]:ml-0 @max-[20.625rem]:h-3.5 @max-[20.625rem]:min-w-3.5 @max-[20.625rem]:px-[3px]';
 
-function Field({ field: { slot, word, lead, used, badge }, live, trim, raise }: { field: TurnField; live: boolean; trim: boolean; raise: boolean }) {
+function Field({ field: { slot, word, tail, used, badge }, live, trim, raise }: { field: TurnField; live: boolean; trim: boolean; raise: boolean }) {
   return (
     <span className={cn(INK_ROW, 'relative gap-1.5 text-sm font-semibold whitespace-nowrap', used || !live ? 'text-ink-muted' : 'text-ink')}>
       <InkIcon size={16}><TurnSymbol slot={slot} size={16} className={used ? 'opacity-55' : live ? 'text-brand-ink' : undefined} /></InkIcon>
       <span ref={trim ? endOnInk : undefined} className={cn('tabular-nums', INK)}>
-        {lead && <span className="@max-[20.625rem]:hidden">{lead}</span>}
         {word}
+        {tail && <span className="@max-[20.625rem]:hidden">{tail}</span>}
       </span>
       {badge && (
         <span data-turn-badge className={cn('-ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold', ON_BRAND, raise && BADGE_ABOVE)}>
@@ -87,7 +87,7 @@ export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
             <Field field={field} live trim={!creature} raise={raise(field.slot)} />
           </button>
         ) : (
-          <div key={field.slot} role="group" aria-label={field.said} title={field.lead && `${field.said}.`}>
+          <div key={field.slot} role="group" aria-label={field.said} title={field.tail && `${field.said}.`}>
             <Field field={field} live={false} trim={!creature} raise={raise(field.slot)} />
           </div>
         )))}
