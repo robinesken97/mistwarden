@@ -1015,6 +1015,8 @@ select:not([multiple], [size]) {
   /* Text to a control stacked under it, and between trailing slots. */
   --row-in: .75rem;
   --grp-line: calc(var(--row-air) + .25rem);
+  /* Ink above a group head, the first one included (rules §2, Robin 22.12.). */
+  --grp-head: 1.75rem;
   /* A sub-header's box, about its capitals; and the ink from it to its group's first ink: a row's, a ring's or a control's. */
   --row-sub: .6875rem;
   --sub-gap: 1rem;
@@ -1143,20 +1145,33 @@ select:not([multiple], [size]) {
 [data-attack-entry] .library-row-symbol { justify-self: center; }
 /* A list whose first row has a line too (under a note or a control, BlockRows ruleFirst). */
 .row-list-ruled > :is(.row, [data-row]):first-child, .row-list-ruled > [data-row-item]:first-child > :first-child { border-top: 1px solid var(--row-rule); }
-.row-group + .row-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); }
-.row-group:has(+ .row-group) { padding-bottom: var(--grp-line); }
-/* Its last row brings 12 of the 16. */
-.row-group:has(+ .row-group):has(> :is(.row, [data-row], [data-row-item], .select-rows):last-child, > :last-child > :is(.row, [data-row], [data-row-item]):last-child) { padding-bottom: calc(var(--grp-line) - var(--row-air)); }
-/* A group that starts with its line under other content (fields): 16 px of ink above the line as below it. */
+/* A group without a head, set apart from other content (fields) by a line: 16 px of ink above it as below. */
 .row-group.row-group-ruled { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: var(--grp-line); }
-.row-group + .row-group.row-group-ruled { margin-top: 0; }
-/* A ruled group with no sub-header (its rows start right under the line): the line is a row's own: 12 / line / 12, as between two rows. */
+/* A ruled group with rows right under the line: the line is a row's own: 12 / line / 12, as between two rows. */
 .row-group.row-group-ruled:has(> .row-list:first-child) { padding-top: var(--row-air); }
-/* After another group, whose own 16 below it the line takes back 4 of (a selector cannot nest :has). */
-.row-group + .row-group.row-group-ruled:has(> .row-list:first-child) { margin-top: calc(var(--row-air) - var(--grp-line)); }
-/* After a row, whose own 12 px of air is below its ink: the rest of the 16 (Automation's first group under Preset). */
+.row-group + .row-group.row-group-ruled:has(> .row-list:first-child) { margin-top: 0; }
+/* After a row, whose own 12 px of air is below its ink: the rest of the 16. */
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }
+/* A group head (rules §2, ui/Block BlockHeader tone="sub"): hairline, word, hairline over the full width, 12 px from line
+   to word, the lines on the middle of the word's capitals (a wrapped word keeps them on its first line). 28 px of ink above
+   it: --sub-above and --sub-air are what stands there already (a column's gap, the air of a row before it). */
+.row-sub.group-head { --row-sub: 1cap; display: flex; align-items: flex-start; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
+.group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; margin-top: calc(.5cap - .5px); background: var(--row-rule); }
+.group-word { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem .5rem; min-width: 0; text-align: center; }
+/* In a column with a gap (a Block, a rail card's body), and first in a part of one. */
+:is(.block-col, [data-card-body]) > .group-head:not(:first-child), :is(.block-col, [data-card-body]) > :not(:first-child) > .group-head:first-child { --sub-above: var(--row-in); }
+.block-stack > :not(:first-child) > .group-head:first-child { --sub-above: 1.5rem; }
+/* Under a head that already keeps its own air: a card's title, a modal's, a rail card's (8 under its tab line). */
+.card-body > .group-head:first-child, .card-body > :first-child > .group-head:first-child { --sub-above: var(--head-gap); }
+[data-modal-head-box] + .group-head, [data-modal-head-box] + * > .group-head:first-child, [data-modal-head-box] + * > :first-child > .group-head:first-child { --sub-above: 1.5rem; }
+[data-card-body] > .group-head:first-child, [data-card-body] > :first-child > .group-head:first-child { --sub-above: 1.5rem; }
+:has(> [role=tablist]) + [data-card-body] > .group-head:first-child, :has(> [role=tablist]) + [data-card-body] > :first-child > .group-head:first-child { --sub-above: var(--card-pad-top); }
+/* After a row, whose own 12 px of air is under its ink (a .row-list has given it back). */
+:not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + * > .group-head:first-child,
+:not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
+:is(.row:not(.row-flush), [data-row], [data-row-item]) + .group-head,
+:is(.row:not(.row-flush), [data-row], [data-row-item]) + * > .group-head:first-child { --sub-air: var(--row-air); }
 /* The sub-header owns the gap to what it heads, --sub-gap of ink, in a group and in a column that has a gap of its own (a Block,
    a rail card's body). --sub-has: what is there already, the column's gap and the air of a first row (a .row-list gives its own
    back). A menu's group head has the menu's row height and stands in none of these. */
@@ -1169,8 +1184,6 @@ select:not([multiple], [size]) {
 /* A group's own note (RowGroup note): 12 px under the sub-header, then 24 to its first ink, as any note to its first row (--head-gap). */
 .row-group > .row-sub:has(+ .group-note) { margin-bottom: 0; }
 .group-note { --sub-gap: var(--head-gap); margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
-/* First under a card's tab line: 16 px of ink under the line. */
-:has(> [role=tablist]) + [data-card-body] > .row-sub:first-child { margin-top: calc(var(--grp-line) - var(--card-pad-top)); }
 /* Rows in a column with a 12 px gap (BlockRows): the first and last rows' air given back, so the gap spaces the list as any
    other part, 12 px of ink; a ruled list's first line sits in the gap, 12 px under what is above. */
 .row-list { display: flex; flex-direction: column; margin-block: calc(-1 * var(--row-air)); }
@@ -1181,9 +1194,6 @@ select:not([multiple], [size]) {
 .row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
-/* A stack whose groups are each a Block (the token card's sections): the same break between every two groups that are drawn, none at the top or the end (a section with nothing to say renders nothing). A group that ends in a row gives that row's own 12 of air back, so the ink above the line is 16 as well. */
-.block-stack-ruled > * + * { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
-.block-stack-ruled > :has(+ *):has(> :is(.row, [data-row], [data-row-item]):last-child, > :last-child > :is(.row, [data-row], [data-row-item]):last-child) { margin-bottom: calc(-1 * var(--row-air)); }
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit
    whatever the weight (the chosen one is semibold), on one line. .segment-label-clip (a rail card's narrow segments): an
    ellipsis where they do not fit; 2 px over the capitals and 4 under the baseline kept in the padding (given back by the
@@ -1252,8 +1262,8 @@ select:not([multiple], [size]) {
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ :is(.row-list, .row, [data-row-item], .row-group)) { margin-bottom: var(--row-air); }
 /* A group with a sub-header first has no row air above it: the 24 stay. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--head-gap); }
-/* A group under the lead needs no group break (nothing above it to break from): the sub-header stands 24 under the text. */
-:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group.row-group-ruled { border-top: 0; padding-top: 0; margin-top: 0; }
+/* A group head under the lead stands 28 under its text, as under anything else. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group > .group-head:first-child { --sub-above: var(--head-gap); }
 .card-body { margin-top: var(--head-gap); }
 .card-body:has(> :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,
   > :first-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):first-child,

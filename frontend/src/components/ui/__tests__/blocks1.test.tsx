@@ -14,6 +14,7 @@ import DamageTypeIcon from '../DamageTypeIcon';
 import DamageTypeSelect from '../DamageTypeSelect';
 import StateIcon from '../StateIcon';
 import Price from '../Price';
+import { BlockHeader } from '../Block';
 import { Row } from '../Row';
 import QuantitySelect from '../QuantitySelect';
 import Button from '../Button';
@@ -219,5 +220,22 @@ describe('the row (ui/Row)', () => {
     expect(row().className).toBe('row row-lead row-grip row-fill before:bg-fill');
     expect([...row().children].map((child) => child.className)).toEqual(['row-ring', 'row-text', 'row-trail', 'row-acts']);
     expect(screen.getByRole('button', { name: 'Roll' }).parentElement).toHaveClass('row-acts');
+  });
+});
+
+describe('group head', () => {
+  it('stands between two hidden lines, its words the heading, the end beside them', () => {
+    const { container } = render(<BlockHeader tone="sub" count={2} end="Level 5">Wizard</BlockHeader>);
+    const head = container.firstElementChild!;
+    expect(head).toHaveClass('row-sub', 'group-head');
+    expect(head.querySelectorAll('.group-line[aria-hidden="true"]')).toHaveLength(2);
+    expect(screen.getByRole('heading', { name: 'Wizard 2' })).toBeInTheDocument();
+    expect(screen.getByRole('heading')).not.toHaveTextContent('Level 5');
+  });
+
+  it('keeps the row without lines in a menu', () => {
+    const { container } = render(<BlockHeader tone="menu">Party</BlockHeader>);
+    expect(container.querySelector('.group-line')).toBeNull();
+    expect(container.firstElementChild).toHaveClass('row-sub');
   });
 });

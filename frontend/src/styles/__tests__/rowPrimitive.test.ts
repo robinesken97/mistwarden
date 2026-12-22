@@ -184,7 +184,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
 
   it('keeps every row length a token in index.css', () => {
     const css = STYLESHEETS['/src/index.css'];
-    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
+    for (const token of ['--row-air', '--row-l2', '--row-l2-lh', '--row-lift', '--row-tb', '--row-ring', '--grp-line', '--grp-head', '--row-sub', '--sub-gap', '--row-note', '--head-gap', '--block-gap', '--sheet-gap', '--row-rule']) {
       expect(css, token).toMatch(new RegExp(`${token}:`));
     }
     // A plain 1fr over and under a Library row's lines let the clipped second line make the row 74 to 86 px high, not 64.
@@ -236,7 +236,7 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(places).not.toMatch(/not-first:border-t|not-last:border-b/);
     const inventory = Object.entries(SOURCES).find(([file]) => file.endsWith('/InventoryList.tsx'))?.[1] ?? '';
     expect(inventory).not.toMatch(/'mt-2\.5'|mb-1\.5 grid/);
-    expect(inventory).toMatch(/row-group-ruled/);
+    expect(inventory).not.toMatch(/row-group-ruled/);
   });
 
   it('has one button in a sheet\'s heads: the ghost HeadButton, which has no height there; a worded one is HEAD_GHOST', () => {
