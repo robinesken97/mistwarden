@@ -264,6 +264,17 @@ describe('a damage rider', () => {
     expect(added('Divine Smite', smite, paladin, { slotLevel: 1, targetType: 'beast' }).expression).toBe('+2d8');
   });
 
+  it('Divine Smite: reads the type word of an imported stat block, and takes the switch over it', () => {
+    const paladin = as('Paladin', 9);
+    const smitten = (options: { targetType?: string; versus?: boolean }) => added('Divine Smite', smite, paladin, { slotLevel: 1, ...options });
+    expect(smitten({ targetType: 'Medium undead' }).label).toBe('Divine Smite (1st-level slot, vs undead)');
+    expect(smitten({ targetType: 'Medium fiend (devil)' }).label).toBe('Divine Smite (1st-level slot, vs fiend)');
+    expect(smitten({ targetType: 'Large fiends' }).expression).toBe('+3d8');
+    expect(smitten({ targetType: 'Medium humanoid (any race)' }).expression).toBe('+2d8');
+    expect(smitten({ versus: true })).toMatchObject({ expression: '+3d8', label: 'Divine Smite (1st-level slot, vs undead or fiend)' });
+    expect(smitten({ targetType: 'undead', versus: false }).expression).toBe('+2d8');
+  });
+
   it('Divine Smite: refused without a slot level, or with one below its lowest', () => {
     expect(riderDamage('Divine Smite', smite, {}, {})).toEqual({ problem: 'Divine Smite spends a spell slot: pick its level' });
     expect(riderDamage('Divine Smite', { ...smite, slot: { fromLevel: 2, perLevel: 1, maxDice: 5 } }, {}, { slotLevel: 1 })).toEqual({ problem: 'Divine Smite needs a slot of 2nd level or higher' });

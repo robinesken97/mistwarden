@@ -14,6 +14,7 @@ import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { recordRiderUses, resetRiderUse, type RiderSpend } from '@/utils/sheetMechanics';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { useGameStore } from '@/stores/gameStore';
+import { settle } from '../components/justShown';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
@@ -30,13 +31,15 @@ const rogue = {
 } as unknown as FifthEditionCharacterData;
 
 type Target = { tokenId: string; name: string; creatureType?: string; masked?: boolean };
+/** A creature the app knows to be neither undead nor fiend. */
+const bandit: Target = { tokenId: 'b', name: 'Bandit', creatureType: 'Medium humanoid (any race)' };
 let stored: FifthEditionCharacterData;
 /** A save from another screen. */
 let write: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
 const record = vi.fn<(uses: readonly RiderSpend[]) => void>();
 /** The sheet as useSheetActions holds it: a use is written and the list drawn again; `answer` stands for the save. */
 function Sheet({ start, mode = 'auto', onRollDamage, target, answer }: {
-  start: FifthEditionCharacterData; mode?: 'auto' | 'suggest' | 'manual'; onRollDamage: () => void; target?: Target; answer?: () => Promise<boolean>;
+  start: FifthEditionCharacterData; mode?: 'auto' | 'suggest' | 'manual'; onRollDamage: () => void | Promise<boolean>; target?: Target; answer?: () => Promise<boolean>;
 }) {
   const [sheet, setSheet] = React.useState(start);
   stored = sheet;
@@ -99,7 +102,7 @@ describe('Divine Smite on a weapon', () => {
   });
 
   it('takes the only level left without a menu, and says so when no slot is left', async () => {
-    draw({ start: paladin(slots([4, 3], [2, 2])) });
+    draw({ start: paladin(slots([4, 3], [2, 2])), target: bandit });
     await add();
     expect(document.querySelector('[data-cast-menu]')).toBeNull();
     await damage('1d8+3+2d8');
@@ -136,6 +139,53 @@ describe('Divine Smite on a weapon', () => {
     expect(record.mock.calls[1][0][0].id).toBe(record.mock.calls[0][0][0].id);
   });
 
+  it('keeps the pick when the roll is refused; the next try rolls it and spends nothing more', async () => {
+    let made = false;
+    const onRollDamage = vi.fn(() => Promise.resolve(made));
+    draw({ onRollDamage });
+    await add();
+    await pick(1);
+    await damage('1d8+3+2d8');
+    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
+    made = true;
+    await damage('1d8+3+2d8');
+    expect(onRollDamage).toHaveBeenCalledTimes(2);
+    expect(left(1)).toBe(3);
+    expect(row('Longsword').queryByText('Added to the next roll')).toBeNull();
+  });
+
+  it('after a lost answer and Undo, Add is the same smite again: no second slot', async () => {
+    let ok = false;
+    const onRollDamage = draw({ answer: () => Promise.resolve(ok), start: paladin(slots([4, 3], [2, 2])), target: bandit });
+    await add();
+    await damage('1d8+3+2d8');
+    // The server had saved it: the sheet read again shows the slot spent.
+    act(() => write((sheet) => recordRiderUses(sheet, record.mock.calls[0][0])));
+    await userEvent.click(row('Longsword').getByRole('button', { name: 'Undo Divine Smite on Longsword' }));
+    expect(row('Longsword').queryByText('No slot left')).toBeNull();
+    await add();
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
+    ok = true;
+    await damage('1d8+3+2d8');
+    expect(record.mock.calls[1][0][0].id).toBe(record.mock.calls[0][0][0].id);
+    expect(onRollDamage).toHaveBeenCalledTimes(1);
+    expect(left(1)).toBe(0);
+  });
+
+  it('after Undo of a smite whose slot is not spent, Add asks again', async () => {
+    const onRollDamage = draw({ answer: () => Promise.resolve(false) });
+    await add();
+    await pick(1);
+    await damage('1d8+3+2d8');
+    await userEvent.click(row('Longsword').getByRole('button', { name: 'Undo Divine Smite on Longsword' }));
+    await add();
+    expect(document.querySelector('[data-cast-menu]')).not.toBeNull();
+    await pick(2);
+    await damage('1d8+3+3d8');
+    expect(record.mock.calls[1][0][0].id).not.toBe(record.mock.calls[0][0][0].id);
+    expect(onRollDamage).not.toHaveBeenCalled();
+  });
+
   it('asks on suggest, and keeps the slot where the player says so', async () => {
     const onRollDamage = draw({ mode: 'suggest' });
     await add();
@@ -162,14 +212,62 @@ describe('Divine Smite on a weapon', () => {
   });
 
   it.each([
-    ['an undead', { tokenId: 'z', name: 'Zombie', creatureType: 'undead' }, '1d8+3+3d8'],
-    ['a humanoid', { tokenId: 'z', name: 'Bandit', creatureType: 'humanoid' }, '1d8+3+2d8'],
-    ['a creature the player may not name', { tokenId: 'z', name: 'Unknown', creatureType: 'undead', masked: true }, '1d8+3+2d8'],
-  ])('against %s rolls the dice the target allows', async (_, target, expression) => {
+    ['an undead', { tokenId: 'z', name: 'Zombie', creatureType: 'Medium undead' }, '1d8+3+3d8'],
+    ['a humanoid', bandit, '1d8+3+2d8'],
+  ])('against %s, known to the app, takes its one level at once with the dice that allows', async (_, target, expression) => {
     draw({ target, start: paladin(slots([4, 0], [0, 0])) });
     await add();
+    expect(document.querySelector('[data-cast-menu]')).toBeNull();
     await damage(expression);
     expect(record).toHaveBeenCalledTimes(1);
+  });
+
+  const versus = () => screen.queryByRole('switch', { name: 'Undead or fiend' });
+
+  it.each([
+    ['nothing is targeted', undefined],
+    ['the player may not name the target', { tokenId: 'z', name: 'Unknown', creatureType: 'undead', masked: true }],
+    ['the target has no type', { tokenId: 'z', name: 'Thing' }],
+  ])('where %s, asks even for one level, the switch off and by hand', async (_, target) => {
+    draw({ target, start: paladin(slots([4, 0], [0, 0])) });
+    await add();
+    expect(versus()!.getAttribute('aria-checked')).toBe('false');
+    await userEvent.click(versus()!);
+    await pick(1);
+    await damage('1d8+3+3d8');
+    expect(left(1)).toBe(3);
+  });
+
+  it('has the switch on for an undead the app knows; switched off, the die stays out', async () => {
+    draw({ target: { tokenId: 'z', name: 'Zombie', creatureType: 'Medium undead' } });
+    await add();
+    expect(versus()!.getAttribute('aria-checked')).toBe('true');
+    await userEvent.click(versus()!);
+    await pick(1);
+    await damage('1d8+3+2d8');
+    expect(left(1)).toBe(3);
+  });
+
+  it('on suggest with one level asks with the switch too', async () => {
+    draw({ mode: 'suggest', start: paladin(slots([4, 0], [0, 0])) });
+    await add();
+    await userEvent.click(versus()!);
+    await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
+    await damage('1d8+3+3d8');
+  });
+
+  it.each([
+    ['two levels and a target known to be neither', bandit, slots([4, 0], [2, 0]), '2d8 or more', '6 slots left'],
+    ['one level and no target', undefined, slots([4, 3], [0, 0]), '2d8 or more', '1 slot left'],
+    ['one level and a humanoid', bandit, slots([4, 0], [0, 0]), '2d8', '4 slots left'],
+    ['one level and an undead', { tokenId: 'z', name: 'Zombie', creatureType: 'undead' }, slots([4, 0], [0, 0]), '3d8', '4 slots left'],
+  ])('before Add names no slot: %s', (_, target, spell, dice, fact) => {
+    draw({ target, start: paladin(spell) });
+    const text = row('Longsword').getByRole('listitem').textContent;
+    expect(text).toContain(dice);
+    expect(text).toContain(fact);
+    expect(text).not.toContain('-level slot');
+    if (!dice.endsWith('or more')) expect(text).not.toContain('or more');
   });
 });
 
@@ -205,6 +303,56 @@ describe('Sneak Attack, once per turn', () => {
     expect(stored.riderUses).toEqual([]);
   });
 
+  it('is added at once, with no switch and no slots to count', async () => {
+    draw({ start: rogue });
+    await sneak();
+    expect(screen.queryByRole('switch', { name: 'Undead or fiend' })).toBeNull();
+    expect(row('Dagger').getByRole('listitem').textContent).not.toMatch(/slot|or more/);
+  });
+
+  it('is not used by a roll that was refused', async () => {
+    fight('t1');
+    draw({ start: rogue, onRollDamage: () => Promise.resolve(false) });
+    await sneak();
+    await damage('1d4+4+3d6');
+    expect(record).not.toHaveBeenCalled();
+    expect(row('Dagger').getByText('Added to the next roll')).toBeTruthy();
+  });
+
+  it('rolls once and counts once on a double tap while the roll is on its way', async () => {
+    fight('t1');
+    let done!: (made: boolean) => void;
+    const onRollDamage = vi.fn(() => new Promise<boolean>((resolve) => { done = resolve; }));
+    draw({ start: rogue, onRollDamage });
+    await sneak();
+    await damage('1d4+4+3d6');
+    await damage('1d4+4+3d6');
+    expect(onRollDamage).toHaveBeenCalledTimes(1);
+    await act(async () => done(true));
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(row('Dagger').getByText('Used this turn')).toBeTruthy();
+  });
+
+  it('a double tap on Add stays an Add; a later tap is Undo', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    settle.ms = 350;
+    try {
+      draw({ start: rogue });
+      // Past whatever the test before pressed.
+      vi.setSystemTime(Date.now() + 1000);
+      await sneak();
+      const undo = () => userEvent.click(row('Dagger').getByRole('button', { name: 'Undo Sneak Attack on Dagger' }));
+      await undo();
+      expect(row('Dagger').getByText('Added to the next roll')).toBeTruthy();
+      vi.setSystemTime(Date.now() + 400);
+      await undo();
+      expect(addButton()).toBeTruthy();
+    } finally {
+      settle.ms = 0;
+      vi.useRealTimers();
+    }
+  });
+
   it('leaves out of the roll a use another screen made meanwhile', async () => {
     fight('t1');
     const onRollDamage = draw({ start: rogue });
@@ -214,5 +362,42 @@ describe('Sneak Attack, once per turn', () => {
     await damage('1d4+4');
     expect(onRollDamage).toHaveBeenCalledTimes(1);
     expect(record).not.toHaveBeenCalled();
+  });
+});
+
+describe('once per turn, in another creature\u2019s turn', () => {
+  const cleric = {
+    ...base, class: 'Cleric', classes: [{ name: 'Cleric', level: 8, subclass: 'Life Domain' }], inventory: [{ name: 'Mace', equipped: true }], featuresAndTraits: [feature('Divine Strike')],
+  } as unknown as FifthEditionCharacterData;
+  const turnOf = (tokenId: string) => act(() => useGameStore.setState({
+    combat: { active: true, round: 1, currentTokenId: tokenId, turnId: `turn of ${tokenId}`, combatants: [{ tokenId: 't', characterId: 'me' }, { tokenId: 'foe', characterId: null }] } as never,
+  }));
+  const button = (verb: 'Add' | 'Reset', name = 'Divine Strike', weapon = 'Mace') => row(weapon).queryByRole('button', { name: `${verb} ${name} ${verb === 'Add' ? 'to' : 'on'} ${weapon}` });
+
+  it('Divine Strike is for the own turn: in another it is not offered, with the reason, until Reset', async () => {
+    turnOf('foe');
+    draw({ start: cleric });
+    expect(row('Mace').getByText('Not your turn')).toBeTruthy();
+    expect(button('Add')).toBeNull();
+    await userEvent.click(button('Reset')!);
+    await add('Divine Strike', 'Mace');
+    await damage('1d6+3+1d8');
+    expect(record.mock.calls[0][0][0]).toMatchObject({ name: 'Divine Strike', turn: 'turn of foe' });
+  });
+
+  it('a Divine Strike added in the own turn stays out of a roll in the next creature\u2019s', async () => {
+    turnOf('t');
+    draw({ start: cleric });
+    await add('Divine Strike', 'Mace');
+    turnOf('foe');
+    await damage('1d6+3');
+    expect(record).not.toHaveBeenCalled();
+  });
+
+  it('Sneak Attack is offered in any turn', async () => {
+    turnOf('foe');
+    draw({ start: rogue });
+    expect(button('Add', 'Sneak Attack', 'Dagger')).toBeTruthy();
+    expect(row('Dagger').queryByText('Not your turn')).toBeNull();
   });
 });

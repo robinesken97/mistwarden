@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-22.
 /**
  * What a smite's Add asks before it puts its dice on the next damage roll: the slot level (the Cast button's menu), and on suggest
- * whether the app spends the slot then. Nothing is spent here: the damage roll does that.
+ * whether the app spends the slot then. Nothing is spent here: the damage roll does that. A smite's dice against some creature types
+ * stand under it as a switch: on where the app knows the target's type, else set by hand (the players are not sent it).
  */
 
 import { useState, type RefObject } from 'react';
@@ -10,7 +11,10 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { BlockStack, AutomationHint, Button } from '@/components/ui';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import CastMenu, { type CastRow } from './castMenu';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import { DiceFigure } from './attackParts';
 import CastPopover from './CastPopover';
+import { CAP } from '../sheetStyle';
 
 interface SlotAddProps {
   anchor: RefObject<HTMLElement | null>;
@@ -22,11 +26,13 @@ interface SlotAddProps {
   what: (level: number) => CastRow['what'];
   onAdd: (slot: { level: number; spend: boolean }) => void;
   onClose: () => void;
+  versus?: { types: readonly string[]; dice: string; on: boolean; onChange: (on: boolean) => void };
 }
 
-export default function SlotAdd({ anchor, name, sheet, mode, levels, what, onAdd, onClose }: SlotAddProps) {
+export default function SlotAdd({ anchor, name, sheet, mode, levels, what, onAdd, onClose, versus }: SlotAddProps) {
   const only = levels.length === 1 ? levels[0].level : null;
-  const [level, setLevel] = useState<number | null>(only);
+  // On suggest one level goes straight to the question; else the menu stands, also with one row (it has the switch).
+  const [level, setLevel] = useState<number | null>(mode === 'ask' ? only : null);
   // The pact slots free at a level: one of them goes first (sheetAfterCast), so the count and the question name them.
   const pactLeft = (at: number) => (sheet.spellcasting?.pactSlots?.level === at ? remainingSlots(sheet, 'pact') : 0);
   const leftAt = (at: number, left: number) => {
@@ -35,16 +41,29 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, onAdd
   };
   const slotName = level === null ? '' : `${levelName(level).replace(' level', '-level')}${pactLeft(level) ? ' pact' : ''} slot`;
   const left = level === null ? 0 : pactLeft(level) || (levels.find((l) => l.level === level)?.left ?? 0);
+  const against = versus && versus.types.join(' or ').replace(/^./, (c) => c.toUpperCase());
+  // One switch for both steps, under what is picked.
+  const switchRow = versus && (
+    <div className={`flex min-h-11 items-center gap-u12 border-t border-ink/10 ${level === null ? 'mt-u6 px-3 pt-u6 max-sm:px-0' : ''}`}>
+      <span className={`min-w-0 flex-1 text-base ${CAP}`}>{against}</span>
+      <span className={`text-sm ${CAP}`}><DiceFigure dice={versus.dice} sign="+" /></span>
+      <OnOff label={against!} checked={versus.on} onChange={versus.onChange} />
+    </div>
+  );
   return (
     <CastPopover anchor={anchor} title={name} subtitle={level === null ? undefined : levelName(level)} menu={level === null} shows={level === null ? 'menu' : 'slot'} onClose={onClose}>
       {level === null ? (
-        <CastMenu name={name} verb="Add" rows={levels.map((l) => ({ choice: l.level, label: levelName(l.level), what: what(l.level), left: leftAt(l.level, l.left) }))}
-          onChoose={(choice) => (mode === 'ask' ? setLevel(choice as number) : onAdd({ level: choice as number, spend: mode === 'spend' }))} />
+        <>
+          <CastMenu name={name} verb="Add" rows={levels.map((l) => ({ choice: l.level, label: levelName(l.level), what: what(l.level), left: leftAt(l.level, l.left) }))}
+            onChoose={(choice) => (mode === 'ask' ? setLevel(choice as number) : onAdd({ level: choice as number, spend: mode === 'spend' }))} />
+          {switchRow}
+        </>
       ) : (
         <div data-autofocus role="group" aria-label={`Add ${name}`} tabIndex={-1} className="text-sm text-ink outline-none">
           <BlockStack>
             <p className="text-base/5 font-semibold text-accent-ink [text-box:trim-both_cap_alphabetic]">Spend a {slotName}?</p>
             <AutomationHint ruleKey="slotsOnCast" stop><span className="whitespace-nowrap">Spends 1 of {left} {slotName}s</span> with the damage roll. The app asks first.</AutomationHint>
+            {switchRow}
           </BlockStack>
           <div className={`mt-1 ${WINDOW_ACTIONS}`}>
             <Button variant="soft" onClick={only === null ? () => setLevel(null) : onClose}>{only === null ? 'Back' : 'Cancel'}</Button>

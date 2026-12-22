@@ -2793,6 +2793,15 @@ export const CREATURE_TYPES: readonly string[] = [
   'aberration', 'beast', 'celestial', 'construct', 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid', 'monstrosity', 'ooze', 'plant', 'undead',
 ];
 
+/** The creature type a stat block's words name ("Medium undead", "Medium fiend (devil)": the first type word), null where none does. */
+export function creatureTypeWord(text: string | undefined): string | null {
+  for (const word of text?.toLowerCase().match(/[a-z]+/g) ?? []) {
+    const named = CREATURE_TYPES.find((type) => word === type || word === `${type}s`);
+    if (named) return named;
+  }
+  return null;
+}
+
 /**
  * Damage a feature adds to a damage roll with one tap.
  *
@@ -2910,7 +2919,7 @@ export function riderDamage(
   name: string,
   rider: DamageRider,
   data: unknown,
-  options: { slotLevel?: number; targetType?: string } = {},
+  options: { slotLevel?: number; targetType?: string; /** The player's switch: against such a creature or not, whatever `targetType` says. */ versus?: boolean } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
   // A sheet's stored copy of an SRD block from before it named its damage type (Divine Smite: radiant) reads it from the SRD table.
@@ -2924,10 +2933,11 @@ export function riderDamage(
     dice = Math.min(rider.slot.maxDice, dice + rider.slot.perLevel * (level - rider.slot.fromLevel));
     notes.push(`${ORDINALS[level - 1]}-level slot`);
   }
-  const target = options.targetType?.trim().toLowerCase();
-  if (rider.versus && target && rider.versus.types.includes(target)) {
+  const target = creatureTypeWord(options.targetType);
+  const named = !!target && !!rider.versus?.types.includes(target);
+  if (rider.versus && (options.versus ?? named)) {
     dice += rider.versus.dice;
-    notes.push(`vs ${target}`);
+    notes.push(`vs ${named ? target : rider.versus.types.join(' or ')}`);
   }
   dice = Math.min(RIDER_DICE_MAX, dice);
   const bonus = rider.bonus === undefined ? 0
