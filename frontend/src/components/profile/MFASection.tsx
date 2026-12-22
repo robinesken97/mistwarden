@@ -197,9 +197,9 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
               Copy failed. Select the codes and copy them by hand.
             </p>
           )}
-          <div className="grid grid-cols-2 gap-1.5 p-3 rounded-lg bg-parchment/60 border border-moss-green/15">
+          <div className="grid grid-cols-2 gap-1.5 p-3 rounded-lg bg-parchment/60 border border-hairline">
             {newCodes.map((code, i) => (
-              <code key={i} className="text-xs font-mono text-brand-ink text-center py-1 px-1.5 rounded-sm bg-paper/60 border border-moss-green/10">
+              <code key={i} className="text-xs font-mono text-brand-ink text-center py-1 px-1.5 rounded-sm bg-paper/60 border border-hairline">
                 {code}
               </code>
             ))}
@@ -326,7 +326,7 @@ export default function MFASection() {
 
       {/* Admin MFA notice */}
       {isEnabled && isAdmin && (
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-moss-green/5 border border-moss-green/15">
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-moss-green/5 border border-hairline">
           <ShieldCheck className="w-4 h-4 text-brand-ink shrink-0 mt-0.5" />
           <p className="text-xs text-stone-gray">
             MFA is required for admin accounts and cannot be disabled.

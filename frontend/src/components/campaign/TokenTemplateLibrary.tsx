@@ -485,7 +485,7 @@ function TemplateRow({
                 <Copy className="w-3 h-3" /> Copy
               </button>
               {showCopyMenu && gmCampaigns.length > 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
+                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-float-edge rounded-ui shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
                   <div className="px-2 py-1 text-[9px] text-stone-gray uppercase tracking-wide font-semibold">
                     Copy to campaign
                   </div>
@@ -502,7 +502,7 @@ function TemplateRow({
                 </div>
               )}
               {showCopyMenu && gmCampaigns.length === 0 && (
-                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-ui shadow-lg p-3 min-w-[180px]">
+                <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-float-edge rounded-ui shadow-lg p-3 min-w-[180px]">
                   <p className="text-[10px] text-stone-gray">No other campaigns where you are DM.</p>
                 </div>
               )}

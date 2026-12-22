@@ -47,7 +47,7 @@ const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-
 const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(8,minmax(0,1fr))_1px_44px] items-center gap-x-3';
 const ROW = 'min-h-[60px] py-2 border-t border-hairline';
 /** A count: below 480 px a 44-px row, label left and number right; from 480 px a 56-px tile, number over label. */
-const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-ink/10 bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
+const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-hairline bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
 /** The boards' plain button: grey outline on the raised surface, 36 px. */
 const SMALL_BUTTON = 'inline-flex h-9 w-full items-center justify-center rounded-[10px] border border-ink/15 bg-surface-light px-3 text-sm font-medium text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-50';
 const ROW44 = 'flex min-h-11 pointer-coarse:py-1 items-center justify-between gap-3 border-t border-hairline first:border-t-0 text-[1rem] text-ink';

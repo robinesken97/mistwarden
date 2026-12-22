@@ -100,7 +100,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         </section>
 
         {/* Info note */}
-        <div className="p-3 rounded-lg bg-moss-green/5 border border-moss-green/15">
+        <div className="p-3 rounded-lg bg-moss-green/5 border border-hairline">
           <p className="text-xs text-stone-gray">
             Moods, weather and music sync to all players in real time, and the music goes on when your page is closed. Each player taps Sound on once; they can turn their own device down. Atmosphere state is restored when players rejoin.
           </p>

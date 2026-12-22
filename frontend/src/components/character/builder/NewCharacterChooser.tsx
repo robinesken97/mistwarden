@@ -61,7 +61,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 max-sm:items-end max-sm:p-0">
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="new-character-title"
-        className="flex max-h-[95dvh] w-full max-w-[840px] flex-col gap-5 overflow-y-auto rounded-[14px] border border-ink/12 bg-surface p-7 text-ink max-sm:rounded-b-none max-sm:border-b-0 max-sm:p-4">
+        className="flex max-h-[95dvh] w-full max-w-[840px] flex-col gap-5 overflow-y-auto rounded-[14px] border border-float-edge bg-surface p-7 text-ink max-sm:rounded-b-none max-sm:border-b-0 max-sm:p-4">
         <div className="flex items-start justify-between gap-4">
           <div>
             <h1 id="new-character-title" className="font-heading text-2xl font-bold leading-[1.2]">New character</h1>

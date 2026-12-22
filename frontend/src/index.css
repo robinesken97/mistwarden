@@ -263,7 +263,7 @@
 
 @utility glass-panel {
   /* A card: the theme's surface, opaque, one tone per role (style B), and a quiet hairline. */
-  @apply bg-surface border border-ink/10 rounded-ui shadow-lg;
+  @apply bg-surface border border-hairline rounded-ui shadow-lg;
 }
 
 /* A thing that floats over the page (a dialog, a menu, a tooltip, a prompt card) has its edge from a hairline, because on the dark default a

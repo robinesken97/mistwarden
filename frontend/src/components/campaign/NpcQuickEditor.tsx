@@ -811,7 +811,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             {current.creatureTemplateId && current.imageUrl && (
               <div className="mt-2 space-y-1.5">
                 {showDuplicateNamePrompt ? (
-                  <div className="rounded-ui border border-moss-green/30 bg-parchment/40 p-2.5 space-y-2">
+                  <div className="rounded-ui border border-hairline bg-parchment/40 p-2.5 space-y-2">
                     <p className="text-xs text-stone-gray">
                       This is an SRD creature. A custom copy will be created in your campaign library.
                     </p>

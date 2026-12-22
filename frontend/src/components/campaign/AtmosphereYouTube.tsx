@@ -99,7 +99,7 @@ export default function AtmosphereYouTube({ fromGM }: { fromGM: boolean }) {
   return (
     <aside
       aria-label="YouTube player"
-      className="fixed z-35 w-[216px] rounded-2xl border border-ink/15 bg-paper/95 p-2 shadow-lg top-[66px] right-[74px] max-sm:top-auto max-sm:right-auto max-sm:left-2 max-sm:bottom-[calc(118px+env(safe-area-inset-bottom))]"
+      className="fixed z-35 w-[216px] rounded-2xl border border-float-edge bg-paper/95 p-2 shadow-lg top-[66px] right-[74px] max-sm:top-auto max-sm:right-auto max-sm:left-2 max-sm:bottom-[calc(118px+env(safe-area-inset-bottom))]"
     >
       {/* YouTube's API replaces a child of this box with its frame. */}
       <div ref={host} className="size-[200px] overflow-hidden rounded-xl bg-charcoal" />

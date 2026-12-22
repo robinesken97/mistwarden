@@ -1410,7 +1410,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
                 {/* Color Picker Dropdown */}
                 {showColorPicker && (
-                  <div className="absolute top-full right-0 mt-2 w-80 max-w-[calc(100vw-3rem)] bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-ink/10">
+                  <div className="absolute top-full right-0 mt-2 w-80 max-w-[calc(100vw-3rem)] bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-float-edge">
                   <h4 className="font-semibold mb-3">Theme Color</h4>
 
                   {/* Preset Colors */}
@@ -2692,7 +2692,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           without changing either input — and they are separate, because a Wand
           of the War Mage raises the attack roll and not the DC. */}
       <div className="grid grid-cols-2 gap-4">
-        <div className="bg-ink/5 border border-ink/10 rounded-lg p-3">
+        <div className="bg-ink/5 border border-hairline rounded-lg p-3">
           <div id="fifth-edition-spell-dc-label" className="block text-sm font-semibold text-ink-secondary mb-1">Spell Save DC</div>
           <output
             aria-labelledby="fifth-edition-spell-dc-label"
@@ -2713,7 +2713,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           />
           {fieldError('spellcasting.spellSaveDCOtherBonus')}
         </div>
-        <div className="bg-ink/5 border border-ink/10 rounded-lg p-3">
+        <div className="bg-ink/5 border border-hairline rounded-lg p-3">
           <div id="fifth-edition-spell-attack-label" className="block text-sm font-semibold text-ink-secondary mb-1">Spell Attack Bonus</div>
           <output
             aria-labelledby="fifth-edition-spell-attack-label"
@@ -2742,7 +2742,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
       {/* The most spells a prepared caster may prepare: worked out from the classes (SRD 5.1) or typed, as Armor Class is. A caster who knows its spells has none. */}
       {preparedLimit.prepares && (
-        <div className="bg-ink/5 border border-ink/10 rounded-lg p-3">
+        <div className="bg-ink/5 border border-hairline rounded-lg p-3">
           <label htmlFor="fifth-edition-prepared-max" className="block text-sm font-semibold text-ink-secondary mb-1">Most spells you can prepare</label>
           <div className="flex flex-wrap items-center gap-3">
             <NumberField
@@ -3677,7 +3677,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
 
   return (
     <div
-      className="bg-paper border-2 border-ink/10 rounded-lg overflow-hidden shadow-lg"
+      className="bg-paper border-2 border-hairline rounded-lg overflow-hidden shadow-lg"
       style={sheetAccentVariables(themeChoice)}
       onInputCapture={noteInteraction}
       onChangeCapture={noteInteraction}

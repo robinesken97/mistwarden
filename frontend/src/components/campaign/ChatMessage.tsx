@@ -81,7 +81,7 @@ function getMessageStyle(type: MessageType): { bg: string; textColor: string; bo
       return {
         bg: 'bg-parchment/40',
         textColor: 'text-stone-gray',
-        borderColor: 'border-stone-gray/20',
+        borderColor: 'border-hairline',
       };
   }
 }

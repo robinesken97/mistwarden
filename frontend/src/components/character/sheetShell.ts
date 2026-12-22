@@ -14,7 +14,7 @@ export const SHEET_SHELL_OVERLAY =
 
 /** The dialog itself. */
 export const SHEET_SHELL_DIALOG = [
-  'bg-soft-cream border-moss-green/30 shadow-2xl w-full max-w-6xl overflow-hidden flex flex-col',
+  'bg-soft-cream border-float-edge shadow-2xl w-full max-w-6xl overflow-hidden flex flex-col',
   'h-dvh max-h-dvh rounded-none border-0',
   'sm:h-auto sm:max-h-[95vh] sm:rounded-xl sm:border-2',
   'short:h-dvh short:max-h-dvh short:rounded-none short:border-0',

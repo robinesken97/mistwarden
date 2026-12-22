@@ -104,7 +104,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
           const bonus = totals[a] - state.base[a];
           const Icon = ABILITY_ICONS[a];
           return (
-            <div key={a} className={cn('relative flex flex-col gap-2 rounded-[14px] border-2 bg-surface p-3 pt-4', main.has(a) ? 'border-info-ink/70' : 'border-ink/12')}>
+            <div key={a} className={cn('relative flex flex-col gap-2 rounded-[14px] border-2 bg-surface p-3 pt-4', main.has(a) ? 'border-info-ink/70' : 'border-hairline')}>
               <div className="flex h-5 items-center justify-center">
                 <span className="inline-flex items-center gap-1 text-xs font-bold tracking-[.06em] text-brand-ink"><Icon className={LABEL_ICON} aria-hidden="true" />{SHORT[a]}</span>
                 {/* A badge on the top border, so it never crowds the centred label at any width. */}

@@ -185,7 +185,7 @@ export default function NpcRollPicker({
               <ChevronDown className="w-3.5 h-3.5 text-warm-gray" />
             </button>
             {modeOpen && (
-              <div className="absolute left-0 right-0 mt-1 bg-paper border border-ink-muted/20 rounded-lg shadow-lg z-10">
+              <div className="absolute left-0 right-0 mt-1 bg-paper border border-float-edge rounded-lg shadow-lg z-10">
                 {ROLL_MODES.map((m) => (
                   <button
                     key={m}
@@ -244,7 +244,7 @@ export default function NpcRollPicker({
     <FloatingLayer>
       <div
         ref={pickerRef}
-        className="fixed z-60 bg-soft-cream border-2 border-moss-green/30 rounded-lg shadow-2xl overflow-hidden flex flex-col"
+        className="fixed z-60 bg-soft-cream border-2 border-float-edge rounded-lg shadow-2xl overflow-hidden flex flex-col"
         style={{
           left:       pos ? pos.x : anchorX,
           top:        pos ? pos.y : anchorY,

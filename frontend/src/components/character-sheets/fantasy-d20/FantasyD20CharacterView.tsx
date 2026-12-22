@@ -205,7 +205,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
   // Render ability scores in a grid
   const renderAttributes = () => (
-    <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+    <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
         <User className="w-5 h-5 mr-2" />
         Ability Scores
@@ -249,7 +249,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
   // Render saving throws with proficiency ranks
   const renderSavingThrows = () => (
-    <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+    <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-3 flex items-center">
         <Shield className="w-5 h-5 mr-2" />
         Saving Throws
@@ -268,7 +268,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           return (
             <div
               key={save}
-              className={`bg-paper border border-ink/10 rounded-lg p-3 flex items-center justify-between group ${onRoll ? 'cursor-pointer hover:bg-accent/10 hover:border-accent/30 select-none [-webkit-touch-callout:none]' : ''}`}
+              className={`bg-paper border border-hairline rounded-lg p-3 flex items-center justify-between group ${onRoll ? 'cursor-pointer hover:bg-accent/10 hover:border-accent/30 select-none [-webkit-touch-callout:none]' : ''}`}
               onClick={onRoll ? () => rollTest(expr, purpose) : undefined}
               {...(onRoll ? rollTarget(expr, purpose, character.gameSystem) : undefined)}
             >
@@ -296,7 +296,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     };
 
     return (
-      <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+      <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
         <h3 className="text-lg font-bold text-ink mb-3 flex items-center">
           <Eye className="w-5 h-5 mr-2" />
           Perception
@@ -306,7 +306,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           const expr = perceptionBonus >= 0 ? `1d20+${perceptionBonus}` : `1d20${perceptionBonus}`;
           return (
             <div
-              className={`bg-paper border border-ink/10 rounded-lg p-4 flex items-center justify-between group ${onRoll ? 'cursor-pointer hover:bg-accent/10 hover:border-accent/30 select-none [-webkit-touch-callout:none]' : ''}`}
+              className={`bg-paper border border-hairline rounded-lg p-4 flex items-center justify-between group ${onRoll ? 'cursor-pointer hover:bg-accent/10 hover:border-accent/30 select-none [-webkit-touch-callout:none]' : ''}`}
               onClick={onRoll ? () => rollTest(expr, 'Perception') : undefined}
               {...(onRoll ? rollTarget(expr, 'Perception', character.gameSystem) : undefined)}
             >
@@ -492,7 +492,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     const loreSkills = data.loreSkills || [];
 
     return (
-      <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+      <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
         <h3 className="text-lg font-bold text-ink mb-3">Skills</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {(Object.entries(skills) as [string, FantasyD20Skill][]).map(([skillName, skillData]) => {
@@ -507,7 +507,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
             return (
               <div
                 key={skillName}
-                className={`bg-paper border border-ink/10 rounded-sm p-2 flex items-center justify-between group ${onRoll ? 'cursor-pointer hover:bg-accent/10 hover:border-accent/30 select-none [-webkit-touch-callout:none]' : ''}`}
+                className={`bg-paper border border-hairline rounded-sm p-2 flex items-center justify-between group ${onRoll ? 'cursor-pointer hover:bg-accent/10 hover:border-accent/30 select-none [-webkit-touch-callout:none]' : ''}`}
                 onClick={onRoll ? () => rollTest(expr, purpose) : undefined}
                 {...(onRoll ? rollTarget(expr, purpose, character.gameSystem) : undefined)}
               >
@@ -563,7 +563,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
   // Render strikes/attacks
   const renderStrikes = () => (
-    <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+    <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-3">Strikes & Attacks</h3>
       <StrikesList
         strikes={data.strikes || []}
@@ -575,14 +575,14 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
   // Render inventory and bulk
   const renderInventory = () => (
-    <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+    <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
         <Package className="w-5 h-5 mr-2" />
         Inventory & Equipment
       </h3>
 
       {/* Currency */}
-      <div className="bg-paper border border-ink/10 rounded-lg p-3 mb-4">
+      <div className="bg-paper border border-hairline rounded-lg p-3 mb-4">
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex items-center space-x-2">
             <Coins className="w-5 h-5 text-ink-secondary" />
@@ -601,7 +601,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
       {/* Treasure — recorded on the sheet but never shown here before. */}
       {data.treasure && (
-        <div className="bg-paper border border-ink/10 rounded-lg p-3 mt-4">
+        <div className="bg-paper border border-hairline rounded-lg p-3 mt-4">
           <h4 className="text-sm font-semibold text-ink-secondary mb-1">Treasure</h4>
           <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.treasure}</p>
         </div>
@@ -621,7 +621,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     if (!weapons.length && !armor.length && !conditions.length) return null;
 
     return (
-      <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+      <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
         <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
           <Shield className="w-5 h-5 mr-2" />
           Proficiencies &amp; Conditions
@@ -677,7 +677,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
   // Render feats organized by category
   const renderFeats = () => (
-    <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+    <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
         <BookOpen className="w-5 h-5 mr-2" />
         Feats
@@ -694,7 +694,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     if (features.length === 0) return null;
 
     return (
-      <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+      <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
         <h3 className="text-lg font-bold text-ink mb-3">Class Features</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {features.map((feature, index) => (
@@ -930,7 +930,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
   // Render character background/bio
   const renderBio = () => (
-    <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
+    <div className="bg-ink/5 border-2 border-hairline rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-4">Character Background</h3>
 
       {/* Personality */}
@@ -973,7 +973,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
       {/* Appearance */}
       {data.appearance && (
-        <div className="bg-paper border border-ink/10 rounded-lg p-3 mb-4">
+        <div className="bg-paper border border-hairline rounded-lg p-3 mb-4">
           <h4 className="text-sm font-semibold text-ink-secondary mb-2">Appearance</h4>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-ink-secondary">
             {data.appearance.age && <div><strong>Age:</strong> {data.appearance.age}</div>}
@@ -1005,7 +1005,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
       {/* Allies & Organizations */}
       {data.alliesAndOrganizations && data.alliesAndOrganizations.name && (
-        <div className="bg-paper border border-ink/10 rounded-lg p-3 mb-4">
+        <div className="bg-paper border border-hairline rounded-lg p-3 mb-4">
           <h4 className="text-sm font-semibold text-ink-secondary mb-1">
             {data.alliesAndOrganizations.name}
           </h4>
@@ -1024,7 +1024,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
   );
 
   return (
-    <div className="bg-paper border-2 border-ink/10 rounded-lg overflow-hidden shadow-lg" {...rollRoot}>
+    <div className="bg-paper border-2 border-hairline rounded-lg overflow-hidden shadow-lg" {...rollRoot}>
       {renderHeader()}
 
       <div data-sheet-body className="p-3 sm:p-6 space-y-6">

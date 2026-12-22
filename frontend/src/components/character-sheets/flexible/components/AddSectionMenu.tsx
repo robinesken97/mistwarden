@@ -78,7 +78,7 @@ export const AddSectionMenu: React.FC<AddSectionMenuProps> = ({ onSelect, onClos
   return (
     <div
       ref={menuRef}
-      className="absolute z-50 mt-2 w-full max-w-md bg-paper border border-moss-green/30 rounded-lg shadow-lg max-h-96 overflow-y-auto"
+      className="absolute z-50 mt-2 w-full max-w-md bg-paper border border-float-edge rounded-lg shadow-lg max-h-96 overflow-y-auto"
     >
       <div className="p-2">
         <div className="px-3 py-2 text-xs font-semibold text-stone-gray uppercase tracking-wide">

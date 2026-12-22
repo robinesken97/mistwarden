@@ -174,7 +174,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
     <div className="space-y-3 pl-1">
       {/* Proficiency bonus — shown with its source so the derived numbers below
           are never a mystery. */}
-      <div className="rounded-ui border border-moss-green/20 bg-parchment/40 px-2 py-1.5">
+      <div className="rounded-ui border border-hairline bg-parchment/40 px-2 py-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-ink-muted">Proficiency Bonus</span>
           <div className="flex items-center gap-1.5">

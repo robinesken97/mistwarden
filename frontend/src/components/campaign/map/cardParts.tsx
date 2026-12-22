@@ -416,7 +416,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         'pointer-events-auto flex min-h-0 flex-col text-ink',
         strip
           ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-float-edge bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
-          : 'max-h-full w-[21rem] max-w-[calc(100vw-2rem)] rounded-xl border border-brand/20 bg-surface/95 px-4 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
+          : 'max-h-full w-[21rem] max-w-[calc(100vw-2rem)] rounded-xl border border-float-edge bg-surface/95 px-4 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
       )}
     >
       <div className="flex shrink-0 flex-col pt-u16">

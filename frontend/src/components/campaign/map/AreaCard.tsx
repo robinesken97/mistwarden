@@ -109,7 +109,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
       aria-label="Spell area"
       data-docked={docked}
       style={style}
-      className={cn('flex w-[21rem] max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-[.875rem] border border-ink/12 bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
+      className={cn('flex w-[21rem] max-w-[calc(100vw-2rem)] flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
       <div className="flex min-h-10 items-center gap-3">
         <TitleTile icon={Zap} />

@@ -178,7 +178,7 @@ function SceneCard({ map, state, menu, tap, busy, children, showFolder }: SceneC
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={cardExit}
-      className={cn('relative flex shrink-0 flex-col gap-2 rounded-xl border bg-paper p-2', state === 'active' ? 'border-brand' : 'border-ink/10')}
+      className={cn('relative flex shrink-0 flex-col gap-2 rounded-xl border bg-paper p-2', state === 'active' ? 'border-brand' : 'border-hairline')}
     >
       <div className="flex items-center gap-2.5">
         <SceneThumb map={map} className="h-[54px] w-[84px] rounded-lg" />

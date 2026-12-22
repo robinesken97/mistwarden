@@ -130,7 +130,7 @@ const Coins: React.FC<{ currency: Currency; live?: SheetLive }> = ({ currency, l
               <span className="text-[0.75rem] leading-[1.15] text-ink-secondary">{name}</span>
             </>
           );
-          const box = cn('flex h-18 min-w-0 flex-col items-center justify-center gap-[3px] rounded-xl border border-ink/8 bg-ink/5 px-1 py-1.5', tile);
+          const box = cn('flex h-18 min-w-0 flex-col items-center justify-center gap-[3px] rounded-xl border border-hairline bg-ink/5 px-1 py-1.5', tile);
           return live ? (
             <button key={key} type="button" aria-expanded={editing === key} aria-label={`Change ${name} coins, ${currency[key] ?? 0} now`}
               onClick={() => setEditing(editing === key ? null : key)}

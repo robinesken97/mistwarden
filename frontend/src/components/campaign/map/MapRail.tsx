@@ -172,7 +172,7 @@ export function RailPopover({ label, onClose, children, className }: { label: st
       role="group"
       aria-label={label}
       className={cn(
-        'absolute right-[calc(100%+8px)] top-0 z-40 w-60 py-1 rounded-xl border border-brand/20 bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
+        'absolute right-[calc(100%+8px)] top-0 z-40 w-60 py-1 rounded-xl border border-float-edge bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
         className,
         scrollFade(more, { axis: 'y' }),
       )}
@@ -237,7 +237,7 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
       data-rail-columns={twoColumns ? 2 : 1}
       // In rem as the cells are (gap and padding 4 px, railLayout.ts), so a 4K screen's larger text scales it whole.
       className={cn(
-        'z-30 flex gap-1 p-1 rounded-xl border border-ink/15 bg-surface/90 shadow-lg backdrop-blur-xs',
+        'z-30 flex gap-1 p-1 rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs',
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
       )}
     >

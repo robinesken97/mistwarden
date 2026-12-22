@@ -173,7 +173,7 @@ export function SettingsCard({ title, note, noteId, action, tone = 'default', bo
   const list = body === 'list';
   const spacing = head ? cn(gap ? (list ? GAP_LIST : GAP_ROWS)[gap] : head === 'b' && 'mt-3', !!gap && list && '-mb-(--row-air)') : 'card-body';
   return (
-    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-ink/12 bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
+    <section data-card="" className={cn(CARD, frame && 'rounded-xl border border-hairline bg-surface p-4', trail && 'card-trail', className)} aria-labelledby={titleId}>
       <div className={cn('flex items-center justify-between gap-3', head === 'a' && 'h-11')}>
         {/* The heading itself cap-trimmed, so the section starts at its capitals. */}
         {Icon

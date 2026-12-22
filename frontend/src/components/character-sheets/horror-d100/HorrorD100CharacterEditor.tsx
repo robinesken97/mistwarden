@@ -413,7 +413,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
         {/* Color Picker Dropdown */}
         {showColorPicker && (
-          <div className="absolute top-16 right-4 bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-ink/10 max-w-md">
+          <div className="absolute top-16 right-4 bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-float-edge max-w-md">
             <h4 className="font-semibold mb-3">Theme Color</h4>
 
             {/* Preset Colors */}
@@ -1113,7 +1113,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
   return (
     <div
-      className="bg-paper border-2 border-ink/10 rounded-lg overflow-hidden shadow-lg"
+      className="bg-paper border-2 border-hairline rounded-lg overflow-hidden shadow-lg"
       onInputCapture={noteInteraction}
       onChangeCapture={noteInteraction}
       onPointerDownCapture={noteInteraction}

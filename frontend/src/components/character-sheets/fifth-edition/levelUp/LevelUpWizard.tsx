@@ -117,8 +117,8 @@ function ClassMark({ name, large = false }: { name: string; large?: boolean }) {
 
 // The boards' measures, in rem: controls 10 px round, cards 14, the dialog 16.
 const CAP = 'text-xs leading-4 font-bold tracking-[0.04em] uppercase text-brand-ink';
-const CARD = 'rounded-[0.875rem] border border-ink/12 bg-canvas';
-const PANEL = 'rounded-[0.875rem] border border-ink/12 bg-surface';
+const CARD = 'rounded-[0.875rem] border border-hairline bg-canvas';
+const PANEL = 'rounded-[0.875rem] border border-hairline bg-surface';
 /** A choice among siblings: 2 px whether chosen or not, so nothing moves; chosen by colour. */
 const OPTION = 'rounded-[0.875rem] border-2 text-left text-ink focus-visible:outline-2 focus-visible:outline-brand';
 const OPTION_ON = 'border-brand bg-brand/12';
@@ -418,7 +418,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       fitContent
       phoneSheet
       closeDisabled={saving}
-      panelClassName="max-w-[58.75rem] border-ink/12 bg-surface px-u16 pb-u16 pt-u8 sm:px-5 sm:pt-u16 sm:rounded-2xl"
+      panelClassName="max-w-[58.75rem] border-float-edge bg-surface px-u16 pb-u16 pt-u8 sm:px-5 sm:pt-u16 sm:rounded-2xl"
     >
       {blocked ? (
         <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{blocked}</p>

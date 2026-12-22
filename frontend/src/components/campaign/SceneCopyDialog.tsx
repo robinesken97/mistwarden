@@ -101,7 +101,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           data-narrow=""
           aria-labelledby={titleId}
           className={cn(
-            'flex w-full flex-col gap-2 overflow-y-auto border border-brand/20 bg-surface p-4 shadow-2xl',
+            'flex w-full flex-col gap-2 overflow-y-auto border border-float-edge bg-surface p-4 shadow-2xl',
             phone ? 'max-h-[calc(100dvh-1rem)] rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem] rounded-xl',
           )}
         >

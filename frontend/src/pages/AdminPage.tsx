@@ -1067,7 +1067,7 @@ export default function AdminPage() {
                   onFocus={(e) => { if (tabStripRef.current) keepInStrip(tabStripRef.current, e.currentTarget); }}
                   className={`flex items-center gap-2 shrink-0 px-4 py-2 pointer-coarse:min-h-11 rounded-t-lg text-sm font-medium transition-colors ${
                     activeTab === tab.id
-                      ? 'bg-paper text-brand-ink border border-b-paper border-moss-green/20 -mb-px'
+                      ? 'bg-paper text-brand-ink border border-b-paper border-hairline -mb-px'
                       : 'border border-transparent text-warm-gray hover:text-brand-ink hover:bg-paper/50'
                   }`}
                 >
@@ -1603,7 +1603,7 @@ export default function AdminPage() {
                                             Temporary password generated. Share it securely — the user must change it on next login.
                                           </p>
                                           <div className="flex items-center gap-2">
-                                            <code className="flex-1 bg-paper border border-warm-gray/30 rounded-sm px-3 py-2 text-sm font-mono text-ink-secondary select-all">
+                                            <code className="flex-1 bg-paper border border-hairline rounded-sm px-3 py-2 text-sm font-mono text-ink-secondary select-all">
                                               {tempPassword}
                                             </code>
                                             <Button

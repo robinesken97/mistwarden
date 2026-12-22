@@ -120,7 +120,7 @@ export default function OrphanedFilesPanel() {
                 {report.total > listed && ` The first ${listed.toLocaleString()} are listed; delete them, then check again for the rest.`}
               </p>
               {listed > 0 && (
-                <div className="max-h-72 overflow-auto rounded-lg border border-warm-gray/20">
+                <div className="max-h-72 overflow-auto rounded-lg border border-hairline">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-hairline bg-moss-green/5 text-left text-warm-gray uppercase tracking-wide">

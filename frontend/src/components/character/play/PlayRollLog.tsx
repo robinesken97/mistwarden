@@ -74,7 +74,7 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
 }
 
 /** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
-const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 text-ink';
+const CARD = 'list-none rounded-xl border border-hairline bg-surface px-4 text-ink';
 /** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
 const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
 /** The filler of a cast at a level, " (3rd level)": the level alone. */
@@ -201,7 +201,7 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
     <section
       aria-label="Roll log"
       data-play-log
-      className={`sticky top-0 z-20 mx-auto mb-3 w-full max-w-[1100px] border-moss-green/30 bg-soft-cream shadow-md sm:border-2 ${open ? 'border-t-2 border-b-0 sm:border-b-0 sm:rounded-t-xl' : 'border-y-2 sm:rounded-xl'}`}
+      className={`sticky top-0 z-20 mx-auto mb-3 w-full max-w-[1100px] border-float-edge bg-soft-cream shadow-md sm:border-2 ${open ? 'border-t-2 border-b-0 sm:border-b-0 sm:rounded-t-xl' : 'border-y-2 sm:rounded-xl'}`}
     >
       <button
         type="button"
@@ -224,7 +224,7 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
       </button>
       {problem && <p role="alert" className="border-t border-hairline px-3 py-3 text-sm text-danger-ink sm:px-6">{problem}</p>}
       {open && (
-        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col border-2 border-t-0 border-moss-green/30 bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
+        <div className="absolute inset-x-0 top-full z-20 -mx-0.5 flex max-h-[var(--play-log-max,calc(100dvh-9rem))] flex-col border-2 border-t-0 border-float-edge bg-soft-cream shadow-xl max-sm:mx-0 max-sm:border-x-0 sm:rounded-b-xl">
           <div className="flex min-h-11 shrink-0 items-center justify-between gap-3 px-3 sm:px-6">
             <Hint className="min-w-0">{where}</Hint>
             {onClear && (

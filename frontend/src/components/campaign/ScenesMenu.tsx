@@ -25,7 +25,7 @@ const ROW =
   'flex w-full items-center gap-3 min-h-10 px-4 text-left text-sm text-ink hover:bg-brand/10 ' +
   'focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ' +
   'disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
-const LIST = 'fixed z-60 py-1 rounded-xl border border-brand/20 bg-surface shadow-[0_10px_25px_var(--color-canvas)]';
+const LIST = 'fixed z-60 py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]';
 
 interface ScenesMenuProps {
   /** Names the menu, and the action sheet's title. */

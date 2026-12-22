@@ -42,7 +42,7 @@ export function EntryList({ campaignId, kind, children }: { campaignId: string |
   const ref = useLibraryColumns<HTMLDivElement>(kind === 'items'
     ? { line2: [KIND_WORDS, [...new Set(items.map((i) => itemLine(i).facts[0]))]], sources: [] }
     : { line2: [LEVEL_WORDS], types: [...SCHOOL_WORDS], sources: [] });
-  return <div ref={ref} className="library-rows-typed overflow-hidden rounded-[10px] border border-ink/12"><ul>{children}</ul></div>;
+  return <div ref={ref} className="library-rows-typed overflow-hidden rounded-[10px] border border-hairline"><ul>{children}</ul></div>;
 }
 
 /** A row; tapped, its details and `action` (Remove) below it, as the Library shows edit and delete. */

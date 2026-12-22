@@ -101,7 +101,7 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
   };
 
   return (
-    <div className="p-4 rounded-lg bg-parchment border border-moss-green/20">
+    <div className="p-4 rounded-lg bg-parchment border border-hairline">
       <BlockStack>
         {/* Period name + delete */}
         <Block>
@@ -189,7 +189,7 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
           </div>
 
           {/* Computed filter string */}
-          <p className="text-xs font-mono text-stone-gray bg-parchment px-2 py-1 rounded-sm border border-moss-green/20 truncate">
+          <p className="text-xs font-mono text-stone-gray bg-parchment px-2 py-1 rounded-sm border border-hairline truncate">
             {period.filter || 'brightness(1.0) saturate(1.0)'}
           </p>
         </Block>
