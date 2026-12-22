@@ -559,8 +559,8 @@ export interface FifthEditionConcentration {
   /** ISO date and time. */
   startedAt?: string;
   duration?: string;
-  /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). */
-  pendingSaves?: Array<{ dc: number; damage: number }>;
+  /** Constitution saves owed for damage taken while concentrating, oldest first; the server notes them (Mistwarden, 2026-12-12). `hidden`: a player is sent it without its numbers. */
+  pendingSaves?: Array<{ dc?: number; damage?: number; hidden?: true }>;
 }
 
 /** What ends an effect: a rest (dawn comes with a long one), the concentration it hangs on, or only the player. */
