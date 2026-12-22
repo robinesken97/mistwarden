@@ -748,7 +748,8 @@ function CreatureRow({
         <FramedPicture src={creature.imageUrl} alt={creature.name} className="size-10 rounded-full object-cover shrink-0 border border-moss-green/20" />
       ) : (
         <TokenSymbol
-          icon={creatureTypeIcon(creature.creatureType) ?? statBlockIcon(creature.statBlock) ?? 'person'}
+          icon={creatureTypeIcon(creature.creatureType) ?? statBlockIcon(creature.statBlock)}
+          name={creature.name}
           type="npc"
           disposition={creature.disposition}
           className="size-10"

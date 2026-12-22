@@ -96,7 +96,7 @@ export function RarityRing({ item, className = 'size-10' }: { item: WeaponSide &
   const { label } = itemType(item.rarity);
   return (
     <Tooltip content={label}>
-      <SymbolDisc {...itemSymbol(item.kind, item.rarity, item)} className={className} />
+      <SymbolDisc {...itemSymbol(item.kind, item)} className={className} />
     </Tooltip>
   );
 }

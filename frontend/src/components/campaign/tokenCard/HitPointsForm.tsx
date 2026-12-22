@@ -326,7 +326,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
             aria-label={weapon ? `Weapon: ${weapon.name}. Choose another` : 'Choose a weapon'}
             placeholder="None"
             name={weapon?.name}
-            symbol={weapon && <SymbolDisc {...(weapon.symbol ?? itemSymbol('weapon', null))} className="size-10" />}
+            symbol={weapon && <SymbolDisc {...(weapon.symbol ?? itemSymbol('weapon'))} className="size-10" />}
             parts={weapon?.type ? [<span key="type" className="whitespace-nowrap"><DamageTypeIcon type={weapon.type} size={14} className={INLINE_ICON} />{weapon.type}</span>] : []}
             onClick={() => setPicking(true)}
           />
@@ -374,7 +374,7 @@ export default function HitPointsForm({ token, mapId: givenMapId, mode, onMode, 
           onClose={() => setPicking(false)}
           onPick={(item) => {
             const hit = itemHit(item);
-            setWeapon({ id: item.id, name: item.name, type: hit.type, traits: hit.traits, symbol: itemSymbol('weapon', null, item) });
+            setWeapon({ id: item.id, name: item.name, type: hit.type, traits: hit.traits, symbol: itemSymbol('weapon', item) });
             // The weapon's type, where it names one; the user may still change it.
             if (hit.type) pickType(hit.type);
             setPicking(false);

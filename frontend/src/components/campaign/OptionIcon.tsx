@@ -12,7 +12,7 @@
 import type { ComponentType, CSSProperties, Ref } from 'react';
 import { Feather, Footprints, GraduationCap, HeartPulse, Leaf, Mountain, ScrollText, Star, User, Users, Wrench } from 'lucide-react';
 import { SymbolDisc } from './TokenSymbol';
-import { OPTION_RING, choiceSymbol, optionIconKey, optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
+import { CHOICE_RING, choiceSymbol, optionIconKey, optionRing, optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import { classPicture, classPictureInk, type OptionKind } from '@/utils/libraryRowContent';
 import { inkRef } from '@/components/ui/inkInset';
 import { cn } from '@/utils/cn';
@@ -72,13 +72,13 @@ export function OriginGlyph({ kind, name, children }: { kind: OptionKind; name: 
 }
 
 /**
- * The symbol of a feature's choice or of one of its options (utils/optionIcons choiceSymbol); a species' choice (Draconic Ancestry) falls back to the species' icon in the
- * Species tab's ring, having no class.
+ * The symbol of a feature's choice or of one of its options (utils/optionIcons choiceSymbol); a species' choice (Draconic Ancestry) falls back to the species' icon,
+ * having no class.
  */
 export function choiceDisc(className: string | undefined, feature: string, option = ''): DiscSymbol & { src: string } {
   const symbol = choiceSymbol(className, feature, option);
   const species = /^species:([^:]+):/.exec(feature)?.[1];
-  return species && !(option && optionSymbol(feature, option)) ? { ...symbol, icon: optionIcon('species', species), ring: OPTION_RING.species } : symbol;
+  return species && !(option && optionSymbol(feature, option)) ? { ...symbol, icon: optionIcon('species', species), ring: CHOICE_RING } : symbol;
 }
 
 /** That symbol as a title tile's 20 px glyph. */
@@ -87,9 +87,9 @@ export function ChoiceGlyph({ className, feature, option }: { className: string 
   return Icon ? <Icon className="size-5" strokeWidth={1.8} /> : <SymbolGlyph src={src} />;
 }
 
-export default function OptionIcon({ kind, name, picture, className = 'size-10', ring = OPTION_RING[kind], icon }: {
+export default function OptionIcon({ kind, name, picture, className = 'size-10', ring = optionRing(kind, name), icon }: {
   kind: OptionKind; name: string; picture?: string; className?: string;
-  /** The ring's colour instead of the tab's (the sheet's features ring by origin). */
+  /** The ring's colour instead of the row's own. */
   ring?: string;
   /** A line icon instead of the kind's (a feature typed by hand). */
   icon?: Icon;

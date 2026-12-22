@@ -33,6 +33,7 @@ import type { EffectView } from '@/types/effects';
 import { effectUntil, type HandEffectUntil } from '@/utils/sheetMechanics';
 import { effectLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
+import { KIND_RING, effectRingKind } from '@/utils/spellKinds';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -48,7 +49,7 @@ import { DISPEL_MAGIC, dispelCastLeft, forgetDispelCast } from '@/utils/spellTur
 import { isPrepared } from '@/utils/rules/fifthEdition';
 import type { FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems/fifthEdition';
 import StateIcon from '@/components/ui/StateIcon';
-import { spellSymbol, type SpellSymbolSpec } from '@/utils/libraryRowContent';
+import type { SpellSymbolSpec } from '@/utils/libraryRowContent';
 import { useAttackTarget } from './AttacksList';
 import { marksTarget } from '@/utils/castEffect';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, SHEET_ROWS } from '../sheetStyle';
@@ -181,7 +182,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, symbol
         <ul aria-label="Active effects" className={SHEET_ROWS}>
           {effects.map((effect) => {
             return (
-              <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={GREY_RING}
+              <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={KIND_RING[effectRingKind({ kind: 'spell', name: effect.name }, handState(effect.name))]}
                 name={effect.name} parts={[effectUntil(effect), effect.source].filter((p): p is string => !!p)} actions={handRow(effect)} slotWidth={widths} />
             );
           })}
@@ -192,7 +193,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, symbol
             const parts = view.pending ? ['Waiting for the DM'] : markedOn ? [markedOn] : [timeLeft(view), source !== view.effect.name ? source : undefined];
             return (
               <Fragment key={view.id}>
-                <EffectRow icon={symbol(effectState(view).icon)} ring={GREY_RING} disc={view.effect.source.kind === 'spell' ? symbolOf?.(source) : undefined}
+                <EffectRow icon={symbol(effectState(view).icon)} ring={KIND_RING[effectRingKind(view.effect.source, effectState(view))]} disc={view.effect.source.kind === 'spell' ? symbolOf?.(source) : undefined}
                   name={view.effect.name} parts={parts.filter((p): p is string => !!p)} actions={tableRow(view)} slotWidth={widths} />
                 {dispelling?.view.id === view.id && (
                   // The spell list's Cast at choice (SpellcastingBlock CastPicker), for the slot Dispel Magic is cast with; under its row, in the text column.
@@ -221,8 +222,6 @@ export function ActiveEffects({ effects, live, applied = [], characterId, symbol
   );
 }
 
-/** The ring of a row that is no spell's: grey. */
-const GREY_RING = spellSymbol(null).ring;
 const symbol = (icon: ReturnType<typeof effectState>['icon']) => <StateIcon name={icon} size={20} />;
 
 /** A hand-typed effect's symbol: the table's own where it knows the name (Mage Armor is not, Bless is), else a neutral one. */

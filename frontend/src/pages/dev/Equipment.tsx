@@ -40,7 +40,7 @@ const OWNED: Owned[] = [
   { name: 'Torch', group: 'Adventuring gear', facts: { kind: '' }, cost: 1, quantity: 10 },
 ];
 const byName = new Map(OWNED.map((o) => [o.name, o] as const));
-const symbol = (o: Owned) => itemSymbol(o.facts.kind || 'gear', null);
+const symbol = (o: Owned) => itemSymbol(o.facts.kind || 'gear');
 
 /** What the slots hold, by item name; `both` is a versatile weapon held in two hands. */
 export interface Worn { armor: string; main: string; both?: boolean; off: string; attuned: string[]; other: string[] }

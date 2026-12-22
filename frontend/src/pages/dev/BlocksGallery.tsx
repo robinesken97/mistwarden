@@ -34,7 +34,8 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { PickerDialog } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { ButtonRow, CardButton } from '@/components/campaign/map/cardParts';
 import { drawMapTip, type MapTipTone } from '@/components/campaign/map/mapTip';
-import { spellSymbol, spellType } from '@/utils/libraryRowContent';
+import { spellSymbol } from '@/utils/libraryRowContent';
+import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
 import type { DiceRolledEvent } from '@/types';
 
 const EFFECTS: StateIconName[] = ['bless', 'mark', 'crown', 'ghost', 'glyph', 'target', 'sun', 'portal', 'waves', 'wall', 'frightened', 'prone', 'charmed'];
@@ -45,9 +46,9 @@ const ring = (icon: StateIconName) => (
   </span>
 );
 
-/** A 40 px disc in a school's ring with an effect symbol (EffectRow, LibraryField). */
-const disc = (icon: StateIconName, school: string | null) => (
-  <SymbolDisc ring={spellType(school)?.color ?? spellSymbol(null).ring} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>
+/** A 40 px disc in a kind's ring with an effect symbol (EffectRow, LibraryField). */
+const disc = (icon: StateIconName, kind: SpellKind) => (
+  <SymbolDisc ring={KIND_RING[kind]} className="size-10"><StateIcon name={icon} size={20} /></SymbolDisc>
 );
 
 /** A dice log roll for the gallery: the dice, the modifiers, the total. */
@@ -100,10 +101,10 @@ function MapTips() {
 // As the live SpellPicker draws them: school, casting time, range, and a description behind the toggle (one row with a long SRD name).
 const details = (text: string) => <p className="pb-3 text-sm text-ink-muted">{text}</p>;
 const PICKER_ROWS = [
-  { id: 'sg', name: 'Spirit Guardians', parts: ['Conjuration', '1 action', 'Self (15 ft)'], group: 'Level 3', symbol: spellSymbol('conjuration'), details: details('Spirits flit around you to a distance of 15 feet.') },
-  { id: 'gw', name: 'Glyph of Warding', parts: ['Abjuration', '1 hour', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('A glyph that harms creatures who enter it.') },
-  { id: 'pe', name: 'Protection from Energy', parts: ['Abjuration', '1 action', 'Touch'], group: 'Level 3', symbol: spellSymbol('abjuration'), details: details('The willing creature you touch has resistance to one damage type.') },
-  { id: 'gf', name: 'Guardian of Faith', parts: ['Conjuration', '1 action', '30 ft'], group: 'Level 4', symbol: spellSymbol('conjuration'), details: details('A spectral guardian appears and occupies an unoccupied space.') },
+  { id: 'sg', name: 'Spirit Guardians', parts: ['Conjuration', '1 action', 'Self (15 ft)'], group: 'Level 3', symbol: spellSymbol({ name: 'Spirit Guardians', school: 'conjuration' }), details: details('Spirits flit around you to a distance of 15 feet.') },
+  { id: 'gw', name: 'Glyph of Warding', parts: ['Abjuration', '1 hour', 'Touch'], group: 'Level 3', symbol: spellSymbol({ name: 'Glyph of Warding', school: 'abjuration' }), details: details('A glyph that harms creatures who enter it.') },
+  { id: 'pe', name: 'Protection from Energy', parts: ['Abjuration', '1 action', 'Touch'], group: 'Level 3', symbol: spellSymbol({ name: 'Protection from Energy', school: 'abjuration' }), details: details('The willing creature you touch has resistance to one damage type.') },
+  { id: 'gf', name: 'Guardian of Faith', parts: ['Conjuration', '1 action', '30 ft'], group: 'Level 4', symbol: spellSymbol({ name: 'Guardian of Faith', school: 'conjuration' }), details: details('A spectral guardian appears and occupies an unoccupied space.') },
 ];
 
 /** The shared picker, open: /dev/blocks?picker (a dialog covers the page, so ui-check takes it on its own URL). */
@@ -231,7 +232,7 @@ export default function BlocksGallery() {
           <BlockStack>
             <Block>
               <BlockHeader icon={Wand2}>Spell</BlockHeader>
-              <LibraryField ghost aria-label="Spell: Misty Step" symbol={disc('portal', 'conjuration')} name="Misty Step" parts={['Level 2', '30 ft', 'Bonus action']} placeholder="Choose a spell" />
+              <LibraryField ghost aria-label="Spell: Misty Step" symbol={disc('portal', 'plain')} name="Misty Step" parts={['Level 2', '30 ft', 'Bonus action']} placeholder="Choose a spell" />
               <Hint>Opens the spell picker. The destination is the green ghost on the map.</Hint>
             </Block>
             <Block>
@@ -243,31 +244,31 @@ export default function BlocksGallery() {
 
         <SettingsCard title="Library fields" note="The picked spell or item, a press opens the shared picker">
           <BlockStack>
-            <LibraryField aria-label="Effect or spell: Dominate Person" symbol={disc('crown', 'enchantment')} name="Dominate Person" parts={['Level 5', 'Wisdom save']} placeholder="Choose an effect or spell" />
+            <LibraryField aria-label="Effect or spell: Dominate Person" symbol={disc('crown', 'harms')} name="Dominate Person" parts={['Level 5', 'Wisdom save']} placeholder="Choose an effect or spell" />
             <LibraryField aria-label="Effect or spell" placeholder="Choose an effect or spell" />
           </BlockStack>
         </SettingsCard>
 
         <SettingsCard title="Effect rows" note="Library rows: the ring, one meta line, chips, actions in fixed slots" body="list">
           <ul>
-            <EffectRow icon={<StateIcon name="crown" size={20} />} ring={spellType('enchantment')!.color} name="Dominate Person" parts={['Odo', '3 rounds']}
+            <EffectRow icon={<StateIcon name="crown" size={20} />} ring={KIND_RING.harms} name="Dominate Person" parts={['Odo', '3 rounds']}
               chips={<StatusPill size="md" tone="brand">Ends on damage</StatusPill>}
               slotWidth={[72, 64]} actions={[{ label: 'Return', ariaLabel: 'Give back Dominate Person', onClick: () => {} }, { label: 'End', onClick: () => {} }]} />
-            <EffectRow icon={<StateIcon name="mark" size={20} />} ring={spellType('divination')!.color} name="Hunter's Mark" parts={['Bandit Captain', '58 min']}
+            <EffectRow icon={<StateIcon name="mark" size={20} />} ring={KIND_RING.harms} name="Hunter's Mark" parts={['Bandit Captain', '58 min']}
               slotWidth={[72, 64]} actions={[{ label: 'Move', onClick: () => {} }, { label: 'End', onClick: () => {} }]} />
-            <EffectRow icon={<StateIcon name="bless" size={20} />} ring={spellType('enchantment')!.color} name="Bless" parts={['8 rounds left', 'Tamsin']}
+            <EffectRow icon={<StateIcon name="bless" size={20} />} ring={KIND_RING.helps} name="Bless" parts={['8 rounds left', 'Tamsin']}
               chips={hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
               slotWidth={[72, 64]} actions={[{ label: 'Hide', pressed: hidden, onClick: () => setHidden(!hidden) }, { label: 'End', onClick: () => {} }]} />
-            <EffectRow icon={<StateIcon name="frightened" size={20} />} ring={spellSymbol(null).ring} name="Frightened" parts={['Until the end of its next turn']}
+            <EffectRow icon={<StateIcon name="frightened" size={20} />} ring={KIND_RING.harms} name="Frightened" parts={['Until the end of its next turn']}
               slotWidth={[72, 64]} actions={[null, null]} />
           </ul>
         </SettingsCard>
 
         <SettingsCard title="Effect rows without actions" note="A player's view: the text runs to the right edge" body="list">
           <ul>
-            <EffectRow icon={<StateIcon name="ghost" size={20} />} ring={spellType('conjuration')!.color} name="Spirit Guardians" parts={['Ilse', 'Speed halved']} />
-            <EffectRow icon={<StateIcon name="prone" size={20} />} ring={spellSymbol(null).ring} name="Prone" />
-            <EffectRow icon={<StateIcon name="faith" size={20} />} ring={spellType('abjuration')!.color} name="Shield of Faith" parts={['8 rounds left']} chips={<StatusPill size="md" tone="ok">+2 AC</StatusPill>} />
+            <EffectRow icon={<StateIcon name="ghost" size={20} />} ring={KIND_RING.harms} name="Spirit Guardians" parts={['Ilse', 'Speed halved']} />
+            <EffectRow icon={<StateIcon name="prone" size={20} />} ring={KIND_RING.harms} name="Prone" />
+            <EffectRow icon={<StateIcon name="faith" size={20} />} ring={KIND_RING.helps} name="Shield of Faith" parts={['8 rounds left']} chips={<StatusPill size="md" tone="ok">+2 AC</StatusPill>} />
           </ul>
         </SettingsCard>
 
@@ -287,11 +288,11 @@ export default function BlocksGallery() {
           <BlockStack>
             <PromptCard title="Reaction" icon={<ElementIcon name="reaction" size={20} />} countdown={{ left: 8, total: 10 }}
               lead={<><Who>Bandit Captain</Who> hits you with <What>Scimitar</What>.</>} note="17 to hit against your AC 15"
-              row={<StaticLibraryRow symbol={disc('faith', 'abjuration')} name="Shield" parts={['+5 AC until your next turn']} slots={[{ width: 80, node: <StatusPill size="md">2 slots</StatusPill> }]} />}
+              row={<StaticLibraryRow symbol={disc('faith', 'helps')} name="Shield" parts={['+5 AC until your next turn']} slots={[{ width: 80, node: <StatusPill size="md">2 slots</StatusPill> }]} />}
               primary={{ label: 'Use', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }} />
             <PromptCard title="Trigger" icon={Bomb}
               lead={<><Who>Brann</Who> enters the <What>Glyph of Warding</What> square.</>}
-              row={<StaticLibraryRow symbol={disc('glyph', 'abjuration')} name="Explosive runes" parts={['5d8 fire', 'DC 14 DEX']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn">Hidden</StatusPill> }]} />}
+              row={<StaticLibraryRow symbol={disc('glyph', 'harms')} name="Explosive runes" parts={['5d8 fire', 'DC 14 DEX']} slots={[{ width: 80, node: <StatusPill size="md" tone="warn">Hidden</StatusPill> }]} />}
               primary={{ label: 'Resolve', onClick: () => {} }} secondary={{ label: 'Skip', onClick: () => {} }}>
               <AutomationHint ruleKey="attackDamage">Resolve rolls the damage and the save by itself.</AutomationHint>
             </PromptCard>

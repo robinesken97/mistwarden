@@ -52,7 +52,7 @@ export default function CombatantPicture({ entry, token, active = false, down, c
     // A 28 px symbol in a 32 px box (the picture's size): its own ring is the disposition, the turn's ring is the box's border.
     <div className={cn('rounded-full', !slot && 'border-2 border-transparent', active && TURN_RING)}>
       <span className="block rounded-full">
-        <TokenSymbolAvatar token={token} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={cn(slot ? 'w-10 h-10' : 'w-7 h-7', down && 'opacity-50')} />
+        <TokenSymbolAvatar token={token} name={entry.name} type={entry.type} disposition={entry.disposition} characterId={entry.characterId} className={cn(slot ? 'w-10 h-10' : 'w-7 h-7', down && 'opacity-50')} />
       </span>
     </div>
   );

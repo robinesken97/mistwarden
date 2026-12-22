@@ -24,7 +24,8 @@ import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
 import StatusPill from '@/components/ui/StatusPill';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import { zoneRowParts } from '@/components/campaign/map/areaWords';
-import { STATE_KIND_TONE, StateDisc } from './stateTone';
+import { KIND_RING, effectRingKind } from '@/utils/spellKinds';
+import { StateDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 import { usePending } from '@/hooks/usePending';
 
@@ -87,6 +88,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
       <ul aria-label="Effects">
         {shown.map((view) => {
           const state = effectState(view);
+          const ring = effectRingKind(view.effect.source, state);
           const by = sourceName(view, tokens);
           const source = view.effect.source.name;
           // A zone or aura (p04, mock 14): whom it follows and what it does; it ends when the token leaves, so it has no End.
@@ -94,8 +96,8 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
           return (
             <EffectRow
               key={view.id}
-              icon={<StateDisc icon={state.icon} kind={state.kind} />}
-              ring={STATE_KIND_TONE[state.kind].ring}
+              icon={<StateDisc icon={state.icon} kind={ring} />}
+              ring={KIND_RING[ring]}
               name={view.effect.name}
               parts={zone
                 ? zoneRowParts(view.effect, by, areas.find((a) => a.id === view.effect.source.id))
