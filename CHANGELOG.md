@@ -7,6 +7,23 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (Spells tab)
 - The 5E sheet's Spells tab: save DC, attack, spellcasting ability and the prepared count are four tiles of one height; each level's head shows its slots as gems that can be spent and given back, and a level without a spell keeps its head with the slots and says so underneath. Spells are the shared list rows, in two columns on a wide sheet (read down the left column first), with time, range, save or attack and damage or healing on one line. The slot bar above the tab is gone on Spells and stays on Overview. Casting itself is unchanged.
 
+### Fixed (extra dice on attacks)
+- A critical hit also doubles the dice put on the damage roll from "Can be added" (Sneak Attack, Divine Smite); flat bonuses stay as they are.
+- With Improved Critical (or Superior Critical), a 19 (or 18) on a weapon attack is a critical hit: the sheet offers the critical damage, as for a 20. A spell attack still needs a 20, on the sheet and in the combat log.
+- Rage's bonus is offered only on a melee attack made with Strength, Divine Strike's die is radiant, and a feature named like "Sneak Attack (2d6)" follows the Sneak Attack rule and keeps the damage type symbols in the log.
+- Bless and Bane dice are rolled with attacks from the sheet and the roll picker, spell attacks included; a GM-only effect stays out of an open roll, which the attack's roll menu says, and a natural 20 still counts with them.
+- A rider switched off by hand on an attack is on again at the next cast of its spell, and Spiritual Weapon no longer gets Dueling's +2 damage.
+
+### Fixed (small numbers of the 5E rules)
+- Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
+- Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). A hidden Hunter's Mark keeps its row under the weapon, its switch off. The sheet's roll menu tells the DM where one was left out. Secret rolls count them.
+- A spell entered on the sheet by hand with its numbers and running on the table at once (Bless) counts once: in rolls, the Armor Class and the hit point maximum, in a form (Wild Shape, Polymorph) too.
+- Death saves count the table's bonuses to every saving throw (Aura of Protection, Bless) and roll with disadvantage from exhaustion 3 or advantage (Beacon of Hope), where conditions on rolls are automatic. A d20 typed in by hand takes the fixed bonuses only.
+- The checks of Grapple and Shove roll with the advantage, disadvantage and bonus dice that apply to each side (conditions, effects, exhaustion, a heavy load), where conditions on rolls are automatic.
+- Saves the server rolls count what they are against: Gnome Cunning on a spell, Dwarven Resilience on poison, Fey Ancestry on a charm, Brave on fear.
+- Evasion counts: a rogue or monk of level 7, or a creature with the trait, takes nothing on a passed Dexterity save for half damage and half on a failed one.
+- The reroll rules of a 5E sheet's features count for rolls from the sheet and the play page at a table, from a roll picker on a token, and for what the server rolls for the character: Halfling Lucky on every d20 test (death saves, concentration and the saves against spells, zones and turn effects included), Great Weapon Fighting on a two-handed melee weapon's own dice. With advantage or disadvantage Lucky rolls one of the two dice again, as the rules say.
+
 ### Added (a cast puts its effect in force)
 - Casting a spell that only ever works on its caster (Divine Favor, Hunter's Mark, Branding Smite, False Life, Blink, Time Stop, Blur, Mislead, Spiritual Weapon, Delayed Blast Fireball) from the sheet starts its effect: under each weapon "Cast" becomes the running effect's switch, Hunter's Mark marks the creature selected on the map or offers "Mark" once one is. With Effects set to manual nothing starts by itself.
 - Hunter's Mark cast at a creature the player cannot see starts without a mark, and a mark on a creature that is out of the player's sight reads "Marked.".
@@ -26,7 +43,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Passive Perception, Investigation and Insight go up by 5 with advantage and down by 5 with disadvantage (conditions, exhaustion, features), on the sheet and in the GM's character overview. A campaign that keeps conditions on rolls by hand keeps the plain score.
 - Adding or taking back an option of a class choice (Favored Enemy and the like) keeps what was typed into the feature's entry.
 - A prone creature crawls: each foot of its movement costs 2 feet, as climbing or swimming without the speed does.
-- Casting with a higher spell slot no longer rolls damage for spells whose damage is no part of casting them (Dimension Door, Bestow Curse, Geas and the like).
+- Casting with a higher spell slot no longer rolls damage for spells whose damage is no part of casting them (Dimension Door, Bestow Curse, Geas and the like) or comes after it (Flame Blade, Faithful Hound, Phantasmal Killer).
 - Wall of Fire and Wall of Ice roll their extra damage in a higher slot. Importing the SRD spells again corrects the stored ones.
 
 ### Changed (a smite's symbol)

@@ -31,6 +31,23 @@ describe("an attack's damage on the sheet", () => {
     expect(onRollDamage).toHaveBeenCalledWith('1d8+3', 'Longsword Damage (slashing)', [{ expression: '1d8+3', type: 'slashing' }]);
   });
 
+  it('says the damage is a two-handed melee weapon\'s, for Great Weapon Fighting, and only then', () => {
+    const onRollDamage = vi.fn();
+    render(
+      <AttacksList
+        attacks={[
+          { name: 'Greatsword', attackBonus: 5, damageRoll: '2d6+3', damageType: 'slashing', range: 5, properties: ['Heavy', 'Two-Handed'] },
+          { name: 'Longsword', attackBonus: 5, damageRoll: '1d8+3', damageType: 'slashing', range: 5, properties: ['Versatile (1d10)'] },
+          { name: 'Longbow', attackBonus: 5, damageRoll: '1d8+2', damageType: 'piercing', range: 150, properties: ['Heavy', 'Two-Handed'] },
+        ]}
+        onRollAttack={vi.fn()}
+        onRollDamage={onRollDamage}
+      />
+    );
+    for (const name of ['Damage 2d6+3', 'Damage 1d8+3', 'Damage 1d8+2']) fireEvent.click(screen.getByRole('button', { name }));
+    expect(onRollDamage.mock.calls.map((call) => call[3])).toEqual([true, undefined, undefined]);
+  });
+
   it('rolls a fixed damage from the square with its damage symbol, as a damage roll', () => {
     const onRollDamage = vi.fn();
     render(<AttacksList attacks={[{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '5', damageType: 'bludgeoning' }]} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);

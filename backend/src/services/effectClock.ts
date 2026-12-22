@@ -42,20 +42,22 @@ import type { Server } from 'socket.io';
 import type { ActiveEffect } from '@prisma/client';
 import { prisma } from '../config/database';
 import { rollDice } from '../utils/dice-parser';
-import { ABILITY_LABELS, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
+import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilityScore, fifthEditionSaveBreakdown, fifthEditionSpellSaveDC, formatModifier, rollModeFor, type FifthEditionAbilityName, type RollModeReason, type RollModeResult } from '../utils/rules/fifthEdition';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
-import { collectModifiers, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
+import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { gmRoller, rollForMember, type CombatRoll, type DiceRoller } from './dice';
 import { firstDieIs } from '../utils/foretold';
+import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { tempHpValue } from '../utils/rules/effects/tempHp';
-import { readEffects, type AbilityKey, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type TurnHook } from '../utils/rules/effects/model';
+import { AURA_SAVE_CONDITIONS, readEffects, type AbilityKey, type ContextTag, type DamageType, type DiceFormula, type Effect, type Formula, type HookAction, type StatTarget, type TurnHook } from '../utils/rules/effects/model';
 import { defendedNpcHit } from '../utils/rules/effects/evaluate';
 import { defenseLines } from '../utils/rules/effects/res';
 import { readTokens } from '../utils/prisma-json';
+import type { Token } from '../websocket/shared';
 import { currentHpInPlay } from '../utils/characterHp';
 import type { TimePass } from '../validators/effects';
 import { heavyLoad, restMinutes, tableRulesOf } from '../utils/rules/tableRules';
@@ -75,7 +77,7 @@ import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
-import { formOf, formSheetModifiers, formViewOf } from './transform';
+import { formOf, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
 export interface TurnChange {
@@ -219,6 +221,7 @@ async function saveDc(campaignId: string, row: HookRow, dc: SaveAction['save']['
 /** What a save is rolled with: the bonus, the mode the conditions and effects give, and whose roll it is. */
 interface SaveRoller {
   bonus: number; /** Dice effects add or take off (Bless, Bane): "+1d4-1d4" or "". */ dice: string; mode: RollModeResult; characterName: string; tokenId?: string; mapId?: string;
+  /** A character's: its reroll rules (Lucky) are its own, and the roll reads them by it. */ characterId?: string;
   /** An NPC sheet's: the roll names it and its save bonus, so it is the GM's alone. */ secret?: true;
   /**
    * A plain creature's (a stat block, no sheet): its roll tells its save bonus, so it is the GM's and its controller's
@@ -229,6 +232,24 @@ interface SaveRoller {
 
 const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LABELS[ability].toLowerCase() as FifthEditionAbilityName;
 
+/** The table's effects in force on the row's target. `hiddenToo` false leaves out those only the GM knows of: their dice would stand in a roll the player reads. */
+export async function effectsOn(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, hiddenToo: boolean): Promise<Effect[]> {
+  const target = row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId };
+  return (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...target, ...(!hiddenToo && { hidden: false }) }, select: { effect: true } }))
+    .flatMap((r) => readEffects([r.effect]) ?? []);
+}
+
+/** What a save is against, as the tags features wait on (Gnome Cunning, Dwarven Resilience, Fey Ancestry, Brave); a tag nothing speaks for stays open. */
+export type SaveTags = Partial<Record<ContextTag, true>>;
+export function saveTags(from: { spell?: boolean; magic?: boolean; damage?: ReadonlyArray<string | null | undefined>; effect?: Pick<Effect, 'modifiers'> }): SaveTags {
+  const given = (from.effect?.modifiers ?? []).flatMap((m) => (m.kind === 'condition' ? [m.condition as string] : []));
+  return {
+    ...((from.spell || from.magic) && { vsMagic: true }), ...(from.spell && { vsSpell: true }),
+    ...((from.damage?.includes('poison') || given.includes('poisoned')) && { vsPoison: true }),
+    ...Object.fromEntries(Object.entries(AURA_SAVE_CONDITIONS).flatMap(([condition, tag]) => (given.includes(condition) ? [[tag, true]] : []))),
+  };
+}
+
 /**
  * The row's target as it rolls a save: a 5E character from its sheet, a token
  * from its stat block, each with the table's effects on it counted. Null where
@@ -238,21 +259,20 @@ const abilityName = (ability: AbilityKey): FifthEditionAbilityName => ABILITY_LA
  * (rules/transform.ts formView: the form's scores, the character's own save
  * proficiencies kept where the rule keeps its mind, the higher bonus counting)
  * plus the table's effects on it and what of the sheet still counts
- * (transform.ts formSheetModifiers: its own active effects; in a Wild Shape its
+ * (evaluate.ts collectModifiers `mind`: its own active effects; in a Wild Shape its
  * features, never its items), for the bonus, the advantage and the rolled
  * bonuses alike. Its conditions stay the sheet's. A form whose creature is gone
  * from the library is the GM's to roll.
  */
-async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey, more: RollModeReason[] = []): Promise<SaveRoller | null> {
-  const live = (await prisma.activeEffect.findMany({ where: { ...inForce(campaignId), ...(row.targetCharacterId ? { targetCharacterId: row.targetCharacterId } : { targetTokenId: row.targetTokenId }) }, select: { effect: true } }))
-    .flatMap((r) => readEffects([r.effect]) ?? []);
+export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, ability: AbilityKey, more: RollModeReason[] = [], hiddenToo = true, tags: SaveTags = {}): Promise<SaveRoller | null> {
+  const live = await effectsOn(campaignId, row, hiddenToo);
   const sel = { kind: 'save' as const, ability };
   if (row.targetCharacterId) {
     const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, name: true, data: true, gameSystem: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return null;
     const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | null;
     const inForm = formOf(sheet);
-    const mods = inForm ? [...formSheetModifiers(sheet, inForm.mind), ...collectModifiers({ applied: live })] : collectModifiers({ sheet, applied: live });
+    const mods = collectModifiers({ sheet, applied: live, mind: inForm?.mind });
     // A heavy load under the campaign's encumbrance variant (utils/rules/tableRules.ts): disadvantage on Strength, Dexterity and Constitution saves.
     const table = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, trackEncumbrance: true } });
     const strength = sheet?.stats?.strength?.score;
@@ -260,7 +280,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
       heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
-      extra: [...sheetRollReasons(sheet, sel, mods), ...more],
+      extra: [...sheetRollReasons(sheet, sel, mods, tags), ...more],
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
     const form = inForm ? await formViewOf(sheet) : null;
@@ -269,7 +289,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
       ? npcStatValue({ savingThrows: { [ability]: form.saves[ability].bonus } }, `save.${ability}`, mods)!.value
       : fifthEditionSaveBreakdown(sheet, abilityName(ability), mods).total;
     return {
-      bonus, dice, mode, characterName: character.name,
+      bonus, dice, mode, characterName: character.name, characterId: character.id,
       ...(!(await sheetReadByAll(campaignId, character)) && { secret: true as const }),
     };
   }
@@ -281,7 +301,7 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
     const mods = collectModifiers({ applied: live });
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
-    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...rollReasons(sel, mods, {}), ...more] });
+    const mode = rollModeFor({ kind: 'save', ability: abilityName(ability), conditions: Array.isArray(token.conditions) ? token.conditions : [], extra: [...rollReasons(sel, mods, tags), ...more] });
     return {
       bonus: value.value, dice: rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, undefined)), mode, characterName: token.name ?? 'Creature', tokenId: token.id, mapId: map.id,
       statBlock: { controlledBy: typeof token.controlledBy === 'string' ? token.controlledBy : null },
@@ -291,16 +311,66 @@ async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'targetCha
 }
 
 /**
+ * A 5E character's death save: the bonuses to every saving throw, its sheet's and the table's effects' (Aura of Protection),
+ * no ability's; where `conditionsOnRolls` is auto, with the advantage (Beacon of Hope) or disadvantage (exhaustion 3) that applies.
+ */
+export async function deathSaveRoller(campaignId: string, character: { id: string; data: unknown }, hiddenToo: boolean): Promise<{ bonus: number; expression: string }> {
+  const [applied, table] = await Promise.all([
+    effectsOn(campaignId, { targetCharacterId: character.id, targetTokenId: null }, hiddenToo),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true } }),
+  ]);
+  const sheet = character.data as { conditions?: string[]; exhaustionLevel?: unknown };
+  const mods = collectModifiers({ sheet, applied });
+  const ruled = conditionsOnRollsMode(table?.automation) !== 'auto' ? null : rollModeFor({
+    kind: 'save', conditions: Array.isArray(sheet.conditions) ? sheet.conditions : [], exhaustion: sheet.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
+    // A death save is a saving throw tied to no ability.
+    extra: [...sheetRollReasons(sheet, { kind: 'death' }, mods), ...sheetRollReasons(sheet, { kind: 'save' }, mods)],
+  });
+  const bonus = deathSaveBonus(sheet, mods) + (ruled?.modifier ?? 0);
+  const d20 = ruled?.mode === 'advantage' ? '2d20kh1' : ruled?.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  return { bonus, expression: `${d20}${rollDiceExpression(rollDiceTerms(['save.all'], mods, sheet))}${bonus ? formatModifier(bonus) : ''}` };
+}
+
+/**
+ * A skill check a player sends as a d20 with its bonus (a contest, services/turnEconomy.ts), as the table's rules roll it: the
+ * dice effects add, and where `conditionsOnRolls` is auto the advantage or disadvantage of conditions, effects, exhaustion
+ * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects only the GM knows of do not count.
+ */
+export async function skillCheckExpression(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions'>, skill: string, ability: AbilityKey, expression: string): Promise<string> {
+  const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
+  if (!picked) return expression;
+  const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
+  const sheet = character?.data as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | undefined;
+  const [applied, table] = await Promise.all([
+    effectsOn(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, false),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true, trackEncumbrance: true } }),
+  ]);
+  const inForm = sheet && formOf(sheet);
+  const mods = collectModifiers({ sheet, applied, mind: inForm?.mind });
+  const dice = rollDiceExpression(rollDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], mods, sheet));
+  if (conditionsOnRollsMode(table?.automation) !== 'auto') return `${picked}${dice}${bonus}`;
+  const conditions = sheet ? sheet.conditions : token.conditions;
+  const strength = sheet?.stats?.strength?.score;
+  const { mode, modifier } = rollModeFor({
+    kind: 'check', ability: abilityName(ability), conditions: Array.isArray(conditions) ? conditions : [], exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
+    chosenMode: /kh/i.test(picked) ? 'advantage' : /kl/i.test(picked) ? 'disadvantage' : 'normal',
+    heavyLoad: !!sheet && !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
+    extra: sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods),
+  });
+  return `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`;
+}
+
+/**
  * Of `abilities`, the one the row's target saves best with, for a save the server rolls where the target may choose
  * (services/combatEvents.ts): one it passes on its own first, then the highest bonus weighed with its roll mode (advantage
  * or disadvantage, `disadvantage` named by Heightened Spell included, about 3.3 either way), then one with no bonus (the GM's
  * call), one it fails on its own last; the first listed where they tie.
  */
-export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[], disadvantage?: string): Promise<AbilityKey> {
+export async function bestSaveAbility(campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId'>, abilities: readonly AbilityKey[], disadvantage?: string, tags?: SaveTags): Promise<AbilityKey> {
   let best = abilities[0];
   let score = -Infinity;
   for (const ability of abilities) {
-    const r = await saveRoller(campaignId, row, ability, disadvantage ? [{ label: disadvantage, effect: 'dis' }] : []);
+    const r = await saveRoller(campaignId, row, ability, disadvantage ? [{ label: disadvantage, effect: 'dis' }] : [], true, tags);
     // Advantage or disadvantage is worth about 3.3 on a d20 (the mean of the better of two rolls over one).
     const s = !r ? Number.MIN_SAFE_INTEGER : r.mode.autoSuccess ? Infinity : r.mode.autoFail ? -Infinity : r.bonus + r.mode.modifier + (r.mode.mode === 'advantage' ? 3.3 : r.mode.mode === 'disadvantage' ? -3.3 : 0);
     if (s > score) [best, score] = [ability, s];
@@ -331,18 +401,13 @@ export async function rollRowSave(
    * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null. `audience`: the
    * players sent that creature, who read a save that would be public without `keptTo` (a character's own sheet, as its
    * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
+   * `tags`: what the save is against (saveTags).
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience },
+  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; tags?: SaveTags },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean } | null> {
-  const roller = await saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : []);
+  const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' }] : [], hiddenToo, asked?.tags);
+  let roller = await rollerWith(true);
   if (!roller) return null;
-  const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
-  if (roller.mode.autoFail) return { total: null, passed: false, named };
-  if (roller.mode.autoSuccess) return { total: null, passed: true, named };
-  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
-  if (!campaign) return null;
-  // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
-  const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   // A plain creature's save outside a combat event (a trigger's, a zone's, a turn hook's) is a secret roll, made as its
   // controlling player's where a player controls it: the GMs get it (dice.rolled.secret), that player too, live and in
   // the dice history (logVisibility.ts rollsVisibleTo), and no one else. A hidden row (a hidden trigger's, a hidden
@@ -354,10 +419,23 @@ export async function rollRowSave(
   const secret = row.hidden || roller.secret === true || keptToController;
   const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
   if (!by) return null;
+  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
+  // A save a player reads leaves GM-only effects out whole; one the GMs alone read (a creature's, a GM's secret event's) counts them.
+  const read = by.role !== 'GM' || !!audience?.sentTo.length
+    || (asked?.combat ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);
+  if (read) roller = await rollerWith(false) ?? roller;
+  const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
+  if (roller.mode.autoFail) return { total: null, passed: false, named };
+  if (roller.mode.autoSuccess) return { total: null, passed: true, named };
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
+  if (!campaign) return null;
+  // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
+  const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   // The DC is named in the label only where the roll reaches the GMs alone, or the campaign shows players the target
   // numbers (playersSeeTargetNumbers): the label goes to every member the roll goes to.
-  const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
   const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
+  // Its reroll rules, where `by` may use them: a roll for another player's character is made plainly, never refused. A d20 rolled at the table stands.
+  const ownRules = roller.characterId !== undefined && asked?.face === undefined && !(await spendRefusal(by, roller.characterId, 'reroll rules'));
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
     expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
@@ -366,6 +444,7 @@ export async function rollRowSave(
     kind: 'save',
     label: `${effectName} · ${dcText}`,
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
+    ...(ownRules && { characterId: roller.characterId }),
     // A hidden effect is never named to the table; a hidden token's roll is secret on its own (services/dice.ts).
     ...(secret && { secret: true }),
   }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience);
@@ -385,7 +464,9 @@ async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Ef
   const owed = `make a ${label} saving throw, ${dcText}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);
-  const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc);
+  const saved = await rollRowSave(io, campaignId, row, a.save.ability, effect.name, dc, undefined, {
+    tags: saveTags({ spell: effect.source.kind === 'spell', magic: await sourceIsMagical(campaignId, effect.source), effect }),
+  });
   if (!saved) return tellIt(`${owed} (roll it by hand)`);
   const { total, passed, named } = saved;
   const said = `${label} saving throw, ${dcText}: ${total ?? (passed ? 'succeeds' : 'fails')}${named.length ? ` (${named.join(', ')})` : ''}`;

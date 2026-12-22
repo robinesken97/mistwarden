@@ -72,11 +72,14 @@ function counting(applied: readonly Effect[] | undefined): Effect[] {
  * older fields are read through: `acBase` is a base of its own without body
  * armor where it beats the usual one (Mage Armor: 13 + Dexterity), `acBonus`
  * adds to the Armor Class. No migration: stored effects keep both.
+ * An entry named as a spell that runs on the table with modifiers (`counted`, Bless) is that spell: only the table's counts.
  */
-function activeEffectModifiers(data: unknown): SourcedModifier[] {
+function activeEffectModifiers(data: unknown, counted: readonly Effect[]): SourcedModifier[] {
+  const running = new Set(counted.filter((e) => isRunningSpell(e) && e.modifiers.length > 0).map((e) => e.name.trim().toLowerCase()));
   return list(rec(data).activeEffects).flatMap((raw) => {
     const e = rec(raw);
     const name = named(e.name, 'Effect');
+    if (running.has(name.toLowerCase())) return [];
     const source: EffectSource = { kind: 'manual', name };
     const mods: Modifier[] = [];
     if (typeof e.acBase === 'number' && Number.isFinite(e.acBase)) mods.push({ kind: 'set', target: 'ac', value: e.acBase, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] });
@@ -136,8 +139,11 @@ function armorRollModifiers(data: unknown, row: Record<string, unknown>, rowName
  * mapping. An item row's own `acBonus` is its Armor Class as typed, so the
  * mapping adds nothing more to the Armor Class (it still adds elsewhere);
  * `effectsOff` on a row switches its mapping off.
+ *
+ * `mind` is a form's (Wild Shape 'own', Polymorph 'form'): of the sheet its active effects still count, with 'own' its
+ * features too, never its items; all of `applied` does.
  */
-export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[] }): SourcedModifier[] {
+export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[]; mind?: 'own' | 'form' }): SourcedModifier[] {
   const data = input.sheet;
   const sheet = rec(data);
   // Each listed feature once, by name: the editor's field first, then the templates' (as collectSheetFeatures merges them).
@@ -160,7 +166,8 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     const mapped = srdMappingByName(name);
     out.push(...sourced(own(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined)));
   }
-  out.push(...activeEffectModifiers(data));
+  const applied = counting(input.applied);
+  out.push(...activeEffectModifiers(data, applied));
   for (const row of rowsInUse(data)) {
     const rowName = named(row.name, 'Item');
     const ownAc = typeof row.acBonus === 'number' && row.acBonus !== 0;
@@ -174,8 +181,8 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !own(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
-  out.push(...sourced(counting(input.applied)));
-  return out;
+  const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
+  return [...out.filter(counts), ...sourced(applied)];
 }
 
 /**

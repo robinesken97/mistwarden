@@ -251,15 +251,18 @@ export default function CharacterSheetViewerModal({
   // the sheet leaves it to the editor.
   const modalRef = useFocusTrap(true, showEditor || actions.dialogOpen ? undefined : onClose);
 
+  // The reroll rules of a 5E sheet's features count (Halfling Lucky); the server refuses the field for another system.
+  const rollsFor = character.gameSystem === 'FIFTH_EDITION' ? { characterId: character.id } : {};
+
   // Handle click-to-roll: rolls at the table, and says so when refused.
   // Named so the panel heads the entry with the character whose sheet this
   // is, not with whoever happens to be reading it.
   // The stat pressed pulses, and the result is said where the Dice log
   // cannot be seen (hooks/useRollFeedback.ts).
-  const handleRoll: SheetRollHandler = (expression, purpose, damageParts) => {
+  const handleRoll: SheetRollHandler = (expression, purpose, damageParts, weapon) => {
     rollFeedback.sent();
     return tableRoll(
-      { expression, purpose, damageParts, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+      { expression, purpose, damageParts, ...(weapon && { weapon }), ...rollsFor, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) },
       (id) => rollFeedback.made(id, purpose || expression),
     );
   };
@@ -276,7 +279,7 @@ export default function CharacterSheetViewerModal({
     const result = await rollForResult(socket!, async (roll, onMade) => {
       made = await tableRoll(roll, (id) => { rollFeedback.made(id, purpose || expression); onMade?.(id); });
       return made;
-    }, { expression, purpose, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
+    }, { expression, purpose, ...rollsFor, characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) });
     return { made, result };
   };
 

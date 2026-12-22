@@ -40,6 +40,13 @@ describe('CharacterSheetViewerModal rolls', () => {
     expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Shadow Assassin' }));
   });
 
+  it('says whose sheet a 5E roll is from, for its reroll rules', () => {
+    rollDice.mockClear();
+    render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} />);
+    fireEvent.click(screen.getByText('Stealth'));
+    expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterId: 'char-1' }));
+  });
+
   it('files the roll under the public name it was opened with', () => {
     rollDice.mockClear();
     render(

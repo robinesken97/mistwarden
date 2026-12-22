@@ -118,11 +118,12 @@ import { movedInto, proposeCrossing } from './areaTriggers';
 import { campaignEffectsMode, clearEffectConditions, endRows, resendEffects, seenBy, type EndedRow, type Seen } from './effects';
 import { dropAreas, resendAreas } from './mapAreas';
 import { onTokenMoved, type TokenMovedEvent } from './tokenMoved';
-import { playerController, rollRowSave, type TurnChange } from './effectClock';
+import { playerController, rollRowSave, saveTags, type TurnChange } from './effectClock';
 import { gmRoller, rollForMember } from './dice';
 import { tokenSentTo } from '../utils/tokenMask';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
-import { spellSaveEffect } from './combatEvents';
+import { evadesSave, spellSaveEffect } from './combatEvents';
+import { damageForOutcome } from '../utils/rules/combatResolve';
 import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { damageToken } from '../websocket/handlers/damage';
 import { straightPath } from '../utils/movementCost';
@@ -527,11 +528,16 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   }, undefined, undefined, undefined, audience);
   if (!rolled.ok) return tellGms(io, campaignId, { ...base, mode: 'manual' });
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
-  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, kept ? { keptTo: keeper, ...(audience && { audience }) } : undefined) : null;
+  const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
+    tags: saveTags({ spell: !!area.spellId, damage: [type], effect: readEffects([row.effect])?.[0] }),
+    ...(kept && { keptTo: keeper, ...(audience && { audience }) }),
+  }) : null;
   if (saved?.passed != null) await tellCaster(io, campaignId, area, row, token, name, { passed: saved.passed, secret: saved.secret }, sight?.seen);
   // A success halves, unless the zone's spell row says a success takes nothing (its id, else its name).
-  const onSuccess = saved?.passed ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : null;
-  const amount = onSuccess === 'none' ? 0 : onSuccess === 'half' ? Math.floor(rolled.roll.result / 2) : rolled.roll.result;
+  const onSuccess = saved ? (await spellSaveEffect(campaignId, { ...(area.spellId && { id: area.spellId }), name })).damage : 'half';
+  const outcome = saved?.passed == null ? null : saved.passed ? 'success' : 'fail';
+  const taken = damageForOutcome([{ amount: rolled.roll.result, type }], outcome, onSuccess, await evadesSave(campaignId, token, ability));
+  const amount = taken?.parts[0].amount ?? 0;
   let applied = false;
   if (mode === 'auto' && amount > 0) {
     if (row.targetCharacterId) {
