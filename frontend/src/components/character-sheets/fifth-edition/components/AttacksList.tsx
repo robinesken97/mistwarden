@@ -665,9 +665,9 @@ const LinkedAttacks: React.FC<SheetAttacksProps> = ({ data, campaignId, characte
 };
 
 /** Draws nothing: reads the library items of a sheet's linked weapons and reports its worked-out attacks (for the roll picker, which holds no list of its own). */
-export const LinkedDerivedAttacks: React.FC<{ data: FifthEditionCharacterData; campaignId: string | null; onChange: (attacks: DerivedAttack[]) => void }> = ({ data, campaignId, onChange }) => {
+export const LinkedDerivedAttacks: React.FC<{ data: FifthEditionCharacterData; campaignId: string | null; applied?: readonly EffectView[]; target?: AttackTarget; onChange: (attacks: DerivedAttack[]) => void }> = ({ data, campaignId, applied, target, onChange }) => {
   const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
-  const key = JSON.stringify(sheetDerivedAttacks(data, linked));
+  const key = JSON.stringify(sheetDerivedAttacks(data, linked, { applied, target }));
   React.useEffect(() => onChange(JSON.parse(key) as DerivedAttack[]), [key, onChange]);
   return null;
 };

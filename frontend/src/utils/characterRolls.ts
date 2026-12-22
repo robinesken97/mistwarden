@@ -5,7 +5,8 @@ import type { CharacterData } from '@/types';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
-import { attackDamageRoll, listedAttacks } from './sheetAttacks';
+import { attackDamageRoll, listedAttacks, sheetAttackModifiers } from './sheetAttacks';
+import type { EffectView } from '@/types/effects';
 import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
 import type { RollConditions } from './rollModes';
 
@@ -14,14 +15,14 @@ export { isValidDiceExpression };
 import {
   readCustomSkills,
   fifthEditionCustomSkillBonus,
-  fifthEditionSkillBonus,
-  fifthEditionSaveBonus,
+  fifthEditionSkillBreakdown,
+  fifthEditionSaveBreakdown,
   fifthEditionSkillAbility,
   type D20RollKind,
   type FifthEditionAbilityName,
   ABILITY_KEYS,
 } from '@/utils/rules/fifthEdition';
-import { checkTerms, readDamageType, sheetModifiers } from '@/utils/rules/effects';
+import { checkTerms, readDamageType } from '@/utils/rules/effects';
 import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import type { StatTarget } from '@/utils/rules/effects/model';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
@@ -126,12 +127,14 @@ export function withDisadvantage(expr: string): string {
  * What applyRollMode needs to count a 5E character's conditions and
  * exhaustion on `option`: its kind and ability, the sheet's conditions and
  * exhaustion level, and the campaign's automation and rule parameters.
- * Undefined for a roll that is not a 5E d20 test.
+ * `applied` are the table's effects on the character. Undefined for a roll
+ * that is not a 5E d20 test.
  */
 export function rollConditionsOf(
   option: Pick<RollOption, 'kind' | 'ability' | 'skill'>,
   data: Pick<FifthEditionCharacterData, 'conditions' | 'exhaustionLevel'> | null | undefined,
   campaign: { automation?: unknown; rules?: unknown } | null | undefined,
+  applied?: readonly EffectView[],
 ): RollConditions | undefined {
   if (!option.kind || !data) return undefined;
   return {
@@ -143,7 +146,7 @@ export function rollConditionsOf(
     automation: campaign?.automation,
     rules: campaign?.rules,
     sheet: data,
-    effects: sheetModifiers(data),
+    effects: sheetAttackModifiers(data as FifthEditionCharacterData, applied),
   };
 }
 
@@ -181,8 +184,8 @@ const FIFTH_EDITION_SKILL_NAMES: Record<string, string> = {
   survival:       'Survival',
 };
 
-function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: readonly DerivedAttack[]): CharacterRolls {
-  const mods = sheetModifiers(data);
+function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: readonly DerivedAttack[], applied?: readonly EffectView[]): CharacterRolls {
+  const mods = sheetAttackModifiers(data, applied);
   // The dice effects add to a save or a check (Bless), as they follow its d20: "+1d4".
   const bonusDice = (...targets: StatTarget[]) => rollDiceExpression(rollDiceTerms(targets, mods, data));
   const abilityKey = (name: string) => ABILITY_KEYS[Object.keys(FIFTH_EDITION_ABILITY_NAMES).indexOf(name)];
@@ -216,7 +219,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
       if (!save) continue;
       // The scores plus the other bonus; a sheet saved before the other bonus
       // existed rolls the total it stores, as it always has.
-      const bonus = fifthEditionSaveBonus(data, key);
+      const bonus = fifthEditionSaveBreakdown(data, key, mods).total;
       const expr = `1d20${bonusDice(`save.${abilityKey(key)}`, 'save.all')}${fmt(bonus)}`;
       saves.push({
         label:             `${name} Save ${fmt(bonus)}`,
@@ -234,7 +237,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
     for (const [key, name] of Object.entries(FIFTH_EDITION_SKILL_NAMES)) {
       const skill = data.skills[key as keyof FifthEditionSkills];
       if (!skill) continue;
-      const bonus = fifthEditionSkillBonus(data, key);
+      const bonus = fifthEditionSkillBreakdown(data, key, mods).total;
       const ability = fifthEditionSkillAbility(key);
       const expr = `1d20${bonusDice(`skill.${key}`, ...(ability ? [`check.${abilityKey(ability)}` as const] : []), 'check.all')}${fmt(bonus)}`;
       skills.push({
@@ -253,7 +256,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
   // The bonus is derived from the sheet rather than stored, so it follows the
   // character's ability scores and level without being re-entered.
   for (const custom of readCustomSkills(data)) {
-    const bonus = fifthEditionCustomSkillBonus(data, custom);
+    const bonus = fifthEditionCustomSkillBonus(data, custom, mods);
     skills.push({
       label:             `${custom.name} ${fmt(bonus)}`,
       expression:        `1d20${bonusDice(`check.${abilityKey(custom.ability)}`, 'check.all')}${fmt(bonus)}`,
@@ -583,16 +586,18 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
  *
  * @param gameSystem  The character's game system string (e.g. "FIFTH_EDITION")
  * @param data        The raw `character.data` JSON object
+ * @param derived     A 5E sheet's worked-out attacks (sheetDerivedAttacks)
+ * @param applied     The table's effects on a 5E character (useEffectsOfCharacter), without GM-only ones: the rolls are public
  * @returns           Structured roll options grouped by category
  */
-export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined, derived: readonly DerivedAttack[] = []): CharacterRolls {
+export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined, derived: readonly DerivedAttack[] = [], applied?: readonly EffectView[]): CharacterRolls {
   if (!data) return { abilities: [], skills: [], savingThrows: [], combat: [], hitDice: [] };
 
   // The system decides which shape `data` is in, which is exactly what the
   // switch below is establishing — so each branch asserts the one it selected.
   switch (gameSystem) {
     case 'FIFTH_EDITION':
-      return extractFifthEditionRolls(data as FifthEditionCharacterData, derived);
+      return extractFifthEditionRolls(data as FifthEditionCharacterData, derived, applied);
     case 'FANTASY_D20':
       return extractFantasyD20Rolls(data as FantasyD20CharacterData);
     case 'HORROR_D100':
