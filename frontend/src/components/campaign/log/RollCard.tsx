@@ -166,7 +166,8 @@ export default function RollCard({ roll, damage, who, userId, rollerIsGM, showRo
         <div className="pointer-events-none relative [&_[tabindex]]:pointer-events-auto [&_button]:pointer-events-auto">
           <div className="flex items-center gap-u12">
             <div className="flex min-w-0 flex-1 flex-col gap-u12">
-              <span className="sr-only">{subject} {attribution}</span>
+              <span className="sr-only">{subject}</span>
+              {attribution && <span className="sr-only">{attribution}</span>}
               <div data-dice-line="name" className="flex flex-wrap items-center gap-x-u8 gap-y-u12 text-base leading-5">
                 <DeedIcon roll={roll} kind={kind} />
                 {who && <span className={CAP}><Who>{who}</Who></span>}

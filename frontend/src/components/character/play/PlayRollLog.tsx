@@ -2,27 +2,22 @@
  * The play page's roll log: one bar at the top of the screen, kept there while
  * the sheet scrolls. Closed it is a single line, the newest roll or cast with
  * its total at the right; it opens to the list, oldest at the top and newest at
- * the bottom as the table's log, each entry a card: a roll is the dice panel's
- * own DiceResult (dense) in a framed card, a sheet line (a cast) is built like
- * it. A roll never opens it. Added for Mistwarden on 2026-12-11.
+ * the bottom as the table's log, which it draws too (campaign/log), a sheet
+ * line (a cast) as a card like a roll's. A roll never opens it. Added for Mistwarden on 2026-12-11.
  */
 
 import { Fragment, type CSSProperties, useEffect, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import { CAP } from '@/components/character-sheets/fifth-edition/sheetStyle';
-import DiceResult, { Formula, LOG_AIR, ON_RESULT_COLUMN, RIGHT_COLUMN, rollColumns, stamp, TIME_LINE, TotalOnLine } from '@/components/campaign/DiceResult';
-import EventEntry, { EventLine, resultWidth } from '@/components/campaign/combat/EventLog';
+import { rollColumns } from '@/components/campaign/DiceResult';
+import RollLogList from '@/components/campaign/log/RollLogList';
+import { lineRoll } from '@/components/campaign/log/lineRoll';
+import { EventLine, resultWidth } from '@/components/campaign/combat/EventLog';
 import { combatColumns, eventHead } from '@/utils/combatEventRows';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { Hint } from '@/components/ui/Block';
-import SpellAndLevel, { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { Who, What } from '@/components/ui/FeedLine';
-import { cn } from '@/utils/cn';
-import { DieIcon } from '@/components/ui/DieButton';
-import { dieForExpression } from '@/utils/rollFormula';
-import { displayExpression, KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
-import { damageByType } from '@/utils/rules/effects/damageParts';
+import { KIND_WORD, rollKindLabel } from '@/utils/rollKinds';
 import { logParts } from '@/utils/logLine';
 import type { DiceRolledEvent } from '@/types';
 import { playLogItems, type PlayLogItem } from './playLogItems';
@@ -70,25 +65,8 @@ function LineText({ text, who, short = false }: { text: string; who?: string; /*
   );
 }
 
-/** An entry's card: the card surface and frame, 16 px of ink inside (the row's own 12 px of air plus 4), 8 px between cards (the list's gap). */
-const CARD = 'list-none rounded-xl border border-ink/12 bg-surface px-4 text-ink';
-/** A 16 px symbol on the cap band of the 16/20 second line (DiceResult's damage symbols sit the same way, at 14 px). */
-const LINE_ICON = 'mr-1 inline-block size-4 [vertical-align:calc(.35em-.5rem)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5rem)]';
-/** The filler of a cast at a level, " (3rd level)": the level alone. */
-const CAST_LEVEL = /^\s*\((\d+(?:st|nd|rd|th) level)\)$/;
-/** The roll in a line's text ("8d6 = 27", "1d20 = 5: the row"): its expression and what follows the total, and the total itself. */
-const LINE_ROLL = /^(.*?)\s*=\s*(-?\d+)(.*)$/;
-
 type LineEntry = Extract<PlayLogEntry, { kind: 'line' }>;
 const parts = (entry: LineEntry) => logParts(entry.text, entry.who);
-
-/** The roll a line's text carries after its " · ": its expression (with what follows the total) and the total; null without a total. */
-function lineRoll(p: ReturnType<typeof logParts>): { expression: string; total: string } | null {
-  const rest = p?.slice(3) ?? [];
-  const roll = rest.length >= 2 && rest[rest.length - 2].text.trim() === '·' ? rest[rest.length - 1].text : null;
-  const m = roll?.match(LINE_ROLL);
-  return m ? { expression: `${m[1]}${m[3]}`.trim(), total: m[2] } : null;
-}
 
 /** The log's own columns: its total column (the dice panel's) is as wide as the longest total of the entries, a line's and an event's too. */
 const columnsOf = (items: PlayLogItem[]) => combatColumns(
@@ -109,70 +87,6 @@ function EventBar({ event }: { event: CombatEventSent }) {
 }
 
 const NO_EVENTS = {};
-
-/**
- * A sheet line (a cast, an item used) as a card built like a roll's: the roll's die in the ring, who in the accent with the time, then the verb muted and
- * the thing in bold ink with its symbol where one exists, then the roll's expression in the dice log's mono line; the total,
- * when the text carries one, at the right in the dice log's total style.
- */
-function LineCard({ entry, onResultColumn }: { entry: LineEntry; onResultColumn: boolean }) {
-  const p = parts(entry);
-  const verb = p?.[1]?.text.trim();
-  const what = p?.[2]?.text;
-  const rest = p?.slice(3) ?? [];
-  // The parenthesis after the thing; the roll after the " · " is the expression line and the total.
-  const filler = rest.filter((part) => part.kind === 'filler' && part.text.trim() !== '·').map((part) => part.text).join('');
-  const rolled = lineRoll(p);
-  const lastWhat = rest.length >= 2 && rest[rest.length - 2].text.trim() === '·' ? rest[rest.length - 1].text : null;
-  const total = rolled?.total ?? null;
-  const expression = rolled?.expression ?? lastWhat;
-  const face = expression ? dieForExpression(expression) : null;
-  // A cast at a level ("casts Fireball (3rd level)") as the dice log's cast head: "casts [wand] Fireball | 3rd level" (round 13d).
-  const spellLevel = verb === 'casts' ? filler.match(CAST_LEVEL)?.[1] ?? null : null;
-  return (
-    <li className={CARD}>
-      <motion.div
-        initial={{ opacity: 0, y: -10, scale: 0.95 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        data-log-line
-        className="row row-lead"
-      >
-        {/* The ring holds the roll's die where the line has one, and stays empty otherwise, so every card's words start in one column. */}
-        <span aria-hidden="true" className="row-ring">
-          {face !== null && (
-            <span className="grid size-full place-items-center rounded-full bg-surface-light text-ink ring-2 ring-inset ring-ink-muted"><DieIcon face={face} size={24} /></span>
-          )}
-        </span>
-        <div className="row-text">
-          <div className="row-title flex items-start gap-2 text-base">
-            <span className={cn('min-w-0 [overflow-wrap:anywhere]', CAP)}>
-              {entry.who && <Who>{entry.who}</Who>}
-              <span className={cn('whitespace-nowrap text-sm font-normal text-ink-muted', entry.who && 'ml-2', TIME_LINE)}>{stamp(entry.timestamp)}</span>
-            </span>
-          </div>
-          <div className="row-line [overflow-wrap:anywhere]">
-            {p && verb && what && spellLevel ? (
-              <SpellAndLevel name={what} level={spellLevel} />
-            ) : p && verb && what ? (
-              <>
-                {verb}{' '}
-                {verb === 'casts' && <CastSymbol name={what} className={LINE_ICON} />}
-                <What>{what}</What>{filler}
-              </>
-            ) : entry.who && entry.text.startsWith(entry.who) ? entry.text.slice(entry.who.length).trim() : entry.text}
-          </div>
-          {expression && <div className="row-line text-base lining-nums [overflow-wrap:anywhere]"><Formula text={displayExpression(expression)} /></div>}
-        </div>
-        {total !== null && (
-          <span className="row-trail">
-            <span className={cn(RIGHT_COLUMN, onResultColumn && ON_RESULT_COLUMN.column)}><TotalOnLine centre={onResultColumn} className={onResultColumn ? ON_RESULT_COLUMN.line : undefined}><span className="sr-only">= </span>{total}</TotalOnLine></span>
-          </span>
-        )}
-      </motion.div>
-    </li>
-  );
-}
 
 export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, attackInHead = false, userId, gmUserIds, where, problem, onClear }: PlayRollLogProps) {
   const [open, setOpen] = useState(false);
@@ -235,17 +149,15 @@ export function PlayRollLog({ entries, events = NO_EVENTS, viewerIsGm = false, a
             {items.length === 0 ? (
               <p className="py-3 text-sm text-ink-muted">Nothing rolled yet. Tap a stat on the sheet to roll it.</p>
             ) : (
-              // One total column for the log, as the dice panel's: the widest total sets it, flush on the cards' right line (RIGHT_COLUMN).
-              // With events in it, every total stands on the events' one result line (DiceResult ON_RESULT_COLUMN); the list is the container of its 56 rem switch.
-              <ul className={cn('flex flex-col gap-2 @container', LOG_AIR)} style={{ ...rollColumns([], columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
-                {items.map((entry) => entry.kind === 'line' ? <LineCard key={entry.key} entry={entry} onResultColumn={hasEvents} /> : entry.kind === 'event' ? (
-                  <li key={entry.key} className={CARD}><EventEntry event={entry.event} rolls={entry.rolls} columns={columns} viewerIsGm={viewerIsGm} form="auto" time attackInHead={attackInHead} /></li>
-                ) : (
-                  <li key={entry.key} className={CARD}>
-                    <DiceResult roll={entry.roll} isCurrentUser={entry.roll.userId === userId} rollerIsGM={entry.roll.userId !== null && gmUserIds?.has(entry.roll.userId)} dense showRoller={entry.roll.userId !== userId} damageByType={damageByType(entry.roll)} onResultColumn={hasEvents} />
-                  </li>
-                ))}
-              </ul>
+              // The table's log (campaign/log/RollLogList); the column widths are the events'.
+              <RollLogList
+                items={items}
+                userId={userId}
+                isGmRoller={(id) => gmUserIds?.has(id) === true}
+                showRoller
+                events={{ columns, viewerIsGm, form: 'auto', attackInHead }}
+                style={{ ...rollColumns([], columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}
+              />
             )}
           </div>
         </div>

@@ -40,7 +40,7 @@ export default function LineCard({ text, who, named }: { text: string; who?: str
         <div className="flex min-w-0 flex-1 flex-col gap-u12">
           {who && <span className="sr-only">{who}</span>}
           {/* Who did it stands in the head above; here only where it is someone else. */}
-          <div className={cn('text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}>
+          <div data-line-what className={cn('text-base leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}>
             {named && <><span className="font-semibold text-brand-ink">{named}</span>{' '}</>}
             {p && verb && what && spellLevel ? (
               <SpellAndLevel name={what} level={spellLevel} />
