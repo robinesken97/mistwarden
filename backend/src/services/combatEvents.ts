@@ -1768,7 +1768,9 @@ function unnamedThen(creature: CombatCreature, roll: RollThen | undefined, userI
  * (projectCombatEvent masks by itself):
  * - a creature one of its own rolls kept from them stays masked, also where it was shown or handed to them since;
  * - they act for the actor only where they rolled for it, so a creature's new owner reads its past as any other member;
- * - a save's total, and the DC with it, only where that roll is theirs to read (`readable`, rollsVisibleTo).
+ * - a save's total, and the DC with it, only where that roll is theirs to read (`readable`, rollsVisibleTo) and they made
+ *   it, or it is of a sheet every member reads: a plain creature's is stored open, though only the GMs and its controller
+ *   were sent it (rollRowSave), and who controlled it is not stored.
  * What no roll tells is judged by the present alone.
  */
 function viewerThen(event: CombatEvent, viewer: CombatViewer, rolls: ReadonlyMap<string, RollThen>, readable: ReadonlySet<string>, userId: string): CombatViewer {
@@ -1777,7 +1779,7 @@ function viewerThen(event: CombatEvent, viewer: CombatViewer, rolls: ReadonlyMap
   const targetsWhose = (test: (creature: CombatCreature, save: RollThen) => boolean) =>
     new Set(event.targets.flatMap((t) => { const save = rolls.get(t.roll?.rollId ?? ''); return save && test(t.creature, save) ? [t.creature.tokenId] : []; }));
   const gone = targetsWhose((creature, save) => unnamedThen(creature, save, userId));
-  const unread = targetsWhose((_, save) => !readable.has(save.id));
+  const unread = targetsWhose((creature, save) => !readable.has(save.id) || (save.userId !== userId && !viewer.readByAll(creature.tokenId)));
   // A secret roll of an event that is not: its creature was hidden then (services/dice.ts).
   if (actor && own.some((r) => unnamedThen(actor, r, userId) || (r.secret && !event.secret && r.userId !== userId))) gone.add(actor.tokenId);
   return {

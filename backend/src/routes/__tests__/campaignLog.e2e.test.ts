@@ -94,22 +94,22 @@ async function addWithheld(second: number, count: number) {
   await prisma.combatEvent.createMany({ data: more.map((e) => ({ ...e, campaignId, secret: true, data: toJson({ ...(data as object), id: e.id }) })) });
 }
 
-/** The orc's area against the DC: a damage roll, then a save roll of each target. `saves` is each one's stored breakdown. */
-async function addSave(second: number, saves: Record<string, object>, over: { secret?: string[] } = {}) {
+/** The orc's area against the DC: a damage roll, then a save roll of each target, the GM's where `rolledBy` names nobody. `saves` is each one's stored breakdown. */
+async function addSave(second: number, saves: Record<string, object>, over: { secret?: string[]; rolledBy?: Record<string, string> } = {}) {
   const NAMES: Record<string, string> = { pc: 'Aldra', bob: 'Brannoc', orc: 'Orc', ghoul: 'Ghoul' };
   const id = randomUUID();
   const damage = randomUUID();
   const targets = Object.keys(saves).map((tokenId) => ({ tokenId, rollId: randomUUID() }));
   const event = {
     id, kind: 'save', stage: 'resolved', groupId: null, actor: creature('orc', 'Orc'),
-    targets: targets.map((t) => ({ creature: creature(t.tokenId, NAMES[t.tokenId]), roll: rolled(t.rollId), outcome: 'fail' })),
+    targets: targets.map((t) => ({ creature: creature(t.tokenId, NAMES[t.tokenId], t.tokenId === 'pc' ? { characterId: pcId } : {}), roll: rolled(t.rollId), outcome: 'fail' })),
     against: { kind: 'dc', dc: 13, ability: 'dex' }, damage: { rollId: damage, parts: [{ amount: 5, type: 'fire' }], total: 5 },
     round: null, turn: null, secret: false, createdAt: at(second).toISOString(),
   };
   await prisma.combatEvent.create({ data: { id, campaignId, createdAt: at(second), data: toJson(event) } });
   await addRoll(second, { id: damage, kind: 'damage', combatEventId: id, characterName: 'Orc' });
   for (const [i, t] of targets.entries()) {
-    await addRoll(second + 1 + i, { id: t.rollId, kind: 'save', combatEventId: id, characterName: NAMES[t.tokenId], label: `${NAMES[t.tokenId]} save`, secret: over.secret?.includes(t.tokenId) ?? false, breakdown: toJson(saves[t.tokenId]) });
+    await addRoll(second + 1 + i, { id: t.rollId, kind: 'save', combatEventId: id, characterName: NAMES[t.tokenId], label: `${NAMES[t.tokenId]} save`, secret: over.secret?.includes(t.tokenId) ?? false, userId: over.rolledBy?.[t.tokenId] ?? ids.gm, breakdown: toJson(saves[t.tokenId]) });
   }
   return { id, rolls: [damage, ...targets.map((t) => t.rollId)] };
 }
@@ -352,19 +352,37 @@ describe('a past event says no more than it did', () => {
     expect((await eventOf('gm', secret.id))?.rolls).toHaveLength(2);
   });
 
-  it('gives a target\'s new owner neither the total of its secret save nor the DC', async () => {
-    const secret = await addSave(0, { bob: {}, ghoul: {} }, { secret: ['ghoul'] });
-    const open = await addSave(10, { bob: {}, ghoul: {} });
+  it('gives a target\'s new owner neither the total of a save they did not roll nor the DC, secret or not', async () => {
+    const theirs = [
+      await addSave(0, { bob: {}, ghoul: {} }, { secret: ['ghoul'] }),
+      // A stat block's save in a combat event is stored open, though live only the GMs and its controller read it.
+      await addSave(10, { bob: {}, ghoul: {} }),
+      await addSave(20, { bob: {}, ghoul: {} }, { rolledBy: { ghoul: ids.bob } }),
+    ];
+    const own = await addSave(30, { bob: {}, ghoul: {} }, { rolledBy: { ghoul: ids.alice } });
     await placeWith('ghoul', { controlledBy: ids.alice });
     const ghoulOf = (sent?: { event: EventSent }) => sent!.event.targets.find((t) => t.creature.tokenId === 'ghoul')!;
-    const [then, always] = [await eventOf('alice', secret.id), await eventOf('alice', open.id)];
-    expect(ghoulOf(then)).toEqual({ creature: expect.objectContaining({ name: 'Ghoul' }), outcome: 'fail' });
-    expect(then!.event.against).not.toHaveProperty('dc');
-    expect(await rollIdsOf('alice', secret.id)).not.toContain(secret.rolls[2]);
-    // One made in the open is not told apart from the owner's own: judged by the present.
-    expect(ghoulOf(always)).toHaveProperty('roll');
-    expect(always!.event.against).toMatchObject({ dc: 13 });
-    expect(ghoulOf(await eventOf('gm', secret.id))).toHaveProperty('roll');
+    for (const { id, rolls } of theirs) {
+      const sent = await eventOf('alice', id);
+      expect(ghoulOf(sent)).toEqual({ creature: expect.objectContaining({ name: 'Ghoul' }), outcome: 'fail' });
+      expect(sent!.event.against).not.toHaveProperty('dc');
+      expect(await rollIdsOf('alice', id)).not.toContain(rolls[2]);
+      expect(ghoulOf(await eventOf('gm', id))).toHaveProperty('roll');
+    }
+    const mine = await eventOf('alice', own.id);
+    expect(ghoulOf(mine)).toHaveProperty('roll');
+    expect(mine!.event.against).toMatchObject({ dc: 13 });
+    expect(await rollIdsOf('alice', own.id)).toContain(own.rolls[2]);
+  });
+
+  it('gives everyone the save of a character every member reads, whoever rolled it, and the DC to its player', async () => {
+    const { id, rolls } = await addSave(0, { pc: {} });
+    for (const who of PLAYERS) {
+      expect((await eventOf(who, id))!.event.targets[0]).toHaveProperty('roll');
+      expect(await rollIdsOf(who, id)).toEqual(rolls);
+    }
+    expect((await eventOf('alice', id))!.event.against).toMatchObject({ dc: 13 });
+    expect((await eventOf('bob', id))!.event.against).not.toHaveProperty('dc');
   });
 
   it('gives an attacker\'s new owner nothing on a creature still hidden from them, and who rolled it their masked target', async () => {
