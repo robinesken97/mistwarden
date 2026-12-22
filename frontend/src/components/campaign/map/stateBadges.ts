@@ -165,7 +165,7 @@ const MARK_GLYPH: Record<Exclude<TokenMark, 'obscured'>, StateIcon> = { hidden: 
 const markTone = (mark: TokenMark, spirit: string): { fill: string; ink: string } => {
   const light = themeRgb('ink', '236 235 232');
   return mark === 'spirit' ? { fill: spirit, ink: light }
-    : mark === 'pointer' ? { fill: light, ink: themeRgb('bg-base', '3 3 2') }
+    : mark === 'pointer' ? { fill: light, ink: themeRgb('bg-base', '9 9 8') }
     : { fill: themeRgb('bg-surface-light', '70 68 80'), ink: light };
 };
 

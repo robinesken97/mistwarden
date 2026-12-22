@@ -98,7 +98,7 @@ function Stage({ label, tokens, draw }: { label: string; tokens: Token[]; draw: 
         const c = cellCentre(t.position, { width: W, height: H, gridSize: CELL, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 });
         ctx.beginPath();
         ctx.arc(c.x, c.y, CELL * 0.4, 0, Math.PI * 2);
-        ctx.fillStyle = themeRgb('bg-surface', '13 13 12');
+        ctx.fillStyle = themeRgb('bg-surface', '19 19 18');
         ctx.fill();
         ctx.lineWidth = 3 / viewport.zoom;
         ctx.strokeStyle = t.disposition === TokenDisposition.HOSTILE ? 'rgb(239, 68, 68)' : 'rgb(59, 130, 246)';
