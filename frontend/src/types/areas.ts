@@ -221,6 +221,9 @@ export interface TriggerFiredEvent {
   crossingTurn?: string;
 }
 
+/** `trigger.fire`: the DM sets a trigger off by hand, at `tokenId` or at nobody. Answered like `trigger.resolve`; the card comes as `trigger.fired`. */
+export interface TriggerFireEvent { mapId: string; areaId: string; tokenId: string | null }
+
 /** `trigger.resolve`: the DM's answer to a card. */
 export interface TriggerResolveEvent { id: string; choice: 'resolve' | 'skip' }
 export type TriggerResolveAck = { ok: true; id: string } | { ok: false; error: string };

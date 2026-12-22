@@ -41,6 +41,7 @@ const h = vi.hoisted(() => {
     handlers,
     sent,
     raw,
+    fireTrigger: vi.fn(),
     subscribe(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; },
     snapshot: () => version,
     set(patch: Partial<typeof state>) {
@@ -98,6 +99,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitTokenMove: record('token.move'),
     emitTokenMoveEnd: record('token.move.end'),
     emitMapPing: record('map.ping'),
+    fireTrigger: (payload: unknown) => h.fireTrigger(payload),
     // Drawings are sent with an acknowledgement, which these give at once.
     addDrawing: (payload: unknown) => { h.sent.push(['drawing:add', payload]); return Promise.resolve({ ok: true, id: 'drawing-1' }); },
     onAreasState: (cb: (data: never) => void) => { h.raw.on('areas:state', cb); },
@@ -244,5 +246,86 @@ describe('Move armed on the map', () => {
     // Done: the card has its parts, Covers and Delete again.
     expect(await screen.findByRole('button', { name: 'Delete area' })).toBeTruthy();
     expect(screen.queryByText(/Press Move/)).toBeNull();
+  });
+});
+
+describe('Set off on a tapped trigger', () => {
+  const trigger = (patch: Partial<MapArea> = {}): MapArea => ({ ...area('me'), kind: 'trigger', triggerFiresOn: 'any', label: 'Glyph of Warding', ...patch });
+  const creature = (id: string, type = 'npc') => ({
+    id, name: 'Bandit', imageUrl: '', characterId: null, position: { x: 1, y: 18 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, type,
+    conditions: [], rotation: 0, controlledBy: null, hp: null, showHpBar: false,
+  });
+  /** The creature's square on screen. */
+  const onCreature = { clientX: 75, clientY: 75 };
+
+  function open(role: string, token = creature('tok-bandit'), patch: Partial<MapArea> = {}) {
+    h.fireTrigger.mockReset().mockResolvedValue({ ok: true, id: 'area-1' });
+    h.set({ userRole: role, currentMap: mapWith(), status: 'ACTIVE', memberships: [], characters: [] });
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([token] as never, 'map-a'); });
+    fire('areas:state', { mapId: 'map-a', areas: [trigger(patch)] });
+  }
+  const setOff = async () => { await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Set off trigger' })); }); };
+  const sentFire = (tokenId: string | null) => expect(h.fireTrigger).toHaveBeenCalledWith({ mapId: 'map-a', areaId: 'area-1', tokenId });
+
+  it('sends no creature when none is selected', async () => {
+    open('GM');
+    tapArea();
+    expect(screen.getByText('Select a creature first to name who sets it off.')).toBeInTheDocument();
+    await setOff();
+    sentFire(null);
+  });
+
+  it('names the creature selected before the trigger was tapped', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    expect(screen.getByText('Bandit sets it off.')).toBeInTheDocument();
+    await setOff();
+    sentFire('tok-bandit');
+  });
+
+  it('names the creature tapped with the card open', async () => {
+    open('GM');
+    tapArea();
+    tapArea(onCreature);
+    await setOff();
+    sentFire('tok-bandit');
+  });
+
+  it('forgets that creature once the trigger is tapped again', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    tapArea();
+    await setOff();
+    sentFire(null);
+  });
+
+  it('never names an object', async () => {
+    open('GM', creature('tok-crate', 'object'));
+    tapArea(onCreature);
+    tapArea();
+    await setOff();
+    sentFire(null);
+  });
+
+  it('says why the server refused', async () => {
+    open('GM');
+    h.fireTrigger.mockResolvedValue({ ok: false, error: 'That trigger is not on this map' });
+    tapArea();
+    await setOff();
+    expect(screen.getByText('That trigger is not on this map')).toBeInTheDocument();
+  });
+
+  it('is not a player\'s, on a trigger they are sent', () => {
+    open('PLAYER', creature('tok-bandit'), { hiddenFromPlayers: false, authorId: 'me' });
+    tapArea();
+    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+  });
+
+  it('is not on an area that is no trigger', () => {
+    tapped('GM', 'me');
+    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
   });
 });

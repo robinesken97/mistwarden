@@ -16,6 +16,7 @@ import { offeredDoorAt, type DoorViewer } from '../doorAccess';
 import type { OwnEdits } from '../ownEdits';
 import type { MapLayer } from '../useRenderLoop';
 import type { MapTool, PointerAt, ToolSocketSource } from './types';
+import type { DoorKnockAck, DoorKnockEvent } from '@/types/walls';
 
 interface UseDoorToolArgs {
   mapId: string | undefined;
@@ -34,7 +35,7 @@ interface UseDoorToolArgs {
    */
   tokenTakesClick: (at: PointerAt) => boolean;
   carryWallHistory: (change: (walls: WallSegment[]) => WallSegment[]) => void;
-  socket: ToolSocketSource | null | undefined;
+  socket: (ToolSocketSource & { knockDoor: (data: DoorKnockEvent) => Promise<DoorKnockAck> }) | null | undefined;
   ownEdits: OwnEdits;
   showToast: (message: string, type?: ToastType) => void;
   markDirty: (...layers: MapLayer[]) => void;
@@ -59,6 +60,14 @@ export function useDoorTool({
     carryWallHistory((walls) => walls.map((s) => s.id === door.id ? updated : s));
     socket?.getSocket()?.emit('wall:update', ownEdits.tag({ mapId, segment: updated }));
   }, [mapId, socket, carryWallHistory, ownEdits]);
+
+  /** The GM's Knock: the server unlocks the door, which comes back as `wall:updated`, and says whether an Arcane Lock held it. */
+  const knockDoor = useCallback(async (door: WallSegment) => {
+    if (!mapId || !socket) return;
+    const ack = await socket.knockDoor({ mapId, doorId: door.id });
+    if (!ack.ok) showToast(ack.error, 'error');
+    else showToast(ack.suppressed ? 'The door is unlocked and its Arcane Lock is suppressed for 10 minutes.' : 'The door is unlocked.', 'success');
+  }, [mapId, socket, showToast]);
 
   const tool: MapTool = {
     // Click or tap near a door segment to toggle open/closed. A finger's drag
@@ -87,5 +96,5 @@ export function useDoorTool({
     },
   };
 
-  return { tool, doorAt, setDoorType, hoveredDoorId, setHoveredDoorId };
+  return { tool, doorAt, setDoorType, knockDoor, hoveredDoorId, setHoveredDoorId };
 }

@@ -78,6 +78,8 @@ export interface AreaCardProps {
   onClose: () => void;
   /** Delete area, for who may erase it; left out, there is no button. */
   onDelete?: () => void;
+  /** The DM's Set off on a trigger: `who` is the selected creature it goes off at, null for nobody. Left out, there is no button. */
+  setOff?: { who: string | null; run: () => void };
   className?: string;
   style?: CSSProperties;
   'data-docked'?: string;
@@ -87,7 +89,7 @@ export interface AreaCardProps {
 /** More tokens than this and the list scrolls in a box of its own, fading where there is more. */
 const LIST_ROWS = 3;
 
-export default function AreaCard({ area, covers, move, onClose, onDelete, className, style, ref, 'data-docked': docked }: AreaCardProps) {
+export default function AreaCard({ area, covers, move, onClose, onDelete, setOff, className, style, ref, 'data-docked': docked }: AreaCardProps) {
   const { ref: listRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   // The combat list's block (InitiativeTracker): the token's picture, else its symbol disc, round, in the row's leading slot. The name is the row's title, so the picture says nothing of its own (a masked token's name never reaches it).
   const rows = covers.map((t) => (
@@ -129,6 +131,10 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, classN
         </RowGroup>
       </div>}
       <AreaMoveControls move={move} />
+      {setOff && !picking && <div className="flex flex-col gap-3">
+        <Button type="button" variant="soft" className="w-full" onClick={setOff.run}>Set off trigger</Button>
+        <Hint>{setOff.who ? `${setOff.who} sets it off.` : 'Select a creature first to name who sets it off.'}</Hint>
+      </div>}
       {onDelete && !picking && <Button type="button" variant="soft" className="w-full text-danger-ink!" onClick={onDelete}>Delete area</Button>}
     </section>
   );
