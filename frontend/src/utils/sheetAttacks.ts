@@ -100,7 +100,8 @@ export function attackDamageRoll(
   const expression = [rolled.expression, ...added.map((a) => a.expression)].join('+');
   const { spent } = rolled;
   const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
-  const riders = parts.slice(1).map((p) => `${p.label} +${p.expression}`);
+  // A bracket in a feature's name ("Sneak Attack (2d6)") would nest in the line's own, and the log would read no types off it.
+  const riders = parts.slice(1).map((p) => `${p.label.replace(/\s*\([^()]*\)/g, '')} +${p.expression}`);
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
   const line = [...types, ...riders, options.label, critical].filter(Boolean).join(', ');
   return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), spent };

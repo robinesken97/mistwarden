@@ -135,6 +135,46 @@ describe('dice added to a damage roll', () => {
   });
 });
 
+describe('which weapon a feature\'s dice are offered on', () => {
+  const sheet = (name: string, cls: string, weapons: string[], stats = { strength: { score: 16 }, dexterity: { score: 14 } }) => ({
+    ...rogue, classes: [{ name: cls, level: 8 }], level: 8, stats, inventory: weapons.map((weapon) => ({ name: weapon, equipped: true })),
+    featuresAndTraits: [{ name, description: '', ...srdFeatureBlocks(name) }],
+  }) as unknown as FifthEditionCharacterData;
+  const offered = (data: FifthEditionCharacterData, weapon: string, name: string, onRollDamage = vi.fn()) => {
+    cleanup();
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(data)} turn={{ data }} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    const block = screen.queryByRole('list', { name: `Can be added on ${weapon}` });
+    return block ? within(block).queryByRole('button', { name: `Add ${name} to ${weapon}` }) : null;
+  };
+
+  it('Rage: on a melee attack made with Strength only', () => {
+    const rager = sheet('Rage', 'Barbarian', ['Greataxe', 'Longbow']);
+    expect(offered(rager, 'Greataxe', 'Rage')).toBeTruthy();
+    expect(offered(rager, 'Longbow', 'Rage')).toBeNull();
+    // A finesse weapon swung with Dexterity.
+    expect(offered(sheet('Rage', 'Barbarian', ['Rapier'], { strength: { score: 10 }, dexterity: { score: 16 } }), 'Rapier', 'Rage')).toBeNull();
+  });
+
+  it('a feature named "Sneak Attack (2d6)" follows the Sneak Attack rule, and the log reads its damage types', async () => {
+    const data = sheet('Sneak Attack (2d6)', 'Rogue', ['Dagger', 'Greataxe']);
+    expect(offered(data, 'Greataxe', 'Sneak Attack (2d6)')).toBeNull();
+    const onRollDamage = vi.fn();
+    await userEvent.click(offered(data, 'Dagger', 'Sneak Attack (2d6)', onRollDamage)!);
+    await userEvent.click(screen.getAllByRole('button', { name: /^Damage 1d4/ })[0]);
+    const { kind, label } = rollKindLabel({ purpose: onRollDamage.mock.lastCall![1] });
+    expect(rollParts(kind, label)).toMatchObject({ what: 'Dagger', damageTypes: ['piercing'], terms: [{ text: 'Sneak Attack +4d6' }] });
+  });
+
+  it('Divine Strike is radiant, a stored block without a type too', async () => {
+    const data = sheet('Divine Strike', 'Cleric', ['Mace']);
+    delete (data.featuresAndTraits![0] as { rider?: { type?: string } }).rider!.type;
+    const onRollDamage = vi.fn();
+    await userEvent.click(offered(data, 'Mace', 'Divine Strike', onRollDamage)!);
+    await userEvent.click(screen.getAllByRole('button', { name: /^Damage 1d6/ })[0]);
+    expect(onRollDamage.mock.lastCall![2]).toEqual([{ expression: '1d6+3', type: 'bludgeoning' }, { expression: '1d8', type: 'radiant' }]);
+  });
+});
+
 describe('a spell that adds dice and is not running', () => {
   const favor: EffectView = { ...mark, id: 'fx-favor', effect: { ...srdSpellEffect('Divine Favor')! } };
   const sheetList = (casting?: SheetCasting, applied: EffectView[] = [], sheet = paladin) => (
