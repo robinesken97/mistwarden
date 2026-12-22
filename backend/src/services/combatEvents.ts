@@ -1782,7 +1782,7 @@ function viewerThen(event: CombatEvent, viewer: CombatViewer, rolls: ReadonlyMap
   if (actor && own.some((r) => unnamedThen(actor, r, userId) || (r.secret && !event.secret && r.userId !== userId))) gone.add(actor.tokenId);
   return {
     ...viewer,
-    controlsActor: viewer.controlsActor && !gone.has(actor?.tokenId ?? '') && own.some((r) => r.userId === userId),
+    controlsActor: viewer.controlsActor && own.some((r) => r.userId === userId),
     readsSave: (tokenId) => viewer.readsSave(tokenId) && !unread.has(tokenId),
     seen: viewer.seen && {
       ...viewer.seen,
