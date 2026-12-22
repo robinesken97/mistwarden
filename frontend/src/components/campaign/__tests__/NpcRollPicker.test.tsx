@@ -43,6 +43,15 @@ function rollHandaxe(t: Token): string | undefined {
   return (onRoll.mock.calls[0] as [string, string, string | undefined])[2];
 }
 
+describe('the sections of the picker', () => {
+  it('draws no line of its own around a section: each group head brings its own two', () => {
+    render(<NpcRollPicker token={token({})} gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    const heads = document.querySelectorAll('.group-head');
+    expect(heads.length).toBeGreaterThan(1);
+    heads.forEach((head) => expect(head.closest('.divide-y, .border-t, [class*="-ruled"]')).toBeNull());
+  });
+});
+
 describe('the name a stat-block roll is filed under', () => {
   it("is the token's for an ordinary creature", () => {
     expect(rollHandaxe(token({}))).toBe('Goblin');

@@ -28,6 +28,7 @@ import Button from '@/components/ui/Button';
 import { apiErrorMessage } from '@/utils/errors';
 import { canEditCharacterIn } from '@/services/permissions';
 import type { CharacterData } from '@/types';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export default function CharactersPage() {
   const { logout, user } = useAuth();
@@ -265,10 +266,10 @@ export default function CharactersPage() {
           {/* Create Character Section */}
           <section>
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 mb-6">
-              <h2 className="text-2xl font-semibold text-brand-ink font-heading">
+              <h2 className={CARD_TITLE_CLASS}>
                 Your Characters
                 {!loading && (
-                  <span className="text-lg text-warm-gray ml-2">
+                  <span className="ml-2 text-base font-normal text-ink-muted">
                     ({characters.length})
                   </span>
                 )}
@@ -348,7 +349,7 @@ export default function CharactersPage() {
           {/* Character Stats (if characters exist) */}
           {!loading && characters.length > 0 && (
             <section className="glass-panel p-6">
-              <h3 className="text-lg font-semibold text-brand-ink mb-4">
+              <h3 className={`${CARD_TITLE_CLASS} mb-4`}>
                 Quick Stats
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

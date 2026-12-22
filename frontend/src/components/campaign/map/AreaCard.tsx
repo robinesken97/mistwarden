@@ -38,6 +38,7 @@ import { areaStyle } from './layers/drawAreas';
 import { areaSizeLabel } from './layers/drawOverlays';
 import AreaMoveControls from './AreaMoveControls';
 import type { AreaMove } from './useAreaMove';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
@@ -115,7 +116,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
     >
       <div className="flex min-h-10 items-center gap-3">
         <TitleTile icon={Zap} />
-        <h2 className={cn('m-0 min-w-0 flex-1 break-words font-heading text-xl leading-[26px] font-bold text-ink', CAP)}>{areaTitle(area)}</h2>
+        <h2 className={cn('m-0 min-w-0 flex-1 break-words leading-[26px]', CARD_TITLE_CLASS, CAP)}>{areaTitle(area)}</h2>
         <button type="button" aria-label="Close" onClick={onClose} className={cn(CLOSE_BUTTON, '-my-0.5')}>
           <X className="size-[1.125rem]" aria-hidden="true" />
         </button>
@@ -123,7 +124,7 @@ export default function AreaCard({ area, covers, move, onClose, onDelete, setOff
       {/* The line of parts, 24 px of ink under the head as the prompt card's lead (ui/PromptCard). Covers is a group after it: a hairline, 16 / line / 16 (rules §2, group break). */}
       {!picking && <div className="mt-2">
         <p className="parts-line text-sm"><span className="library-row-parts">{areaFactParts(area)}</span></p>
-        <RowGroup as="div" className="row-group-ruled" title="Covers" count={covers.length > 0 ? covers.length : undefined}>
+        <RowGroup as="div" title="Covers" count={covers.length > 0 ? covers.length : undefined}>
           {covers.length === 0
             ? <Hint className="group-empty">No tokens you can see.</Hint>
             : covers.length <= LIST_ROWS

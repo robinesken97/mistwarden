@@ -10,6 +10,7 @@ import { useState, type ReactNode } from 'react';
 import { Eye, Dices } from 'lucide-react';
 import CharacterRollPicker from '../CharacterRollPicker';
 import NpcRollPicker from '../NpcRollPicker';
+import { PICKER_SCROLL } from '../CustomRollFooter';
 import CharacterContextMenu from '../CharacterContextMenu';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { Character, CharacterData, GameSystem, Token } from '@/types';
@@ -175,7 +176,7 @@ describe("the pickers' list on the compact layout", () => {
 
   it("is the popover's list as it was off the compact layout", () => {
     render(<NpcRollPicker token={goblin} gameSystem="FIFTH_EDITION" onRoll={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
-    expect((screen.getByText('Abilities').closest('div.overflow-y-auto') as HTMLElement).className).toBe('flex-1 min-h-0 overflow-y-auto');
+    expect((screen.getByText('Abilities').closest('div.overflow-y-auto') as HTMLElement).className).toBe(PICKER_SCROLL);
   });
 });
 

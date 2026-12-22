@@ -10,6 +10,7 @@ import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import FramedPicture from '@/components/assets/FramedPicture';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 interface CharacterCardProps {
   character: CharacterSummary;
@@ -218,8 +219,7 @@ function CharacterCardInner({
 
           <div className="flex-1 min-w-0 pr-8">
             {/* Character Name */}
-            <h3 className="text-xl font-semibold text-brand-ink mb-1 line-clamp-2 break-words
-                         group-hover:text-spirit-ink transition-colors">
+            <h3 className={`${CARD_TITLE_CLASS} mb-1 line-clamp-2 break-words`}>
               {character.name}
             </h3>
 

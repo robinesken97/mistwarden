@@ -311,7 +311,7 @@ export default function RulesSettings() {
             </SettingsRow>
           )}
           {is5e && (
-            <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying" className="row-group-ruled">
+            <RowGroup as="div" role="group" aria-label="Carrying" title="Carrying">
               <SettingsSegRow label="Encumbrance" hint={CARRY_HINTS[carry]}>
                 <ChoiceSegments
                   label="Encumbrance"
@@ -326,7 +326,7 @@ export default function RulesSettings() {
             </RowGroup>
           )}
           {is5e && (
-            <RowGroup as="div" role="group" aria-label="Resting" title="Resting" className="row-group-ruled">
+            <RowGroup as="div" role="group" aria-label="Resting" title="Resting">
               <SettingsSegRow label="Rest length" hint={`Short rest ${durationWords(restMinutes(table.restVariant, 'short'))}, long rest ${durationWords(restMinutes(table.restVariant, 'long'))}.`}>
                 <ChoiceSegments
                   label="Rest length"
@@ -351,7 +351,7 @@ export default function RulesSettings() {
           )}
           {/* Last in its section: no row after it may read as its member. */}
           {is5e && (
-            <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM" className="row-group-ruled">
+            <RowGroup as="div" role="group" aria-label="Optional rules" title="Optional rules" note="Rules the 2014 books leave to the DM">
               {OPTIONAL_RULE_ROWS.map(({ rule, label, hint, on, off }) => (
                 <SettingsRow key={rule} label={label} hint={hint}>
                   <OnOff label={label} checked={optionalRules[rule]} onChange={(v) => void save({ optionalRules: { ...optionalRules, [rule]: v } }, `Could not change ${label.toLowerCase()}`, v ? on : off)} />
@@ -378,7 +378,7 @@ export default function RulesSettings() {
               v ? 'Players now need your approval before levelling up.' : 'Players can level up freely now.')} />
           </SettingsRow>
           {is5e && (
-            <RowGroup as="div" role="group" aria-label="Level-up" title="Level-up" note="Level 1 always takes the die's maximum." className="row-group-ruled">
+            <RowGroup as="div" role="group" aria-label="Level-up" title="Level-up" note="Level 1 always takes the die's maximum.">
               <SettingsSegRow label="Hit points on level-up" hint={LEVEL_UP_HP_HINTS[table.levelUpHp]}>
                 <ChoiceSegments
                   label="Hit points on level-up"
@@ -399,7 +399,7 @@ export default function RulesSettings() {
               </SettingsRow>
             </RowGroup>
           )}
-          <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from" className="row-group-ruled">
+          <RowGroup as="div" role="group" aria-label="Ability scores" title="Ability scores" note="Ways players may choose from">
             {ABILITY_METHODS.map(([m, label, hint]) => (
               <SettingsRow key={m} label={label} hint={hint}>
                 <OnOff label={label} checked={methods.includes(m)} onChange={(on) => toggleMethod(m, on)} />
@@ -447,7 +447,7 @@ export default function RulesSettings() {
             title="Books in this campaign"
             note="Only allowed books appear in this campaign's Library and builder. A new book is allowed automatically when the content policy lists its edition."
           >
-            {/* A group of its own, so the book groups after it start with their hairline (row-group + row-group). */}
+            {/* A group of its own, before the book groups with their heads. */}
             <RowGroup as="div">
               <SettingsSegRow label="Content policy" hint={CONTENT_POLICY_NOTES[policy]}>
                 <ChoiceSegments label="Content policy" hideLabel value={policy} onChange={(v) => void changePolicy(v)} options={CONTENT_POLICY_OPTIONS} className={SEG} />
