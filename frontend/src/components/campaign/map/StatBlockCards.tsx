@@ -70,7 +70,8 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         onClose={() => { close(first.token.id); setHeight('half'); }}
         edges={{ top: '3.25rem', bottom: 'calc(57px + env(safe-area-inset-bottom))' }}
       >
-        <Block className="px-4 pb-4">
+        {/* The sheet's surface is the dark themes' fill: its soft buttons take the step above, or they would not show. */}
+        <Block className="px-4 pb-4 [--color-fill:var(--color-fill-on)]">
           <Hint>{squareOf(first.token)}</Hint>
           {body(first.token, first.statBlock)}
         </Block>

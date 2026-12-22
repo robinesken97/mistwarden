@@ -82,7 +82,7 @@ export function RollButtons({ rolls, onRoll, className = 'grid grid-cols-2 gap-2
           <span className="truncate">{label}</span>
         </button>
       ) : (
-        <span key={i} className="inline-flex h-8 pointer-coarse:h-11 items-center font-semibold text-ink-secondary">{label}</span>
+        <span key={i} className="font-semibold text-ink-secondary">{label}</span>
       )))}
     </div>
   );
@@ -230,10 +230,10 @@ function ActionSection({ title, items, list, kind, onRoll, creature }: {
   };
   return (
     <div>
-      <div className="font-bold text-warning-ink uppercase tracking-wide border-b border-warning/20 pb-0.5 mb-1">
+      <div className="flex items-center gap-2 font-bold text-warning-ink uppercase tracking-wide border-b border-warning/20 pb-0.5 mb-1">
         {title}
+        {list === 'legendaryActions' && creature?.legendaryHead}
       </div>
-      {list === 'legendaryActions' && creature?.legendaryHead}
       <div className="space-y-1.5">
         {items.map((item, i) => (
           <div key={i} className="leading-snug">

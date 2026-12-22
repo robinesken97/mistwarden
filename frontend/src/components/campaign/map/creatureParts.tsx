@@ -188,11 +188,15 @@ export function useCreatureParts(
     under: (list, item) => {
       const rows = [multiattackRow(list, item), rechargeRow(list, item), dailyRow(list, item), resistanceRow(list, item), legendaryRow(list, item)].filter(Boolean);
       // The sheet's uses pill draws its focus ring in the sheet's accent, which a card has none of.
-      return rows.length > 0 && <div className="py-1 [--sheet-accent:var(--color-brand)]">{rows.map((row, i) => <div key={i}>{row}</div>)}</div>;
+      return rows.length > 0 && <div className="pt-1 pb-2 [--sheet-accent:var(--color-brand)]">{rows.map((row, i) => <div key={i}>{row}</div>)}</div>;
     },
-    legendaryHead: legendary && (
-      <div className="pb-1">{countRow(`${legendary.left} of ${legendary.max} left.`, legendary.used, () => send({ legendary: { used: legendary.used - 1 } }))}</div>
-    ),
+    // In the block's head line, where a count stands beside its title.
+    legendaryHead: legendary && <>
+      <span className="font-normal normal-case tracking-normal text-ink-muted">{`${legendary.left} of ${legendary.max} left.`}</span>
+      {legendary.used > 0 && (
+        <Button variant="soft-ghost" className="-my-3.5 -mr-4 ml-auto normal-case tracking-normal" onClick={() => send({ legendary: { used: legendary.used - 1 } })}>Give back</Button>
+      )}
+    </>,
     rolled,
   };
 }
