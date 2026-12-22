@@ -545,6 +545,7 @@
     --rgb-ring-help: 46 187 92;
     --rgb-ring-harm: 229 57 53;
     --rgb-ring-plain: 177 175 167;
+    --rgb-ring-concentration: var(--rgb-brand);
 
     /* The font defaults are in @theme above; applyFont (themes.ts) replaces them. */
   }

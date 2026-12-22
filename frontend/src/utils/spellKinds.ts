@@ -12,7 +12,7 @@ export const KIND_RING: Readonly<Record<RingKind, string>> = {
   helps: 'rgb(var(--rgb-ring-help))',
   harms: 'rgb(var(--rgb-ring-harm))',
   plain: 'rgb(var(--rgb-ring-plain))',
-  concentration: 'rgb(var(--rgb-brand))',
+  concentration: 'rgb(var(--rgb-ring-concentration))',
 };
 
 export const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');

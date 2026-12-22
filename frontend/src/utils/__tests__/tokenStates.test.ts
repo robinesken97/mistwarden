@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EffectView } from '@/types/effects';
+import { stateTone } from '@/components/campaign/map/stateBadges';
+import { PRESET_THEMES, applyThemeColors, deriveReadableTokens } from '@/themes';
 import { conditionState, effectKind, stateBadges, tokenStates } from '../tokenStates';
 
 const token = (conditions: string[], extra: { characterId?: string | null; hiddenConditions?: string[] } = {}) =>
@@ -74,6 +76,16 @@ describe('state badges', () => {
     expect(tokenStates(gmCopy, []).filter((s) => s.dmOnly).map((s) => s.name)).toEqual(['Baned']);
     expect(stateBadges(tokenStates(gmCopy, []))).toEqual([{ kind: 'harmful', icon: 'minus', ring: 'harms', count: 3 }]);
     expect(stateBadges(tokenStates(token(['Poisoned', 'Prone']), []))).toEqual([{ kind: 'harmful', icon: 'minus', ring: 'harms', count: 2 }]);
+  });
+});
+
+describe('the concentration badge on the map', () => {
+  it.each(['mistwarden', 'cozy-default'])('has the theme accent as a real colour in %s', (id) => {
+    const { colors } = PRESET_THEMES.find((theme) => theme.id === id)!;
+    applyThemeColors(colors);
+    const rgb = (channels: string) => `rgb(${channels.split(' ').join(', ')})`;
+    const derived = deriveReadableTokens(colors);
+    expect(stateTone('concentration')).toEqual({ fill: rgb(colors.brand), edge: rgb(derived['--rgb-brand-ink']), glyph: rgb(derived['--rgb-brand-text']) });
   });
 });
 
