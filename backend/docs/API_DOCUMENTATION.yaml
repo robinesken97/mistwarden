@@ -2961,7 +2961,11 @@ paths:
                                   the maximum when unset; `temp` is 0 when unset
                                   and always 0 for Horror d100. A Horror d100
                                   character's `current` is below 0 once it has
-                                  lost more hit points than it had.
+                                  lost more hit points than it had. `max` counts
+                                  the effects in force on a 5E character: all of
+                                  them for the GM, for anyone else those not
+                                  hidden from the players, with `current` no
+                                  higher than that `max`.
                                 properties:
                                   current: { type: number }
                                   max: { type: number }
@@ -7460,6 +7464,10 @@ paths:
         The response includes `campaign` (`id`, `name`) and the owner as
         `user` (`id`, `displayName`, `avatarUrl`). A Horror d100 sheet's
         GM's Notes go to the campaign's GM alone (see `Character.data`).
+        Where an effect hidden from the players raises the hit point maximum,
+        `data.hp.current` is sent to anyone but the GM no higher than the
+        maximum they know of; a save that sends that number back keeps the
+        stored one.
       operationId: getCharacterById
       security:
         - cookieAuth: []
@@ -8247,7 +8255,8 @@ paths:
       summary: Duplicate a character
       description: |
         Creates a copy of the character for the same owner, with the same
-        `gameSystem`, sheet (less a Horror d100 sheet's GM's Notes)
+        `gameSystem`, sheet (less a Horror d100 sheet's GM's Notes, its 5E
+        current hit points no higher than its own maximum)
         and `tokenImageUrl`. The copy is unassigned
         (`campaignId: null`), its name is the original's followed by a space
         and `(Copy)`, the original cut short first so the whole is at most 200
