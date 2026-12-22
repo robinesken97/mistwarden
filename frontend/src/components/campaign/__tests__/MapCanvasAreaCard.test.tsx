@@ -271,7 +271,7 @@ describe('Set off on a tapped trigger', () => {
   it('sends no creature when none is selected', async () => {
     open('GM');
     tapArea();
-    expect(screen.getByText('Select a creature first to name who sets it off.')).toBeInTheDocument();
+    expect(screen.getByText('No creature selected, so nobody is named.')).toBeInTheDocument();
     await setOff();
     sentFire(null);
   });
@@ -310,12 +310,46 @@ describe('Set off on a tapped trigger', () => {
     sentFire(null);
   });
 
+  it('sends once on a double tap, and closes the card on the server\'s ok', async () => {
+    open('GM', creature('tok-bandit'), { onceOnly: false });
+    let answer!: (ack: unknown) => void;
+    h.fireTrigger.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    tapArea();
+    const button = screen.getByRole('button', { name: 'Set off trigger' });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(h.fireTrigger).toHaveBeenCalledTimes(1);
+    await act(async () => { answer({ ok: true, id: 'area-1' }); });
+    expect(screen.queryByRole('button', { name: 'Set off trigger' })).toBeNull();
+  });
+
+  it('forgets that creature on Escape', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await setOff();
+    sentFire(null);
+  });
+
+  it('forgets that creature once two are selected', async () => {
+    open('GM');
+    tapArea(onCreature);
+    tapArea();
+    act(() => { useGameStore.getState().selectTokens(['tok-bandit', 'tok-other']); });
+    act(() => { useGameStore.getState().selectToken(null); });
+    await setOff();
+    sentFire(null);
+  });
+
   it('says why the server refused', async () => {
     open('GM');
     h.fireTrigger.mockResolvedValue({ ok: false, error: 'That trigger is not on this map' });
     tapArea();
     await setOff();
     expect(screen.getByText('That trigger is not on this map')).toBeInTheDocument();
+    await setOff();
+    expect(h.fireTrigger).toHaveBeenCalledTimes(2);
   });
 
   it('is not a player\'s, on a trigger they are sent', () => {

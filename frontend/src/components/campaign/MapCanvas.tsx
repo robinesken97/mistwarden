@@ -1004,11 +1004,18 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The DM's Set off goes off at the one selected creature, else the one selected when the area was tapped (the tap clears the selection).
   const [tappedWith, setTappedWith] = useState<{ areaId: string; tokenId: string } | null>(null);
   const setOffId = selectedTokenIds.length === 1 ? selectedTokenId : tappedWith?.areaId === selectedAreaId ? tappedWith?.tokenId : undefined;
+  // Any selection made since lets go of the one the tap remembered.
+  if (tappedWith && selectedTokenIds.length > 0) setTappedWith(null);
   const setOffAt = tokens?.find((t) => t.id === setOffId && t.type !== TokenType.OBJECT);
+  const settingOffRef = useRef(false);
   const setOffTrigger = async (areaId: string) => {
-    if (!currentMap || !socket) return;
+    // A double tap must not set a repeatable trigger off twice.
+    if (!currentMap || !socket || settingOffRef.current) return;
+    settingOffRef.current = true;
     const ack = await socket.fireTrigger({ mapId: currentMap.id, areaId, tokenId: setOffAt?.id ?? null });
-    if (!ack.ok) showToast(ack.error, 'error');
+    settingOffRef.current = false;
+    if (ack.ok) setSelectedAreaId((open) => (open === areaId ? null : open));
+    else showToast(ack.error, 'error');
   };
   // The areas' effects and their time budget (map/layers/drawAreaFx.ts), kept across repaints.
   const [areaFxCache] = useState(createAreaFxCache);
@@ -2191,6 +2198,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         return;
       }
       if (selectedTokenId) useGameStore.getState().selectToken(null);
+      setTappedWith(null);
       return;
     }
 
