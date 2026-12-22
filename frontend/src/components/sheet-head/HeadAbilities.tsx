@@ -1,0 +1,114 @@
+// Added for Mistwarden on 2026-12-22.
+/**
+ * The head's abilities and saving throws: each under a small lined head, six columns on the same six places. A save is a
+ * tile, a proficient one tinted; without `buttonProps` (another player's view, a dead creature) a value is a bare figure.
+ */
+
+import type { ReactNode } from 'react';
+import { ShieldCheck } from 'lucide-react';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { abilityCode } from '@/utils/libraryRowMeta';
+import type { Ability } from '@/utils/levelUp';
+import { cn } from '@/utils/cn';
+import { INK, INK_ROW, PRESS, type HeadButtonProps } from './types';
+import InkIcon from './InkIcon';
+import { endOnInk } from './bearing';
+
+export interface HeadAbility {
+  ability: Ability;
+  /** "+4" */
+  modifier: string;
+  score?: number;
+  buttonProps?: HeadButtonProps;
+}
+
+export interface HeadSave {
+  ability: Ability;
+  bonus: string;
+  proficient?: boolean;
+  /** It fails on its own (stunned, unconscious): says "Fail". */
+  fail?: boolean;
+  dim?: boolean;
+  buttonProps?: HeadButtonProps;
+}
+
+/** The bars of the Character Builder's ability step (CharacterBuilder STEPS). */
+const BARS = 'M4 20V10M10 20V4M16 20v-7M22 20H2';
+
+/** Line, a muted word with its symbol, line: smaller than a group head, only in the pinned head. */
+function LinedHead({ icon, children }: { icon: ReactNode; children: string }) {
+  return (
+    <div className="flex h-3.5 items-center gap-3">
+      <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+      <h3 className={cn(INK_ROW, 'gap-1.5 font-body text-sm text-ink-muted')}>
+        <InkIcon size={12} cut="all" line={false}>{icon}</InkIcon>
+        <span className={INK}>{children}</span>
+      </h3>
+      <span aria-hidden="true" className="h-px flex-1 bg-hairline" />
+    </div>
+  );
+}
+
+const nameOf = (ability: Ability) => ability[0].toUpperCase() + ability.slice(1);
+const COLUMN = 'w-[2.875rem] shrink-0';
+
+export default function HeadAbilities({ abilities, saves }: { abilities?: HeadAbility[]; saves?: HeadSave[] }) {
+  return (
+    <>
+      {abilities && (
+        <div data-head-abilities className="mt-3.5">
+          <LinedHead icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>
+            Abilities
+          </LinedHead>
+          <div className="mt-2.75 flex justify-between">
+            {abilities.map(({ ability, modifier, score, buttonProps }, index) => {
+              const last = index === abilities.length - 1;
+              const said = `${nameOf(ability)} check ${modifier}${score === undefined ? '' : `, score ${score}`}`;
+              const content = (
+                <>
+                  {/* The outer two stand on the text lines. */}
+                  <span className={cn('flex h-3 items-center gap-1.5 text-xs font-bold tracking-[.05em] whitespace-nowrap text-ink-secondary uppercase', index === 0 && 'self-start', last && 'self-end')}>
+                    <InkIcon size={12} cut="all"><AbilityIcon ability={ability} size={14} /></InkIcon>
+                    <span ref={last ? endOnInk : undefined} className={INK}>{abilityCode(ability)}</span>
+                  </span>
+                  <span className={cn('mt-2 text-2xl font-bold text-ink', INK)}>{modifier}</span>
+                  {score !== undefined && <span className={cn('mt-2 text-xs text-ink-muted', INK)}>{score}</span>}
+                </>
+              );
+              const column = cn(COLUMN, 'flex flex-col items-center');
+              return buttonProps ? (
+                <button key={ability} type="button" aria-label={said} title={nameOf(ability)} {...buttonProps} className={cn(column, PRESS, '-my-1.5 py-1.5')}>{content}</button>
+              ) : (
+                <div key={ability} role="group" aria-label={said} title={nameOf(ability)} className={column}>{content}</div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+      {saves && (
+        <div data-head-saves className={abilities ? 'mt-[0.78125rem]' : 'mt-3.5'}>
+          <LinedHead icon={<ShieldCheck className="size-3.5" aria-hidden="true" />}>Saves</LinedHead>
+          <div className="mt-2.5 flex justify-between">
+            {saves.map(({ ability, bonus, proficient, fail, dim, buttonProps }) => {
+              const said = `${nameOf(ability)} saving throw ${fail ? 'fails' : bonus}${proficient ? ', proficient' : ''}`;
+              const tile = cn(
+                COLUMN, 'relative flex h-10 items-center justify-center rounded-lg text-base',
+                proficient ? 'font-bold text-brand-ink' : 'font-medium text-ink-secondary',
+                (dim || fail) && 'text-ink-muted',
+                // The fill is what says "press me": a bare figure where nothing can be pressed.
+                (buttonProps || fail) && (dim || fail ? 'bg-fill/40' : proficient ? 'bg-brand-ink/22' : 'bg-fill'),
+              );
+              const content = <span className={INK}>{fail ? 'Fail' : bonus}</span>;
+              return buttonProps ? (
+                // after: a 50 by 44 px tap area round the 46 by 40 tile.
+                <button key={ability} type="button" aria-label={said} title={`${nameOf(ability)} save`} {...buttonProps} className={cn(tile, 'outline-hidden after:absolute after:-inset-0.5 focus-visible:outline-2 focus-visible:outline-brand', proficient ? 'hover:bg-brand-ink/30' : 'hover:bg-fill-on')}>{content}</button>
+              ) : (
+                <div key={ability} role="group" aria-label={said} title={`${nameOf(ability)} save`} className={tile}>{content}</div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

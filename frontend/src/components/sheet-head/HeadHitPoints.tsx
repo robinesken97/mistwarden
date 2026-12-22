@@ -1,0 +1,63 @@
+// Added for Mistwarden on 2026-12-22.
+/**
+ * The head's hit points: heart, current, temporary in blue and maximum in one line, the bar under it. `word` says Dying,
+ * Stable or Dead at the right; `right` is a creature's own slot (Undo, Immune). Pressable when the owner gives a callback.
+ */
+
+import type { ReactNode } from 'react';
+import { Heart } from 'lucide-react';
+import { HpBar } from '@/components/ui/HpField';
+import { headBarFill, HEAD_BAR } from './bar';
+import { cn } from '@/utils/cn';
+import { INK, PRESS, type HeadButtonProps } from './types';
+import InkIcon from './InkIcon';
+
+const WORD_TONE = { Dying: 'text-danger-ink', Stable: 'text-info-ink', Dead: 'text-ink-muted' } as const;
+
+interface HeadHitPointsProps {
+  current: number;
+  max: number;
+  temp?: number;
+  word?: keyof typeof WORD_TONE;
+  right?: ReactNode;
+  onPress?: () => void;
+  buttonProps?: HeadButtonProps;
+}
+
+export default function HeadHitPoints({ current, max, temp = 0, word, right, onPress, buttonProps }: HeadHitPointsProps) {
+  const hp = { current, max, temp };
+  const said = `Hit points ${current}${temp > 0 ? `, ${temp} temporary` : ''}, of ${max}${word ? `, ${word}` : ''}`;
+  const figures = (
+    <>
+      <InkIcon size={20} className="self-center"><Heart className="size-5 text-ink-muted" aria-hidden="true" /></InkIcon>
+      <span className="flex items-baseline gap-2">
+        <span className={cn('text-[2rem] font-bold text-ink', INK)}>{current}</span>
+        {temp > 0 && <span className={cn('text-xl font-bold text-info-ink', INK)}>{`+${temp}`}</span>}
+        <span className={cn('text-xl font-medium text-ink-muted', INK)}>{`/ ${max}`}</span>
+      </span>
+    </>
+  );
+  const line = 'flex items-baseline gap-2 whitespace-nowrap';
+  const fraction = max > 0 ? Math.max(0, Math.min(1, current / max)) : 0;
+  return (
+    <div data-head-hp className="mt-4.25">
+      <div className="flex items-baseline gap-2">
+        {onPress || buttonProps ? (
+          <button type="button" aria-label={said} {...buttonProps} onClick={onPress ?? buttonProps?.onClick} className={cn(line, PRESS, '-mx-2 -my-1.5 px-2 py-1.5')}>
+            {figures}
+          </button>
+        ) : (
+          <div role="img" aria-label={said} className={line}>{figures}</div>
+        )}
+        {/* No height of their own: centred on the figure's capitals, whatever stands in them. */}
+        {(word || right) && (
+          <div className="ml-auto flex h-0 items-center gap-3 self-center">
+            {word && <span className={cn('text-xl font-bold', WORD_TONE[word], INK)}>{word}</span>}
+            {right}
+          </div>
+        )}
+      </div>
+      <HpBar hp={hp} fill={headBarFill(fraction)} className={cn(HEAD_BAR, 'mt-[0.65625rem] h-1.5')} />
+    </div>
+  );
+}
