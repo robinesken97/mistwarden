@@ -8,7 +8,8 @@
 // block is a half-height sheet on the dock that its handle takes to full.
 //
 // The 5E block's saves, skills and actions roll through `onRoll`, the token
-// menu's own roll path (MapCanvas). Never shown to players: MapCanvas draws
+// menu's own roll path (MapCanvas), and it carries the controls for what the
+// creature has spent (creatureParts.tsx). Never shown to players: MapCanvas draws
 // this for the GM alone, and a player's tokens carry no stat block.
 // ============================================
 
@@ -24,6 +25,7 @@ import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { useStatBlockCards } from './statCardSlots';
+import { useCreatureParts } from './creatureParts';
 
 interface StatBlockCardsProps {
   /** A phone: one sheet on the dock. */
@@ -53,7 +55,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
     return token?.statBlock ? [{ card, token, statBlock: token.statBlock }] : [];
   });
   const body = (token: Token, statBlock: NonNullable<Token['statBlock']>) => (
-    <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={(expression, purpose) => onRoll(token, expression, purpose)} />
+    <CardBody key={token.id} token={token} statBlock={statBlock} gameSystem={gameSystem} onRoll={onRoll} />
   );
 
   if (phone) {
@@ -93,6 +95,14 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
       ))}
     </div>
   );
+}
+
+function CardBody({ token, statBlock, gameSystem, onRoll }: {
+  token: Token; statBlock: NonNullable<Token['statBlock']>; gameSystem: GameSystem | null; onRoll: StatBlockCardsProps['onRoll'];
+}) {
+  const roll = (expression: string, purpose: string) => onRoll(token, expression, purpose);
+  const creature = useCreatureParts(token, gameSystem, roll);
+  return <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={roll} creature={creature} />;
 }
 
 function StatCard({ name, square, pinned, onPin, onClose, children }: {

@@ -23,9 +23,10 @@ export const TokenCreatureUpdateSchema = z.object({
   legendary: z.union([z.object({ spend: key }).strict(), z.object({ used }).strict()]).optional(),
   legendaryMax: z.number().int().min(1).max(CREATURE_COUNT_MAX).nullable().optional(),
   resistance: z.union([z.object({ spend: z.literal(true) }).strict(), z.object({ used }).strict()]).optional(),
+  daily: z.object({ key, used }).strict().optional(),
   clearDamage: z.literal(true).optional(),
 }).strict().refine(
-  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.clearDamage !== undefined,
-  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance or clearDamage' },
+  (u) => u.recharge !== undefined || u.legendary !== undefined || u.legendaryMax !== undefined || u.resistance !== undefined || u.daily !== undefined || u.clearDamage !== undefined,
+  { message: 'Nothing to change: send recharge, legendary, legendaryMax, resistance, daily or clearDamage' },
 );
 export type TokenCreatureUpdate = z.infer<typeof TokenCreatureUpdateSchema>;

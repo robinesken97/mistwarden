@@ -49,7 +49,7 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
    * entry used, or ready again), `legendary: { spend: key }` (a legendary
    * action at its cost) or `{ used }`, `legendaryMax` (a number, or null for
    * the stat block's), `resistance: { spend: true }` or `{ used }`,
-   * `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
+   * `daily: { key, used }` (the uses of an "X/Day" entry spent), `clearDamage: true`. Answered `{ ok: true, creature }` or `{ ok: false, error }`;
    * the GM's pages are sent `token.creature.state`.
    */
   socket.on('token.creature.update', async (data: unknown, ackArg?: unknown) => {

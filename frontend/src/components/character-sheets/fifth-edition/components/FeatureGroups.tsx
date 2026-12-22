@@ -85,7 +85,7 @@ const PILL_SPENT = 'border-ink/12 text-ink-muted';
  * The uses left of the most, "1/1", in the row's uses slot. For whoever may change them it is the button: a tap spends one,
  * a long press (or Backspace) gives one back; at "0/1" a tap does nothing, a long press still works. Its touch area is 44 px high.
  */
-function UsesPill({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet?: (used: number) => void }) {
+export function UsesPill({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet?: (used: number) => void }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
   const left = uses.max - uses.used;

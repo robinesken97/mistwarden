@@ -125,6 +125,7 @@ export interface CreatureUpdateRequest {
   legendary?: { spend: string } | { used: number };
   legendaryMax?: number | null;
   resistance?: { spend: true } | { used: number };
+  daily?: { key: string; used: number };
   clearDamage?: true;
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };

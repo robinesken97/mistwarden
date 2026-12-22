@@ -18,6 +18,7 @@ import { SheetHead } from '@/components/character-sheets/fifth-edition/component
 import { Fact, FactList, DamageWords, FACT_ICON, SenseParts, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { cn } from '@/utils/cn';
+import type { CreatureParts, EntryList } from '@/components/campaign/map/creatureParts';
 
 type Entry = { name: string; description: string };
 
@@ -31,6 +32,8 @@ interface Props {
    * roll picker's rows do (utils/npcRolls.ts): a stat block card's.
    */
   onRoll?: (expression: string, purpose: string) => void;
+  /** The GM's controls for what the creature has spent (map/creatureParts.tsx): a stat block card's. */
+  creature?: CreatureParts;
   /**
    * The block as a 5E sheet's page (a character in a form): the sheet's width, type and section titles, and the sheet's own parts where
    * both have one, so a hit point, a save, a skill or an attack looks and rolls the same on either page.
@@ -58,30 +61,36 @@ export interface StatBlockSheetParts {
   onTurnList: boolean;
 }
 
-/** Roll buttons in two columns, under the line they roll from. */
-function RollButtons({ rolls, onRoll }: { rolls: Array<{ label: string; roll: RollOption }>; onRoll: (expression: string, purpose: string) => void }) {
+/** Roll buttons in two columns, under the line they roll from. A step without a roll is words in the same line (a Multiattack's). */
+export function RollButtons({ rolls, onRoll, className = 'grid grid-cols-2 gap-2 py-1' }: {
+  rolls: Array<{ label: string; roll?: RollOption; after?: () => void }>;
+  onRoll: (expression: string, purpose: string) => void;
+  className?: string;
+}) {
   if (rolls.length === 0) return null;
   return (
-    <div className="grid grid-cols-2 gap-2 py-1">
-      {rolls.map(({ label, roll }, i) => (
+    <div className={className}>
+      {rolls.map(({ label, roll, after }, i) => (roll ? (
         <button
           key={`${i}:${roll.purpose}`}
           type="button"
           title={`Roll ${roll.expression}`}
-          onClick={() => onRoll(roll.expression, roll.purpose)}
+          onClick={() => { onRoll(roll.expression, roll.purpose); after?.(); }}
           className="inline-flex h-8 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-lg border border-ink/15 bg-ink/5 px-3 text-xs font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand"
         >
           <Dices className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">{label}</span>
         </button>
-      ))}
+      ) : (
+        <span key={i} className="inline-flex h-8 pointer-coarse:h-11 items-center font-semibold text-ink-secondary">{label}</span>
+      )))}
     </div>
   );
 }
 
 const abilityMod = (score: number) => formatModifier(abilityModifier(score));
 
-export default function FifthEditionStatBlock({ statBlock, tokenName, headless = false, onRoll, sheet }: Props) {
+export default function FifthEditionStatBlock({ statBlock, tokenName, headless = false, onRoll, creature, sheet }: Props) {
   if (sheet) return <SheetStatBlock statBlock={statBlock} parts={sheet} />;
   // The saves and skills the block lists, each with the roll the picker offers for it.
   const rolls = onRoll ? buildNpcRolls(statBlock, 'FIFTH_EDITION') : null;
@@ -170,27 +179,27 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
 
       {/* ── Traits ── */}
       {statBlock.traits && statBlock.traits.length > 0 && (
-        <ActionSection title="Traits" items={statBlock.traits} />
+        <ActionSection title="Traits" items={statBlock.traits} list="traits" creature={creature} />
       )}
 
       {/* ── Actions ── */}
       {statBlock.actions && statBlock.actions.length > 0 && (
-        <ActionSection title="Actions" items={statBlock.actions} kind="Action" onRoll={onRoll} />
+        <ActionSection title="Actions" items={statBlock.actions} list="actions" kind="Action" onRoll={onRoll} creature={creature} />
       )}
 
       {/* ── Bonus Actions ── */}
       {statBlock.bonusActions && statBlock.bonusActions.length > 0 && (
-        <ActionSection title="Bonus Actions" items={statBlock.bonusActions} kind="Bonus Action" onRoll={onRoll} />
+        <ActionSection title="Bonus Actions" items={statBlock.bonusActions} list="bonusActions" kind="Bonus Action" onRoll={onRoll} creature={creature} />
       )}
 
       {/* ── Reactions ── */}
       {statBlock.reactions && statBlock.reactions.length > 0 && (
-        <ActionSection title="Reactions" items={statBlock.reactions} kind="Reaction" onRoll={onRoll} />
+        <ActionSection title="Reactions" items={statBlock.reactions} list="reactions" kind="Reaction" onRoll={onRoll} creature={creature} />
       )}
 
       {/* ── Legendary Actions ── */}
       {statBlock.legendaryActions && statBlock.legendaryActions.length > 0 && (
-        <ActionSection title="Legendary Actions" items={statBlock.legendaryActions} kind="Legendary" onRoll={onRoll} />
+        <ActionSection title="Legendary Actions" items={statBlock.legendaryActions} list="legendaryActions" kind="Legendary" onRoll={onRoll} creature={creature} />
       )}
 
       {/* ── Notes ── */}
@@ -203,8 +212,10 @@ export default function FifthEditionStatBlock({ statBlock, tokenName, headless =
   );
 }
 
-function ActionSection({ title, items, kind, onRoll }: {
+function ActionSection({ title, items, list, kind, onRoll, creature }: {
   title: string; items: Array<{ name: string; description: string }>;
+  list: EntryList;
+  creature?: CreatureParts;
   /** The list's name in a roll's label ("Bonus Action"); traits roll nothing. */
   kind?: string;
   onRoll?: (expression: string, purpose: string) => void;
@@ -222,12 +233,14 @@ function ActionSection({ title, items, kind, onRoll }: {
       <div className="font-bold text-warning-ink uppercase tracking-wide border-b border-warning/20 pb-0.5 mb-1">
         {title}
       </div>
+      {list === 'legendaryActions' && creature?.legendaryHead}
       <div className="space-y-1.5">
         {items.map((item, i) => (
           <div key={i} className="leading-snug">
             <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
             <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown>{item.description}</Markdown></span>
-            {onRoll && kind && item.name && <RollButtons rolls={rollsOf(item)} onRoll={onRoll} />}
+            {onRoll && kind && item.name && <RollButtons rolls={rollsOf(item)} onRoll={(expression, purpose) => { onRoll(expression, purpose); creature?.rolled(list, item); }} />}
+            {creature?.under(list, item)}
           </div>
         ))}
       </div>

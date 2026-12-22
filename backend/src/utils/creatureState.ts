@@ -9,6 +9,7 @@
  * - `legendaryUsed`: legendary actions spent since the creature's turn last began;
  * - `legendaryMax`: the DM's count where the stat block gives none, or a different one;
  * - `resistanceUsed`: Legendary Resistance used since the last long rest;
+ * - `dailyUsed`: the uses of each "X/Day" entry spent since the last long rest, by key;
  * - `damagedBy`: damage types taken since its turn last began (the stop of Regeneration).
  *
  * The GM's alone: never sent to a player (utils/tokenMask.ts PLAYER_TOKEN_FIELDS leaves it out).
@@ -16,8 +17,8 @@
 
 import { DAMAGE_TYPES } from './rules/effects/model';
 import {
-  legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, turnStartHeals,
-  type LegendaryAction, type RechargeEntry, type TurnStartHeal,
+  dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, turnStartHeals,
+  type DailyEntry, type LegendaryAction, type RechargeEntry, type TurnStartHeal,
 } from './creatureActions';
 
 export interface CreatureCombatState {
@@ -25,6 +26,7 @@ export interface CreatureCombatState {
   legendaryUsed?: number;
   legendaryMax?: number;
   resistanceUsed?: number;
+  dailyUsed?: Record<string, number>;
   damagedBy?: string[];
 }
 
@@ -38,6 +40,11 @@ const names = (value: unknown): string[] | undefined => {
   return list.length ? list : undefined;
 };
 
+const counts = (value: unknown): Record<string, number> | undefined => {
+  const list = Object.entries(rec(value)).flatMap(([k, n]) => (k && k.length <= 200 && count(n) ? [[k, count(n)!] as const] : []));
+  return list.length ? Object.fromEntries(list) : undefined;
+};
+
 /** The state as stored, each field checked; a field that is not well formed is none. */
 export function readCreatureState(value: unknown): CreatureCombatState {
   const v = rec(value);
@@ -47,6 +54,7 @@ export function readCreatureState(value: unknown): CreatureCombatState {
     legendaryUsed: count(v.legendaryUsed),
     legendaryMax: count(v.legendaryMax),
     resistanceUsed: count(v.resistanceUsed),
+    dailyUsed: counts(v.dailyUsed),
     damagedBy: damagedBy?.length ? damagedBy : undefined,
   };
   return Object.fromEntries(Object.entries(state).filter(([, x]) => x !== undefined)) as CreatureCombatState;
@@ -64,6 +72,7 @@ export interface CreatureView {
   /** `max` null: the stat block does not say how many, and the DM has set none. */
   legendary: { max: number | null; fromStatBlock: number | null; used: number; left: number | null; actions: LegendaryAction[] } | null;
   legendaryResistance: { max: number; used: number; left: number } | null;
+  daily: Array<DailyEntry & { used: number; left: number }>;
   turnStartHeals: Array<Omit<TurnStartHeal, 'hook'>>;
   multiattack: ReturnType<typeof multiattackOf>;
   lair: ReturnType<typeof lairOf>;
@@ -84,6 +93,10 @@ export function creatureView(statBlock: unknown, stored: unknown): CreatureView 
       ? { max, fromStatBlock: legendary.count, used, left: max === null ? null : Math.max(0, max - used), actions: legendary.actions }
       : null,
     legendaryResistance: resistance ? { max: resistance, used: resistanceUsed, left: resistance - resistanceUsed } : null,
+    daily: dailyEntries(statBlock).map((e) => {
+      const spentUses = Math.min(state.dailyUsed?.[e.key] ?? 0, e.max);
+      return { ...e, used: spentUses, left: e.max - spentUses };
+    }),
     turnStartHeals: turnStartHeals(statBlock).map(({ hook: _hook, ...rest }) => rest),
     multiattack: multiattackOf(statBlock),
     lair: lairOf(statBlock),
@@ -101,6 +114,8 @@ export interface CreatureUpdate {
   legendaryMax?: number | null;
   /** Use one Legendary Resistance, or set how many are used. */
   resistance?: { spend: true } | { used: number };
+  /** Set how many uses of an "X/Day" entry are spent. */
+  daily?: { key: string; used: number };
   /** Forget the damage types taken since the creature's turn began. */
   clearDamage?: true;
 }
@@ -161,6 +176,12 @@ export function applyCreatureUpdate(statBlock: unknown, stored: unknown, update:
     if (used > max) return { error: `Legendary Resistance is used up (${max}/Day)` };
     state.resistanceUsed = used;
   }
+  if (update.daily) {
+    const entry = dailyEntries(statBlock).find((e) => e.key === update.daily!.key);
+    if (!entry) return { error: `The stat block has no entry "${update.daily.key}" with uses a day` };
+    if (update.daily.used > entry.max) return { error: `${entry.key} is used up (${entry.max}/Day)` };
+    state.dailyUsed = { ...state.dailyUsed, [entry.key]: update.daily.used };
+  }
   if (update.clearDamage) delete state.damagedBy;
   return { state: readCreatureState(state) };
 }
@@ -187,8 +208,8 @@ export function startTurnState(stored: unknown, recharged: readonly string[]): C
  * gives back the entries that recharge on a d6 ("The ability also recharges
  * when the monster finishes a short or long rest") and those "after a Short or
  * Long Rest"; a long rest those too, the ones "after a Long Rest", and the
- * uses of Legendary Resistance (X/Day: "must finish a long rest to regain
- * expended uses").
+ * uses of Legendary Resistance and every other X/Day entry ("must finish a
+ * long rest to regain expended uses").
  */
 export function restState(statBlock: unknown, stored: unknown, rest: 'short' | 'long'): { state: CreatureCombatState; restored: string[] } {
   const state = readCreatureState(stored);
@@ -196,8 +217,8 @@ export function restState(statBlock: unknown, stored: unknown, rest: 'short' | '
   const restored = rechargeEntries(statBlock)
     .filter((e) => spent.has(e.key) && (rest === 'long' || 'min' in e.recharge || e.recharge.rest === 'short'))
     .map((e) => e.key);
-  const next = { ...state, spent: [...spent].filter((k) => !restored.includes(k)), ...(rest === 'long' && { resistanceUsed: undefined }) };
-  if (rest === 'long' && state.resistanceUsed) restored.push('Legendary Resistance');
+  const next = { ...state, spent: [...spent].filter((k) => !restored.includes(k)), ...(rest === 'long' && { resistanceUsed: undefined, dailyUsed: undefined }) };
+  if (rest === 'long') restored.push(...Object.keys(state.dailyUsed ?? {}), ...(state.resistanceUsed ? ['Legendary Resistance'] : []));
   return { state: readCreatureState(next), restored };
 }
 

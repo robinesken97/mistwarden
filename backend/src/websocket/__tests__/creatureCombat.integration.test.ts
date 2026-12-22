@@ -232,6 +232,24 @@ describe('token.creature.update and token.creature.get, the DM\'s', () => {
     expect(saidOf('dragon:')).toBe('dragon: Fire Breath, Legendary Resistance back after the long rest');
   });
 
+  it('counts the uses a day, tells a second DM window, refuses the player, and a long rest gives them back', async () => {
+    const actions = [...ADULT_RED_DRAGON.actions, { name: 'Healing Touch (3/Day)', description: 'The unicorn touches another creature.' }];
+    await setTokens({}, { statBlock: statBlock({ ...ADULT_RED_DRAGON, actions }) });
+    const other = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+    const otherStates: Array<{ tokenId: string; creature: { daily: unknown[] } }> = [];
+    other.on('token.creature.state', (s: (typeof otherStates)[number]) => otherStates.push(s));
+    const update = { mapId, tokenId: 'dragon', daily: { key: 'Healing Touch', used: 1 } };
+    expect(await call(player, 'token.creature.update', update)).toMatchObject({ ok: false });
+    expect(await call(gm, 'token.creature.update', update)).toMatchObject({ ok: true, creature: { daily: [{ key: 'Healing Touch', used: 1, left: 2 }] } });
+    expect((await tokenOf('dragon')).creatureState).toEqual({ dailyUsed: { 'Healing Touch': 1 } });
+    await until(() => otherStates.length > 0);
+    expect(otherStates.at(-1)).toMatchObject({ tokenId: 'dragon', creature: { daily: [{ left: 2 }] } });
+    other.disconnect();
+    expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
+    await until(async () => (await tokenOf('dragon')).creatureState === undefined && !!saidOf('dragon:'));
+    expect(saidOf('dragon:')).toBe('dragon: Healing Touch back after the long rest');
+  });
+
   it('shows the DM the Multiattack as a list, and the player nothing', async () => {
     const got = await call<{ ok: boolean; creature: { multiattack: { steps: Array<{ action: string; count: number }> } } }>(gm, 'token.creature.get', { mapId, tokenId: 'dragon' });
     expect(got.creature.multiattack.steps.map((s) => [s.action, s.count])).toEqual([['Frightful Presence', 1], ['Bite', 1], ['Claw', 2]]);

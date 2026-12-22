@@ -4,6 +4,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the GM's buttons on a creature's stat block card)
+- Recharge entries (Fire Breath) show whether they are ready; rolling or using one spends it, and a spent one can be rolled or marked ready by hand.
+- "X/Day" entries show their uses left as on the character sheet; a long rest gives them back.
+- Legendary actions show how many are left, each with its cost and a Use button; Legendary Resistance has its count and a Use button.
+- The Multiattack's steps stand under it, each a tap to that attack's roll.
+- All of it is the GM's alone, and a second GM window follows.
+
 ### Changed (class and species with their symbols)
 - 5E sheet head: species and each class stand as their own parts, each behind its symbol, with a short hairline between them instead of the comma ("Human | Paladin 5"). Screen readers hear the sentence as before.
 - Features & traits: the group heads show the symbol of their class, species, background or feats, and a class's level stands beside its name. The four SRD subraces (High Elf, Hill Dwarf, Lightfoot Halfling, Rock Gnome) show their species' symbol.

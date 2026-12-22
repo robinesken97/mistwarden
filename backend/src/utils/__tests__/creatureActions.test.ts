@@ -7,7 +7,7 @@
  */
 
 import {
-  baseEntryName, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, rechargeOf, turnStartHeals, turnStartHealOutcome,
+  baseEntryName, dailyEntries, legendaryOf, legendaryResistanceOf, lairOf, multiattackOf, rechargeEntries, rechargeOf, turnStartHeals, turnStartHealOutcome,
 } from '../creatureActions';
 import {
   applyCreatureUpdate, creatureView, legendaryRefusal, readCreatureState, rechargeDue, restState, startTurnState, storedCreatureState, withDamageTaken,
@@ -66,6 +66,36 @@ describe('legendary actions', () => {
     expect(legendaryResistanceOf(ADULT_RED_DRAGON)).toBe(3);
     expect(legendaryResistanceOf(VAMPIRE)).toBe(3);
     expect(legendaryResistanceOf(TROLL)).toBeNull();
+  });
+});
+
+describe('uses a day', () => {
+  // The Unicorn's two, and the Vampire's, word for word by name (SRD 5.1, Monsters: "X/Day").
+  const unicorn = {
+    traits: [{ name: 'Legendary Resistance (3/Day)', description: '' }],
+    actions: [{ name: 'Healing Touch (3/Day)', description: '' }, { name: 'Teleport (1/Day)', description: '' }, { name: 'Hooves', description: '' }],
+  };
+
+  it('reads every "(X/Day)" entry, but not Legendary Resistance, which has its own count', () => {
+    expect(dailyEntries(unicorn)).toEqual([
+      { list: 'actions', name: 'Healing Touch (3/Day)', key: 'Healing Touch', max: 3 },
+      { list: 'actions', name: 'Teleport (1/Day)', key: 'Teleport', max: 1 },
+    ]);
+    expect(dailyEntries({ actions: [{ name: 'Fire Breath (Recharge 5-6)' }, { name: 'Odd (0/Day)' }, { name: 'Text with 3/Day in it' }] })).toEqual([]);
+    expect(dailyEntries({ traits: [{ name: 'Charm (3/Day Each)' }] })).toMatchObject([{ key: 'Charm', max: 3 }]);
+  });
+
+  it('counts the uses spent, refuses more than there are, and a long rest alone gives them back', () => {
+    const update = (state: object, used: number) => applyCreatureUpdate(unicorn, state, { daily: { key: 'Healing Touch', used } });
+    expect(update({}, 2)).toEqual({ state: { dailyUsed: { 'Healing Touch': 2 } } });
+    expect(update({}, 4)).toEqual({ error: 'Healing Touch is used up (3/Day)' });
+    expect(applyCreatureUpdate(unicorn, {}, { daily: { key: 'Hooves', used: 1 } })).toEqual({ error: 'The stat block has no entry "Hooves" with uses a day' });
+    const state = readCreatureState({ dailyUsed: { 'Healing Touch': 2, Teleport: 0, Bad: 'x' } });
+    expect(state).toEqual({ dailyUsed: { 'Healing Touch': 2 } });
+    expect(creatureView(unicorn, state).daily).toMatchObject([{ key: 'Healing Touch', used: 2, left: 1 }, { key: 'Teleport', used: 0, left: 1 }]);
+    expect(storedCreatureState({ dailyUsed: { Teleport: 0 } })).toBeNull();
+    expect(restState(unicorn, state, 'short')).toEqual({ state, restored: [] });
+    expect(restState(unicorn, state, 'long')).toEqual({ state: {}, restored: ['Healing Touch'] });
   });
 });
 

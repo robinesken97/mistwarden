@@ -94,6 +94,20 @@ export function rechargeEntries(statBlock: unknown): RechargeEntry[] {
   }));
 }
 
+// ─── Uses a day ─────────────────────────────────────────────────
+
+/** An entry used a number of times a day ("Healing Touch (3/Day)"), keyed like a recharge entry. */
+export interface DailyEntry { list: EntryList; name: string; key: string; max: number }
+
+/** Every "(X/Day)" entry of the stat block; Legendary Resistance has a count of its own (legendaryResistanceOf). */
+export function dailyEntries(statBlock: unknown): DailyEntry[] {
+  return ENTRY_LISTS.flatMap((list) => entriesOf(statBlock, list).flatMap((e) => {
+    const max = Number(/\((\d+)\s*\/\s*Day\b[^)]*\)/i.exec(e.name)?.[1] ?? 0);
+    const key = baseEntryName(e.name);
+    return max > 0 && !(list === 'traits' && key === 'Legendary Resistance') ? [{ list, name: e.name, key, max }] : [];
+  }));
+}
+
 // ─── Legendary actions and resistance ───────────────────────────
 
 const LEGENDARY_COUNT = /\bcan take (\w+) legendary actions?\b/i;
