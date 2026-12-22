@@ -86,7 +86,7 @@ import { rollDiceExpression, rollDiceTerms, statTerms } from '@/utils/rules/effe
 import type { StatTarget } from '@/utils/rules/effects/model';
 import { npcStatValue } from '@/utils/rules/effects/npcStat';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
-import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
+import { dieHints, dieRollKind, dieRows, grantOptions, sheetPools, type DieUse, type HeldDie } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
@@ -219,6 +219,8 @@ interface FifthEditionCharacterViewProps {
   foretold?: SheetForetold;
   /** Rolls a row of the roll menu that spends a feature (a die added to the roll, a granted die, an extra d20); without it the menu lists none. */
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
+  /** Gives up a granted die whose time is over; without it the menu only rolls them. */
+  onDropDie?: (die: HeldDie) => void;
   /** The campaign counts inspiration in points; off (or no campaign), it is shown as Yes/No. */
   /** The campaign tracks what a character carries; off, the Inventory hides the carried weight and capacity. Default on, as for a sheet without a campaign. */
   trackEncumbrance?: boolean;
@@ -299,7 +301,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, onDropDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   // The worked-out attacks opened to their parts: kept here, so a tab or the form page does not close them again.
@@ -463,8 +465,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
     conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: rolledMods, characterId: character.id, testOf: (purpose) => spellAttackTest(purpose) ?? checkTest(purpose), heavyLoad: heavy,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
-  // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
-  rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
+  // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes),
+  // and the menu lists only the held dice, to give one up (a Bardic Inspiration die would otherwise block the next one for good).
+  conditionsOnRollsMode(rollRules?.automation) !== 'manual'
+    ? rollWithDie && { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie, drop: onDropDie }
+    : onDropDie && { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression).filter((r) => r.use.type === 'granted'), drop: onDropDie });
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, spellAttackTest(purpose) ?? ATTACK);
   // A spell's attack and an item's Attack button send the d20 and the bonus: the dice effects add (Bless, Bane) go behind the d20 here.
   const rollAttackWith = (dice: string, expression: string, purpose: string) => rollAttack(expression.replace('1d20', `1d20${dice}`), purpose);
@@ -1084,7 +1089,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             live={live}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
-          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
+          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} pools={sheetPools(data)} gifts={grantOptions(data)} poolActions={live?.featurePools} spellcasting={data.spellcasting} choices={sheetChoices} onEdit={onEdit} />
           <section>
             {/* The section's one action sits in its header, at the right. */}
             <SheetHead icon={Eye} end={conditionsEdit}>Proficiencies &amp; senses</SheetHead>

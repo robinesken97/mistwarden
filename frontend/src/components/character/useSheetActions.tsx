@@ -26,10 +26,10 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
-import type { DieUse } from '@/utils/featureBlocks';
+import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
-import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
+import { fifthEditionSaveBreakdown, formatModifier, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
@@ -46,6 +46,7 @@ import { setInnateUsed, spendInnate } from '@/utils/innateSpells';
 import { spellTable, tableHint, tableResult } from '@/utils/rules/effects/srdTables';
 import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
+import { useFeaturePools } from './useFeaturePools';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
@@ -130,6 +131,8 @@ export interface SheetActionProps {
   foretold?: SheetForetold;
   /** Rolls a row of the roll menu that spends a feature; absent where the sheet cannot roll or the viewer may not spend. */
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
+  /** Gives up a granted die whose time is over; for the owner and the GM. */
+  onDropDie?: (die: HeldDie) => void;
 }
 
 export interface SheetActions {
@@ -303,6 +306,10 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
     }
   };
+  const featurePools = useFeaturePools({
+    move, say,
+    table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,
+  });
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
 
@@ -531,6 +538,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   const live: SheetLive | undefined = canEdit ? {
+    featurePools,
     hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
       const manual = deathSavesMode(automation) === 'manual';
@@ -646,6 +654,15 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     rollWithDie: canEdit && rollWithDie ? (use, expression, purpose) => {
       setSheetProblem(null);
       void rollWithDie(use, expression, purpose).then((made) => { if (made) reload(); }).catch(() => undefined);
+    } : undefined,
+    onDropDie: canEdit ? (die) => {
+      setSheetProblem(null);
+      // How many like dice this view shows: the server drops none where it holds another number (a double tap, another device).
+      const copies = readGrantedDice(character.data).filter((d) => sameGrantedDie(d, die)).length;
+      api.dropGrantedDie(character.id, die, copies).then(({ character: saved }) => { keepOwner(saved); onCharacterChanged?.(saved); }, (error: unknown) => {
+        setSheetProblem(saveProblem(error, 'The die could not be removed.'));
+        reload();
+      });
     } : undefined,
     foretold: canEdit && foretelling ? {
       use: rollForetold ? (value, expression, purpose) => void spendForetoldOnRoll(value, expression, purpose) : undefined,

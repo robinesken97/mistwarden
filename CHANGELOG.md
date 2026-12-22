@@ -30,6 +30,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A tapped trigger's card has **Set off trigger** for the DM. A creature selected before the tap, or with the card open, is the one that set it off. The card closes once it has gone off, and the card to resolve says who set it off instead of who walked in.
 - A door that is locked, or shut and held by an Arcane Lock, has **Knock** in the DM's door menu. A notice says what it did, or why it did not.
 
+### Added (feature pools on the sheet)
+- Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
+- A creature holds one Bardic Inspiration die at a time: a second one is refused before a use is spent. The holder or the GM can remove a given die unrolled in the roll menu (`POST /api/characters/:id/granted-dice/spend` with `drop: true`), also with conditions on rolls set to manual, and a rest clears the dice of Bardic Inspiration, Guidance and Resistance.
+- A die given by a creature names its giver only where every member of the campaign may read the giver's sheet, else it is from "Unknown creature".
+- The dialog behind "Give" says which die it gives, for how long and how many uses are left, and who already holds an inspiration die (`inspirationDie` on the campaign's character roster, for those who may read the sheet). The "Slots" menu lists only the slot levels the character has.
+- A select's menu opens at full height where the screen has room; one that has to scroll ends under a whole row and fades where there is more.
+
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.

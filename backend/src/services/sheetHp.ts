@@ -235,6 +235,15 @@ export async function rollSheetsRead(campaignId: string, breakdowns: readonly un
 }
 
 /**
+ * What a die `giverId` gives is said to be from: the giver's name where every member of the campaign may read the giver's
+ * sheet (a PC), else "Unknown creature". The name is stored with the die and outlives who reads the recipient's sheet now.
+ */
+export async function dieGiverName(campaignId: string, giverId: string): Promise<string> {
+  const giver = await prisma.character.findFirst({ where: { id: giverId, campaignId }, select: { id: true, name: true, userId: true, npc: true } });
+  return (giver && (await sheetReadByAll(campaignId, giver)) && giver.name.trim().slice(0, 100)) || UNKNOWN_CREATURE;
+}
+
+/**
  * A membership row as `reader` is sent it: the sheets it lists only where the
  * rule above lets them read them whole. Given `readable` (the ids the rule
  * lets them read), exactly those; without, by the member's role (a PLAYER

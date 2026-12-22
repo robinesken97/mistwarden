@@ -162,14 +162,47 @@ describe('granting a die', () => {
     expect(updates.find((u) => u.characterId === fighterId)?.character?.data.grantedDice).toEqual([INSPIRATION]);
   });
 
-  it('gives a second die from the same feature and giver with a warning, and refuses once the uses are spent', async () => {
+  it('refuses a second Bardic Inspiration die, whoever gave the first, and spends no use', async () => {
     const socket = await connect(bardOwner);
     expect((await grant(socket)).ok).toBe(true);
-    expect(await grant(socket)).toEqual({ ok: true, die: INSPIRATION, warning: 'Already holds a Bardic Inspiration die from Lia' });
+    const refusal = { ok: false, error: 'This character already holds a Bardic Inspiration die, and may hold only one at a time.' };
+    expect(await grant(socket)).toEqual(refusal);
+    expect(await featureUsed(bardId, 1)).toBe(1);
+    const another = { ...INSPIRATION, die: 6, from: 'Somebody Else' };
+    await setSheets(fighterSheet([another]));
+    expect(await grant(socket)).toEqual(refusal);
+    expect(await featureUsed(bardId, 1)).toBe(0);
+    expect(await heldDice()).toEqual([another]);
+  });
+
+  it('the roster names the inspiration die held to every reader of the sheet, and a GM creature\'s to no player', async () => {
+    const dice = [{ ...INSPIRATION, featureName: 'Guidance' }, INSPIRATION];
+    await setSheets(fighterSheet(dice));
+    const npc = await prisma.character.create({ data: { userId: gm.id, campaignId, name: 'Ogre', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet(dice)) } });
+    const gmsSheets = (characterIds: string[]) => prisma.campaignMembership.updateMany({ where: { userId: gm.id, campaignId }, data: { characterIds } });
+    await gmsSheets([npc.id]);
+    try {
+      const seen = async (who: Who) => {
+        const { body } = await who.agent.get(`/api/campaigns/${campaignId}/characters`).expect(200);
+        return Object.fromEntries((body.roster as Array<{ characters: Array<{ id: string; inspirationDie?: unknown }> }>).flatMap((m) => m.characters).map((c) => [c.id, c.inspirationDie]));
+      };
+      const held = { die: INSPIRATION.die, from: INSPIRATION.from };
+      expect(await seen(gm)).toEqual({ [npc.id]: held, [bardId]: undefined, [fighterId]: held });
+      expect(await seen(bardOwner)).toEqual({ [bardId]: undefined, [fighterId]: held });
+    } finally {
+      await gmsSheets([]);
+      await prisma.character.delete({ where: { id: npc.id } });
+    }
+  });
+
+  it('gives beside another feature\'s die, and refuses once the uses are spent', async () => {
+    const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
+    await setSheets(fighterSheet([guidance]), bardSheet(2));
+    const socket = await connect(bardOwner);
     expect((await grant(socket)).ok).toBe(true);
+    expect(await heldDice()).toEqual([guidance, INSPIRATION]);
+    await setSheets(fighterSheet(), bardSheet(3));
     expect(await grant(socket)).toEqual({ ok: false, error: 'No uses of Bardic Inspiration left' });
-    expect(await featureUsed(bardId, 1)).toBe(3);
-    expect(await heldDice()).toEqual([INSPIRATION, INSPIRATION, INSPIRATION]);
   });
 
   it('is the giver\'s owner\'s or the DM\'s to send: not the recipient\'s owner, not a spectator', async () => {
@@ -274,6 +307,30 @@ describe('spending a granted die in a roll', () => {
     const answers = await Promise.all([over(fighterOwner, { index: 0, ...INSPIRATION }), over(fighterOwner, { index: 0, ...INSPIRATION })]);
     expect(answers.map((a) => a.status).sort()).toEqual([200, 400]);
     expect(await heldDice()).toBeUndefined();
+  });
+
+  it('drops one of two like dice where the same view drops one twice', async () => {
+    const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
+    await setSheets(fighterSheet([guidance, guidance]));
+    const drop = () => fighterOwner.agent.post(`/api/characters/${fighterId}/granted-dice/spend`).set('X-Requested-With', 'XMLHttpRequest').send({ index: 0, ...guidance, copies: 2, drop: true });
+    expect((await drop()).status).toBe(200);
+    expect((await drop()).status).toBe(400);
+    expect(await heldDice()).toEqual([guidance]);
+  });
+
+  it('is dropped unrolled by the owner or the GM, a Guidance die too, and by nobody else', async () => {
+    const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
+    await setSheets(fighterSheet([INSPIRATION, guidance]));
+    const drop = (who: Who, body: Record<string, unknown>) =>
+      who.agent.post(`/api/characters/${fighterId}/granted-dice/spend`).set('X-Requested-With', 'XMLHttpRequest').send({ ...body, drop: true });
+    for (const who of [bardOwner, spectator]) expect((await drop(who, { index: 0, ...INSPIRATION })).status).toBe(404);
+    expect((await drop(fighterOwner, { index: 1, ...INSPIRATION })).status).toBe(400);
+    const before = await rollCount();
+    expect((await drop(fighterOwner, { index: 1, ...guidance })).status).toBe(200);
+    expect(await heldDice()).toEqual([INSPIRATION]);
+    expect((await drop(gm, { index: 0, ...INSPIRATION })).status).toBe(200);
+    expect(await heldDice()).toBeUndefined();
+    expect(await rollCount()).toBe(before);
   });
 });
 

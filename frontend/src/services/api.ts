@@ -1198,6 +1198,12 @@ class ApiClient {
     return response.data;
   }
 
+  /** Takes a granted die whose time is over off the sheet, without a roll. */
+  async dropGrantedDie(id: string, { index, die, from, featureName }: { index: number; die: number; from: string; featureName: string }, copies: number): Promise<{ character: Character }> {
+    const response = await this.client.post(`/api/characters/${id}/granted-dice/spend`, { index, die, from, featureName, drop: true, copies });
+    return response.data;
+  }
+
   /**
    * Pays for a feature's dice action ('die') or for an extra d20 ('extraD20') of a 5E character, for a roll of `kind`; the server reads
    * the action off the sheet. `die` says what a dice action rolls (add and reduce roll `sides`, set20 and reroll none).

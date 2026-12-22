@@ -49,6 +49,7 @@ import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
 import { membershipForReader, readableSheetIds, rollSheetsRead, sheetReadRule } from '../services/sheetHp';
+import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
 import logger from '../utils/logger';
@@ -549,9 +550,11 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
         .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
         .map(({ data, ...char }) => {
           const sheet = readJsonObject(sheetAsRead(char.gameSystem, data));
+          // The die it holds, as anyone reading the sheet whole sees it: who gives one is told before the server refuses.
+          const held = char.gameSystem === 'FIFTH_EDITION' && sheet ? readGrantedDice(sheet).find(isInspirationDie) : undefined;
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: extractCharacterHp(char.gameSystem, sheet), icon: classIcon(sheet?.class) };
+          return { ...char, hp: extractCharacterHp(char.gameSystem, sheet), icon: classIcon(sheet?.class), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
         });
 
       return {

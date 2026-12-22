@@ -9,10 +9,10 @@
  */
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { collectSheetFeatures, readFeatureUses, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureUses, settleKi, type FeatureRecharge, type FeatureUses } from '@/utils/featureEntries';
 import { hitDiceMaximum } from '@/utils/hitDice';
-import { exhaustionLevel, poolAfterRest, poolMaximum, readFeaturePool } from '@/utils/rules/fifthEdition';
-import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf } from '@/utils/rules/effects';
+import { exhaustionLevel, isInspirationDie, poolAfterRest, poolMaximum, readFeaturePool, readGrantedDice, type GrantedDie } from '@/utils/rules/fifthEdition';
+import { baseFeatureName, formulaReadsAbility, formulaValue, mappingKeyParts, namedUsesCount, restHealDice, restHooks, srdMappingByName, fadedModifiers, revivalPenaltyNote, revivalPenaltyOf, spellDie } from '@/utils/rules/effects';
 import { effectClockMode, endConcentration } from '@/utils/sheetMechanics';
 import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
@@ -176,7 +176,9 @@ export function takeRest(
 
   const restored: string[] = [];
   if (Array.isArray(sheet.featuresAndTraits)) {
-    out.featuresAndTraits = sheet.featuresAndTraits.map((entry) => {
+    out.featuresAndTraits = sheet.featuresAndTraits.map((stored) => {
+      // Before anything is given back: old Ki uses must not survive into the refilled pool.
+      const entry = settleKi(stored);
       const uses = typeof entry === 'object' && entry ? readFeatureUses(entry.uses) : undefined;
       if (typeof entry !== 'object' || !uses || uses.used === 0 || !RESETS[kind].includes(uses.recharge)) return entry;
       restored.push(`${entry.name} (${uses.used})`);
@@ -226,6 +228,16 @@ export function takeRest(
   }
   if (charged.length) changes.push(`Charges back: ${charged.join(', ')}`);
   if (toRoll.length) changes.push(`Roll for charges regained: ${toRoll.join(', ')}`);
+
+  // Ten minutes (Bardic Inspiration) or one (Guidance, Resistance) are over by the end of any rest; how long a custom feature's die lasts is not known.
+  const brief = (d: GrantedDie) => isInspirationDie(d) || !!spellDie(d.featureName);
+  const held = readGrantedDice(sheet);
+  const over = held.filter(brief);
+  if (over.length) {
+    changes.push(`Dice over: ${over.map((d) => `d${d.die} (${d.featureName})`).join(', ')}`);
+    out.grantedDice = held.filter((d) => !brief(d));
+    if (!out.grantedDice.length) delete out.grantedDice;
+  }
 
   const ending = (e: { until?: string; fades?: true }) => !e.fades && (RESETS[kind] as readonly string[]).includes(e.until ?? '');
   const ended = (sheet.activeEffects ?? []).filter(ending);

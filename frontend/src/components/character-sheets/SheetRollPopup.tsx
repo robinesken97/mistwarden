@@ -28,8 +28,10 @@
  */
 
 import { useEffect, useId, useLayoutEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import IconButton from '@/components/ui/IconButton';
 import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
@@ -39,6 +41,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
+import { cn } from '@/utils/cn';
 import type { RollModeReason, RollSituation } from '@/utils/rules/fifthEdition';
 import { appliesOnTarget, attackSituation, coverOnAttack, targetContext, type AttackTarget } from '@/utils/rules/targetContext';
 import { OPTIONAL_RULE_DEFAULTS, type CoverLevel } from '@/utils/rules/optionalRules';
@@ -93,8 +96,10 @@ export interface SheetRollPopupProps {
    * What a feature, a granted die or an extra d20 can add to this roll (Mistwarden, 2026-12-13): one row each, each
    * rolling it at once. Absent or empty: no rows.
    */
-  dice?: ReadonlyArray<{ key: string; label: string }>;
+  dice?: ReadonlyArray<{ key: string; label: string; drop?: string }>;
   onDie?: (key: string) => void;
+  /** Gives up a granted die (a row with `drop`) whose time is over, without a roll. */
+  onDropDie?: (key: string) => void;
   /** Offers Inspiration: rolls with advantage, given the roll to make (Mistwarden, 2026-12-07). */
   onInspiredAdvantage?: (expression: string, purpose: string) => void;
   onClose: () => void;
@@ -192,7 +197,7 @@ const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollMo
  * The popup's content: the roll at its head (the die, the formula, the mode), the attack's Target and what it
  * triggers, Situation, the dice a feature adds and the foretold d20s. Drawn by the popup and by the dev page.
  */
-export function RollPanel({ expression, purpose, breakdown, workings, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
+export function RollPanel({ expression, purpose, breakdown, workings, gameSystem, onRoll, rules, table, foretold, onForetold, dice, onDie, onDropDie, onInspiredAdvantage, onDone, breakdownId: givenId }: RollPanelProps) {
   const ownId = useId();
   const breakdownId = givenId ?? ownId;
   const reasonId = useId();
@@ -289,7 +294,9 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
   const frightened = counting && rules.frightened;
   const sunlight = counting && rules.sunlight === true;
   const situationRows = counting && (frightened || attack || sunlight);
-  const dieRows = dice && dice.length > 0 && onDie ? dice : [];
+  // Without `onDie` nothing is rolled for the table (conditions on rolls by hand): the rows only give a held die up.
+  const dieRows = dice && dice.length > 0 && (onDie || onDropDie) ? dice : [];
+  const DieTag = onDie ? 'button' : 'div';
 
   return (
     <>
@@ -389,18 +396,19 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
           <BlockHeader tone="sub" as="div">Feature dice</BlockHeader>
           <div className="row-list">
             {dieRows.map((row) => (
-              <button
-                key={row.key}
-                type="button"
-                onClick={() => { onDie!(row.key); onDone(); }}
-                className="flex w-full min-h-11 items-center gap-3 rounded-lg text-left text-base text-ink transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand"
+              <div key={row.key} className="flex items-center gap-2">
+              <DieTag
+                {...(onDie && { type: 'button' as const, onClick: () => { onDie(row.key); onDone(); } })}
+                className={cn('flex min-w-0 flex-1 min-h-11 items-center gap-3 rounded-lg py-3 text-left text-base text-ink', onDie && 'transition-colors hover:bg-ink/[.06] focus-visible:outline-2 focus-visible:outline-brand')}
               >
                 <DieIcon face={dieForExpression(row.label) ?? 20} />
                 <span className="min-w-0 [text-box:trim-both_cap_alphabetic]">{row.label}</span>
-              </button>
+              </DieTag>
+              {row.drop && onDropDie && <IconButton icon={X} ghost size="hit" label={row.drop} className="mr-1.5" onClick={(e) => { if (e.detail < 2) onDropDie(row.key); }} />}
+              </div>
             ))}
           </div>
-          <Hint className="mb-1">Each rolls at once.</Hint>
+          <Hint className="mb-1">{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && dieRows.some((r) => r.drop) ? 'Each rolls at once. The X removes a die whose time is over.' : 'Each rolls at once.'}</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (

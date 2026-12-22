@@ -4,13 +4,19 @@ const GAP = 8;
 const EDGE = 16;
 /** The widest a menu grows for its words, in rem, unless its trigger is wider. */
 export const MAX_REM = 26;
-/** The tallest a menu grows before it scrolls inside, as a share of the screen's height. */
+/** The tallest a menu that does not fit whole grows before it scrolls inside, as a share of the screen's height. */
 const MAX_VH = 0.6;
+
+/** The height at which a menu of at most `max` px ends under a whole row (its bottom padding added), so it is never cut inside one. */
+export function wholeRows(rowBottoms: readonly number[], max: number, padding: number): number {
+  const fits = rowBottoms.filter((bottom) => bottom + padding <= max);
+  return fits.length ? Math.max(...fits) + padding : max;
+}
 
 /**
  * Places `panel` (position fixed) by `a`: at least as wide as it, never past the panel it sits in or the screen less 16 px a side,
  * from the control's left edge, or with `end` from its right edge. `fit`: exactly as wide as it. Sets `data-side` to the side it took.
- * `tall`: the share of the screen's height it may take. `cover`: where neither side holds it whole, it lies over its trigger rather than scroll
+ * `tall`: the share of the screen's height it may take where it does not fit whole. `cover`: where neither side holds it whole, it lies over its trigger rather than scroll
  * (a window keeps its buttons at its foot).
  */
 export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, tall = MAX_VH, cover }: { fit?: boolean; end?: boolean; tall?: number; cover?: boolean } = {}) {
@@ -38,11 +44,15 @@ export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, ta
   // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
   const below = vh - r.bottom - GAP - EDGE;
   const above = r.top - GAP - EDGE;
-  const want = Math.min(panel.scrollHeight, tall * vh);
-  const up = want > below && above > below;
-  const over = cover && panel.scrollHeight + panel.offsetHeight - panel.clientHeight > Math.max(below, above);
+  const full = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+  const want = Math.min(full, tall * vh);
+  const up = full > below && (full <= above || (want > below && above > below));
+  const over = cover && full > Math.max(below, above);
   const space = Math.max(0, over ? vh - 2 * EDGE : up ? above : below);
-  panel.style.maxHeight = `${Math.min(tall * vh, space)}px`;
+  // Whole where there is room, else cut under a row.
+  const rows = Array.from(panel.querySelectorAll<HTMLElement>('[role="option"]'), (row) => row.offsetTop + row.offsetHeight);
+  const edge = (panel.offsetHeight - panel.clientHeight) + (parseFloat(getComputedStyle(panel).paddingBottom) || 0);
+  panel.style.maxHeight = `${full <= space ? space : wholeRows(rows, Math.min(tall * vh, space), edge)}px`;
   // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
   const drawn = panel.getBoundingClientRect().height;
   const top = up ? r.top - GAP - drawn : r.bottom + GAP;

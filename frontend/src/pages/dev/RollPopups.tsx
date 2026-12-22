@@ -80,7 +80,7 @@ const GOBLIN = {
   },
 } as unknown as Token;
 
-const DICE = [{ key: 'luck', label: "Add d10 (Dark One's Own Luck, 1 left)" }, { key: 'guidance', label: 'Add d4 (Guidance from Cleo)' }];
+const DICE = [{ key: 'luck', label: "Add d10 (Dark One's Own Luck, 1 left)" }, { key: 'guidance', label: 'Add d4 (Guidance from Cleo)', drop: 'Remove the d4 (Guidance from Cleo)' }];
 
 /** The popup's frame, as SheetRollPopup draws it, standing in the page. */
 function Frame({ children }: { children: React.ReactNode }) {
@@ -108,7 +108,7 @@ export default function RollPopups() {
     return (
       <main className="min-h-page bg-canvas text-ink">
         <SheetRollPopup at={{ clientX: 16, clientY: 16 }} expression="1d20+1" purpose="Dexterity Save" breakdown="Dexterity +1 = +1" gameSystem="FIFTH_EDITION"
-          onRoll={noop} dice={DICE} onDie={noop} foretold={[17, 4]} onForetold={noop} onInspiredAdvantage={noop} onClose={noop} />
+          onRoll={noop} dice={DICE} onDie={noop} onDropDie={noop} foretold={[17, 4]} onForetold={noop} onInspiredAdvantage={noop} onClose={noop} />
       </main>
     );
   }
