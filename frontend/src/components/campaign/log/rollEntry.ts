@@ -1,0 +1,214 @@
+// Added for Mistwarden on 2026-12-22.
+/**
+ * A dice roll of its own as the log's entry (model.ts). A plain roll names no target, no damage taken, no DC and no outcome: what its label
+ * carries of them is shown, the rest is left out. Pure, over the rolls the viewer was sent.
+ */
+
+import type { DiceRollDetail, DiceRolledEvent } from '@/types';
+import { dieForExpression } from '@/utils/rollFormula';
+import { autoFailed, damageTermTypes, displayExpression, KIND_WORD, keptD20, rollKindLabel, rollMode, rollParts, splitReason, type RollKind } from '@/utils/rollKinds';
+import { damageByType, soundDamageParts } from '@/utils/rules/effects/damageParts';
+import type { DamageType } from '@/utils/rules/effects/model';
+import type { HitPart } from '@/utils/rules/effects/res';
+import { ABILITY_KEYS, ABILITY_LABELS, findSkill, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { SRD_SPELL_KINDS, spellKey } from '@/utils/spellKinds';
+import type { LogCaption, LogDie, LogEntry, LogMiddle, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogTerm } from './model';
+
+type D20State = 'critical' | 'fumble' | null;
+
+const diceGroups = (roll: DiceRolledEvent): DiceRollDetail[] => (Array.isArray(roll.breakdown?.rolls) ? roll.breakdown.rolls : []).filter((g) => g.type === 'dice');
+
+/** A group's dice, each marked where it was dropped or rolled again. The kept ones are counted off, since equal faces cannot be told apart. */
+function diceOf(group: DiceRollDetail, state: D20State): LogDie[] {
+  const left = [...(group.kept ?? group.results ?? [])];
+  return (group.results ?? []).map((value, i) => {
+    const at = left.indexOf(value);
+    if (at >= 0) left.splice(at, 1);
+    const again = group.rerolls?.find((r) => r.index === i);
+    const mark = at < 0 ? 'dropped' : group.sides === 20 ? state : null;
+    return { faces: group.sides ?? 0, value, ...(mark && { state: mark }), ...(again && { rerolled: { from: again.from, reason: again.reason } }) };
+  });
+}
+
+/** What the roll's one d20 says by itself; a damage or healing d20 says nothing. */
+export function d20State(kind: RollKind | null, roll: DiceRolledEvent): D20State {
+  if (kind === 'damage' || kind === 'heal' || kind === 'hitdie') return null;
+  const face = keptD20(roll.breakdown);
+  return face === 1 ? 'fumble' : face === 20 || (face !== null && roll.critical) ? 'critical' : null;
+}
+
+const TERM = /([+-]?)(\d*d\d+(?:(?:k[hl]|d[lh])\d+)?|\d+)/gi;
+
+/** The dice and flat numbers of a roll by damage type; empty where the formula is no plain sum or does not add up to the total. */
+function termsOf(roll: DiceRolledEvent, state: D20State): LogTerm[] {
+  const expression = (roll.breakdown?.expression ?? roll.expression).replace(/\s+/g, '');
+  const groups = diceGroups(roll);
+  const types = damageTermTypes(roll);
+  const parts = types && roll.breakdown?.parts ? soundDamageParts(roll.breakdown.parts, roll.breakdown.expression) : null;
+  const terms: LogTerm[] = [];
+  let at = 0;
+  let sum = 0;
+  const termFor = (type: DamageType | null, negative: boolean): LogTerm => {
+    let term = terms.find((t) => t.type === type && !!t.negative === negative);
+    if (!term) terms.push(term = { dice: [], bonus: null, type, ...(negative && { negative: true as const }) });
+    return term;
+  };
+  for (const part of parts ?? [{ expression, type: types?.find((t) => t !== null) ?? null }]) {
+    const tokens = [...part.expression.replace(/\s+/g, '').matchAll(TERM)];
+    if (tokens.map((t) => t[0]).join('') !== part.expression.replace(/\s+/g, '')) return [];
+    for (const [, sign, token] of tokens) {
+      const minus = sign === '-';
+      let amount = Number(token);
+      if (Number.isNaN(amount)) {
+        const group = groups[at++];
+        if (!group) return [];
+        amount = group.total ?? 0;
+        termFor(part.type, minus).dice.push(...diceOf(group, state));
+      } else if (amount !== 0) {
+        const term = termFor(part.type, false);
+        term.bonus = (term.bonus ?? 0) + (minus ? -amount : amount);
+      }
+      sum += minus ? -amount : amount;
+    }
+  }
+  return at === groups.length && sum === roll.result ? terms : [];
+}
+
+/** A roll as its own equation. `state`: the d20's, where something else than its face decided (a critical range, a condition). */
+export function rollLine(roll: DiceRolledEvent, state?: D20State): LogRollLine {
+  const { kind, label } = rollKindLabel(roll);
+  const { what, reason } = splitReason(label, roll.purpose);
+  return {
+    terms: termsOf(roll, state === undefined ? d20State(kind, roll) : state),
+    total: roll.result,
+    expression: displayExpression(roll.expression, roll.breakdown),
+    mode: rollMode(roll.breakdown),
+    reason: reason ?? null,
+    added: rollParts(kind, what).terms,
+  };
+}
+
+/** The damage types under a figure: an amount beside each only where there are several. */
+export const figureTypes = (parts: readonly HitPart[], told: boolean): Array<{ type: DamageType; amount: number | null }> =>
+  parts.flatMap(({ type, amount }) => (type ? [{ type, amount: told && parts.length > 1 ? amount : null }] : []));
+
+export const muted = (text: string): LogCaption => ({ text, tone: 'muted' });
+export const slotCaption = (level: string): LogCaption => ({ text: level, tone: 'muted', slot: true });
+
+/** A d20 with its total and what it is compared for: an attack, a save. */
+export function d20Middle(roll: DiceRolledEvent | undefined, sent: { total: number; face: number | null }, state: D20State, caption: LogCaption | null, mode: LogMiddle['mode'] = null): LogMiddle {
+  const face = sent.face;
+  return {
+    show: face === null ? { kind: 'total', total: sent.total } : { kind: 'die', die: { faces: 20, value: face, ...(state && { state }) }, figure: String(sent.total) },
+    caption,
+    mode: mode ?? (roll ? rollMode(roll.breakdown) : null),
+  };
+}
+
+/** A roll whose total stands in the right column: one die with what is added, two dice, or the formula. `slot`: the spell's level, in place of "bonus". */
+export function rolledMiddle(roll: DiceRolledEvent, slot: LogCaption | null): LogMiddle | null {
+  const { kind } = rollKindLabel(roll);
+  const kept = diceGroups(roll).flatMap((g) => diceOf(g, d20State(kind, roll)).filter((d) => d.state !== 'dropped'));
+  const mode = rollMode(roll.breakdown);
+  // The one d20 leads; Bless's die counts to what is added.
+  const d20 = kept.filter((d) => d.faces === 20);
+  const lead = d20.length === 1 ? d20[0] : kept.length === 1 ? kept[0] : null;
+  if (lead) {
+    const added = roll.result - lead.value;
+    return { show: { kind: 'die', die: lead, figure: added === 0 ? null : `${added > 0 ? '+' : '-'}${Math.abs(added)}` }, caption: slot ?? (added === 0 ? null : muted('bonus')), mode };
+  }
+  if (kept.length === 0) return slot && { show: null, caption: slot, mode: null };
+  return { show: kept.length === 2 ? { kind: 'dice', dice: kept } : { kind: 'term', expression: displayExpression(roll.expression, roll.breakdown) }, caption: slot, mode };
+}
+
+/** The slot level a damage or healing label carries ("Cure Wounds (2nd level)"). */
+const slotOf = (at: string | undefined): LogCaption | null => (at ? slotCaption(at.replace(/^at /, '')) : null);
+
+const symbol = (s: Extract<LogRing, { kind: 'symbol' }>['symbol'], tone: Extract<LogRing, { kind: 'symbol' }>['tone'] = 'plain'): LogRing => ({ kind: 'symbol', symbol: s, tone });
+
+const abilityNamed = (text: string): AbilityKey | null => ABILITY_KEYS.find((a) => new RegExp(`^${ABILITY_LABELS[a]}\\b`, 'i').test(text)) ?? null;
+
+/** A save's name and what its label tells beside it: the server's says "Hold Person · DC 15", or "the save DC" where the number is not told. */
+function saveRow(what: string, purpose: string): Pick<LogRow, 'ring' | 'name' | 'second'> {
+  const ability = abilityNamed(purpose) ?? abilityNamed(what);
+  const second = what.split(' · ').flatMap((text): LogPart[] => {
+    const dc = text.match(/^DC (\d+)$/);
+    if (dc) return [{ kind: 'save', dc: Number(dc[1]), abilities: [] }];
+    return /^the (?:spell )?save DC$/.test(text) || (ability !== null && text === ABILITY_LABELS[ability]) ? [] : [{ kind: 'text', text }];
+  });
+  return {
+    ring: symbol(ability ? { kind: 'ability', ability } : { kind: 'save' }),
+    name: { text: ability ? `${ability.toUpperCase()} save` : KIND_WORD.save },
+    second,
+  };
+}
+
+/** Ring, name and second line of a roll by its kind. */
+function subject(kind: RollKind | null, what: string, roll: DiceRolledEvent): Pick<LogRow, 'ring' | 'name' | 'second'> {
+  const word: LogPart[] = [{ kind: 'text', text: KIND_WORD[kind ?? 'custom'] }];
+  if (kind === 'save') return saveRow(what, roll.purpose ?? '');
+  if (kind === 'initiative') return { ring: symbol({ kind: 'initiative' }), name: { text: KIND_WORD.initiative }, second: [] };
+  const faces = dieForExpression(roll.expression);
+  if (!what) return { ring: symbol({ kind: 'die', faces }), name: { text: displayExpression(roll.expression, roll.breakdown), term: true }, second: word };
+  const name = { text: what };
+  const spell = SRD_SPELL_KINDS.get(spellKey(what));
+  if (spell && kind !== 'check') return { ring: symbol({ kind: 'spell', name: what }, spell), name, second: word };
+  if (kind === 'attack') return { ring: symbol({ kind: 'weapon', name: what }), name, second: word };
+  if (kind === 'heal') return { ring: symbol({ kind: 'heal' }, 'helps'), name, second: word };
+  if (kind === 'damage') {
+    const parts = damageByType(roll);
+    return { ring: symbol({ kind: 'damage', type: parts?.length === 1 ? parts[0].type ?? null : null }), name, second: word };
+  }
+  if (kind === 'check') {
+    const skill = findSkill(what);
+    const ability = abilityNamed(what);
+    return { ring: symbol(skill ? { kind: 'skill', name: skill.label } : ability ? { kind: 'ability', ability } : { kind: 'die', faces }), name, second: word };
+  }
+  return { ring: symbol({ kind: 'die', faces }), name, second: word };
+}
+
+/** What a roll came to, in the right column. */
+function resultOf(kind: RollKind | null, roll: DiceRolledEvent): LogResult {
+  const of = kind === 'damage' || kind === 'heal' ? kind : 'total';
+  return { kind: 'figure', value: roll.result, of, basis: 'rolled', applied: true, types: of === 'damage' ? figureTypes(damageByType(roll) ?? [], true) : [] };
+}
+
+/** A roll of its own, with the damage roll that names it (`attackRollId`) in its row. */
+export function rollEntry(key: string, roll: DiceRolledEvent, damage?: DiceRolledEvent): LogEntry {
+  const { kind, label } = rollKindLabel(roll);
+  const { what: said, reason } = splitReason(label, roll.purpose);
+  const { what, at } = rollParts(kind, said);
+  const row = { key, ...subject(kind, what, roll), states: [], tint: null };
+  const entry = { key, at: roll.timestamp, who: null, dmOnly: roll.secret === true || damage?.secret === true, joined: false, status: null, head: null };
+
+  if (autoFailed(roll.purpose)) {
+    const reasons = (reason ?? '').split(',').map((r) => r.trim()).filter(Boolean);
+    const notes = reasons.map((r): LogNote => ({ kind: 'automatic', result: 'fail', reason: r, dmOnly: false }));
+    return { ...entry, rows: [{
+      ...row,
+      middle: reasons.length > 0 ? { show: { kind: 'reason', name: reasons[0], dmOnly: false }, caption: null, mode: null } : null,
+      result: { kind: 'word', word: 'Fail', tone: 'danger', caption: 'automatic' },
+      details: notes.length > 0 ? { kind: 'roll', of: kind === 'save' ? 'save' : 'roll', roll: null, notes } : null,
+    }] };
+  }
+
+  const line = rollLine(roll);
+  if (kind === 'attack' && keptD20(roll.breakdown) !== null) {
+    const state = d20State(kind, roll);
+    const caption: LogCaption = state === 'critical' ? { text: 'Critical', tone: 'critical' } : state === 'fumble' ? { text: 'Natural 1', tone: 'danger' } : muted('to hit');
+    return { ...entry, rows: [{
+      ...row,
+      middle: d20Middle(roll, { total: roll.result, face: keptD20(roll.breakdown) }, state, caption),
+      // Whether it hit is not told: the damage rolled for it, or nothing.
+      result: damage ? resultOf('damage', damage) : null,
+      tint: state,
+      details: { kind: 'attack', toHit: line, ac: null, slot: null, damage: damage ? rollLine(damage) : null, notes: [] },
+    }] };
+  }
+  return { ...entry, rows: [{
+    ...row,
+    middle: rolledMiddle(roll, slotOf(at)),
+    result: resultOf(kind, roll),
+    details: diceGroups(roll).length > 0 ? { kind: 'roll', of: kind === 'damage' || kind === 'heal' || kind === 'save' ? kind : 'roll', roll: line, notes: [] } : null,
+  }] };
+}
