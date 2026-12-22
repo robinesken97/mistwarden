@@ -192,7 +192,7 @@ export default function BlocksGallery() {
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite' }]} />
             <DiceTerm groups={[{ expression: '5', type: 'bludgeoning' }]} />
           </div>
-          <div className="mt-6 flex flex-col gap-4">
+          <div className="mt-6 flex flex-col [&>*+*]:border-t [&>*+*]:border-ink/12 [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3">
             {/* Two long groups: on a phone the second wraps as a whole. */}
             <RollEntry expression="10d10+15+12d6+20" headline="10d10 + 15 + 12d6 + 20" label="Damage" onRoll={() => {}}
               dice={[{ expression: '10d10+15', type: 'piercing' }, { expression: '12d6+20', type: 'necrotic' }]} />
