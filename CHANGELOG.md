@@ -7,6 +7,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (the head of the new sheet and stat block)
 - One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
 
+### Internal (who sees a document)
+- The server can show a campaign's document to some players by name, not only to everyone or nobody. A player's list, the file and the pictures in it follow, and the DM and the players concerned are told when it changes. Nothing in the app sets it yet.
+- A document hidden at one table no longer drops out of the asset list of its own campaign's players.
+
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
 

@@ -590,6 +590,11 @@ model CampaignDocument {
   /// the pictures it names leave it out (services/permissions.ts).
   hidden Boolean @default(false)
 
+  /// Mistwarden, 2026-12-22: the members a hidden document is shown to all the
+  /// same, by user id. Read only through utils/documentViewers.ts; no player is
+  /// told that it exists. A member who leaves is taken off it.
+  shownTo String[] @default([])
+
   createdAt DateTime @default(now())
 
   /// A document is shared with a campaign once or not at all.
