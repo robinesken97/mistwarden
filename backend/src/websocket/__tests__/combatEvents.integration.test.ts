@@ -1008,6 +1008,23 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
     expect(await crit({ range: 5 }, { name: 'Shocking Grasp' })).toBe(21);
   });
 
+  it('Improved Critical makes a 19 critical on a weapon attack, not on a spell attack; a spell attack\'s 20 stays one', async () => {
+    await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Improved Critical'] }) } });
+    const natural = async (face: number, spell?: { name: string }) => {
+      const die = jest.spyOn(Math, 'random').mockReturnValue((face - 0.5) / 20);
+      try {
+        const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId, roll: { expression: '1d20+100' }, damage: undefined, ...(spell && { spell }) });
+        await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+        return !!last('gm', eventId!)!.targets[0].critical;
+      } finally {
+        die.mockRestore();
+      }
+    };
+    expect(await natural(19)).toBe(true);
+    expect(await natural(19, { name: 'Fire Bolt' })).toBe(false);
+    expect(await natural(20, { name: 'Fire Bolt' })).toBe(true);
+  });
+
   it('a transformed target is attacked against its form\'s Armor Class, its own once the form is gone', async () => {
     // The GM's combat.request ceiling is 10 a second, and the test before this one asks quickly.
     await new Promise((r) => setTimeout(r, 1000));
