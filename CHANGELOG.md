@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (dice)
 - One set of dice everywhere (dicefont by Franco Ponticelli, CC BY 3.0), and a dice term reads the same in rows, buttons and details: count and modifier bold, the die quieter, the damage symbol right behind the dice it belongs to.
 
+### Changed (the dark look, first step)
+- The default theme's page, cards, fields and wells are a shade lighter, row hairlines are clearer on dark themes, the symbol on a round disc is white on a dark theme, and every theme has colour tokens for the ring of what helps, harms or neither.
+
 ### Changed (what the table's combat entries tell players)
 - A combat entry says why a save failed or a hit was critical without the dice (a condition such as Paralyzed), and that a creature is down once its damage is applied. A condition only the DM sees is named to the DM alone.
 - What a creature casts follows the creature: a spell of one a player does not see is not named to them, and the slot level of a creature's spell shows with the target numbers. A player character's always shows.
