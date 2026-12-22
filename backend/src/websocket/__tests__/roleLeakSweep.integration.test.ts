@@ -279,7 +279,7 @@ const sheet = (name: string, extra: Record<string, unknown> = {}) => ({
   hp: { maximum: 300, current: 300, temporary: 0 }, deathSaves: { successes: 0, failures: 0 }, ...extra,
 });
 const wizard = () => sheet('Aldra', {
-  spellcasting: { slots: { 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] },
+  spellcasting: { slots: { ...Object.fromEntries([2, 3, 4, 5, 6, 7, 8, 9].map((n) => [n, { total: 0, expended: 0 }])), 1: { total: 2, expended: 0 } }, spells: [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false }] },
 });
 
 const FRAME = { width: 12, height: 12, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
@@ -2550,5 +2550,109 @@ describe('a crossing card on a GM-only zone', () => {
     const heardOf = crossing[who].filter(([e, p]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')));
     expect(heardOf.map(([e]) => e).filter((e) => /trigger|area\.damage|dice\.rolled|chat|message/.test(e))).toEqual([]);
     expect(JSON.stringify(crossing[who])).not.toMatch(new RegExp(`${ZONE}|crossingTurn`));
+  });
+});
+
+/**
+ * An effect the GM hides that raises Alice's hit point maximum (services/sheetHp.ts hitPointsSent): the GM reads the real
+ * numbers, everyone else the maximum without it and current hit points no higher, wherever a number of them is sent.
+ */
+describe('an effect hidden from the players that raises a character\'s hit point maximum', () => {
+  // 300 on the sheet, 5 from an Aid everyone is shown, 613 from the hidden one; Alice heals and is hurt above what she knows of.
+  const REAL_FORMS: Forms = Object.fromEntries([['maximum', 918], ['hurt', 818], ['healed again', 868], ['gained', 628], ['given', 613]].map(([name, n]) => [name, new RegExp(`[^\\w-]${n}[^\\w-]`)]));
+  type Hp = { current: number; max: number; temp: number };
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let hiddenId = '';
+  let healing = '';
+  const hps = (who: Who) => of(who, 'character.hp.updated').filter((p) => (p as { characterId: string }).characterId === wizardId).map((p) => (p as { hp: Hp }).hp);
+  const stored = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { hp: { current: number; maximum: number } }).hp;
+  const rosterHp = async (who: Who) => {
+    const { roster } = (await agents[who].get(`/api/campaigns/${campaignId}/characters`).expect(200)).body as { roster: Array<{ characters: Array<{ id: string; hp: Hp }> }> };
+    return roster.flatMap((m) => m.characters).find((c) => c.id === wizardId)!.hp;
+  };
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { maximum: 300, current: 290, temporary: 0 } }) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto', attackDamage: 'suggest' } } });
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const aid = srdSpellEffect('Aid')!;
+    const boon = { ...aid, name: 'Boon', source: { kind: 'manual', name: 'Boon' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 613 }] };
+    const on = { targets: [{ characterId: wizardId }] };
+    expect(await ask('gm', 'effect.apply', { ...on, effect: aid })).toMatchObject({ ok: true });
+    const hidden = (await ask('gm', 'effect.apply', { ...on, effect: boon, hidden: true })) as Reply & { applied?: string[] };
+    expect(hidden).toMatchObject({ ok: true });
+    hiddenId = hidden.applied![0];
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('gm', 'combat.request', { mapId, kind: 'heal', actorTokenId: 'pc', targetTokenIds: ['pc'], heal: { expression: '1d1+899' }, spell: { name: 'Mass Heal', slotLevel: 9 } });
+    expect(asked).toMatchObject({ ok: true });
+    healing = asked.eventId!;
+    await until(() => WHO.every((who) => last(who, healing)?.stage === 'applied'), 'the healing on every socket');
+    expect(await stored()).toMatchObject({ current: 918, maximum: 300 });
+    // What the player's own requests are answered, and who reads the numbers after them.
+    expect(await ask('alice', 'character.hp.update', { characterId: wizardId, delta: -100 })).toEqual({ ok: true });
+    expect(await ask('alice', 'character.hp.update', { characterId: wizardId, delta: 50 })).toEqual({ ok: true, regained: 0 });
+    sockets.alice.emit('character.hp.temporary', { characterId: wizardId, temporary: 7 });
+    await until(() => WHO.every((who) => hps(who).at(-1)?.temp === 7), 'the temporary hit points on every socket');
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+  });
+
+  it('sends the GM the real numbers, so their absence below is meaningful', async () => {
+    expect(hps('gm')).toEqual([{ current: 918, max: 918, temp: 0 }, { current: 818, max: 918, temp: 0 }, { current: 868, max: 918, temp: 0 }, { current: 868, max: 918, temp: 7 }]);
+    expect(last('gm', healing)!.targets[0].heal).toMatchObject({ amount: 628, applied: true });
+    expect(await rosterHp('gm')).toEqual({ current: 868, max: 918, temp: 7 });
+    const res = await agents.gm.get(`/api/characters/${wizardId}`).expect(200);
+    expect((res.body as { character: { data: { hp: unknown } } }).character.data.hp).toMatchObject({ current: 868, maximum: 300 });
+  });
+
+  it.each(MEMBERS)('%s reads the maximum they know of, current hit points no higher, and what was healed up to it', async (who) => {
+    expect(hps(who)).toEqual([...Array(3).fill({ current: 305, max: 305, temp: 0 }), { current: 305, max: 305, temp: 7 }]);
+    expect(last(who, healing)!.targets[0].heal).toEqual({ applied: true, amount: 15 });
+    const page = [await rosterHp(who), await openCombatEvents(campaignId, ROLE[who], ids[who])];
+    expect(page[0]).toEqual({ current: 305, max: 305, temp: 7 });
+    expect(found(JSON.stringify([live[who], page]), REAL_FORMS)).toEqual([]);
+  });
+
+  it('keeps the stored hit points when Alice saves her sheet as it was sent to her, and her numbers in every copy of it', async () => {
+    for (const who of WHO) heard[who] = [];
+    const { character } = (await agents.alice.get(`/api/characters/${wizardId}`).expect(200)).body as { character: { data: { hp: { current: number } } } };
+    expect(character.data.hp).toMatchObject({ current: 305, maximum: 300 });
+    const saved = await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, race: 'Elf' } });
+    expect({ status: saved.status, errors: (saved.body as { validationErrors?: unknown }).validationErrors }).toEqual({ status: 200, errors: undefined });
+    expect(await stored()).toMatchObject({ current: 868, maximum: 300 });
+    await until(() => WHO.every((who) => of(who, 'character.updated').length > 0), 'the saved sheet on every socket');
+    await barrier();
+    expect(found(JSON.stringify([character, saved.body]), REAL_FORMS)).toEqual([]);
+    for (const who of MEMBERS) {
+      const sheets = of(who, 'character.updated').map((p) => (p as { character: { data: { race: string; hp: unknown } } }).character.data);
+      expect(sheets.at(-1)).toMatchObject({ race: 'Elf', hp: { current: 305, maximum: 300 } });
+      expect(found(JSON.stringify(heard[who]), REAL_FORMS)).toEqual([]);
+    }
+    expect(of('gm', 'character.updated').at(-1)).toMatchObject({ character: { data: { hp: { current: 868 } } } });
+    // A copy is under no effect: her own maximum, not the number the hidden one held.
+    const copy = (await agents.alice.post(`/api/characters/${wizardId}/copy`).expect(201)).body as { character: { id: string; data: { hp: unknown } } };
+    expect(copy.character.data.hp).toMatchObject({ current: 300, maximum: 300 });
+    await prisma.character.delete({ where: { id: copy.character.id } });
+    // A number of her own is taken as she typed it.
+    await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...character.data.hp, current: 200 } } }).expect(200);
+    expect(await stored()).toMatchObject({ current: 200 });
+  });
+
+  it('sends everyone the real numbers once the GM shows the effect', async () => {
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'effect.hide', { id: hiddenId, hidden: false })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => hps(who).length > 0), 'the hit points on every socket');
+    for (const who of WHO) expect(hps(who).at(-1)).toEqual({ current: 200, max: 918, temp: 7 });
   });
 });

@@ -32,7 +32,8 @@ import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from 
 import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
-import { emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, emitToSheetHpReaders, sheetReadByAll, sheetReadRule } from '../services/sheetHp';
+import { sheetOffEffects } from '../services/effectFollow';
+import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, sheetReadByAll, sheetReadRule, withCurrentHp } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
@@ -555,7 +556,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     // Check authorization: owner can always view
     if (character.userId === userId) {
-      return res.status(200).json({ character: characterForReader(character, isGm) });
+      return res.status(200).json({ character: await characterSentTo(character, isGm) });
     }
 
     // If character is in a campaign, check if requester is a campaign member
@@ -571,7 +572,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     ) {
       // A link to a hidden library item reaches only whom it is shown (services/itemLinks.ts).
       const sent = isGm ? character : await withoutHiddenLinks(character.campaignId, character, userId);
-      return res.status(200).json({ character: characterForReader(sent, isGm, userId) });
+      return res.status(200).json({ character: await characterSentTo(sent, isGm, userId) });
     }
 
     // Anyone else is answered as if it were not there.
@@ -855,6 +856,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           select: { inspirationAsPoints: true },
         }))?.inspirationAsPoints === true;
         sheet.inspiration = asPoints ? count : Math.min(count, 1);
+      }
+    }
+    // A player who was sent current hit points capped (services/sheetHp.ts) and saves them as they came keeps the stored ones.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm) {
+      const capped = await cappedForPlayers(character.campaignId, character);
+      if (capped !== null && (sheetData as { hp?: { current?: unknown } }).hp?.current === capped) {
+        sheetData = withCurrentHp(sheetData, (character.data as { hp: { current: number } }).hp.current);
       }
     }
     // Healing from 0 resets the death saves (utils/rules/hitPoints.ts), for a
@@ -1245,10 +1253,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           readJsonObject(updatedCharacter.data)
         );
         if (currentHp && !sameCharacterHp(previousHp, currentHp)) {
-          await emitToSheetHpReaders(getSocketInstance(), sheetCampaignId, updatedCharacter.id, 'character.hp.updated', () => ({
-            characterId: updatedCharacter.id,
-            hp: currentHp,
-          }));
+          await emitHitPoints(getSocketInstance(), sheetCampaignId, updatedCharacter.id);
         }
       } catch (error) {
         logger.error('Failed to broadcast character update', { err: error });
@@ -1283,7 +1288,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 
     return res.status(200).json({
       message: 'Character updated successfully',
-      character: characterForReader(updatedCharacter, isGm),
+      character: await characterSentTo(updatedCharacter, isGm),
     });
   } catch (error) {
     logger.error('Error updating character', { err: error });
@@ -1326,7 +1331,7 @@ router.post('/:id/foretold/spend', authenticated, async (req: AuthenticatedReque
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
       await emitCharacterUpdated(updated.campaignId, updated, { characterId: updated.id, userId, tokensChanged: false });
     }
-    return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId) });
+    return res.status(200).json({ character: await characterSentTo(updated, membership?.role === 'GM', userId) });
   } catch (error) {
     logger.error('Error spending a foretold roll', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the foretold roll.' });
@@ -1373,7 +1378,7 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
       await emitCharacterUpdated(updated.campaignId, updated, { characterId: updated.id, userId, tokensChanged: false });
     }
-    return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId) });
+    return res.status(200).json({ character: await characterSentTo(updated, membership?.role === 'GM', userId) });
   } catch (error) {
     logger.error('Error spending a granted die', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the granted die.' });
@@ -1425,7 +1430,7 @@ router.post('/:id/feature-dice/spend', authenticated, async (req: AuthenticatedR
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
       await emitCharacterUpdated(updated.campaignId, updated, { characterId: updated.id, userId, tokensChanged: false });
     }
-    return res.status(200).json({ character: characterForReader(updated, membership?.role === 'GM', userId), ...(rolls && { die: rolls }) });
+    return res.status(200).json({ character: await characterSentTo(updated, membership?.role === 'GM', userId), ...(rolls && { die: rolls }) });
   } catch (error) {
     logger.error('Error spending a feature die', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to spend the feature die.' });
@@ -1453,7 +1458,7 @@ router.post('/:id/feature-sync', authenticated, async (req: AuthenticatedRequest
       const campaignId = updated.campaignId;
       await bestEffort('character.updated after a feature re-sync', () => emitCharacterUpdated(campaignId, updated, { characterId: updated.id, userId, tokensChanged: false }));
     }
-    return res.status(200).json({ dryRun, ...outcome.result, ...(updated && { character: characterForReader(updated, access.isGm, userId) }) });
+    return res.status(200).json({ dryRun, ...outcome.result, ...(updated && { character: await characterSentTo(updated, access.isGm, userId) }) });
   } catch (error) {
     logger.error('Error re-syncing features', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to re-sync the features.' });
@@ -1509,7 +1514,7 @@ router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res
       const campaignId = updated.campaignId;
       await bestEffort('character.updated after a choice', () => emitCharacterUpdated(campaignId, updated, { characterId: updated.id, userId, tokensChanged: false }));
     }
-    return res.status(200).json({ character: characterForReader(updated, access.isGm, userId), choice: outcome.view, ...(outcome.learn !== undefined && { learn: outcome.learn }) });
+    return res.status(200).json({ character: await characterSentTo(updated, access.isGm, userId), choice: outcome.view, ...(outcome.learn !== undefined && { learn: outcome.learn }) });
   } catch (error) {
     logger.error('Error changing a choice', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the choice.' });
@@ -1797,7 +1802,7 @@ router.post('/:id/assign', authenticated, async (req: AuthenticatedRequest, res:
 
     return res.status(200).json({
       message: 'Character assigned to campaign successfully',
-      character: characterForReader(updatedCharacter, membership.role === 'GM'),
+      character: await characterSentTo(updatedCharacter, membership.role === 'GM'),
     });
   } catch (error) {
     logger.error('Error assigning character to campaign', { err: error });
@@ -1869,9 +1874,9 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     const name = copyName(originalCharacter.name);
     const sheet = sheetWithoutGmNotes(originalCharacter.gameSystem, sheetAsRead(originalCharacter.gameSystem, originalCharacter.data));
     const stored = readJsonObject(sheet);
-    // A copy is in no form: the form's row, its tokens and its hit points belong to the character copied.
+    // A copy is in no form and under no effect: the form's row, its tokens and its hit points belong to the character copied.
     const copiedSheet = droppedForm(originalCharacter.gameSystem && stored
-      ? applyIdentityToSheet(originalCharacter.gameSystem, stored, name, '')
+      ? applyIdentityToSheet(originalCharacter.gameSystem, sheetOffEffects(originalCharacter.gameSystem, stored), name, '')
       : sheet);
     const copiedCharacter = await prisma.$transaction(async (tx) => {
       await roomForCharacter(tx, userId);

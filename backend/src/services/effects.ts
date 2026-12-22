@@ -44,7 +44,6 @@ import { Prisma, type ActiveEffect, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { readFormHp } from '../utils/characterHp';
 import { getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
@@ -66,7 +65,7 @@ import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditi
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
-import { emitToSheetHpReaders, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
+import { emitHitPoints, sheetIdsSentTo, sheetReadRule, type HpReader } from './sheetHp';
 import { playersSeeNumbers } from './mapAreas';
 
 export { clearEffectConditions, type EndedRow };
@@ -444,19 +443,16 @@ export async function dropEndedEffectTempHp(io: Server, campaignId: string): Pro
     if (marked.length === 0) return;
     const live = new Set((await prisma.activeEffect.findMany({ where: { campaignId, id: { in: marked.map((m) => m.effectId) } }, select: { id: true } })).map((r) => r.id));
     for (const { id, effectId } of marked.filter((m) => !live.has(m.effectId))) {
-      const hp = await prisma.$transaction(async (tx) => {
+      const ended = await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
         const fresh = await tx.character.findUnique({ where: { id }, select: { data: true } });
         const data = fresh?.data as { hp?: { maximum?: unknown; current?: unknown; temporary?: unknown } } | null;
         const after = data?.hp ? tempHpAfterEffectEnds(data.hp, effectId) : null;
-        if (!after) return null;
+        if (!after) return false;
         await tx.character.update({ where: { id }, data: { data: toJson({ ...data, hp: after }) } });
-        const max = typeof after.maximum === 'number' ? after.maximum : 0;
-        // A form keeps its hit points: sent beside the own ones, as every hit point send does (utils/characterHp.ts).
-        const form = readFormHp((after as { form?: unknown }).form);
-        return { current: typeof after.current === 'number' ? after.current : max, max, temp: typeof after.temporary === 'number' ? after.temporary : 0, ...(form && { form }) };
+        return true;
       });
-      if (hp) await emitToSheetHpReaders(io, campaignId, id, 'character.hp.updated', () => ({ characterId: id, hp }));
+      if (ended) await emitHitPoints(io, campaignId, id);
     }
   });
 }
@@ -858,6 +854,9 @@ export async function setEffectHidden(io: Server, member: EffectMember, id: stri
   const { count } = await prisma.activeEffect.updateMany({ where: { id, campaignId: member.campaignId }, data: { hidden } });
   if (count === 0) return refuse('Effect not found');
   await resendEffects(member.campaignId, io);
+  // The hit points a player is told leave out what a hidden effect gives (services/sheetHp.ts hitPointsSent).
+  const row = await prisma.activeEffect.findUnique({ where: { id }, select: { targetCharacterId: true } });
+  if (row?.targetCharacterId) await emitHitPoints(io, member.campaignId, row.targetCharacterId);
   return { ok: true };
 }
 

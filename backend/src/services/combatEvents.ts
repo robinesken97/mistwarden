@@ -1227,15 +1227,15 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
 async function giveHealing(io: Server, campaignId: string, event: CombatEvent, index: number): Promise<void> {
   const { heal, creature } = event.targets[index];
   if (!heal || heal.applied || heal.withheld) return;
-  const given = (tx: Prisma.TransactionClient, amount: number) => landed(tx, event.id, (stored) => {
+  const given = (tx: Prisma.TransactionClient, amount: number, told = amount) => landed(tx, event.id, (stored) => {
     if (stored.targets[index].heal?.applied !== false) throw new Error('that healing is given already');
-    stored.targets[index].heal = { amount, applied: true };
+    stored.targets[index].heal = { amount, applied: true, ...(told !== amount && { told }) };
   });
   // Another token of a character healed by this event: the same hit points, given once.
   const twin = !!creature.characterId && event.targets.some((t, i) => i !== index && t.heal?.applied && t.creature.characterId === creature.characterId);
   if (twin || heal.amount === 0) await prisma.$transaction((tx) => given(tx, 0));
-  else if (creature.characterId) await changeCharacterHitPoints(io, campaignId, creature.characterId, heal.amount, undefined, undefined, false, (tx, { gained }) => given(tx, gained));
-  else await healToken(io, campaignId, creature.tokenId, heal.amount, given);
+  else if (creature.characterId) await changeCharacterHitPoints(io, campaignId, creature.characterId, heal.amount, undefined, undefined, false, (tx, { gained, told }) => given(tx, gained, told));
+  else await healToken(io, campaignId, creature.tokenId, heal.amount, (tx, gained) => given(tx, gained));
 }
 
 // ── A spell's effect on who failed its save or was hit ──
