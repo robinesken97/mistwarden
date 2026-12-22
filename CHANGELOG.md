@@ -4,11 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
-### Fixed (healing rolls, Hit Dice, prompts, the closed roll log)
+### Fixed (healing rolls, Hit Dice, prompts, the closed roll log, initiative)
 - A healing roll from the sheet is rolled again; the server refused it and the spell slot was spent without a roll.
 - A Hit Die spent from the sheet of a player's companion is a public roll, named only to who may know it; only the DM's roll from a sheet not everybody reads stays secret. A Song of Rest die names its bard only where everybody reads that sheet. The practice campaign's dice log and the MCP's `roll_dice` know healing rolls.
 - Several prompts at once no longer run off the screen: the stack scrolls and stays at the newest.
 - The closed roll log on a sheet names whose the newest roll is when it is not the sheet's own.
+- Enter in the initiative list sets the value; the field no longer opens again empty and deletes it.
 
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.

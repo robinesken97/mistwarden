@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
@@ -152,6 +153,19 @@ describe('the tracker from the keyboard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' }));
 
     expect(screen.getByRole('spinbutton', { name: 'Initiative for Goblin' })).toHaveValue(12);
+  });
+
+  // The press that commits also clicked the value it hands the cursor to: the field came back empty, and leaving it deleted the value.
+  it('closes the field on Enter and keeps it closed', async () => {
+    seat.role = 'GM';
+    threeReady();
+    render(<InitiativeTracker />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' }));
+    await userEvent.keyboard('{Enter}');
+
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Initiative for Goblin: 12. Edit' })).toHaveFocus();
   });
 
   it('moves a combatant one place down with the arrow key, and says where it went', () => {
