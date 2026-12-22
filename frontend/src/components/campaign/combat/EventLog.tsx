@@ -29,7 +29,7 @@ import SpellAndLevel from '@/components/ui/SpellAndLevel';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
 import {
-  AFTER_SUMS, Formula, KIND_INK, LOG_AIR, ModeMark, ON_TEXT_LINES, OutcomeWord, RESULT_COLUMN, RolledBoxes, stamp, SumOnLine, SYMBOL_GAP, TIME_LINE, TotalOnLine, widestTotal,
+  AFTER_SUMS, Formula, KIND_INK, LOG_AIR, ModeMark, ON_TEXT_LINES, OutcomeWord, RerollNote, RESULT_COLUMN, RolledBoxes, stamp, SumOnLine, SYMBOL_GAP, TIME_LINE, TotalOnLine, widestTotal,
 } from '@/components/campaign/DiceResult';
 import type { DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
@@ -373,6 +373,7 @@ function d20Parts(d20: D20 | null, rolls: readonly DiceRolledEvent[], kind: 'att
       {!roll && d20.face !== null && d20.total !== d20.face && <span data-bonus="" className={cn('text-base leading-(--row-l2-lh) text-ink-muted lining-nums', CAP)}>{d20.total > d20.face ? '+' : '-'} {Math.abs(d20.total - d20.face)}</span>}
       {/* The formula as the ordinary rows write it (DiceResult): "[d20] 1d20 + 3". */}
       {roll && <span className={cn('min-w-0 text-base leading-(--row-l2-lh) text-ink-muted lining-nums [overflow-wrap:anywhere]', CAP)}><Formula text={displayExpression(roll.expression, roll.breakdown)} /></span>}
+      {roll && <RerollNote roll={roll} />}
     </div>
   ) : null;
   return { mode: rollMode(roll?.breakdown) ?? d20?.mode ?? null, dice };

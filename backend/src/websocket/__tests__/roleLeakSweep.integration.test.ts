@@ -40,7 +40,7 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
-import { clearState } from '../initiativeState';
+import { clearState, getState, setState } from '../initiativeState';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { visibleLog } from '../../services/playerAi';
@@ -153,6 +153,8 @@ const SHARED: Record<string, string[]> = {
     'breakdown.rolls[].sides', 'breakdown.rolls[].total', 'breakdown.rolls[].type', 'breakdown.rolls[].value',
     'breakdown.total', 'characterName', 'combatEventId', 'expression', 'id', 'kind', 'label', 'purpose', 'result', 'secret',
     'timestamp', 'userId', 'userName',
+    // The fight a roll was made in and what it belongs to (utils/logVisibility.ts rollFactsSentTo): never `critMin` or `fight.turn.realName`.
+    'attackRollId', 'critical', 'fight.round', 'fight.tokenId', 'fight.turn', 'fight.turn.name', 'fight.turn.tokenId',
   ],
   // services/combatEventView.ts projectCombatEvent: no `ac`, no `against.dc`, no `added`, no `realName`, no `breakdown`.
   // A target's `roll` is a PC's (read by all) or the viewer's own creature's; a plain creature's or an NPC sheet's is
@@ -1291,6 +1293,77 @@ describe('a roll for a creature some member is not sent', () => {
 
   it.each(MEMBERS)('in the export: %s may not download it (the GM\'s holds no roll)', async (who) => {
     expect((await (await agentOf(who)).get(`/api/campaigns/${campaignId}/export`)).status).toBe(403);
+  });
+});
+
+/**
+ * The fight a roll was made in (services/rollFight.ts): on a hidden creature's turn, and on one whose name is kept, a member
+ * reads the round, the turn as the turn order names it, and the token that rolled only where the roll itself names it.
+ */
+describe('the round and turn a roll carries', () => {
+  type Roll = { id: string; characterName: string | null; fight?: { round: number; turn: { tokenId: string; name: string; realName?: string } | null; tokenId?: string } };
+  const KEPT_NAME = `Vashti ${runId}`;
+  const made3 = { hiddenTurn: '', maskedTurn: '', maskedRoller: '' };
+  const live = {} as Record<Who, Roll[]>;
+  let before: ReturnType<typeof getState>;
+  const rollIds = () => Object.values(made3);
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    await prisma.map.update({
+      where: { id: mapId },
+      data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, name: KEPT_NAME, nameHidden: true } : t))), lightingEnabled: false, wallSegments: toJson([]) },
+    });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const place = (tokenId: string) => ({ ...getState(campaignId).combatants[0], tokenId, mapId, name: tokenId, characterId: null });
+    const turnOf = (tokenId: string) => setState(campaignId, { ...getState(campaignId), active: true, round: 4, currentTokenId: tokenId, combatants: ['pc', 'orc', HIDDEN_TOKEN].map(place) });
+    const roll = async (who: Who, data: object) => {
+      const made = (await sockets[who].timeout(10000).emitWithAck('dice.roll', { expression: '1d20', kind: 'check', ...data })) as { ok: boolean; id: string };
+      expect(made).toMatchObject({ ok: true });
+      return made.id;
+    };
+    turnOf(HIDDEN_TOKEN);
+    made3.hiddenTurn = await roll('alice', { purpose: 'Athletics', characterName: 'Aldra', tokenId: 'pc', mapId });
+    turnOf('orc');
+    made3.maskedTurn = await roll('alice', { purpose: 'Athletics', characterName: 'Aldra', tokenId: 'pc', mapId });
+    made3.maskedRoller = await roll('gm', { purpose: 'Stealth', characterName: KEPT_NAME, tokenId: 'orc', mapId });
+    await barrier();
+    for (const who of WHO) live[who] = heard[who].filter(([e]) => e === 'dice.rolled').map(([, p]) => p as Roll).filter((r) => rollIds().includes(r.id));
+    // Shown to the table afterwards: the history says what was said then.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, visible: true }))) } });
+  });
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  const read = async (who: Who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    return ((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls.filter((r) => rollIds().includes(r.id));
+  };
+  const fights = (rolls: Roll[]) => Object.fromEntries(Object.entries(made3).map(([step, id]) => [step, rolls.find((r) => r.id === id)?.fight]));
+
+  it('tells the GM all of it, live and in the history, so its absence below is meaningful', async () => {
+    const turn = { tokenId: 'orc', name: 'Unknown creature', realName: KEPT_NAME };
+    const all = {
+      hiddenTurn: { round: 4, turn: { tokenId: HIDDEN_TOKEN, name: 'Unknown creature', realName: HIDDEN_NAME }, tokenId: 'pc' },
+      maskedTurn: { round: 4, turn, tokenId: 'pc' }, maskedRoller: { round: 4, turn, tokenId: 'orc' },
+    };
+    expect(fights(live.gm)).toEqual(all);
+    expect(fights(await read('gm'))).toEqual(all);
+  });
+
+  it.each(MEMBERS)('%s reads the round, no hidden turn, no kept name and no token of an unknown roller', async (who) => {
+    const turn = { tokenId: 'orc', name: 'Unknown creature' };
+    const history = await read(who);
+    for (const rolls of [live[who], history]) {
+      expect(fights(rolls)).toEqual({ hiddenTurn: { round: 4, turn: null, tokenId: 'pc' }, maskedTurn: { round: 4, turn, tokenId: 'pc' }, maskedRoller: { round: 4, turn } });
+      const text = JSON.stringify(rolls);
+      for (const kept of [KEPT_NAME, HIDDEN_NAME, HIDDEN_TOKEN, 'realName', 'toldTurn', 'toldToken']) expect(text).not.toContain(kept);
+    }
+    expect(outsideAllowlist(heard[who].filter(([e]) => e === 'dice.rolled'), ALLOWED(false)[who as Member])).toEqual([]);
   });
 });
 
