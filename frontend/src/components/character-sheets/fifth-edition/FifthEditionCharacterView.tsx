@@ -123,7 +123,6 @@ import {
   OUT_OF_USE,
   SHEET_LINE,
   TILE_LABEL,
-  TILE_PILL,
   VITAL_HP_BAR,
   VITAL_HP_FILL,
   VITAL_LINE,
@@ -315,7 +314,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const stored = character.data as FifthEditionCharacterData;
   // The form the sheet holds, and the page shown: the form's stat block or the character's own sheet. A new form opens on its stat block.
   // Without the form's page (no table joined) the own sheet still counts as a form's: it says so and locks alike.
-  const held = printable ? null : stored.hp?.form ?? null;
+  const held = stored.hp?.form ?? null;
   const heldKey = held ? held.effectId ?? held.creatureId : null;
   const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
   const form = held && formView && ownShownIn !== heldKey ? held : null;
@@ -552,7 +551,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       <React.Fragment key={i}>{i > 0 && <span aria-hidden="true" className={PROSE_HAIRLINE} />}<span className="whitespace-nowrap">{part}</span></React.Fragment>
                     ))}
                   </p>
-                  {formView?.onRevert && <button type="button" onClick={formView.onRevert} aria-label={`Revert from ${held.name}`} className={cn(TILE_PILL, 'hit-44 -my-1 pointer-coarse:h-8!')}><span className={CAP}>Revert</span></button>}
+                  {formView?.onRevert && <button type="button" onClick={formView.onRevert} aria-label={`Revert from ${held.name}`} className={cn(SHEET_CHIP, '-my-1 min-h-11')}><span className={CAP}>Revert</span></button>}
                 </div>
               )}
               {!form && <>

@@ -105,7 +105,7 @@ export interface FormStartRequest {
 }
 export type FormStartAck = { ok: true; form: FifthEditionForm; view: FormView } | { ok: false; error: string };
 /** A creature the character's feature allows as a form, as `character.form.options` lists it (backend services/transform.ts formOptions). */
-export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null }
+export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
 /** `limit`: what the list was chosen by, for the line above it. */
 export type FormOptionsAck = { ok: true; options: FormOption[]; limit: Pick<TransformRule, 'maxCr' | 'types' | 'noSpeeds'> } | { ok: false; error: string };
 /**

@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (the beasts a druid may become)
-- On the sheet, "Use" at the Wild Shape feature lists the beasts the druid may become now, with the level's limit, challenge rating, type and speeds, and a press takes the shape; the sheet then shows the form and ends it with "Revert". For the character's player and the DM, at a joined table.
+- On the sheet, "Use" at the Wild Shape feature lists the beasts the druid may become now, with the level's limit, challenge rating, size and speeds, and a press takes the shape; the sheet then shows the form and ends it with "Revert". While in a form, every change of hit points on the sheet reaches the form first. For the character's player and the DM, at a joined table.
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts. A druid dead of exhaustion (level 6) takes no form, and a running Wild Shape ends.
 

@@ -35,7 +35,7 @@ const druid = (): FifthEditionCharacterData => ({
 } as unknown as FifthEditionCharacterData);
 const viewOf = (mind: 'own' | 'form' = 'own', onRevert = vi.fn()): SheetForm => ({
   ...formView(druid(), { name: 'Black Bear', statBlock: BEAR }, { mind, keepsProficiencies: mind === 'own' }, 3),
-  printed: BEAR, keepsProficiencies: mind === 'own', timeLeft: '112 min', onRevert,
+  printed: BEAR, keepsProficiencies: mind === 'own', timeLeft: '112 min left', onRevert,
   attacks: [{ name: 'Bite', attackBonus: 3, damageRoll: '1d6 + 2', damageType: 'piercing', range: 5 }],
 });
 const character = (data = druid()) => ({ ...fifthEditionCharacter(), data }) as never;
@@ -74,15 +74,20 @@ describe('the sheet of a character in a form', () => {
     const revert = vi.fn();
     render(<FifthEditionCharacterView character={character()} form={viewOf('own', revert)} onRoll={vi.fn()} />);
     expect(screen.getByRole('heading', { level: 2, name: 'Black Bear' })).toBeTruthy();
-    expect(document.querySelector('[data-sheet-header]')?.textContent).toContain('Black BearWild Shape112 minRevert');
+    expect(document.querySelector('[data-sheet-header]')?.textContent).toContain('Black BearWild Shape112 min leftRevert');
     expect(document.querySelector('[data-hit-points]')?.textContent).toBe('14 +5 / 19');
     expect(document.querySelector('[data-own-hit-points]')?.textContent).toBe('Tamsin 31 / 31');
     expect(block().textContent).toContain('11 (natural armor)');
-    expect(block().textContent).toContain('40 ft., climb 30 ft.');
+    expect(block().textContent).toContain('Walk 40 ft.Climb 30 ft.');
     expect(block().textContent).toContain('Keen Smell.');
     expect(block().textContent).not.toMatch(/Yours|\bForm\b/);
     await userEvent.click(screen.getByRole('button', { name: 'Revert from Black Bear' }));
     expect(revert).toHaveBeenCalledOnce();
+  });
+
+  it('shows the page on a sheet that offers Print, as the table\'s own and the DM\'s do', () => {
+    render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} printable />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Black Bear' })).toBeTruthy();
   });
 
   it('rolls the higher save, a check, a skill and the attack through the sheet\'s roll', async () => {
@@ -143,7 +148,7 @@ describe('the sheet of a character in a form', () => {
     expect(screen.getAllByText(/held items are out of use until you revert from Black Bear/)).toHaveLength(1);
     expect(within(document.querySelector('[data-equipment-places]') as HTMLElement).getByText('Leather Armor')).toBeTruthy();
     // The state and its Revert stand in both heads.
-    expect(document.querySelector('[data-form-state]')?.textContent).toBe('Wild Shape112 minRevert');
+    expect(document.querySelector('[data-form-state]')?.textContent).toBe('Wild Shape112 min leftRevert');
   });
 
   const withWeapon = (over: object = {}) => ({
@@ -288,7 +293,7 @@ describe('the sheet of a character in a form', () => {
     const text = block().textContent!;
     expect(text).toContain('natural armor');
     expect(text).toMatch(/Initiative\+0/);
-    expect(text).toContain('40 ft., climb 30 ft.');
+    expect(text).toContain('Walk 40 ft.Climb 30 ft.');
     expect(document.querySelector('[data-own-hit-points]')?.textContent).toBe('Tamsin 31 / 31');
   });
 

@@ -253,7 +253,8 @@ async function libraryCreature(member: FormMember, creatureId: string) {
 }
 
 /** A creature a character may become, as `character.form.options` lists it: these five fields and no other. */
-export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null }
+/** `picture`: the creature's own, where the app serves it to the viewer. */
+export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null; picture?: string }
 
 /** What the list of options is limited to, for the line above it. */
 export type FormLimit = Pick<TransformRule, 'maxCr' | 'types' | 'noSpeeds'>;
@@ -283,15 +284,16 @@ export async function formOptions(member: FormMember, characterId: string): Prom
     c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())));
   const creatures = await prisma.creatureTemplate.findMany({
     where: { id: { in: ofType.map((c) => c.id) } },
-    select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
+    select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true },
     // A fixed order: of two that read the same below, the same one stands for both every time.
     orderBy: { id: 'asc' },
   });
   const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
-  const options = creatures.filter((c) => formRefusal(c, rule) === null).map((c): FormOption => {
+  const options = await Promise.all(creatures.filter((c) => formRefusal(c, rule) === null).map(async (c): Promise<FormOption> => {
     const block = rec(c.statBlock);
-    return { id: c.id, name: c.name, challengeRating: c.challengeRating ?? text(block.challengeRating), creatureType: c.creatureType ?? text(block.creatureType), speed: text(block.speed) };
-  });
+    const picture = await servedPicture(c.imageUrl, member.userId);
+    return { id: c.id, name: c.name, challengeRating: c.challengeRating ?? text(block.challengeRating), creatureType: c.creatureType ?? text(block.creatureType), speed: text(block.speed), ...(picture && { picture }) };
+  }));
   const challenge = (o: FormOption) => parseChallengeRating(o.challengeRating) ?? 0;
   const distinct = new Map(options.map((o) => [JSON.stringify([o.name.toLowerCase(), o.challengeRating, o.creatureType, o.speed]), o]));
   const { maxCr, types, noSpeeds } = rule;
@@ -654,7 +656,11 @@ async function pictureFor(userId: string, sheet: unknown): Promise<string | null
   const form = formOf(sheet);
   if (!form) return null;
   const row = await prisma.creatureTemplate.findFirst({ where: { id: form.creatureId }, select: { imageUrl: true } });
-  const url = row?.imageUrl ?? null;
+  return servedPicture(row?.imageUrl ?? null, userId);
+}
+
+/** `url` where the app serves it to `userId` (an asset they may read), else null. */
+async function servedPicture(url: string | null, userId: string): Promise<string | null> {
   const assetId = extractAssetId(url);
   return url && assetId && (await canReadAssetById(assetId, userId, false)) ? url : null;
 }

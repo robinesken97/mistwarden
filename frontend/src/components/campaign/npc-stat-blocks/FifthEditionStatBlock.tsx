@@ -15,7 +15,7 @@ import { formatSaveList, formatSkillList } from './statBlockProficiency';
 import { ABILITY_KEYS, abilityModifier, formatModifier, skillLabel } from '@/utils/rules/fifthEdition';
 import { SHEET_COLUMN } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { SheetHead } from '@/components/character-sheets/fifth-edition/components/SheetHead';
-import { Fact, FactList, DamageWords, FACT_ICON, SenseParts, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
+import { Fact, FactList, DamageWords, FACT_ICON, PART_ICON, SenseParts, parseSenses, speedParts } from '@/components/character-sheets/fifth-edition/components/FactList';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { cn } from '@/utils/cn';
 
@@ -240,9 +240,11 @@ const FACT_BOX = 'rounded-xl bg-ink/5 p-4 text-sm leading-5';
 /** The block across a sheet: hit points beside the facts, the spell held, the abilities, then the actions, skills and traits, and the standard actions; one column on a phone, in that order. */
 function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; parts: StatBlockSheetParts }) {
   // shortcut: the paw and the eye stand in until the owner has picked the symbols for type and senses.
+  // As the picker's row shows them (Walk, Climb, each with its symbol); a speed that names none of them stays as printed.
+  const speeds = speedParts(b.speed, cn(PART_ICON, 'text-ink-secondary'), 14);
   const facts: Array<[string, ReactNode, ReactNode]> = [
     ['Armor Class', <Shield className={FACT_ICON} />, `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
-    ['Speed', <Footprints className={FACT_ICON} />, b.speed],
+    ['Speed', <Footprints className={FACT_ICON} />, speeds.length ? <p className="parts-line"><span className="library-row-parts">{speeds}</span></p> : b.speed],
     ['Initiative', <Zap className={FACT_ICON} />, parts.initiative],
     ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
     ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities && <DamageWords text={b.damageVulnerabilities} />],
@@ -253,7 +255,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
   ];
   // A dash is the library's "none" (Languages): it says nothing.
   const shown = facts.filter((f) => !!f[2] && f[2] !== '\u2014');
-  const row = ([label, icon, value]: (typeof facts)[number]) => <Fact key={label} label={label} icon={icon} parts={label === 'Senses'}>{value}</Fact>;
+  const row = ([label, icon, value]: (typeof facts)[number]) => <Fact key={label} label={label} icon={icon} parts={label === 'Senses' || (label === 'Speed' && speeds.length > 0)}>{value}</Fact>;
   const entries = (items: Entry[] | undefined) => !!items?.length && (
     <div className="flex flex-col gap-4">
       {items.map((item) => (

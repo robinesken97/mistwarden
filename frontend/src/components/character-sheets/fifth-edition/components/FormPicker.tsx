@@ -5,16 +5,14 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Footprints } from 'lucide-react';
-import ActionIcon from '@/components/ui/ActionIcon';
 import { Hint } from '@/components/ui/Block';
 import { tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
 import type { FormShapeActions } from '@/components/character/useSheetForm';
 import type { FormOptionsAck } from '@/services/socket';
 import { creatureTypeIcon } from '@/utils/tokenIcons';
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
-import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 import { crText } from '@/utils/rules/transform';
+import { speedParts } from './FactList';
 import { PickerDialog } from './LibraryPicker';
 
 /** A short list needs no search field. */
@@ -23,8 +21,6 @@ const SEARCH_FROM = 8;
 const DEAF_MS = 350;
 /** An 18 px symbol before its word, centred on the word's capitals (rules §5). */
 const SYMBOL = 'mr-1 inline-block size-[1.125rem] [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
-const MOVES = ['fly', 'swim', 'climb', 'burrow'] as const;
-const MOVE_WORD = { fly: 'Fly', swim: 'Swim', climb: 'Climb', burrow: 'Burrow' };
 const BARRED_WORD = { fly: 'flying', swim: 'swimming', climb: 'climbing', burrow: 'burrowing' };
 
 type Listed = Extract<FormOptionsAck, { ok: true }>;
@@ -35,20 +31,6 @@ export function limitLine({ types, maxCr, noSpeeds }: Listed['limit']): string {
   const cr = maxCr === null ? '' : ` up to CR ${crText(maxCr)}`;
   const barred = noSpeeds.length ? `, no ${noSpeeds.map((s) => BARRED_WORD[s]).join(' or ')} speed` : '';
   return `${kinds}${cr}${barred}.`;
-}
-
-/** A printed speed ("40 ft., climb 30 ft.") as one part a movement, each with its symbol (burrowing has none: its word alone). */
-function speedParts(speed: string | null): React.ReactNode[] {
-  if (!speed) return [];
-  const walk = npcWalkSpeed(speed);
-  const moves = [
-    ...(walk ? [{ word: 'Walk', feet: walk, icon: <Footprints className={SYMBOL} strokeWidth={2} aria-hidden="true" /> }] : []),
-    ...MOVES.flatMap((kind) => {
-      const feet = npcSpeedOf(speed, kind);
-      return feet ? [{ word: MOVE_WORD[kind], feet, icon: kind === 'burrow' ? null : <ActionIcon name={kind} size={18} className={SYMBOL} /> }] : [];
-    }),
-  ];
-  return moves.map(({ word, feet, icon }) => <span key={word} className="whitespace-nowrap">{icon}{word} {feet} ft.</span>);
 }
 
 export function FormPicker({ title, icon, shape, onClose }: {
@@ -73,17 +55,21 @@ export function FormPicker({ title, icon, shape, onClose }: {
   }, [answer]);
   const listed = answer?.ok ? answer.options : [];
   const wanted = search.trim().toLowerCase();
+  // Where only one type may be taken (Wild Shape: beasts), a row says the size alone: "Medium", not "Medium beast".
+  const only = answer?.ok && answer.limit.types.length === 1 ? new RegExp(`\\s+${answer.limit.types[0]}\\b.*`, 'i') : null;
   const rows = listed.filter((o) => o.name.toLowerCase().includes(wanted)).map((o) => ({
     id: o.id,
     name: o.name,
-    symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), ring: hueColour(TOKEN_HUES[tokenKind('npc', null)]) },
-    parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [o.creatureType] : []), ...speedParts(o.speed)],
+    // The creature's own picture, as its page shows it; else its type's symbol.
+    symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), picture: o.picture, ring: hueColour(TOKEN_HUES[tokenKind('npc', null)]) },
+    parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : []), ...speedParts(o.speed, SYMBOL, 18)],
   }));
   return (
     <PickerDialog
       title={title}
       icon={icon}
       what="beasts"
+      size="lg"
       search={search}
       onSearch={setSearch}
       filters={null}

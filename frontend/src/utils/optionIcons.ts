@@ -39,6 +39,8 @@ export const CHOICE_RING = 'var(--color-info-ink)';
 /** What the disc of a choice's option draws (components/campaign/TokenSymbol SymbolDisc): a picture, or a line icon or damage symbol in the current colour. `tint` fills the disc (a dragon's). */
 export interface DiscSymbol {
   src?: string;
+  /** A creature's own picture, filling the disc inside its ring; `src` stands where there is none. */
+  picture?: string;
   ring: string;
   icon?: ComponentType<{ className?: string; strokeWidth?: number }>;
   damage?: DamageType;

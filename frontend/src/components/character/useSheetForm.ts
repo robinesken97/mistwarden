@@ -89,7 +89,7 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
     // The server's print is the creature's own block, cut to what the form reads (rules/transform.ts formPrinted).
     printed: page.view.printed as NpcStatBlock,
     picture: page.picture,
-    timeLeft: page.remainingRounds === null ? undefined : roundsInWords(page.remainingRounds),
+    timeLeft: page.remainingRounds === null ? undefined : `${roundsInWords(page.remainingRounds)} left`,
     onRevert: canEdit && page.canRevert ? () => change(() => socket.revertForm(character.id)) : undefined,
   } : undefined;
   const shape: FormShapeActions | undefined = canEdit && socket && character.campaignId ? {

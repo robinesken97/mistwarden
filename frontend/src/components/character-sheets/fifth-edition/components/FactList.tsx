@@ -9,7 +9,9 @@
 // ============================================
 
 import type { ReactNode } from 'react';
-import { Ruler } from 'lucide-react';
+import { Footprints, Ruler } from 'lucide-react';
+import ActionIcon from '@/components/ui/ActionIcon';
+import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 import { cn } from '@/utils/cn';
 import { conditionKey } from '@/utils/conditions';
 import { conditionState, type StateKind } from '@/utils/tokenStates';
@@ -48,6 +50,25 @@ export function Fact({ icon, label, children, parts = false, bare = false }: { i
 
 /** A value that says nothing ("None"): muted. */
 export const NoFact = ({ children = 'None' }: { children?: ReactNode }) => <span className="text-ink-muted">{children}</span>;
+
+// ── Speeds ──
+
+const MOVES = ['fly', 'swim', 'climb', 'burrow'] as const;
+const MOVE_WORD = { fly: 'Fly', swim: 'Swim', climb: 'Climb', burrow: 'Burrow' };
+
+/** A printed speed ("40 ft., climb 30 ft.") as one part a movement, each with its symbol (burrowing has none: its word alone). */
+export function speedParts(speed: string | null | undefined, symbol: string, size: number): ReactNode[] {
+  if (!speed) return [];
+  const walk = npcWalkSpeed(speed);
+  const moves = [
+    ...(walk ? [{ word: 'Walk', feet: walk, icon: <Footprints className={symbol} strokeWidth={2} aria-hidden="true" /> }] : []),
+    ...MOVES.flatMap((kind) => {
+      const feet = npcSpeedOf(speed, kind);
+      return feet ? [{ word: MOVE_WORD[kind], feet, icon: kind === 'burrow' ? null : <ActionIcon name={kind} size={size} className={symbol} /> }] : [];
+    }),
+  ];
+  return moves.map(({ word, feet, icon }) => <span key={word} className="whitespace-nowrap">{icon}{word} {feet} ft.{word === 'Fly' && /hover/i.test(speed) && ' (hover)'}</span>);
+}
 
 // ── Senses ──
 

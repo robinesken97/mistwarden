@@ -281,7 +281,7 @@ function grouped(rows: Row[]): Array<{ group?: string; rows: Row[] }> {
 /** The hit count's word: "1 spell", "3 spells". */
 const hits = (n: number, what: string) => `${n} ${n === 1 ? what.replace(/s$/, '') : what}`;
 
-export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, onDone, action = 'Add', chosenId, toggles, summary = toggles?.summary, noSearch = toggles?.noSearch }: {
+export function PickerDialog({ campaignId, title, icon, what, search, onSearch, filters, query, total, rows, groupPicture, onPick, onClose, onDone, action = 'Add', chosenId, toggles, summary = toggles?.summary, noSearch = toggles?.noSearch, size }: {
   /** Left out for a list that is not the item or spell library (feats): nothing to read again. */
   campaignId?: string | null;
   title: string;
@@ -310,6 +310,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   /** The same two as `toggles` holds them, for a picker that takes one. */
   summary?: React.ReactNode;
   noSearch?: boolean;
+  /** A wider dialog, for rows whose facts need it (beasts and their speeds). */
+  size?: 'lg';
 }) {
   const [said, setSaid] = useState<PickReply>('');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -401,6 +403,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       onClose={onClose}
       title={title}
       icon={icon}
+      size={size}
       layer="overlay"
       fitContent
       closeDisabled={toggles?.busy}

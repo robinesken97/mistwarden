@@ -713,6 +713,10 @@ describe('the sheet', () => {
     } });
     const mole = await beast(`Mole ${runId}`, '0', 3, '20 ft., burrow 10 ft.', `/api/assets/tokens/${picture.id}`);
     try {
+      // The list to choose from shows it by the same rule: to the GM, not to the druid's player.
+      const listed = async (socket: ClientSocket) => ((await call(socket, 'character.form.options', { characterId: druid })) as Answer & { options: Array<{ id: string; picture?: string }> }).options.find((o) => o.id === mole.id);
+      expect(await listed(gm)).toMatchObject({ picture: `/api/assets/tokens/${picture.id}` });
+      expect(await listed(owner)).not.toHaveProperty('picture');
       // Wren has no token: the picture is used nowhere a player is shown it, so only its uploader (the GM) is served it.
       expect((await call(gm, 'character.form.start', { characterId: wizard, creatureId: mole.id, source: { kind: 'spell', name: 'True Polymorph', casterCharacterId: wizard } })).ok).toBe(true);
       expect(await call(gm, 'character.form.view', { characterId: wizard })).toMatchObject({ ok: true, picture: `/api/assets/tokens/${picture.id}` });

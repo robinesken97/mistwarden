@@ -72,7 +72,7 @@ describe('the button on the Wild Shape row', () => {
     await userEvent.click(button()!);
     const dialog = within(screen.getByRole('dialog'));
     expect(await dialog.findByText('Beasts up to CR 1/4, no flying or swimming speed.')).toBeInTheDocument();
-    for (const fact of ['CR 1/4', 'Medium beast', 'Walk 40 ft.', 'Climb 30 ft.']) expect(dialog.getByText(fact)).toBeInTheDocument();
+    for (const fact of ['CR 1/4', 'Medium', 'Walk 40 ft.', 'Climb 30 ft.']) expect(dialog.getByText(fact)).toBeInTheDocument();
     // A short list needs no search field.
     expect(dialog.queryByRole('searchbox')).not.toBeInTheDocument();
     await armed();
@@ -165,7 +165,7 @@ describe('the form on the sheet', () => {
     const hook = renderHook(() => useHarness({ socket, data: sheet(0, 4, form) }));
     await flush();
     const shown = hook.result.current.actions.sheetProps.form!;
-    expect(shown).toMatchObject({ ac: 13, keepsProficiencies: true, timeLeft: '2 hours' });
+    expect(shown).toMatchObject({ ac: 13, keepsProficiencies: true, timeLeft: '2 hours left' });
     act(() => { shown.onRevert!(); shown.onRevert!(); });
     await flush();
     expect(calls.revertForm.mock.calls).toEqual([['c1']]);
@@ -270,7 +270,7 @@ describe('hit points in a form', () => {
     await act(async () => { await live().cast!({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, overchannel: true, damage: { expression: '8d6', purpose: 'Fireball (Fire)' } }); });
     await flush();
     expect(sent()[1]).toEqual({ characterId: 'c1', delta: -9 });
-    expect(saved().at(-1)).toMatchObject({ overchannelUsed: 2, hp: { current: 15, form: { current: 5 } } });
+    expect(saved()[saved().length - 1]).toMatchObject({ overchannelUsed: 2, hp: { current: 15, form: { current: 5 } } });
   });
 
   it('heals the form on a long rest, beside the druid\'s own, and leaves it on a short one', async () => {
@@ -283,13 +283,13 @@ describe('hit points in a form', () => {
     act(() => { actions.sheetProps.onRest!('short'); });
     await userEvent.click(screen.getByRole('button', { name: 'Short rest' }));
     await flush();
-    expect(calls.emitCharacterHpUpdate).not.toHaveBeenCalled();
+    expect((calls as Record<string, unknown>).emitCharacterHpUpdate).not.toHaveBeenCalled();
     act(() => { actions.sheetProps.onRest!('long'); });
     expect(screen.getByText('Wolf hit points 5 → 11')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Long rest' }));
     await flush();
-    expect((calls.emitCharacterHpUpdate as ReturnType<typeof vi.fn>).mock.calls).toEqual([[{ characterId: 'c1', delta: 6 }]]);
-    expect(saved().at(-1)!.hp).toMatchObject({ current: 20, form: { current: 5 } });
+    expect(((calls as Record<string, unknown>).emitCharacterHpUpdate as ReturnType<typeof vi.fn>).mock.calls).toEqual([[{ characterId: 'c1', delta: 6 }]]);
+    expect(saved()[saved().length - 1].hp).toMatchObject({ current: 20, form: { current: 5 } });
   });
 
   it('refuses them away from the table, and spends no healing potion', async () => {
