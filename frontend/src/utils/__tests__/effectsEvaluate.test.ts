@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BreakdownTerm } from '../rules/fifthEdition';
 import { collectModifiers, rollReasons, sheetModifiers, statTerms, type Effect, type Modifier, type RollSelector, type SourcedModifier } from '../rules/effects';
+import { rollDiceExpression, rollDiceTerms } from '../rules/effects/evaluate';
 import {
   fifthEditionArmorClassBreakdown,
   fifthEditionSaveBreakdown,
@@ -59,6 +60,24 @@ describe('the same spell from two casters counts once', () => {
     ['two marks on two creatures', [speed(1, { markTargetId: 'a' }), speed(1, { markTargetId: 'b' })], [1, 1]],
   ])('%s', (_name, applied, expected) => {
     expect(statTerms(['speed.walk'], mods(...applied), sheet()).map((t) => t.amount)).toEqual(expected);
+  });
+});
+
+describe('a spell on the sheet by hand and on the table at once counts once', () => {
+  const bless = (over: Partial<Effect> = {}): Effect => ({ ...effect('Bless', { kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }), concentration: true, ...over });
+  const byHand = (name: string) => sheet({ activeEffects: [{ id: 'a1', name, modifiers: bless().modifiers }] });
+  const dice = (data: unknown, ...applied: Effect[]) => rollDiceExpression(rollDiceTerms(['save.all'], collectModifiers({ sheet: data, applied }), data));
+
+  it('the table\'s counts, the sheet\'s entry of the same name does not; alone it does', () => {
+    expect(dice(byHand('Bless'), bless())).toBe('+1d4');
+    expect(dice(byHand(' bless '), bless())).toBe('+1d4');
+    expect(dice(byHand('Bless'))).toBe('+1d4');
+    expect(dice(byHand('Bless'), bless({ off: true }))).toBe('+1d4');
+  });
+
+  it('another name, or a table effect that is no running spell, adds', () => {
+    expect(dice(byHand('Prayer'), bless())).toBe('+1d4+1d4');
+    expect(dice(byHand('Bless'), bless({ concentration: undefined }))).toBe('+1d4+1d4');
   });
 });
 
