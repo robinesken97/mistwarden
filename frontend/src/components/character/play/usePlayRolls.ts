@@ -156,8 +156,8 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     return rolled;
   };
 
-  // The reroll rules of a 5E sheet's features count at a table (Halfling Lucky); the server refuses the field for another system.
-  const rollsFor = character.gameSystem === 'FIFTH_EDITION' ? { characterId: character.id } : {};
+  // Whose sheet it is, for the server to name it by. The reroll rules of a 5E sheet's features count at a table (Halfling Lucky); the server refuses the field for another system.
+  const rollsFor = { sheetId: character.id, ...(character.gameSystem === 'FIFTH_EDITION' && { characterId: character.id }) };
 
   const roll: SheetRollHandler = async (expression, purpose, damageParts, weapon) => {
     feedback.sent();
@@ -177,7 +177,7 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
   };
 
   const rollTotal = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => (atTable && socket
-    ? rollForTotal(socket, tableRoll, { expression, purpose, damageParts, characterName: character.name })
+    ? rollForTotal(socket, tableRoll, { expression, purpose, damageParts, sheetId: character.id, characterName: character.name })
     : Promise.resolve(rollHere(expression, purpose, damageParts)));
 
   const rollForetold = async (value: number, expression: string, purpose: string) => {

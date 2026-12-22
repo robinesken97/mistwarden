@@ -573,6 +573,20 @@ export function srdSpellEffect(name: string): Effect | undefined {
   return effect ? (JSON.parse(JSON.stringify(effect)) as Effect) : undefined;
 }
 
+/**
+ * Concentration spells of the table that go on when no creature has their effect any more, so its end is not theirs: what
+ * they made stays (Web's strands, Entangle's plants, Mislead's double, the aura of Pass without Trace, the objects Faerie
+ * Fire outlines), the mark moves to a new creature (Hunter's Mark), or the creature hit is still held (Branding Smite).
+ */
+const GO_ON_WITHOUT_EFFECT: ReadonlySet<string> = new Set(['web', 'entangle', 'mislead', 'pass without trace', 'faerie fire', "hunter's mark", 'branding smite']);
+
+/** Whether a concentration spell of the table is nothing but its effect, so it is over once the last creature loses it. False for a spell the table lacks. */
+export function effectIsWholeSpell(name: string): boolean {
+  // The options of a spell (Bestow Curse) do not differ in concentration: the first one tells.
+  const effect = SRD_SPELL_EFFECTS[spellKey(name)] ?? SRD_SPELL_EFFECTS[srdSpellVariants(name)[0]?.key];
+  return effect?.concentration === true && !GO_ON_WITHOUT_EFFECT.has(spellKey(name));
+}
+
 /** One instance mapping row, as services/featureMappings.ts mappingRows gives it (resync.ts MappingRow). */
 export interface SpellMappingRow { kind: string; owner: string; name: string; mapping: Pick<FeatureMapping, 'effects'> }
 

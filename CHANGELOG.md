@@ -8,6 +8,28 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A tapped trigger's card has **Set off trigger** for the DM. A creature selected before the tap, or with the card open, is the one that set it off. The card closes once it has gone off, and the card to resolve says who set it off instead of who walked in.
 - A door that is locked, or shut and held by an Arcane Lock, has **Knock** in the DM's door menu. A notice says what it did, or why it did not.
 
+### Added (the beasts a druid may become)
+- The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
+- Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.
+
+### Fixed (an ended effect ends its concentration)
+- When the last effect of a concentration spell ends, the caster's concentration on it ends too, and damage asks for no more saves, where the effect is the whole spell (Bless, Hold Person). It stays while another creature or an area still has the spell, and for a spell that goes on without a creature in it (Web, Entangle, Hunter's Mark, Branding Smite, Faerie Fire, Mislead, Pass without Trace) or that the SRD effects do not hold by concentration (Heat Metal, Eyebite). A spell's full duration, Dispel Magic and a long rest end it for every spell.
+
+### Added (what a roll belongs to)
+- A roll keeps what it belongs to, for the dice log to come: damage from the sheet, the roll menu, the inventory and a creature's card names the attack it follows, an attack says whether it is a critical hit (from 19 with Improved Critical), and a roll in a running fight carries the round, whose turn it is and the token that rolled. Players are told a turn as the turn order names it to them, never a hidden creature's. Older rolls and older clients keep working.
+- The dice log says a die that was rolled again and why ("Lucky: 1 → 14"), which only the stored roll knew.
+
+### Fixed (names of creatures in rolls and the chat)
+- A roll from an NPC's sheet names the creature to the players only as its token does, whatever the roll spends (a foretold d20, an extra d20, a reroll, a granted die), wherever the sheet was opened and whether the DM or the player of an NPC companion rolls, and no longer tells them the names of its features. The dice log says the same after a reload. Where the creature has a token that no player sees, also on a map being prepared, the DM's rolls are secret unless the DM says otherwise (the player of an NPC companion still sees them); with no token anywhere they stay public, as "Unknown creature".
+- What an NPC's sheet says in the chat (a cast, an item used) goes where its rolls go: to the players who see the creature, under its token's name, and to the DM alone for a hidden token, on a map being prepared or with secret rolls. With no token anywhere everyone reads it, as "Unknown creature". A player's own character is named as before, and so is a sheet of the DM's that was never marked as an NPC and has no token.
+
+### Fixed (extra dice on attacks)
+- A critical hit also doubles the dice put on the damage roll from "Can be added" (Sneak Attack, Divine Smite); flat bonuses stay as they are.
+- With Improved Critical (or Superior Critical), a 19 (or 18) on a weapon attack is a critical hit: the sheet offers the critical damage, as for a 20. A spell attack still needs a 20, on the sheet and in the combat log.
+- Rage's bonus is offered only on a melee attack made with Strength, Divine Strike's die is radiant, and a feature named like "Sneak Attack (2d6)" follows the Sneak Attack rule and keeps the damage type symbols in the log.
+- Bless and Bane dice are rolled with attacks from the sheet and the roll picker, spell attacks included; a GM-only effect stays out of an open roll, which the attack's roll menu says, and a natural 20 still counts with them.
+- A rider switched off by hand on an attack is on again at the next cast of its spell, and Spiritual Weapon no longer gets Dueling's +2 damage.
+
 ### Fixed (small numbers of the 5E rules)
 - Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
 - Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). A hidden Hunter's Mark keeps its row under the weapon, its switch off. The sheet's roll menu tells the DM where one was left out. Secret rolls count them.

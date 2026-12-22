@@ -45,7 +45,7 @@ import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { withMapsLocked } from '../utils/mapTokens';
-import { sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
+import { parseChallengeRating, sheetClassLevel, sheetProficiencyBonus } from '../utils/rules/fifthEdition';
 import { SRD_FEATURES, mappingKeyParts, type FeatureMapping } from '../utils/rules/effects/srdFeatures';
 import { mappingName, type MappingRow } from '../utils/rules/effects/resync';
 import { readFeatureUses } from '../utils/featureEntries';
@@ -55,20 +55,23 @@ import {
 } from '../utils/rules/transform';
 import type { Effect } from '../utils/rules/effects/model';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { heldEffectsOn } from '../utils/sheetConditions';
+import { heldEffectsOn, sheetConditions } from '../utils/sheetConditions';
+import { INCAPACITATING } from '../utils/creatureState';
+import { preferBookRows } from '../utils/preferBookRows';
 import { extractAssetId } from '../utils/asset-urls';
 import { canReadAssetById } from './permissions';
 import { TokenSizeSchema } from '../validators/tokens';
 import { broadcastMapData } from '../websocket/shared';
-import { emitCharacterUpdated } from '../websocket/utils';
+import { emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
 import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
 import { extractCharacterHp, readFormHp } from '../utils/characterHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
-import { resendEffects } from './effects';
-import { campaignLibrary } from './librarySources';
+import { endRows, resendEffects, type EndedRow } from './effects';
+import { endConcentrationOfEffects } from './areaConcentration';
+import { campaignLibrary, type CampaignLibrary } from './librarySources';
 
 /** A form as the sheet keeps it in `hp.form`. */
 export interface StoredForm {
@@ -227,14 +230,72 @@ export interface FormStart {
   source: { kind: 'feature' } | { kind: 'spell'; name: string; casterCharacterId?: string };
 }
 
-/** The creature `creatureId` as the campaign may use it: the instance's own or the campaign's, from a source its library lists (campaignLibrary). */
-async function libraryCreature(campaignId: string, creatureId: string) {
-  const { hidden } = await campaignLibrary(campaignId);
+/**
+ * The creatures a member may choose a form from: the instance's of a source the campaign's library lists (`hidden`,
+ * campaignLibrary), and for the GM the campaign's own, whose names may tell a player something.
+ */
+const choosable = (member: FormMember, hidden: CampaignLibrary['hidden']): Prisma.CreatureTemplateWhereInput => ({
+  AND: [
+    member.role === 'GM' ? { OR: [{ campaignId: null }, { campaignId: member.campaignId }] } : { campaignId: null },
+    { OR: [{ gameSystem: 'FIFTH_EDITION' }, { gameSystem: null }] },
+    hidden,
+  ],
+});
+
+/** The creature `creatureId`, where the member may choose it. */
+async function libraryCreature(member: FormMember, creatureId: string) {
+  const { hidden } = await campaignLibrary(member.campaignId);
   return prisma.creatureTemplate.findFirst({
-    where: { id: creatureId, AND: [{ OR: [{ campaignId: null }, { campaignId }] }, { OR: [{ gameSystem: 'FIFTH_EDITION' }, { gameSystem: null }] }, hidden] },
+    where: { id: creatureId, ...choosable(member, hidden) },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true, imageUrl: true, size: true },
   });
 }
+
+/** A creature a character may become, as `character.form.options` lists it: these five fields and no other. */
+export interface FormOption { id: string; name: string; challengeRating: string | null; creatureType: string | null; speed: string | null }
+
+/**
+ * The creatures the character's transforming feature allows now (Wild Shape), by challenge and then name, one per name
+ * (preferBookRows). For the character's owner and the GM; anyone else is answered as for a character that is not there.
+ */
+export async function formOptions(member: FormMember, characterId: string): Promise<FormOutcome<{ options: FormOption[] }>> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: member.campaignId }, select: { userId: true, gameSystem: true, data: true } });
+  if (!character || !mayRevert(member, character)) return refuse('Character not found');
+  if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
+  const found = featureLimits(character.data, await mappingRows());
+  if (!found) return refuse(NO_FEATURE);
+  const rule = featureRule(found.limits);
+  const { hidden, prefers } = await campaignLibrary(member.campaignId);
+  // One of a name before the rule is asked, as the library lists them; the stat blocks are read only for the types it allows.
+  const names = await prisma.creatureTemplate.findMany({ where: choosable(member, hidden), select: { id: true, name: true, source: true, campaignId: true, creatureType: true } });
+  const ofType = preferBookRows(names, prefers).filter((c) =>
+    c.creatureType === null || !rule.types.length || rule.types.some((t) => c.creatureType!.toLowerCase().includes(t.toLowerCase())));
+  const creatures = await prisma.creatureTemplate.findMany({
+    where: { id: { in: ofType.map((c) => c.id) } },
+    select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
+  });
+  const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  const options = creatures.filter((c) => formRefusal(c, rule) === null).map((c): FormOption => {
+    const block = rec(c.statBlock);
+    return { id: c.id, name: c.name, challengeRating: c.challengeRating ?? text(block.challengeRating), creatureType: c.creatureType ?? text(block.creatureType), speed: text(block.speed) };
+  });
+  const challenge = (o: FormOption) => parseChallengeRating(o.challengeRating) ?? 0;
+  return { ok: true, options: options.sort((a, b) => challenge(a) - challenge(b) || a.name.localeCompare(b.name)) };
+}
+
+const NOT_5E = 'Only a 5E character can take a creature\'s shape';
+const NO_FEATURE = 'The character has no feature that transforms';
+
+/** Why the character cannot use a feature now, or null: at 0 hit points, or by a condition that incapacitates (SRD 5.1: it can't take actions). */
+function cannotAct(sheet: unknown): string | null {
+  const own = rec(rec(sheet).hp).current;
+  if (typeof own === 'number' && own <= 0) return 'The character is at 0 hit points and can\'t take a form';
+  const held = conditionsOf(sheet);
+  const why = INCAPACITATING.find((c) => held.includes(c));
+  return why ? `The character is ${why} and can't take a form` : null;
+}
+
+const conditionsOf = (sheet: unknown): string[] => sheetConditions('FIFTH_EDITION', sheet).map((c) => c.toLowerCase());
 
 /**
  * Turn the character into the creature. The character's owner or the GM; a
@@ -248,8 +309,8 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   const character = await prisma.character.findFirst({ where: { id: data.characterId, campaignId }, select: { id: true, userId: true, gameSystem: true, data: true } });
   if (!character) return refuse('Character not found');
   if (!gm && character.userId !== member.userId) return refuse('You can only transform your own character');
-  if (character.gameSystem !== 'FIFTH_EDITION') return refuse('Only a 5E character can take a creature\'s shape');
-  const creature = await libraryCreature(campaignId, data.creatureId);
+  if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_5E);
+  const creature = await libraryCreature(member, data.creatureId);
   if (!creature) return refuse('Creature not found');
 
   let rule: TransformRule;
@@ -271,7 +332,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     spellLevel = spell.level;
   } else {
     const found = featureLimits(character.data, await mappingRows());
-    if (!found) return refuse('The character has no feature that transforms');
+    if (!found) return refuse(NO_FEATURE);
     rule = featureRule(found.limits);
     spends = found.spends;
   }
@@ -292,6 +353,8 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
     const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true } });
     if (!fresh) return refuse('Character not found');
     if (formOf(fresh.data)) return refuse('The character is in a form already: revert first');
+    const unable = data.source.kind === 'feature' ? cannotAct(fresh.data) : null;
+    if (unable) return refuse(unable);
     let sheet: unknown = fresh.data;
     if (spends) {
       const spent = spendUse(sheet, spends);
@@ -382,14 +445,16 @@ const mayRevert = (member: FormMember, character: { userId: string }): boolean =
  * End the character's form: off the sheet, its row ended, its tokens as they
  * looked, the table told. `onlyRow`: only the form that row times (the row
  * ended; a True Polymorph's that ran its whole duration makes the form
- * permanent instead). False where there was nothing to end.
+ * permanent instead). `onlyIf`: only where the sheet, read under its lock, still
+ * says so. False where there was nothing to end.
  */
-export async function endForm(io: Server, campaignId: string, characterId: string, reason: FormEndReason, onlyRow?: string): Promise<boolean> {
+export async function endForm(io: Server, campaignId: string, characterId: string, reason: FormEndReason, onlyRow?: string, onlyIf?: (sheet: unknown) => boolean): Promise<boolean> {
+  const rows: EndedRow[] = [];
   const done = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} AND "campaignId" = ${campaignId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
     const form = fresh ? formOf(fresh.data) : null;
-    if (!form || (onlyRow !== undefined && form.effectId !== onlyRow)) return null;
+    if (!form || (onlyRow !== undefined && form.effectId !== onlyRow) || (onlyIf && !onlyIf(fresh!.data))) return null;
     if (onlyRow !== undefined && reason === 'duration' && form.permanentAfterFull && !form.permanent) {
       // Held its whole duration: it lasts until dispelled. A row with no clock and no concentration keeps it, for Dispel Magic and End to reach.
       const effectId = randomUUID();
@@ -403,7 +468,7 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
       return { form, updated, permanent: true as const };
     }
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(withoutForm(fresh!.data)) } });
-    if (form.effectId && onlyRow === undefined) await tx.activeEffect.deleteMany({ where: { id: form.effectId, campaignId } });
+    if (form.effectId && onlyRow === undefined) await endRows(tx, { id: form.effectId, campaignId }, rows);
     return { form, updated, permanent: false as const };
   });
   if (!done) return false;
@@ -414,8 +479,25 @@ export async function endForm(io: Server, campaignId: string, characterId: strin
     return true;
   }
   await formEnded(io, campaignId, characterId, done.form, reason, done.updated);
+  // After the sheet above is sent: a caster in its own form would be shown its old concentration again.
+  await endConcentrationOfEffects(rows);
   if (done.form.effectId && onlyRow === undefined) await resendEffects(campaignId, io);
   return true;
+}
+
+/** A feature's form on an unconscious character (SRD 5.1, Wild Shape: "You automatically revert if you fall unconscious"); a spell's lasts. */
+const endsUnconscious = (sheet: unknown): boolean => formOf(sheet)?.source.kind === 'feature' && conditionsOf(sheet).includes('unconscious');
+
+let unhook: (() => void) | null = null;
+
+/** End such a form whatever made the character unconscious: every change of a sheet's conditions sends the sheet. Once per process. */
+export function registerFormHooks(): void {
+  if (unhook) return;
+  unhook = onCharacterUpdated(({ campaignId, characterId, gameSystem, data }) => {
+    if (gameSystem !== 'FIFTH_EDITION' || !endsUnconscious(data)) return;
+    void endForm(getSocketInstance(), campaignId, characterId, 'ended', undefined, endsUnconscious)
+      .catch((err) => logger.warn('an unconscious character\'s form was not ended', { err, campaignId, characterId }));
+  });
 }
 
 /**
@@ -430,8 +512,9 @@ export async function formEnded(
   updated?: SentCharacter,
 ): Promise<void> {
   try {
+    const rows: EndedRow[] = [];
     if (reason === 'zero' && form.effectId) {
-      await prisma.activeEffect.deleteMany({ where: { id: form.effectId, campaignId } });
+      await endRows(prisma, { id: form.effectId, campaignId }, rows);
       await resendEffects(campaignId, io);
     }
     const back = new Map(form.looks.map((l) => [l.tokenId, l]));
@@ -457,6 +540,7 @@ export async function formEnded(
       await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } }));
     }
     await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
+    await endConcentrationOfEffects(rows);
     await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.ended', (_r, whole) => (whole ? { characterId, name: form.name, reason } : { characterId }));
   } catch (err) {
     logger.warn('a form\'s end was not carried through', { err, campaignId, characterId });

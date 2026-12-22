@@ -1769,6 +1769,8 @@ export interface DiceRollEvent {
   /** The token rolled for, on its map: the server names the roll by it. */
   tokenId?: string;
   mapId?: string;
+  /** The sheet the roll is made from, of any game system: the server gives its name only to who may know it (`characterId` below is the reroll rules'). */
+  sheetId?: string;
   /** A foretold d20 of this character spent as the roll's d20: the server checks the sheet holds it and takes it out. */
   foretold?: { characterId: string; value: number };
   /**
@@ -1786,6 +1788,8 @@ export interface DiceRollEvent {
   dieAction?: { characterId: string; featureIndex: number; featureName: string };
   /** A damage roll's typed parts, in the order of the expression: joined with "+" they are the expression, or the server drops them. */
   damageParts?: DamageRollPart[];
+  /** A damage roll's: the attack roll it belongs to (hooks/useTableRoll.ts). The server drops one that is no such roll of the sender's. */
+  attackRollId?: string;
 }
 
 /** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
@@ -1822,6 +1826,14 @@ export interface DiceRolledEvent {
   realName?: string | null;
   /** The combat event the roll belongs to (`combat.event`, whose rolls name it back by `rollId`); absent for a roll of its own. */
   combatEventId?: string;
+  /** A damage roll's: the attack roll it is the damage of. */
+  attackRollId?: string;
+  /** An attack roll that is a critical hit by its creature's range, as the server read it; a combat event's attack says so in the event. */
+  critical?: true;
+  /** The lowest d20 that is a critical hit, where a feature says less than 20: to GMs and the roller only. */
+  critMin?: number;
+  /** The fight the roll was made in, absent outside one: `turn` as the turn order named it then, null where it named nobody; `tokenId` the token that rolled, where this reader is sent it by name. */
+  fight?: { round: number; turn: { tokenId: string; name: string; /** GM only. */ realName?: string } | null; tokenId?: string };
 }
 
 export interface DiceRolledSecretEvent extends DiceRolledEvent {
@@ -1843,7 +1855,12 @@ export interface ChatMessageEvent {
   clientId?: string;
   /** Whisper the message to this member alone, by user id. */
   recipientId?: string;
+  /** What this sheet did, `content` being the words without its name: the server names it and decides who is sent it. */
+  sheet?: ChatSheetContext;
 }
+
+/** The sheet a chat line is said for, the token it was opened from, and whether its rolls are secret. */
+export interface ChatSheetContext { characterId: string; tokenId?: string; mapId?: string; secret?: boolean }
 
 /** The server's answer to a `chat.message` sent with an acknowledgement. */
 export type ChatMessageAck = { ok: true; id: string } | { ok: false; error: string };
