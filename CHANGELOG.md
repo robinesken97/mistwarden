@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (dice log)
 - The Dice tab and the character page's roll log group entries under a head per person or turn with a bar for each round. An attack and its damage are one entry with the number to hit and the damage at the right; the dice, formula and sources open on a press. A natural 20 and a natural 1 show their own die.
+- A roll without a turn (a hidden creature's turn, for the players) stands under its own head, never under another creature's. A DM's roll from a creature's sheet that players read as "Unknown creature" is marked "(hidden)" for the DMs.
 
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
