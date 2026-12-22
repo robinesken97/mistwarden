@@ -9,6 +9,7 @@
  */
 
 import { inSerializableTransaction } from '../utils/serializable';
+import { takeOffDocumentLists } from '../utils/documentViewers';
 import { clearCampaignFromLiveSockets, announceRosterChange, broadcastPresence, type MemberLeftReason } from '../websocket/utils';
 import { rememberDeparture } from '../websocket/memberDepartures';
 import { endFormsLeaving, formsLeft, type LeftForm } from './transform';
@@ -19,7 +20,8 @@ export type TakeOutRefusal = 'not-member' | 'gm' | 'owner';
 
 /**
  * Take `userId` out of the campaign: their characters in it go back to
- * their own list, and the membership is deleted. Refused, with nothing
+ * their own list, the documents shown to them by name no longer are, and
+ * the membership is deleted. Refused, with nothing
  * changed, for someone who is not a member, for the GM, and for the owner.
  * Returns the refusal, or null once it is done.
  *
@@ -71,6 +73,7 @@ export async function takeMemberOut(
     // still sent to the table they had left.
     forms.splice(0, forms.length, ...(await endFormsLeaving(tx, { userId, campaignId })));
     await tx.character.updateMany({ where: { userId, campaignId }, data: { campaignId: null } });
+    await takeOffDocumentLists(tx, userId, [campaignId]);
     // Before the delete commits. Read only while the membership is absent,
     // so a transaction that is refused or run again leaves nothing wrong.
     rememberDeparture(userId, campaignId, reason);

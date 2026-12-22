@@ -299,6 +299,13 @@ about; the list is not exhaustive.
   second run changes nothing (`src/__tests__/retiredThemesMigration.test.ts`).
   An earlier release paints the four themes it still knows, and the app reads a
   retired id it meets anywhere else as its successor.
+- `20261222120000_document_viewers` - Adds `CampaignDocument.shownTo`, the
+  members a hidden document is shown to all the same. It only adds a column with
+  an empty list as its default: no row is rewritten, and who sees each document
+  stays as it was (`src/__tests__/documentViewersMigration.test.ts`). An earlier
+  release reads `hidden` alone, so it shows a document with a list to no player.
+  After a rollback, showing and hiding such a document there leaves its old list
+  in place, and the members on it see it again once this release is back.
 
 ## Data migrations (one-off scripts)
 
