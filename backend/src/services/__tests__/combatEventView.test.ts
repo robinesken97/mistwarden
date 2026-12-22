@@ -43,6 +43,21 @@ const save = (): CombatEvent => ({
   round: null, turn: null, secret: false, createdAt: '2026-12-18T10:00:00.000Z',
 });
 
+/** A cast with neither an attack nor a save, by the mage: healing with its spell's effect, an effect (`heal` left out), or one only told. */
+const plain = (kind: 'heal' | 'effect' | 'cast'): CombatEvent => ({
+  id: 'e3', kind, stage: 'applied', groupId: null,
+  actor: creature('mage', 'Mage'),
+  targets: kind === 'cast' ? [] : [
+    { creature: creature('bob', 'Brannoc'), ...(kind === 'heal' && { heal: { amount: 8471, applied: true } }), consequences: [{ kind: 'effect', name: 'Aid', status: 'applied', effectId: 'fx1' }] },
+    { creature: creature('orc', 'Orc'), ...(kind === 'heal' && { heal: { amount: 8471, applied: false, withheld: 'undead' as const } }) },
+    { creature: creature('lurker', 'Lurker'), ...(kind === 'heal' && { heal: { amount: 8471, applied: true } }) },
+  ],
+  against: null,
+  ...(kind === 'heal' && { heal: { rollId: 'r9', total: 12 } }),
+  spell: { id: 's1', name: 'Aid', slotLevel: 2 },
+  round: null, turn: null, secret: false, createdAt: '2026-12-18T10:00:00.000Z',
+});
+
 const seen = (tokenIds: string[], controlled: string[] = []): Seen => ({
   tokenIds: new Set(tokenIds), characterIds: new Set(), controlled: new Set(controlled), raw: new Map(), sent: new Set(tokenIds),
 });
@@ -50,6 +65,59 @@ const seen = (tokenIds: string[], controlled: string[] = []): Seen => ({
 const player = (over: Partial<CombatViewer> = {}): CombatViewer => ({
   isGm: false, seen: seen(['pc', 'orc', 'bob', 'mage'], ['pc']), controlsActor: false, readsHp: () => false, seesDown: () => false, readsSave: () => true, readByAll: () => false, namesSheet: () => true,
   seeTargetNumbers: false, seeDefenses: false, ...over,
+});
+
+describe('projectCombatEvent: a cast with neither an attack nor a save', () => {
+  it('gives the GM each whole, the creature healing is withheld from included', () => {
+    for (const kind of ['heal', 'effect', 'cast'] as const) expect(projectCombatEvent(plain(kind), { ...player(), isGm: true })).toEqual(plain(kind));
+  });
+
+  it('sends the healing rolled, what a creature gained only with its hit points, and never what was withheld or who is not sent', () => {
+    const sent = projectCombatEvent(plain('heal'), player())!;
+    expect(sent).toMatchObject({ kind: 'heal', heal: { rollId: 'r9', total: 12 }, spell: { name: 'Aid' } });
+    expect(sent.targets.map((t) => t.heal)).toEqual([{ applied: true }, { applied: true }]);
+    expect(JSON.stringify(sent)).not.toMatch(SENTINEL);
+    expect(JSON.stringify(sent)).not.toMatch(/withheld|undead|Lurker|lurker|fx1/);
+    const reads = projectCombatEvent(plain('heal'), player({ readsHp: (id) => id === 'bob' }))!;
+    expect(reads.targets.map((t) => t.heal)).toEqual([{ amount: 8471, applied: true }, { applied: true }]);
+    // Who reads the hit points of the creature it is withheld from is sent what a creature at its maximum gives.
+    const full = plain('heal');
+    full.targets[1].heal = { amount: 0, applied: true };
+    const orcs = player({ readsHp: (id) => id === 'orc' });
+    expect(projectCombatEvent(plain('heal'), orcs)!.targets[1].heal).toEqual({ amount: 0, applied: true });
+    expect(projectCombatEvent(plain('heal'), orcs)).toEqual(projectCombatEvent(full, orcs));
+    // Waiting for the GM: no amount yet, whoever asks.
+    const waits = projectCombatEvent({ ...plain('heal'), stage: 'resolved' }, player({ readsHp: () => true, controlsActor: true }))!;
+    expect(JSON.stringify(waits)).not.toMatch(/8471|withheld/);
+  });
+
+  it('tells no spell of a caster out of sight: healing by what its targets show, an effect and a cast alike as an effect', () => {
+    const blind = player({ seen: seen(['bob'], ['bob']) });
+    const healed = projectCombatEvent(plain('heal'), blind)!;
+    expect(healed.kind).toBe('heal');
+    expect(healed.targets).toHaveLength(1);
+    const effect = projectCombatEvent(plain('effect'), blind)!;
+    expect(effect.kind).toBe('effect');
+    const cast = projectCombatEvent({ ...plain('effect'), kind: 'cast' }, blind)!;
+    expect(cast).toEqual(effect);
+    for (const sent of [healed, effect, cast]) {
+      expect(sent.spell).toBeUndefined();
+      expect(JSON.stringify(sent)).not.toMatch(/"mage"|Mage|s1|slotLevel/);
+    }
+  });
+
+  it('sends an event with no targets to who is sent its caster and to its caster\'s player, nobody else', () => {
+    expect(projectCombatEvent(plain('cast'), player())).toMatchObject({ kind: 'cast', targets: [], spell: { name: 'Aid' } });
+    expect(projectCombatEvent(plain('cast'), player({ seen: seen(['bob']) }))).toBeNull();
+    expect(projectCombatEvent(plain('cast'), player({ seen: seen(['bob']), controlsActor: true }))).not.toBeNull();
+    expect(projectCombatEvent({ ...plain('cast'), secret: true }, player())).toBeNull();
+  });
+
+  it('leaves a target its caster is not sent out for the caster too, and counts it nowhere', () => {
+    const own = projectCombatEvent(plain('heal'), player({ controlsActor: true }))!;
+    expect(own.targets.map((t) => t.creature)).toEqual([creature('bob', 'Brannoc'), creature('orc', 'Orc')]);
+    expect(projectCombatEvent(plain('effect'), player({ controlsActor: true, seen: seen(['mage'], ['mage']) }))).toBeNull();
+  });
 });
 
 describe('projectCombatEvent', () => {

@@ -50,6 +50,23 @@ describe('castWithTargets', () => {
     expect(send.mock.calls.map(([r]) => (r.kind === 'attack' ? r.groupId : 'save'))).toEqual([undefined, 'g1', 'g1']);
   });
 
+  it('marks the healing the server rolled, its own terms kept, and leaves a heal cast with a save to the sheet', async () => {
+    const { cast } = sheetPath();
+    const send = vi.fn(async (): Promise<CombatRequestAck> => ({ ok: true, eventId: 'e1', groupId: null }));
+    const heal = { expression: '1d8+3', purpose: 'Cure Wounds Healing', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 3 }], healsOther: true } as unknown as NonNullable<CastRequest['heal']>;
+    await castWithTargets(send, cast, { ...spell, heal }, [{ kind: 'heal', mapId: 'map-1', actorTokenId: 'pc', targetTokenIds: ['bob'], heal: { expression: '1d8+3' } }]);
+    expect(cast.mock.lastCall![0].heal).toEqual({ ...heal, onServer: true });
+    await castWithTargets(send, cast, { ...spell, heal }, [ray('orc')]);
+    expect(cast.mock.lastCall![0].heal).toEqual(heal);
+  });
+
+  it('leaves a cast only told to the sheet whole: its damage, its effect on the caster', async () => {
+    const { cast } = sheetPath();
+    const send = vi.fn(async (): Promise<CombatRequestAck> => ({ ok: true, eventId: 'e1', groupId: null }));
+    await castWithTargets(send, cast, spell, [{ kind: 'cast', mapId: 'map-1', actorTokenId: 'pc', targetTokenIds: [], spell: { name: 'Blur', slotLevel: 2 } }]);
+    expect(cast.mock.lastCall![0]).toEqual(spell);
+  });
+
   it('sends the request before it spends', async () => {
     const order: string[] = [];
     await castWithTargets(async () => { order.push('send'); return { ok: true, eventId: 'e1', groupId: null }; }, async () => { order.push('spend'); }, spell, [ray('orc')]);

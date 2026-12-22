@@ -13,7 +13,7 @@ import { rollDice } from '@/utils/dice-parser';
 import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { FOLD_AT } from '@/components/ui/DiceFold';
 import {
-  combatColumns, combatEventRows, eventDamageDice, eventHead, eventRollIds, isGmCall, isWaiting, levelLabel, loggedEvents, mergeEventRolls, rowCreature,
+  combatColumns, combatEventRows, eventDamageDice, eventHead, eventRollIds, eventWord, isGmCall, isWaiting, levelLabel, loggedEvents, mergeEventRolls, rowCreature,
   saveState, targetRow, type MergedLogItem,
 } from '@/utils/combatEventRows';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
@@ -370,6 +370,18 @@ describe('the dice log\'s double rolls', () => {
     const cleared = new Set(['early', 'fb']);
     expect(loggedEvents(events, [], { cleared })).toEqual([]);
     expect(loggedEvents(events, [roll('late', '2026-12-19T10:05:00.000Z', { combatEventId: 'fb' })], { cleared })).toEqual(['fb']);
+  });
+
+  it('logs healing, an effect and a cast only told, with or without a roll, the healing\'s roll in its entry', () => {
+    const plain = { against: null, stage: 'applied' as const, createdAt: '2026-12-19T10:01:00.000Z' };
+    const heal = event('heal', { ...plain, kind: 'heal', spell: undefined, heal: { rollId: 'r-heal', total: 12 }, targets: [target('pc', { heal: { amount: 9, applied: true } }), target('ghoul', { heal: { amount: 12, applied: false, withheld: 'undead' } })] });
+    const events = { heal, bless: event('bless', { ...plain, kind: 'effect' }), step: event('step', { ...plain, kind: 'cast' }) };
+    expect(loggedEvents(events, [])).toEqual(['heal', 'bless', 'step']);
+    expect(eventRollIds(heal)).toEqual(['r-heal']);
+    const { head, rows } = combatEventRows(heal, { viewerIsGm: true });
+    expect(head.heal).toEqual({ rollId: 'r-heal', total: 12 });
+    expect(rows.map((r) => [r.state, r.outcome, r.noEffect, r.heal?.withheld])).toEqual([['none', null, false, undefined], ['none', null, false, 'undead']]);
+    expect([heal, events.bless, GM_COPY].map(eventWord)).toEqual(['Healing', 'Effect', 'Saving throw']);
   });
 
   it('places a rendered event none of whose rolls is in the list by its time, in both orders', () => {
