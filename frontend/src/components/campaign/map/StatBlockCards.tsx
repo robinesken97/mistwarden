@@ -19,7 +19,7 @@ import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
-import { Block, Hint } from '@/components/ui/Block';
+import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
@@ -66,13 +66,13 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
       <BottomSheet
         open
         title={tokenDisplayName(first.token)}
+        subtitle={squareOf(first.token)}
         height={height}
         onHeightChange={setHeight}
         onClose={() => { close(first.token.id); setHeight('half'); }}
         edges={{ top: '3.25rem', bottom: 'calc(57px + env(safe-area-inset-bottom))' }}
       >
         <Block className="px-4 pb-4">
-          <Hint>{squareOf(first.token)}</Hint>
           {body(first.token, first.statBlock)}
         </Block>
       </BottomSheet>

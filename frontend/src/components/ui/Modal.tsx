@@ -375,14 +375,14 @@ export default function Modal({
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
                 <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
-                {/* 44 px for every pointer, its middle on the title's first line: with a tile 2 px over the tile's middle, as the approved head sketch draws it (22.12.), else below sm a 28 px line
+                {/* 44 px for every pointer, its middle on the title's first line: with a tile on the tile's middle (with a second line 2 px over it, as the approved head sketch draws it, 22.12.), else below sm a 28 px line
                     8 px down and from sm up the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
                 <button
                   data-modal-x=""
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon && '-mt-1')}
+                  className={cn(CLOSE_BUTTON, Icon && (subtitle ? '-mt-1' : '-my-0.5'))}
                   aria-label="Close dialog"
                 >
                   <X className="size-[1.125rem]" aria-hidden="true" />

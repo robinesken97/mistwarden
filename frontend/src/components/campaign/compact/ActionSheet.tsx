@@ -141,7 +141,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
                 <h2 id={titleId} className={cn('break-words leading-6 [text-box:trim-both_cap_alphabetic]', CARD_TITLE_CLASS)}>
                   {title}
                 </h2>
-                {subtitle && <p className="-my-1 truncate py-1 text-xs text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>}
+                {subtitle && <p className="-my-1 truncate py-1 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>}
               </div>
             </div>
 

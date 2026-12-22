@@ -12,6 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Zap } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
@@ -234,7 +235,7 @@ function AreaCards() {
           </section>
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Spell area card (DM)</h2>
-            <RailCard title="Spell area" onClose={noop}>
+            <RailCard title="Spell area" icon={Zap} onClose={noop}>
               <SpellAreaCard
                 campaignId="dev" isGM mayDraw coarsePointer={false} userId="dm" tokens={TOKENS}
                 config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}

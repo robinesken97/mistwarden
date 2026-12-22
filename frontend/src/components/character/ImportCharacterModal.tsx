@@ -17,6 +17,8 @@ import { BlockStack } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
+import { cn } from '@/utils/cn';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import type { CharacterData } from '@/types';
 
 interface ImportCharacterModalProps {
@@ -212,7 +214,7 @@ export default function ImportCharacterModal({
             `}
           >
             <Upload className="w-16 h-16 text-brand-ink mx-auto mb-4" />
-            <h3 className="text-lg font-semibold text-ink mb-2">
+            <h3 className={cn(CARD_TITLE_CLASS, 'mb-2')}>
               {isDragging ? 'Drop file here' : 'Upload Character JSON'}
             </h3>
             <p className="sr-only">

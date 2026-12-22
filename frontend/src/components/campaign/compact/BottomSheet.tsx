@@ -61,6 +61,7 @@ import {
 } from 'react';
 import { AnimatePresence, motion, useIsPresent, type TargetAndTransition, type Transition } from 'framer-motion';
 import { X, type LucideIcon } from 'lucide-react';
+import { Hint } from '@/components/ui/Block';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { menuShown } from '@/components/ui/openMenus';
 import { isAnyTrapOpen, useFocusTrap } from '@/hooks/useFocusTrap';
@@ -228,6 +229,8 @@ export interface BottomSheetProps {
   title: string;
   /** An icon before the heading, as the same window has on a wide screen. */
   icon?: LucideIcon;
+  /** A second line in the head, 12 px of ink under the title; the X stays on the title. */
+  subtitle?: string;
   height: SheetHeight;
   /** Called by the X, Escape, the backdrop, a drag down and the browser's Back. */
   onClose: () => void;
@@ -240,7 +243,7 @@ export interface BottomSheetProps {
   children: ReactNode;
 }
 
-export function BottomSheet({ open, title, icon: Icon, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
+export function BottomSheet({ open, title, icon: Icon, subtitle, height, onClose, onHeightChange, edges, id, children }: BottomSheetProps) {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const modal = height === 'full';
   const rootRef = useSheet(open, modal, onClose);
@@ -318,6 +321,18 @@ export function BottomSheet({ open, title, icon: Icon, height, onClose, onHeight
       : { bottom, height: '50dvh', maxHeight: `calc(100dvh - max(3rem, ${top}) - ${bottom})` };
   if (dragOffset !== null) place.transform = `translateY(${dragOffset}px)`;
 
+  const heading = (
+    <h2
+      ref={headingRef}
+      id={titleId}
+      tabIndex={-1}
+      data-autofocus=""
+      className={cn('break-words focus:outline-hidden', subtitle ? '[text-box:trim-end_cap_alphabetic]' : 'min-w-0 flex-1', CARD_TITLE_CLASS)}
+    >
+      {title}
+    </h2>
+  );
+
   const handleBar = <span aria-hidden="true" className="block h-1.5 w-10 rounded-full bg-ink-muted/40" />;
   // The handle is 44 px tall from the sheet's top edge, its bar drawn where
   // a 20 px handle 8 px down would draw it; its lower 16 px lie over the
@@ -377,17 +392,17 @@ export function BottomSheet({ open, title, icon: Icon, height, onClose, onHeight
               </div>
             ))}
 
-          <div className={cn('flex shrink-0 items-center gap-2 pl-4 pr-2', sideways && 'pt-1')}>
-            {Icon && <Icon className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />}
-            <h2
-              ref={headingRef}
-              id={titleId}
-              tabIndex={-1}
-              data-autofocus=""
-              className={cn('min-w-0 flex-1 break-words focus:outline-hidden', CARD_TITLE_CLASS)}
-            >
-              {title}
-            </h2>
+          <div className={cn('flex shrink-0 gap-2 pl-4 pr-2', subtitle ? 'items-start pb-3' : 'items-center', sideways && 'pt-1')}>
+            {Icon && <Icon className={cn('size-5 shrink-0 text-brand-ink', subtitle && 'mt-3')} aria-hidden="true" />}
+            {/* pt-2 puts the title's 28 px line where the 44 px row centres it alone; trimmed below, so the gap is ink. */}
+            {subtitle ? (
+              <div className="flex min-w-0 flex-1 flex-col gap-3 pt-2">
+                {heading}
+                <Hint>{subtitle}</Hint>
+              </div>
+            ) : (
+              heading
+            )}
             <button
               type="button"
               onClick={onClose}
