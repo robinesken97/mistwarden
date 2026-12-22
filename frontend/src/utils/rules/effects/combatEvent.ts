@@ -94,6 +94,8 @@ export interface CombatDamageRolled {
 export interface CombatDamageTaken {
   /** The hit point change, after the half and the defenses (temporary hit points go first). Withheld where the viewer may see neither the target's hit points nor its defenses. */
   amount: number;
+  /** GMs only: `amount` as who reads the target's hit points is told it, where it took hit points a maximum hidden from them gave. */
+  told?: number;
   /** The server changed the hit points (`automation.effects` auto), or proposed the change to the GM. */
   applied: boolean;
   /** Halved by a passed save. Never withheld: it follows from the outcome, which is shown. */
