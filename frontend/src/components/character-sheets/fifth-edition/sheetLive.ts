@@ -29,7 +29,7 @@ export interface CastRequest {
    * has no target, so the player says it in the Cast at block (`healsOther`); then the sheet heals the caster by them and says so in a line of its own.
    * Sent only where the campaign's Spell slots on cast rule is auto; otherwise the player rolls the heal with its die.
    */
-  heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean };
+  heal?: { expression: string; purpose: string; terms: BreakdownTerm[]; maximizedBy?: string; selfTerms?: BreakdownTerm[]; healsOther?: boolean; /** Rolled by the server with the request (utils/combatCast.ts): the sheet neither rolls nor logs it. */ onServer?: boolean };
   /** A spell a feature gives without a slot (utils/innateSpells.ts): `spend` then spends the feature's use, not a slot. */
   innate?: { key: string; source: string; /** The level the feature gives it at. */ level: number };
   /** The spell needs concentration: the sheet concentrates on it, as the campaign's concentration rule allows. */

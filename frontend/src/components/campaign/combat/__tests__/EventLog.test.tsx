@@ -254,6 +254,35 @@ describe('what a row says (r2)', () => {
   });
 });
 
+describe('a cast with neither an attack nor a save', () => {
+  const plain = (more: Partial<CombatEventSent>): CombatEventSent => ({
+    id: 'p1', kind: 'cast', stage: 'applied', groupId: null, actor: { tokenId: 'maren', mapId: 'm1', name: 'Maren' }, against: null, targets: [], round: 1, turn: null, secret: false, createdAt: '2026-12-19T10:00:00.000Z', ...more,
+  });
+  const draw = (event: CombatEventSent, form: 'narrow' | 'wide', viewerIsGm = true) => {
+    cleanup();
+    render(<EventEntry event={event} rolls={[]} columns={combatColumns([event])} viewerIsGm={viewerIsGm} form={form} />);
+    return [...document.querySelectorAll('[data-log-entry]')].map((el) => el.textContent);
+  };
+  it.each(['narrow', 'wide'] as const)('is a plain line, never a save or an attack (%s)', (form) => {
+    const orc = { tokenId: 'orc', mapId: 'm1', name: 'Orc' };
+    const healed = draw(plain({ kind: 'heal', heal: { rollId: 'r', total: 12 }, targets: [{ creature: orc, heal: { applied: true, amount: 5 } }, { creature: { ...orc, tokenId: 'z', name: 'Zombie' }, heal: { applied: false, amount: 12, withheld: 'undead' } }] }), form);
+    expect(healed[0]).toMatch(/Maren.*Healing.*Heals 12/);
+    expect(healed.slice(1)).toEqual([expect.stringContaining('Orc'), expect.stringContaining('Not healed: undead.')]);
+    const masked = draw(plain({ kind: 'effect', actor: { masked: true, name: UNKNOWN_CREATURE }, targets: [{ creature: orc }] }), form);
+    expect(masked[0]).toMatch(/Unknown creature.*Effect/);
+    const told = draw(plain({ spell: { id: null, name: 'Misty Step', slotLevel: 2 } }), form);
+    expect(told).toEqual([expect.stringMatching(/casts.*Misty Step.*2nd level/)]);
+    for (const text of [...healed, ...masked, ...told]) expect(text).not.toMatch(/saving throw|attack|DM's call/i);
+  });
+
+  it('tells the DM alone that healing did not go on, once the event is applied', () => {
+    const lost = plain({ kind: 'heal', heal: { rollId: 'r', total: 12 }, targets: [{ creature: { tokenId: 'orc', mapId: 'm1', name: 'Orc' }, heal: { applied: false, amount: 12 } }] });
+    expect(draw(lost, 'narrow')[1]).toContain('Not healed.');
+    expect(draw({ ...lost, stage: 'resolved' }, 'narrow')[1]).not.toContain('Not healed');
+    expect(draw(lost, 'narrow', false)[1]).not.toContain('Not healed');
+  });
+});
+
 describe('the GM\'s eye', () => {
   it('leaves an NPC\'s secret save as its outcome alone, no die, no total, no formula, as an onlooker reads it', async () => {
     const log = await liveDiceTab('gm');

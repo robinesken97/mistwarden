@@ -32,7 +32,7 @@ import { TRACK_SEG } from '@/components/ui/SettingsBlocks';
 import { TokenType, type Token } from '@/types';
 import type { AutomationMode } from '@/types/librarySources';
 import { cn } from '@/utils/cn';
-import { eventHead, notSetOn, rowCreature } from '@/utils/combatEventRows';
+import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { CombatConsequence, CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
@@ -145,7 +145,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
 // ---- the GM's cards ----
 
 /** What the GM's cards call an event: its spell, else what it is. */
-export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? (event.against?.kind === 'ac' ? 'Attack' : 'Saving throw');
+export const eventTitle = (event: CombatEventSent) => event.spell?.name ?? eventWord(event);
 const eventIcon = (event: CombatEventSent) => (event.spell ? WandSparkles : event.against?.kind === 'ac' ? Sword : Dices);
 
 /** Who does what, with the DC once (Robin 18.12., 05: no row repeats it). An attack's Armor Class stands in the note. */
@@ -155,6 +155,7 @@ function EventLead({ event }: { event: CombatEventSent }) {
   const save = against?.kind === 'dc';
   const words = event.spell ? <>{who}{who && ' casts '}{WAND}<What>{event.spell.name}</What></>
     : save ? <>{who}{who ? ' asks for a ' : 'A '}<What>saving throw</What>{!who && ' is asked'}</>
+      : event.kind === 'heal' ? <>{who ? <>{who} heals </> : 'Healing for '}<What>{listed(event.targets.map((t) => gmName(t.creature)))}</What></>
       : <>{who} attacks <What>{listed(event.targets.map((t) => gmName(t.creature)))}</What>{weapon && <>{' with '}<What>{weapon.name}</What></>}</>;
   return <LeadWithDc dc={save ? against.dc : null} ability={save && against.abilities.length === 1 ? against.ability : null}>{words}</LeadWithDc>;
 }
@@ -266,13 +267,14 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
   const named = [...effectsOn(event, (c) => c.kind === 'effect' && c.status === 'proposed')];
   const put = event.targets.filter((t) => t.consequences?.some((c) => c.status === 'proposed' && effectName(c))).length;
   const hit = decided.filter((t) => t.damage).length;
-  const verb = total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
+  const healed = event.targets.filter((t) => t.heal && !t.heal.withheld).length;
+  const verb = event.heal && healed > 0 ? `Apply ${event.heal.total} healing${healed > 1 ? ` to ${healed}` : ''}` : total > 0 ? `Apply ${total} damage${hit > 1 ? ` to ${hit}` : ''}` : effects.length === 1 ? `Apply ${effects[0][0]}${put > 1 ? ` to ${put}` : ''}` : effects.length > 1 ? 'Apply effects' : 'Done';
   const ac = event.targets[0]?.ac;
   // Applied: the rows say "not set", the note says why. An attack's numbers stand in its row, so the note only names the AC.
   const note = applied ? 'The creature takes no more effects, or the caster no longer concentrates on the spell.' : (
     <>
       {attack ? (typeof ac === 'number' && `Against AC ${ac}. `) : damageRolled(event)}
-      {!event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
+      {event.against && !event.damage && conditions.length > 0 && `A ${attack ? 'hit' : 'fail'} leaves the target ${listed(conditions)}. `}
       {named.map(([name, who]) => `${name} goes on ${listed(who)}. `).join('')}
       {open.length > 0 && `${listed(open)} ${open.length === 1 ? 'is' : 'are'} yours to decide: Apply changes nothing there.`}
     </>
@@ -292,7 +294,7 @@ export function ResultCard({ event, effectsMode, busy = false, onLater, onApply,
     >
       {applied ? null
         // A spell that landed and proposes nothing: effects by hand, an immune creature, or a spell the app has no effect for.
-        : verb === 'Done' ? (event.spell && decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit') ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
+        : verb === 'Done' ? (event.spell && (!event.against || decided.some((t) => t.outcome === 'fail' || t.outcome === 'hit')) ? <Hint>The app sets nothing here. Apply effect sets it by hand.</Hint> : null)
           : effectsMode === 'auto' ? <AutomationHint ruleKey="effects">A player&apos;s result waits for you, whatever this rule says.</AutomationHint>
             : total > 0 && effectsMode === 'suggest' ? <AutomationHint ruleKey="damageDefenses">Resistances and immunities are applied by the app. Nothing changes until you apply.</AutomationHint>
               : <AutomationHint ruleKey="effects">Nothing changes until you apply.</AutomationHint>}

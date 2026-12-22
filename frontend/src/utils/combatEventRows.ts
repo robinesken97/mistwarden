@@ -69,6 +69,10 @@ const LEVEL_WORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', 
 export const levelLabel = (slotLevel: number | null): string =>
   slotLevel === null || slotLevel < 1 ? 'Cantrip' : `${LEVEL_WORD[slotLevel] ?? `${slotLevel}th`} level`;
 
+/** What an event is called where it names no spell or weapon (a potion, a masked actor's). */
+export const eventWord = ({ kind, against }: { kind: CombatEventKind; against: { kind: 'ac' | 'dc' } | null }): string =>
+  against?.kind === 'ac' ? 'Attack' : against || (kind !== 'heal' && kind !== 'effect') ? 'Saving throw' : kind === 'heal' ? 'Healing' : 'Effect';
+
 export interface CombatEventHead {
   eventId: string;
   kind: CombatEventKind;
@@ -87,6 +91,8 @@ export interface CombatEventHead {
   roll: { rollId: string | null; total: number; face: number | null; mode?: 'advantage' | 'disadvantage' } | null;
   /** The damage rolled: public, the dice are on the table. `rollId`: its `dice.rolled` entry. */
   damage: { rollId: string | null; total: number; parts: HitPart[] } | null;
+  /** The healing rolled, once for every target. */
+  heal: { rollId: string | null; total: number } | null;
   options: string[];
   /** Resolved and not applied yet: the log says so once, on the head. */
   notApplied: boolean;
@@ -117,6 +123,7 @@ export function eventHead(event: CombatEventSent): CombatEventHead {
         : { kind: 'dc', dc: a.dc ?? null, ability: a.ability, abilities: a.abilities ?? [a.ability] },
     roll: event.roll ? { rollId: event.roll.rollId, total: event.roll.total, face: event.roll.face, ...(event.roll.mode && { mode: event.roll.mode }) } : null,
     damage: event.damage ? { rollId: event.damage.rollId, total: event.damage.total, parts: event.damage.parts } : null,
+    heal: event.heal ? { rollId: event.heal.rollId, total: event.heal.total } : null,
     options: event.options ?? [],
     notApplied: event.stage === 'resolved',
     cancelledBy: cancel ? { name: cancel.name, by: rowCreature(cancel.by) } : null,
@@ -180,7 +187,8 @@ export interface CombatTargetRow {
   ac: number | null;
   cover: { label: string; amount: number } | null;
   damage: RowDamage | null;
-  heal: { amount: number | null; applied: boolean } | null;
+  /** `withheld`: the server gives such a creature no healing by itself (GMs only are sent it). `failed`, for a GM: the event is applied and the healing did not go on (no hit points kept, the sheet gone). */
+  heal: { amount: number | null; applied: boolean; withheld?: 'undead' | 'construct'; failed?: true } | null;
   /** What followed, the kinds this client knows only (a later one shows nothing). */
   consequences: CombatConsequence[];
   /**
@@ -220,7 +228,7 @@ function saveAbility(event: CombatEventSent, t: CombatTargetSent): AbilityKey | 
 export const notSetOn = (stage: CombatEventStage, c: CombatConsequence): boolean => stage === 'applied' && c.status === 'proposed' && (c.kind === 'condition' || c.kind === 'effect');
 
 export interface RowOptions {
-  /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there). */
+  /** The viewer is a GM: a settled target nothing happened to says "No effect" (a player is never sent hidden consequences, so never there), and healing that did not go on is said. */
   viewerIsGm?: boolean;
 }
 
@@ -252,7 +260,7 @@ export function targetRow(event: CombatEventSent, t: CombatTargetSent, index: nu
     ac: typeof t.ac === 'number' ? t.ac : null,
     cover: t.cover ?? null,
     damage,
-    heal: t.heal ? { amount: t.heal.amount ?? null, applied: t.heal.applied } : null,
+    heal: t.heal ? { amount: t.heal.amount ?? null, applied: t.heal.applied, ...(t.heal.withheld ? { withheld: t.heal.withheld } : opts.viewerIsGm && event.stage === 'applied' && !t.heal.applied && { failed: true as const }) } : null,
     consequences,
     noEffect: opts.viewerIsGm === true && !creature.masked && settled && wentItsWay && nothing,
     passedBy: t.passedBy ?? null,
@@ -395,11 +403,12 @@ export function eventDamageDice(event: CombatEventSent, rolls: readonly DiceRoll
 /** What a dice log entry must carry to be matched with its event: DiceRolledEvent's id and combatEventId. */
 export type EventRoll = Pick<DiceRolledEvent, 'id' | 'combatEventId' | 'timestamp'>;
 
-/** Every stored roll id an event names: its d20, its damage, each target's save, each reaction's. */
+/** Every stored roll id an event names: its d20, its damage, its healing, each target's save, each reaction's. */
 export function eventRollIds(event: CombatEventSent): string[] {
   const ids = [
     event.roll?.rollId,
     event.damage?.rollId,
+    event.heal?.rollId,
     ...event.targets.map((t) => t.roll?.rollId),
     ...(event.reactions ?? []).map((r) => r.rollId),
     ...event.targets.flatMap((t) => (t.reactions ?? []).map((r) => r.rollId)),
@@ -416,7 +425,7 @@ function ownerOf(events: CombatEventSent[]): (roll: EventRoll) => CombatEventSen
 }
 
 /** The kinds a log draws as an entry: the ones a `combat.request` makes. Another kind's rolls stay ordinary rolls. */
-const LOGGED_KINDS: ReadonlySet<CombatEventKind> = new Set(['attack', 'save', 'cast']);
+const LOGGED_KINDS: ReadonlySet<CombatEventKind> = new Set(['attack', 'save', 'heal', 'effect', 'cast']);
 
 /**
  * The events a log renders as entries (mergeEventRolls `rendered`), of those it may show (the caller leaves out what its viewer has hidden,

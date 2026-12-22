@@ -146,6 +146,12 @@ describe('Metamagic on a save', () => {
     expect(await ask({ targetTokenIds: ['a', 'b'], spell, casting: { metamagic: ['Careful Spell'], careful: ['a', 'b'] } })).toMatchObject({ ok: false, error: 'Careful Spell protects at most 1 creature' });
     await prisma.character.update({ where: { id: casterId }, data: { data: toJson(caster) } });
     expect(await ask({ targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
+    // Healing and an effect are twinned as a save is; an effect on two goes through and names the option.
+    expect(await ask({ kind: 'heal', ability: undefined, heal: { expression: '1d4' }, targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
+    expect(await ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a', 'b', 'c'], spell, casting: { metamagic: ['Twinned Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/two/) });
+    const twinned = await ask({ kind: 'effect', ability: undefined, targetTokenIds: ['a', 'b'], spell, casting: { metamagic: ['Twinned Spell'] } });
+    expect(twinned).toMatchObject({ ok: true });
+    expect(await resolved(twinned.eventId!)).toMatchObject({ kind: 'effect', options: ['Twinned Spell'] });
     expect(await ask({ targetTokenIds: ['a'], casting: { metamagic: ['Careful Spell'] } })).toMatchObject({ ok: false, error: expect.stringMatching(/with a spell/) });
     // A spell the library has no row of: Twinned and Overchannel cannot be checked, so they are refused.
     const unknown = { name: `Nowhere ${runId}`, slotLevel: 2 };

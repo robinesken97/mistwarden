@@ -101,6 +101,45 @@
       "ability": "dex",
       "dc": 13,
       "onSuccess": "none"
+    },
+    {
+      "kind": "heal",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [
+        "bob",
+        "orc"
+      ],
+      "heal": {
+        "expression": "3d8+4"
+      },
+      "spell": {
+        "name": "Mass Cure Wounds",
+        "slotLevel": 5
+      }
+    },
+    {
+      "kind": "effect",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [
+        "pc",
+        "bob"
+      ],
+      "spell": {
+        "name": "Bless",
+        "slotLevel": 1
+      }
+    },
+    {
+      "kind": "cast",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [],
+      "spell": {
+        "name": "Misty Step",
+        "slotLevel": 2
+      }
     }
   ],
   "combat.save": [

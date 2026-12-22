@@ -29,6 +29,25 @@ describe('CombatRequestSchema', () => {
     }).success).toBe(true);
   });
 
+  it('takes healing, an effect and a cast only told: a caster always, a target for the first two, a spell for the last two', () => {
+    const plain = { mapId: 'm1', actorTokenId: 't-wizard', targetTokenIds: ['t-goblin', 't-fighter'] };
+    const spell = { name: 'Bless', slotLevel: 1 };
+    const heal = { kind: 'heal', ...plain, heal: { expression: '1d4+3' } };
+    const takes = (request: object) => CombatRequestSchema.safeParse(request).success;
+    expect(takes(heal)).toBe(true);
+    expect(takes({ ...heal, spell: { name: 'Healing Word', slotLevel: 1 }, casting: { metamagic: ['Twinned Spell'] } })).toBe(true);
+    expect(takes({ kind: 'effect', ...plain, spell })).toBe(true);
+    expect(takes({ kind: 'cast', ...plain, targetTokenIds: [], spell })).toBe(true);
+    expect(takes({ ...heal, targetTokenIds: [] })).toBe(false);
+    expect(takes({ kind: 'effect', ...plain, targetTokenIds: [], spell })).toBe(false);
+    expect(takes({ kind: 'effect', ...plain })).toBe(false);
+    expect(takes({ kind: 'cast', ...plain })).toBe(false);
+    expect(takes({ ...heal, actorTokenId: null })).toBe(false);
+    // What was healed is the server's to say, and damage is an attack's or a save's.
+    expect(takes({ ...heal, heal: { expression: '1d4+3', total: 7 } })).toBe(false);
+    expect(takes({ ...heal, damage: { expression: '1d6' } })).toBe(false);
+  });
+
   it('takes the client\'s cover, automatic critical and the group of an earlier ray', () => {
     expect(CombatRequestSchema.safeParse({ ...attackRequest, cover: 'half', autoCrit: true, groupId: 'g1' }).success).toBe(true);
     expect(CombatRequestSchema.safeParse({ ...attackRequest, cover: 'total' }).success).toBe(false);
@@ -99,6 +118,17 @@ describe('CombatEventSchema', () => {
     const parsed = CombatEventSchema.parse(event);
     expect(parsed.targets[0].critical).toBe(true);
     expect(parsed.targets[0].damage?.amount).toBe(14);
+  });
+
+  it('reads a heal back, the creature it is withheld from included, and a cast with no targets', () => {
+    const heal = {
+      ...base, kind: 'heal', actor: wizard, against: null, heal: { rollId: 'r1', total: 9 }, spell: { id: null, name: 'Mass Healing Word', slotLevel: 3 },
+      targets: [{ creature: fighter, heal: { amount: 4, applied: true } }, { creature: goblin, heal: { amount: 9, applied: false, withheld: 'undead' } }],
+    };
+    expect(CombatEventSchema.parse(heal)).toEqual(heal);
+    expect(CombatEventSchema.safeParse({ ...heal, heal: { ...heal.heal, dice: 2 } }).success).toBe(false);
+    const cast = { ...base, kind: 'cast', actor: wizard, against: null, spell: { id: null, name: 'Misty Step', slotLevel: 2 }, targets: [] };
+    expect(CombatEventSchema.parse(cast)).toEqual(cast);
   });
 
   it('reads the weapon an attack was made with, and an event stored before events named one', () => {
