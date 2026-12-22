@@ -27,6 +27,41 @@ export const KIND_INK: Partial<Record<RollKind, { edge: string; text: string }>>
   heal: { edge: 'border-l-success-ink', text: 'text-success-ink' },
 };
 
+/** Who a roll is about, and who pressed the button, as every place that shows a roll says it. */
+export function rollWords(roll: DiceRolledEvent, isCurrentUser: boolean, rollerIsGM: boolean | undefined) {
+  // A deleted account's rolls stay in the history with no one attached.
+  const roller = roll.userName ?? 'a deleted account';
+  // A GM's copy of a roll for a token kept from the table carries its own
+  // name (`realName`, never in a player's copy): shown in place of the
+  // placeholder, marked "(hidden)". Keyed on the field alone, so a secret
+  // initiative roll that keeps the real name in `characterName` is unchanged.
+  const realName = roll.realName || null;
+  const subject = realName ?? (roll.characterName || roll.userName || 'A deleted account');
+  const attribution = roll.characterName
+    // Once the heading is a character, "(You)" would read as *being* them, so
+    // the tag names the action instead: who pressed the button, not who it is.
+    ? isCurrentUser
+      ? '(you rolled)'
+      : rollerIsGM
+        ? '(DM rolled)'
+        : `(rolled by ${roller})`
+    // A plain dice-panel roll still heads with the person, where "(You)" is
+    // about identity and reads correctly.
+    : isCurrentUser
+      ? '(You)'
+      : null;
+  // The short form of who rolled, for the log: a GM shows the role short label; a roll by the character's own name needs no repeat.
+  const shownRoller = isCurrentUser ? null : rollerIsGM ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : roller !== subject ? roller : null;
+  // A secret roll's mark. The wording differs because the cases mean
+  // different things: yours is hidden from the other players (from the
+  // players, when you are the GM, who has no GM to see it), and the one you
+  // are reading as GM is somebody else's.
+  const secretTitle = isCurrentUser
+    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your DM can still see it.'
+    : 'A player rolled this secretly; you see it as DM';
+  return { realName, subject, attribution, shownRoller, secretTitle, secretWhose: isCurrentUser ? '' : ' (DM view)' };
+}
+
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 // The lowercase time beside a name, placed by eye (Robin 15.12., variant C): .25 px over the name's middle.
@@ -166,10 +201,10 @@ export function stamp(timestamp: string): string {
  * The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts). The hairline sits in
  * the gap before the part; the line is a clipped wrapping flex row, so a part that wraps under the name starts its line without one.
  */
-const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
+export const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-[calc((1cap-.875rem)/2)] before:h-3.5 before:w-px before:bg-ink/18 before:content-['']";
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
-const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
+export const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
 
 interface DiceResultProps {
   roll: DiceRolledEvent;
@@ -217,7 +252,7 @@ export function ModeMark({ mode }: { mode: 'advantage' | 'disadvantage' }) {
  * Display a single dice roll result with breakdown and animations
  */
 export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false, damageByType: sumsByType, showRoller = false, lineGrid = false, onResultColumn = false }: DiceResultProps) {
-  const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
+  const { expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
    * A roll is about a character or a creature; the person who pressed the
@@ -228,31 +263,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    * Whoever rolled is still named — the point is to show both, in the order
    * that answers "who is this roll for?" first.
    */
-  // A deleted account's rolls stay in the history with no one attached.
-  const roller = userName ?? 'a deleted account';
-  // A GM's copy of a roll for a token kept from the table carries its own
-  // name (`realName`, never in a player's copy): shown in place of the
-  // placeholder, marked "(hidden)". Keyed on the field alone, so a secret
-  // initiative roll that keeps the real name in `characterName` is unchanged.
-  const realName = roll.realName || null;
-  const subject = realName ?? (characterName || userName || 'A deleted account');
+  const { realName, subject, attribution, shownRoller, secretTitle, secretWhose } = rollWords(roll, isCurrentUser, rollerIsGM);
   const hiddenMark = realName && <span className="font-normal text-ink-muted">{'\u00a0'}(hidden)</span>;
-  const attribution = characterName
-    // Once the heading is a character, "(You)" would read as *being* them, so
-    // the tag names the action instead: who pressed the button, not who it is.
-    ? isCurrentUser
-      ? '(you rolled)'
-      : rollerIsGM
-        ? '(DM rolled)'
-        : `(rolled by ${roller})`
-    // A plain dice-panel roll still heads with the person, where "(You)" is
-    // about identity and reads correctly.
-    : isCurrentUser
-      ? '(You)'
-      : null;
-
-  // The short form of who rolled, for the log: a GM shows the role short label; a roll by the character's own name needs no repeat.
-  const shownRoller = isCurrentUser ? null : rollerIsGM ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : roller !== subject ? roller : null;
 
   /**
    * `breakdown` is a JSON column, so its type is a promise rather than a
@@ -285,15 +297,6 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
     if (isCriticalFail) return 'text-danger-ink';
     return 'text-ink';
   };
-
-  // A secret roll's mark. The wording differs because the cases mean
-  // different things: yours is hidden from the other players (from the
-  // players, when you are the GM, who has no GM to see it), and the one you
-  // are reading as GM is somebody else's.
-  const secretTitle = isCurrentUser
-    ? rollerIsGM ? 'Hidden from the players' : 'Hidden from the other players — your DM can still see it.'
-    : 'A player rolled this secretly; you see it as DM';
-  const secretWhose = isCurrentUser ? '' : ' (DM view)';
 
   /**
    * The Dice panel's log: one grid a roll. Line 1 says whose it is and what

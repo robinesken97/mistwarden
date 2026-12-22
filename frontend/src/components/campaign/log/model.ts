@@ -45,7 +45,7 @@ export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSou
   const blocks: Array<LogBlock<R>> = [];
   let round: number | null = null;
   // The open group, what it is grouped by, and when its last row was made.
-  let open: Extract<LogBlock<R>, { kind: 'group' }> | null = null;
+  let open = null as Extract<LogBlock<R>, { kind: 'group' }> | null;
   let openBy = '';
   let openAt = 0;
 
@@ -54,7 +54,7 @@ export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSou
     const roll = item.kind === 'roll' ? item.roll : null;
     const at = item.kind === 'event' ? item.event.createdAt : item.kind === 'line' ? item.timestamp : item.roll.timestamp;
     // A sheet's line carries no fight of its own: it leaves the round as it is.
-    const itemRound = roll ? roll.fight?.round ?? null : item.kind === 'event' ? item.event.round : round;
+    const itemRound: number | null = roll ? roll.fight?.round ?? null : item.kind === 'event' ? item.event.round : round;
     if (itemRound !== round) {
       round = itemRound;
       open = null;
@@ -62,7 +62,7 @@ export function logBlocks<R extends DiceRolledEvent>(items: ReadonlyArray<LogSou
     }
 
     const turn = roll ? roll.fight?.turn : item.kind === 'event' ? item.event.turn : null;
-    const name = roll ? rollSubject(roll) : item.kind === 'line' ? item.who : item.event.actor?.name;
+    const name = item.kind === 'roll' ? rollSubject(item.roll) : item.kind === 'line' ? item.who : item.event.actor?.name;
     let head: LogHead | null;
     let by: string;
     let joins: boolean;

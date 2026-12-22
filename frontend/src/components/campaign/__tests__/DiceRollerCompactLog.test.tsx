@@ -88,7 +88,8 @@ it('draws each roll in the log as a compact card', async () => {
   renderPanel(true);
   const { log } = logAndControls();
   await within(log).findAllByText('Bram Holt');
-  // The compact card: the formula on its line, the die as a chip, and the bonus in the formula only.
+  // The compact card: the formula and the die behind a press, and the bonus in the formula only.
+  fireEvent.click(within(log).getAllByRole('button', { name: /show the dice/ })[0]);
   expect(log.textContent).toContain('1d8 + 2');
   expect(log.querySelectorAll('[data-dice-card]')[0]?.textContent?.match(/\+ 2/g)).toHaveLength(1);
   expect(within(log).queryByText(/Formula/)).toBeNull();

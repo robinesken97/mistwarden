@@ -145,6 +145,7 @@ it('rolls a saved roll made while the session is paused as its own character, fo
   fireEvent.click(await screen.findByRole('button', { name: 'Goblin' }));
 
   expect(rollDice).not.toHaveBeenCalled();
-  expect(await screen.findByText(/Hobgoblin/)).toBeTruthy();
-  expect(screen.getByText(/Longsword attack/)).toBeTruthy();
+  // The name stands in the head and, for a screen reader, in the card.
+  expect((await screen.findAllByText(/Hobgoblin/)).length).toBeGreaterThan(0);
+  expect(screen.getAllByText(/Longsword attack/).length).toBeGreaterThan(0);
 });

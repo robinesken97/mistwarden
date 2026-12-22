@@ -53,9 +53,10 @@ function roll(expression: string) {
 
 /** The total shown beside a rolled expression. */
 /** A roll's total: the last part of its entry in the log, read "= 3". */
+// A roll without a purpose is named by its expression; its total is the card's one number.
 const totalOf = (expression: string) =>
-  // The formula's dice terms carry a die each, so its text is spread over elements: match the line's whole text.
-  screen.getByText((_, el) => el?.getAttribute('data-dice-line') === 'expr' && el.textContent === expression).closest('[data-dice-card]')?.lastElementChild?.textContent?.split('=').pop()?.trim();
+  [...document.querySelectorAll('[data-dice-card]')].find((card) => card.querySelector('[data-dice-line="name"]')?.textContent?.includes(expression))
+    ?.querySelector('[data-number]')?.textContent?.split('=').pop()?.trim();
 
 it.each([
   ['4d1dl1', '3'],

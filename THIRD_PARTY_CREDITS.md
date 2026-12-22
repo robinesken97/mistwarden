@@ -265,6 +265,8 @@ The options of a class feature's choice (Fighting Style, Eldritch Invocations, P
 | `frontend/src/assets/library-icons/choice-wolf-head.svg` | wolf-head | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-imprisoned.svg` | imprisoned | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-robe.svg` | robe | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/d20-twenty.svg` | d20-twenty | Icons by Delapouite from game-icons.net, CC BY 3.0 (critical hit in the roll log) |
+| `frontend/src/assets/library-icons/d20-one.svg` | d20-one | Icons by Delapouite from game-icons.net, CC BY 3.0 (critical miss in the roll log) |
 
 ## Campaign Export/Import Libraries
 

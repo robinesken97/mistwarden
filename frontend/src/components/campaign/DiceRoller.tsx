@@ -17,12 +17,12 @@ import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirati
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { CampaignStatus } from '@/types';
-import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
-import EventEntry, { resultWidth } from './combat/EventLog';
+import DiceResult, { rollColumns } from './DiceResult';
+import { resultWidth } from './combat/EventLog';
+import RollLogList from './log/RollLogList';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import type { CombatEventSent, CombatRoll } from '@/utils/rules/effects/combatEvent';
 import { combatColumns, loggedEvents, markedSecret, mergeEventRolls } from '@/utils/combatEventRows';
-import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -996,43 +996,31 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
             </p>
           </div>
         ) : (
-          // Oldest at the top, newest at the bottom, like the chat panel beside
-          // it. `shown` is newest-first as the state is, so this reverses a copy
-          // rather than mutating it. The rows are the app's (ui/Row) in a ruled
-          // list: 16 px of ink over and under each (LOG_AIR, rules §6), a hairline between, and the
-          // first and last rows' air given back. One total column for the log.
-          // Every total, ordinary rolls' too, stands on the one result column, with events in the list or without (DiceResult ON_RESULT_COLUMN), so nothing jumps when the first event comes; the list is the container of its 56 rem switch.
-          <div className={cn('row-list @container', LOG_AIR)} style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
-            {[...shown].reverse().map((item) => {
-              if (item.kind === 'event') return <EventEntry key={item.key} event={item.event} rolls={item.rolls} columns={columns} viewerIsGm={userRole === 'GM'} time lineGrid={lineGrid} attackInHead={attackInHead} />;
-              const { roll } = item;
-              return (
-              <Fragment key={rollKey(roll)}>
-              <DiceResult
-                roll={roll}
-                isCurrentUser={user?.id === roll.userId}
-                rollerIsGM={roll.userId !== null && gmUserIds.has(roll.userId)}
-                dense
-                damageByType={damageByType(roll)}
-                lineGrid={lineGrid}
-                onResultColumn={hasEvents}
-              />
-              {roll.id !== undefined && roll.id === rerollRollId && (
-                <div className="flex justify-end pb-u8">
-                  <Button
-                    type="button"
-                    variant="soft"
-                    icon={RotateCcw}
-                    onClick={() => void rerollWithInspiration()}
-                    disabled={isRolling || rateLimitCooldown > 0}
-                  >
-                    Reroll (Inspiration)
-                  </Button>
-                </div>
-              )}
-              </Fragment>
-              );
-            })}
+          // Oldest at the top, newest at the bottom, like the chat panel beside it. `shown` is newest-first as the state is, so this
+          // reverses a copy rather than mutating it. The entries are the roll log's (log/RollLogList), shared with the character page.
+          <div style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
+            <RollLogList
+              items={[...shown].reverse()}
+              userId={user?.id}
+              isGmRoller={(id) => gmUserIds.has(id)}
+              events={{ columns, viewerIsGm: userRole === 'GM', lineGrid, attackInHead }}
+              below={rerollRollId === undefined ? undefined : {
+                rollId: rerollRollId,
+                node: (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="soft"
+                      icon={RotateCcw}
+                      onClick={() => void rerollWithInspiration()}
+                      disabled={isRolling || rateLimitCooldown > 0}
+                    >
+                      Reroll (Inspiration)
+                    </Button>
+                  </div>
+                ),
+              }}
+            />
             {shown.length === 0 && (
               <p className="text-sm leading-5 text-ink-muted text-center py-6">
                 Secret rolls are hidden. Use the eye button to show them.

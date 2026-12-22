@@ -16,8 +16,8 @@ const roll = (id: string, over: Partial<DiceRolledEvent> = {}): LogSource => ({
   } as DiceRolledEvent,
 });
 
-const maren = { tokenId: 't1', name: 'Maren' };
-const wolf = { tokenId: 't2', name: 'Wolf' };
+const maren = { tokenId: 't1', mapId: 'm', name: 'Maren' };
+const wolf = { tokenId: 't2', mapId: 'm', name: 'Wolf' };
 
 /** The blocks as short text: "R1", or "head(turn): row row". */
 const shape = (blocks: LogBlock[]) => blocks.map((b) => (b.kind === 'round' ? `R${b.round}`
