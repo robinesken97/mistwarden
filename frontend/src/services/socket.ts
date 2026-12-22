@@ -10,6 +10,7 @@ import type {
 } from '@/types/economy';
 import type { CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
+import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
 import type { FormView } from '@/utils/rules/transform';
 import type { FifthEditionForm } from '@/types/game-systems/fifthEdition';
 import type { AreaMoveAck, AreaMoveRequest, DifficultCellsUpdatedEvent, ForcedMoveAck, ForcedMoveRequest, TeleportAck, TeleportRequest } from '@/types/movement';
@@ -172,6 +173,13 @@ type EventCallback<T = unknown> = (data: T) => void;
 const CHAT_ANSWER_TIMEOUT_MS = 10_000;
 /** How long a roll, or a clear of the dice history, waits for its answer. */
 const ROLL_ANSWER_TIMEOUT_MS = 10_000;
+
+/** What the item.* events answer (backend services/itemUse.ts); `local` is no server's answer, so whether it was done is unknown. */
+export type ItemAck<T> = ({ ok: true; warning?: string } & T) | { ok: false; error: string; local?: true };
+export type AmmoSpentAck = ItemAck<{ spent: boolean; ammoIndex: number | null; ammoName: string | null; left: number }>;
+export type AmmoRecoveredAck = ItemAck<{ recovered: AmmoRecovered[] }>;
+export type ItemCastAck = ItemAck<ItemCast & { spent: boolean; left: number | null; lastChargeD20: boolean }>;
+export type ScrollReadAck = ItemAck<ScrollReading & { spell: string; level: number; usedUp: boolean; check?: { total: number; dc: number } }>;
 /** How long a drawing, an erase or a clear waits for its answer. */
 const DRAWING_ANSWER_TIMEOUT_MS = 10_000;
 
@@ -622,6 +630,23 @@ class SocketClient {
    */
   grantDie(data: { fromCharacterId: string; toCharacterId: string } & ({ featureIndex: number; featureName: string } | { spell: string })): Promise<GrantDieAck> {
     return this.askFor<GrantDieAck>('character.die.grant', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  // The item events (item.*): the row is named too, so a list that moved meanwhile is refused.
+  spendAmmo(data: { characterId: string; weaponIndex: number; weaponName?: string; ammoIndex?: number; spend?: boolean }): Promise<AmmoSpentAck> {
+    return this.askFor<AmmoSpentAck>('item.ammo.spend', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  recoverAmmo(characterId: string): Promise<AmmoRecoveredAck> {
+    return this.askFor<AmmoRecoveredAck>('item.ammo.recover', { characterId }, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  castFromItem(data: { characterId: string; itemIndex: number; itemName: string; spell: string; spend?: boolean }): Promise<ItemCastAck> {
+    return this.askFor<ItemCastAck>('item.charges.cast', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
+  }
+
+  readScroll(data: { characterId: string; itemIndex: number; itemName: string; mode?: 'advantage' | 'disadvantage'; onClassList?: boolean }): Promise<ScrollReadAck> {
+    return this.askFor<ScrollReadAck>('item.scroll.read', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server.');
   }
 
   /** Clear the dice history for everyone (the GM's), and wait for the answer. */

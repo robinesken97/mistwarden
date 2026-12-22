@@ -9,6 +9,7 @@ import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/typ
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
+import type { ItemActions } from '@/components/character/useItemActions';
 import type { DamageRollPart, DamageType, HitTraits, Metamagic } from '@/utils/rules/effects';
 
 export interface CastRequest {
@@ -132,6 +133,8 @@ export interface SheetLive {
   drinkItem: (index: number, name: string) => void;
   /** Uses one of an item up that is not drunk (a scroll): as drinkItem, said as "uses". Absent, drinkItem does it. */
   useUpItem?: (index: number, name: string) => void;
+  /** An item's own actions: scroll, spells from items, ammunition (components/character/useItemActions.tsx). */
+  items?: ItemActions;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number) => void;
   changeCoins: (coin: 'cp' | 'sp' | 'ep' | 'gp' | 'pp', delta: number) => void;

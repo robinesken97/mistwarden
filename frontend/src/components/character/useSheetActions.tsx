@@ -59,6 +59,7 @@ import { collectSheetFeatures } from '@/utils/featureEntries';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
 import { equipRulesOf } from '@/utils/rules/equipCosts';
 import { restTakes, tableRulesOf, type TableRules } from '@/utils/rules/tableRules';
+import { useItemActions } from './useItemActions';
 
 
 export interface SheetActionsOptions {
@@ -517,6 +518,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
   };
 
+  const itemActions = useItemActions({ socket, characterId: character.id, campaignId: character.campaignId, isGm, inFight: !!combatant, rollMode, move, say, reload });
+
   const live: SheetLive | undefined = canEdit ? {
     hitPoints: (kind, amount, critical = false, hit) => {
       // The death save rules go with the change as the campaign's mode says: stored (auto), offered (suggest) or said (manual).
@@ -585,6 +588,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
+    items: itemActions.items,
     useUpItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'uses'),
     setItemQuantity: (index, name, quantity) => void move((sheet) => setItemQuantity(sheet, index, name, quantity), 'The quantity could not be saved.'),
     changeCoins: (coin, delta) => void move((sheet) => changeCoins(sheet, coin, delta), 'The coins could not be saved.'),
@@ -641,6 +645,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   const dialogs = (
     <>
+      {itemActions.dialog}
       {showLevelUp && (
         <LevelUpWizard
           character={character}
@@ -724,7 +729,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     </>
   );
 
-  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: showLevelUp || undoOpen || rest !== null, dialogs };
+  return { sheetProps, rollMode, setRollMode, sheetProblem, dialogOpen: showLevelUp || undoOpen || rest !== null || itemActions.open, dialogs };
 }
 
 /** What undoing the last level-up will do, said before it is done: fields changed by hand since stay. */

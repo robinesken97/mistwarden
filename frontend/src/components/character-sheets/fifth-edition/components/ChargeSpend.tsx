@@ -42,7 +42,7 @@ export function useFocusBack(asking: boolean, find: () => HTMLElement | null | u
 }
 
 /** Suggest's question before charges are taken off (as Cast at asks for a slot): Spend, or Just roll without spending. Also one-tap Use's. Its footer is the cast window's. */
-export function SpendAsk({ count, onBack, onAnswer }: { count: number; onBack: () => void; onAnswer: (spend: boolean) => void }) {
+export function SpendAsk({ count, without = 'Just roll', onBack, onAnswer }: { count: number; /** The button that goes on without spending. */ without?: string; onBack: () => void; onAnswer: (spend: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => box.current?.focus({ preventScroll: true }), []);
   const question = `Spend ${plural(count, 'charge')}?`;
@@ -52,7 +52,7 @@ export function SpendAsk({ count, onBack, onAnswer }: { count: number; onBack: (
       <BlockHeader as="div">{question}</BlockHeader>
       <div className={WINDOW_ACTIONS}>
         <Button variant="soft" onClick={onBack}>Back</Button>
-        <Button variant="soft" onClick={() => onAnswer(false)}>Just roll</Button>
+        <Button variant="soft" onClick={() => onAnswer(false)}>{without}</Button>
         <Button variant="soft-accent" onClick={() => onAnswer(true)}>Spend</Button>
       </div>
     </div>

@@ -4,6 +4,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (what items do, from the sheet)
+- A Spell Scroll of a campaign character is read by the server ("Read"): class list, ability check above the highest spell slot, and what became of the scroll are told in a dialog. "Use" no longer takes it away without them; without a campaign it stays "Use", the check up to the table.
+- Wands and staffs that cast spells have a "Cast" row for each spell, with its level and charges; the dialog says the save DC, attack bonus and charges left. Spells a wand's own die already casts keep the die.
+- Ammunition has "Spend" (by hand) and, at a table, "Recover" after the fight (half of what was spent).
+
 ### Fixed (small numbers of the 5E rules)
 - Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.
 - Effects only the DM sees stay out of every roll the players read (dice, bonus, advantage). A hidden Hunter's Mark keeps its row under the weapon, its switch off. The sheet's roll menu tells the DM where one was left out. Secret rolls count them.
