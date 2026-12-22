@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (bonus Dash, Stabilize and Revive)
-- With Cunning Action, Dash, Disengage and Hide can be taken as a bonus action (their "Use" opens "Action" or "Bonus action", on the turn card and for Dash on the token card); with Ki, Dash and Disengage for 1 ki (Step of the Wind), spent only on your own turn. A second Dash in a turn is possible, and taking one back takes the last one only, with the slot and the ki it cost; a tap on the used Action or Bonus action field takes back the Dash or Disengage that used it. A Disengage cannot be taken back once you have moved with it.
+- With Cunning Action, Dash, Disengage and Hide can be taken as a bonus action (their "Use" opens "Action" or "Bonus action", on the turn card and for Dash on the token card); with Ki, Dash and Disengage for 1 ki (Step of the Wind), spent only on your own turn. A second Dash in a turn is possible, and taking one back takes the last one only, with the slot and the ki it cost; a tap on the used Bonus action field takes back the Dash or Disengage that used it (once you have moved with it, the tap only frees the field). A Disengage cannot be taken back once you have moved with it.
 - The Death Saves block has "Stabilize" while the character is dying and "Revive" when dead, with Revivify, Raise Dead, Resurrection and True Resurrection and what each gives back and takes. Owner and GM only; running it twice changes nothing. Both write a line to the log, and a creature brought back keeps no more hit points than its exhaustion allows.
 
 ### Added (feature pools on the sheet)

@@ -4,7 +4,7 @@
  * section while the character is in a fight: what it still has this turn as
  * four fields in a row (ui/TurnFields: Ready or Used, the feet moved of the
  * budget, the movement gone while the campaign's movement rule is off; a tapped
- * field takes back the Dash or Disengage that marked it, else changes it by hand, `economy.set`), then the ten standard actions as
+ * field changes it by hand, `economy.set`, the bonus action's taking back the Dash or Disengage that marked it), then the ten standard actions as
  * library rows with Use in a fixed slot (`economy.use`; Grapple and Shove
  * start a contest against the creature selected on the map). An action in
  * force reads Active, and line 2 says until when in the accent; tapping
@@ -124,7 +124,7 @@ function TurnCard({ characterId, target, combatant, socket }: Omit<StandardActio
   const budget = economy.budgetFt ?? null;
   const name = combatant.name;
   return (
-    <RowGroup data-turn-actions="" as="div" note={<>{mode === 'manual' ? `What ${name} still has this turn. Use does not mark it, tap a field to do that by hand.` : `What ${name} still has this turn. Use marks it, tap a field to undo or mark it by hand.`} <AutomationLink ruleKey="standardActions" /></>}>
+    <RowGroup data-turn-actions="" as="div" note={<>{mode === 'manual' ? `What ${name} still has this turn. Use does not mark it, tap a field to do that by hand.` : `What ${name} still has this turn. Use marks it, tap a field to free or mark it by hand.`} <AutomationLink ruleKey="standardActions" /></>}>
       <TurnFields action={economy.action} bonus={economy.bonus} reaction={economy.reaction} movementFt={economy.movementFt} budgetFt={budget} counted={counted}
         onToggle={(slot) => turn.tapField(slot, () => set({ [slot]: !economy[slot] }))} />
       <ul aria-label="Standard actions" className="mt-3 border-t border-ink/12">

@@ -339,29 +339,18 @@ describe('a tap on a turn field', () => {
     expect(socket.setEconomy).toHaveBeenLastCalledWith({ tokenId: 'brann', patch: { bonus: true } });
   });
 
-  it('takes back the move of that field, not the last one of its action, at no cost for a rogue', async () => {
+  it('only switches the action field, the Dash stays: Action Surge', async () => {
     sheets.current = rogue;
-    dashed({ action: true, dashes: 2, taken: taken() });
-    card();
-    await userEvent.click(field('Action'));
-    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { undo: { action: 'dash', of: 2, slot: 'action' } } });
-    expect(api.updateCharacter).not.toHaveBeenCalled();
-  });
-
-  it('only switches a field marked by hand, also beside a move on record', async () => {
-    dashed({ action: true });
+    dashed({ action: true, bonus: false, movementFt: 45, taken: [{ action: 'dash', spent: true }] });
     card();
     await userEvent.click(field('Action'));
     expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { action: false } });
   });
 
-  it('says why a Disengage already walked with stays', async () => {
-    socket.setEconomy.mockResolvedValue({ ok: false, error: 'Already moved while disengaged.' });
-    fight({ bonus: true, disengaged: true, movementFt: 10, taken: [{ action: 'disengage', bonus: true, spent: true, ki: true, movementFt: 0 }] });
+  it('only switches a bonus action field marked by hand, also beside a move on record', async () => {
+    dashed({ action: true, taken: [{ action: 'dash', spent: true }] });
     card();
     await userEvent.click(field('Bonus action'));
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Already moved while disengaged.', 'error'));
-    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { undo: { action: 'disengage', of: 1, slot: 'bonus' } } });
-    expect(api.updateCharacter).not.toHaveBeenCalled();
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 'brann', patch: { bonus: false } });
   });
 });

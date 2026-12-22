@@ -72,7 +72,7 @@ export interface EconomySetRequest {
     /** DM only: the combatant is surprised (no move, action or reaction on its first turn). */
     surprised?: boolean;
     /** Take the last Dash or Disengage back and free the slot it marked; `of` is how many there are, so it happens once. */
-    undo?: { action: TakenMove['action']; of: number; slot?: 'action' | 'bonus' };
+    undo?: { action: TakenMove['action']; of: number; slot?: 'bonus' };
   };
 }
 

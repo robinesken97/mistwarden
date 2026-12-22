@@ -99,10 +99,10 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     say(unsure ? `${answer.error} ${CHECK}` : answer.error);
   });
 
-  /** The last one taken back, with `slot` the one that marked it; `without` where nothing is on record (set by hand, or a fight from before the record). */
-  const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch'], slot?: 'action' | 'bonus') => once(action, async () => {
+  /** The last one taken back, with `slot` the one that marked the bonus action; `without` where nothing is on record (set by hand, or a fight from before the record). */
+  const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch'], slot?: 'bonus') => once(action, async () => {
     const mine = (economy.taken ?? []).filter((t) => t.action === action);
-    const gone = slot ? mine.filter((t) => t.spent && !!t.bonus === (slot === 'bonus')) : mine;
+    const gone = slot ? mine.filter((t) => t.spent && t.bonus) : mine;
     const ki = !!gone[gone.length - 1]?.ki;
     // Else a ki move reads as a lost answer: "Check the ki left." for nothing sent.
     if (ki && !socket.isConnected()) throw new Error(offline);
@@ -112,20 +112,21 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     else if (answer.ki && !await refunded()) say(`The ki was not returned. ${CHECK}`);
   });
 
-  /** The move each field was last freed of: the second tap of a double tap must not mark the freed field again. */
-  const freed = useRef<Partial<Record<'action' | 'bonus', BonusAction>>>({});
-  /** A turn field tapped: the move on record that marked it is taken back, else `byHand`. */
+  /** The move the bonus action field was last freed of: the second tap of a double tap must not mark it again. */
+  const freed = useRef<BonusAction | undefined>(undefined);
+  /**
+   * A turn field tapped: on the bonus action the move on record that marked it is taken back. Every other tap is `byHand`:
+   * an action given back by hand (Action Surge) keeps its Dash.
+   */
   const tapField = (slot: 'action' | 'bonus' | 'reaction', byHand: () => void) => {
-    // No move on record marks a reaction.
-    if (slot === 'reaction') return byHand();
-    const held = economy[slot] ? (economy.taken ?? []).filter((t) => t.spent && !!t.bonus === (slot === 'bonus')).pop() : undefined;
+    if (slot !== 'bonus') return byHand();
+    const held = economy.bonus ? (economy.taken ?? []).filter((t) => t.spent && t.bonus).pop() : undefined;
     if (held) {
-      freed.current[slot] = held.action;
+      freed.current = held.action;
       void undo(held.action, {}, slot);
       return;
     }
-    const last = freed.current[slot];
-    if (!last || !busy(last)) byHand();
+    if (!freed.current || !busy(freed.current)) byHand();
   };
 
   return {

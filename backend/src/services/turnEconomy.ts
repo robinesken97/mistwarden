@@ -292,14 +292,16 @@ async function standUp(io: Server, actor: EconomyActor, token: Token, settings: 
   return changed;
 }
 
+const TAKEN_BACK = 'Already taken back.';
+
 /**
- * The economy with its last `action` (with `slot`, the one that marked that slot) taken back and the slot that one marked free again, and whether it had cost ki; a
+ * The economy with its last `action` (with `slot`, the one that marked the bonus action) taken back and the slot that one marked free again, and whether it had cost ki; a
  * refusal where the sender's count is stale. `standsAt` is the token's square where the movement is counted.
  */
 function takeBack(e: TurnEconomy, { action, of, slot }: NonNullable<EconomySet['patch']['undo']>, standsAt?: TakenMove['at']): { economy: TurnEconomy; ki?: true } | string {
   const taken = e.taken ?? [];
-  const at = taken.reduce((last, t, i) => (t.action === action && (!slot || (t.spent && !!t.bonus === (slot === 'bonus'))) ? i : last), -1);
-  if (at < 0 || taken.filter((t) => t.action === action).length !== of) return 'Already taken back.';
+  const at = taken.reduce((last, t, i) => (t.action === action && (!slot || (t.spent && t.bonus)) ? i : last), -1);
+  if (at < 0 || taken.filter((t) => t.action === action).length !== of) return TAKEN_BACK;
   const gone = taken[at];
   // What was walked since went without opportunity attacks: the Disengage has done its work. Where the movement is counted
   // the square tells (standing up costs feet and leaves no square), else the feet.
@@ -340,13 +342,18 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
   if (counted && patch.dashed === true && actor.role !== 'GM') return refuse('Take the Dash action instead');
   const speeds = counted && dropsDash ? (await speedsOfTokens(prisma, actor.campaignId, [found.token], settings.rules)).get(data.tokenId)! : null;
   let ki: true | undefined;
+  // A tapped bonus action field still frees its slot where the move has to stand (walked with): kept on record, no ki back.
+  const stands = (e: TurnEconomy, refusal: string) => (undo?.slot ? { ...e, bonus: false, taken: keptMoves(e.taken!, { bonus: false }) } : refusal);
   const changed = changeEconomy(actor.campaignId, data.tokenId, (e) => {
     const back = undo ? takeBack(e, undo, counted ? found.token.position : undefined) : { economy: e };
-    if (typeof back === 'string') return back;
+    if (typeof back === 'string') return back === TAKEN_BACK ? back : stands(e, back);
     ({ ki } = back);
     const next: TurnEconomy = { ...back.economy, ...patch };
     const speed = speeds && e.dashed ? turnSpeed(speeds, e.moving) : null;
-    if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) return 'Already moved with it';
+    if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) {
+      ki = undefined;
+      return stands(e, 'Already moved with it');
+    }
     if (!next.dashed) delete next.dashes;
     if (next.taken) next.taken = keptMoves(next.taken, patch);
     if (!next.taken?.length) delete next.taken;

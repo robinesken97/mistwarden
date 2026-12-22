@@ -182,15 +182,6 @@ describe('taking a Dash or Disengage back', () => {
     expect(last).toEqual({ action: false, bonus: false, reaction: false, movementFt: 0, dashed: false });
   });
 
-  it('takes back the move of a tapped field, not the last one', async () => {
-    await start();
-    await use();
-    await use({ slot: 'bonus', ki: true });
-    const answer = await call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action: 'dash', of: 2, slot: 'action' } } });
-    expect(answer).not.toHaveProperty('ki');
-    expect(answer.economy).toMatchObject({ action: false, bonus: true, dashes: 1, taken: [{ action: 'dash', bonus: true, spent: true, ki: true }] });
-  });
-
   it('takes nothing back twice, nor where none was taken', async () => {
     await start();
     expect(await undo(1)).toEqual({ ok: false, error: 'Already taken back.' });
@@ -227,6 +218,36 @@ describe('taking a Dash or Disengage back', () => {
     const dropped = (await call(player, 'economy.set', { tokenId: 'brann', patch: { dashed: false } })).economy!;
     expect(dropped).toMatchObject({ dashed: false });
     expect(dropped.taken).toBeUndefined();
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } }) } });
+  });
+
+  it.each([0, 45])('keeps the Dash and the %i feet walked where the action is freed by hand, and takes a second', async (feet) => {
+    await start();
+    await use();
+    await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: feet } });
+    expect((await call(player, 'economy.set', { tokenId: 'brann', patch: { action: false } })).economy)
+      .toMatchObject({ action: false, dashed: true, dashes: 1, movementFt: feet });
+    expect((await use()).economy).toMatchObject({ action: true, dashes: 2, movementFt: feet });
+  });
+
+  it('frees only the bonus action slot where the move was walked with, and no second time by Take back', async () => {
+    await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', speed: 30, hp: { current: 10, maximum: 10, temporary: 0 } }) } });
+    await start();
+    const tap = (action: string) => call(player, 'economy.set', { tokenId: 'brann', patch: { undo: { action, of: 1, slot: 'bonus' } } });
+    for (const action of ['dash', 'disengage']) {
+      await use({ slot: 'bonus', ki: true }, action);
+      await call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt: 45 } });
+      // The square tells for a Disengage.
+      if (action === 'disengage') await move('brann', 4);
+      const freed = await tap(action);
+      expect(freed).not.toHaveProperty('ki');
+      expect(freed.economy).toMatchObject({ bonus: false, movementFt: 45 });
+      expect(freed.economy!.taken!.at(-1)).toMatchObject({ action, bonus: true, ki: true });
+      expect(freed.economy!.taken!.at(-1)).not.toHaveProperty('spent');
+      expect((await undo(1, action)).ok).toBe(false);
+      // Stale by then: nothing holds the slot any more.
+      expect(await tap(action)).toEqual({ ok: false, error: 'Already taken back.' });
+    }
     await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } }) } });
   });
 
