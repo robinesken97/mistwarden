@@ -42,8 +42,6 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - In a form, initiative is the form's Dexterity plus what stays with the character (features, a set other bonus, effects), on the sheet and as the server rolls it. A total stored for the character's own shape no longer counts while the form lasts.
 - In a form, healing and damage from the sheet are sent only while the table is connected: otherwise a hint says so and nothing is spent. `character.hp.update` answers a callback where one is sent. When the answer is lost, the healing or damage is not offered again and a hint says to check the sheet.
 - The list of beasts and the form's page show a player only pictures they may open without a token on the map.
-- The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
-- Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.
 
 ### Added (feature pools on the sheet)
 - Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
