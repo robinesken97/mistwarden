@@ -19,7 +19,7 @@ import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
 import { SheetAttacksList, StandardActionsSection } from './components/AttacksList';
-import { formStatBlock, withForm, type SheetForm } from './sheetForm';
+import { formStatBlock, heldForm, withForm, type SheetForm } from './sheetForm';
 import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { sheetSpellSchool, attackRollDice } from '@/utils/sheetAttacks';
@@ -168,6 +168,8 @@ interface FifthEditionCharacterViewProps {
    * beside it (sheetForm.ts). Without it the sheet is the character's own.
    */
   form?: SheetForm;
+  /** Ends the form the sheet holds, where its values are not here (`form` absent). */
+  onRevertForm?: () => void;
   /**
    * The campaign's rule `castInForm` (Rules tab, later from the server; like `playersPushFreely` a boolean): a new cast in a form goes through. Off, the default,
    * a form refuses it (SRD 5.1, Wild Shape and Polymorph), whatever the Equipment slots rule says; Beast Spells casts anyway (druid 18).
@@ -298,7 +300,7 @@ function phoneSpan(index: number, count: number): string {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, onDropDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, form: formView, onRevertForm, castInForm = false, onEdit, onRoll, onRollForResult, rollMode = 'normal', onRollModeChange, onSpendHitDie, printable = false, onLevelUp, levelUpDisabled = false, levelUpHint, onUndoLevelUp, onSetFeatureUses, onChoicesChanged, onRest, foretold, rollWithDie, onDropDie, inspirationAsPoints = false, trackEncumbrance = true, inspirationEffect = 'reroll', onUseInspiration, onAdjustInspiration, live, advancement, rollRules, stackLabels = false }) => {
   const [hpOpen, setHpOpen] = useState(false);
   const [statOpen, setStatOpen] = useState<'ac' | 'speed' | null>(null);
   // The worked-out attacks opened to their parts: kept here, so a tab or the form page does not close them again.
@@ -314,7 +316,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const stored = character.data as FifthEditionCharacterData;
   // The form the sheet holds, and the page shown: the form's stat block or the character's own sheet. A new form opens on its stat block.
   // Without the form's page (no table joined) the own sheet still counts as a form's: it says so and locks alike.
-  const held = stored.hp?.form ?? null;
+  const held = heldForm(character) ?? null;
+  const revert = formView ? formView.onRevert : onRevertForm;
   const heldKey = held ? held.effectId ?? held.creatureId : null;
   const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
   const form = held && formView && ownShownIn !== heldKey ? held : null;
@@ -346,9 +349,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const tableRules = tableRulesOf(rollRules?.rules);
   const strengthScore = typeof data.stats?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : 0;
   // In a form (Wild Shape, Polymorph) the gear merges or falls: no load, on the speed (the server reads none either) or on rolls.
-  const inForm = typeof (data.hp as { form?: { current?: unknown } } | undefined)?.form?.current === 'number';
-  const loadFeet = inForm ? 0 : loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
-  const heavy = !inForm && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
+  const loadFeet = held ? 0 : loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
+  const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
   // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
   // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
   const tableEffects = useEffectsOfCharacter(character.id);
@@ -540,20 +542,20 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               </div>
             )}
             <div className="min-w-0 flex-1">
-              <h2 className="font-heading text-[34px] leading-tight font-semibold wrap-break-word text-ink">
-                {form?.name || data.characterName || 'Unnamed Character'}
-              </h2>
-              {/* The form the character is in, on both pages alike, with what ends it: the small button that ends what a line says (End concentration). */}
-              {held && (
-                <div data-form-state className="mt-0.5 flex min-h-6 flex-wrap items-center gap-x-3 text-[1rem] text-ink-secondary">
-                  <p>
+              {/* In a form, on both pages alike: what it comes from under the name, and what ends it beside the two (the small button of End concentration). A long word ("Constrictor") is set smaller on a phone, so it never breaks. */}
+              <div className={cn(held && 'flex items-center gap-3')}>
+                <div className="min-w-0 flex-1">
+                  <h2 className={cn('font-heading text-[34px] leading-tight font-semibold wrap-break-word text-ink', held && CAP, held && /\S{10}/.test(form?.name ?? '') && 'max-sm:text-2xl')}>
+                    {form?.name || data.characterName || 'Unnamed Character'}
+                  </h2>
+                  {held && <p data-form-state className={cn('mt-3 text-[1rem] leading-6 text-ink-secondary', CAP)}>
                     {[held.source.name, formView?.timeLeft ?? (held.permanent && 'Permanent')].filter(Boolean).map((part, i) => (
                       <React.Fragment key={i}>{i > 0 && <span aria-hidden="true" className={PROSE_HAIRLINE} />}<span className="whitespace-nowrap">{part}</span></React.Fragment>
                     ))}
-                  </p>
-                  {formView?.onRevert && <button type="button" onClick={formView.onRevert} aria-label={`Revert from ${held.name}`} className={cn(SHEET_CHIP, '-my-1 min-h-11')}><span className={CAP}>Revert</span></button>}
+                  </p>}
                 </div>
-              )}
+                {held && revert && <button type="button" onClick={revert} aria-label={`Revert from ${held.name}`} className={cn(SHEET_CHIP, 'min-h-11 shrink-0')}><span className={CAP}>Revert</span></button>}
+              </div>
               {!form && <>
               <IdentityLine data={data} />
               {meta.length > 0 && (

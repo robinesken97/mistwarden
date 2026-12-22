@@ -136,7 +136,7 @@ const TAMSIN: FifthEditionCharacterData = {
     ],
   },
 } as unknown as FifthEditionCharacterData;
-const CHARACTER = { id: 'char-tamsin', name: 'Tamsin', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: SHAPING ? 'camp' : null, updatedAt: '1', data: TAMSIN } as unknown as Character;
+const CHARACTER = { id: 'char-tamsin', name: 'Tamsin', userId: 'u1', gameSystem: 'FIFTH_EDITION', campaignId: SHAPING || shape ? 'camp' : null, updatedAt: '1', data: TAMSIN } as unknown as Character;
 
 /** The form as the sheet reads it: the server's values (rules/transform.ts formView) over the creature's printed block. */
 const VIEW: SheetForm | undefined = shape ? {
@@ -197,7 +197,7 @@ const RIGHT = new Set([3, 4, 5, 6, 7, 8, 9, 10]);
 const heading = (text: string) => Array.from(document.querySelectorAll('h2, h3')).find((e) => e.textContent?.trim().startsWith(text))?.closest('section') ?? null;
 const MARKERS: Array<[number, () => Element | null]> = [
   [1, () => document.querySelector('[data-sheet-root] > div:first-child > [role=radiogroup]')],
-  [2, () => document.querySelector('[data-form-state] button')],
+  [2, () => document.querySelector('[aria-label^="Revert from"]')],
   [3, () => up(document.querySelector('[data-hit-points]'), '.rounded-xl')],
   [4, () => document.querySelector('[data-sheet-stat-block] dl')],
   [5, () => up(document.querySelector('[aria-label^="End concentration"]'), '.rounded-xl')],

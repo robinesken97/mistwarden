@@ -328,7 +328,8 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
   // One set of columns for the whole list, so every row's toggle and action stand in the same place.
   const symbols = shownRows.some((r) => r.symbol);
   const details = shownRows.some((r) => r.details);
-  const columns = [symbols && '2.5rem', 'minmax(0,1fr)', details && '2.75rem', '5rem'].filter(Boolean).join(' ');
+  // The wide picker (creatures) has longer second lines: its buttons are 72 px on a phone, so two movements share a line.
+  const columns = [symbols && '2.5rem', 'minmax(0,1fr)', details && '2.75rem', size ? 'clamp(4.5rem,18vw,5rem)' : '5rem'].filter(Boolean).join(' ');
   // As tall as the whole list needs (a choice of three is no sheet of 90 % of the screen), never shorter than HEIGHT_MIN, at most the screen's share. Taken
   // while the list is whole and no row is open, and it never shrinks: a search or a filter leaves the dialog where it stands. Until a list is read, and where
   // it opens filtered (a level first, weapons first), the full height.

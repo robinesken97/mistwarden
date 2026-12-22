@@ -232,6 +232,8 @@ class SocketClient {
   private refusedBeforeJoin = false;
   /** The current socket has joined the campaign. */
   private joined = false;
+  /** The connection that joined: socket.io reconnects on its own under a new id, and is not at the table until it has joined again. */
+  private joinedAs: string | undefined;
   private reconnectDelay = 1000; // Start with 1 second
   private isConnecting = false;
   private campaignId: string | null = null;
@@ -374,6 +376,7 @@ class SocketClient {
         this.signInChecks = 0;
         this.refusedRetries = 0;
         this.joined = true;
+        this.joinedAs = this.socket?.id;
         resolve();
       });
 
@@ -552,6 +555,11 @@ class SocketClient {
 
   isConnected(): boolean {
     return this.socket?.connected ?? false;
+  }
+
+  /** Whether the connection stands and has joined its campaign: what is sent now is taken as this member's. */
+  isAtTable(): boolean {
+    return this.isConnected() && !!this.joinedAs && this.socket?.id === this.joinedAs;
   }
 
   /** Whether the current socket has joined its campaign at least once. */
@@ -849,6 +857,11 @@ class SocketClient {
 
   emitCharacterHpUpdate(data: CharacterHpUpdateEvent) {
     this.socket?.emit('character.hp.update', data);
+  }
+
+  /** The same change with the server's answer, for a caller that says it or spends for it; a refusal's reason comes on the `error` event too. */
+  changeCharacterHp(data: CharacterHpUpdateEvent): Promise<DoneAck> {
+    return this.askFor<Extract<DoneAck, { ok: true }>>('character.hp.update', data, ROLL_ANSWER_TIMEOUT_MS, 'No answer from the server. Check the sheet before you try again.');
   }
 
   /** The character takes these temporary hit points in place of any it has. */

@@ -244,7 +244,7 @@ function SheetStatBlock({ statBlock: b, parts }: { statBlock: NpcStatBlock; part
   const speeds = speedParts(b.speed, cn(PART_ICON, 'text-ink-secondary'), 14);
   const facts: Array<[string, ReactNode, ReactNode]> = [
     ['Armor Class', <Shield className={FACT_ICON} />, `${b.ac}${b.armorDescription ? ` (${b.armorDescription})` : ''}`],
-    ['Speed', <Footprints className={FACT_ICON} />, speeds.length ? <p className="parts-line"><span className="library-row-parts">{speeds}</span></p> : b.speed],
+    ['Speed', <Footprints className={FACT_ICON} />, speeds.length ? <p className="parts-line"><span className="library-row-parts text-ink!">{speeds}</span></p> : b.speed],
     ['Initiative', <Zap className={FACT_ICON} />, parts.initiative],
     ['Senses', <Eye className={FACT_ICON} />, b.senses && <SenseParts senses={parseSenses(b.senses)} />],
     ['Vulnerabilities', <ElementIcon name="vulnerable" size={14} className={FACT_ICON} />, b.damageVulnerabilities && <DamageWords text={b.damageVulnerabilities} />],

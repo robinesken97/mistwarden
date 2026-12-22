@@ -19,8 +19,8 @@ import { PickerDialog } from './LibraryPicker';
 const SEARCH_FROM = 8;
 /** A second tap of the press that opened the picker lands on the list as it appears: nothing is taken for this long. */
 const DEAF_MS = 350;
-/** An 18 px symbol before its word, centred on the word's capitals (rules §5). */
-const SYMBOL = 'mr-1 inline-block size-[1.125rem] [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
+/** An 18 px symbol before its word, centred on the word's capitals (rules §5); 2 px nearer on a phone, so two movements share a line at 390. */
+const SYMBOL = 'mr-1 max-sm:mr-0.5 inline-block size-[1.125rem] [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 const BARRED_WORD = { fly: 'flying', swim: 'swimming', climb: 'climbing', burrow: 'burrowing' };
 
 type Listed = Extract<FormOptionsAck, { ok: true }>;

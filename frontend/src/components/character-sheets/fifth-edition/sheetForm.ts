@@ -8,7 +8,7 @@
  * breakdown. Without a form nothing here applies and the sheet draws as before.
  */
 
-import type { NpcStatBlock } from '@/types';
+import type { Character, NpcStatBlock } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Ability, FormView } from '@/utils/rules/transform';
 import { FIFTH_EDITION_SKILLS, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
@@ -27,6 +27,9 @@ export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'speeds' 
   /** Ends the form. Absent where the viewer may not (a reader). */
   onRevert?: () => void;
 }
+
+/** The form a character is in. Without a campaign there is no table to meet or end it: a form an older leaving left behind counts for nothing. */
+export const heldForm = ({ campaignId, data }: Pick<Character, 'campaignId' | 'data'>) => (campaignId ? (data as FifthEditionCharacterData).hp?.form : undefined);
 
 const SHEET_ABILITY: Record<Ability, keyof FifthEditionCharacterData['stats']> = {
   str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma',

@@ -207,6 +207,14 @@ describe('Wild Shape', () => {
     expect((await healed).hp).toMatchObject({ current: 20, form: { current: 8 } });
   });
 
+  it('a change of hit points answers whoever asks for one: taken, or refused with nothing stored', async () => {
+    expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+    expect(await call(owner, 'character.hp.update', { characterId: druid, delta: -4 })).toEqual({ ok: true });
+    expect((await sheetOf(druid)).hp).toMatchObject({ current: 20, form: { current: 7 } });
+    expect(await call(other, 'character.hp.update', { characterId: druid, delta: -4 })).toMatchObject({ ok: false });
+    expect((await sheetOf(druid)).hp).toMatchObject({ current: 20, form: { current: 7 } });
+  });
+
   it('Revert puts the token and the own hit points back as they were and ends the row', async () => {
     expect((await call(owner, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
     const ended = waitForEvent<{ reason: string }>(gm, 'character.form.ended');

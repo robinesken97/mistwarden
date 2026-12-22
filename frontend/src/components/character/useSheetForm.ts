@@ -9,7 +9,7 @@ import type socketClient from '@/services/socket';
 import type { FormOptionsAck, FormViewAck } from '@/services/socket';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
-import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import { heldForm, type SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { sheetClassLevel } from '@/utils/rules/fifthEdition';
 import { roundsInWords } from '@/utils/spells';
 import type { Character, NpcStatBlock } from '@/types';
@@ -40,9 +40,9 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   effects: unknown;
   reload: () => void;
   warn: (problem: string | null) => void;
-}): { form?: SheetForm; shape?: FormShapeActions } {
+}): { form?: SheetForm; revert?: () => void; shape?: FormShapeActions } {
   const data = character.data as FifthEditionCharacterData;
-  const stored = data.hp?.form;
+  const stored = heldForm(character);
   const heldKey = stored ? `${character.id} ${stored.effectId ?? stored.creatureId}` : null;
   const joinedEpoch = useOptionalWebSocket()?.joinedEpoch;
   // The time left counts down by rounds.
@@ -84,13 +84,15 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   const options = useCallback(() => socket!.formOptions(character.id), [socket, character.id]);
 
   const page = held && held.key === heldKey ? held.page : null;
+  // Offered without the form's page too (not read, or the creature is gone): a form always has a way out.
+  const revert = canEdit && socket && stored && page?.canRevert !== false ? () => change(() => socket.revertForm(character.id)) : undefined;
   const form: SheetForm | undefined = socket && page?.view && page.form ? {
     ...page.view,
     // The server's print is the creature's own block, cut to what the form reads (rules/transform.ts formPrinted).
     printed: page.view.printed as NpcStatBlock,
     picture: page.picture,
     timeLeft: page.remainingRounds === null ? undefined : `${roundsInWords(page.remainingRounds)} left`,
-    onRevert: canEdit && page.canRevert ? () => change(() => socket.revertForm(character.id)) : undefined,
+    onRevert: revert,
   } : undefined;
   const shape: FormShapeActions | undefined = canEdit && socket && character.campaignId ? {
     held: !!stored,
@@ -99,5 +101,5 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
     options,
     take: (creatureId) => change(() => socket.startForm({ characterId: character.id, creatureId, source: { kind: 'feature' } })),
   } : undefined;
-  return { form, shape };
+  return { form, revert, shape };
 }

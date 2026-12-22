@@ -39,6 +39,8 @@ const socketWith = (over: Record<string, unknown> = {}) => {
     startForm: vi.fn().mockResolvedValue({ ok: true }),
     revertForm: vi.fn().mockResolvedValue({ ok: true }),
     viewForm: vi.fn().mockResolvedValue({ ok: false, error: 'none' }),
+    isAtTable: vi.fn().mockReturnValue(true),
+    changeCharacterHp: vi.fn().mockResolvedValue({ ok: true }),
     ...over,
   };
   return { calls, socket: fakeSocket(calls) };
@@ -195,6 +197,20 @@ describe('the form on the sheet', () => {
     expect(viewForm).toHaveBeenCalledTimes(2);
   });
 
+  it('can be ended without its page: neither read was answered, or the creature is gone', async () => {
+    for (const answer of [{ ok: false, error: 'No answer from the server.' }, { ...page, view: null }]) {
+      const { calls, socket } = socketWith({ viewForm: vi.fn().mockResolvedValue(answer) });
+      const hook = renderHook(() => useHarness({ socket, data: sheet(0, 4, form) }));
+      await flush();
+      expect(hook.result.current.actions.sheetProps.form).toBeUndefined();
+      act(() => { hook.result.current.actions.sheetProps.onRevertForm!(); });
+      await flush();
+      expect(calls.revertForm.mock.calls).toEqual([['c1']]);
+    }
+    const { socket } = socketWith();
+    expect(renderHook(() => useHarness({ socket, canEdit: false, data: sheet(0, 4, form) })).result.current.actions.sheetProps.onRevertForm).toBeUndefined();
+  });
+
   it('drops an answer that comes after the form is gone', async () => {
     let answer: (v: unknown) => void = () => {};
     const { socket } = socketWith({ viewForm: vi.fn(() => new Promise((r) => { answer = r; })) });
@@ -217,9 +233,9 @@ describe('hit points in a form', () => {
     mocks.getCharacter.mockImplementation(async () => ({ character: character(data) }));
     mocks.updateCharacter.mockReset().mockImplementation(async (_id, body) => ({ character: character(body.data) }));
     const { calls, socket } = socketWith();
-    const sent = () => ((calls as Record<string, ReturnType<typeof vi.fn>>).emitCharacterHpUpdate?.mock.calls ?? []).map((c) => c[0]);
+    const sent = () => ((calls as Record<string, ReturnType<typeof vi.fn>>).changeCharacterHp?.mock.calls ?? []).map((c) => c[0]);
     const hook = renderHook(() => useHarness({ data, socket: join ? socket : undefined, more }));
-    return { hook, sent, live: () => hook.result.current.actions.sheetProps.live! };
+    return { hook, sent, calls, live: () => hook.result.current.actions.sheetProps.live! };
   };
 
   it('sends damage and healing to the server, a typed hit with what it is of, and saves nothing', async () => {
@@ -276,19 +292,19 @@ describe('hit points in a form', () => {
   it('heals the form on a long rest, beside the druid\'s own, and leaves it on a short one', async () => {
     mocks.getCharacter.mockImplementation(async () => ({ character: character(formed()) }));
     mocks.updateCharacter.mockReset().mockImplementation(async (_id, body) => ({ character: character(body.data) }));
-    const { calls, socket } = socketWith({ emitCharacterHpUpdate: vi.fn() });
+    const { calls, socket } = socketWith();
     let actions!: ReturnType<typeof useSheetActions>;
     function Resting() { actions = useHarness({ data: formed(), socket }).actions; return <>{actions.dialogs}</>; }
     render(<QueryClientProvider client={new QueryClient()}><Resting /></QueryClientProvider>);
     act(() => { actions.sheetProps.onRest!('short'); });
     await userEvent.click(screen.getByRole('button', { name: 'Short rest' }));
     await flush();
-    expect((calls as Record<string, unknown>).emitCharacterHpUpdate).not.toHaveBeenCalled();
+    expect((calls as Record<string, unknown>).changeCharacterHp).not.toHaveBeenCalled();
     act(() => { actions.sheetProps.onRest!('long'); });
     expect(screen.getByText('Wolf hit points 5 → 11')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Long rest' }));
     await flush();
-    expect(((calls as Record<string, unknown>).emitCharacterHpUpdate as ReturnType<typeof vi.fn>).mock.calls).toEqual([[{ characterId: 'c1', delta: 6 }]]);
+    expect(((calls as Record<string, unknown>).changeCharacterHp as ReturnType<typeof vi.fn>).mock.calls).toEqual([[{ characterId: 'c1', delta: 6 }]]);
     expect(saved()[saved().length - 1].hp).toMatchObject({ current: 20, form: { current: 5 } });
   });
 
@@ -302,5 +318,71 @@ describe('hit points in a form', () => {
     await flush();
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     expect(hook.result.current.actions.sheetProps.onSpendHitDie).toBeUndefined();
+  });
+
+  const healer = () => formed({
+    overchannelUsed: 1, spellcasting: { slots: { '3': { total: 2, expended: 0 } } },
+    inventory: [{ name: 'Potion of Healing', quantity: 1, heals: true, useRoll: '2d4+2' }],
+  });
+  const CURE = { name: 'Cure Wounds', spellLevel: 1, slotLevel: 3, ritual: false, spend: true, heal: { expression: '1d8', purpose: 'Cure Wounds (Healing)', terms: [], selfTerms: [{ label: 'Blessed Healer', amount: 3 }], healsOther: true } };
+  const FIREBALL = { name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, overchannel: true, damage: { expression: '8d6', purpose: 'Fireball (Fire)' } };
+
+  it('spends nothing while the connection is gone or has not joined again', async () => {
+    const logLine = vi.fn().mockResolvedValue(true);
+    const { hook, live, calls, sent } = table(healer(), { rollTotal: vi.fn().mockResolvedValue(9), logLine });
+    calls.isAtTable.mockReturnValue(false);
+    act(() => { live().drinkItem!(0, 'Potion of Healing'); });
+    await act(async () => { await live().cast!(CURE); await live().cast!(FIREBALL); });
+    await flush();
+    expect(hook.result.current.actions.sheetProblem).toBe('Join the table to change hit points in a form.');
+    expect([sent(), mocks.updateCharacter.mock.calls, logLine.mock.calls]).toEqual([[], [], []]);
+  });
+
+  it('says nothing of hit points the server did not change, and offers a potion\'s healing again', async () => {
+    const logLine = vi.fn().mockResolvedValue(true);
+    const { hook, live, calls } = table(healer(), { rollTotal: vi.fn().mockResolvedValue(9), logLine });
+    let answer: (v: unknown) => void = () => {};
+    calls.changeCharacterHp.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
+    act(() => { live().drinkItem!(0, 'Potion of Healing'); });
+    await flush();
+    expect(logLine).not.toHaveBeenCalled();
+    await act(async () => { answer({ ok: false, error: 'Refused.' }); });
+    await flush();
+    expect(hook.result.current.actions.sheetProblem).toBe('Refused.');
+    expect(live().pendingHeal).toEqual({ item: 'Potion of Healing', amount: 9 });
+    // Refused once more it stays on offer; taken, it is gone.
+    calls.changeCharacterHp.mockResolvedValueOnce({ ok: false, error: 'Refused.' });
+    act(() => { live().applyHeal!(); });
+    await flush();
+    expect(live().pendingHeal).toEqual({ item: 'Potion of Healing', amount: 9 });
+    act(() => { live().applyHeal!(); });
+    await flush();
+    expect(live().pendingHeal).toBeNull();
+    calls.changeCharacterHp.mockResolvedValue({ ok: false, error: 'Refused.' });
+    await act(async () => { await live().cast!(CURE); await live().cast!(FIREBALL); });
+    await flush();
+    const said = logLine.mock.calls.map((c) => c[0] as string).join('\n');
+    expect(said).not.toMatch(/healed|regains|takes/);
+    expect(said).toMatch(/by hand/);
+  });
+
+  it('a long rest away from the table says nothing of the form', async () => {
+    const { calls, socket } = socketWith({ isAtTable: vi.fn().mockReturnValue(false) });
+    let actions!: ReturnType<typeof useSheetActions>;
+    function Resting() { actions = useHarness({ data: formed(), socket }).actions; return <>{actions.dialogs}</>; }
+    render(<QueryClientProvider client={new QueryClient()}><Resting /></QueryClientProvider>);
+    act(() => { actions.sheetProps.onRest!('long'); });
+    expect(screen.queryByText(/Wolf hit points/)).not.toBeInTheDocument();
+    expect(calls.changeCharacterHp).not.toHaveBeenCalled();
+  });
+
+  it('a form left on a sheet without a campaign holds nothing back', async () => {
+    const { hook, live, sent } = table(formed());
+    act(() => hook.result.current.setCharacter((c) => ({ ...c, campaignId: null }) as unknown as Character));
+    expect(hook.result.current.actions.sheetProps.onRevertForm).toBeUndefined();
+    act(() => { live().hitPoints('damage', 5); });
+    await flush();
+    expect(sent()).toEqual([]);
+    expect(saved()[0].hp).toMatchObject({ current: 10 });
   });
 });

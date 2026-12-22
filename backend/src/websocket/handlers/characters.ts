@@ -647,7 +647,9 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   // is sent, and its magic, silvering and adamantine (websocket/handlers/damage.ts).
   // `attackerCharacterId` names the character whose hit it is (its sheet's attack, or the GM's damage on its turn):
   // the GM may name any of the campaign's, a player their own. A 5E character brought to 0 is its kill (services/featureKill.ts).
-  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }) => {
+  // A callback, where one is sent, is told whether the change was stored; the reason of a refusal is the `error` event's.
+  socket.on('character.hp.update', async (data: { characterId: string; delta?: number; current?: number; critical?: unknown; damageType?: unknown; magical?: unknown; silvered?: unknown; adamantine?: unknown; itemId?: unknown; attackerCharacterId?: unknown }, ack?: (answer: { ok: true } | { ok: false; error: string }) => void) => {
+    let taken = false;
     try {
       if (!socket.campaignId) {
         socket.emit('error', { message: 'Not authenticated to a campaign' });
@@ -747,6 +749,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         socket.emit('error', { message: outcome.error });
         return;
       }
+      taken = true;
       const { current, max, temp } = outcome.hp;
 
       // Broadcast updated HP to all campaign members, with what the change
@@ -775,6 +778,8 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Failed to update character HP.' });
+    } finally {
+      if (typeof ack === 'function') ack(taken ? { ok: true } : { ok: false, error: 'The server refused the change of hit points.' });
     }
   });
 

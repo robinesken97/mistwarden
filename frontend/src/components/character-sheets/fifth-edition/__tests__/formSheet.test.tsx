@@ -38,7 +38,7 @@ const viewOf = (mind: 'own' | 'form' = 'own', onRevert = vi.fn()): SheetForm => 
   printed: BEAR, keepsProficiencies: mind === 'own', timeLeft: '112 min left', onRevert,
   attacks: [{ name: 'Bite', attackBonus: 3, damageRoll: '1d6 + 2', damageType: 'piercing', range: 5 }],
 });
-const character = (data = druid()) => ({ ...fifthEditionCharacter(), data }) as never;
+const character = (data = druid(), campaignId: string | null = 'camp') => ({ ...fifthEditionCharacter(), campaignId, data }) as never;
 const block = () => document.querySelector('[data-sheet-stat-block]') as HTMLElement;
 
 describe('the values of the form', () => {
@@ -88,6 +88,21 @@ describe('the sheet of a character in a form', () => {
   it('shows the page on a sheet that offers Print, as the table\'s own and the DM\'s do', () => {
     render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} printable />);
     expect(screen.getByRole('heading', { level: 2, name: 'Black Bear' })).toBeTruthy();
+  });
+
+  it('without the form\'s page the head still says the form and ends it', async () => {
+    const revert = vi.fn();
+    render(<FifthEditionCharacterView character={character()} onRevertForm={revert} onRoll={vi.fn()} />);
+    expect(document.querySelector('[data-form-state]')?.textContent).toBe('Wild Shape');
+    await userEvent.click(screen.getByRole('button', { name: 'Revert from Black Bear' }));
+    expect(revert).toHaveBeenCalledTimes(1);
+  });
+
+  it('a form left on a sheet without a campaign locks nothing and says nothing', () => {
+    render(<FifthEditionCharacterView character={character(druid(), null)} onRoll={vi.fn()} rollRules={{ automation: { equipSlots: 'auto' } }} />);
+    expect(screen.getByRole('heading', { level: 2, name: 'Tamsin' })).toBeTruthy();
+    expect(document.querySelector('[data-form-state]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Black Bear|at the table|out of use/);
   });
 
   it('rolls the higher save, a check, a skill and the attack through the sheet\'s roll', async () => {
@@ -148,7 +163,7 @@ describe('the sheet of a character in a form', () => {
     expect(screen.getAllByText(/held items are out of use until you revert from Black Bear/)).toHaveLength(1);
     expect(within(document.querySelector('[data-equipment-places]') as HTMLElement).getByText('Leather Armor')).toBeTruthy();
     // The state and its Revert stand in both heads.
-    expect(document.querySelector('[data-form-state]')?.textContent).toBe('Wild Shape112 min leftRevert');
+    expect(document.querySelector('[data-form-state]')?.textContent).toBe('Wild Shape112 min left');
   });
 
   const withWeapon = (over: object = {}) => ({
