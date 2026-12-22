@@ -58,7 +58,7 @@ export default function RollEntry({ expression, headline, dice, at, label, onRol
     <div className="min-w-0">
       {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps, so the line is as tall as the capitals. */}
       <div className="flex items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
-        <span className={CAP}><DiceTerm groups={written} size={18} after={stacked && word && <span className="flex h-[1cap] items-center">{word}</span>} /></span>{!stacked && word}
+        <span className={CAP}><DiceTerm groups={written} size={20} after={stacked && word && <span className="flex h-[1cap] items-center">{word}</span>} /></span>{!stacked && word}
       </div>
       {/* The line under it starts 12 px of ink below the formula's baseline and ends on its last baseline (rules 1, describing text); a block of parts inside trims itself, a flex row would not. */}
       {children && <div className={cn('mt-3 text-sm leading-5 text-ink-secondary', CAP)}>{children}</div>}
