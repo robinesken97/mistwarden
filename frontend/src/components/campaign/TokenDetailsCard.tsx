@@ -127,7 +127,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 /**
- * The sections under the card's head, a hairline between every two (16 px of ink on both sides, index.css .block-stack-ruled): in the corner 24rem wide
+ * The sections under the card's head, each under its group head: in the corner 24rem wide
  * (rows size to the card, not their words, so the corner card takes this
  * width once it has any), docked the dock's width. None at all for a token
  * with nothing to show.
@@ -249,7 +249,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
           )}
         </div>
         {actions}
-        {sections('w-[24rem] max-w-[calc(100%+0.5rem)]')}
+        {sections('w-[24rem] max-w-[calc(100%+1.25rem)]')}
         {dialog}
       </div>
     );

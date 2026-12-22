@@ -25,7 +25,7 @@ interface CustomRollFooterProps {
  * rather than their character's.
  */
 /** The sections over the footer: their last 16 px fade out and count to the 28 px over its head. */
-export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
+export const PICKER_SCROLL = 'flex-1 min-h-0 overflow-y-auto pb-4 scroll-pb-4 [mask-image:linear-gradient(black_calc(100%_-_1rem),transparent)]';
 
 export default function CustomRollFooter({ onRoll }: CustomRollFooterProps) {
   const [expression, setExpression] = useState('');

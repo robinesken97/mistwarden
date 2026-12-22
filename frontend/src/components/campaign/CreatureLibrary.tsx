@@ -17,7 +17,6 @@ import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, 
 import { creatureKind, creatureLine, creatureSource, CR_WORDS } from '@/utils/libraryRowContent';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
-  X,
   Loader2,
   BookOpen,
   Image,
@@ -1076,16 +1075,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[70vh]'
       )}
     >
-      {/* The row, not the head, keeps the air: the X stands on the head's middle. */}
-      <div className="group-head-row [--sub-above:1rem]">
-        <BlockHeader tone="sub" ref={headingRef} tabIndex={-1}>{isEdit ? 'Edit Creature' : 'Create Custom Creature'}</BlockHeader>
-        {/* As a step, Back to the list above the form does this. */}
-        {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="p-0.5 text-stone-gray hover:text-ink">
-            <X className="w-4 h-4" />
-          </button>
-        )}
-      </div>
+      <BlockHeader tone="sub" ref={headingRef} tabIndex={-1} className="[--sub-above:1rem]">{isEdit ? 'Edit Creature' : 'Create Custom Creature'}</BlockHeader>
 
       {formError && (
         <div className="text-xs text-danger-ink bg-danger/10 rounded-sm px-2 py-1">{formError}</div>
