@@ -313,7 +313,7 @@ const ItemRow: React.FC<{
               onAnswer={(spend) => { setAsking(null); table!.cast(index, item.name, asking.name, spend); }} />
           )}
           {!asking && spells.length > 0 && (
-            <ul aria-label={`Spells of ${item.name}`} className="border-t border-ink/12">
+            <ul aria-label={`Spells of ${item.name}`} className="border-t border-hairline">
               {spells.map((spell) => (
                 <StaticLibraryRow
                   key={spell.name}

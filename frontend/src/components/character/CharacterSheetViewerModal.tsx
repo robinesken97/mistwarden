@@ -387,7 +387,7 @@ export default function CharacterSheetViewerModal({
             the close button. Either way it is drawn after the close button,
             and comes after it in the document, so Tab reaches them in the
             order they are seen. */}
-        <div data-sheet-shell="header" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-3 sm:p-6 short:p-3 border-b border-moss-green/20 bg-parchment/30">
+        <div data-sheet-shell="header" className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-3 p-3 sm:p-6 short:p-3 border-b border-hairline bg-parchment/30">
           <div className={`min-w-0 ${offersRollMode ? 'sm:row-span-2' : ''}`}>
             <div className="flex items-center gap-3 mb-2">
               <div className="p-2 rounded-full bg-moss-green/10">
@@ -454,7 +454,7 @@ export default function CharacterSheetViewerModal({
 
         {/* Footer. The 5E dialog closes from its corner and with Escape. */}
         {!sheetNamesItself && (
-        <div data-sheet-shell="footer" className="flex items-center justify-end gap-3 p-2 sm:p-4 short:p-2 border-t border-moss-green/20 bg-parchment/30">
+        <div data-sheet-shell="footer" className="flex items-center justify-end gap-3 p-2 sm:p-4 short:p-2 border-t border-hairline bg-parchment/30">
           <button
             onClick={onClose}
             className="touch-target px-6 py-2 rounded-lg bg-stone-gray/10 text-stone-gray hover:bg-stone-gray/20 transition-colors"

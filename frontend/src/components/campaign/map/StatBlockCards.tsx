@@ -173,7 +173,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
         />
       </div>
       {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
-      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-ink/10 px-4 pt-2 pb-4">{children}</div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4">{children}</div>
     </section>
   );
 }

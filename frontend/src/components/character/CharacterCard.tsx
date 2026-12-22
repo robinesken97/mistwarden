@@ -184,7 +184,7 @@ function CharacterCardInner({
                     Export as JSON
                   </button>
 
-                  <div className="border-t border-moss-green/20 my-1" />
+                  <div className="border-t border-hairline my-1" />
 
                   <button
                     onClick={(e) => handleMenuItemClick(e, () => onDelete(character))}

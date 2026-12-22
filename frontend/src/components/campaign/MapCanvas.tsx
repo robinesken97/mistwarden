@@ -6475,7 +6475,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // A held Enter that opened the menu must not press its first item.
             onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault(); }}
           >
-            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-ink/10 px-4 pt-1 pb-2">
+            <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-4 pt-1 pb-2">
               <TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />
               <div className="min-w-0 flex-1">
                 <p className="m-0 truncate font-heading text-base leading-6 font-bold text-brand-ink">{tokenDisplayName(contextMenu.token)}</p>

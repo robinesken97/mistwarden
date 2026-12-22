@@ -415,7 +415,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
       className={cn(
         'pointer-events-auto flex min-h-0 flex-col text-ink',
         strip
-          ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-brand/20 bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
+          ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-float-edge bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
           : 'max-h-full w-[21rem] max-w-[calc(100vw-2rem)] rounded-xl border border-brand/20 bg-surface/95 px-4 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
       )}
     >
@@ -445,7 +445,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
  */
 export function CardTabs<T extends string>({ label, tabs, value, onChange }: { label: string; tabs: { value: T; label: string; count?: number; tour?: string }[]; value: T; onChange: (value: T) => void }) {
   return (
-    <div role="tablist" aria-label={label} className="grid auto-cols-fr grid-flow-col border-b border-ink/10">
+    <div role="tablist" aria-label={label} className="grid auto-cols-fr grid-flow-col border-b border-hairline">
       {tabs.map((t) => (
         <button
           key={t.value}

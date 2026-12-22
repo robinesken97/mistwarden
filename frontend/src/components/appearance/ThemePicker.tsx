@@ -195,7 +195,7 @@ export default function ThemePicker({
 
         {/* Custom color pickers */}
         {themeId === 'custom' && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3 pt-3 border-t border-warm-gray/20">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-3 pt-3 border-t border-hairline">
             {([
               ['primary', 'Primary'],
               ['accent', 'Accent'],
@@ -288,7 +288,7 @@ function ContrastReport({ colors }: { colors: ThemePickerColors }) {
   const failing = checks.filter((c) => c.ratio < AA_TEXT);
 
   return (
-    <div className="col-span-2 sm:col-span-4 pt-3 border-t border-warm-gray/20">
+    <div className="col-span-2 sm:col-span-4 pt-3 border-t border-hairline">
       <p className="text-xs font-medium text-charcoal mb-2">Readability</p>
       <ul className="space-y-1">
         {checks.map((check) => (

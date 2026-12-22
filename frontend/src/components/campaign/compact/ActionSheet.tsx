@@ -134,7 +134,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
       >
         <motion.div {...motionProps} className={cn('flex flex-col gap-2', sideways ? 'h-full justify-end' : 'max-h-[calc(100dvh-1rem)]')}>
           <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-ui-lg border border-brand/20 bg-surface-light shadow-2xl', open && 'pointer-events-auto')}>
-            <div className="flex shrink-0 items-center gap-3 border-b border-ink/10 px-4 py-3">
+            <div className="flex shrink-0 items-center gap-3 border-b border-hairline px-4 py-3">
               {leading}
               <div className="min-w-0 flex-1">
                 <h2 id={titleId} className="truncate font-heading text-lg font-bold text-brand-ink">

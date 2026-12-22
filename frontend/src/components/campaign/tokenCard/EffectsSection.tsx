@@ -109,7 +109,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
             />
           );
         })}
-        {effects.length > shown.length && <li className="border-t border-ink/12 py-2.5 text-[13px] leading-[18px] text-ink-muted">and {effects.length - shown.length} more</li>}
+        {effects.length > shown.length && <li className="border-t border-hairline py-2.5 text-[13px] leading-[18px] text-ink-muted">and {effects.length - shown.length} more</li>}
       </ul>
     </Block>
   );

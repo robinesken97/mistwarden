@@ -986,7 +986,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
                 </button>
               ))}
             </div>
-            <div className="border-t border-ink/10 pt-4 space-y-3">
+            <div className="border-t border-hairline pt-4 space-y-3">
               <h5 className="text-sm font-semibold text-ink-secondary">Custom Color</h5>
               <div className="flex items-center space-x-2">
                 <input type="color" value={customColorHex || '#1d4ed8'} onChange={(e) => handleCustomColorChange(e.target.value)} className="w-12 h-12 rounded-sm cursor-pointer border-2 border-ink/20" title="Pick a custom color" />
@@ -1228,7 +1228,7 @@ aria-label={`Item bonus to lore skill ${index + 1}`} min={FANTASY_D20_ITEM_BONUS
               <NumberField
 aria-label="Armor item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.armorClass?.itemBonus} onChange={(v: number) => updateField('armorClass.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
             </div>
-            <div className="text-center pt-2 border-t border-ink/20">
+            <div className="text-center pt-2 border-t border-hairline">
               <div className="text-xs text-ink-secondary mb-1">Total AC</div>
               <div className="text-4xl font-bold text-info-ink">{formData.armorClass?.total || 10}</div>
             </div>
@@ -1249,7 +1249,7 @@ aria-label="Armor item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_
               </Select>
             </div>
             {renderProficiencySelector('classDC.proficiencyRank', formData.classDC?.proficiencyRank as ProficiencyRank || 'untrained', 'Proficiency in Class DC', !formData.classDC)}
-            <div className="text-center pt-2 border-t border-ink/20">
+            <div className="text-center pt-2 border-t border-hairline">
               <div className="text-xs text-ink-secondary mb-1">Total DC</div>
               {/* Worked out as the read-only sheet does, so the two agree. */}
               <div className="text-4xl font-bold text-spirit-ink">{fantasyD20ClassDC(formData)}</div>
@@ -1267,7 +1267,7 @@ aria-label="Armor item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_
                 <option value="stealth">Stealth</option>
               </Select>
             </div>
-            <div className="text-center pt-2 border-t border-ink/20">
+            <div className="text-center pt-2 border-t border-hairline">
               <div className="text-xs text-ink-secondary mb-1">Initiative Bonus</div>
               <div className="text-4xl font-bold text-warning-ink">{formatModifier(formData.initiative?.bonus || 0)}</div>
             </div>
@@ -1514,7 +1514,7 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
                 <NumberField
 aria-label="Spell attack item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.spellcasting!.spellAttackBonus?.itemBonus} onChange={(v: number) => updateField('spellcasting.spellAttackBonus.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
               </div>
-              <div className="text-center pt-2 border-t border-ink/20">
+              <div className="text-center pt-2 border-t border-hairline">
                 <div className="text-xs text-ink-secondary mb-1">Total Attack</div>
                 <div className="text-4xl font-bold text-spirit-ink">{formatModifier(formData.spellcasting!.spellAttackBonus?.bonus || 0)}</div>
               </div>
@@ -1529,7 +1529,7 @@ aria-label="Spell attack item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTA
                 <NumberField
 aria-label="Spell DC item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.spellcasting!.spellDC?.itemBonus} onChange={(v: number) => updateField('spellcasting.spellDC.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
               </div>
-              <div className="text-center pt-2 border-t border-ink/20">
+              <div className="text-center pt-2 border-t border-hairline">
                 <div className="text-xs text-ink-secondary mb-1">Total DC</div>
                 <div className="text-4xl font-bold text-spirit-ink">{formData.spellcasting!.spellDC?.dc || 10}</div>
               </div>

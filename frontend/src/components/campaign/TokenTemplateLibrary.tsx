@@ -317,7 +317,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             </p>
           </LibraryEmpty>
         ) : (
-          <div className="divide-y divide-moss-green/10">
+          <div className="divide-y divide-hairline">
             {templates.map((template) => (
               <TemplateRow
                 key={template.id}
@@ -720,7 +720,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
     <div
       className={cn(
         'bg-parchment/40 p-4 space-y-3 overflow-y-auto',
-        asStep ? 'flex-1 min-h-0' : 'border-t border-moss-green/20 max-h-[60vh]'
+        asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[60vh]'
       )}
     >
       <div className="flex items-center justify-between">
@@ -837,7 +837,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
 
       {/* Stat Block (NPC only) */}
       {type === 'npc' && (
-        <div className="border-t border-moss-green/10 pt-2">
+        <div className="border-t border-hairline pt-2">
           <button
             type="button"
             onClick={() => {

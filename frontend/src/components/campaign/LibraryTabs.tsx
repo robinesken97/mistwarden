@@ -106,7 +106,7 @@ export default function LibraryTabs({ isGM }: { isGM: boolean }) {
   return (
     <div className="shrink-0 pb-1.5">
       <Strip label="Library" tabs={tabs} current={main} />
-      <div className="mt-3 border-b border-moss-green/10">
+      <div className="mt-3 border-b border-hairline">
         {main === 'tokens' && <Strip label="Tokens" tabs={TOKENS} current={library} sub />}
       </div>
     </div>

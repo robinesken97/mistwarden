@@ -121,7 +121,7 @@ export const ROW_PILL = 'inline-flex min-h-7 items-center justify-center rounded
 /** The same pill when off: grey border, muted text, no fill. */
 export const ROW_PILL_OFF = 'inline-flex min-h-7 items-center justify-center rounded-full border border-ink/20 px-2.5 text-xs pointer-coarse:text-base font-medium text-ink-secondary whitespace-nowrap';
 /** A list row's short separator: 28 px, centred in its 1 px column. */
-export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-ink/15';
+export const ROW_SEPARATOR = 'hidden h-7 w-px justify-self-center bg-hairline';
 /** A list row's expand button: 32 px with a mouse, 44 px on a touch screen (the row's `--chev` column is as wide). */
 export const ROW_EXPAND = 'grid size-8 pointer-coarse:size-11 place-items-center rounded-[10px] text-ink-secondary hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-(--sheet-accent)';
 /** A list row's name over its grey meta line, 6 px apart. */

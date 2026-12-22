@@ -179,7 +179,7 @@ export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike,
 
             {/* Notes */}
             {strike.notes && (
-              <div className="mt-2 text-sm text-ink-secondary italic border-t border-ink/10 pt-2">
+              <div className="mt-2 text-sm text-ink-secondary italic border-t border-hairline pt-2">
                 {strike.notes}
               </div>
             )}

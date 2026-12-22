@@ -667,7 +667,7 @@ export default function AssetUploadModal({
           </div>
 
           {/* Footer */}
-          <div className={cn(DIALOG_ACTIONS, 'mt-u16 pt-u16 border-t border-moss-green/20')}>
+          <div className={cn(DIALOG_ACTIONS, 'mt-u16 pt-u16 border-t border-hairline')}>
             <Button
               onClick={handleClose}
               disabled={uploading}

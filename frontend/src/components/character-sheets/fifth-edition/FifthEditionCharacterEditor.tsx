@@ -1432,7 +1432,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   </div>
 
                   {/* Custom Color Section */}
-                  <div className="border-t border-ink/10 pt-4 space-y-3">
+                  <div className="border-t border-hairline pt-4 space-y-3">
                     <h5 className="text-sm font-semibold text-ink-secondary">Custom Color</h5>
 
                     <div className="flex items-center space-x-2">

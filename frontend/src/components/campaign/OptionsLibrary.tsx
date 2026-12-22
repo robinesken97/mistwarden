@@ -288,7 +288,7 @@ function OptionsLibraryContent() {
         </div>
         {(segment === 'conditions' || sources.some((src) => src.label === 'SRD')) && (
           // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown.
-          <div className="space-y-1 border-t border-moss-green/10 px-4 py-2">
+          <div className="space-y-1 border-t border-hairline px-4 py-2">
             <NoticeText text={SRD_ATTRIBUTION} className="text-xs text-ink-muted" />
             <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
           </div>

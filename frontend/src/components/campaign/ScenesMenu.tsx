@@ -138,7 +138,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
           >
             {caption && <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{caption}</div>}
             {items.map((item) => {
-              if (item.kind === 'separator') return <div key={item.id} role="separator" className="my-1 h-px bg-brand/20" />;
+              if (item.kind === 'separator') return <div key={item.id} role="separator" className="my-1 h-px bg-hairline" />;
               if (item.kind !== 'command') return <div key={item.id} className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{item.label}</div>;
               const Icon = item.icon;
               const busy = !item.children && item.busy?.active;

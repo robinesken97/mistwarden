@@ -245,7 +245,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       {/* The box of what the spell does (Robin 18.12., 01c): the roll, its save, and under a hairline what a higher slot adds. */}
       <div data-spell-box className="flex flex-col gap-4 rounded-xl border border-ink/12 p-4">
         {top}
-        {top && upcast && <hr className="m-0 border-0 border-t border-ink/12" />}
+        {top && upcast && <hr className="m-0 border-0 border-t border-hairline" />}
         {upcast && <UpcastLine words={upcast} trim />}
       </div>
     </div>

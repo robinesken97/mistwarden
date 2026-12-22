@@ -114,7 +114,7 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
           </div>
         )}
 
-        <div className="flex justify-end gap-2.5 border-t border-ink/12 pt-4 max-sm:grid max-sm:grid-cols-2">
+        <div className="flex justify-end gap-2.5 border-t border-hairline pt-4 max-sm:grid max-sm:grid-cols-2">
           <button type="button" onClick={onClose} className="h-11 whitespace-nowrap rounded-[10px] border border-ink/12 px-4 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand">Cancel</button>
           <button type="button" onClick={() => onChoose(way, campaign, join)}
             className="inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] bg-brand px-5 font-bold text-brand-text hover:bg-brand-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">

@@ -187,7 +187,7 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
 }
 
 /** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
-const SECTION = 'p-4 border-t border-ink/10';
+const SECTION = 'p-4 border-t border-hairline';
 
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
 const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>

@@ -134,7 +134,7 @@ function FormPdf({ character, derived }: { character: Character; derived: Derive
   };
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-ink/10 pt-3">
+    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
       <Button type="button" variant="secondary" icon={FileText} loading={state.busy} onClick={() => void fill()} className="min-h-11">
         Form PDF
       </Button>

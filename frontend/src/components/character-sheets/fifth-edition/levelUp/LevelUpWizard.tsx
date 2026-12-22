@@ -498,7 +498,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
           )}
 
           {/* Back | Step N of M | Skip, Next. A phone: the step on its own line above, the buttons sharing the row. */}
-          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-ink/12 pt-u16">
+          <footer className="mt-u16 flex shrink-0 flex-wrap items-center gap-[0.625rem] border-t border-hairline pt-u16">
             <div className="flex-1 text-center text-[0.8125rem] text-ink-muted max-sm:order-first max-sm:basis-full">
               Step {Math.min(stepIndex, steps.length - 1) + 1} of {steps.length}
             </div>
@@ -577,7 +577,7 @@ function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onCh
         Confirm how its {sheet.level} {sheet.level === 1 ? 'level is' : 'levels are'} split, once; the level-up builds on it.
         A name the library does not know stays an entry of your own.
       </p>
-      <div className={cn(PANEL, 'divide-y divide-ink/10')}>
+      <div className={cn(PANEL, 'divide-y divide-hairline')}>
         {classes.map((c, i) => {
           const known = library.find((l) => sameName(l.name, c.name));
           const own = subclasses.filter((s) => known && sameName(s.className, known.name));
@@ -1102,7 +1102,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
           <div className={CAP}>New on the sheet</div>
           <DotList items={lines} />
         </div>
-        <p className="text-[0.875rem] leading-[1.45] text-ink-muted sm:border-l sm:border-ink/10 sm:pl-u16">
+        <p className="text-[0.875rem] leading-[1.45] text-ink-muted sm:border-l sm:border-hairline sm:pl-u16">
           Everything stays editable on the sheet. Undo last level-up takes it back while the fields are as it wrote them.
         </p>
       </div>

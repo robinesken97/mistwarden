@@ -310,7 +310,7 @@ export default function GmCharacterOverviewModal({
       {requireLevelUpApproval && (
         <>
           {/* A short hairline between the two words, as tall as their capitals (so it never lifts the line above its ink). */}
-          <span className="h-2.5 w-px bg-ink/18" aria-hidden="true" />
+          <span className="h-2.5 w-px bg-hairline" aria-hidden="true" />
           <span className={cn(TRIM, 'text-sm text-ink-muted')}>Approval on</span>
         </>
       )}

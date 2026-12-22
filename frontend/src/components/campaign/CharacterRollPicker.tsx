@@ -326,7 +326,7 @@ export default function CharacterRollPicker({
     <>
       {/* Roll Mode Selector (d20 systems only) */}
       {hasAdvantage && !loading && hasAnyRolls && (
-        <div className="shrink-0 px-3 py-2 border-b border-moss-green/10 bg-parchment/30">
+        <div className="shrink-0 px-3 py-2 border-b border-hairline bg-parchment/30">
           <div className="text-xs text-warm-gray mb-1">Roll mode</div>
           <div className="relative">
             <button
@@ -362,7 +362,7 @@ export default function CharacterRollPicker({
         {/* What only the table knows, a switch each: the fear source in sight, a prone target's distance (the sheet's roll popup
             draws the same rows). In the scrolling list, so the rolls keep their room in a 520 px popover. */}
         {rulesCount && !loading && (frightened || attacks || sunlight) && (
-          <div data-roll-situation className="border-b border-moss-green/10 px-3 pb-1.5 pt-4">
+          <div data-roll-situation className="border-b border-hairline px-3 pb-1.5 pt-4">
             <BlockHeader tone="sub" as="h4">Situation</BlockHeader>
             <div className="mt-[calc(var(--sub-gap)-var(--row-air))]">
               <RollSituationRows value={situation} onChange={setSituation} frightened={frightened} attack={attacks} sunlight={sunlight} />
@@ -385,7 +385,7 @@ export default function CharacterRollPicker({
             nothing else rollable on it: being in a fight does not depend on
             having filled the sheet in. */}
         {!loading && !error && onRollInitiative && (
-          <div className="border-b border-moss-green/10 pb-4">
+          <div className="border-b border-hairline pb-4">
             <div className="px-3 pb-3 pt-4"><BlockHeader tone="sub" as="h4">Initiative</BlockHeader></div>
             <button
               onClick={() => { onRollInitiative(); onClose(); }}
@@ -414,7 +414,7 @@ export default function CharacterRollPicker({
         )}
 
         {!loading && !error && rolls && (
-          <div className="divide-y divide-moss-green/10">
+          <div className="divide-y divide-hairline">
             {/* Headed as the sheet names them: a Horror d100 sheet has characteristics. */}
             <Section title={gameSystem === 'HORROR_D100' ? 'Characteristics' : 'Abilities'} rolls={rolls.abilities} mode={mode} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills" rolls={rolls.skills} mode={mode} onRoll={handleRollOption} compact={compact} />
@@ -465,7 +465,7 @@ export default function CharacterRollPicker({
         }}
       >
         {/* Header */}
-        <div className="shrink-0 flex items-center justify-between px-3 py-2 bg-moss-green/10 border-b border-moss-green/20">
+        <div className="shrink-0 flex items-center justify-between px-3 py-2 bg-moss-green/10 border-b border-hairline">
           <div className="flex items-center gap-2">
             <Dices className="w-4 h-4 text-brand-ink" />
             <span className="text-sm font-semibold text-stone-gray truncate">

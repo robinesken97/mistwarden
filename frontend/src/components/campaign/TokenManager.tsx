@@ -812,7 +812,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
                         </div>
                     {/* Inline map picker for Move to Map */}
                     {isShowingMapPicker && (
-                      <div className="mt-u8 pt-u8 border-t border-moss-green/10">
+                      <div className="mt-u8 pt-u8 border-t border-hairline">
                         <p className="text-xs text-stone-gray mb-u4">
                           Move to which map?
                         </p>

@@ -139,7 +139,7 @@ export function MenuChoice({ label, help, checked, onSelect, disabled }: {
 
 /** A line between groups of rows. */
 export function MenuSeparator() {
-  return <div className="my-1 h-px bg-brand/20" role="separator" />;
+  return <div className="my-1 h-px bg-hairline" role="separator" />;
 }
 
 /** A small heading over a group of rows. */
@@ -253,7 +253,7 @@ export default function TopBarMenu({
       </button>
       {/* A sheet's backdrop: a press on it closes the sheet and reaches nothing under it. */}
       {open && pointer && !sheet && (
-        <span aria-hidden="true" className={cn('absolute top-[calc(100%+2px)] z-81 size-2.5 rotate-45 border-l border-t border-brand/20 bg-surface', align === 'right' ? 'right-[14px]' : 'left-[14px]')} />
+        <span aria-hidden="true" className={cn('absolute top-[calc(100%+2px)] z-81 size-2.5 rotate-45 border-l border-t border-float-edge bg-surface', align === 'right' ? 'right-[14px]' : 'left-[14px]')} />
       )}
       {open && sheet && <div aria-hidden="true" onClick={close} className={cn('fixed inset-x-0 top-0 z-79 bg-black/40', listClassName)} />}
       {open && (
@@ -265,7 +265,7 @@ export default function TopBarMenu({
           onKeyDown={moveFocus}
           className={cn(
             sheet
-              ? 'fixed inset-x-0 top-auto! z-80 max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-brand/20 bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13'
+              ? 'fixed inset-x-0 top-auto! z-80 max-h-[calc(100dvh-8rem)] overflow-y-auto overscroll-contain rounded-t-2xl border-t border-float-edge bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13'
               : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-brand/20 bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
             !sheet && (align === 'right' ? 'right-0' : 'left-0'),
             listClassName ?? (sheet ? undefined : 'w-60'),

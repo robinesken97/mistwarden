@@ -48,7 +48,7 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
   // One switch for both steps, under what is picked.
   const toggle = versus && <OnOff label={against!} checked={versus.on} onChange={versus.onChange} />;
   const switchRow = versus && (
-    <div className="flex min-h-11 items-center gap-u12 border-t border-ink/10">
+    <div className="flex min-h-11 items-center gap-u12 border-t border-hairline">
       <span className={`min-w-0 flex-1 text-base ${CAP}`}>{against}</span>
       <span className={`text-sm ${CAP}`}><DiceFigure dice={versus.dice} sign="+" /></span>
       {toggle}
@@ -58,7 +58,7 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
   const menuSwitch = versus && (
     <>
     {/* The line apart from the row: a margin on the row's subgrid would move its columns. */}
-    <div aria-hidden className="col-span-full mt-u6 border-t border-ink/10 max-sm:mx-3" />
+    <div aria-hidden className="col-span-full mt-u6 border-t border-hairline max-sm:mx-3" />
     <div className="col-span-full grid min-h-11 grid-cols-subgrid items-center pt-u6">
       <span className={`col-span-2 col-start-2 mx-1.5 text-base ${CAP}`}>{against}</span>
       <span className={`col-start-4 justify-self-end text-sm font-semibold ${CAP}`}>+</span>

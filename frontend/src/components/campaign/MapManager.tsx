@@ -785,7 +785,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
         if (inside.length === 0 && sub.length === 0) return [folderRow(path)];
         return [
           folderRow(path),
-          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-ink/10 pl-2">
+          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-hairline pl-2">
             {inside.map((map) => renderScene(map))}
             {sub}
           </div>,
@@ -819,7 +819,7 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
   /** As the Library's Tokens · Creatures · Spells · Items · Options tiles (LibraryTabs), the line 14 px under them. */
   const sceneTabs = (
     <div className="pb-1.5">
-    <div className="border-b border-moss-green/10 pb-3">
+    <div className="border-b border-hairline pb-3">
       <div role="tablist" aria-label="Scenes or templates" onKeyDown={tabKey} className="mx-4 grid grid-cols-2 gap-2">
         {tabs.map((t) => {
           const on = t.id === tab;

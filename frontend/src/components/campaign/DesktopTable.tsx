@@ -386,8 +386,8 @@ export default function DesktopTable({
       aria-orientation={layout === 'wide' ? 'vertical' : 'horizontal'}
       className={cn(
         'flex shrink-0',
-        layout === 'wide' && 'w-[5.75rem] flex-col gap-1 overflow-y-auto px-1.5 py-2 bg-surface border-r border-brand/20',
-        docked && 'border-t border-brand/20 bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
+        layout === 'wide' && 'w-[5.75rem] flex-col gap-1 overflow-y-auto px-1.5 py-2 bg-surface border-r border-hairline',
+        docked && 'border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
         layout === 'tablet' && 'h-[calc(53px+env(safe-area-inset-bottom))]',
         layout === 'phone' && 'h-[calc(57px+env(safe-area-inset-bottom))]',
         layout === 'phone-landscape' && 'h-full',
@@ -400,7 +400,7 @@ export default function DesktopTable({
         const newGroup = index > 0 && WIDE_TAB_GROUP[key] !== WIDE_TAB_GROUP[tabKeys[index - 1]];
         return (
           <Fragment key={key}>
-          {newGroup && <span aria-hidden="true" className={cn('shrink-0 bg-brand/20', layout === 'wide' ? 'mx-2 h-px' : 'my-2 w-px')} />}
+          {newGroup && <span aria-hidden="true" className={cn('shrink-0 bg-hairline', layout === 'wide' ? 'mx-2 h-px' : 'my-2 w-px')} />}
           <button
             type="button"
             id={`session-tab-${key}`}
@@ -492,7 +492,7 @@ export default function DesktopTable({
       aria-label={WIDE_TAB_LOOKS[libraryTab ?? activeTab].label}
       inert={!sideShown || undefined}
       className={cn(
-        'relative shrink-0 overflow-hidden border-brand/20 bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]',
+        'relative shrink-0 overflow-hidden border-hairline bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]',
         sideShown ? cn(panelWidth, 'border-r') : 'w-0',
       )}
     >
@@ -536,7 +536,7 @@ export default function DesktopTable({
       style={dockStyle()}
       className={cn(
         // As wide as a sheet is drawn (SHEET_WIDTH): on a tablet held upright a full-width panel stretched every button to 800 px.
-        `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
+        `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-float-edge bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)]`,
         layout === 'phone' ? 'fixed z-50' : 'absolute z-40',
         'pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]',
         !panel.open && dockDrag === null && 'invisible',
@@ -563,7 +563,7 @@ export default function DesktopTable({
         // On a phone full height up to the screen's top (Robin, 2026-12-07); on a tablet the dock's size and grip.
         style={layout === 'phone' ? { bottom: tabRows } : dockStyle(dragHeight)}
         className={cn(
-          `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`,
+          `inset-x-0 ${SHEET_WIDTH} flex flex-col overflow-hidden rounded-t-2xl border-t border-float-edge bg-surface shadow-[0_-8px_24px_rgb(0_0_0/0.25)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]`,
           layout === 'phone' ? 'fixed top-[env(safe-area-inset-top)] z-50' : 'absolute z-40',
         )}
       >
@@ -597,7 +597,7 @@ export default function DesktopTable({
     <>
       <header
         className={cn(
-          'relative z-40 flex h-12 pointer-coarse:h-13 shrink-0 items-center gap-1 border-b border-brand/20',
+          'relative z-40 flex h-12 pointer-coarse:h-13 shrink-0 items-center gap-1 border-b border-hairline',
           layout === 'wide' ? 'px-2' : 'pl-[max(0.25rem,env(safe-area-inset-left))] pr-[max(0.25rem,env(safe-area-inset-right))]',
           phone && 'h-13',
           header,
@@ -624,7 +624,7 @@ export default function DesktopTable({
             <ChevronLeft className="w-5.5 h-5.5" aria-hidden="true" />
           </button>
         )}
-        {layout === 'wide' && <span className="h-6 w-px shrink-0 bg-brand/20" aria-hidden="true" />}
+        {layout === 'wide' && <span className="h-6 w-px shrink-0 bg-hairline" aria-hidden="true" />}
         <h1
           className={cn('mx-1 min-w-0 truncate font-heading leading-6 font-bold text-brand-ink', phone ? 'text-[17px]' : 'text-lg')}
           title={campaign.name}
@@ -650,7 +650,7 @@ export default function DesktopTable({
         {isGM && !phone && (
           <>
             <AtmospherePill onOpen={() => onOpenTool('atmosphere')} />
-            <span className="mx-1 h-[22px] w-px shrink-0 bg-ink/16" aria-hidden="true" />
+            <span className="mx-1 h-[22px] w-px shrink-0 bg-hairline" aria-hidden="true" />
             <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign Settings" title="Campaign Settings" className={BAR_ICON}>
               <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
             </button>

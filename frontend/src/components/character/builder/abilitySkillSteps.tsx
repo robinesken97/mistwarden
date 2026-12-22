@@ -126,9 +126,9 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
                   </div>
                 )}
               </div>
-              <div className="grid h-10 grid-cols-2 items-center border-t border-ink/10 pt-2 text-center">
+              <div className="grid h-10 grid-cols-2 items-center border-t border-hairline pt-2 text-center">
                 <div><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BASE</div><div className="text-sm font-semibold leading-5 tabular-nums text-ink">{state.base[a]}</div></div>
-                <div className="border-l border-ink/10"><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
+                <div className="border-l border-hairline"><div className="text-[11px] leading-[14px] tracking-[.04em] text-ink-muted">BONUS</div><div className={cn('text-sm font-semibold leading-5 tabular-nums', bonus ? 'text-brand-ink' : 'text-ink-muted')}>{bonus ? signed(bonus) : '—'}</div></div>
               </div>
             </div>
           );

@@ -73,7 +73,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
     <SlideOver
       open={isOpen}
       onClose={onClose}
-      className="max-w-md bg-soft-cream border-l border-moss-green/20 shadow-2xl overflow-y-auto"
+      className="max-w-md bg-soft-cream border-l border-hairline shadow-2xl overflow-y-auto"
     >
       {/* Header */}
       <AtmosphereHead subtitle={isGM ? 'Moods, music and weather' : 'The music at the table'} />

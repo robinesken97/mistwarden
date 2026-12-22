@@ -155,7 +155,7 @@ function Header() {
   const look = WIDE_TAB_LOOKS.party;
   return (
     <PanelHeader
-      className="border-b border-ink/10"
+      className="border-b border-hairline"
       icon={look.icon}
       title={look.label}
       subtitle={wideTabSubtitle('party', AS === 'gm')}
@@ -185,7 +185,7 @@ export default function PartyDev() {
         ) : (
           // The phone's sheet as DesktopTable draws it: full width, from the top to the 57 px tab row, finger-controls.
           <LayoutProvider compact layout="phone">
-            <section aria-label="Party" className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-brand/20 bg-surface">
+            <section aria-label="Party" className="fixed inset-x-0 top-0 bottom-[calc(57px+env(safe-area-inset-bottom))] z-50 mx-auto flex w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl border-t border-float-edge bg-surface">
               <Header />
               <div className="relative min-h-0 flex-1">
                 <div className="absolute inset-0 finger-controls">
@@ -193,7 +193,7 @@ export default function PartyDev() {
                 </div>
               </div>
             </section>
-            <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-brand/20 bg-surface" />
+            <nav aria-hidden="true" className="fixed inset-x-0 bottom-0 z-50 h-[calc(57px+env(safe-area-inset-bottom))] border-t border-hairline bg-surface" />
           </LayoutProvider>
         )}
       </Seat>

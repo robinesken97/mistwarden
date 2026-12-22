@@ -80,7 +80,7 @@ export function AddedItem({ campaignId, item, onQuantity, onRemove, showWeight =
   const quantity = (n: number) => onQuantity(Math.min(999, Math.max(1, Math.floor(n) || 1)));
   const step = 'grid w-11 shrink-0 place-items-center text-ink hover:bg-ink/10 disabled:opacity-40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
   return (
-    <li className={cn('border-l-[3px] border-t border-t-ink/12 first:border-t-0', ACCENT.extra)}>
+    <li className={cn('border-l-[3px] border-t border-t-hairline first:border-t-0', ACCENT.extra)}>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-3 p-3 pb-2 text-left hover:bg-brand/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
         {row ? <RarityRing item={row} className="size-10 shrink-0" /> : <SymbolDisc {...itemSymbol('')} className="size-10 shrink-0" />}

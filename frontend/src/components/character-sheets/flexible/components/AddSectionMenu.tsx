@@ -88,7 +88,7 @@ export const AddSectionMenu: React.FC<AddSectionMenuProps> = ({ onSelect, onClos
           {commonTemplates.map(renderTemplate)}
         </div>
 
-        <div className="my-2 border-t border-stone-gray/20"></div>
+        <div className="my-2 border-t border-hairline"></div>
 
         <div className="px-3 py-2 text-xs font-semibold text-stone-gray uppercase tracking-wide">
           Blank Templates
