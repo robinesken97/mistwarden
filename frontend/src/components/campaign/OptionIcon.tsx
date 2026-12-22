@@ -44,7 +44,7 @@ export const optionIcon = (kind: OptionKind, name: string): Icon => ICONS[option
 /** A library symbol as a plain 20 px glyph in the surrounding text colour (a title tile's, a sub-header's), its picture used as a mask: one ink with the line icons beside it. */
 export function SymbolGlyph({ src, className = 'size-5' }: { src: string; className?: string }) {
   const mask = `url("${src}") center / contain no-repeat`;
-  return <span aria-hidden="true" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
+  return <span aria-hidden="true" data-symbol="" className={`${className} shrink-0 bg-current`} style={{ mask, WebkitMask: mask }} />;
 }
 
 /**
