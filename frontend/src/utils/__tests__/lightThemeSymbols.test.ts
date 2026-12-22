@@ -40,3 +40,12 @@ describe('a light theme never hides the symbols of its discs', () => {
     expect(inside).toBe(everywhere - blocks.length);
   });
 });
+
+describe('a ring token on a light disc', () => {
+  it('is drawn as it is: its rule follows the darkening and wins over it', () => {
+    const darkened = indexCss.indexOf("[data-scheme='light'] .symbol-disc { --disc-ring: oklch(");
+    const asItIs = indexCss.indexOf("[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); }");
+    expect(darkened).toBeGreaterThan(-1);
+    expect(asItIs).toBeGreaterThan(darkened);
+  });
+});
