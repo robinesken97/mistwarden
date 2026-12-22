@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (healing rolls, initiative)
+- A healing roll from the sheet is rolled again; the server refused it and the spell slot was spent without a roll.
+- Enter in the initiative list sets the value; the field no longer opens again empty and deletes it.
+
 ### Changed (movement on a turn: a limit, or nothing)
 - New automation rule "Movement" (`automation.movement`, Combat): on, the creature whose turn it is cannot be moved farther than its speed, with Dash twice that; off, the table moves by feel and the app shows no feet, no Dash, Climb or Swim on the token card, no "Move" on the turn card and no budget on the ruler. Digital and Hybrid have it on, Table off. A campaign stored before it keeps its preset: off where every rule it stored is by hand, else on.
 - The server judges the drop under the map's lock, before it is written (`services/movement.ts` `reserveMove`), with the cost it counts. A move past the speed goes back for everyone. A player reads why ("That is 45 ft, 20 ft left this turn"), the DM gets a card with "Place anyway" (`token.move.refused`, then `token.move.end` with `placeAnyway`), which is not counted and gives no opportunity attack.
