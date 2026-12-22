@@ -69,6 +69,9 @@ const tokens = () => [
   { ...base, id: 'lurker', name: 'Lurker', visible: false, position: { x: 5, y: 5 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 9887, max: 9887, temp: 0 }, statBlock: block },
 ];
 
+/** The board with some tokens changed. */
+const place = (changes: Record<string, object>) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...changes[t.id] }))) } });
+
 type Answer = { ok: boolean; error?: string; eventId?: string };
 /** One request; past the server's ceiling per second (ten attacks, across tests) it waits that second and asks again. */
 const ask = async (who: Who, event: string, payload: unknown): Promise<Answer> => {
@@ -470,6 +473,7 @@ describe('a player\'s attack', () => {
 
   it('a critical hit on a character at 0 hit points is two death save failures, a plain hit one', async () => {
     const down = { ...sheet('Aldra'), hp: { maximum: 400, current: 0, temporary: 0 } };
+    await place({ pc: { conditions: ['Unconscious'] }, orc: { position: { x: 2, y: 2 } } });
     for (const [autoCrit, failures] of [[true, 2], [false, 1]] as const) {
       await prisma.character.update({ where: { id: pcId }, data: { data: toJson(down) } });
       const { eventId } = await ask('gm', 'combat.request', { ...attack, mapId, actorTokenId: 'orc', targetTokenId: 'pc', autoCrit, damage: { expression: '1d1' } });
@@ -990,18 +994,26 @@ describe('a form, a spell\'s save effect and extra critical dice', () => {
   });
 
   it('a critical melee weapon hit rolls the attacker\'s extra weapon die (Savage Attacks); a ranged one, one without a range and a spell attack do not', async () => {
+    await place({ orc: { position: { x: 2, y: 2 }, conditions: ['Paralyzed'] } });
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'] }) } });
     const crit = async (weaponAttack?: { range?: number }, spell?: { name: string }) => {
-      const { eventId } = await ask('alice', 'combat.request', {
-        ...attack, mapId, autoCrit: true, ...(weaponAttack && { weaponAttack }), ...(spell && { spell }),
-        damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }], weapon: true },
-      });
-      await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
-      expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', critical: true });
-      return last('gm', eventId!)!.damage?.total;
+      // A shot is no automatic critical (rules/targetContext.ts autoCritReason): it rolls its natural 20.
+      const shot = (weaponAttack?.range ?? 0) > 10;
+      const die = shot ? jest.spyOn(Math, 'random').mockReturnValue(19.5 / 20) : null;
+      try {
+        const { eventId } = await ask('alice', 'combat.request', {
+          ...attack, mapId, ...(shot ? { roll: { expression: '1d20+100' } } : { autoCrit: true }), ...(weaponAttack && { weaponAttack }), ...(spell && { spell }),
+          damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'slashing' }], weapon: true },
+        });
+        await until(() => last('gm', eventId!)?.stage === 'resolved', 'the resolved event');
+        expect(last('gm', eventId!)?.targets[0]).toMatchObject({ outcome: 'hit', critical: true });
+        return last('gm', eventId!)!.damage?.total;
+      } finally {
+        die?.mockRestore();
+      }
     };
-    expect(await crit({ range: 5 })).toBe(22);
     expect(await crit({ range: 80 })).toBe(21);
+    expect(await crit({ range: 5 })).toBe(22);
     expect(await crit()).toBe(21);
     // A weapon attack that names no range is not read as melee; a spell attack rolls no weapon dice.
     expect(await crit({})).toBe(21);
@@ -1217,6 +1229,7 @@ describe('a weapon attack: the weapon by name, an opportunity attack taken by ha
   it('rerolls Great Weapon Fighting\'s low dice on the weapon\'s own part only, two-handed only; a one-handed melee crit keeps its extra die', async () => {
     const gwf = { name: 'Fighting Style: Great Weapon Fighting', reroll: { type: 'reroll', on: ['damage'], atMost: 2, weaponOnly: true } };
     await prisma.character.update({ where: { id: pcId }, data: { data: toJson({ ...sheet('Aldra'), features: ['Savage Attacks'], featuresAndTraits: [gwf] }) } });
+    await place({ orc: { position: { x: 2, y: 2 }, conditions: ['Paralyzed'] } });
     // Every d1 shows 1: a die Great Weapon Fighting rerolls is listed in its term's `rerolls`.
     const riders = { expression: '2d1+3+1d1', parts: [{ expression: '2d1+3', type: 'slashing' }, { expression: '1d1', type: 'radiant' }], weapon: true };
     const swing = async (twoHanded: boolean, autoCrit = false, damage: object = riders) => {
@@ -1257,6 +1270,136 @@ describe('the re-send after a reload and "Clear history"', () => {
     } finally {
       clearState(campaignId);
       await prisma.campaign.update({ where: { id: campaignId }, data: { rollHistoryClearedAt: null } });
+    }
+  });
+});
+
+// Added for Mistwarden on 2026-12-22: `automatic` on a target, the slot, what a masked creature casts, and who is down.
+describe('what decided a result, and what a player is sent of a cast', () => {
+  const targetOf = (who: Who, eventId: string, tokenId: string) => last(who, eventId)?.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === tokenId);
+  const swing = async (who: Who, more: object = {}) => {
+    const { eventId } = await ask(who, 'combat.request', { ...attack, mapId, autoCrit: true, weaponAttack: { range: 5 }, damage: undefined, ...more });
+    await until(() => last('gm', eventId!)?.stage === 'resolved' && last('carl', eventId!)?.stage === 'resolved', 'the resolved event');
+    return eventId!;
+  };
+
+  it('counts an automatic critical only where the server finds the condition and the distance, and names it to everyone sent the target', async () => {
+    const near = { position: { x: 2, y: 2 } };
+    // Nothing on the target, then the right condition too far away, then a shot: the client's word alone is not taken.
+    for (const [orc, more] of [[near, {}], [{ conditions: ['Paralyzed'] }, {}], [{ ...near, conditions: ['Paralyzed'] }, { weaponAttack: { range: 80 } }]] as const) {
+      await place({ orc });
+      for (const who of ['alice', 'gm'] as const) {
+        const target = targetOf('gm', await swing(who, more), 'orc');
+        expect(target).toMatchObject({ outcome: 'hit' });
+        expect(target).not.toHaveProperty('critical');
+        expect(target).not.toHaveProperty('automatic');
+      }
+    }
+    await place({ orc: { ...near, conditions: ['Paralyzed', 'Prone'] } });
+    const id = await swing('alice');
+    for (const who of WHO) expect(targetOf(who, id, 'orc')).toMatchObject({ critical: true, automatic: [{ result: 'critical', reason: 'Paralyzed' }] });
+    // Not asked for: not decided (a manual table leaves it to the player).
+    expect(targetOf('gm', await swing('alice', { autoCrit: undefined }), 'orc')).not.toHaveProperty('critical');
+  });
+
+  it('answers a player\'s automatic critical on a DM-only condition as on none; the DM\'s own counts it and only the DM reads why', async () => {
+    await place({ orc: { position: { x: 2, y: 2 }, conditions: ['Paralyzed'], hiddenConditions: ['Paralyzed'] } });
+    const alices = await swing('alice');
+    for (const who of WHO) expect(targetOf(who, alices, 'orc')).not.toHaveProperty('critical');
+    const gms = await swing('gm');
+    expect(targetOf('gm', gms, 'orc')?.automatic).toEqual([{ result: 'critical', reason: 'Paralyzed', hidden: true }]);
+    for (const who of PLAYERS) {
+      expect(targetOf(who, gms, 'orc')).toMatchObject({ critical: true });
+      expect(targetOf(who, gms, 'orc')).not.toHaveProperty('automatic');
+      expect(JSON.stringify(heard[who])).not.toMatch(/paralyzed/i);
+    }
+  });
+
+  it('names what failed a save without a roll: a condition on the map to everyone, a DM-only one to the DM, players the plain fail', async () => {
+    await place({ orc: { conditions: ['Paralyzed'] }, golem: { conditions: ['Stunned'], hiddenConditions: ['Stunned'], controlledBy: ids.carl, statBlock: { ac: 87, savingThrows: { dex: 0 } } }, lurker: { visible: true, conditions: ['Petrified'], hiddenConditions: ['Petrified'] } });
+    const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc', 'golem', 'lurker'], ability: 'dex', dc: 39 });
+    // Carl's creature waits for him as before; the automatic fail comes with his answer.
+    await until(() => !!targetOf('carl', eventId!, 'golem')?.pending, 'the golem\'s waiting save');
+    expect(await ask('carl', 'combat.save', { eventId, tokenId: 'golem', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'resolved'), 'the resolved event');
+    await quiet();
+    expect(targetOf('gm', eventId!, 'orc')?.automatic).toEqual([{ result: 'fail', reason: 'Paralyzed' }]);
+    expect(targetOf('gm', eventId!, 'lurker')).toMatchObject({ outcome: 'fail', automatic: [{ result: 'fail', reason: 'Petrified', hidden: true }] });
+    expect(targetOf('gm', eventId!, 'lurker')).not.toHaveProperty('roll');
+    expect(targetOf('gm', eventId!, 'golem')?.automatic).toEqual([{ result: 'fail', reason: 'Stunned', hidden: true }]);
+    for (const who of PLAYERS) {
+      expect(targetOf(who, eventId!, 'orc')).toMatchObject({ outcome: 'fail', automatic: [{ result: 'fail', reason: 'Paralyzed' }] });
+      expect(targetOf(who, eventId!, 'golem')).toMatchObject({ outcome: 'fail' });
+      expect(targetOf(who, eventId!, 'golem')).not.toHaveProperty('automatic');
+      // Nobody's but the DM's: failed without a roll, and nothing says why.
+      expect(targetOf(who, eventId!, 'lurker')).toMatchObject({ outcome: 'fail' });
+      expect(targetOf(who, eventId!, 'lurker')).not.toHaveProperty('automatic');
+      expect(JSON.stringify(heard[who])).not.toMatch(/stunned|petrified/i);
+    }
+  });
+
+  it('sends the slot of a creature\'s spell to the DM, and to players once playersSeeTargetNumbers is on; a player character\'s to all', async () => {
+    const cast = async (actorTokenId: string) => {
+      const { eventId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId, targetTokenIds: ['golem'], ability: 'dex', dc: 39, spell: { name: 'Fireball', slotLevel: 5 } });
+      await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'resolved'), 'the resolved event');
+      return (who: Who) => last(who, eventId!)!.spell;
+    };
+    for (const npc of ['orc', 'warden']) {
+      const spell = await cast(npc);
+      expect(spell('gm')).toMatchObject({ name: 'Fireball', slotLevel: 5 });
+      for (const who of PLAYERS) {
+        expect(spell(who)).toMatchObject({ name: 'Fireball' });
+        expect(spell(who)).not.toHaveProperty('slotLevel');
+      }
+    }
+    const own = await cast('pc');
+    for (const who of WHO) expect(own(who)).toMatchObject({ slotLevel: 5 });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: true } });
+    const open = await cast('orc');
+    for (const who of WHO) expect(open(who)).toMatchObject({ slotLevel: 5 });
+  });
+
+  it('names a spell of a creature a player is not sent to the DM alone: the event, its rolls, the save prompt, live and in the history', async () => {
+    const { eventId } = await ask('gm', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: 'lurker', targetTokenIds: ['pc', 'orc'], ability: 'dex', dc: 39, secret: false,
+      spell: { name: 'Sable Ruin', slotLevel: 5 }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'necrotic' }] },
+    });
+    await until(() => heard.alice.some(([e]) => e === 'combat.save.prompt') && heard.gm.some(([e]) => e === 'combat.save.prompt'), 'the prompts');
+    const promptTo = (who: Who) => heard[who].find(([e]) => e === 'combat.save.prompt')?.[1];
+    expect(promptTo('alice')).toMatchObject({ by: 'Unknown creature', spell: null, tokenId: 'pc' });
+    expect(promptTo('gm')).toMatchObject({ spell: 'Sable Ruin' });
+    // Again after a reload.
+    heard.alice = heard.alice.filter(([e]) => e !== 'combat.save.prompt');
+    sockets.alice.emit('reactions.request_state');
+    await until(() => !!promptTo('alice'), 'the prompt again');
+    expect(promptTo('alice')).toMatchObject({ spell: null });
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'resolved'), 'the resolved event');
+    await quiet();
+    expect(last('gm', eventId!)).toMatchObject({ spell: { name: 'Sable Ruin', slotLevel: 5 }, damage: { traits: { magical: true } } });
+    for (const who of PLAYERS) {
+      expect(last(who, eventId!)).toMatchObject({ actor: { masked: true }, damage: { total: 5 } });
+      expect(last(who, eventId!)).not.toHaveProperty('spell');
+      expect(last(who, eventId!)!.damage).not.toHaveProperty('traits');
+      expect(JSON.stringify(heard[who])).not.toContain('Sable Ruin');
+    }
+    expect(JSON.stringify((await carlAgent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body)).not.toContain('Sable Ruin');
+    expect(await visibleLog(campaignId, ids.carl, false, new Date(0), new Date())).not.toContain('Sable Ruin');
+  });
+
+  it('tells players that a creature is down once the damage is applied, its bar on or off, never that it was killed nor its hit points', async () => {
+    for (const showHpBar of [false, true]) {
+      await place({ golem: { hp: { current: 5, max: 500, temp: 0 }, showHpBar } });
+      const { eventId } = await ask('alice', 'combat.request', { ...attack, mapId, targetTokenId: 'golem' });
+      await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'resolved'), 'the resolved event');
+      for (const who of PLAYERS) expect(targetOf(who, eventId!, 'golem')).not.toHaveProperty('consequences');
+      expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
+      await until(() => WHO.every((who) => last(who, eventId!)?.stage === 'applied'), 'the applied event');
+      expect(targetOf('gm', eventId!, 'golem')?.consequences).toMatchObject([{ kind: 'killed', status: 'applied' }]);
+      for (const who of PLAYERS) {
+        expect(targetOf(who, eventId!, 'golem')?.consequences).toEqual([{ kind: showHpBar ? 'killed' : 'down', status: 'applied' }]);
+        if (!showHpBar) expect(targetOf(who, eventId!, 'golem')?.damage).not.toHaveProperty('amount');
+      }
     }
   });
 });

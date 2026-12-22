@@ -180,6 +180,17 @@ export interface CombatTarget {
   passedBy?: string;
   /** What gives its save against this cast disadvantage (Heightened Spell). */
   disadvantage?: string;
+  /** What decided its outcome without the dice: the conditions that fail its save, or make the hit on it critical. Absent where none did, and on entries stored before it. */
+  automatic?: CombatAutomatic[];
+}
+
+/** A condition that decided a target's result (a paralyzed creature's Dexterity save, a melee hit on an unconscious one), as the server found it. */
+export interface CombatAutomatic {
+  result: 'fail' | 'critical';
+  /** The condition's name ("Paralyzed"), or the effect's or feature's that says so. */
+  reason: string;
+  /** GMs only: players are not sent that condition, so they are sent no entry for it (combatEventView.ts). */
+  hidden?: true;
 }
 
 /**
@@ -266,7 +277,9 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'byPlayer' | 'actorTurnsBegun'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'byPlayer' | 'actorTurnsBegun'> & {
+  /** Without `slotLevel` where the viewer is not told the slot (a creature's cast); null stays a cantrip's. */
+  spell?: { id: string | null; name: string; slotLevel?: number | null };
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey; abilities?: AbilityKey[] } | null;
   targets: CombatTargetSent[];
   /** A creature the viewer is not sent the token of goes under its placeholder name, without its token id. */
@@ -290,18 +303,19 @@ export interface CombatAttackRequest {
   /** What the hit is made with, for the defenses. */
   traits?: HitTraits;
   /**
-   * Cover and an automatic critical hit as the attacker's client worked them out (rules/targetContext.ts) from what it
-   * is sent: the walls, the tokens it sees and their conditions. Trusted as the to-hit modifiers are; the server adds the
-   * cover to the target's AC. Advantage and disadvantage are in `roll.expression` (2d20kh1).
+   * Cover as the attacker's client worked it out (rules/targetContext.ts) from what it is sent: the walls and the tokens
+   * it sees. Trusted as the to-hit modifiers are; the server adds it to the target's AC. Advantage and disadvantage are
+   * in `roll.expression` (2d20kh1).
    */
   cover?: 'half' | 'threeQuarters';
+  /** The client found that a hit is a critical one (rules/targetContext.ts autoCritReason): counts only where the server finds the target's condition and the distance too. */
   autoCrit?: boolean;
-  /** A melee hit that drops the target to 0 hit points knocks it out (`down`) instead of killing it. Trusted as `autoCrit` is. */
+  /** A melee hit that drops the target to 0 hit points knocks it out (`down`) instead of killing it. Trusted as `cover` is. */
   knockOut?: boolean;
   /**
    * A weapon attack's range in feet (its reach for a melee weapon, up to 10 ft is melee), properties and ability
    * (rules/effects/attacks.ts OptionAttack), for the extra weapon dice a critical hit rolls (critDiceOf: Brutal Critical,
-   * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `autoCrit` is; without a range, no extra dice. A
+   * Savage Attacks); only with `damage.weapon` and no spell. Trusted as `cover` is; without a range, no extra dice. A
    * thrown melee weapon names its throw's range. `twoHanded`: held in two hands (the sheet's hand use), for Great Weapon
    * Fighting's rerolls, which touch the weapon's own dice (the first damage part) only, never a rider's (Divine Smite).
    */
@@ -398,10 +412,10 @@ export interface CombatSavePrompt {
   /** The abilities the save may be made with, where it offers a choice (`ability` among them). */
   abilities?: AbilityKey[];
   dc: number | null;
-  /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what. */
+  /** Who asks for it (a placeholder for a creature the viewer is not sent) and with what (null for a player not sent who asks). */
   by: string | null;
   spell: string | null;
-  /** What gives this save disadvantage (Heightened Spell): for a d20 rolled at the table. */
+  /** What gives this save disadvantage (Heightened Spell; the placeholder for a player not sent who asks): for a d20 rolled at the table. */
   disadvantage?: string;
 }
 

@@ -131,7 +131,8 @@ const SHARED: Record<string, string[]> = {
     'combatants[].economy.reaction', 'combatants[].hp', 'combatants[].imageUrl', 'combatants[].initiative',
     'combatants[].mapId', 'combatants[].name', 'combatants[].tokenId', 'combatants[].type', 'currentTokenId', 'round', 'turnId',
   ],
-  // The map as tokenForRecipient sends it: no stat block, no hit points on a creature whose bar is off.
+  // The map as tokenForRecipient sends it: no stat block, no symbol worked out from it (the orc's; none here has one the
+  // GM chose), no hit points on a creature whose bar is off.
   'map.changed': [
     'mapData.annotations', 'mapData.baseLayerUrl', 'mapData.campaignId', 'mapData.createdAt', 'mapData.diagonalRule',
     'mapData.difficultCells', 'mapData.drawnBackground', 'mapData.explorationEnabled', 'mapData.feetPerSquare',
@@ -141,7 +142,7 @@ const SHARED: Record<string, string[]> = {
     'mapData.lightingEnabled', 'mapData.lights', 'mapData.name', 'mapData.nightImageUrl', 'mapData.pictureHeight',
     'mapData.pictureWidth', 'mapData.pinnedAt', 'mapData.snapTokens', 'mapData.sortIndex', 'mapData.spiritLayerUrl',
     'mapData.tokens[].characterId', 'mapData.tokens[].conditions', 'mapData.tokens[].controlledBy',
-    'mapData.tokens[].disposition', 'mapData.tokens[].hp', 'mapData.tokens[].icon', 'mapData.tokens[].id',
+    'mapData.tokens[].disposition', 'mapData.tokens[].hp', 'mapData.tokens[].id',
     'mapData.tokens[].imageUrl', 'mapData.tokens[].initiative', 'mapData.tokens[].layer', 'mapData.tokens[].metadata',
     'mapData.tokens[].name', 'mapData.tokens[].position.x', 'mapData.tokens[].position.y', 'mapData.tokens[].rotation',
     'mapData.tokens[].showHpBar', 'mapData.tokens[].size.height', 'mapData.tokens[].size.width', 'mapData.tokens[].type',
@@ -156,14 +157,15 @@ const SHARED: Record<string, string[]> = {
     // The fight a roll was made in and what it belongs to (utils/logVisibility.ts rollFactsSentTo): never `critMin` or `fight.turn.realName`.
     'attackRollId', 'critical', 'fight.round', 'fight.tokenId', 'fight.turn', 'fight.turn.name', 'fight.turn.tokenId',
   ],
-  // services/combatEventView.ts projectCombatEvent: no `ac`, no `against.dc`, no `added`, no `realName`, no `breakdown`.
+  // services/combatEventView.ts projectCombatEvent: no `ac`, no `against.dc`, no `added`, no `realName`, no `breakdown`,
+  // no `spell.slotLevel` (a player character's alone, met in the Fear stretch).
   // A target's `roll` is a PC's (read by all) or the viewer's own creature's; a plain creature's or an NPC sheet's is
   // checked absent below. `damage.amount` and `defenses` on a PC once applied.
   'combat.event': [
     'actor', 'actor.characterId', 'actor.mapId', 'actor.name', 'actor.tokenId', 'against.ability', 'against.kind',
     'createdAt', 'damage.parts[].amount', 'damage.parts[].type', 'damage.rollId', 'damage.total', 'damage.traits.magical',
     'groupId', 'id', 'kind', 'onSuccess.damage', 'onSuccess.from', 'roll.face', 'roll.rollId', 'roll.total', 'round',
-    'secret', 'spell.id', 'spell.name', 'spell.slotLevel', 'stage', 'targets[].creature.characterId',
+    'secret', 'spell.id', 'spell.name', 'stage', 'targets[].creature.characterId',
     'targets[].creature.mapId', 'targets[].creature.name', 'targets[].creature.tokenId', 'targets[].damage.amount',
     'targets[].damage.applied', 'targets[].damage.defenses', 'targets[].damage.half', 'targets[].outcome',
     'targets[].pending', 'targets[].roll.face', 'targets[].roll.rollId', 'targets[].roll.total', 'turn.mapId', 'turn.name',
@@ -198,8 +200,8 @@ const OWN_REACTION: Record<string, string[]> = {
   ],
   'reaction.resolved': ['by', 'choice', 'id'],
 };
-/** With playersSeeTargetNumbers on: the Armor Class and the DC to every member. */
-const TARGET_NUMBERS: Record<string, string[]> = { 'combat.event': ['against.dc', 'targets[].ac'] };
+/** With playersSeeTargetNumbers on: the Armor Class, the DC and the slot of a spell no player character cast to every member. */
+const TARGET_NUMBERS: Record<string, string[]> = { 'combat.event': ['against.dc', 'spell.slotLevel', 'targets[].ac'] };
 
 function merged(...lists: Array<Record<string, string[]>>): Record<string, Set<string>> {
   const out: Record<string, Set<string>> = {};
@@ -1235,12 +1237,12 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
   let eventId = '';
   /**
    * What this stretch adds for a player, each path read before it was listed: the consequence's kind, condition and status
-   * (never `effectId`, never `hidden`), the orc's condition on the map, and the orc's row in `effects.state` as
+   * (never `effectId`, never `hidden`), the slot Alice's character cast it with, the orc's condition on the map, and the orc's row in `effects.state` as
    * `projectEffects` shows it to a player: `concentration` is only whether a caster holds it, the row has no `hooks` (where
    * the save's DC stands), no `clockTokenId`, no `concentrationOf`; the caster's sheet is a PC's, which every member reads.
    */
   const ALLOWED_EFFECT: Record<string, string[]> = {
-    'combat.event': ['targets[].consequences[].condition', 'targets[].consequences[].kind', 'targets[].consequences[].status'],
+    'combat.event': ['targets[].consequences[].condition', 'targets[].consequences[].kind', 'targets[].consequences[].status', 'spell.slotLevel'],
     'map.changed': ['mapData.tokens[].conditions[]'],
     'effects.state': [
       'effects[].canAccept', 'effects[].canEnd', 'effects[].concentration', 'effects[].effect.concentration', 'effects[].effect.duration.rounds',
@@ -2084,6 +2086,95 @@ describe('a creature\'s stat block action named by the action, one secret, one b
       expect(resent).not.toContain(name);
       expect(summary).not.toContain(name);
     }
+  });
+});
+
+/**
+ * What a creature casts and what decided a result (services/combatEventView.ts), on the lit map with the wall: the orc
+ * east of it casts a named spell on Alice's wizard, Bob and a ghoul west of it with a DM-only condition that fails the
+ * save, then a visible condition's ghoul. Alice is sent the targets, not the orc. No member reads the spell's name, its
+ * slot, its damage's traits or the DM-only condition, on the event, the save prompt, a roll, the history, the re-send or
+ * the AI summary; the visible condition is named to who is sent the ghoul.
+ */
+describe('a spell cast by a creature a member is not sent, on one with a DM-only condition', () => {
+  const SPELL = `Cinder veil ${runId}`;
+  const KEPT = 'Petrified';
+  const SHOWN = 'Unconscious';
+  type Roll = { combatEventId?: string; label: string | null };
+  const cast = {} as Record<Who, Array<[string, unknown]>>;
+  let eventId = '';
+  let from = new Date();
+  /** What this stretch adds: the masked actor's flag, and the reason of an automatic result (never `hidden`). */
+  const ALLOWED_CAST: Record<string, string[]> = {
+    'combat.event': ['actor.masked', 'targets[].automatic[].reason', 'targets[].automatic[].result'],
+    // The visible ghoul's condition, as the map shows it.
+    'map.changed': ['mapData.tokens[].conditions[]'],
+  };
+  const ghoul = (id: string, y: number, more: object) => ({ ...base, id, name: 'Ghoul', position: { x: 2, y }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: { current: 22, max: 22, temp: 0 }, statBlock: { ac: 12, savingThrows: { dex: 0 } }, ...more });
+
+  beforeAll(async () => {
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 3], orc: [8, 6], warden: [9, 1], [HIDDEN_TOKEN]: [10, 10] };
+    await prisma.map.update({
+      where: { id: mapId },
+      data: {
+        tokens: toJson([
+          ...tokens().map((t) => (at[t.id] ? { ...t, position: { x: at[t.id][0], y: at[t.id][1] } } : t)),
+          ghoul('ghoul-kept', 5, { conditions: [KEPT], hiddenConditions: [KEPT] }), ghoul('ghoul-shown', 7, { conditions: [SHOWN] }),
+        ]),
+        lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
+      },
+    });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } } });
+    await barrier();
+    from = new Date();
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('gm', 'combat.request', {
+      kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['pc', 'bob', 'ghoul-kept', 'ghoul-shown'], ability: 'dex', dc: DC, spell: { name: SPELL, slotLevel: 7 },
+      damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'necrotic' }] },
+    });
+    expect(asked).toMatchObject({ ok: true });
+    eventId = asked.eventId!;
+    await until(() => of('alice', 'combat.save.prompt').length > 0, 'Alice\'s prompt');
+    // The open prompt again, as a reload asks for it.
+    sockets.alice.emit('reactions.request_state');
+    await until(() => of('alice', 'combat.save.prompt').length > 1, 'Alice\'s prompt again');
+    expect(await ask('alice', 'combat.save', { eventId, tokenId: 'pc', choice: 'roll' })).toMatchObject({ ok: true });
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => last('gm', eventId)?.stage === 'resolved', 'the resolved cast');
+    await barrier();
+    for (const who of WHO) { sockets[who].emit('reactions.request_state'); cast[who] = [...heard[who]]; }
+  });
+
+  it('sends the GM all of it, and Alice the event with its actor masked, so the checks below are meaningful', () => {
+    const gm = last('gm', eventId)!;
+    expect(gm).toMatchObject({ spell: { name: SPELL, slotLevel: 7 }, damage: { traits: { magical: true } } });
+    expect(gm.targets.flatMap((t) => t.automatic ?? [])).toEqual([{ result: 'fail', reason: KEPT, hidden: true }, { result: 'fail', reason: SHOWN }]);
+    expect(JSON.stringify(of('gm', 'combat.save.prompt'))).toContain(SPELL);
+    expect(last('alice', eventId)?.actor).toMatchObject({ masked: true });
+    expect(last('alice', eventId)?.targets.flatMap((t) => t.automatic ?? [])).toEqual([{ result: 'fail', reason: SHOWN }]);
+    expect(cast.alice.filter(([e, p]) => e === 'dice.rolled' && (p as Roll).combatEventId === eventId).length).toBeGreaterThan(0);
+  });
+
+  it.each(MEMBERS)('%s receives no event and no field outside their allowlist: the reason is the one new path', (who) => {
+    const allowed = ALLOWED(false)[who];
+    for (const [event, list] of Object.entries(ALLOWED_CAST)) allowed[event] = new Set([...(allowed[event] ?? []), ...list]);
+    // The re-send holds earlier stretches' open events too: those have their own blocks.
+    expect(outsideAllowlist(cast[who].filter(([e, p]) => e !== 'combat.event' || (p as CombatEventSent).id === eventId), allowed)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s reads the spell, its slot and the DM-only condition nowhere: live, in the dice history, the re-send, the AI summary', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const all = [
+      JSON.stringify(heard[who]), JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body),
+      JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who])), await visibleLog(campaignId, ids[who], false, from, new Date()),
+    ];
+    for (const text of all) {
+      expect(text).not.toContain(SPELL);
+      expect(text).not.toMatch(new RegExp(KEPT, 'i'));
+    }
+    // This event's only: an earlier stretch's player character tells its slot.
+    expect(JSON.stringify(combatEvents(heard[who], eventId))).not.toMatch(/"slotLevel"|"traits"|"hidden"/);
   });
 });
 

@@ -208,12 +208,12 @@ export const PLAYER_TOKEN_FIELDS = [
  * something is there. A hidden mount's rider is still sent, as any visible
  * token is; it just arrives riding nothing.
  *
- * Mistwarden, 2026-11-27: the symbol a token with no picture is drawn with
- * is sent worked out, the token's own or its stat block's creature type's
- * (utils/tokenIcons.ts), since the stat block is not sent. A name the GM
- * hides (`nameHidden`, itself never sent) goes to nobody but the controller,
- * and nor does the symbol worked out from the stat block: anyone else is
- * sent only a symbol the GM set, else none (drawn as a person).
+ * Mistwarden, 2026-11-27, changed 2026-12-22: the symbol a token with no
+ * picture is drawn with is sent to its controller worked out, the token's own
+ * or its stat block's creature type's (utils/tokenIcons.ts), since the stat
+ * block is not sent. Anyone else is sent only a symbol the GM set, else none
+ * (drawn as a person). A name the GM hides (`nameHidden`, itself never sent)
+ * goes to nobody but the controller.
  *
  * Mistwarden, 2026-12-05: an obscured token the GM has `revealed` to this
  * recipient (its `revealedTo`, itself never sent) reaches them unmasked and
@@ -257,8 +257,8 @@ export function tokenSentTo<T extends MaskableToken>(token: T, own: boolean, mou
     const hp = token.hp as { current?: unknown } | null | undefined;
     if (typeof hp?.current === 'number' && hp.current <= 0) sent.down = true;
   }
-  // A hidden name hides the creature type too: only a symbol the GM chose goes out.
-  const icon = token.icon || (!own && token.nameHidden === true ? null : statBlockIcon(token.statBlock));
+  // The creature's type is its controller's to know: anyone else is sent only a symbol the GM chose.
+  const icon = token.icon || (own ? statBlockIcon(token.statBlock) : null);
   if (icon) sent.icon = icon;
   else delete sent.icon;
   if (!own && token.nameHidden === true) sent.name = '';

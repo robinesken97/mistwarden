@@ -233,7 +233,9 @@ describe('tokenSentTo', () => {
   // Mistwarden, 2026-11-27.
   it('sends the symbol worked out from the stat block, which it does not send, and the token\'s own over it', () => {
     const goblin = { ...token, statBlock: { creatureType: 'Small humanoid (goblinoid)' } };
-    for (const own of [true, false]) expect(tokenSentTo(goblin, own).icon).toBe('humanoid');
+    expect(tokenSentTo(goblin, true).icon).toBe('humanoid');
+    // Mistwarden, 2026-12-22: its type is no one else's to know, revealed to them or not.
+    for (const revealed of [true, false]) expect(tokenSentTo(goblin, false, false, revealed)).not.toHaveProperty('icon');
     expect(tokenSentTo({ ...goblin, icon: 'fiend' }, false).icon).toBe('fiend');
     expect(tokenSentTo(token, false)).not.toHaveProperty('icon');
   });

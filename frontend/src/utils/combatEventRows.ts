@@ -110,7 +110,7 @@ export function eventHead(event: CombatEventSent): CombatEventHead {
     kind: event.kind,
     stage: event.stage,
     actor: event.actor ? rowCreature(event.actor) : null,
-    spell: event.spell ? { name: event.spell.name, slotLevel: event.spell.slotLevel, level: levelLabel(event.spell.slotLevel) } : null,
+    spell: event.spell ? { name: event.spell.name, slotLevel: event.spell.slotLevel ?? null, level: event.spell.slotLevel === undefined ? '' : levelLabel(event.spell.slotLevel) } : null,
     weapon: event.weapon ? { name: event.weapon.name } : null,
     against: a === null ? null
       : a.kind === 'ac' ? { kind: 'ac' }

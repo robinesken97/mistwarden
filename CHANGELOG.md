@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (what the table's combat entries tell players)
+- A combat entry says why a save failed or a hit was critical without the dice (a condition such as Paralyzed), and that a creature is down once its damage is applied. A condition only the DM sees is named to the DM alone.
+- What a creature casts follows the creature: a spell of one a player does not see is not named to them, and the slot level of a creature's spell shows with the target numbers. A player character's always shows.
+- An automatic critical hit counts where the server finds the condition and the distance as well.
+- A creature's type symbol, worked out from its stat block, is the DM's and its controller's. A symbol the DM chose shows to everyone.
+
 ### Changed (extra dice and spell slots under a weapon)
 - Divine Smite and its like take the spell slot when the damage is rolled, not when Add is pressed: the level is picked from the cast menu, +1d8 per level above the 1st and against undead and fiends, "Suggest" asks first and "Manual" spends nothing. With no slot left the row says so. Against a creature the app does not know as undead or fiend the menu has a switch for that die. A refused damage roll keeps what was picked, also over a look at another tab, the row says "Slot already spent" where it was, and the retry costs no second one. A once-per-turn die (Sneak Attack, Divine Strike) says "Used this turn" for that turn, also after a reload, and has a Reset; Divine Strike and Foe Slayer are offered on your own turn only. A spell's symbol and ring are the same under the weapon, in Active Effects and on the Spells tab. A GM's recast over a hidden effect stays hidden, its chat line going to the DMs only, a hidden Reckless Attack cannot be switched on a second time, and Spiritual Weapon offers its critical damage on a 20. Divine Favor wears the radiant sun everywhere, and the slot window names the dice a slot adds.
 

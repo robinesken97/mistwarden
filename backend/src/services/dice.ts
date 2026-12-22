@@ -431,13 +431,12 @@ export async function rollForMember(
   let rerolls = ruled ? rerollsFor(await featuresOf(ruled), kind, parsed.data.weapon === true).filter((r) => !(givenD20 !== undefined && r.sides === 20)) : [];
   // The rule's name goes out with the roll: a creature some reader may not name, or whose sheet not everybody reads (asked here
   // where the roll names no character), keeps it.
-  if (rerolls.length && (masked || sheet || !namedAll || audience?.shapeOnly.length || (ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled!))))) {
-    rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
-  }
+  const plainReason = (rerolls.length > 0 || !!combat?.reroll) && (masked || !!sheet || !namedAll || !!audience?.shapeOnly.length || (!!ruled && ruled !== sheetRow?.id && !(await readByAll(roller.campaignId, ruled))));
+  if (plainReason) rerolls = rerolls.map((r) => ({ ...r, reason: 'Reroll' }));
+  const castReroll: CombatRoll['reroll'] = plainReason ? (sides, value, at) => combat?.reroll?.(sides, value, at) && 'Reroll' || null : combat?.reroll;
   // A weapon's rule keeps to the weapon's own dice, the first typed part: a rider's (Divine Smite) are never rolled again.
   const parts = parsed.data.weapon ? soundDamageParts(parsed.data.damageParts, parsed.data.expression) : null;
   const ownDice = parts ? (parts[0].expression.match(/\d*d\d+/gi) ?? []).length : Infinity;
-  const castReroll = combat?.reroll;
   const rollResult = rollDice(expression, givenD20 !== undefined ? firstDieIs(givenD20) : random, rerolls.length || castReroll
     ? (sides, value, at) => (rerolls.length && at.term < ownDice ? rerollReason(rerolls, sides, value) : null) ?? castReroll?.(sides, value, at) ?? null
     : undefined);

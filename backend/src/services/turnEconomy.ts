@@ -129,12 +129,12 @@ export async function mapTokens(campaignId: string, mapId: string): Promise<{ to
   return { tokens: readTokens(map.tokens), feetPerSquare: map.feetPerSquare || 5 };
 }
 
-/** Send `event` to the GMs and to the players who control any of `controllers`. Best-effort. */
+/** Send `event` to the GMs and to the players who control any of `controllers`; a function `payload` is asked for each reader's copy. Best-effort. */
 export async function emitToTokenPeople(io: Server, campaignId: string, controllers: ReadonlyArray<string | null | undefined>, event: string, payload: unknown): Promise<void> {
   await bestEffort(event, async () => {
     for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
       const { role, userId } = s as unknown as AuthenticatedFields;
-      if (role === 'GM' || (role === 'PLAYER' && !!userId && controllers.includes(userId))) s.emit(event, payload);
+      if (role === 'GM' || (role === 'PLAYER' && !!userId && controllers.includes(userId))) s.emit(event, typeof payload === 'function' ? payload(role) : payload);
     }
   });
 }
