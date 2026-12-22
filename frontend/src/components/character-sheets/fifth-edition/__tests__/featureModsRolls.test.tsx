@@ -4,9 +4,12 @@
  * with the feature's name, advantage on the initiative roll, and the note of a
  * roll that holds only in a context the sheet cannot know.
  */
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { getCharacterRolls } from '@/utils/characterRolls';
+import { useGameStore } from '@/stores/gameStore';
+import type { EffectView } from '@/types/effects';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const view = (overrides: Record<string, unknown>, automation: unknown = {}) => {
@@ -28,6 +31,105 @@ describe('a skill row', () => {
     view({ ...bard, class: 'Fighter', classes: [{ name: 'Fighter', level: 5 }] });
     const row = screen.getByText('Perception', { selector: 'span' }).closest('[data-roll]') as HTMLElement;
     expect(row).toHaveAttribute('data-roll', '1d20+0');
+  });
+});
+
+describe('the dice effects add to a d20 test', () => {
+  const die = (target: string) => ({ kind: 'bonus', target, dice: { count: 1, sides: 4 } });
+  const charm = (...modifiers: unknown[]) => ({ featuresAndTraits: [{ name: 'Charm', description: '', effects: [{ name: 'Charm', source: { kind: 'feature', name: 'Charm' }, modifiers }] }] });
+
+  it('a save rolls the die of Bless and the minus die of Bane', () => {
+    const onRoll = view(charm(die('save.all'), { kind: 'minusDice', target: 'save.wis', dice: { count: 1, sides: 4 } }));
+    const wis = screen.getByRole('button', { name: /^Wisdom Save/ });
+    fireEvent.click(wis);
+    expect(onRoll.mock.calls[0][0]).toMatch(/^1d20\+1d4-1d4[+-]\d+$/);
+    fireEvent.click(screen.getByRole('button', { name: /^Strength Save/ }));
+    expect(onRoll.mock.calls[1][0]).toMatch(/^1d20\+1d4[+-]\d+$/);
+  });
+
+  it('an ability check and a skill roll a die on checks, a save does not', () => {
+    const onRoll = view(charm(die('check.all')));
+    fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
+    fireEvent.click(screen.getByTitle('Wisdom').closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
+    expect(onRoll.mock.calls.map((c) => /1d4/.test(c[0]))).toEqual([true, true, false]);
+  });
+});
+
+describe('a GM-only effect of the table', () => {
+  const initial = useGameStore.getState();
+  afterEach(() => useGameStore.setState(initial, true));
+  const NOTE = 'A hidden effect is not counted, the roll is public.';
+  const sheet = fifthEditionCharacter();
+  /** The rolls of a check, a save, a skill and initiative, and what a save's menu says, with Hex-like dice, a flat bonus and disadvantage on them. */
+  const rolled = (hidden: boolean, secret?: boolean) => {
+    const dice = { count: 1, sides: 4 };
+    const modifiers = [{ kind: 'minusDice', target: 'save.all', dice }, { kind: 'minusDice', target: 'check.all', dice }, { kind: 'bonus', target: 'save.wis', amount: 7 },
+      { kind: 'bonus', target: 'initiative', amount: 7 }, { kind: 'roll', on: { kind: 'save' }, mode: 'dis' }];
+    const effect = { id: 'e1', targetCharacterId: sheet.id, pending: false, ...(hidden && { hidden: true }), effect: { name: 'Hex', source: { kind: 'spell', name: 'Hex' }, modifiers } };
+    useGameStore.setState({ effects: [effect as unknown as EffectView] });
+    const onRoll = vi.fn();
+    const { unmount } = render(<FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
+    const save = screen.getByRole('button', { name: /^Wisdom Save/ });
+    fireEvent.click(screen.getByTitle('Wisdom').closest('button')!);
+    fireEvent.click(save);
+    fireEvent.click(screen.getByText('Perception', { selector: 'span' }).closest('button')!);
+    fireEvent.click(screen.getByRole('button', { name: /Roll initiative/ }));
+    const said = JSON.parse(save.getAttribute('data-roll-parts')!).hints as string[];
+    unmount();
+    return { rolls: onRoll.mock.calls.map((c) => c.slice(0, 2).join(' ')), said };
+  };
+
+  it('is in no public roll: no dice, no bonus, no disadvantage; the GM reads that it was left out', () => {
+    expect(rolled(false).rolls.join()).toMatch(/-1d4/);
+    const open = rolled(true);
+    expect(open.rolls.join()).not.toMatch(/1d4|2d20|Hex/);
+    expect(open.rolls.join()).not.toMatch(/\+7/);
+    expect(open.said).toEqual([NOTE]);
+  });
+
+  it('counts where the roll is secret, and an open one counts always; neither has the note', () => {
+    expect(rolled(true, true).rolls).toEqual(rolled(false).rolls);
+    expect(rolled(true, true).said).toEqual([]);
+    expect(rolled(false).said).toEqual([]);
+  });
+});
+
+describe('a spell on the sheet by hand that also runs on the table', () => {
+  const initial = useGameStore.getState();
+  afterEach(() => useGameStore.setState(initial, true));
+  const modifiers = [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'ac', amount: 2 }, { kind: 'bonus', target: 'hpMax', amount: 5 }];
+  /** The Wisdom save rolled, the Armor Class and the hit points as the sheet shows them. */
+  const shown = (byHand: boolean, onTable: boolean) => {
+    const sheet = fifthEditionCharacter({ acMode: 'computed', ...(byHand && { activeEffects: [{ id: 'a1', name: 'Bless', modifiers }] }) });
+    const row = { id: 'e1', targetCharacterId: sheet.id, pending: false, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, concentration: true, modifiers } };
+    useGameStore.setState({ effects: onTable ? [row as unknown as EffectView] : [] });
+    const onRoll = vi.fn();
+    const { unmount } = render(<FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Wisdom Save/ }));
+    const tiles = ['AC', 'HP'].map((name) => screen.getByText(name, { selector: '[data-tile-label] span' }).closest('[data-tile-label]')!.parentElement!.textContent);
+    unmount();
+    return [onRoll.mock.calls[0][0], ...tiles];
+  };
+
+  it('counts once in the roll, the Armor Class and the hit point maximum', () => {
+    const table = shown(false, true);
+    expect(table[0]).toMatch(/^1d20\+1d4[+-]\d+$/);
+    shown(false, false).forEach((figure, i) => expect(figure).not.toBe(table[i]));
+    expect(shown(true, false)).toEqual(table);
+    expect(shown(true, true)).toEqual(table);
+  });
+});
+
+describe('the roll picker', () => {
+  it('rolls the same dice', () => {
+    const dice = { count: 1, sides: 4 };
+    const modifiers = [{ kind: 'bonus', target: 'save.all', dice }, { kind: 'minusDice', target: 'check.all', dice }];
+    const { data } = fifthEditionCharacter({ featuresAndTraits: [{ name: 'Charm', description: '', effects: [{ name: 'Charm', source: { kind: 'feature', name: 'Charm' }, modifiers }] }] });
+    const rolls = getCharacterRolls('FIFTH_EDITION', data);
+    expect(rolls.savingThrows.length).toBeGreaterThan(0);
+    expect(rolls.savingThrows.every((r) => r.expression.startsWith('1d20+1d4'))).toBe(true);
+    expect([...rolls.abilities, ...rolls.skills].every((r) => r.expression.startsWith('1d20-1d4'))).toBe(true);
   });
 });
 

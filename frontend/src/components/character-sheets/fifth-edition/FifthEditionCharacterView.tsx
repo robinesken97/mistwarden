@@ -10,7 +10,7 @@
  * opens the roll menu on a right-click or a press and hold.
  */
 
-import React, { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import socketService from '@/services/socket';
 import type { ReducedToZeroEvent } from '@/types/effects';
 import { AlertTriangle, Box, Check, Eye, Minus, NotebookPen, PawPrint, Pencil, Plus, Target, X } from 'lucide-react';
@@ -81,7 +81,8 @@ import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITI
 import { breakdownText } from '@/utils/breakdownText';
 import type { RollWorkings } from '../RollWorkings';
 import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
-import { statTerms } from '@/utils/rules/effects/evaluate';
+import { rollDiceExpression, rollDiceTerms, statTerms } from '@/utils/rules/effects/evaluate';
+import type { StatTarget } from '@/utils/rules/effects/model';
 import { npcStatValue } from '@/utils/rules/effects/npcStat';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, type DieUse } from '@/utils/featureBlocks';
@@ -234,7 +235,7 @@ interface FifthEditionCharacterViewProps {
   /** The campaign's automation and rule parameters: conditions and exhaustion on rolls, exhaustion on speed. Absent, the defaults (auto, 2014). */
   /** Dev variant (set only by the harness, ?stack=1): in a sheet of 45 to 61 rem the symbol stands over the word, no tile abbreviates. */
   stackLabels?: boolean;
-  rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
+  rollRules?: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; /** Its rolls are secret: the GM-only effects the GM holds count in them. */ secret?: boolean; /** The campaign's edition, "2014" or "2024": the 2024 rules have no prepared-spell table here, so the maximum is the typed one. */ edition?: string };
 }
 
 /** What each kind of test is, for the conditions that change it (rules/fifthEdition.ts rollModeFor). */
@@ -350,14 +351,22 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // The table's effects on this character (put on it by someone else, counted in rounds). Those in force count in the Armor Class and the speed; a
   // proposal waiting for the GM is only listed. Saves, skills and rolls follow the sheet's own numbers until the roll steps read them too.
   const tableEffects = useEffectsOfCharacter(character.id);
-  const tableMods = useMemo(
-    () => [
-      // In a form the gear merges or falls and, where the mind is the form's, the features go too (the server's formSheetModifiers).
-      ...collectModifiers({ sheet: data }).filter((m) => !form || m.source.kind === 'manual' || (form.mind === 'own' && m.source.kind !== 'item')),
-      ...collectModifiers({ applied: tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) }),
-    ],
-    [data, tableEffects, form],
+  const modsWith = useCallback(
+    // Both in one call, so a spell on the sheet by hand and on the table counts once.
+    (effects: typeof tableEffects) => collectModifiers({ sheet: data, applied: effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect), mind: form?.mind }),
+    [data, form],
   );
+  const tableMods = useMemo(() => modsWith(tableEffects), [modsWith, tableEffects]);
+  // A roll the players read leaves GM-only effects out whole (dice, bonus, advantage), as the server's rolls do (services/effectClock.ts effectsOn).
+  const rolledEffects = useMemo(() => (rollRules?.secret ? tableEffects : tableEffects.filter((e) => !e.hidden)), [tableEffects, rollRules?.secret]);
+  const heldBack = useMemo(() => tableEffects.filter((e) => !rolledEffects.includes(e)), [tableEffects, rolledEffects]);
+  const rolledMods = useMemo(() => modsWith(rolledEffects), [modsWith, rolledEffects]);
+  /** What the GM reads with a test such an effect would have changed. */
+  const leftOut = (on: RollSelector): string[] => (heldBack.length > 0 && collectModifiers({ applied: heldBack.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect) })
+    .some(({ modifier: m }) => ('target' in m ? [`${on.kind}.all`, `${on.kind}.${on.ability}`, `skill.${on.skill}`, `${on.skill}`].includes(m.target) : m.kind === 'roll' && m.on.kind === on.kind && (!m.on.ability || m.on.ability === on.ability)))
+    ? ['A hidden effect is not counted, the roll is public.'] : []);
+  /** The dice effects add to a save or a check (Bless, Bane), as they follow its d20: "+1d4". */
+  const bonusDice = (...targets: StatTarget[]) => rollDiceExpression(rollDiceTerms(targets, rolledMods, data));
   // The form's Armor Class with the effects on the character (Shield of Faith), the way the server counts it (npcStatValue): the creature's printed AC plus the bonuses of the effects that stay on a form.
   const formAc = form && formView?.ac != null ? npcStatValue({ ac: formView.ac }, 'ac', tableMods)?.value ?? formView.ac : formView?.ac;
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
@@ -437,7 +446,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     return ability ? { kind: 'check', ability } : undefined;
   };
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(watchedRoll, character.gameSystem, rollMode, spendForAdvantage, {
-    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: tableMods, characterId: character.id, testOf: (purpose) => spellAttackTest(purpose) ?? checkTest(purpose), heavyLoad: heavy,
+    conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, sheet: data, effects: rolledMods, characterId: character.id, testOf: (purpose) => spellAttackTest(purpose) ?? checkTest(purpose), heavyLoad: heavy,
   }, foretold?.use ? { values: foretoldRolls(data), use: foretold.use } : undefined,
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
@@ -447,9 +456,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
   const withNotes = (text: string, on: RollSelector) => [
     text,
-    ...(conditionsOnRollsMode(rollRules?.automation) === 'manual' ? [] : rollNotes(data, on, tableMods)),
+    ...(conditionsOnRollsMode(rollRules?.automation) === 'manual' ? [] : rollNotes(data, on, rolledMods)),
     // By hand, what a feature, a granted die or an extra d20 can add is a note, spent and written down at the table.
     ...(conditionsOnRollsMode(rollRules?.automation) !== 'manual' || (on.kind !== 'attack' && on.kind !== 'check' && on.kind !== 'save') ? [] : dieHints(data, on.kind)),
+    ...leftOut(on),
   ].filter(Boolean).join('\n');
   /** The same as parts for the menu: the terms with their symbols, the notes as a feature and what it says (rollNoteParts), the table's own dice by hand as sentences. */
   const workingsOf = (worked: Breakdown, on: RollSelector, lead?: BreakdownTerm): RollWorkings => {
@@ -457,8 +467,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     return {
       ...(lead && { lead }),
       terms: worked.terms,
-      notes: byHand ? [] : rollNoteParts(data, on, tableMods),
-      hints: byHand && (on.kind === 'attack' || on.kind === 'check' || on.kind === 'save') ? dieHints(data, on.kind) : [],
+      notes: byHand ? [] : rollNoteParts(data, on, rolledMods),
+      hints: byHand && (on.kind === 'attack' || on.kind === 'check' || on.kind === 'save') ? [...dieHints(data, on.kind), ...leftOut(on)] : leftOut(on),
     };
   };
 
@@ -678,7 +688,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       // rolled; the advantage note follows the rule the roll uses, so a level
       // of exhaustion or the poisoned condition that cancels it shows.
       const advantage = fifthEditionInitiativeAdvantage(data);
-      const initiative = fifthEditionInitiativeBreakdown(data, tableMods);
+      const initiative = fifthEditionInitiativeBreakdown(data, rolledMods);
       const note = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : undefined;
       tiles.push(tile('init', 'Initiative', formatModifier(initiative.total), { note }));
     }
@@ -765,14 +775,14 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             }
             if (t.key === 'init' && onRoll && !locked) {
               const advantage = fifthEditionInitiativeAdvantage(data);
-              const bonus = fifthEditionInitiativeBreakdown(data, tableMods);
+              const bonus = fifthEditionInitiativeBreakdown(data, rolledMods);
               const expr = `1d20${formatModifier(bonus.total)}`;
               // Advantage on initiative is the character's own; it and a Disadvantage mode cancel.
               // With conditions counted (auto), the box is plain advantage and the conditions cancel it in the rules (rollModeFor).
               const counted = conditionsOnRollsMode(rollRules?.automation) === 'auto';
               const own = counted ? advantage !== 'none' : advantage === 'advantage';
               const mode: RollMode = own ? (rollMode === 'disadvantage' ? 'normal' : 'advantage') : rollMode;
-              const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: tableMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, heavyLoad: heavy };
+              const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: rolledMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, heavyLoad: heavy };
               // The hover shows the parts (RollPartsTip); the tile's own flag (advantage cancelled and the like) is said in them.
               const worked = workingsOf(bonus, INITIATIVE_ROLL);
               const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL), undefined, t.flagText ? { ...worked, hints: [...worked.hints, t.flagText] } : worked);
@@ -892,8 +902,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             if (!stat) return null;
             // The stored modifier plus what features add to a check of this ability (a half proficiency, a bonus to all checks).
             const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)];
-            const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, tableMods)]);
-            const check = `1d20${formatModifier(checkWorked.total)}`;
+            const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, rolledMods)]);
+            const check = `1d20${bonusDice(`check.${abilityKey}`, 'check.all')}${formatModifier(checkWorked.total)}`;
             const save = data.savingThrows?.[key];
             // A form's own proficiency has no proficiency term of the character's in its total, yet it is one.
             // A form replaces the body's scores, and the mind's too where the spell says so.
@@ -902,8 +912,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const proficient = form ? formView!.saves[abilityKey].proficient : save?.proficient;
             // Worked out from the scores plus the other bonus, as the dice roll
             // it, so a stored total gone stale is not shown.
-            const worked = save ? fifthEditionSaveBreakdown(data, key, tableMods) : null;
-            const saveExpr = worked ? `1d20${formatModifier(worked.total)}` : '';
+            const worked = save ? fifthEditionSaveBreakdown(data, key, rolledMods) : null;
+            const saveExpr = worked ? `1d20${bonusDice(`save.${abilityKey}`, 'save.all')}${formatModifier(worked.total)}` : '';
             // The pill shows "Save +3" under its ability; a screen reader hears the whole of it.
             const saveName = worked ? `${fullName} Save ${formatModifier(worked.total)}${proficient ? ' (proficient)' : ''}` : '';
             // On the form's page the scores the form gives (all six in a Polymorph, STR, DEX and CON in a Wild Shape) are marked in the palette's teal (`check`):
@@ -968,9 +978,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const skillRows = () => (data.skills
     ? Object.fromEntries(Object.entries(data.skills).map(([key, skill]) => {
       // Each total worked out as the dice roll it: from the scores, plus the skill's other bonus.
-      const worked = fifthEditionSkillBreakdown(data, key, tableMods);
+      const worked = fifthEditionSkillBreakdown(data, key, rolledMods);
       const ability = FIFTH_EDITION_SKILLS.find((s) => s.key === key)?.ability;
-      return [key, { ...skill, bonus: worked.total, breakdown: withNotes(breakdownText(worked), { kind: 'check', ability, skill: key }), workings: workingsOf(worked, { kind: 'check', ability, skill: key }, { label: SKILL_NAMES[key] ?? key, amount: 0, kind: 'skill', key }), rest: restOf(ability) }];
+      return [key, { ...skill, bonus: worked.total, dice: bonusDice(`skill.${key}`, ...(ability ? [`check.${ability}` as const] : []), 'check.all'), breakdown: withNotes(breakdownText(worked), { kind: 'check', ability, skill: key }), workings: workingsOf(worked, { kind: 'check', ability, skill: key }, { label: SKILL_NAMES[key] ?? key, amount: 0, kind: 'skill', key }), rest: restOf(ability) }];
     }))
     : null);
 
@@ -979,7 +989,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     name: custom.name,
     proficient: custom.proficient === true,
     expertise: custom.expertise === true,
-    bonus: fifthEditionCustomSkillBonus(data, custom, tableMods),
+    bonus: fifthEditionCustomSkillBonus(data, custom, rolledMods),
+    dice: bonusDice(`check.${ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)]}`, 'check.all'),
     rest: restOf(ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)]),
   }));
 
@@ -1048,7 +1059,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id}
+            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id}
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
@@ -1105,11 +1116,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         hitPoints: renderTiles(),
         abilities: renderAbilities(),
         skills: <SkillsList skills={skills} customSkills={ownSkillRows()} onRoll={onRoll ? rollCheck : undefined} />,
-        initiative: formatModifier(fifthEditionInitiativeBreakdown(data, tableMods).total),
+        initiative: formatModifier(fifthEditionInitiativeBreakdown(data, rolledMods).total),
         concentration: data.concentration && <ConcentrationTile held={data.concentration} live={live} />,
         actions: (actions, reactions) => (
           <SheetAttacksList form={{ actions, reactions }} opened={{ keys: openAttacks, toggle: toggleAttack }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={tableEffects} characterId={character.id} />
+            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id} />
         ),
         standard: <StandardActionsSection characterId={character.id} />,
         // They stay on the character in a form: the Overview's own blocks, in its order (Conditions, then Active Effects).

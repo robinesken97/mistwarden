@@ -61,7 +61,7 @@ function merged(entries: PlayLogEntry[], incoming: PlayLogEntry[]): PlayLogEntry
 }
 
 export interface PlayRollsOptions {
-  character: { id: string; name: string };
+  character: { id: string; name: string; gameSystem?: string | null };
   user: { id: string; displayName: string };
   /** The campaign's id, when the character has one. */
   campaignId: string | null;
@@ -156,9 +156,12 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     return rolled;
   };
 
-  const roll: SheetRollHandler = async (expression, purpose, damageParts) => {
+  // The reroll rules of a 5E sheet's features count at a table (Halfling Lucky); the server refuses the field for another system.
+  const rollsFor = character.gameSystem === 'FIFTH_EDITION' ? { characterId: character.id } : {};
+
+  const roll: SheetRollHandler = async (expression, purpose, damageParts, weapon) => {
     feedback.sent();
-    if (atTable) return tableRoll({ expression, purpose, damageParts, characterName: character.name });
+    if (atTable) return tableRoll({ expression, purpose, damageParts, ...(weapon && { weapon }), ...rollsFor, characterName: character.name });
     return rollHere(expression, purpose, damageParts) !== null;
   };
 
@@ -166,7 +169,7 @@ export function usePlayRolls({ character, user, campaignId, socket, joined, join
     feedback.sent();
     if (atTable && socket) {
       let made = false;
-      const result = await rollForResult(socket, async (r, onMade) => { made = await tableRoll(r, onMade); return made; }, { expression, purpose, characterName: character.name });
+      const result = await rollForResult(socket, async (r, onMade) => { made = await tableRoll(r, onMade); return made; }, { expression, purpose, ...rollsFor, characterName: character.name });
       return { made, result };
     }
     const result = rolledHere(expression, purpose);

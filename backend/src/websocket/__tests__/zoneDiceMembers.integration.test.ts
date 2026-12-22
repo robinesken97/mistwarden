@@ -239,6 +239,26 @@ describe('a zone\'s dice on a lit map, per member', () => {
     expect(JSON.stringify(heard.alice)).not.toMatch(/DC 14/);
   });
 
+  it('a halfling\'s save rolls a natural 1 again (Lucky), and names the rule to no one where a member is sent the character as a shape only', async () => {
+    const lucky = { ...sheet('Brannoc'), featuresAndTraits: [{ name: 'Lucky', description: '', reroll: { type: 'reroll', on: ['save'], atMost: 1 } }] };
+    await prisma.character.update({ where: { id: bobPc }, data: { data: toJson(lucky) } });
+    const ones = jest.spyOn(Math, 'random').mockReturnValue(0);
+    const save = (who: Who) => of<Roll>(who, 'dice.rolled').find((r) => r.kind === 'save');
+    try {
+      await walksIn('bran', 17, 8);
+      expect(save('alice')?.purpose).toContain('(Lucky: 1 → 1)');
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      for (const who of WHO) heard[who] = [];
+      await setMap({ bran: (t) => ({ ...t, obscured: true }) });
+      await walksIn('bran', 17, 8);
+      expect(save('alice')).toMatchObject({ characterName: 'Unknown creature', purpose: expect.stringContaining('(Reroll: 1 → 1)') });
+      expect(JSON.stringify([save('alice'), (await history('alice')).filter((r) => r.characterName === 'Unknown creature')])).not.toContain('Lucky');
+    } finally {
+      ones.mockRestore();
+      await prisma.character.update({ where: { id: bobPc }, data: { data: toJson(sheet('Brannoc')) } });
+    }
+  });
+
   it('a player character only its player is sent keeps its dice and its save to that player', async () => {
     await setMap({}, true, 600);
     await walksIn('bran', 17, 8);

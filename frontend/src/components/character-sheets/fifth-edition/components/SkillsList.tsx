@@ -19,6 +19,8 @@ interface Skill {
   proficient: boolean;
   expertise: boolean;
   bonus: number;
+  /** The dice effects add to the check, "+1d4" (a die on every check). */
+  dice?: string;
   /** How the bonus is made up, for the hover title and the roll menu. */
   breakdown?: string;
   /** The same as parts with their symbols (RollWorkings). */
@@ -33,7 +35,7 @@ interface SkillsListProps {
    * Checks the eighteen skills do not cover — tool proficiencies and homebrew.
    * Already carries a derived bonus, so this row draws exactly like the rest.
    */
-  customSkills?: { name: string; proficient: boolean; expertise: boolean; bonus: number; rest?: 'dim' | 'off' }[];
+  customSkills?: { name: string; proficient: boolean; expertise: boolean; bonus: number; dice?: string; rest?: 'dim' | 'off' }[];
   /**
    * Click to roll. Omit outside campaign context. Each row is then a d20 test
    * whose roll menu the sheet's root opens on a right-click or a press and hold.
@@ -83,7 +85,7 @@ const ROW = 'grid w-full min-h-7.5 grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25re
 export const SkillRow: React.FC<{ name: string; skill: Skill; icon?: LucideIcon; onRoll?: (expression: string, purpose: string) => void }> = ({ name, skill, icon: Icon, onRoll: rolls }) => {
   const onRoll = skill.rest === 'off' ? undefined : rolls;
   const row = skill.rest ? `${ROW} ${OUT_OF_USE}` : ROW;
-  const expression = `1d20${formatBonus(skill.bonus)}`;
+  const expression = `1d20${skill.dice ?? ''}${formatBonus(skill.bonus)}`;
   const purpose = `${name} Check`;
   const marked = skill.proficient || skill.expertise;
   const content = (

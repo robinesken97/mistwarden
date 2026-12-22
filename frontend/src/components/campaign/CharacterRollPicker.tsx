@@ -30,7 +30,7 @@ import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { conditionsOnRollsMode, type RollSituation } from '@/utils/rules/fifthEdition';
 import { BlockHeader } from '@/components/ui/Block';
 import RollSituationRows from '@/components/character-sheets/RollSituationRows';
-import { useTokenConditions } from '@/stores/gameStore';
+import { useEffectsOfCharacter, useTokenConditions } from '@/stores/gameStore';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import {
   getCharacterRolls,
@@ -39,10 +39,10 @@ import {
   type CharacterRolls,
 } from '@/utils/characterRolls';
 import { resolveCharacterInitiative } from '@/utils/rules/initiative';
-import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { sheetAttackModifiers, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DamageRollPart, DerivedAttack } from '@/utils/rules/effects';
-import { sheetModifiers, waitsOnContext } from '@/utils/rules/effects/evaluate';
-import { LinkedDerivedAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { waitsOnContext } from '@/utils/rules/effects/evaluate';
+import { LinkedDerivedAttacks, useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { useLibraryReadable } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { applyRollMode, autoFailRoll, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import CustomRollFooter from './CustomRollFooter';
@@ -195,11 +195,15 @@ export default function CharacterRollPicker({
   const fifth = shown?.gameSystem === 'FIFTH_EDITION' ? (shown.data as FifthEditionCharacterData) : null;
   const campaignId = shown?.campaignId ?? null;
   const libraryLinked = useLibraryReadable(campaignId) && !!fifth?.inventory?.some((row) => row.libraryItemId || row.libraryAppliedId);
+  // The table's effects on the character, as the sheet counts them. GM-only ones stay out of every roll here: most are public, and the picker is not told which.
+  const onCharacter = useEffectsOfCharacter(shown?.id);
+  const applied = useMemo(() => onCharacter.filter((e) => !e.hidden), [onCharacter]);
+  const target = useAttackTarget(shown?.id);
   // Keyed by its content, so a list read again in the same state does not rebuild the rolls.
-  const derivedKey = JSON.stringify(fifth ? (libraryLinked && libraryAttacks) || sheetDerivedAttacks(fifth) : []);
+  const derivedKey = JSON.stringify(fifth ? (libraryLinked && libraryAttacks) || sheetDerivedAttacks(fifth, [], { applied, target }) : []);
   const rolls: CharacterRolls | null = useMemo(
-    () => (shown ? getCharacterRolls(shown.gameSystem, shown.data, JSON.parse(derivedKey) as DerivedAttack[]) : null),
-    [shown, derivedKey],
+    () => (shown ? getCharacterRolls(shown.gameSystem, shown.data, JSON.parse(derivedKey) as DerivedAttack[], applied) : null),
+    [shown, derivedKey, applied],
   );
 
   // Fetch character if not provided
@@ -270,14 +274,14 @@ export default function CharacterRollPicker({
   // The rules count where the campaign says (auto: only "As the rules say"; suggest: a note); manual reads none.
   const rulesCount = rulesMode !== 'manual' && (chosen === 'rules' || !rulesChoice);
   const rolledFor = (opt: RollOption): RolledInMode => {
-    const ruled = rollConditionsOf(opt, conditions, campaign);
+    const ruled = rollConditionsOf(opt, conditions, campaign, applied);
     return opt.supportsAdvantage
       ? applyRollMode(opt.expression, opt.purpose, chosen === 'rules' ? 'normal' : chosen, character?.gameSystem ?? null, chosen === 'rules' || !rulesChoice ? ruled && { ...ruled, situation } : undefined)
       : opt;
   };
   const frightened = (conditions?.conditions ?? []).some((c) => typeof c === 'string' && c.toLowerCase() === 'frightened');
   // A feature that waits on direct sunlight (Sunlight Sensitivity-style) offers its switch.
-  const sunlight = !!sheet && waitsOnContext(sheetModifiers(sheet), 'inSunlight');
+  const sunlight = !!sheet && waitsOnContext(sheetAttackModifiers(sheet, applied), 'inSunlight');
   const attacks = !!rolls?.combat.some((opt) => opt.kind === 'attack');
   const failsFor = (opt: RollOption) => {
     if (!rulesCount || opt.kind !== 'save') return null;
@@ -423,7 +427,7 @@ export default function CharacterRollPicker({
         )}
       </div>
 
-      {libraryLinked && fifth && <LinkedDerivedAttacks data={fifth} campaignId={campaignId} onChange={setLibraryAttacks} />}
+      {libraryLinked && fifth && <LinkedDerivedAttacks data={fifth} campaignId={campaignId} applied={applied} target={target} onChange={setLibraryAttacks} />}
       {/* Not everything a character rolls comes off the sheet. Pinned below the
           list rather than inside it, so it is reachable without scrolling past
           a long skill list — the same place the creature picker keeps it.
