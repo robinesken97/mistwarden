@@ -8,16 +8,18 @@
  * - A secret event goes to the GMs and the actor's controller only.
  * - What the actor acts with goes where the actor's name goes, not where the actor is masked: `weapon`, `spell`, `options`,
  *   the damage's `traits`, and a target's `passedBy` and `disadvantage` (the names of the caster's options). Nor does the
- *   rest tell a spell from a weapon there: a `cast` goes as what it rolls (`attack`, `save`), without its `groupId` and
- *   without where its half on a success was read (`onSuccess.from`).
+ *   rest tell a spell from a weapon there: a `cast` goes as what it rolls (`attack`, `save`; `effect` with neither), without
+ *   its `groupId` and without where its half on a success was read (`onSuccess.from`).
  * - The slot a spell was cast with (`spell.slotLevel`): a player character's (`readByAll`) and the viewer's own always, any
  *   other creature's only with `playersSeeTargetNumbers`. Left out for a cantrip too, or its absence would tell the rest.
  * - A target whose token the viewer is not sent is left out; for the actor's controller (who made the roll) it is masked
  *   (no token id; "Unknown creature", or its name where it is a player character every member reads and its token may
  *   be named in front of the table: maskedFor) with its outcome and nothing else, unless the server added it from the area: then
- *   it stays the GM's alone, since even a masked row would say something is there.
+ *   it stays the GM's alone, since even a masked row would say something is there. Without an attack or a save there is no
+ *   outcome to tell: such a target is left out for the actor's controller too.
  * - An event with targets none of which reach the viewer (masked rows count) is not sent to them at all, the actor's
- *   controller included: an area that holds only creatures they are not sent must look like an empty one.
+ *   controller included: an area that holds only creatures they are not sent must look like an empty one. An event with no
+ *   targets (a `cast`) goes to the actor's controller and to who is sent the actor's token, nobody else.
  * - Armor Class and DC are withheld unless the campaign's `playersSeeTargetNumbers` is on; the DC is always shown on the
  *   viewer's own save and on their own cast.
  * - Defenses only where `playersSeeDefenses` is on, or on a sheet every member reads whole (a PC: `readByAll`, as
@@ -27,6 +29,8 @@
  *   its saves is higher) as that roll itself is sent (`readsSave`): a sheet's only to who reads the sheet
  *   whole (services/sheetHp.ts sheetReadRule, as effectClock.ts rollRowSave makes an NPC sheet's roll secret), a plain
  *   creature's (stat block) only to its controller; the outcome to all.
+ * - The healing rolled (`heal`, as the damage rolled) goes to whoever is sent the event; that a creature was given none for
+ *   what it is (`withheld`) to GMs only.
  * - Damage and healing amounts, and `down` / `killed` (both tell the hit points), only once the event is `applied`, then
  *   amounts where the defenses are shown or the viewer may read that target's hit points, `down` / `killed` where they
  *   may read them. Where the map sends them the token as down (`seesDown`: tokenMask.ts `down`) they get `down`, for a
@@ -124,7 +128,7 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   const applied = event.stage === 'applied';
   const id = target.creature.tokenId;
   if (!sees(viewer, id)) {
-    if (!viewer.controlsActor || target.added) return null;
+    if (!viewer.controlsActor || target.added || !event.against) return null;
     return {
       creature: maskedFor(viewer, target.creature),
       ...(target.outcome !== undefined && { outcome: target.outcome }),
@@ -158,7 +162,8 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
     // A pass that would halve but took nothing is Evasion as well: they are sent an ordinary pass.
     sent.damage = { applied, half: true };
   }
-  if (heal) sent.heal = { applied: heal.applied, ...(hp && { amount: heal.amount }) };
+  // As the damage: whether it went on is told where the hit points are, else read from the stage. `amount` is what it gained, so none where it gained nothing.
+  if (heal) sent.heal = { applied: viewer.readsHp(id) ? heal.applied : applied, ...(hp && heal.applied && { amount: heal.amount }) };
   // Never an empty list: it would say that something waits for the GM (a drop to 0) or is kept from them.
   const followed = consequences ? consequencesFor(hp, applied && viewer.seesDown(id), consequences) : [];
   if (followed.length > 0) sent.consequences = followed;
@@ -182,8 +187,9 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   // Nothing of it reaches them: the actor's player included, or an area holding only creatures they are not sent would
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
+  if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, spell, options, damage, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
@@ -192,6 +198,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     : event.against;
   return {
     ...rest,
+    // Healing stays `heal`: each target they are sent shows it anyway.
     kind: actorMasked && kind === 'cast' ? KIND_OF_ROLL[event.against?.kind ?? 'none'] : kind,
     groupId: actorMasked ? null : groupId,
     ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
@@ -206,6 +213,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
       ...(options && { options }),
     }),
     ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: damage.traits }) } }),
+    ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),
     turn: event.turn && creatureFor(viewer, event.turn),
     ...(reactions && { reactions: reactions.map((r) => reactionFor(viewer, r)) as CombatReaction[] }),
     ...(breakdown && viewer.controlsActor && { breakdown }),

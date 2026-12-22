@@ -41,7 +41,7 @@ export function registerCombatHandlers(io: Server, socket: AuthenticatedSocket):
     }
   }
 
-  /** COMBAT.REQUEST — an attack on one target, or saves of several (CombatRequestSchema); answered `{ ok, eventId, groupId }`. */
+  /** COMBAT.REQUEST — an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); answered `{ ok, eventId, groupId }`. */
   socket.on('combat.request', (data: unknown, ack?: unknown) => handle('combat.request', CombatRequestSchema, data, ack, (d) => requestCombat(io, member(), d)));
 
   /** COMBAT.SAVE — a pending save answered by its creature's player or the GM: roll it, a d20 rolled at the table, or let it fail (CombatSaveAnswerSchema). */

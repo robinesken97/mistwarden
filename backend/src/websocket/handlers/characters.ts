@@ -494,7 +494,7 @@ const killedCharacter = (character: Pick<Character, 'id' | 'name'>): KilledCreat
  * the campaign's `deathSaves` mode gives, a concentration save owed for damage,
  * and the same sends. False when the character has no hit points to change.
  */
-export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null, /** A critical hit: two death save failures at 0 hit points (services/combatEvents.ts). */ critical = false): Promise<{ taken: number; defense: HitDefense | null; secret: boolean } | false> {
+export async function changeCharacterHitPoints(io: Server, campaignId: string, characterId: string, delta: number, hit?: TypedHit, attackerCharacterId?: string | null, /** A critical hit: two death save failures at 0 hit points (services/combatEvents.ts). */ critical = false): Promise<{ taken: number; /** The hit points healing gave, its own and its form's: a maximum caps it. */ gained: number; defense: HitDefense | null; secret: boolean } | false> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId } });
   if (!character) return false;
   const mode = character.gameSystem === 'FIFTH_EDITION' ? await campaignDeathSavesMode(campaignId) : 'manual';
@@ -511,7 +511,10 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
     if ('error' in applied) return null;
     const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
     const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
-    return { ...applied, updated, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before: hpCurrentOf(read) };
+    const before = hpCurrentOf(read);
+    const form = character.gameSystem === 'FIFTH_EDITION' ? formOf(read) : null;
+    const gained = Math.max(0, applied.hp.current - (before ?? applied.hp.max)) + Math.max(0, (applied.hp.form?.current ?? 0) - (form?.current ?? 0));
+    return { ...applied, updated, gained, owesSave: data !== applied.data || applied.buffered === true, taken: -change, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, before };
   });
   if (!outcome) return false;
   await sendHpUpdated(io, campaignId, character.userId, {
@@ -530,7 +533,7 @@ export async function changeCharacterHitPoints(io: Server, campaignId: string, c
   if (attackerCharacterId && delta < 0 && character.gameSystem === 'FIFTH_EDITION' && droppedToZero(outcome.before, outcome.hp.current)) {
     await onReducedToZero(io, campaignId, attackerCharacterId, killedCharacter(character));
   }
-  return { taken: outcome.taken, defense: outcome.defense, secret: outcome.secret };
+  return { taken: outcome.taken, gained: outcome.gained, defense: outcome.defense, secret: outcome.secret };
 }
 
 /**
