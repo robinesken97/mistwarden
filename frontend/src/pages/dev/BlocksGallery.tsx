@@ -9,6 +9,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Bomb, Sparkles, Undo2, Wand2, X } from 'lucide-react';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { DieButton, DieIcon } from '@/components/ui/DieButton';
+import RolledDie from '@/components/ui/RolledDie';
+import DiceTerm from '@/components/ui/DiceTerm';
+import RollEntry from '@/components/ui/RollEntry';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import StateIcon from '@/components/ui/StateIcon';
@@ -161,8 +164,43 @@ export default function BlocksGallery() {
           <div className="mt-3 flex flex-wrap items-center gap-3">
             {([4, 6, 8, 10, 12, 20] as const).map((f) => <DieIcon key={f} face={f} label={`+1d${f}`} />)}
           </div>
+          {[16, 28].map((size) => (
+            <div key={size} className="mt-3 flex flex-wrap items-center gap-3">
+              {([4, 6, 8, 10, 12, 20] as const).map((f) => <DieIcon key={f} face={f} size={size} />)}
+            </div>
+          ))}
         </SettingsCard>
 
+        <SettingsCard title="Rolled dice" note="24, 30, 32 and 48 px: a roll, a natural 20 and 1, a die that does not count, a d100, a d7">
+          {[24, 30, 32, 48].map((size) => (
+            <div key={size} className="mt-3 flex flex-wrap items-center gap-3 first:mt-0">
+              {([[4, 3], [6, 5], [8, 5], [10, 10], [12, 11], [20, 14]] as const).map(([f, v]) => <RolledDie key={f} faces={f} value={v} size={size} />)}
+              <RolledDie faces={20} value={20} size={size} state="critical" />
+              <RolledDie faces={20} value={1} size={size} state="fumble" />
+              <RolledDie faces={20} value={4} size={size} state="dropped" />
+              <RolledDie faces={100} value={57} size={size} />
+              <RolledDie faces={7} value={6} size={size} />
+            </div>
+          ))}
+        </SettingsCard>
+
+        <SettingsCard title="Dice terms" note="One group, a flat modifier, two groups, with their sources, a fixed damage">
+          <div className="flex flex-col items-start gap-4 [&>*]:[text-box:trim-both_cap_alphabetic]">
+            <DiceTerm groups={[{ expression: '2d6', type: 'fire' }]} />
+            <DiceTerm groups={[{ expression: '1d20+7' }]} />
+            <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing' }, { expression: '3d8', type: 'radiant' }]} size={18} />
+            <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite' }]} />
+            <DiceTerm groups={[{ expression: '5', type: 'bludgeoning' }]} />
+          </div>
+          <div className="mt-6 flex flex-col [&>*+*]:border-t [&>*+*]:border-ink/12 [&>*+*]:pt-3 [&>*:not(:last-child)]:pb-3">
+            {/* Two long groups: on a phone the second wraps as a whole. */}
+            <RollEntry expression="10d10+15+12d6+20" headline="10d10 + 15 + 12d6 + 20" label="Damage" onRoll={() => {}}
+              dice={[{ expression: '10d10+15', type: 'piercing' }, { expression: '12d6+20', type: 'necrotic' }]} />
+            {/* An attack with riders, a critical hit: each group with its source, the longest names. */}
+            <RollEntry expression="2d10+5+10d8+2d8" headline="2d10 + 5 + 10d8 + 2d8" at="critical" label="Critical damage" onRoll={() => {}}
+              dice={[{ expression: '2d10+5', type: 'piercing', source: 'Heavy Crossbow +1' }, { expression: '10d8', type: 'radiant', source: 'Improved Divine Smite' }, { expression: '2d8', type: 'piercing', source: 'Colossus Slayer' }]} />
+          </div>
+        </SettingsCard>
 
         <SettingsCard title="Effect symbols" note="The map pictograms in a panel, named on a tap">
           <div className="flex flex-wrap items-center gap-3 text-accent-ink">

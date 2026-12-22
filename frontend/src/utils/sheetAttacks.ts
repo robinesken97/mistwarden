@@ -96,7 +96,7 @@ function sheetEffects(data: FifthEditionCharacterData, applied: readonly EffectV
 export function attackDamageRoll(
   attack: Pick<DerivedAttack, 'name' | 'damageRoll' | 'damageType' | 'riders'>,
   options: { on?: Readonly<Record<string, boolean>>; critical?: boolean; critDice?: number; label?: string; added?: ReadonlyArray<DamageRollPart & { label: string }> } = {},
-): { expression: string; purpose: string; damageParts: DamageRollPart[]; spent: AttackRider[] } {
+): { expression: string; purpose: string; damageParts: DamageRollPart[]; /** Who each part's dice come from, in the parts' order: for display only. */ sources: string[]; spent: AttackRider[] } {
   const rolled = attackDamage(attack, options);
   const added = (options.added ?? []).map((a) => ({ ...a, expression: options.critical ? critExpression(a.expression) : a.expression, type: a.type ?? rolled.parts[0].type }));
   const parts = [...rolled.parts, ...added];
@@ -104,10 +104,11 @@ export function attackDamageRoll(
   const { spent } = rolled;
   const types = [...new Set(parts.map((p) => p.type).filter((t): t is NonNullable<typeof t> => !!t))];
   // A bracket in a feature's name ("Sneak Attack (2d6)") would nest in the line's own, and the log would read no types off it.
-  const riders = parts.slice(1).map((p) => `${p.label.replace(/\s*\([^()]*\)/g, '')} +${p.expression}`);
+  const sources = parts.map((p) => p.label.replace(/\s*\([^()]*\)/g, ''));
+  const riders = parts.slice(1).map((p, i) => `${sources[i + 1]} +${p.expression}`);
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
   const line = [...types, ...riders, options.label, critical].filter(Boolean).join(', ');
-  return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), spent };
+  return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), sources, spent };
 }
 
 /** The dice effects add to an attack's d20, by its reach, as they follow it: "+1d4" (Bless), "-1d4" (Bane), "" for none. */

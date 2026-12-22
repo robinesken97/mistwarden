@@ -105,7 +105,8 @@ export default function ItemCastResult({ view, lines, campaignId, characterLevel
           <RollEntry expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)} dieAttrs={sheetRoll}
             label={`Roll damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${view.spell}`}
             onRoll={onRoll && (() => void onRoll(part.expression, damagePurpose(view.spell, at[0]), typedPart(part)))}>
-            <DamageTypeName type={part.type} />
+            {/* A known type stands behind the dice above. */}
+            {!readDamageType(part.type) && <DamageTypeName type={part.type} />}
           </RollEntry>
         </div>
       ))}

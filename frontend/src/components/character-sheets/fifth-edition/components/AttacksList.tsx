@@ -318,7 +318,7 @@ const AddRow: React.FC<{
             if (!('expression' in at)) return null;
             const below = level > slot!.fromLevel ? riderAdds(option, sheet, level - 1, targetType, byHand) : null;
             return below && 'expression' in below && below.expression === at.expression ? { text: <span className="text-ink-muted">same effect</span> }
-              : { symbol: symbolAt(at.type), text: <DiceFigure dice={at.expression.replace(/^\+/, '')} /> };
+              : { after: symbolAt(at.type), text: <DiceFigure dice={at.expression.replace(/^\+/, '')} /> };
           }}
           versus={versus && { types: versus.types, dice: `${versus.dice}d${option.rider.dice?.sides}`, on: byHand ?? (!!type && versus.types.includes(type)), onChange: setByHand }}
           onAdd={(picked) => { setAsking(false); onAdd({ ...picked, ...(byHand !== undefined && { versus: byHand }) }); }} />
@@ -531,7 +531,7 @@ const AttackEntry: React.FC<{
     void rollDamage(rolledLine(firstLine.roll, firstLine.label, firstLine.type), firstLine.label);
   });
 
-  /** A damage line: the weapon's dice with the riders that are on, the types under it; after a natural 20 every die twice. */
+  /** A damage line: the weapon's dice with the riders that are on, each with its type's symbol; after a natural 20 every die twice. */
   const damageLine = (roll: string, label: string | undefined, type: string | undefined, key?: number) => {
     const typed = readDamageType(type) ?? readDamageType(label) ?? readDamageType(attack.damageType);
     const problem = diceExpressionProblem(roll);
@@ -549,11 +549,15 @@ const AttackEntry: React.FC<{
       );
     }
     const rolled = rolledLine(roll, label, type);
+    // Two groups or more say under each where its dice come from, the first the weapon's own. On a copy: the sent parts stay bare.
+    const dice = rolled.damageParts.length > 1 ? rolled.damageParts.map((p, i) => ({ ...p, source: i ? rolled.sources[i] : itemDisplayName(attack.name) })) : rolled.damageParts;
     const active = [...shown.filter(isOn), ...optionRiders];
     const headParts = rolled.damageParts.map((p) => p.expression);
     const types = [...new Set([typed, ...active.map((r) => r.type ?? typed), ...addedDamage.map((a) => a.damage.type ?? typed)].filter((t): t is DamageType => !!t))];
     const rollIt = () => void rollDamage(rolled, label);
-    const words = [...(label ? [<WeaponFact key="label" word={label} />] : []), ...types.map((t) => <TypeName key={t} type={t} />)];
+    // A type that stands behind its dice in the headline (a fixed damage's: in its square) is not named again under it.
+    const unwritten = types.filter((t) => !rolled.damageParts.some((p) => p.type === t));
+    const words = [...(label ? [<WeaponFact key="label" word={label} />] : []), ...unwritten.map((t) => <TypeName key={t} type={t} />)];
     // Two words or more stand apart by the hairline of all facts (parts-ink trims them to their capitals, as the roll entry does one word).
     const typesLine = words.length > 1 ? <PartsLine spoken className="parts-ink [&>.library-row-parts]:text-ink-secondary!" parts={words} /> : words[0];
     // Opened, the row's second line is its parts: the number is the die, the fixed terms and what the options that are on add; the riders' dice stand apart.
@@ -563,6 +567,7 @@ const AttackEntry: React.FC<{
         key={key}
         expression={rolled.expression}
         headline={headParts.map(formulaInWords).join(' + ')}
+        dice={dice}
         at={crit ? 'critical' : undefined}
         damageType={typed}
         label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}

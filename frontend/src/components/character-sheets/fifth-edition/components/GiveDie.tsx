@@ -5,16 +5,13 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import CombatantPicture from '@/components/campaign/CombatantPicture';
 import Button from '@/components/ui/Button';
-import { DieIcon } from '@/components/ui/DieButton';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import { RowGroup, RowText } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 import type { FeatureUses } from '@/utils/featureEntries';
 import type { GiveRefusal } from '@/components/character/useFeaturePools';
-import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import api from '@/services/api';
 import { isInspirationDie } from '@/utils/rules/fifthEdition';
-import type { DieFace } from '@/utils/rollFormula';
 
 export default function GiveDie({ campaignId, selfId, name, die, uses, icon, onGive, onClose }: {
   campaignId: string;
@@ -52,7 +49,7 @@ export default function GiveDie({ campaignId, selfId, name, die, uses, icon, onG
       footer={<Button type="button" variant="soft" className="sm:grow!" onClick={onClose} disabled={giving}>{lost ? 'Close' : 'Cancel'}</Button>}>
       {die && (
         <ModalLead>
-          Gives a <span className="whitespace-nowrap"><DieIcon face={die as DieFace} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />d{die}</span>{inspiration && ' for 10 minutes'}{uses && `, ${uses.max - uses.used} of ${uses.max} uses left`}.
+          Gives a d{die}{inspiration && ' for 10 minutes'}{uses && `, ${uses.max - uses.used} of ${uses.max} uses left`}.
         </ModalLead>
       )}
       {problem && <p role="alert" className="mb-3 text-sm text-danger-ink">{problem.error}</p>}
@@ -71,7 +68,7 @@ export default function GiveDie({ campaignId, selfId, name, die, uses, icon, onG
                     <CombatantPicture entry={{ name: c.name, imageUrl: c.tokenImageUrl ?? '', type: 'player', disposition: null, characterId: c.id }} down={false} slot decorative />
                   </span>
                   <RowText title={c.name} line={held && (
-                    <>Holds a <span className="whitespace-nowrap"><DieIcon face={held.die as DieFace} size={18} className={cn('mr-1 inline-block', ICON_ON_CAPS_18)} />d{held.die}</span> from {held.from}</>
+                    <>Holds a d{held.die} from {held.from}</>
                   )} />
                 </button>
               </div>

@@ -285,6 +285,14 @@ describe('Library › Items', () => {
     await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'adam', quantity: 1, baseItemId: 'breast' }));
   });
 
+  it('writes a plain weapon copy\'s damage as a dice term', async () => {
+    renderLibrary([item({ id: 'sword', name: 'Longsword', kind: 'weapon', damage: '1d8 slashing' })]);
+    await open('Longsword');
+    await screen.findByRole('radio', { name: 'Base' });
+    const copy = screen.getByText('Longsword', { selector: 'b' }).parentElement!;
+    expect(copy.querySelector('[data-dice-term]')).toHaveTextContent('1d8');
+  });
+
   it('offers no Give as for an item that takes no bonus', async () => {
     renderLibrary([LANTERN]);
     await open('Ferry Lantern');

@@ -20,7 +20,6 @@ import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import AutomationHint from '@/components/ui/AutomationHint';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import RollEntry from '@/components/ui/RollEntry';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { sheetRoll } from '../../useSheetRolls';
@@ -97,11 +96,8 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
       onRoll={left > 0 ? roll : undefined}
       dieAttrs={sheetRoll}
     >
-      <span className="whitespace-nowrap">
-        {type && <DamageTypeIcon type={type} size={14} className="mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]" />}
-        {type ? damageTypeName(type) : 'Roll'}
-      </span>
-      <span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" />
+      {/* The damage type stands with the dice above. */}
+      {!type && <>Roll<span aria-hidden="true" className="mx-2 inline-block h-3.5 w-px bg-ink/18 align-[-2px]" /></>}
       {plural(n, 'charge')}
     </RollEntry>
     <AutomationHint ruleKey="ammoCharges">{chargesHint(mode)}</AutomationHint>

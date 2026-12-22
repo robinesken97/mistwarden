@@ -1,19 +1,38 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import type { StateIconGlyph } from '@/components/campaign/map/stateIconData';
+import d4 from '@/assets/dice/d4-klein.svg?raw';
+import d6 from '@/assets/dice/d6-klein.svg?raw';
+import d8 from '@/assets/dice/d8-klein.svg?raw';
+import d10 from '@/assets/dice/d10-klein.svg?raw';
+import d12 from '@/assets/dice/d12-klein.svg?raw';
+import d20 from '@/assets/dice/d20-klein.svg?raw';
 import { cn } from '@/utils/cn';
 import { dieForExpression, formatFormula, type DieFace } from '@/utils/rollFormula';
-import GlyphIcon from './GlyphIcon';
+import Tooltip from './Tooltip';
 
-/** The approved dice (Robin 13.12., mock-src icons.svg d4 to d20): solids seen slightly from the side, 24 x 24, ink-centred. */
-export const DIE_GLYPHS: Record<DieFace, StateIconGlyph> = {
-  // d4: the earlier outline kept (Robin 18.12.); d8: an octahedron, both apexes and the equator ring, the new one (Robin 18.12.). Outline only, like the others (ui rules §5).
-  4: { x: 0, y: 0, parts: [{ d: 'M12 2.5 21 17.5 12 21.5 3 17.5Z' }, { d: 'M12 2.5v19' }] },
-  6: { x: 0, y: 0, parts: [{ d: 'M12 2.5 20.5 7v10L12 21.5 3.5 17V7Z' }, { d: 'M3.5 7 12 11.5 20.5 7M12 11.5v10' }, { d: 'M11.1 6.9A0.9 0.9 0 1 0 12.9 6.9A0.9 0.9 0 1 0 11.1 6.9Z', fill: true }] },
-  8: { x: 0, y: 0, parts: [{ d: 'M12 2 21 12 12 22 3 12Z' }, { d: 'M3 12 12 16 21 12 12 8Z' }, { d: 'M12 2v20' }] },
-  10: { x: 0, y: 0, parts: [{ d: 'M12 2 21 10v4.5L12 22l-9-7.5V10Z' }, { d: 'M12 2 6.75 12.25 12 15.25l5.25-3Z' }, { d: 'M12 15.25V22M6.75 12.25 3 14.5M17.25 12.25 21 14.5' }] },
-  12: { x: 0, y: 0, parts: [{ d: 'M12 2 17.88 3.91 21.51 8.91 21.51 15.09 17.88 20.09 12 22 6.12 20.09 2.49 15.09 2.49 8.91 6.12 3.91Z' }, { d: 'M12 6.8 16.95 10.39 15.06 16.21 8.94 16.21 7.05 10.39Z' }, { d: 'M12 6.8 12 2 M16.95 10.39 21.51 8.91 M15.06 16.21 17.88 20.09 M8.94 16.21 6.12 20.09 M7.05 10.39 2.49 8.91' }] },
-  20: { x: 0, y: 0, parts: [{ d: 'M12 2.5 20.5 7.3v9.4L12 21.5l-8.5-4.8V7.3Z' }, { d: 'M12 7.6 7.4 15.4h9.2Z' }, { d: 'M12 2.5v5.1M3.5 7.3l3.9 8.1M20.5 7.3l-3.9 8.1M3.5 16.7l3.9-1.3M20.5 16.7l-3.9-1.3M12 21.5l-4.6-6.1M12 21.5l4.6-6.1' }] },
-};
+/** The small dice, without a number (dicefont, Robin 22.12.; THIRD_PARTY_CREDITS.md): each file's box and drawing. */
+const DRAWINGS = Object.fromEntries(Object.entries({ 4: d4, 6: d6, 8: d8, 10: d10, 12: d12, 20: d20 }).map(([face, file]) => {
+  const [, viewBox, body] = /viewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>/.exec(file)!;
+  return [face, { viewBox, body: body! }];
+})) as Record<DieFace, { viewBox: string; body: string }>;
+
+/** One small die in the text colour of where it stands. With a `label` it says its name, as a symbol does (GlyphIcon). */
+function SmallDie({ face, size, label, className }: { face: DieFace; size: number; label?: string; className?: string }) {
+  const svg = (
+    <svg
+      viewBox={DRAWINGS[face].viewBox}
+      fill="currentColor"
+      stroke="currentColor"
+      // Beside a line of text the drawing's own lines are too thin next to the symbols there: they get more.
+      strokeWidth={size <= 18 ? 1.5 : 0.7}
+      data-die={face}
+      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+      className={cn('block shrink-0', className)}
+      style={{ width: `${size / 16}rem`, height: `${size / 16}rem` }}
+      dangerouslySetInnerHTML={{ __html: DRAWINGS[face].body }}
+    />
+  );
+  return label ? <Tooltip content={label} tap>{svg}</Tooltip> : svg;
+}
 
 export interface DieIconProps {
   face: DieFace;
@@ -26,7 +45,7 @@ export interface DieIconProps {
 
 /** A die on its own, in the accent ink: a rolled extra beside its spell or feature symbol, in a log chip or a rider row (instead of "+1d6"). */
 export function DieIcon({ face, size = 20, label, className }: DieIconProps) {
-  return <GlyphIcon glyph={DIE_GLYPHS[face]} size={size} label={label} className={cn('text-accent-ink', className)} />;
+  return <SmallDie face={face} size={size} label={label} className={cn('text-accent-ink', className)} />;
 }
 
 interface DieButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
@@ -44,7 +63,7 @@ const MODE_WORDS = { adv: 'with advantage', dis: 'with disadvantage' } as const;
 
 /**
  * The square die button of a roll entry (Mistwarden, 2026-12-13, from the approved roll block): the die the formula rolls,
- * in outline, 44 px, left of the formula. Pressing it rolls, as the entry's own roll control does. Draws nothing for a
+ * 44 px, left of the formula. Pressing it rolls, as the entry's own roll control does. Draws nothing for a
  * formula without dice. Anything else a roll control carries (role, the sheet's roll attributes) is passed on.
  */
 export function DieButton({ expression, mode, text, symbol, className, ...props }: DieButtonProps) {
@@ -68,8 +87,8 @@ export function DieButton({ expression, mode, text, symbol, className, ...props 
         : face === null
         ? symbol
         : two
-        ? <><GlyphIcon glyph={DIE_GLYPHS[20]} size={20} /><GlyphIcon glyph={DIE_GLYPHS[20]} size={20} /></>
-        : <GlyphIcon glyph={DIE_GLYPHS[face as DieFace]} size={28} strokeWidth={1.5} />}
+        ? <><SmallDie face={20} size={20} /><SmallDie face={20} size={20} /></>
+        : <SmallDie face={face as DieFace} size={28} />}
     </button>
   );
 }
