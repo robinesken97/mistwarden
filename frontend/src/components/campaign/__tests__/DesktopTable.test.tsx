@@ -226,19 +226,52 @@ describe('the dock', () => {
   });
 });
 
-describe('what the dock covers of the map', () => {
-  it('is its height at the foot while open, and nothing while folded', () => {
-    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(338);
+describe('what lies over the map', () => {
+  const cover = () => useTableChrome.getState().mapCover;
+  // jsdom lays nothing out: the boxes of an iPad, the sheet from 400 and the tab card from 700 in a room 1000 high.
+  const layOut = () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dock-size') ? 400 : this.getAttribute('role') === 'tablist' ? 700 : 8;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(52);
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? 8 : 94;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? 78 : 384;
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(1000);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('is the sheet’s height at a phone’s foot while open, and nothing while folded', () => {
+    layOut();
+    renderTable({ layout: 'phone' });
+    expect(cover()).toEqual(NO_COVER);
+    fireEvent.click(tab('Gallery'));
+    expect(cover()).toEqual({ ...NO_COVER, bottom: 52 });
+    fireEvent.click(tab('Gallery'));
+    expect(cover()).toEqual(NO_COVER);
+  });
+
+  it('is the cards on the iPad: the top cards, and the sheet or the tab card from the foot', () => {
+    layOut();
     renderTable({ layout: 'tablet' });
-    const cover = () => useTableChrome.getState().mapCover;
-    expect(cover()).toEqual(NO_COVER);
-
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
     fireEvent.click(tab('Gallery'));
-    expect(cover()).toEqual({ ...NO_COVER, bottom: 338 });
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
+  });
 
+  it('leaves the map’s box as it is when a panel opens on the wide layout', () => {
+    layOut();
+    renderTable();
+    const map = () => document.querySelector('main')!;
+    const before = { parent: map().parentElement, look: map().className };
+    expect(before.look.split(' ')).toEqual(expect.arrayContaining(['absolute', 'inset-0']));
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 86 });
     fireEvent.click(tab('Gallery'));
-    expect(cover()).toEqual(NO_COVER);
-    height.mockRestore();
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 478 });
+    expect({ parent: map().parentElement, look: map().className }).toEqual(before);
   });
 });
 

@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
+import { TABLE_CARD } from '@/constants/layout';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -68,6 +69,8 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
         aria-label={label}
         aria-pressed={pressed}
         aria-expanded={expanded}
+        // The floating tools card draws a pressed cell its own way (MapRail).
+        data-on={on || undefined}
         data-tour={tour}
         disabled={disabled}
         onClick={() => {
@@ -209,7 +212,7 @@ export interface MapRailProps {
   gm: ReactNode[];
   twoColumns: boolean;
   hint?: ReactNode;
-  /** A phone's rail: the lines between groups sit inside the gaps, adding no height. */
+  /** A phone's rail: the lines between groups sit inside the gaps, adding no height. Elsewhere a card of the table's floating family. */
   slim?: boolean;
   /** Centred on the map's right edge (tablet, phone) rather than at its top. */
   centred?: boolean;
@@ -227,7 +230,7 @@ export interface MapRailProps {
  */
 export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
   const groups = [view, tools, gm].map((g) => g.filter(Boolean));
-  const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0 bg-hairline', slim && '-my-[2.5px]')} aria-hidden="true" />;
+  const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0', slim ? '-my-[2.5px] bg-hairline' : 'bg-ink/20')} aria-hidden="true" />;
   const column = (parts: ReactNode[][], key: string) => (
     <div key={key} className="flex flex-col gap-1">
       {parts.filter((p) => p.length > 0).flatMap((p, i) => (i > 0 ? [line(`${key}-${i}`), ...p] : p))}
@@ -237,10 +240,15 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
   const rail = (
     <nav
       aria-label="Map tools"
+      // A token a finger lifts over the card goes back (MapCanvas).
+      data-table-card={slim ? undefined : ''}
       data-rail-columns={twoColumns ? 2 : 1}
       // In rem as the cells are (gap and padding 4 px, railLayout.ts), so a 4K screen's larger text scales it whole.
       className={cn(
-        'z-30 flex gap-1 p-1 rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs',
+        'z-30 flex gap-1 p-1',
+        slim
+          ? 'rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs'
+          : cn(TABLE_CARD, '[&_[data-rail-cell]>button]:rounded-xl [&_[data-on]]:bg-fill-on [&_[data-on]]:text-brand-ink [&_[data-on]]:shadow-none'),
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
       )}
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}

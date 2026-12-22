@@ -9,13 +9,14 @@
 //   ?tab=party|dice  which tab is open on the left (default party)
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
+//   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
 // ============================================
 
-import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
+import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
 import { useEffect, useMemo, useState } from 'react';
 import { CampaignRole, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { MapArea } from '@/types/areas';
-import { LayoutProvider } from '@/contexts/LayoutContext';
+import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useCombatEvents } from '@/stores/combatEventsStore';
@@ -177,6 +178,7 @@ const seed = () => {
 
 function Inner() {
   const { campaign } = useCampaign();
+  const layout = useTableLayout();
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
@@ -214,7 +216,7 @@ function Inner() {
     <div data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
       <SpellAreaCampaign.Provider value={CAMPAIGN_ID}>
         <TableHosts parts={parts}>
-          <DesktopTable layout="wide" campaign={campaign} isOwner onOpenTool={noop} onOpenShortcuts={noop} onLeft={noop} />
+          <DesktopTable layout={layout} campaign={{ ...campaign, name: Q.get('name') ?? campaign.name, currentVibe: (Q.get('vibe') as typeof campaign.currentVibe) ?? campaign.currentVibe }} isOwner onOpenTool={noop} onOpenShortcuts={noop} onLeft={noop} />
         </TableHosts>
       </SpellAreaCampaign.Provider>
       <TableNoticeHost />
@@ -223,11 +225,17 @@ function Inner() {
   );
 }
 
+const LAYOUTS: TableLayout[] = ['wide', 'tablet', 'phone', 'phone-landscape'];
+const pageLayout = (): TableLayout => {
+  const is = (query: string) => window.matchMedia(query).matches;
+  return !is(COMPACT_LAYOUT_QUERY) ? 'wide' : is(SIDEWAYS_QUERY) ? 'phone-landscape' : is(PHONE_QUERY) ? 'phone' : 'tablet';
+};
+
 export default function ThemesTable() {
-  const wide = !window.matchMedia(COMPACT_LAYOUT_QUERY).matches;
+  const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? pageLayout();
   return (
     <Table tokens={TOKENS} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
-      <LayoutProvider compact={!wide} layout={wide ? 'wide' : 'tablet'}>
+      <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>
     </Table>

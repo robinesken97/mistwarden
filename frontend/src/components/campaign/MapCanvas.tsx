@@ -295,6 +295,8 @@ interface MapCanvasProps {
 
 /** A held arrow moves a group at most once in this many milliseconds per token in it. */
 const GROUP_ARROW_MS_PER_TOKEN = 40;
+/** Whether the pointer is on one of the table's floating cards (`data-table-card`). */
+const onTableCard = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-table-card]');
 
 /** No walls: the Select tool's box is drawn by the wall selection's drawing. */
 const NO_WALL_IDS: ReadonlySet<string> = new Set();
@@ -3556,7 +3558,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         const token = useGameStore.getState().tokens[carry.tokenId];
         // A captured finger or pen lifts on the canvas even with a card over
         // it: lifted over one (`data-table-card`), the token goes back.
-        const onCard = at && document.elementFromPoint?.(at.e.clientX, at.e.clientY)?.closest('[data-table-card]');
+        const onCard = at && onTableCard(document.elementFromPoint?.(at.e.clientX, at.e.clientY) ?? null);
         if (token && at && currentMap && !onCard) {
           const free = freeCarryAt(at.e, at.gridPoint, carry.pointOffset, token.size);
           const square = carriedSquare({ square: at.gridCoords, offset: carry.offset, free }, token.size, currentMap);
@@ -4199,10 +4201,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const e = fromPointerEvent(event);
     // A mouse leaving puts a held token back and stops a pan, as it always
     // has. A finger leaves after every lift and a pen when it goes out of
-    // range, and a token they picked up with a tap stays held.
+    // range, and a token they picked up with a tap stays held. A mouse drag
+    // only crossing a floating card goes on: dropped there, the token goes
+    // back (releaseButton).
     if (e.kind === 'mouse') {
-      if (draggedToken) cancelHold();
-      mapControls.stopDrag();
+      // The native event's target: React's is `window` for a node it did not draw.
+      if (e.buttons === 0 || !onTableCard(event.nativeEvent.relatedTarget)) {
+        if (draggedToken) cancelHold();
+        mapControls.stopDrag();
+      }
     } else if (e.buttons === 0 && draggedToken && carrierSquare) {
       // A pen that carried a held token as it hovered has gone out of range:
       // the token stays held, drawn on its own square, and the table is
@@ -6094,8 +6101,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           gm={compact && railTwoCol ? [railSpirit, ...railGm] : railGm}
           twoColumns={railTwoCol}
           slim={compact}
-          // Centred on the shown map, above an open dock, except on the wide layout.
-          centred={tableLayout !== 'wide'}
+          // A phone's is centred on the shown map, above an open dock; elsewhere it stands at the top right.
+          centred={compact}
           top={mapCover.top}
           right={mapCover.right}
           bottom={railBottom}

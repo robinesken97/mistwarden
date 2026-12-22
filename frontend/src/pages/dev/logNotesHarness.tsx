@@ -125,7 +125,7 @@ export function Harness({ tab, children }: { tab: SessionTab; children: ReactNod
 const MAP = <div aria-hidden="true" className="min-w-0 flex-1 bg-canvas" />;
 
 /**
- * A session tab's panel in its container: on the wide layout the rail beside the map (384 px, 448 from 1280 px) with the
+ * A session tab's panel in its container: on the wide layout the rail beside the map (384 px) with the
  * tall header and the panel's header slot; below 1024 px the dock (a sheet at the screen's foot, 40 rem tall here).
  * `library` instead draws a Library panel (Documents) in the panel slot, as CampaignPage does.
  */
@@ -161,7 +161,7 @@ export function PanelFrame({ tab, children, library = false }: { tab: SessionTab
       </div>
     </div>
   );
-  const panelWidth = 'w-96 xl:w-112';
+  const panelWidth = 'w-96';
   if (!compact) {
     return (
       <div className="flex h-[47.5rem] min-w-0">

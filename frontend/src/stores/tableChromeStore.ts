@@ -29,6 +29,8 @@ interface TableChromeState {
   panelHeader: { tab: string; el: HTMLElement } | null;
   /** How much of the map is covered: it keeps its size and view under the cover, fits and follows in what is left, and its controls stand clear of it. */
   mapCover: MapCover;
+  /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
+  banner: number;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
   library: LibraryPanel | null;
   /** The Library tab's panel last shown, which the tab opens again; null: none yet this visit. */
@@ -66,10 +68,24 @@ export const useTableChrome = create<TableChromeState>(() => ({
   mapmakerSlot: null,
   panelHeader: null,
   mapCover: NO_COVER,
+  banner: 0,
   libraryClose: null,
   partyShown: true,
   ...storedLibrary(),
 }));
+
+/** The ref of a banner floating under the top cards: the map's own controls stand under it. */
+export function floatingBanner(el: HTMLElement | null) {
+  if (!el) return undefined;
+  const measure = () => useTableChrome.setState({ banner: el.offsetHeight + 8 });
+  measure();
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+  observer?.observe(el);
+  return () => {
+    observer?.disconnect();
+    useTableChrome.setState({ banner: 0 });
+  };
+}
 
 /** Set the Library panels and remember them. */
 function setLibrary(next: Partial<Pick<TableChromeState, 'library' | 'libraryTab'>>) {
