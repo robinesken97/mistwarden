@@ -166,6 +166,9 @@ export interface SheetActions {
 /** How often a save is tried again on what is stored now when another client saved first. */
 const SAVE_RETRIES = 5;
 
+/** The server's ceiling on one change of hit points (`character.hp.update`); it caps what is healed at the maximum. */
+const MAX_HP_DELTA = 100_000;
+
 /** The toast, or nothing where no provider stands (a sheet shown on its own); useToast throws there, after its one hook call. */
 function useOptionalToast() {
   try { return useToast().showToast; } catch { return undefined; }
@@ -352,10 +355,12 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     reload();
     return { sent: 'unknown' };
   };
+  /** The maximum as far as this sheet knows it: the stored one with the effects the viewer is shown. */
+  const knownMaximum = (sheet: FifthEditionCharacterData) => effectiveMaxHitPoints(sheet.hp?.maximum ?? 0, hpMaxBonus(sheet, collectModifiers({ sheet, applied: inForce })));
   /** The character regains up to `amount`, and how much of it there was room for: the server's word, else as far as this sheet knows its maximum. */
   const regain = async (amount: number): Promise<{ sent: 'taken' | 'refused' | 'unknown'; regained: number }> => {
     const hp = inForm ?? sheetNow.hp;
-    const maximum = inForm ? inForm.maximum : effectiveMaxHitPoints(hp?.maximum ?? 0, hpMaxBonus(sheetNow, collectModifiers({ sheet: sheetNow, applied: inForce })));
+    const maximum = inForm ? inForm.maximum : knownMaximum(sheetNow);
     const known = Math.min(amount, Math.max(0, maximum - (hp?.current ?? hp?.maximum ?? 0)));
     if (!hpByServer()) {
       const saved = await move((sheet) => changeHitPoints(sheet, 'heal', amount, false, inForce), 'The healing could not be saved.');
@@ -758,6 +763,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 
   // The table heals the form: away from it a rest neither does nor says so.
   const restForm = rest && socket?.isAtTable() ? restedForm(character, rest, table) : null;
+  // At the table the server fills a long rest's hit points to its own maximum: it alone knows what raises it. A form's are restForm's.
+  const restHeals = rest === 'long' && !inForm && longRestHeals(table.longRestHealing) && hpByServer();
+  const restLines = rest ? restChanges(character, rest, restForm, automation, table, restHeals ? knownMaximum : undefined) : [];
 
   const dialogs = (
     <>
@@ -809,7 +817,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         <ConfirmDialog
           isOpen
           title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
-          message={`${restTakes(table.restVariant, rest)} ${restChanges(character, rest, restForm, automation, table).length ? 'This changes:' : 'Nothing on the sheet changes.'}`}
+          message={`${restTakes(table.restVariant, rest)} ${restLines.length ? 'This changes:' : 'Nothing on the sheet changes.'}`}
           confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
           variant="info"
           isLoading={resting}
@@ -823,17 +831,20 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .then(async (values) => {
                 await saveSheet((sheet) => takeRest(sheet, rest, values ?? undefined, undefined, automation, undefined, table).sheet);
                 if (form) await sendHp(form.maximum - form.current);
+                // shortcut: damage landing between the save and this call is healed too; telling it apart needs a rest the server takes itself.
+                else if (restHeals) await sendHp(MAX_HP_DELTA);
                 if (values && foretelling) await say(lineText('rolls', foretoldRolled(foretelling.count)));
-                else if (rest === 'long' && foretelling) setSheetProblem('The foretold rolls were not rolled. Roll them again or enter them by hand.');
+                // After what already stands there: a hit point answer that was lost stays said.
+                else if (rest === 'long' && foretelling) setSheetProblem((before) => [before, 'The foretold rolls were not rolled. Roll them again or enter them by hand.'].filter(Boolean).join(' '));
               })
               .then(() => setRest(null))
               .catch((error: unknown) => setSheetProblem(saveProblem(error, 'The rest could not be saved.')))
               .finally(() => setResting(false));
           }}
         >
-          {restChanges(character, rest, restForm, automation, table).length > 0 && (
+          {restLines.length > 0 && (
             <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
-              {restChanges(character, rest, restForm, automation, table).map((line) => (
+              {restLines.map((line) => (
                 <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
                   <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
                   <span className="min-w-0">{line}</span>
@@ -861,9 +872,12 @@ function undoMessage(character: Character): string {
 }
 
 /** What a rest will change on the sheet as shown, said before it is taken. */
-function restChanges(character: Character, kind: RestKind, form: ReturnType<typeof restedForm>, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules): string[] {
+function restChanges(character: Character, kind: RestKind, form: ReturnType<typeof restedForm>, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules,
+  /** Given where the server fills the hit points: the maximum the viewer can know of the rested sheet, which the hit point line names. */
+  serverMaximum?: (rested: FifthEditionCharacterData) => number): string[] {
   const data = character.data as FifthEditionCharacterData;
-  const changes = takeRest(data, kind, undefined, undefined, automation, undefined, table).changes;
+  const take = (sheet: FifthEditionCharacterData) => takeRest(sheet, kind, undefined, undefined, automation, undefined, table);
+  const { changes } = take(data.hp && serverMaximum ? { ...data, hp: { ...data.hp, maximum: serverMaximum(take(data).sheet) } } : data);
   return form ? [`${form.name} hit points ${form.current} → ${form.maximum}`, ...changes] : changes;
 }
 
