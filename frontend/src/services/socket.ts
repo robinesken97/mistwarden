@@ -567,9 +567,9 @@ class SocketClient {
     return this.socket?.connected ?? false;
   }
 
-  /** Whether the connection stands and has joined its campaign: what is sent now is taken as this member's. */
-  isAtTable(): boolean {
-    return this.isConnected() && !!this.joinedAs && this.socket?.id === this.joinedAs;
+  /** Whether the connection stands and has joined its campaign: what is sent now is taken as this member's. With `campaignId`, whether that campaign is the one. */
+  isAtTable(campaignId?: string): boolean {
+    return (campaignId === undefined || campaignId === this.campaignId) && this.isConnected() && !!this.joinedAs && this.socket?.id === this.joinedAs;
   }
 
   /** Whether the current socket has joined its campaign at least once. */

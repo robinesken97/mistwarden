@@ -51,8 +51,8 @@ beforeEach(() => { mocks.getCharacter.mockReset(); mocks.updateCharacter.mockRes
 
 /** The server alone knows the true maximum (an effect the DM hides may raise it), so at a table it is sent the change, never a value worked out here. */
 describe('hit points at a table', () => {
-  const table = (answer: unknown = { ok: true, regained: 7 }, at = true) => {
-    const calls: Record<string, ReturnType<typeof vi.fn>> = { isAtTable: vi.fn(() => at), changeCharacterHp: vi.fn().mockResolvedValue(answer) };
+  const table = (answer: unknown = { ok: true, regained: 7 }, at: string | null = 'camp') => {
+    const calls: Record<string, ReturnType<typeof vi.fn>> = { isAtTable: vi.fn((campaign?: string) => at !== null && (campaign === undefined || campaign === at)), changeCharacterHp: vi.fn().mockResolvedValue(answer) };
     return { calls, socket: new Proxy(calls, { get: (t, k: string) => (t[k] ??= vi.fn()) }) };
   };
   const hurt = () => sheet({
@@ -104,8 +104,17 @@ describe('hit points at a table', () => {
     expect(hook.result.current.sheetProblem).toBe('Refused.');
   });
 
-  it('stays a saved change away from the table', async () => {
-    const { calls, socket } = table(undefined, false);
+  it('sends the caster\'s own Overchannel damage as a change, the save carrying the use alone', async () => {
+    const { calls, socket } = table({ ok: true });
+    const { hook, srv, logLine } = setup({ data: sheet({ hp: { maximum: 60, current: 65, temporary: 0 }, overchannelUsed: 1 }), rollTotal: async () => 20, socket });
+    await act(async () => { await hook.result.current.sheetProps.live!.cast({ name: 'Fireball', spellLevel: 3, slotLevel: 3, ritual: false, spend: true, overchannel: true, damage: { expression: '8d6', purpose: 'Fireball damage' } }); });
+    expect(calls.changeCharacterHp.mock.calls).toEqual([[{ characterId: 'c1', delta: -20 }]]);
+    expect(srv.data()).toMatchObject({ overchannelUsed: 2, hp: { maximum: 60, current: 65, temporary: 0 } });
+    expect(logLine).toHaveBeenLastCalledWith('uses Overchannel (takes 20 necrotic damage) · 6d12 = 20');
+  });
+
+  it.each([['away from the table', null], ['at the table of another campaign, which would refuse it', 'elsewhere']])('stays a saved change %s', async (_where, at) => {
+    const { calls, socket } = table(undefined, at);
     const { hook, srv } = setup({ data: hurt(), socket });
     act(() => { hook.result.current.sheetProps.live!.hitPoints('heal', 9); });
     await flush();

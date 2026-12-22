@@ -333,8 +333,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const JOIN_FOR_HP = 'Join the table to change hit points in a form.';
   /** Whether a change reaches the form now; asked before anything is spent for one, and said where it does not. */
   const atTable = () => { if (socket?.isAtTable()) return true; setSheetProblem(JOIN_FOR_HP); return false; };
-  // At a table too: the server alone knows the true maximum (an effect the DM hides may raise it), so a value worked out here could lose hit points.
-  const hpByServer = () => !!inForm || (!!character.campaignId && !!socket?.isAtTable());
+  // At its campaign's table too: the server alone knows the true maximum (an effect the DM hides may raise it), so a value worked out here could
+  // lose hit points. The table of another campaign, where a token of the character was left, would refuse the change.
+  const hpByServer = () => !!inForm || (!!character.campaignId && !!socket?.isAtTable(character.campaignId));
   /**
    * Whether the server took the change: nothing is said in the chat before. `unknown`: its answer was lost and the change may have been
    * made, so nothing is offered again; the hint says to check the sheet, which is read again. Its hit points do not settle it: others
@@ -496,18 +497,19 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         await say(castText(request.name, how, rolls || null, options), 'The cast was saved but could not be posted to the chat.', hidden);
         // Overchannel after its first use since the long rest: necrotic d12s to the caster, which no resistance reduces (no damage type given),
         // through the hit point path the sheet's own damage takes (death saves as the campaign's rule says; the server notes the concentration
-        // save owed for hit points lost, routes/characters.ts withConcentrationSave). The use counts in the same change as that damage, so a
+        // save owed for hit points lost, routes/characters.ts withConcentrationSave). Saved here, the use counts in the same change as that damage, so a
         // damage that cannot be saved does not count the use either. By hand, only said.
         const selfDice = request.overchannel ? overchannelSelfDamage(castLevel, overchannelBefore) : null;
         if (request.overchannel && counts) {
           const selfTotal = selfDice ? await rolled(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
           const untyped = { type: undefined, applied: inForce };
-          const hurt = inForm ? 0 : selfTotal ?? 0;
+          const byServer = hpByServer();
+          const hurt = byServer ? 0 : selfTotal ?? 0;
           const used = await move((sheet) => {
             const counted = { ...sheet, overchannelUsed: (sheet.overchannelUsed ?? 0) + 1 };
             return hurt > 0 ? changeHitPointsWithDeathSaves(counted, 'damage', hurt, automation, false, untyped).sheet : counted;
           }, 'The Overchannel use could not be saved.');
-          const sent = used && inForm && selfTotal ? (await sendHp(-selfTotal)).sent : 'taken';
+          const sent = used && byServer && selfTotal ? (await sendHp(-selfTotal)).sent : 'taken';
           if (used && selfDice) {
             await say(selfTotal === null || sent === 'refused' ? lineText('uses', OVERCHANNEL, `roll ${selfDice} necrotic damage to the caster by hand`)
               : lineText('uses', OVERCHANNEL, sent === 'taken' ? `takes ${selfTotal} necrotic damage` : null, rollText(selfDice, selfTotal)));
