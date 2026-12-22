@@ -18,6 +18,7 @@ import type { Advancement, CampaignAutomation, ContentPolicy, LibraryEdition, Ru
 import type { DeathSaveChange, DeathSaves } from '@/utils/rules/hitPoints';
 import type { OptionalRules } from '@/utils/rules/optionalRules';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
+import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import type { TurnEconomy } from './economy';
 import type { StatAction } from '@/utils/tokenMask';
 
@@ -2110,6 +2111,18 @@ export interface MessagePageInfo {
 
 export interface MessageHistoryPage {
   messages: Message[];
+  pagination: MessagePageInfo;
+}
+
+/** One entry of `GET /campaigns/:id/log`, as this member may see it. A combat event brings its rolls, oldest first; none of them comes as a `roll` of its own. */
+export type CampaignLogItem =
+  | { kind: 'roll'; roll: DiceRolledEvent }
+  | { kind: 'event'; event: CombatEventSent; rolls: DiceRolledEvent[] }
+  | { kind: 'message'; message: Message };
+
+/** Newest first. `items` may be shorter than the limit, or empty, while `hasMore` is true: entries kept from this member count too. */
+export interface CampaignLogPage {
+  items: CampaignLogItem[];
   pagination: MessagePageInfo;
 }
 

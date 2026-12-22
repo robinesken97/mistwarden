@@ -10,7 +10,7 @@ import { getSpiritVisibility, MAP_SELECT_SENT_TO_EVERYONE } from '../utils/spiri
 import { captureGameState, getNextSessionNumber, withSessionsHeld, openSession } from '../services/sessionState';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { resendEffects } from '../services/effects';
-import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated, gmLineFor } from '../websocket/utils';
+import { sendSystemMessage, broadcastToUser, broadcastToCampaign, applyRoleToLiveSockets, clearDeletedCampaignFromLiveSockets, announceRosterChange, getSocketInstance, LEFT_MESSAGE, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import { takeMemberOut, tellTableMemberLeft, type TakeOutRefusal } from '../services/campaignMembers';
 import type { LeftForm } from '../services/transform';
@@ -49,10 +49,10 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp } from '../utils/characterHp';
-import { membershipForReader, readableSheetIds, rollSheetsRead, sheetReadRule } from '../services/sheetHp';
+import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
-import { messagesVisibleTo, rollAsSentTo, rollFactsSentTo, rollsVisibleTo, withoutAudience } from '../utils/logVisibility';
+import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
 import logger from '../utils/logger';
 import { encodeMessageCursor, decodeMessageCursor } from '../utils/messageCursor';
 import { MULTIPART_FIELD_LIMITS, MULTIPART_NAME_CHARSET } from '../utils/multipartLimits';
@@ -82,6 +82,7 @@ import { practiceCampaignLimiter } from '../middleware/practiceCampaignLimiter';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { zonesAfterAreaRule } from '../services/areaZones';
 import { combatRollsKeptFrom } from '../services/combatEvents';
+import { campaignLogPage, createdBefore, messageAsSent, rollsAsSent, MESSAGE_INCLUDE, ROLL_INCLUDE } from '../services/campaignLog';
 import { addToMemberCharacters, removeFromMemberCharacters } from '../utils/memberCharacters';
 const router = Router();
 
@@ -92,9 +93,6 @@ const router = Router();
  * collect the addresses of the people at their table.
  */
 export const MEMBER_USER_SELECT = { id: true, displayName: true, avatarUrl: true } as const satisfies Prisma.UserSelect;
-
-/** The account fields a chat message carries for its author. */
-export const MESSAGE_USER_SELECT = { id: true, displayName: true } as const satisfies Prisma.UserSelect;
 
 // ── Import file upload ──────────────────────────────────────────────────────
 // A campaign archive is written to disk and read from there, never held in
@@ -2041,6 +2039,19 @@ router.get('/admin/all', adminOnly, async (_req: AuthenticatedRequest, res: Resp
   }
 });
 
+/** The page of a history asked for by `limit` (50 without one) and `cursor`, or why there is none. */
+function pageAsked(query: Request['query']): { limit: number; cursor: { createdAt: Date; id: string } | null } | { refusal: string } {
+  const { limit: rawLimit = '50', cursor: rawCursor } = query;
+  const limit = parseInt(rawLimit as string, 10);
+  if (isNaN(limit) || limit < 1 || limit > MAX_CHAT_HISTORY_PAGE) return { refusal: `Limit must be between 1 and ${MAX_CHAT_HISTORY_PAGE}` };
+  if (rawCursor === undefined) return { limit, cursor: null };
+  // A cursor names where the last page stopped. Anything this server did not
+  // mint is refused rather than quietly restarting from the newest message,
+  // which would read as history that loops.
+  const cursor = decodeMessageCursor(rawCursor);
+  return cursor ? { limit, cursor } : { refusal: 'Invalid cursor' };
+}
+
 /**
  * GET /api/campaigns/:campaignId/messages
  * Get chat messages for a campaign
@@ -2057,30 +2068,9 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     // `before` was once sent by the client and never read here. It is still
     // ignored rather than rejected, so an older client keeps working — it simply
     // gets the newest page, which is what it got before.
-    const { limit = '50', cursor: rawCursor } = req.query;
-
-    const limitNum = parseInt(limit as string, 10);
-
-    if (isNaN(limitNum) || limitNum < 1 || limitNum > MAX_CHAT_HISTORY_PAGE) {
-      return res.status(400).json({
-        error: 'Validation Error',
-        message: `Limit must be between 1 and ${MAX_CHAT_HISTORY_PAGE}`,
-      });
-    }
-
-    // A cursor names where the last page stopped. Anything this server did not
-    // mint is refused rather than quietly restarting from the newest message,
-    // which would read as history that loops.
-    let cursor: { createdAt: Date; id: string } | null = null;
-    if (rawCursor !== undefined) {
-      cursor = decodeMessageCursor(rawCursor);
-      if (!cursor) {
-        return res.status(400).json({
-          error: 'Validation Error',
-          message: 'Invalid cursor',
-        });
-      }
-    }
+    const asked = pageAsked(req.query);
+    if ('refusal' in asked) return res.status(400).json({ error: 'Validation Error', message: asked.refusal });
+    const { limit: limitNum, cursor } = asked;
 
     const isGm = req.campaignMembership?.role === 'GM';
     // One row beyond the page: its presence is what says there is more, exactly,
@@ -2105,21 +2095,10 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
           // for. A whisper whose recipient's account was deleted has no
           // recipient left, and stays its sender's alone.
           messagesVisibleTo(userId, isGm),
-          ...(cursor
-            ? [
-                {
-                  // (createdAt, id) < (cursor.createdAt, cursor.id), spelled out
-                  // because Prisma cannot express a row-value comparison.
-                  OR: [
-                    { createdAt: { lt: cursor.createdAt } },
-                    { createdAt: cursor.createdAt, id: { lt: cursor.id } },
-                  ],
-                },
-              ]
-            : []),
+          ...(cursor ? [createdBefore(cursor)] : []),
         ],
       },
-      include: { user: { select: MESSAGE_USER_SELECT }, recipient: { select: MESSAGE_USER_SELECT } },
+      include: MESSAGE_INCLUDE,
       // createdAt alone is not unique — a burst of system messages lands in one
       // millisecond — and paging needs a total order or rows on the boundary are
       // skipped or repeated. The existing [campaignId, createdAt] index carries
@@ -2132,28 +2111,8 @@ router.get('/:campaignId/messages', campaignMember, async (req: AuthenticatedReq
     const page = hasMore ? rows.slice(0, limitNum) : rows;
     const last = page[page.length - 1];
 
-    const formattedMessages = page.map((row) => gmLineFor(row, isGm, userId)).map((msg) => ({
-        id: msg.id,
-        userId: msg.userId,
-        userName: msg.user?.displayName || null,
-        user: msg.user ? {
-          id: msg.user.id,
-          displayName: msg.user.displayName,
-        } : null,
-        recipientId: msg.recipientId,
-        recipientName: msg.recipient?.displayName || null,
-        recipient: msg.recipient ? {
-          id: msg.recipient.id,
-          displayName: msg.recipient.displayName,
-        } : null,
-        content: msg.content,
-        type: msg.type,
-        metadata: msg.metadata || null,
-        createdAt: msg.createdAt.toISOString(),
-      }));
-
     return res.status(200).json({
-      messages: formattedMessages,
+      messages: page.map((row) => messageAsSent(row, userId, isGm)),
       pagination: {
         limit: limitNum,
         hasMore,
@@ -2213,6 +2172,28 @@ router.delete('/:campaignId/messages/join-leave', campaignGM, async (req: Authen
     return res.status(500).json({
       error: 'Internal Server Error',
       message: 'Failed to clear join and leave messages.',
+    });
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/log
+ * One page of the campaign's log, newest first: free rolls, combat events with
+ * their rolls and chat messages in one stream, each as this member may see it
+ * (services/campaignLog.ts).
+ * Requires: Campaign member
+ */
+router.get('/:campaignId/log', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const asked = pageAsked(req.query);
+    if ('refusal' in asked) return res.status(400).json({ error: 'Validation Error', message: asked.refusal });
+    const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
+    return res.status(200).json(await campaignLogPage(req.params.campaignId, reader, asked.limit, asked.cursor));
+  } catch (error) {
+    logger.error('Error fetching the campaign log', { err: error });
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Failed to fetch the log.',
     });
   }
 });
@@ -2288,7 +2269,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
       prisma.diceRoll.count({ where }),
       prisma.diceRoll.findMany({
         where,
-        include: { user: { select: { id: true, displayName: true } } },
+        include: ROLL_INCLUDE,
         // rolledAt has millisecond precision, so a table rolling at once can
         // produce ties; the id keeps their order the same on every request
         // and across pages.
@@ -2301,32 +2282,7 @@ router.get('/:campaignId/dice-rolls', campaignMember, async (req: AuthenticatedR
     // A combat event's rolls only for who is sent the event, a target's save only for who is sent the target (services/combatEvents.ts).
     // shortcut: rolls kept back here still count in `total` and the page size; count them in the query if a page ever looks short.
     const keptFrom = await combatRollsKeptFrom(campaignId, userId, req.campaignMembership?.role, rolls.flatMap((r) => (r.combatEventId ? [r.combatEventId] : [])));
-    // A roll from a sheet some member may not read whole names it as its reader may know it (utils/logVisibility.ts rollAsSentTo).
-    const readsSheet = await rollSheetsRead(campaignId, rolls.map((r) => r.breakdown), { userId, role: req.campaignMembership?.role });
-
-    // Shaped to match the `dice.rolled` socket payload so the panel can hold
-    // replayed and live rolls in one list without special-casing either.
-    const formattedRolls = rolls.filter((roll) => !keptFrom.has(roll.id)).map((roll) => {
-      const sent = rollAsSentTo(roll, userId, isGM, readsSheet(roll.breakdown));
-      return {
-        id: roll.id,
-        userId: sent.anonymous ? null : roll.userId,
-        userName: sent.anonymous ? null : roll.user?.displayName ?? null,
-        breakdown: withoutAudience(roll.breakdown),
-        characterName: sent.characterName,
-        expression: roll.expression,
-        result: roll.result,
-        purpose: sent.purpose,
-        kind: roll.kind,
-        label: sent.label,
-        secret: sent.secret,
-        timestamp: roll.rolledAt.toISOString(),
-        // The token's own name behind a placeholder is the GM's alone.
-        ...(isGM ? { realName: roll.realName } : {}),
-        ...(roll.combatEventId ? { combatEventId: roll.combatEventId } : {}),
-        ...rollFactsSentTo(roll, userId, isGM),
-      };
-    });
+    const formattedRolls = await rollsAsSent(campaignId, rolls.filter((roll) => !keptFrom.has(roll.id)), { userId, role: req.campaignMembership?.role });
 
     return res.status(200).json({
       rolls: formattedRolls,

@@ -72,6 +72,7 @@ const TESTED: Record<string, string> = {
   'DELETE /api/campaigns/:campaignId/messages/join-leave': 'routes/__tests__/clearJoinLeaveMessages.e2e.test.ts',
   'POST /api/campaigns/practice': 'routes/__tests__/practiceCampaign.e2e.test.ts',
   'POST /api/campaigns/:campaignId/practice/reset': 'routes/__tests__/practiceCampaign.e2e.test.ts',
+  'GET /api/campaigns/:campaignId/log': 'routes/__tests__/campaignLog.e2e.test.ts',
   'GET /api/campaigns/:campaignId/dice-rolls': 'routes/__tests__/campaignDiceRolls.e2e.test.ts',
   'GET /api/campaigns/:campaignId/notes': 'routes/__tests__/personalNotes.e2e.test.ts',
   'POST /api/campaigns/:campaignId/notes': 'routes/__tests__/personalNotes.e2e.test.ts',
