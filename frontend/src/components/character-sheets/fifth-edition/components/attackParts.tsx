@@ -92,7 +92,7 @@ export const menuRiders = (sheet?: FifthEditionCharacterData) => (sheet ? damage
  */
 export const addableRiders = (a: Pick<DerivedAttack, 'properties' | 'range' | 'riders' | 'ability'>, sheet?: FifthEditionCharacterData) => menuRiders(sheet).filter((o) => {
   const name = baseFeatureName(o.name);
-  return (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || attackFits(a, 'melee')) && (name !== 'rage' || (a.ability === 'str' && attackFits(a, 'melee')));
+  return (name !== 'sneak attack' || canSneakAttack(a)) && (!name.endsWith('divine smite') || attackFits(a, 'melee')) && (name !== 'rage' || attackFits(a, 'strengthMelee'));
 });
 
 /** A spell of the sheet that adds dice to weapon damage while it runs (Divine Favor, Hunter's Mark) and is not running: the "Cast" row of the weapon's block. */
