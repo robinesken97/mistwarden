@@ -45,17 +45,23 @@ describe('state badges', () => {
 
   it('marks the source of a concentration effect Concentrating, not its target', () => {
     const held = view('Bless', { targetTokenId: 'other', concentration: true, sourceTokenId: 'tok' });
-    expect(stateBadges(tokenStates(token([]), [held]))).toEqual([{ kind: 'neutral', icon: 'concentrating', ring: 'plain', count: 1 }]);
+    expect(stateBadges(tokenStates(token([]), [held]))).toEqual([{ kind: 'neutral', icon: 'concentrating', ring: 'concentration', count: 1 }]);
     expect(stateBadges(tokenStates({ ...token([]), id: 'other' }, [held]))).toEqual([{ kind: 'beneficial', icon: 'bless', ring: 'helps', count: 1 }]);
   });
 
   it('colours a state by what it does: the spell for an SRD spell, else the kind, and Invisible neither', () => {
     expect(conditionState('Invisible').ring).toBe('plain');
-    expect(conditionState('Concentrating').ring).toBe('plain');
+    expect(conditionState('Concentrating').ring).toBe('concentration');
     // Polymorph is neutral by what it carries and plain as a spell; Fly the same kind, but helps.
     expect(tokenStates(token([]), [view('Polymorph'), view('Fly')]).map((s) => [s.kind, s.ring])).toEqual([['neutral', 'plain'], ['neutral', 'helps']]);
     // Invisibility the spell helps, though the condition of that name is neither.
     expect(tokenStates(token([]), [view('Invisibility')])[0].ring).toBe('helps');
+    // The spell and the condition it puts on are one state, in the spell's green, unless only the DM knows of the spell.
+    expect(stateBadges(tokenStates(token(['Invisible']), [view('Invisibility')]))).toEqual([{ kind: 'beneficial', icon: 'invisible', ring: 'helps', count: 1 }]);
+    expect(tokenStates(token(['Invisible']), [view('Invisibility', { hidden: true })])).toMatchObject([{ ring: 'plain', dmOnly: false }]);
+    // Concentration ranks over grey and under green.
+    expect(stateBadges(tokenStates(token(['Flying', 'Concentrating']), [])).map((b) => b.ring)).toEqual(['concentration']);
+    expect(stateBadges(tokenStates(token(['Concentrating']), [view('Fly')])).map((b) => b.ring)).toEqual(['helps']);
   });
 
   it('colours a group red if one of its states harms, else green if one helps, else grey', () => {

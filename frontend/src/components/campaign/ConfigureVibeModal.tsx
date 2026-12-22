@@ -155,7 +155,7 @@ function PeriodEditor({ period, index, canDelete, onChange, onDelete }: PeriodEd
               value={period.hue}
               aria-label="Hue Color picker"
               onChange={(e) => onChange(index, { ...period, hue: e.target.value })}
-              className="w-10 h-10 rounded-lg border border-moss-green/20 cursor-pointer bg-transparent"
+              className="w-10 h-10 rounded-lg border border-hairline cursor-pointer bg-transparent"
             />
             <input
               id={hueId}

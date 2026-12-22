@@ -174,7 +174,7 @@ export default function SpellsTab() {
   }, []);
   return (
     <main className="min-h-page bg-canvas pb-4 text-ink sm:px-4">
-      <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-moss-green/30 bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
+      <div data-play-sheet className="mx-auto w-full max-w-[1100px] border-hairline bg-soft-cream p-3 sm:rounded-xl sm:border-2 sm:p-6">
         <FifthEditionCharacterView character={character} onRoll={QUERY.has('reader') ? undefined : () => {}} {...sheetProps} />
       </div>
       {dialogs}

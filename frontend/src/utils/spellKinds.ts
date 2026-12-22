@@ -4,12 +4,15 @@
 import type { StateKind } from '@/utils/tokenStates';
 
 export type SpellKind = 'helps' | 'harms' | 'plain';
+/** A state's ring: a spell's kind, or concentration, which keeps its own lilac mark (rules §5). */
+export type RingKind = SpellKind | 'concentration';
 
 /** The ring of each kind; the tokens are the theme's (themes.ts). */
-export const KIND_RING: Readonly<Record<SpellKind, string>> = {
+export const KIND_RING: Readonly<Record<RingKind, string>> = {
   helps: 'rgb(var(--rgb-ring-help))',
   harms: 'rgb(var(--rgb-ring-harm))',
   plain: 'rgb(var(--rgb-ring-plain))',
+  concentration: 'rgb(var(--rgb-brand))',
 };
 
 export const spellKey = (name: string | null | undefined) => (name ?? '').trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'").replace(/\s+/g, ' ');
@@ -42,14 +45,15 @@ export function spellKind(spell: { name?: string | null; healing?: string | null
   return spell.damage || spell.attackType || spell.saveAbility ? 'harms' : 'plain';
 }
 
-/** The ring kind of a condition or effect: as its state kind, but being invisible is neither. */
-export function stateRingKind(state: { name: string; kind: StateKind }): SpellKind {
+/** The ring kind of a condition or effect: as its state kind, but being invisible is neither and concentration is its own. */
+export function stateRingKind(state: { name: string; kind: StateKind }): RingKind {
+  if (['concentrating', 'concentration'].includes(spellKey(state.name))) return 'concentration';
   if (spellKey(state.name) === 'invisible' || state.kind === 'neutral') return 'plain';
   return state.kind === 'harmful' ? 'harms' : 'helps';
 }
 
 /** An effect's ring: an SRD spell's the spell's own kind, else what the effect does (`stateRingKind`). What harms never rings green: Haste's lethargy. */
-export function effectRingKind(source: { kind: string; name: string }, state: { name: string; kind: StateKind }): SpellKind {
+export function effectRingKind(source: { kind: string; name: string }, state: { name: string; kind: StateKind }): RingKind {
   const spell = source.kind === 'spell' ? SRD_SPELL_KINDS.get(spellKey(source.name)) : undefined;
   const own = stateRingKind(state);
   return spell === 'helps' && own === 'harms' ? own : spell ?? own;

@@ -12,15 +12,16 @@
 import { themeRgb } from './themeRgb';
 import { STATE_ICON_GLYPHS, type StateIcon, type StateIconGlyph } from './stateIconData';
 import type { StateBadge, StateKind } from '@/utils/tokenStates';
-import type { SpellKind } from '@/utils/spellKinds';
+import type { RingKind } from '@/utils/spellKinds';
 
 /**
- * A ring kind's fill, edge and pictogram colour: harms red, helps green, everything else the theme's grey disc
+ * A ring kind's fill, edge and pictogram colour: harms red, helps green, concentration the theme's lilac, everything else its grey disc
  * with an ink pictogram (white on it is 2.2:1), as STATE_KIND_TONE has it (tokenCard/stateTone.tsx).
  */
-export function stateTone(ring: SpellKind): { fill: string; edge: string; glyph: string } {
+export function stateTone(ring: RingKind): { fill: string; edge: string; glyph: string } {
   if (ring === 'harms') return { fill: 'rgb(200, 70, 60)', edge: 'rgb(224, 152, 148)', glyph: '#ffffff' };
   if (ring === 'helps') return { fill: 'rgb(34, 139, 68)', edge: 'rgb(50, 203, 100)', glyph: '#ffffff' };
+  if (ring === 'concentration') return { fill: themeRgb('brand', '169 155 224'), edge: themeRgb('brand-ink', '186 175 230'), glyph: themeRgb('brand-text', '59 59 59') };
   return { fill: themeRgb('bg-surface-light', '32 32 30'), edge: themeRgb('ring-plain', '177 175 167'), glyph: themeRgb('ink', '236 235 232') };
 }
 /** The map's dark background, ringed round a badge so it stands off a token and its neighbours. */
@@ -75,7 +76,7 @@ const sprites = new Map<string, HTMLCanvasElement>();
 /** How far a badge's sprite reaches past its disc. */
 const OUTSET = EDGE + RING;
 
-function badgeSprite(icon: StateIcon, ring: SpellKind, size: number, deviceScale: number): HTMLCanvasElement | null {
+function badgeSprite(icon: StateIcon, ring: RingKind, size: number, deviceScale: number): HTMLCanvasElement | null {
   const px = Math.max(1, Math.round(size * deviceScale));
   const tone = stateTone(ring);
   const key = `${icon}|${tone.fill}|${tone.edge}|${tone.glyph}|${px}`;

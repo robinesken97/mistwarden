@@ -210,7 +210,7 @@ export default function DashboardPage() {
               {loading && (
                 <div className="mt-4 space-y-3 animate-pulse">
                   {[...Array(2)].map((_, i) => (
-                    <div key={i} className="p-3 rounded-lg bg-parchment/50 border border-moss-green/10 flex items-center gap-3">
+                    <div key={i} className="p-3 rounded-lg bg-parchment/50 border border-hairline flex items-center gap-3">
                       <div className="w-10 h-10 rounded-lg bg-moss-green/10 shrink-0" />
                       <div className="flex-1 space-y-1.5">
                         <div className="h-4 w-2/3 bg-moss-green/15 rounded-sm" />
@@ -228,7 +228,7 @@ export default function DashboardPage() {
                     {characters.slice(0, 2).map((character) => (
                       <div
                         key={character.id}
-                        className="p-3 rounded-lg bg-parchment/50 border border-moss-green/20
+                        className="p-3 rounded-lg bg-parchment/50 border border-hairline
                                  hover:border-moss-green/40 transition-colors cursor-pointer"
                         onClick={() => navigate('/characters')}
                       >
@@ -306,7 +306,7 @@ export default function DashboardPage() {
 
               <div className="flex-1 flex flex-col mt-4">
                 <div
-                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-moss-green/20
+                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-hairline
                            hover:border-moss-green/40 transition-colors cursor-pointer text-center"
                   onClick={() => navigate('/assets')}
                 >
@@ -348,7 +348,7 @@ export default function DashboardPage() {
 
               <div className="flex-1 flex flex-col mt-4">
                 <div
-                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-moss-green/20
+                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-hairline
                            hover:border-moss-green/40 transition-colors cursor-pointer text-center"
                   onClick={() => navigate('/documents')}
                 >
@@ -388,7 +388,7 @@ export default function DashboardPage() {
 
               <div className="flex-1 flex flex-col mt-4">
                 <div
-                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-moss-green/20
+                  className="flex-1 p-4 rounded-lg bg-parchment/50 border border-hairline
                            hover:border-moss-green/40 transition-colors cursor-pointer text-center"
                   onClick={() => navigate('/character-templates')}
                 >
@@ -425,7 +425,7 @@ export default function DashboardPage() {
                 {invitations.map((invitation) => (
                   <div
                     key={invitation.id}
-                    className="p-4 rounded-lg bg-parchment/50 border border-moss-green/20 hover:border-moss-green/40 transition-colors cursor-pointer"
+                    className="p-4 rounded-lg bg-parchment/50 border border-hairline hover:border-moss-green/40 transition-colors cursor-pointer"
                     onClick={() => setSelectedInvitation(invitation)}
                   >
                     <h3 className="font-semibold text-brand-ink mb-1">
