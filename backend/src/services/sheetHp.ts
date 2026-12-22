@@ -127,6 +127,13 @@ export async function sheetReadByAll(campaignId: string, sheet: HpSheet): Promis
   return (await sheetReadRule(campaignId, [sheet], [])).whole({}, sheet);
 }
 
+/** Whether anyone but the GMs reads the sheet whole: a PC, an NPC sheet that is a player's own or whose token a player controls. */
+export async function sheetReadByPlayers(campaignId: string, sheet: HpSheet): Promise<boolean> {
+  const readers = await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } });
+  const { whole } = await sheetReadRule(campaignId, [sheet], readers);
+  return readers.some((r) => whole(r, sheet));
+}
+
 /**
  * For each of `readers`, which of these sheets a token bound to one may name to them (its `characterId`,
  * utils/spirit-layer.ts tokenForRecipient): those they read whole (sheetReadRule `whole`), and those whose hit points
