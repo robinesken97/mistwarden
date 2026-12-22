@@ -162,7 +162,7 @@ export default function CharacterTemplatesPage() {
 
       <main id="main-content" className="touch-fingers max-w-7xl mx-auto px-6 py-8">
         {/* Filters */}
-        <div className="bg-parchment/50 border border-moss-green/20 rounded-xl p-4 mb-6">
+        <div className="bg-parchment/50 border border-hairline rounded-xl p-4 mb-6">
           <div className="flex flex-col lg:flex-row gap-4">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
@@ -239,7 +239,7 @@ export default function CharacterTemplatesPage() {
             {templates.map((template) => (
               <article
                 key={template.id}
-                className="bg-parchment/50 border border-moss-green/20 rounded-xl p-4 shadow-md hover:shadow-xl transition-shadow flex flex-col"
+                className="bg-parchment/50 border border-hairline rounded-xl p-4 shadow-md hover:shadow-xl transition-shadow flex flex-col"
               >
                 <div className="flex items-start gap-3 mb-3">
                   <div className="w-12 h-12 rounded-lg bg-moss-green/10 border border-moss-green/30 flex items-center justify-center overflow-hidden shrink-0">

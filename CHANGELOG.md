@@ -8,6 +8,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - With the dock open, Fit map, zooming by button or key, stepping to a token and the selected token's action bar use the part of the map above the dock.
 - Zooming out never zooms in after the dock is closed, and a dragged DM tools card goes back to where it was dropped once the dock no longer pushes it away.
 
+### Internal (the new log)
+- The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
+
 ### Fixed (long rest and a raised maximum)
 - A long rest at the table fills the hit points to the maximum the server knows: an effect that raises it (Aid), also one the DM hides, no longer leaves the character short.
 
@@ -18,7 +21,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Every line between rows, groups and heads, and every card frame, has the same colour in each theme; dialogs, menus and floating cards have their own edge.
 
 ### Changed (what a spell's ring says)
-- The ring round a spell, an effect or a condition says what it does: green helps or heals, red harms or hinders, grey neither, in place of the school's and the rarity's colour (school and rarity stay as words and pills). Eight more spells have a symbol of their own, and a token without picture or symbol shows the first letter of its name instead of a figure.
+- The ring round a spell, an effect or a condition says what it does: green helps or heals, red harms or hinders, grey neither (concentration keeps its lilac), in place of the school's and the rarity's colour (school and rarity stay as words and pills). Eight more spells have a symbol of their own, and a token without picture or symbol shows the first letter of its name instead of a figure.
 
 ### Changed (the dark look, first step)
 - The default theme's page, cards, fields and wells are a shade lighter, row hairlines are clearer on dark themes, the symbol on a round disc is white on a dark theme, and every theme has colour tokens for the ring of what helps, harms or neither.

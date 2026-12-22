@@ -209,7 +209,7 @@ export default function ThemePicker({
                     type="color"
                     value={customColors[key]}
                     onChange={e => handleCustomColor(key, e.target.value)}
-                    className="w-8 h-8 rounded-sm cursor-pointer border border-warm-gray/30"
+                    className="w-8 h-8 rounded-sm cursor-pointer border border-hairline"
                     aria-label={`${label} color`}
                   />
                   <span className="text-xs text-warm-gray font-mono">

@@ -68,7 +68,7 @@ export default function HeadsX() {
           </div>
         )}
         {KIND === 'aihelp' && (
-          <section className="mx-auto w-[25rem] max-w-full rounded-xl border border-brand/20 bg-surface p-4">
+          <section className="mx-auto w-[25rem] max-w-full rounded-xl border border-hairline bg-surface p-4">
             <AiHelpPanel
               title="Backstory help" status={STATUS} writeLabel="Write" write={async () => ({ text: 'A', left: 7, limit: 10 } as never)} onDrafted={noop}
               useLabel="Use" useHint="Puts the draft in the field." onUse={noop} onClose={noop} privacy="your keywords and your character's name and class. Nothing else."
