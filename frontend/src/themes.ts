@@ -346,9 +346,9 @@ export const DAMAGE_HUES = {
 
 /** The ring round a spell, effect or condition: what it does (Robin 22.12.). A symbol, so nudged per theme to 3:1 as DAMAGE_HUES. */
 export const RING_HUES = {
-  help: '46 187 92',
-  harm: '229 57 53',
-  plain: '177 175 167',
+  'ring-help': '46 187 92',
+  'ring-harm': '229 57 53',
+  'ring-plain': '177 175 167',
 } as const;
 
 /** A coin's metal (ui/Price), the same in every theme: the colours of the sheet's purse (Robin 15.12.: every coin looks like those). */
@@ -436,7 +436,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
     ])),
     // A symbol, not text: 3:1 on the surfaces and the fill it sits on (a select, a chip).
     ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
-    ...Object.fromEntries(Object.entries(RING_HUES).map(([kind, hue]) => [`--rgb-ring-${kind}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(RING_HUES).map(([name, hue]) => [`--rgb-${name}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
   };
 }
