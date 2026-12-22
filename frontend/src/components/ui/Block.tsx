@@ -66,7 +66,7 @@ export function BlockHeader({ children, icon, count, as: Tag = 'h3', tone, htmlF
             <span className={cn('min-w-0', CAP)}>{children}</span>
             {count !== undefined && <span className={cn('font-normal whitespace-nowrap text-ink-muted', CAP)}>{count}</span>}
           </Tag>
-          {typeof end === 'string' || typeof end === 'number' ? <span className={cn('font-normal text-ink-muted', CAP)}>{end}</span> : end}
+          {typeof end === 'string' || typeof end === 'number' ? <span className={cn('font-normal text-ink-muted', CAP)}>{end}</span> : end && <span className="-my-1 flex flex-wrap items-center justify-center gap-x-2 gap-y-3">{end}</span>}
         </span>
         <span aria-hidden="true" className="group-line" />
       </div>

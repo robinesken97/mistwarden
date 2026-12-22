@@ -533,10 +533,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           <button
             onClick={() => setShowFavorites(!showFavorites)}
             aria-expanded={showFavorites}
-            className="touch-target flex w-full items-start px-4 pt-7 pb-4 transition-colors hover:bg-moss-green/5"
+            className="group-head-row touch-target w-full px-4 transition-colors hover:bg-moss-green/5"
           >
-            <BlockHeader as="div" tone="sub" count={ofType(favoriteCreatures).length} className="m-0! flex-1"
-              end={showFavorites ? <ChevronDown className="-my-1 size-3.5 text-stone-gray" /> : <ChevronRight className="-my-1 size-3.5 text-stone-gray" />}>Favorites</BlockHeader>
+            <BlockHeader as="div" tone="sub" count={ofType(favoriteCreatures).length}
+              end={showFavorites ? <ChevronDown className="size-3.5 text-stone-gray" /> : <ChevronRight className="size-3.5 text-stone-gray" />}>Favorites</BlockHeader>
           </button>
           {showFavorites && (
             <div className="bg-warning/2 pb-1">
@@ -1077,11 +1077,11 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       )}
     >
       {/* The row, not the head, keeps the air: the X stands on the head's middle. */}
-      <div className="mt-3 mb-4 flex items-center gap-2">
-        <BlockHeader tone="sub" ref={headingRef} tabIndex={-1} className="m-0! flex-1">{isEdit ? 'Edit Creature' : 'Create Custom Creature'}</BlockHeader>
+      <div className="group-head-row [--sub-above:1rem]">
+        <BlockHeader tone="sub" ref={headingRef} tabIndex={-1}>{isEdit ? 'Edit Creature' : 'Create Custom Creature'}</BlockHeader>
         {/* As a step, Back to the list above the form does this. */}
         {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="-my-1 p-0.5 text-stone-gray hover:text-ink">
+          <button onClick={onCancel} aria-label="Close form" className="p-0.5 text-stone-gray hover:text-ink">
             <X className="w-4 h-4" />
           </button>
         )}

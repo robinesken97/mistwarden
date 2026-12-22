@@ -111,7 +111,7 @@ export default function TokenTransferConfirmation({
               <RowGroup key={group.key} as="div">
                 {/* The head is a row of its own that stands for its group: a label over a real checkbox, as the rows are, its mark after the count. Its fill stops where the first row's own begins (4 px past the words); the checkbox itself reaches 16 px past them, the touch target (the first row, painted later, takes the overlap). */}
                 <BlockHeader as="h3" tone="sub" count={group.items.length}
-                  end={<span aria-hidden="true" className="-my-1 flex">
+                  end={<span aria-hidden="true" className="flex">
                     {chosen ? <span className="grid size-5 place-items-center rounded-md bg-brand text-brand-text"><Check className="size-4" /></span> : <span className="block size-5 rounded-md border border-ink/40" />}
                   </span>}
                   className="relative isolate cursor-pointer before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand">

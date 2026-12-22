@@ -229,7 +229,7 @@ describe('group head', () => {
     const head = container.firstElementChild!;
     expect(head).toHaveClass('row-sub', 'group-head');
     expect(head.querySelectorAll('.group-line[aria-hidden="true"]')).toHaveLength(2);
-    expect(screen.getByRole('heading', { name: 'Wizard 2' })).toBeInTheDocument();
+    expect(screen.getByRole('heading')).toHaveTextContent('Wizard2');
     expect(screen.getByRole('heading')).not.toHaveTextContent('Level 5');
   });
 

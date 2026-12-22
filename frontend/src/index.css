@@ -1158,6 +1158,11 @@ select:not([multiple], [size]) {
    it: --sub-above and --sub-air are what stands there already (a column's gap, the air of a row before it). */
 .row-sub.group-head { --row-sub: 1cap; display: flex; align-items: flex-start; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
 .group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; margin-top: calc(.5cap - .5px); background: var(--row-rule); }
+/* A group head with buttons beside it, or one that is pressed: the row takes the head's air. */
+.group-head-row { display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
+.group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
+/* What stands beside the head adds no height, so the head's ink stays where the row is measured. */
+.group-head-row > :not(.group-head) { margin-block: -.25rem; }
 .group-word { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; justify-content: center; gap: .75rem .5rem; min-width: 0; text-align: center; }
 /* In a column with a gap (a Block, a rail card's body), and first in a part of one. */
 :is(.block-col, [data-card-body]) > .group-head:not(:first-child), :is(.block-col, [data-card-body]) > :not(:first-child) > .group-head:first-child { --sub-above: var(--row-in); }

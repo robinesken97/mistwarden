@@ -725,11 +725,11 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       )}
     >
       {/* The row, not the head, keeps the air: the X stands on the head's middle. */}
-      <div className="mt-3 mb-4 flex items-center gap-2">
-        <BlockHeader tone="sub" ref={headingRef} tabIndex={-1} className="m-0! flex-1">{isEdit ? 'Edit Template' : 'New Token Template'}</BlockHeader>
+      <div className="group-head-row [--sub-above:1rem]">
+        <BlockHeader tone="sub" ref={headingRef} tabIndex={-1}>{isEdit ? 'Edit Template' : 'New Token Template'}</BlockHeader>
         {/* As a step, Back to the list above the form does this. */}
         {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="-my-1 p-0.5 text-stone-gray hover:text-ink">
+          <button onClick={onCancel} aria-label="Close form" className="p-0.5 text-stone-gray hover:text-ink">
             <X className="w-4 h-4" />
           </button>
         )}
