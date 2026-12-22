@@ -186,8 +186,8 @@ export interface RollPanelProps extends Omit<SheetRollPopupProps, 'at' | 'onClos
   breakdownId?: string;
 }
 
-/** A section of the popup under the roll: 16 px inside, a hairline above. A Hint ending one keeps 4 px of air under its baseline (mb-1), so the hairline has 16 px of air on both sides. */
-const SECTION = 'p-4 border-t border-hairline';
+/** No line and no top padding: a group head brings its own 28 px; a section without one adds them. */
+const SECTION = 'px-4 last:pb-4';
 
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
 const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>
@@ -305,7 +305,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
         <span className="-my-1 min-w-0 truncate py-1 [text-box:trim-both_cap_alphabetic]">{purpose}</span>
       </div>
       {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
-      <Block className="p-4">
+      <Block className="px-4 pt-4 last:pb-4">
         <RollEntry
           expression={expression}
           headline={formula}
@@ -335,10 +335,10 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
         )}
         {reason ? (
           <div id={reasonId}><AutomationHint ruleKey="conditionsOnRolls">{reason}</AutomationHint></div>
-        ) : modes && <Hint id={reasonId} className="mb-1">The die rolls with the selected mode.</Hint>}
+        ) : modes && <Hint id={reasonId}>The die rolls with the selected mode.</Hint>}
       </Block>
       {attack && table && (
-        <div className={SECTION}>
+        <div className={`${SECTION} pt-7`}>
           <RollTargetBlock
             options={options}
             targetId={target ? target.id : null}
@@ -354,7 +354,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
         </div>
       )}
       {attack && ctx && coverLevel && (
-        <Block className={SECTION}>
+        <Block className={`${SECTION} pt-7`}>
           <FieldLabel as="div">Cover</FieldLabel>
           <ChoiceSegments<CoverLevel>
             label="Cover"
@@ -364,13 +364,13 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
             options={COVER_OPTIONS}
             onChange={(level) => { if (target) setCoverPick({ targetId: target.id, level }); }}
           />
-          <Hint className="mb-1">{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
+          <Hint>{pickedCover && pickedCover !== placed?.cover ? 'Set by hand' : placed?.cover ? 'Read from the walls and creatures between' : 'Not read on this map: set it by hand'}</Hint>
         </Block>
       )}
       {features.some((f) => f.applies) && <div className={SECTION}><RollAppliesBlock features={features} /></div>}
       {(situationRows || onInspiredAdvantage) && (
-        // The rows keep 10 px under their last ring: 6 more make the section's 16.
-        <Block className={`${SECTION} pb-1.5`}>
+        // The rows keep 10 px under their last ring: they count to the 28 px over the next head; at the end 6 more make the card's 16.
+        <Block className="px-4 not-last:-mb-2.5 last:pb-1.5">
           <BlockHeader tone="sub" as="div">Situation</BlockHeader>
           <RollSituationRows
             value={situation}
@@ -408,7 +408,7 @@ export function RollPanel({ expression, purpose, breakdown, workings, gameSystem
               </div>
             ))}
           </div>
-          <Hint className="mb-1">{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && dieRows.some((r) => r.drop) ? 'Each rolls at once. The X removes a die whose time is over.' : 'Each rolls at once.'}</Hint>
+          <Hint>{!onDie ? 'Roll it at the table. The X removes it.' : onDropDie && dieRows.some((r) => r.drop) ? 'Each rolls at once. The X removes a die whose time is over.' : 'Each rolls at once.'}</Hint>
         </Block>
       )}
       {foretold && foretold.length > 0 && onForetold && (

@@ -104,19 +104,21 @@ export default function TokenTransferConfirmation({
 
         {/* Several can go along, so each token is a CheckRow (an empty square, a filled one with a check once chosen). The list grows with the window (the 27.25rem is what the "Bring everyone here" dialog spends around it, so that host does not scroll as a whole too; 25.25 without the frame's 2 rem) and fades where it scrolls. */}
         <CheckList label="Tokens to bring" groups={groups.length > 1} scrolls={plain ? 'max-h-[max(12rem,calc(100dvh-25.25rem))]' : 'max-h-[max(12rem,calc(100dvh-27.25rem))]'}>
-          {groups.length > 1 ? groups.map((group, g) => {
+          {groups.length > 1 ? groups.map((group) => {
             const ids = group.items.map((t) => t.id);
             const chosen = groupChosen(ids);
             return (
-              <RowGroup key={group.key} as="div" className={g === 0 ? 'mt-3' : undefined}>
-                {/* The head is a row of its own that stands for its group: a label over a real checkbox, as the rows are, its mark in the rows' column. Its fill stops where the first row's own begins (4 px past the words); the checkbox itself reaches 16 px past them, the touch target (the first row, painted later, takes the overlap). */}
-                <BlockHeader as="h3" tone="sub" size={16} count={group.items.length} className="relative isolate cursor-pointer before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand">
+              <RowGroup key={group.key} as="div">
+                {/* The head is a row of its own that stands for its group: a label over a real checkbox, as the rows are, its mark in the rows' checkbox column. Its fill stops where the first row's own begins (4 px past the words); the checkbox itself reaches 16 px past them, the touch target (the first row, painted later, takes the overlap). */}
+                {/* The right line is cut 32 px (mark 20, air 12), so the words stay on the row's middle. */}
+                <BlockHeader as="h3" tone="sub" count={group.items.length}
+                  className="relative isolate cursor-pointer [&>.group-line:last-child]:[clip-path:inset(0_2rem_0_0)] before:absolute before:-inset-x-3 before:-inset-y-1.5 before:-z-10 before:rounded-lg before:content-[''] hover:before:bg-ink/[.08] has-[:focus-visible]:before:outline-2 has-[:focus-visible]:before:-outline-offset-2 has-[:focus-visible]:before:outline-brand">
                   {group.label}
-                  <input type="checkbox" aria-label={`${group.label}, all ${group.items.length}`} checked={chosen} onChange={() => toggleGroup(ids)}
-                    className="absolute -inset-x-3 -inset-y-4 m-0 size-auto appearance-none opacity-0 focus:outline-none" />
-                  <span aria-hidden="true" className="absolute top-1/2 right-0 -translate-y-1/2">
+                  <span aria-hidden="true" className="absolute right-0 top-1/2 flex -translate-y-1/2">
                     {chosen ? <span className="grid size-5 place-items-center rounded-md bg-brand text-brand-text"><Check className="size-4" /></span> : <span className="block size-5 rounded-md border border-ink/40" />}
                   </span>
+                  <input type="checkbox" aria-label={`${group.label}, all ${group.items.length}`} checked={chosen} onChange={() => toggleGroup(ids)}
+                    className="absolute -inset-x-3 -inset-y-4 m-0 size-auto appearance-none opacity-0 focus:outline-none" />
                 </BlockHeader>
                 <CheckList>{group.items.map(tokenRow)}</CheckList>
               </RowGroup>

@@ -354,7 +354,7 @@ export default function MFASetupPage({ sample }: { sample?: { step: Step; qrCode
 
             {/* Backup code grid */}
             <div>
-              <div className="flex items-center justify-between mb-2">
+              <div className="group-head-row">
                 <BlockHeader as="div" tone="sub">Backup codes (10 single-use)</BlockHeader>
                 <button
                   onClick={copyBackupCodes}

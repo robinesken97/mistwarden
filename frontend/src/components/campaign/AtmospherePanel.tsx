@@ -89,13 +89,13 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
         {/* Music (Mistwarden): the playlists, and YouTube where the server allows it */}
         <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Music</BlockHeader>
+          <BlockHeader tone="sub">Music</BlockHeader>
           {isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} />}
         </section>
 
         {/* Weather: the particle overlay on its own */}
         <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Weather</BlockHeader>
+          <BlockHeader tone="sub">Weather</BlockHeader>
           <WeatherPills label="Weather" value={activeAtmosphereEffect} onChange={handleEffectSelect} />
         </section>
 
@@ -113,7 +113,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         <QueueList isGM={false} userId={user?.id} />
         {playersMayQueue && isOpen && campaign && (
           <section>
-            <BlockHeader tone="sub" className="mb-(--sub-gap)">Add to the queue</BlockHeader>
+            <BlockHeader tone="sub">Add to the queue</BlockHeader>
             <MusicSources campaignId={campaign.id} userId={user?.id} forPlayer />
           </section>
         )}

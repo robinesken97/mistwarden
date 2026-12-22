@@ -336,13 +336,10 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
 const NOTE: Partial<Record<OriginKind, string>> = { Feat: 'Feat', Other: 'Typed by hand' };
 
 /**
- * An origin's header: its symbol, its name and a class's level (the head's muted count) at the left, the one block header
- * (16/20 semibold), and at the right the
- * ghost button that opens the origin's description (no height of its own), or a plain note. An origin is a group, not a section: its
- * sub-header has no line, 16 px of ink to the first row (a row's 12 and 4 here); 12 px above the first header, under the section's line,
- * and the group break (16 / hairline / 16) above the others.
+ * An origin's group head: its symbol, its name and a class's level (the muted count), then the ghost button that opens
+ * the origin's description, or a plain note.
  */
-function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campaignId: string | null; first: boolean }) {
+function GroupHeader({ group, campaignId }: { group: FeatureGroup; campaignId: string | null }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const readable = useLibraryReadable(campaignId);
@@ -351,14 +348,12 @@ function GroupHeader({ group, campaignId, first }: { group: FeatureGroup; campai
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   return (
     <>
-      <div className={cn('mb-1 flex items-center justify-between gap-3', first ? 'mt-3' : 'mt-1 border-t border-hairline pt-4')}>
-        <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0 [overflow-wrap:anywhere]" count={group.level || undefined}>
-          {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name}>{group.name}</OriginGlyph> : group.name}
-        </BlockHeader>
-        {chip
+      <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)] [overflow-wrap:anywhere]" count={group.level || undefined}
+        end={chip
           ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panelId} />
-          : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}
-      </div>
+          : <span className={GROUP_NOTE}>{NOTE[group.kind] ?? group.kind}</span>}>
+        {symbol ? <OriginGlyph kind={symbol} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name}>{group.name}</OriginGlyph> : group.name}
+      </BlockHeader>
       {open && chip && <div id={panelId} className={cn('mt-3 mb-2.5 text-sm leading-5 text-ink', PROSE_INK)}><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
     </>
   );
@@ -428,7 +423,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
     <div>
       {groups.map((group, i) => (
         <div key={group.key} role="group" aria-label={group.kind === 'Other' ? 'Other features' : group.kind === 'Feat' ? 'Feats' : `${group.kind}: ${group.name}`}>
-          <GroupHeader group={group} campaignId={campaignId} first={i === 0} />
+          <GroupHeader group={group} campaignId={campaignId} />
           {/* The last group's list ends the section (SHEET_ROWS gives its last row's air back); the others end at the next group's header. */}
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>
             {group.items.map(({ feature, index }) => (
@@ -461,9 +456,7 @@ export function FeaturesSection({ groups, onEdit, choices, ...props }: Omit<Grou
       <SheetHead icon={Award} end={onEdit && <HeadButton label="Edit features and traits" tip="Edit" onClick={onEdit} />}>Features &amp; traits</SheetHead>
       {orphans.length > 0 && (
         <div role="group" aria-label="Choices">
-          <div className="mt-3 mb-1 flex items-center justify-between gap-3">
-            <BlockHeader tone="sub" as="h4" className="h-auto! min-h-3 min-w-0">Choices</BlockHeader>
-          </div>
+          <BlockHeader tone="sub" as="h4" className="[--sub-has:var(--row-air)]">Choices</BlockHeader>
           <ul>
             {orphans.map((c) => (
               <StaticLibraryRow key={c.feature} symbol={<SymbolDisc {...choiceDisc(c.className, c.feature)} className="size-10" />} name={c.name} parts={[chosenPart(c)]}

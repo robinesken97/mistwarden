@@ -14,7 +14,7 @@ import { Dices, X, ChevronDown } from 'lucide-react';
 import type { Token } from '@/types';
 import type { RollOption, CharacterRolls } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
-import CustomRollFooter from './CustomRollFooter';
+import CustomRollFooter, { PICKER_SCROLL } from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { flipOntoScreen } from '@/components/ui/menu';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -23,6 +23,7 @@ import { BottomSheet } from '@/components/campaign/compact/BottomSheet';
 import { tokenPublicName } from '@/utils/tokenDisplayName';
 import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
 import { BlockHeader } from '@/components/ui/Block';
+import { cn } from '@/utils/cn';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -63,8 +64,8 @@ const rollRow = (compact: boolean) => `${ROLL_ROW}${compact ? ' min-h-11' : ''}`
 const Section: React.FC<SectionProps> = ({ title, rolls, onRoll, compact = false }) => {
   if (rolls.length === 0) return null;
   return (
-    <div>
-      <div className="px-3 pt-4 pb-3"><BlockHeader as="h4" tone="sub">{title}</BlockHeader></div>
+    <div className={compact ? 'not-last:-mb-4' : 'not-last:-mb-2.5'}>
+      <BlockHeader as="h4" tone="sub" className={cn('px-3', compact ? '[--sub-has:1rem]' : '[--sub-has:.625rem]')}>{title}</BlockHeader>
       {rolls.map((opt, i) => (
         <button
           key={i}
@@ -204,7 +205,7 @@ export default function NpcRollPicker({
       )}
 
       {/* Content */}
-      <div className={`flex-1 min-h-0 overflow-y-auto${compact ? ' overscroll-contain' : ''}`}>
+      <div className={cn(PICKER_SCROLL, compact && 'overscroll-contain')}>
         {!hasAnyRolls && (
           <div className="px-3 py-4 text-sm text-warm-gray text-center">
             No stat block on this token.
@@ -214,7 +215,7 @@ export default function NpcRollPicker({
         )}
 
         {hasAnyRolls && (
-          <div className="divide-y divide-hairline">
+          <div>
             <Section title="Abilities"     rolls={rolls.abilities}    onRoll={handleRollOption} compact={compact} />
             <Section title="Saving throws" rolls={rolls.savingThrows} onRoll={handleRollOption} compact={compact} />
             <Section title="Skills"        rolls={rolls.skills}       onRoll={handleRollOption} compact={compact} />

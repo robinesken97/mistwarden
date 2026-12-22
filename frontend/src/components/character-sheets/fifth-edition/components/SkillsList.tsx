@@ -133,7 +133,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, customSkills, on
     {/* The player's own, apart from the standard eighteen. */}
     {customSkills && customSkills.length > 0 && (
       <>
-        <BlockHeader as="h4" tone="sub" className="mt-4 mb-2 px-1.5">Your own skills</BlockHeader>
+        <BlockHeader as="h4" tone="sub" className="px-1.5">Your own skills</BlockHeader>
         <div className="columns-1 gap-x-6 @min-[28rem]:columns-2">
           {customSkills.map((custom, index) => (
             <SkillRow key={`${custom.name}-${index}`} name={custom.name} skill={custom} onRoll={onRoll} />

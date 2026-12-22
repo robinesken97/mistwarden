@@ -128,7 +128,7 @@ it('searches the tab shown, scenes or templates, in every folder by name, showin
   fireEvent.click(screen.getByRole('button', { name: 'Act I, 2 scenes' }));
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'room 1' } });
   const results = screen.getByRole('region', { name: 'Search results' });
-  expect(within(results).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Results', 'Room 10']);
+  expect(within(results).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Results1', 'Room 10']);
   expect(within(results).getByText('Act I/Arc C')).toBeInTheDocument();
   // A template is not a scene: the Scenes tab does not find it.
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search scenes' }), { target: { value: 'crypt' } });
