@@ -34,6 +34,10 @@ describe('attackDamageRoll with dice the player added', () => {
     expect(rolled.damageParts.map((p) => p.expression)).toEqual(['2d4+4', '6d6', '2']);
   });
 
+  it('keeps Brutal Critical\'s extra die on the weapon, neither doubled again nor given to the added dice', () => {
+    expect(attackDamageRoll(dagger, { added, critical: true, critDice: 1 }).expression).toBe('3d4+4+6d6+2');
+  });
+
   it('leaves them as they are on a normal hit', () => {
     expect(attackDamageRoll(dagger, { added }).expression).toBe('1d4+4+3d6+2');
   });
