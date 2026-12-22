@@ -201,6 +201,20 @@ describe('projectCombatEvent', () => {
     expect(early.targets[0].consequences).toBeUndefined();
   });
 
+  it('tells the damage as the shown hit points say it to who reads them, owner and caster included; whole to the GM and to who reads the defenses alone', () => {
+    const event = { ...attack(), stage: 'applied' as const };
+    Object.assign(event.targets[0].damage!, { applied: true, told: 44 });
+    const sent = (viewer: CombatViewer) => projectCombatEvent(event, viewer)!.targets[0].damage;
+    expect(sent({ ...player(), isGm: true })).toMatchObject({ amount: 8471, told: 44 });
+    const readsHp = () => true;
+    for (const over of [{}, { controlsActor: true }, { seen: seen(['pc', 'orc'], ['orc']) }]) expect(sent(player({ readsHp, ...over }))).toEqual({ applied: true, amount: 44 });
+    expect(sent(player({ readsHp, readByAll: readsHp }))).toEqual({ applied: true, amount: 44, defenses: ['resistance'] });
+    expect(sent(player({ seeDefenses: true }))).toEqual({ applied: true, amount: 8471, defenses: ['resistance'] });
+    expect(sent(player())).toEqual({ applied: true });
+    event.targets[0].damage!.told = 0;
+    expect(sent(player({ readsHp }))).toEqual({ applied: true, amount: 0 });
+  });
+
   it('keeps defenses a GM-only effect gave from everyone else, the switch on or not', () => {
     const event = attack();
     event.targets[0].damage!.secret = true;
