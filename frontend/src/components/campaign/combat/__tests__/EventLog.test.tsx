@@ -204,7 +204,7 @@ describe('what a row says (r2)', () => {
 
   it('keeps every total of a list with events on the result column', async () => {
     const withEvents = await liveDiceTab('gm');
-    const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span')].map((e) => e.className);
+    const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-figure]')].map((e) => e.className);
     expect(trailing(withEvents).length).toBeGreaterThan(0);
     for (const className of trailing(withEvents)) expect(className).toContain('w-(--roll-result');
     expect(withEvents.firstElementChild).toHaveClass('@container');
@@ -213,9 +213,10 @@ describe('what a row says (r2)', () => {
   it('leaves an ordinary list as it was: no result column with no event in it, so names keep their width', async () => {
     const log = await diceTab('gm');
     act(() => { for (const roll of sampleRolls('gm').filter((r) => !r.combatEventId)) table.rolled!(roll); });
-    const cards = log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span');
+    const cards = log.querySelectorAll<HTMLElement>('[data-dice-card] [data-figure]');
     expect(cards.length).toBeGreaterThan(0);
-    for (const el of cards) expect(el.className).not.toContain('w-(--roll-result');
+    // The column's width is the list's to set: without events it is unset and the number takes its own.
+    expect(log.querySelector('[style*="--roll-result"]')).toBeNull();
     expect(log.firstElementChild).toHaveClass('@container');
   });
 

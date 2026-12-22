@@ -141,13 +141,13 @@ describe('a character without a campaign', () => {
     await user.click(await screen.findByRole('tab', { name: /^Spells/ }));
     await user.click(screen.getByRole('button', { name: 'Cast Fire Bolt' }));
     await user.click(screen.getByRole('button', { name: /^Roll log/ }));
-    const castRow = (await screen.findByRole('log', { name: 'Rolls and casts' })).querySelector('li')!;
+    const log = await screen.findByRole('log', { name: 'Rolls and casts' });
+    const castRow = log.querySelector('[data-log-line]')!;
     expect(castRow.textContent).toMatch(/^Aldra.*casts Fire Bolt$/);
-    // Who in the accent, the spell in ink and bold, the filler muted.
-    expect(within(castRow).getByText('Aldra')).toHaveClass('text-brand-ink', 'font-semibold');
-    expect(within(castRow).getByText('Fire Bolt')).toHaveClass('text-ink', 'font-bold');
-    // The verb is the second line's own text, muted by the row line.
-    expect(within(castRow).getByText('casts')).toHaveClass('row-line');
+    // Who in the accent (the head over the line), the spell in ink and bold, the filler muted.
+    expect(within(log).getByText('Aldra', { selector: '.font-semibold' })).toHaveClass('text-brand-ink');
+    expect(within(castRow as HTMLElement).getByText('Fire Bolt')).toHaveClass('text-ink', 'font-bold');
+    expect(castRow.querySelector('[data-line-what]')).toHaveClass('text-ink-muted');
     expect(screen.queryByText(/could not be posted/)).not.toBeInTheDocument();
     expect(stored().spellcasting.slots['1'].expended).toBe(0);
   });

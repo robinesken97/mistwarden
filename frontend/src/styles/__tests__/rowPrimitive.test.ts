@@ -342,8 +342,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(chat).not.toMatch(/italic|border-moss-green|mt-2 pt-2 border-t|space-y-2/);
     expect(chat).toMatch(/PanelHeader/);
     const log = src('PlayRollLog.tsx');
-    // Every entry is a card; a roll is the dice panel's own dense DiceResult, never a second version of its kind word.
-    expect(log).toMatch(/<DiceResult\b[^>]*\bdense\b/);
+    // The sheet draws the table's own list (campaign/log), never a second version of an entry.
+    expect(log).toMatch(/<RollLogList\b/);
     expect(log).not.toMatch(/border-l-4|font-semibold text-brand-ink|KIND_INK|<Row\b/);
   });
 

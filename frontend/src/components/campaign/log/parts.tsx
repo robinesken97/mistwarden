@@ -29,7 +29,8 @@ export function Figure({ symbol, value, word }: { symbol?: ReactNode; value: Rea
   return (
     // The first row is the name line's 16 px, so the number stands on the name whatever its symbol; the third column mirrors the
     // symbol's, so the number is the middle of the column and the word under it has the whole width.
-    <span data-figure className="grid shrink-0 grid-cols-[1.25rem_2.5rem_1.25rem] grid-rows-[1rem] items-center gap-x-u4">
+    // In a list with events (--roll-result) the number stands on the middle of their result column, as their totals do.
+    <span data-figure className="grid w-(--roll-result,auto) shrink-0 grid-cols-[1.25rem_2.5rem_1.25rem] grid-rows-[1rem] items-center justify-center gap-x-u4 @min-[56rem]:w-auto">
       <span className="flex flex-col items-end">{symbol}</span>
       <span data-number className={cn('text-center text-xl leading-6 font-extrabold lining-nums', CAP)}>{value}</span>
       {word && <span data-figure-word className={cn('col-span-3 mt-u12 text-center text-sm leading-5 text-ink-muted [overflow-wrap:anywhere]', CAP)}>{word}</span>}

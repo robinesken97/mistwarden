@@ -998,8 +998,9 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
         ) : (
           // Oldest at the top, newest at the bottom, like the chat panel beside it. `shown` is newest-first as the state is, so this
           // reverses a copy rather than mutating it. The entries are the roll log's (log/RollLogList), shared with the character page.
-          <div style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}>
+          <>
             <RollLogList
+              style={{ ...rollColumns(shownRolls, columns.totals), ...(hasEvents && { '--roll-result': resultWidth(columns) }) } as CSSProperties}
               items={[...shown].reverse()}
               userId={user?.id}
               isGmRoller={(id) => gmUserIds.has(id)}
@@ -1027,7 +1028,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
               </p>
             )}
             <div ref={rollsEndRef} />
-          </div>
+          </>
         )}
       </div>
       {newBelow && <JumpToNewest onClick={jumpToNewest} />}

@@ -40,8 +40,8 @@ export default function RollLogList({ items, userId, isGmRoller, showRoller, eve
         <div key={block.key} data-log-group className={cn('flex flex-col gap-u8', i > 0 && (blocks[i - 1].kind === 'round' ? 'pt-4' : 'mt-6 border-t border-ink/12 pt-6'))}>
           {block.head && <div className="pb-1"><GroupHead head={block.head} at={block.at} /></div>}
           {block.rows.map((row) => {
-            // An event draws itself as before, on the list's full width at the table: in a card of the dice panel its head's columns run into each other.
-            if (row.kind === 'event') return <div key={row.key} className={framedEvents ? CARD : 'border-y border-ink/12'}><EventEntry event={row.event} rolls={row.rolls} {...events} time /></div>;
+            // An event draws itself as before, on the list's full width at the table: in a card of the dice panel its head's columns run into each other. Its right inset is a card's, so both kinds' totals share one column, where the list is wide enough for the head.
+            if (row.kind === 'event') return <div key={row.key} className={framedEvents ? CARD : 'border-y border-ink/12 @min-[22rem]:pr-[calc(1rem+1px)]'}><EventEntry event={row.event} rolls={row.rolls} {...events} time /></div>;
             if (row.kind === 'line') return <LineCard key={row.key} text={row.text} who={row.who ?? block.head?.name} named={row.who} />;
             const rerolls = below && [row.roll, ...row.damage].some((r: DiceRolledEvent) => r.id === below.rollId);
             return (

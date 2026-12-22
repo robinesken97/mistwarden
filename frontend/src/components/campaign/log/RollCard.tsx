@@ -78,7 +78,7 @@ function DiceBlock({ roll, title }: { roll: DiceRolledEvent; title?: string }) {
   // A named block is a group: 16 of ink above and below its line.
   return (
     <div data-dice-block className={cn('flex flex-col gap-u12 border-t border-ink/12', title ? 'py-4' : 'py-3')}>
-      {title && <span className={cn('text-base leading-5 font-semibold text-brand', CAP)}>{title}</span>}
+      {title && <span className={cn('text-base leading-5 font-semibold text-brand-ink', CAP)}>{title}</span>}
       {(count > 0 || formula) && (
         <div className="flex flex-wrap items-center gap-x-u12 gap-y-u8">
           {count > FOLD_AT ? <DiceFold count={count} face={null}>{boxes}</DiceFold> : boxes}
