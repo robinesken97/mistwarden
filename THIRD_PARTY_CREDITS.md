@@ -63,6 +63,10 @@ The symbols of a few game elements (reaction, pointer, half damage, resisted, im
 | DC target | target-arrow | Tabler Icons, MIT |
 | Immune, vulnerable, upcast slot, languages | ban, heart-crack, diamond-plus, languages | Lucide, ISC |
 
+### Dice
+
+The dice on roll buttons, in rows and beside a roll (`frontend/src/assets/dice/`, drawn by `components/ui/DieButton.tsx` and `components/ui/RolledDie.tsx`) come from [dicefont](https://github.com/fponticelli/dicefont) by Franco Ponticelli, licensed under the [Creative Commons Attribution 3.0 Unported License](https://creativecommons.org/licenses/by/3.0/) (CC BY 3.0). Changed: drawn in the text's colour (`currentColor`), brought to one scale, each die centred on its drawing, and the small versions (`dN-klein.svg`) with heavier lines and no number.
+
 ## Pictures
 
 The pictures in the repository are Mistwarden's own work, except the token and Library symbols below, which come from game-icons.net where the table names an icon. The logo, the picture the app uses as its mascot and the app's icons are the Mistwarden lantern (drawn in `frontend/src/components/common/MistwardenArt.tsx`, 2026-11-24), which replaced CozyVTT's artwork. None came from a game publisher.

@@ -13,6 +13,7 @@ import api from '@/services/api';
 import ElementIcon from '@/components/ui/ElementIcon';
 import TogglePill from '@/components/ui/TogglePill';
 import { AutomationHint, Block, BlockStack, Button, DamageTypeIcon, Hint, OnOff, RollEntry, damageTypeName } from '@/components/ui';
+import DiceTerm from '@/components/ui/DiceTerm';
 import TermParts from '@/components/ui/TermParts';
 import CastPopover from './CastPopover';
 import CastMenu, { type CastRow } from './castMenu';
@@ -266,7 +267,7 @@ export function UpcastLine({ words, trim }: { words: string; trim?: boolean }) {
       <span className={trim ? 'hint' : undefined}>
         <span className="font-semibold text-ink">Upcast:</span>{' '}
         {m
-          ? <>{m[1]} <span className="inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]"><DamageTypeIcon type={m[2] as DamageType} size={14} named /></span> {m[3]}</>
+          ? <><DiceTerm groups={[{ expression: m[1], type: m[2] }]} /> {m[3]}</>
           : words}
       </span>
     </p>
@@ -484,6 +485,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     setFlow(at);
   }, [mine, flow, at]);
 
+  const dice = (expression: string) => <DiceTerm groups={[{ expression: rollHeadline(expression) }]} />;
   /** What the spell does with a slot of this level: its dice with their symbol, its targets, or what the higher slot adds, in short. */
   const whatAt = (level: number): CastRow['what'] => {
     const rises = level > spell.level;
@@ -495,13 +497,14 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     if (linked?.projectiles) {
       const count = linked.projectiles + (linked.projectilesPerSlot ?? 0) * (level - spell.level);
       const part = damage[0];
-      return part ? { symbol: symbol(part.type), text: `${count} × ${rollHeadline(part.expression)}` } : { text: `${count} projectiles` };
+      return part ? { after: symbol(part.type), text: <>{count} × {dice(part.expression)}</> } : { text: `${count} projectiles` };
     }
     // A higher-level paragraph the app cannot reduce to dice or targets says it itself.
     if (rises && upcast && !upcast.startsWith('+')) return { text: upcast.length <= SHORT_TEXT ? upcast : 'more in its details' };
-    if (shown.heal) return { symbol: <Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} />, text: rollHeadline(shown.heal.plain) };
-    if (damage.length === 1) return { symbol: symbol(damage[0].type), text: rollHeadline(damage[0].expression) };
-    if (damage.length) return { text: damage.map((part, i) => <span key={i} className="mx-1 inline-flex items-center gap-1">{symbol(part.type)}{rollHeadline(part.expression)}</span>) };
+    if (shown.heal) return { symbol: <Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} />, text: dice(shown.heal.plain) };
+    if (damage.length === 1) return { after: symbol(damage[0].type), text: dice(damage[0].expression) };
+    // Several damages: each with its symbol behind its own dice.
+    if (damage.length) return { text: <DiceTerm groups={damage.map((part) => ({ expression: rollHeadline(part.expression), type: part.type }))} size={18} tap={false} /> };
     if (targets) {
       const count = targets.base + targets.per * (level - spell.level);
       return { text: `${count} ${targets.kind}${count === 1 ? '' : 's'}` };

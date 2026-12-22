@@ -13,6 +13,7 @@ import { dieForExpression } from '@/utils/rollFormula';
 import { cn } from '@/utils/cn';
 import type { DamageType } from '@/utils/rules/effects/model';
 import { DieButton } from './DieButton';
+import DiceTerm, { type DiceGroup } from './DiceTerm';
 import DamageTypeIcon from './DamageTypeIcon';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -22,6 +23,8 @@ export interface RollEntryProps {
   expression: string;
   /** The formula as shown ("2d8 +7"). */
   headline: string;
+  /** The formula's dice each with its damage type, where it has several; else `headline` with `damageType`. */
+  dice?: readonly DiceGroup[];
   /** A muted word after the formula: "at 2nd level". */
   at?: string;
   /** The die's accessible name. */
@@ -41,12 +44,14 @@ export interface RollEntryProps {
   className?: string;
 }
 
-export default function RollEntry({ expression, headline, at, label, onRoll, dieAttrs, children, mode, symbol, damageType, className }: RollEntryProps) {
+export default function RollEntry({ expression, headline, dice, at, label, onRoll, dieAttrs, children, mode, symbol, damageType, className }: RollEntryProps) {
+  const hasDie = dieForExpression(expression) !== null;
   const text = (
     <div className="min-w-0">
       {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps, so the line is as tall as the capitals. */}
       <div className="flex items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
-        <span className={CAP}>{headline}</span>{at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>}
+        {/* A fixed damage has its symbol in the die's square already. */}
+        <span className={CAP}><DiceTerm groups={dice ?? [{ expression: headline, type: hasDie ? damageType : null }]} size={20} /></span>{at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>}
       </div>
       {/* The line under it starts 12 px of ink below the formula's baseline and ends on its last baseline (rules 1, describing text); a block of parts inside trims itself, a flex row would not. */}
       {children && <div className={cn('mt-3 text-sm leading-5 text-ink-secondary', CAP)}>{children}</div>}
@@ -60,7 +65,6 @@ export default function RollEntry({ expression, headline, at, label, onRoll, die
       </div>
     );
   }
-  const hasDie = dieForExpression(expression) !== null;
   return (
     <div className={cn('grid items-center gap-x-3', className ?? 'grid-cols-[2.75rem_minmax(0,1fr)]')}>
       {hasDie || damageType

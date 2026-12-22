@@ -12,7 +12,8 @@ export interface CastRow {
   choice: number | 'ritual';
   label: string;
   /** What the cast does at it; null where the app cannot tell. */
-  what: { symbol?: React.ReactNode; text: React.ReactNode } | null;
+  /** `symbol` stands before the words (healing), `after` behind them (dice: their damage type). */
+  what: { symbol?: React.ReactNode; after?: React.ReactNode; text: React.ReactNode } | null;
   left: string;
 }
 
@@ -20,7 +21,7 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoo
   const noteId = useId();
   // Columns only for what some row has: a symbol keeps its own, beside the words, so every symbol stands on one line down the menu. The words
   // stay on the middle (a track as wide as the symbol's mirrors it), the two 1fr tracks take the room of the phone sheet.
-  const symbols = rows.some((row) => row.what?.symbol);
+  const symbols = rows.some((row) => row.what?.symbol || row.what?.after);
   const list = useRef<HTMLDivElement>(null);
   const columns = useRef<HTMLDivElement>(null);
   // WebKit keeps the width it measured while the cells were still empty (words arriving in a subgrid do not resize its parent):
@@ -61,6 +62,7 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoo
             {symbols && <span className="col-start-4 flex justify-center text-ink-secondary">{row.what?.symbol}</span>}
             {/* The words stand on their column's middle, on one line: only a sentence wraps (WebKit broke "same effect" in a menu sized too narrow). */}
             <span className={cn('text-center text-sm leading-5 text-ink-secondary [font-variant-numeric:lining-nums]', symbols ? 'col-start-5' : 'col-start-3', typeof row.what?.text === 'string' && row.what.text.length > 24 ? 'max-w-56 justify-self-center text-balance' : 'whitespace-nowrap', CAP)}>{row.what?.text}</span>
+            {symbols && <span className="col-start-6 flex justify-center text-ink-secondary">{row.what?.after}</span>}
             <span className={cn('mx-1.5 justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', symbols ? 'col-start-8' : 'col-start-4', CAP)}>{row.left}</span>
           </button>
         ))}

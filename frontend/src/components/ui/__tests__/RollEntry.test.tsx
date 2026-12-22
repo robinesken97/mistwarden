@@ -11,7 +11,9 @@ describe('RollEntry', () => {
   });
   it('a formula with dice shows its die', () => {
     render(<RollEntry expression="1d8+2" headline="1d8 + 2" label="Damage 1d8+2" />);
-    expect(screen.getByText('1d8 + 2').closest('.grid')!.querySelector('button')).not.toBeNull();
+    const term = document.querySelector('[data-dice-term]')!;
+    expect(term).toHaveTextContent('1d8 + 2');
+    expect(term.closest('.grid')!.querySelector('button')).not.toBeNull();
   });
   it('the line under the formula stands 12 px of ink below it and is trimmed to its capitals', () => {
     render(<RollEntry expression="1d8+2" headline="1d8 + 2" label="Damage" >Slashing</RollEntry>);

@@ -317,7 +317,7 @@ const AddRow: React.FC<{
             if (!('expression' in at)) return null;
             const below = level > slot!.fromLevel ? riderAdds(option, sheet, level - 1, targetType, byHand) : null;
             return below && 'expression' in below && below.expression === at.expression ? { text: <span className="text-ink-muted">same effect</span> }
-              : { symbol: symbolAt(at.type), text: <DiceFigure dice={at.expression.replace(/^\+/, '')} /> };
+              : { after: symbolAt(at.type), text: <DiceFigure dice={at.expression.replace(/^\+/, '')} /> };
           }}
           versus={versus && { types: versus.types, dice: `${versus.dice}d${option.rider.dice?.sides}`, on: byHand ?? (!!type && versus.types.includes(type)), onChange: setByHand }}
           onAdd={(picked) => { setAsking(false); onAdd({ ...picked, ...(byHand !== undefined && { versus: byHand }) }); }} />
@@ -562,6 +562,7 @@ const AttackEntry: React.FC<{
         key={key}
         expression={rolled.expression}
         headline={headParts.map(formulaInWords).join(' + ')}
+        dice={rolled.damageParts}
         at={crit ? 'critical' : undefined}
         damageType={typed}
         label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}

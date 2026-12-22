@@ -54,7 +54,7 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
       {toggle}
     </div>
   );
-  // In the menu it stands in the levels' columns: its dice in theirs, the plus where their damage symbols are.
+  // In the menu it stands in the levels' columns: its dice in theirs, the plus before them.
   const menuSwitch = versus && (
     <>
     {/* The line apart from the row: a margin on the row's subgrid would move its columns. */}

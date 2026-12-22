@@ -41,12 +41,13 @@ describe('TermParts', () => {
     expect(container.querySelector('.sr-only')).toHaveTextContent('10 + Moonbeam Charm +1 + Poisoned -2');
   });
 
-  it('draws a die and a damage type with their symbols, the die without a sign', () => {
+  it('writes a die as dice, without a symbol or a sign, and a damage type with its symbol', () => {
     const terms: BreakdownTerm[] = [{ label: '1d6', amount: 0, kind: 'die', key: '6' }, { label: 'Fire', amount: 0, kind: 'damage', key: 'fire' }];
     const { container } = render(<TermParts terms={terms} />);
     const [die, fire] = [...container.querySelectorAll('.library-row-parts > span')];
     expect(die).toHaveTextContent(/^1d6$/);
-    expect(die.querySelector('svg')).not.toBeNull();
+    expect(die.querySelector('[data-dice-term]')).not.toBeNull();
+    expect(die.querySelector('svg')).toBeNull();
     expect(fire.querySelector('svg')).not.toBeNull();
   });
 

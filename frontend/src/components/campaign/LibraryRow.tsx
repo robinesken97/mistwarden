@@ -21,7 +21,7 @@ import { api } from '@/services/api';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { itemSourceTitle, itemSymbol, itemType, LIBRARY_SORTS, pickSource, SCOPE_WORDS, shortSourceFilter, sourceGroups, sourceHead, type WeaponSide, type LibrarySort, type MetaPart, type RowLine, type RowSource, type RowType, type SourceGroup } from '@/utils/libraryRowContent';
 import { FILTER_SCOPES, type SpellScopeName } from '@/utils/spells';
-import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
 import { separators } from '@/utils/libraryRowMeta';
 import IconButton from '@/components/ui/IconButton';
 import Tooltip from '@/components/ui/Tooltip';
@@ -128,19 +128,13 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
 export const INLINE_SYMBOL = 'mr-1 inline-block [vertical-align:calc(.35em-7px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-7px)]';
 
 /**
- * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: a weapon's die with its damage type's symbol
- * before it, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
+ * An item's meta parts (libraryRowContent.ts itemMeta) as nodes for a row's line 2: dice as a term (DiceTerm), a weapon's with its
+ * damage type's symbol behind them, the type named in a hover tooltip and to a screen reader (a tap would open the row it sits in).
  */
 export function metaNodes(parts: readonly MetaPart[]): ReactNode[] {
-  return parts.map((part) => (part.damageType ? (
-    <span className="whitespace-nowrap">
-      {/* Named by role and label, not by hidden text: no text node but the die's sits on the line. */}
-      <Tooltip content={damageTypeName(part.damageType)} className={INLINE_SYMBOL}>
-        <span role="img" aria-label={damageTypeName(part.damageType)}><DamageTypeIcon type={part.damageType} size={14} /></span>
-      </Tooltip>
-      {part.text}
-    </span>
-  ) : part.text));
+  return parts.map((part) => (part.damageType || /^\d*d\d+( ?[+-] ?\d+)?$/.test(part.text)
+    ? <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: part.text, type: part.damageType }]} size={18} tap={false} /></span>
+    : part.text));
 }
 
 /** A trailing slot of a row: a fixed width, so each kind of control lines up in its own column; no node leaves it empty at that width. */

@@ -28,11 +28,15 @@ const campaign = vi.hoisted(() => ({ value: undefined as unknown }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign.value }));
 
 describe('dice', () => {
-  it('draws the earlier d4 outline Robin kept (18.12.)', () => {
-    render(<DieButton expression="1d4+2" />);
-    const paths = screen.getByRole('button', { name: 'Roll 1d4 + 2' }).querySelectorAll('path');
-    expect(paths[0]).toHaveAttribute('d', 'M12 2.5 21 17.5 12 21.5 3 17.5Z');
-    expect(paths[0]).toHaveAttribute('vector-effect', 'non-scaling-stroke');
+  it('draws the die the formula rolls, filled, without a number', () => {
+    render(<><DieButton expression="1d4+2" /><DieButton expression="2d6" /></>);
+    const d4 = screen.getByRole('button', { name: 'Roll 1d4 + 2' }).querySelector('svg');
+    expect(d4).toHaveAttribute('data-die', '4');
+    expect(d4).toHaveAttribute('fill', 'currentColor');
+    // The drawings' own boxes: each die centred on its ink.
+    expect(d4).toHaveAttribute('viewBox', '-0.8 -4.05 37.6 37.6');
+    // The small d6 has its pips, so it is no empty checkbox.
+    expect(screen.getByRole('button', { name: 'Roll 2d6' }).querySelectorAll('circle')).toHaveLength(5);
   });
 
   it('shows two d20 with advantage or disadvantage, and says so', () => {

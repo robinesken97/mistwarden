@@ -53,7 +53,7 @@ describe('worked-out attacks on the sheet', () => {
     const section = within(actions());
     expect(section.getByText(/\+5 to hit, reach 5 ft\./)).toBeInTheDocument();
     expect(section.getByRole('button', { name: /To hit \+5/ })).toBeInTheDocument();
-    expect(section.getByText('1d8 + 3')).toBeInTheDocument();
+    expect(section.getByText((_, el) => !!el?.matches('[data-dice-term]') && el.textContent === '1d8 + 3')).toBeInTheDocument();
     const auto = section.getByRole('button', { name: 'How Longsword is worked out' });
     expect(auto.querySelector('svg')).toBeInTheDocument();
     expect(auto.textContent).toBe('');
