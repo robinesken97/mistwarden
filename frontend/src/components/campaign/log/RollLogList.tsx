@@ -33,7 +33,8 @@ export interface RollLogListProps {
  */
 const BOX = 1.9375;
 const BOX_WIDE = 2.9375;
-const HANG = 'max(0rem, calc((var(--roll-box) + 2.75rem - var(--log-column)) / 2))';
+// Rounded to the spacing scale's 4 px steps: it only opens room to the left, no centre moves with it.
+const HANG = 'round(max(0rem, calc((var(--roll-box) + 2.75rem - var(--log-column)) / 2)), .25rem)';
 const EVENT_COLUMN = '[&_.row-trail]:ml-(--log-hang) [&_.row-trail]:[--roll-result:var(--log-column)] [&_.row-trail_.grid.w-full]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]';
 
 export default function RollLogList({ items, userId, isGmRoller, events, below, style, pictures }: RollLogListProps) {
