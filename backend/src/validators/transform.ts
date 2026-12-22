@@ -15,5 +15,5 @@ export const FormStartSchema = z.object({
   ]),
 }).strict();
 
-/** `character.form.revert`, `character.form.view`. */
+/** `character.form.revert`, `character.form.view`, `character.form.options`. */
 export const FormCharacterSchema = z.object({ characterId: id }).strict();
