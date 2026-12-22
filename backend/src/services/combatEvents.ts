@@ -93,6 +93,7 @@ import type { GridType } from '../utils/tokenCentre';
 import { tokenDisplayName, tokenPublicName, UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import { extractCharacterHp } from '../utils/characterHp';
+import { rollsVisibleTo, unnamedTo, type StoredRollFacts } from '../utils/logVisibility';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
@@ -454,7 +455,8 @@ async function viewersFor(campaignId: string, event: CombatEvent, members: Reado
 async function viewersForEvents(campaignId: string, events: readonly CombatEvent[], members: ReadonlyArray<Member>): Promise<(event: CombatEvent) => (m: Member) => CombatViewer> {
   const mapOf = (event: CombatEvent) => (event.actor ?? event.targets[0]?.creature)?.mapId;
   const mapIds = [...new Set(events.flatMap((e) => mapOf(e) ?? []))];
-  const tables = new Map(await Promise.all(mapIds.map(async (id) => [id, await tableMap(campaignId, id)] as const)));
+  const maps = mapIds.length === 0 ? [] : await prisma.map.findMany({ where: { id: { in: mapIds }, campaignId }, select: MAP_SELECT });
+  const tables = new Map(maps.map((map) => [map.id, { map, tokens: readTokens(map.tokens) }]));
   const players = new Map(members.flatMap((m) => (m.userId && m.role !== 'GM' ? [[m.userId, m.role ?? 'SPECTATOR'] as const] : [])));
   const seen: Map<string, Seen> = await seenBy(campaignId, [...players].map(([userId, role]) => ({ userId, role })));
   const sheets = (await prisma.character.findMany({
@@ -1743,24 +1745,85 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   return events.flatMap((event) => projectCombatEvent(event, viewerOf(event)({ userId, role })) ?? []);
 }
 
+/** The event's own rolls, a target's saves aside. */
+const actorRolls = (event: CombatEvent): string[] => [event.roll, event.damage, event.heal].flatMap((r) => r?.rollId ?? []);
+
+/** What is read of an event's rolls to judge its past: who was told of its creatures as each was made. */
+const ROLL_THEN = { id: true, combatEventId: true, userId: true, secret: true, breakdown: true } as const satisfies Prisma.DiceRollSelect;
+type RollThen = Prisma.DiceRollGetPayload<{ select: typeof ROLL_THEN }>;
+
 /**
- * The stored rolls of combat events a member may not be sent (the dice history): those of an event they are not sent,
- * and a target's save roll where they are not sent it (readsSaveOf). By roll id.
+ * Whether what is stored with a creature's own roll says this member (no GM) was not sent the creature by name as it was
+ * made. `toldToken` says so for a secret roll too, but lists nobody else for a creature whose name was kept from the
+ * table (`realName`), so that one is not judged by it.
  */
-export async function combatRollsKeptFrom(campaignId: string, userId: string, role: string | undefined, eventIds: readonly string[]): Promise<Set<string>> {
+function unnamedThen(creature: CombatCreature, roll: RollThen | undefined, userId: string): boolean {
+  if (!roll) return false;
+  const { fight } = (roll.breakdown ?? {}) as StoredRollFacts;
+  return unnamedTo(roll, userId, false) || (!creature.realName && fight?.tokenId === creature.tokenId && !!fight.toldToken && !fight.toldToken.includes(userId));
+}
+
+/**
+ * A member (no GM) as they stand now, less the creatures of a stored event that its rolls say they were not sent by name
+ * when it was made: one shown, or handed to them, since then stays masked (projectCombatEvent). What no roll tells is
+ * judged by the present alone.
+ */
+function viewerThen(event: CombatEvent, viewer: CombatViewer, rolls: ReadonlyMap<string, RollThen>, userId: string): CombatViewer {
+  const { actor, turn } = event;
+  const own = actorRolls(event).flatMap((id) => rolls.get(id) ?? []);
+  const gone = new Set(event.targets.filter((t) => unnamedThen(t.creature, rolls.get(t.roll?.rollId ?? ''), userId)).map((t) => t.creature.tokenId));
+  // A secret roll of an event that is not: its creature was hidden then (services/dice.ts).
+  if (actor && own.some((r) => unnamedThen(actor, r, userId) || (r.secret && !event.secret && r.userId !== userId))) gone.add(actor.tokenId);
+  const toldTurn = turn && [...rolls.values()].map((r) => ((r.breakdown ?? {}) as StoredRollFacts).fight).find((f) => f?.turn?.tokenId === turn.tokenId)?.toldTurn;
+  if (toldTurn && (!Object.hasOwn(toldTurn, userId) || toldTurn[userId] === UNKNOWN_CREATURE)) gone.add(turn.tokenId);
+  if (gone.size === 0 || !viewer.seen) return viewer;
+  const less = (ids: Set<string>) => new Set([...ids].filter((id) => !gone.has(id)));
+  return {
+    ...viewer,
+    controlsActor: viewer.controlsActor && !gone.has(actor?.tokenId ?? ''),
+    seen: { ...viewer.seen, tokenIds: less(viewer.seen.tokenIds), controlled: less(viewer.seen.controlled) },
+  };
+}
+
+/**
+ * Stored events as this member is sent them from the past, and which of their rolls are kept from them (`kept`, by roll
+ * id): the one rule of the log and the dice history. As the member stands now, and never more than what is stored says
+ * they were sent then (viewerThen); a secret event only where a roll of its actor is theirs to read (rollsVisibleTo), so
+ * a creature's new owner is not told what it did before. An event that cannot be read is left out with all its rolls.
+ * A fixed number of queries, however many events.
+ */
+export async function pastCombatEvents(campaignId: string, member: { userId: string; role: string | undefined }, rows: ReadonlyArray<{ id: string; data: unknown }>): Promise<{ sent: Map<string, CombatEventSent>; kept: Set<string> }> {
+  const sent = new Map<string, CombatEventSent>();
   const kept = new Set<string>();
-  if (role === 'GM' || eventIds.length === 0) return kept;
-  const rows = await prisma.combatEvent.findMany({ where: { campaignId, id: { in: [...new Set(eventIds)] } }, select: { id: true, data: true, rolls: { select: { id: true } } } });
-  for (const row of rows) {
-    const parsed = CombatEventSchema.safeParse(row.data);
-    const rollIds = row.rolls.map((r) => r.id);
-    if (!parsed.success) { for (const id of rollIds) kept.add(id); continue; }
-    const event = parsed.data;
-    const viewer = (await viewersFor(campaignId, event, [{ userId, role }]))({ userId, role });
-    if (!projectCombatEvent(event, viewer)) { for (const id of rollIds) kept.add(id); continue; }
-    for (const t of event.targets) {
-      if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
-    }
+  if (rows.length === 0) return { sent, kept };
+  const isGm = member.role === 'GM';
+  const events = new Map(rows.flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [[row.id, parsed.data] as const] : []; }));
+  const where = { campaignId, combatEventId: { in: rows.map((r) => r.id) } };
+  const [viewerOf, rolls, readable] = await Promise.all([
+    viewersForEvents(campaignId, [...events.values()], [member]),
+    prisma.diceRoll.findMany({ where, select: ROLL_THEN }),
+    isGm ? [] : prisma.diceRoll.findMany({ where: { ...where, ...rollsVisibleTo(member.userId, false) }, select: { id: true } }),
+  ]);
+  const readableIds = new Set(readable.map((r) => r.id));
+  const rollsOf = new Map(rows.map((r) => [r.id, new Map<string, RollThen>()]));
+  for (const roll of rolls) rollsOf.get(roll.combatEventId!)!.set(roll.id, roll);
+  for (const { id } of rows) {
+    const event = events.get(id);
+    const own = rollsOf.get(id)!;
+    const now = event && viewerOf(event)(member);
+    const viewer = event && now && !isGm ? viewerThen(event, now, own, member.userId) : now;
+    const shown = event && viewer && (isGm || !event.secret || actorRolls(event).some((rollId) => readableIds.has(rollId))) ? projectCombatEvent(event, viewer) : null;
+    if (!event || !viewer || !shown) { for (const rollId of own.keys()) kept.add(rollId); continue; }
+    sent.set(id, shown);
+    if (isGm) continue;
+    for (const t of event.targets) if (t.roll?.rollId && !readsSaveOf(viewer, t.creature.tokenId)) kept.add(t.roll.rollId);
   }
-  return kept;
+  return { sent, kept };
+}
+
+/** The stored rolls of combat events a member may not be sent (the dice history), by roll id: pastCombatEvents' `kept`. A GM is kept from none. */
+export async function combatRollsKeptFrom(campaignId: string, userId: string, role: string | undefined, eventIds: readonly string[]): Promise<Set<string>> {
+  if (role === 'GM' || eventIds.length === 0) return new Set();
+  const rows = await prisma.combatEvent.findMany({ where: { campaignId, id: { in: [...new Set(eventIds)] } }, select: { id: true, data: true } });
+  return (await pastCombatEvents(campaignId, { userId, role }, rows)).kept;
 }
