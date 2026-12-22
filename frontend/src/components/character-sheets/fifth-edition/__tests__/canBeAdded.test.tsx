@@ -15,6 +15,7 @@ import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { rollKindLabel, rollParts } from '@/utils/rollKinds';
+import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
@@ -76,6 +77,14 @@ describe('the Can be added block', () => {
     expect(screen.getByRole('button', { name: 'Damage 1d4+4' })).toBeTruthy();
   });
 
+  it('after a natural 20 the added dice are rolled twice, as the row says', async () => {
+    const onRollDamage = vi.fn();
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(rogue)} turn={{ data: rogue }} critFor="Dagger" onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    await userEvent.click(within(dagger()).getByRole('button', { name: 'Add Sneak Attack to Dagger' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Crit damage 2d4+4+6d6' }));
+    expect(onRollDamage).toHaveBeenLastCalledWith('2d4+4+6d6', 'Dagger Damage (piercing, Sneak Attack +6d6, Critical)', [{ expression: '2d4+4', type: 'piercing' }, { expression: '6d6', type: 'piercing' }]);
+  });
+
   it('the opened weapon shows the same block, still once', () => {
     list(vi.fn(), [mark], true);
     expect(within(dagger()).getAllByRole('listitem')).toHaveLength(2);
@@ -124,6 +133,46 @@ describe('dice added to a damage roll', () => {
     draw(smiter(11, 'Javelin', features));
     expect(addedTo('Javelin').getByRole('button', { name: 'Add Divine Smite to Javelin' })).toBeTruthy();
     expect(addedTo('Javelin').getByRole('button', { name: 'Add Improved Divine Smite to Javelin' })).toBeTruthy();
+  });
+});
+
+describe('which weapon a feature\'s dice are offered on', () => {
+  const sheet = (name: string, cls: string, weapons: string[], stats = { strength: { score: 16 }, dexterity: { score: 14 } }) => ({
+    ...rogue, classes: [{ name: cls, level: 8 }], level: 8, stats, inventory: weapons.map((weapon) => ({ name: weapon, equipped: true })),
+    featuresAndTraits: [{ name, description: '', ...srdFeatureBlocks(name) }],
+  }) as unknown as FifthEditionCharacterData;
+  const offered = (data: FifthEditionCharacterData, weapon: string, name: string, onRollDamage = vi.fn()) => {
+    cleanup();
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(data)} turn={{ data }} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    const block = screen.queryByRole('list', { name: `Can be added on ${weapon}` });
+    return block ? within(block).queryByRole('button', { name: `Add ${name} to ${weapon}` }) : null;
+  };
+
+  it('Rage: on a melee attack made with Strength only', () => {
+    const rager = sheet('Rage', 'Barbarian', ['Greataxe', 'Longbow']);
+    expect(offered(rager, 'Greataxe', 'Rage')).toBeTruthy();
+    expect(offered(rager, 'Longbow', 'Rage')).toBeNull();
+    // A finesse weapon swung with Dexterity.
+    expect(offered(sheet('Rage', 'Barbarian', ['Rapier'], { strength: { score: 10 }, dexterity: { score: 16 } }), 'Rapier', 'Rage')).toBeNull();
+  });
+
+  it('a feature named "Sneak Attack (2d6)" follows the Sneak Attack rule, and the log reads its damage types', async () => {
+    const data = sheet('Sneak Attack (2d6)', 'Rogue', ['Dagger', 'Greataxe']);
+    expect(offered(data, 'Greataxe', 'Sneak Attack (2d6)')).toBeNull();
+    const onRollDamage = vi.fn();
+    await userEvent.click(offered(data, 'Dagger', 'Sneak Attack (2d6)', onRollDamage)!);
+    await userEvent.click(screen.getAllByRole('button', { name: /^Damage 1d4/ })[0]);
+    const { kind, label } = rollKindLabel({ purpose: onRollDamage.mock.lastCall![1] });
+    expect(rollParts(kind, label)).toMatchObject({ what: 'Dagger', damageTypes: ['piercing'], terms: [{ text: 'Sneak Attack +4d6' }] });
+  });
+
+  it('Divine Strike is radiant, a stored block without a type too', async () => {
+    const data = sheet('Divine Strike', 'Cleric', ['Mace']);
+    delete (data.featuresAndTraits![0] as { rider?: { type?: string } }).rider!.type;
+    const onRollDamage = vi.fn();
+    await userEvent.click(offered(data, 'Mace', 'Divine Strike', onRollDamage)!);
+    await userEvent.click(screen.getAllByRole('button', { name: /^Damage 1d6/ })[0]);
+    expect(onRollDamage.mock.lastCall![2]).toEqual([{ expression: '1d6+3', type: 'bludgeoning' }, { expression: '1d8', type: 'radiant' }]);
   });
 });
 
@@ -225,6 +274,16 @@ describe('a spell that adds dice and is not running', () => {
     expect(rows.queryByRole('button', { name: 'Cast Divine Favor' })).toBeNull();
   });
 
+  it('switched off by hand, stays off for this cast and is on again at the next one', async () => {
+    const view = draw(casting(), [favor]);
+    const toggle = () => addedTo('Unarmed Strike').getByRole('switch', { name: 'Divine Favor on Unarmed Strike' });
+    await userEvent.click(toggle());
+    view.rerender(sheetList(casting(), [{ ...favor }]));
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    view.rerender(sheetList(casting(), [{ ...favor, id: 'fx-favor-2' }]));
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+  });
+
   it('keeps every row in its place when its spell starts running: the sheet\'s spell order', () => {
     const both = { ...paladin, featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }], spellcasting: { ...paladin.spellcasting, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: 'Hunter\u2019s Mark', level: 1, prepared: true }] } } as unknown as FifthEditionCharacterData;
     const order = (applied: EffectView[]) => {
@@ -271,5 +330,30 @@ describe('casting from the weapon on the sheet', () => {
     const there = await cast(live, () => screen.getByRole('button', { name: 'Cast Divine Favor' }));
     expect(here).toEqual(there);
     expect(live.cast).toHaveBeenCalledTimes(2);
+  });
+
+  it('a running spell only the DM sees keeps its switch, off and not to press, and is neither cast again nor in an open roll', () => {
+    const initial = useGameStore.getState();
+    const sheet = fifthEditionCharacter({ ...paladin, spellcasting: { ...paladin.spellcasting, spells: [{ name: "Hunter's Mark", level: 1, prepared: true }] } });
+    /** The spell's row under the dagger, and the dagger's damage. */
+    const drawn = (secret: boolean) => {
+      cleanup();
+      useGameStore.setState({ effects: [{ ...mark, targetCharacterId: sheet.id, hidden: true, effect: { ...mark.effect, markTargetId: 'orc' } } as unknown as EffectView], tokens: { orc: { id: 'orc', characterId: 'orc', name: 'Orc' } } as never, selectedTokenId: 'orc' });
+      render(<FifthEditionCharacterView character={sheet} live={liveStub()} onRoll={vi.fn()} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} />);
+      expect(screen.queryByRole('button', { name: "Cast Hunter's Mark" })).toBeNull();
+      const row = addedTo('Dagger').getByRole('switch', { name: "Hunter's Mark on Dagger" });
+      return { row, said: row.closest('li')!.textContent, damage: screen.getAllByRole('button', { name: /^Damage 1d4/ })[0].getAttribute('aria-label') };
+    };
+    try {
+      const open = drawn(false);
+      expect(open.row).not.toBeChecked();
+      expect(open.row).toBeDisabled();
+      expect(open.said).toContain('Hidden, not counted in open rolls.');
+      expect(open.damage).not.toContain('1d6');
+      const secret = drawn(true);
+      expect(secret.row).toBeChecked();
+      expect(secret.said).not.toContain('Hidden');
+      expect(secret.damage).toContain('1d6');
+    } finally { useGameStore.setState(initial, true); }
   });
 });

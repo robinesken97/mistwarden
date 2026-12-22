@@ -11,6 +11,8 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
 import CharacterRollPicker from '../CharacterRollPicker';
 import { anyMenuShown, menuOpened, whenMenuOpens } from '@/components/ui/openMenus';
+import { useGameStore } from '@/stores/gameStore';
+import type { EffectView } from '@/types/effects';
 import type { Character, CharacterData, GameSystem } from '@/types';
 
 // The campaign the picker reads its rules from; none set is the Rules tab's defaults (auto).
@@ -352,5 +354,41 @@ describe('the heading over a character\'s first group of rolls', () => {
     picker(maren);
     expect(screen.getByText('Abilities')).toBeInTheDocument();
     expect(screen.queryByText('Characteristics')).toBeNull();
+  });
+});
+
+describe('the effects the table put on the character', () => {
+  const initial = useGameStore.getState();
+  afterEach(() => useGameStore.setState(initial, true));
+  const kael = {
+    ...maren, gameSystem: 'FIFTH_EDITION' as GameSystem,
+    data: {
+      class: 'Fighter', level: 1, proficiencyBonus: 2, stats: { strength: { score: 10, modifier: 0 }, wisdom: { score: 10, modifier: 0 } },
+      savingThrows: { wisdom: { modifier: 0, proficient: false } }, skills: {},
+      inventory: [{ name: 'Mace', equipped: true, quantity: 1 }],
+    } as unknown as CharacterData,
+  };
+  /** What a Wisdom save and an attack of the picker roll with this effect on the character. */
+  const rolls = (over: Partial<EffectView>) => {
+    const modifiers = [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }, { kind: 'bonus', target: 'save.wis', amount: 3 }, { kind: 'bonus', target: 'attack.all', amount: 5 }, { kind: 'roll', on: { kind: 'save' }, mode: 'adv' }];
+    useGameStore.setState({ effects: [{ id: 'e1', targetCharacterId: kael.id, pending: false, effect: { name: 'Boon', source: { kind: 'spell', name: 'Boon' }, modifiers }, ...over } as unknown as EffectView] });
+    return [/^Wisdom Save/, /^Mace \(Attack/].map((name) => {
+      const onRoll = vi.fn();
+      const { unmount } = render(<CharacterRollPicker character={kael} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+      fireEvent.click(screen.getByRole('button', { name }));
+      unmount();
+      return onRoll.mock.calls[0][0] as string;
+    });
+  };
+
+  it('count in its rolls, dice, bonus and advantage, as on the sheet', () => {
+    expect(rolls({})).toEqual(['2d20kh1+1d4+3', '1d20+7']);
+  });
+
+  it('do not count while they wait for the GM, are on someone else or are GM-only', () => {
+    const plain = ['1d20+0', '1d20+2'];
+    expect(rolls({ pending: true })).toEqual(plain);
+    expect(rolls({ hidden: true })).toEqual(plain);
+    expect(rolls({ targetCharacterId: 'other' })).toEqual(plain);
   });
 });

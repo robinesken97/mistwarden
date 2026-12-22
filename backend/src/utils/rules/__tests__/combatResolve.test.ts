@@ -49,6 +49,11 @@ describe('damage after a save and the defenses', () => {
     expect(damageForOutcome(fire, 'fail', 'half')).toEqual({ parts: [{ amount: 28, type: 'fire' }], half: false });
     expect(damageForOutcome(fire, 'success', 'none')).toBeNull();
     expect(damageForOutcome(fire, 'miss', 'half')).toBeNull();
+    // Evasion: only where a success would halve, and never where the outcome is the GM's call.
+    expect(damageForOutcome(fire, 'success', 'half', true)).toBeNull();
+    expect(damageForOutcome(fire, 'fail', 'half', true)).toEqual({ parts: [{ amount: 14, type: 'fire' }], half: true });
+    expect(damageForOutcome(fire, 'fail', 'none', true)).toEqual({ parts: [{ amount: 28, type: 'fire' }], half: false });
+    expect(damageForOutcome(fire, null, 'half', true)).toEqual({ parts: [{ amount: 28, type: 'fire' }], half: false });
     expect(halveParts([{ amount: 5, type: 'fire' }, { amount: 5, type: 'cold' }])).toEqual([{ amount: 3, type: 'fire' }, { amount: 2, type: 'cold' }]);
     expect(halveParts([{ amount: 7, type: 'fire' }]).reduce((s, p) => s + p.amount, 0)).toBe(3);
   });

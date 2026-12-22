@@ -31,8 +31,8 @@ import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup
 import { readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
 import { RollPartsTip } from './RollPartsTip';
 
-/** Roll at the table, a damage roll with its typed parts; resolves whether the roll was made, when the host can tell. */
-export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[]) => void | Promise<boolean>;
+/** Roll at the table, a damage roll with its typed parts, `weapon` where Great Weapon Fighting may reroll it; resolves whether the roll was made, when the host can tell. */
+export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[], weapon?: boolean) => void | Promise<boolean>;
 
 /** What marks an element as a d20 test the roll menu offers. */
 const ROLL_TARGET = '[data-roll]';

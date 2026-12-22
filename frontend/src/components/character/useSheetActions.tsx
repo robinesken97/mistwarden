@@ -47,7 +47,7 @@ import { deathSpellHint } from '@/utils/rules/effects/revival';
 import { useDeathSaves, useSheetShowsDeathSaves } from './useDeathSaves';
 import { useConcentrationSave } from './useConcentrationSave';
 import { deathSavesMode, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
-import { collectModifiers, hpMaxBonus } from '@/utils/rules/effects/evaluate';
+import { collectModifiers, hpMaxBonus, rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { maximizedDice, OVERCHANNEL, overchannelSelfDamage } from '@/utils/rules/effects/castingOptions';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { useEffectsOfCharacter, useGameStore, useTokenConditions } from '@/stores/gameStore';
@@ -123,7 +123,7 @@ export interface SheetActionProps {
   /** How the campaign levels; absent for a sheet without one, which shows its XP as it always did. */
   advancement?: Advancement;
   /** The campaign's automation and rule parameters, for conditions on rolls and exhaustion on speed, and the conditions on the character's tokens. */
-  rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; edition?: string };
+  rollRules: { automation?: unknown; rules?: unknown; tokenConditions?: string[]; secret?: boolean; edition?: string };
   /** The d20s a foretelling feature rolled: used on a roll, spent on another's, rolled again, typed in. For the owner and the GM. */
   foretold?: SheetForetold;
   /** Rolls a row of the roll menu that spends a feature; absent where the sheet cannot roll or the viewer may not spend. */
@@ -184,6 +184,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   // A condition set on the token (the GM's Poisoned, an effect such as Blessed) counts on the sheet's rolls as one ticked there.
   const tokenConditions = useTokenConditions(character.id);
   const tableEffects = useEffectsOfCharacter(character.id);
+  // As the server decides it (services/dice.ts): a hidden token's roll is secret where the request does not say.
+  const secretRoll = useGameStore((s) => rollContext?.secret ?? (rollContext?.tokenId ? s.tokens[rollContext.tokenId]?.visible === false : false));
   // The table's effects in force on the character: what the hit point maximum reads (Aid).
   const inForce = tableEffects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
   const [pendingHeal, setPendingHeal] = useState<PendingHeal | null>(null);
@@ -469,7 +471,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     local: {
       roll: rollTotal && (async (save) => {
         const worked = fifthEditionSaveBreakdown(sheetNow, 'constitution');
-        const inMode = applyRollMode(`1d20${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, character.gameSystem);
+        const dice = rollDiceExpression(rollDiceTerms(['save.con', 'save.all'], collectModifiers({ sheet: sheetNow }), sheetNow));
+        const inMode = applyRollMode(`1d20${dice}${formatModifier(worked.total)}`, 'Constitution Save (Concentration)', rollMode, character.gameSystem);
         const total = await rolled(inMode.expression, inMode.purpose);
         if (total === null) return null;
         const passed = total >= save.dc;
@@ -628,7 +631,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onAdjustInspiration: canEdit && isGm ? adjustInspirationBy : undefined,
     live,
     advancement,
-    rollRules: { automation, rules, tokenConditions, edition: campaign?.edition },
+    rollRules: { automation, rules, tokenConditions, secret: secretRoll, edition: campaign?.edition },
     // What it spends is taken off the sheet by the server; the sheet is read again once the roll is made.
     rollWithDie: canEdit && rollWithDie ? (use, expression, purpose) => {
       setSheetProblem(null);

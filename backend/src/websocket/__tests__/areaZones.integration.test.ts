@@ -28,6 +28,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, expectNoEvent, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { readTokens, toJson } from '../../utils/prisma-json';
+import { SRD_SPECIES_FEATURES } from '../../utils/rules/effects/srdFeatures.species';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { onAreaTurn, passAreaTime, withAreaWalls, zonesAfterAreaRule } from '../../services/areaZones';
 import { tokensSentTo } from '../../utils/spirit-layer';
@@ -372,6 +373,45 @@ describe('a passed save on a zone', () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(goblin, 15, 15, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { abilities: { wis: 10 } } })]) } });
     const plain = await passedOn({ label: `Nameless ${runId}` });
     expect(plain.amount).toBe(Math.floor(plain.rolled! / 2));
+  });
+});
+
+describe('Evasion in a zone', () => {
+  it('takes nothing on a passed Dexterity save and half on a failed one', async () => {
+    await setMode('auto');
+    const { x, y } = centre(10, 10);
+    for (const [saveDc, share] of [[1, 0], [30, 0.5]]) {
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok(goblin, 15, 15, { disposition: 'hostile', hp: { current: 60, max: 60, temp: 0 }, statBlock: { abilities: { dex: 10 }, traits: [{ name: 'Evasion', description: '' }] } })]) } });
+      await place(gm, { effect: 'damage', label: `Flames ${saveDc}`, damage: '4d10', damageType: 'fire', saveAbility: 'dex', saveDc, anchorX: x, anchorY: y });
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(goblin, 10, 10);
+      const event = await told;
+      expect(event.amount).toBe(Math.floor(event.rolled! * share));
+    }
+  });
+});
+
+describe('what a save on a zone is against', () => {
+  it('counts a dwarf\'s advantage against poison in a poison cloud, and not in fire', async () => {
+    await setMode('auto');
+    const before = (await prisma.character.findUniqueOrThrow({ where: { id: paladinChar } })).data;
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson({ ...(before as object), featuresAndTraits: [{ name: 'Dwarven Resilience', description: '', ...SRD_SPECIES_FEATURES['species:dwarf:dwarven resilience'] }] }) } });
+    const { x, y } = centre(10, 10);
+    const saves: string[] = [];
+    for (const damageType of ['poison', 'fire']) {
+      await place(gm, { effect: 'damage', label: `Cloud ${damageType}`, damage: '1d4', damageType, saveAbility: 'con', saveDc: 10, anchorX: x, anchorY: y });
+      const told = waitForEvent<AreaDamageEvent>(gm, 'area.damage', DAMAGE_WAIT_MS);
+      await move(paladin, 10, 10);
+      await told;
+      saves.push((await prisma.diceRoll.findFirstOrThrow({ where: { campaignId, kind: 'save' }, orderBy: { rolledAt: 'desc' } })).expression.slice(0, 7));
+      await prisma.mapArea.deleteMany({ where: { mapId } });
+      await prisma.activeEffect.deleteMany({ where: { campaignId } });
+      await move(paladin, 2, 2);
+    }
+    await prisma.character.update({ where: { id: paladinChar }, data: { data: toJson(before) } });
+    expect(saves).toEqual(['2d20kh1', expect.stringMatching(/^1d20/)]);
   });
 });
 

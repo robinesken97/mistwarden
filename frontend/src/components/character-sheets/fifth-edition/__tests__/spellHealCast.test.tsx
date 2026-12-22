@@ -4,6 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
+import { NO_DAMAGE_ON_CAST } from '@/utils/spellDice';
 import type { SheetLive } from '../sheetLive';
 
 /** The cast window's own Cast button, which finishes: the row's button is out of sight while the window is open. */
@@ -139,6 +140,9 @@ describe('casting a healing spell', () => {
     pick(5);
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 5 }));
     expect(cast.mock.calls[0][0].damage).toBeUndefined();
+  });
+  it.each(['Phantasmal Killer', 'Flame Blade', 'Faithful Hound', 'Delayed Blast Fireball'])('%s deals its damage after the cast, never with it', (name) => {
+    expect(NO_DAMAGE_ON_CAST.has(name)).toBe(true);
   });
   it('a higher slot rolls the base damage with the cast where the higher level text adds no dice (Harm)', () => {
     const { cast } = open([], { spells: [{ name: 'Harm', level: 6, prepared: true, librarySpellId: 'x' }], slots: { 7: { total: 1, expended: 0 } }, name: 'Harm' });
