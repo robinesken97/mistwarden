@@ -160,7 +160,7 @@ export function useMapControls(config: MapControlsConfig) {
    * centred fit has.
    */
   const fitToScreen = useCallback(
-    (canvasWidth: number, canvasHeight: number, fill = false, focus?: { x: number; y: number }) => {
+    (canvasWidth: number, canvasHeight: number, fill = false, focus?: { x: number; y: number }, at: { x: number; y: number } = { x: 0, y: 0 }) => {
       if (!canvasWidth || !canvasHeight) return;
 
       const mapWidthPx = mapWidth * gridSize;
@@ -182,7 +182,8 @@ export function useMapControls(config: MapControlsConfig) {
       const panX = along(canvasWidth, mapWidthPx, focus?.x);
       const panY = along(canvasHeight, mapHeightPx, focus?.y);
 
-      setView(fitZoom, { x: panX, y: panY });
+      // `at` is where that area begins on the canvas, past what lies over the map.
+      setView(fitZoom, { x: at.x + panX, y: at.y + panY });
     },
     [mapWidth, mapHeight, gridSize, clampZoom, setView]
   );

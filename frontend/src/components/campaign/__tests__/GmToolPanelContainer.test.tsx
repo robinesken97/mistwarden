@@ -12,6 +12,7 @@ import { render, fireEvent, screen, act, within } from '@testing-library/react';
 import { createRef, useRef } from 'react';
 import GmToolPanelContainer, { StackHandle } from '../GmToolPanelContainer';
 import type { TopBand } from '../map/toolbarLayout';
+import type { MapCover } from '@/stores/tableChromeStore';
 
 describe('GmToolPanelContainer', () => {
   // With a height limit on the stack, the panels shrank to fit it, cutting
@@ -112,13 +113,13 @@ const box = (left: number, top: number, width: number, height: number) =>
  * The stack inside a map container at (100, 50) of 800 by 600 pixels, the
  * stack itself 200 by 300. `resize` changes the container's size.
  */
-function renderInMap(extra: { topLimit?: number } = {}) {
+function renderInMap(extra: { topLimit?: number; cover?: MapCover } = {}) {
   let mapBox = box(100, 50, 800, 600);
   function Map({ band, hidden = false }: { band: TopBand | null; hidden?: boolean }) {
     const ref = useRef<HTMLDivElement>(null);
     return (
       <div ref={ref} data-testid="map">
-        <GmToolPanelContainer containerRef={ref} band={band} hidden={hidden} topLimit={extra.topLimit}><p>Lights</p></GmToolPanelContainer>
+        <GmToolPanelContainer containerRef={ref} band={band} hidden={hidden} topLimit={extra.topLimit} cover={extra.cover}><p>Lights</p></GmToolPanelContainer>
       </div>
     );
   }
@@ -170,6 +171,18 @@ describe('moving the DM tool panels', () => {
     drag(-2000, 2000);
     expect(stack.style.left).toBe('0px');
     expect(stack.style.top).toBe('300px');
+  });
+
+  it('keeps a dragged stack out from under what covers the map', () => {
+    const cover = { top: 40, right: 120, bottom: 60, left: 90 };
+    const { stack, drag } = renderInMap({ cover });
+    drag(-2000, 2000);
+    // The map is 800 by 600 and the stack 200 by 300.
+    expect(stack.style.left).toBe('90px');
+    expect(stack.style.top).toBe('240px');
+    drag(2000, -2000);
+    expect(stack.style.left).toBe('480px');
+    expect(stack.style.top).toBe('40px');
   });
 
   it('brings the stack back onto the map when the map shrinks', () => {

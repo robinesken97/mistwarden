@@ -14,6 +14,7 @@ import { createContext, useContext, useState, useRef, useCallback, useEffect, ty
 import { GripHorizontal, X } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { stackCornerTop, type TopBand } from './map/toolbarLayout';
+import { NO_COVER, type MapCover } from '@/stores/tableChromeStore';
 
 interface GmToolPanelContainerProps {
   children: ReactNode;
@@ -43,6 +44,8 @@ interface GmToolPanelContainerProps {
   label?: string | null;
   /** Its place before it is dragged, in px from the map's top and right edges: on the wide layout, left of the rail. */
   corner?: { top: number; right: number };
+  /** What lies over the map's sides: a drag leaves the stack in the rest. */
+  cover?: MapCover;
 }
 
 /**
@@ -100,7 +103,7 @@ export function StackHandle({ children }: { children: ReactNode }) {
   );
 }
 
-export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, onHide, topLimit = 0, roomBelow, label = 'DM tools', corner: cornerAt }: GmToolPanelContainerProps) {
+export default function GmToolPanelContainer({ children, containerRef, band = null, hidden = false, onHide, topLimit = 0, roomBelow, label = 'DM tools', corner: cornerAt, cover = NO_COVER }: GmToolPanelContainerProps) {
   // Where the stack was dropped, in pixels from the map container's top left
   // corner; null for its place in the top right corner. It was fixed to the
   // window, so it stayed put when the map moved or shrank and could be left
@@ -121,10 +124,10 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     if (map.width === 0 || map.height === 0) return { x, y };
     const stack = panel.getBoundingClientRect();
     return {
-      x: Math.max(0, Math.min(x, map.width - stack.width)),
-      y: Math.max(topLimit, Math.min(y, map.height - stack.height)),
+      x: Math.max(cover.left, Math.min(x, map.width - cover.right - stack.width)),
+      y: Math.max(topLimit, cover.top, Math.min(y, map.height - cover.bottom - stack.height)),
     };
-  }, [containerRef, topLimit]);
+  }, [containerRef, topLimit, cover]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
