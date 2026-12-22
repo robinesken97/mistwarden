@@ -12,6 +12,7 @@ import { render, fireEvent, screen, act, within } from '@testing-library/react';
 import { createRef, useRef } from 'react';
 import GmToolPanelContainer, { StackHandle } from '../GmToolPanelContainer';
 import type { TopBand } from '../map/toolbarLayout';
+import type { MapCover } from '@/stores/tableChromeStore';
 
 describe('GmToolPanelContainer', () => {
   // With a height limit on the stack, the panels shrank to fit it, cutting
@@ -112,26 +113,32 @@ const box = (left: number, top: number, width: number, height: number) =>
  * The stack inside a map container at (100, 50) of 800 by 600 pixels, the
  * stack itself 200 by 300. `resize` changes the container's size.
  */
-function renderInMap(extra: { topLimit?: number } = {}) {
+function renderInMap(extra: { topLimit?: number; cover?: MapCover } = {}) {
   let mapBox = box(100, 50, 800, 600);
-  function Map({ band, hidden = false }: { band: TopBand | null; hidden?: boolean }) {
+  // As drawn, and its content's, which a maxHeight squeeze leaves alone.
+  let height = 300;
+  let content = 300;
+  function Map({ band, hidden = false, cover = extra.cover }: { band: TopBand | null; hidden?: boolean; cover?: MapCover }) {
     const ref = useRef<HTMLDivElement>(null);
     return (
       <div ref={ref} data-testid="map">
-        <GmToolPanelContainer containerRef={ref} band={band} hidden={hidden} topLimit={extra.topLimit}><p>Lights</p></GmToolPanelContainer>
+        <GmToolPanelContainer containerRef={ref} band={band} hidden={hidden} topLimit={extra.topLimit} cover={cover}><p>Lights</p></GmToolPanelContainer>
       </div>
     );
   }
   const { rerender } = render(<Map band={null} />);
   const setBand = (band: TopBand | null) => rerender(<Map band={band} />);
   const setHidden = (hidden: boolean) => rerender(<Map band={null} hidden={hidden} />);
+  const setCover = (cover?: MapCover) => rerender(<Map band={null} cover={cover} />);
+  const setHeight = (next: number, ofContent = next) => { height = next; content = ofContent; };
   const map = screen.getByTestId('map');
   const stack = map.firstElementChild as HTMLElement;
   map.getBoundingClientRect = () => mapBox;
+  Object.defineProperty(stack, 'scrollHeight', { get: () => content });
   stack.getBoundingClientRect = () => {
     const left = parseFloat(stack.style.left);
     const top = parseFloat(stack.style.top);
-    return Number.isNaN(left) ? box(mapBox.right - 208, mapBox.top + 56, 200, 300) : box(mapBox.left + left, mapBox.top + top, 200, 300);
+    return Number.isNaN(left) ? box(mapBox.right - 208, mapBox.top + 56, 200, height) : box(mapBox.left + left, mapBox.top + top, 200, height);
   };
   const handle = screen.getByTitle(/Drag to move the panels/);
   const drag = (dx: number, dy: number) => {
@@ -143,7 +150,7 @@ function renderInMap(extra: { topLimit?: number } = {}) {
     mapBox = box(100, 50, width, height);
     act(() => { window.dispatchEvent(new Event('resize')); });
   };
-  return { stack, handle, drag, resize, setBand, setHidden };
+  return { stack, handle, drag, resize, setBand, setHidden, setCover, setHeight };
 }
 
 // A dragged stack was fixed to the window: it stayed where it was dropped
@@ -172,11 +179,54 @@ describe('moving the DM tool panels', () => {
     expect(stack.style.top).toBe('300px');
   });
 
+  it('keeps a dragged stack out from under what covers the map', () => {
+    const cover = { top: 40, right: 120, bottom: 60, left: 90 };
+    const { stack, drag } = renderInMap({ cover });
+    drag(-2000, 2000);
+    // The map is 800 by 600 and the stack 200 by 300.
+    expect(stack.style.left).toBe('90px');
+    expect(stack.style.top).toBe('240px');
+    drag(2000, -2000);
+    expect(stack.style.left).toBe('480px');
+    expect(stack.style.top).toBe('40px');
+  });
+
   it('brings the stack back onto the map when the map shrinks', () => {
     const { stack, drag, resize } = renderInMap();
     drag(0, 250);
     resize(500, 400);
     expect(stack.style.left).toBe('300px');
+    expect(stack.style.top).toBe('100px');
+  });
+
+  // The dock opening over a dragged stack moved it up for good.
+  it('returns the stack to where it was dropped once the cover or a smaller map gives the room back', () => {
+    const { stack, drag, resize, setCover, setHeight } = renderInMap();
+    drag(-300, 200);
+    expect(stack.style.top).toBe('256px');
+
+    setCover({ top: 0, right: 0, bottom: 338, left: 0 });
+    expect(stack.style.top).toBe('0px');
+    // Moved up it has room to grow, which must not move where it was dropped.
+    setHeight(400);
+    setCover(undefined);
+    expect(stack.style.top).toBe('256px');
+
+    resize(500, 400);
+    expect(stack.style.top).toBe('100px');
+    resize(800, 600);
+    expect(stack.style.top).toBe('256px');
+    expect(stack.style.left).toBe('292px');
+  });
+
+  // The dock squeezes the stack before it is measured, which left it squeezed where it was.
+  it('moves a squeezed stack up to show the height it was dropped with', () => {
+    const { stack, drag, setCover, setHeight } = renderInMap();
+    drag(-300, 200);
+
+    setHeight(96, 300);
+    setCover({ top: 0, right: 0, bottom: 200, left: 0 });
+
     expect(stack.style.top).toBe('100px');
   });
 

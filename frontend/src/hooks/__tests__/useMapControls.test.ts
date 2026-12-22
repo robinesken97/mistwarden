@@ -207,6 +207,29 @@ describe('pinching', () => {
 });
 
 // The keyboard pans a selected token back into sight.
+describe('a zoom floor that rose over the view', () => {
+  it('is not zoomed in to by zooming out, only by zooming in', () => {
+    const { result, rerender } = renderHook(
+      ({ minZoom }) => useMapControls({ ...CONFIG, minZoom }),
+      { initialProps: { minZoom: 0.02 } }
+    );
+    act(() => { result.current.setZoomLevel(0.02); });
+    rerender({ minZoom: 0.05 });
+
+    act(() => { result.current.zoomOut(); });
+    expect(result.current.zoom).toBe(0.02);
+
+    // A pinch outwards, and two fingers that only pan.
+    act(() => { result.current.pinchStart(); });
+    act(() => { result.current.pinchBy(0.8, { x: 0, y: 0 }, 0, 0); });
+    act(() => { result.current.pinchBy(1, { x: 0, y: 0 }, 10, 0); });
+    expect(result.current.zoom).toBe(0.02);
+
+    act(() => { result.current.zoomIn(); });
+    expect(result.current.zoom).toBe(0.05);
+  });
+});
+
 describe('panning by an amount', () => {
   it('moves the view by that many canvas pixels, keeping the zoom', () => {
     const { result } = setup();
