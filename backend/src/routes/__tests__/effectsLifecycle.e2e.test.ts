@@ -21,12 +21,14 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupCampaigns, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { getBlankCharacterTemplate } from '../../validators/game-systems';
 import { GameSystem } from '../../game-systems';
 import { prepareCampaignExport } from '../../services/campaignExporter';
 import { importCampaign } from '../../services/campaignImporter';
 import { toJson } from '../../utils/prisma-json';
+import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
 
 jest.setTimeout(60000);
 
@@ -222,6 +224,62 @@ describe('the effects of a concentration the sheet replaces', () => {
     const old = await held();
     expect((await put({ ...concentrating('Bless', '2026-12-18T10:00:00.000Z'), characterName: 'Caster again' })).status).toBe(200);
     expect(await count({ id: old.id })).toBe(1);
+  });
+});
+
+// What the sheet's Cast does for a spell that is only ever the caster's own (frontend useSheetActions putInForce): the sheet is saved, then
+// the player's `effect.apply` puts the effect on the caster, held by its concentration where the spell needs one.
+describe('a spell on the caster, cast from the sheet: the save, then the effect', () => {
+  let socket: ClientSocket;
+  let minute = 0;
+  const later = () => `2026-12-18T11:${String(minute += 1).padStart(2, '0')}:00.000Z`;
+  const cast = async (name: string, level: number) => {
+    const spell = spellEffectFor(name, [], level)!;
+    const sheet = ((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data) as Record<string, unknown>;
+    expect((await player.put(`/api/characters/${caster}`).send({ data: { ...sheet, ...(spell.concentration && { concentration: { spell: name, startedAt: later() } }) } })).status).toBe(200);
+    const answer = await new Promise<{ ok: boolean; applied: string[] }>((resolve) => { socket.emit('effect.apply', { targets: [{ characterId: caster }], sourceCharacterId: caster, effect: spell }, resolve); });
+    expect(answer.ok).toBe(true);
+    return answer.applied[0];
+  };
+  const onCaster = async () => (await prisma.activeEffect.findMany({ where: { campaignId, targetCharacterId: caster } })).map((r) => r.id);
+
+  beforeAll(async () => { socket = await server.connectAndAuth(await server.loginAs(playerId), campaignId); });
+  afterAll(() => { socket?.disconnect(); });
+  beforeEach(() => prisma.character.update({ where: { id: caster }, data: { data: toJson(blank()) } }));
+
+  it('the same concentration spell again leaves the new row alone, held by the concentration', async () => {
+    await cast('Divine Favor', 1);
+    const second = await cast('Divine Favor', 1);
+    expect(await onCaster()).toEqual([second]);
+    expect(await count({ id: second, concentrationOf: caster })).toBe(1);
+  });
+
+  it('another concentration spell ends the first one, a spell without concentration ends nothing', async () => {
+    await cast('Divine Favor', 1);
+    const mark = await cast("Hunter's Mark", 1);
+    expect(await onCaster()).toEqual([mark]);
+    const weapon = await cast('Spiritual Weapon', 2);
+    expect((await onCaster()).sort()).toEqual([mark, weapon].sort());
+  });
+
+  it('a spell without concentration cast again leaves one row, at once and later', async () => {
+    const first = await cast('Spiritual Weapon', 2);
+    expect(await cast('Spiritual Weapon', 2)).toBe(first);
+    await prisma.activeEffect.update({ where: { id: first }, data: { createdAt: new Date(Date.now() - 60_000) } });
+    const second = await cast('Spiritual Weapon', 4);
+    expect(second).not.toBe(first);
+    expect(await onCaster()).toEqual([second]);
+  });
+
+  it('a failed concentration save ends it', async () => {
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { concentration: 'auto' } } });
+    await cast('Blur', 2);
+    const sheet = ((await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data) as { concentration: object };
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson({ ...sheet, concentration: { ...sheet.concentration, pendingSaves: [{ dc: 99, damage: 198 }] } }) } });
+    const result = waitForEvent<{ passed: boolean; ended: boolean }>(socket, 'concentration.result');
+    socket.emit('concentration.roll', { characterId: caster });
+    expect(await result).toMatchObject({ passed: false, ended: true });
+    expect(await onCaster()).toEqual([]);
   });
 });
 

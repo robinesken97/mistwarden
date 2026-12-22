@@ -332,6 +332,8 @@ export interface DerivedAttack {
   ability: AbilityKey;
   /** False where the sheet's proficiency check says so. */
   proficient: boolean;
+  /** An attack a spell gives (Spiritual Weapon): a spell attack, so nothing that rides on a weapon attack comes on top. */
+  spellAttack?: true;
   riders: AttackRider[];
   /** The lowest d20 that scores a critical hit, where a feature lowers it below 20 (Improved Critical: 19), and the feature. */
   critRange?: { min: number; from: string };
@@ -410,7 +412,7 @@ const bestAbility = (data: unknown, keys: readonly AbilityKey[]): AbilityKey =>
 const bonusDice = (targets: readonly StatTarget[], mods: readonly SourcedModifier[], data: unknown): Array<{ label: string; dice: string }> => rollDiceTerms(targets, mods, data);
 
 export const RIDER_OFF_NOT_MARKED = 'Off: not the marked target';
-export const RIDER_OFF_NO_TARGET = 'Off: pick the marked target';
+export const RIDER_OFF_NO_TARGET = 'No target selected.';
 
 /** The riders the sheet's effects carry, worked out without a slot, against `target` where one is picked. */
 export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target?: AttackTarget): AttackRider[] {
@@ -664,6 +666,7 @@ interface Build {
   /** Held in both hands, a versatile weapon's one-handed dice (`dice` are its two-handed ones). */
   oneHanded?: string;
   dieFrom?: string;
+  spellAttack?: boolean;
   /** The off-hand attack: no ability modifier in the damage unless negative or `offhandAbility`. */
   offHand?: { ability: boolean };
 }
@@ -704,7 +707,9 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     ...(b.oneHanded && { oneHandedDamageRoll: damageExpression(b.oneHanded, damage.total) }),
     ability: b.ability,
     proficient: b.proficient,
-    riders,
+    ...(b.spellAttack && { spellAttack: true as const }),
+    // Divine Favor, Hunter's Mark and every other rider add to weapon attacks (SRD 5.1).
+    riders: b.spellAttack ? [] : riders,
     ...(crit && { critRange: crit }),
     ...(perAction && !b.offHand && { attacksPerAction: perAction }),
   };
@@ -830,6 +835,8 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
       damageType: attack.damageType,
       range: typeof attack.range === 'number' ? attack.range : 5,
       properties: [...(attack.properties ?? [])],
+      // shortcut: every attack a spell gives counts as a spell attack, as the SRD's only one does; give the modifier a flag once a mapped spell grants a weapon.
+      spellAttack: source.kind === 'spell',
     }, mods, sheet, riders));
   }
 

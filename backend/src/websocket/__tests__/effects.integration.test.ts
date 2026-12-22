@@ -334,6 +334,19 @@ describe('the same spell again', () => {
     expect(await prisma.activeEffect.count({ where: { campaignId } })).toBe(1);
   });
 
+  it('within five seconds at another level is a new cast: the last one counts, and its own double send stays one', async () => {
+    await setMode('auto');
+    const p1 = await seat('p1');
+    const at = (level: number) => ({ targets: [{ characterId: charA }], effect: aid(level), sourceCharacterId: charA });
+    const low = await put(p1, at(2));
+    const high = await put(p1, at(3));
+    expect(high.applied).not.toEqual(low.applied);
+    expect((await put(p1, at(3))).applied).toEqual(high.applied);
+    const rows = await rowsNow();
+    expect(rows.map((r) => r.id)).toEqual(high.applied);
+    expect(rows[0].effect).toMatchObject({ spellLevel: 3 });
+  });
+
   it('keeps both rows from two sources, from no source named, of another name, and on another target', async () => {
     const gm = await seat('gm');
     const on = [{ characterId: charB }];

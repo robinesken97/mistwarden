@@ -5,7 +5,8 @@
  * The server never spends a slot, sorcery points or Overchannel for a `casting` request: the sheet's cast path does
  * (useSheetActions cast). So the request goes first and the sheet spends only on an ok answer: a cast the server
  * refuses (the caster in a form, surprised, a target not there, a refused option) costs nothing. The server rolls the
- * damage with the request, so the sheet's cast is sent without `damage` (else it would roll and log it twice).
+ * damage with the request, so the sheet's cast is sent without `damage` (else it would roll and log it twice), and as
+ * `onServer`, so the sheet puts no effect in force beside the event's.
  * A spell of several attacks (rays) sends the later ones with the first one's group: spent once for the group.
  *
  * Not atomic: a sheet that refuses the spend after the server took the request (its last slot spent meanwhile in
@@ -35,7 +36,7 @@ export async function castWithTargets(
   if (!first) return { ok: false, error: 'Pick a target first' };
   const answer = await send(first);
   if (!answer.ok) return answer;
-  await cast({ ...spell, damage: undefined });
+  await cast({ ...spell, damage: undefined, onServer: true });
   const eventIds = [answer.eventId];
   for (const request of rest) {
     const more = await send(request.kind === 'attack' && answer.groupId ? { ...request, groupId: answer.groupId } : request);

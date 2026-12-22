@@ -63,6 +63,31 @@ describe('projectEffects: a sheet the player is not named', () => {
     expect(view.effect.markTargetId).toBe('vt');
     expect(JSON.stringify(view)).not.toContain('npc-sheet');
   });
+  it('tells the caster alone that a mark is set on a creature they are not sent, never whose', () => {
+    const on = (markTargetId?: string) => row({
+      targetCharacterId: 'pc-sheet', sourceCharacterId: 'pc-sheet', appliedById: 'u1',
+      effect: { name: 'Mark', source: { kind: 'spell', name: 'Mark' }, modifiers: [], ...(markTargetId && { markTargetId }) } as unknown as ActiveEffect['effect'],
+    });
+    const owners = new Map([['pc-sheet', 'u1']]);
+    const sent = (markTargetId: string | undefined, over: Partial<typeof viewer>) => projectEffects([on(markTargetId)], { ...viewer, ...over }, seen, owners, names)[0];
+    expect(sent('lurker', {}).marked).toBe(true);
+    expect(JSON.stringify(sent('lurker', {}))).not.toContain('lurker');
+    // No mark, or one they are sent: nothing to add.
+    expect(sent(undefined, {})).not.toHaveProperty('marked');
+    expect(sent('vt', {})).not.toHaveProperty('marked');
+    // Whoever is not the caster's owner: another player, a spectator, and the owner's own name as a spectator.
+    for (const over of [{ userId: 'u2' }, { userId: 'u2', role: 'SPECTATOR' }, { role: 'SPECTATOR' }, { userId: undefined }]) {
+      expect(sent('lurker', over)).not.toHaveProperty('marked');
+      expect(JSON.stringify(sent('lurker', over))).not.toContain('lurker');
+    }
+  });
+  it('gives the target\'s owner no word of a mark another caster\'s effect carries', () => {
+    const [view] = projectEffects([row({
+      targetCharacterId: 'pc-sheet', sourceCharacterId: 'npc-sheet', appliedById: 'u1',
+      effect: { name: 'Mark', source: { kind: 'spell', name: 'Mark' }, modifiers: [], markTargetId: 'lurker' } as unknown as ActiveEffect['effect'],
+    })], viewer, seen, new Map([['pc-sheet', 'u1']]), names);
+    expect(view).not.toHaveProperty('marked');
+  });
   it('gives the GM the stored row', () => {
     const [view] = projectEffects([row({ targetCharacterId: 'npc-sheet', sourceCharacterId: 'npc-sheet' })], { isGm: true, userId: 'g', role: 'GM' }, null, new Map());
     expect(view.targetCharacterId).toBe('npc-sheet');

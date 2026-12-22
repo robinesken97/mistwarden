@@ -79,6 +79,30 @@ describe('a marked rider by target', () => {
   });
 });
 
+describe('riders on the attacks an effect gives (SRD 5.1: Divine Favor and Hunter\'s Mark ride on weapon attacks)', () => {
+  const applied = [srdSpellEffect('Spiritual Weapon')!, srdSpellEffect('Divine Favor')!, marked('tok-wight')];
+  const rowsOf = (sheet: object) => deriveAttacks(sheet, collectModifiers({ sheet, applied }), undefined, { target: { tokenId: 'tok-wight' } });
+
+  it('leaves them off a spell attack (Spiritual Weapon), on every weapon', () => {
+    const rows = rowsOf(ranger);
+    expect(rows.find((a) => a.name === 'Spiritual Weapon')).toMatchObject({ spellAttack: true, riders: [] });
+    for (const weapon of rows.filter((a) => a.name !== 'Spiritual Weapon')) {
+      expect(weapon.riders.map((r) => r.name)).toEqual(['Divine Favor', "Hunter's Mark"]);
+      expect(weapon).not.toHaveProperty('spellAttack');
+    }
+  });
+
+  it('keeps them on a feature\'s own strike (Martial Arts)', () => {
+    const monk = { ...ranger, classes: [{ name: 'Monk', level: 5 }] };
+    const strike = rowsOf(monk).find((a) => a.source === 'feature' && a.name === 'Unarmed Strike');
+    expect(strike?.riders.map((r) => r.name)).toEqual(['Divine Favor', "Hunter's Mark"]);
+  });
+
+  it('finds a spell whose name is written with a curly apostrophe', () => {
+    expect(srdSpellEffect(' Hunter\u2019s Mark ')?.name).toBe("Hunter's Mark");
+  });
+});
+
 describe('attackDamage', () => {
   const attack = longbow([marked('tok-wight'), srdSpellEffect('Divine Favor')!], { tokenId: 'tok-wight' });
 
