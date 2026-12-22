@@ -26,7 +26,7 @@ import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWiza
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
 import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } from '@/utils/foretold';
-import type { DieUse } from '@/utils/featureBlocks';
+import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
 import { fifthEditionSaveBreakdown, formatModifier } from '@/utils/rules/fifthEdition';
@@ -75,8 +75,8 @@ export interface SheetActionsOptions {
   spendHitDie?: (index: number, roll: HitDieRoll) => void | Promise<unknown>;
   /** Off the table (the play page with none joined): the page rolls the die and the spend and healing are a saved change to the sheet. `spendHitDie` wins where given. */
   hitDiceBySave?: boolean;
-  /** Says a line in the table chat, never as a roll (a cast); true when it was posted. Omitted where the sheet cannot say it. */
-  logLine?: (text: string) => Promise<boolean>;
+  /** Says a line in the table chat, never as a roll (a cast); `secret` for the owner and the GM alone. True when it was posted. Omitted where the sheet cannot say it. */
+  logLine?: (text: string, secret?: boolean) => Promise<boolean>;
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
   rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
   /**
@@ -127,6 +127,8 @@ export interface SheetActionProps {
   foretold?: SheetForetold;
   /** Rolls a row of the roll menu that spends a feature; absent where the sheet cannot roll or the viewer may not spend. */
   rollWithDie?: (use: DieUse, expression: string, purpose: string) => void;
+  /** Gives up a granted die whose time is over; for the owner and the GM. */
+  onDropDie?: (die: HeldDie) => void;
 }
 
 export interface SheetActions {
@@ -295,13 +297,14 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // Said in the log or chat once a change is saved, never inside it; a refusal is said where the sheet shows its problems, after what already stands there.
-  const say = async (text: string, failed = 'The change was saved but could not be posted to the chat.') => {
-    if (logLine && !(await logLine(text).catch(() => false))) {
+  const say = async (text: string, failed = 'The change was saved but could not be posted to the chat.', secret = false) => {
+    if (logLine && !(await logLine(text, secret).catch(() => false))) {
       setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
     }
   };
   const featurePools = useFeaturePools({
-    move, say,
+    // As secret as the sheet's rolls: what a hidden creature spends is its owner's and the GM's to read.
+    move, say: (text) => say(text, undefined, secretRoll),
     table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,
   });
   /** The total of a roll the log names, or null where nothing can be rolled. */
@@ -636,6 +639,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     rollWithDie: canEdit && rollWithDie ? (use, expression, purpose) => {
       setSheetProblem(null);
       void rollWithDie(use, expression, purpose).then((made) => { if (made) reload(); }).catch(() => undefined);
+    } : undefined,
+    onDropDie: canEdit ? (die) => {
+      setSheetProblem(null);
+      api.dropGrantedDie(character.id, die).then(({ character: saved }) => { keepOwner(saved); onCharacterChanged?.(saved); }, (error: unknown) => {
+        setSheetProblem(saveProblem(error, 'The die could not be removed.'));
+        reload();
+      });
     } : undefined,
     foretold: canEdit && foretelling ? {
       use: rollForetold ? (value, expression, purpose) => void spendForetoldOnRoll(value, expression, purpose) : undefined,

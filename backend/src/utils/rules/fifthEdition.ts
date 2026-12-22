@@ -21,7 +21,7 @@
 
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
-import { srdMappingByName } from './effects/srdFeatures';
+import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
 import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
 
@@ -2574,17 +2574,22 @@ export function readGrantedDice(data: unknown): GrantedDie[] {
 /** The same granted die: size, giver and feature. */
 export const sameGrantedDie = (a: GrantedDie, b: GrantedDie): boolean => a.die === b.die && a.from === b.from && a.featureName === b.featureName;
 
+/** A Bardic Inspiration die, of which a creature holds one at a time. */
+export const isInspirationDie = (die: Pick<GrantedDie, 'featureName'>): boolean => baseFeatureName(die.featureName) === 'bardic inspiration';
+
 /** Whether the granted die may be added to a roll of `kind` (null: a roll of no kind): any roll where it names none. */
 export const grantedDieFits = (die: Pick<GrantedDie, 'on'>, kind: string | null | undefined): boolean => !die.on || die.on.includes(kind as RerollRollKind);
 
 /**
  * The sheet's granted dice with `die` added. Where it already holds one by
  * the same feature from the same giver, or holds GRANTED_DICE_MAX, the die is
- * still added (to the limit) and a warning says so: the rule that a creature
- * holds one such die at a time is the table's to keep.
+ * still added (to the limit) and a warning says so. A Bardic Inspiration die is
+ * refused where the sheet holds one, whoever gave it (SRD 5.1: "A creature can
+ * have only one Bardic Inspiration die at a time").
  */
 export function addGrantedDie(held: readonly GrantedDie[], die: GrantedDie): { dice: GrantedDie[]; warning?: string } | { problem: string } {
   if (held.length >= GRANTED_DICE_MAX) return { problem: `A sheet holds at most ${GRANTED_DICE_MAX} granted dice` };
+  if (isInspirationDie(die) && held.some(isInspirationDie)) return { problem: 'This character already holds a Bardic Inspiration die, and may hold only one at a time.' };
   const twice = held.some((d) => d.featureName.toLowerCase() === die.featureName.toLowerCase() && d.from === die.from);
   return twice ? { dice: [...held, die], warning: `Already holds a ${die.featureName} die from ${die.from}` } : { dice: [...held, die] };
 }

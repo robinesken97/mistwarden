@@ -162,9 +162,16 @@ describe('a granted die', () => {
   });
 
   it('is added to a sheet\'s dice; a second from the same feature and giver with a warning; refused past ten', () => {
-    expect(addGrantedDie([], inspiration)).toEqual({ dice: [inspiration] });
-    expect(addGrantedDie([inspiration], inspiration)).toEqual({ dice: [inspiration, inspiration], warning: 'Already holds a Bardic Inspiration die from Lia' });
-    expect(addGrantedDie(Array(10).fill(inspiration), inspiration)).toEqual({ problem: 'A sheet holds at most 10 granted dice' });
+    const luck: GrantedDie = { ...inspiration, featureName: 'Shared Luck' };
+    expect(addGrantedDie([], luck)).toEqual({ dice: [luck] });
+    expect(addGrantedDie([luck], luck)).toEqual({ dice: [luck, luck], warning: 'Already holds a Shared Luck die from Lia' });
+    expect(addGrantedDie(Array(10).fill(luck), luck)).toEqual({ problem: 'A sheet holds at most 10 granted dice' });
+  });
+
+  it('of Bardic Inspiration is held one at a time, whoever gave it, beside any other feature\'s', () => {
+    const luck: GrantedDie = { ...inspiration, featureName: 'Shared Luck' };
+    expect(addGrantedDie([luck], inspiration)).toEqual({ dice: [luck, inspiration] });
+    expect(addGrantedDie([luck, { ...inspiration, from: 'Someone', die: 6 }], inspiration)).toEqual({ problem: 'This character already holds a Bardic Inspiration die, and may hold only one at a time.' });
   });
 
   it('is spent only where the sheet still holds that very die: a forged size, giver or index is refused', () => {

@@ -340,4 +340,15 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     expect(onDie).toHaveBeenCalledWith('a');
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('gives up a held die without a roll, on its row alone', () => {
+    const onDropDie = vi.fn();
+    const onClose = vi.fn();
+    render(<SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Stealth Check" gameSystem="FIFTH_EDITION" onRoll={vi.fn()}
+      dice={[{ key: 'a', label: 'Add d8 (Pool, 3 left)' }, { key: 'granted-0', label: 'Add d4 (Guidance from Cleo)', drop: 'Remove the d4 (Guidance from Cleo)' }]} onDie={vi.fn()} onDropDie={onDropDie} onClose={onClose} />);
+    expect(screen.getAllByRole('button', { name: /^Remove/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the d4 (Guidance from Cleo)' }));
+    expect(onDropDie).toHaveBeenCalledWith('granted-0');
+    expect(onClose).not.toHaveBeenCalled();
+  });
 });

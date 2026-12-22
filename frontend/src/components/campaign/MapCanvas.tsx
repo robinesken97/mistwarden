@@ -6594,6 +6594,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <CharacterSheetViewerModal
             character={viewingSheet.character}
             campaignId={campaign.id}
+            campaign={campaign}
             membership={membership}
             // Rolls from it reach the whole table, as from Roll... below,
             // or the GM alone from a map being prepared.

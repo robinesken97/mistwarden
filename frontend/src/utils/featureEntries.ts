@@ -47,7 +47,7 @@ import {
   type RerollRule,
 } from './rules/fifthEdition';
 import { readEffects, type Effect } from './rules/effects/model';
-import { readBlocksMode, readFeatureOrigin, type BlocksMode, type FeatureOrigin } from './rules/effects/srdFeatures';
+import { baseFeatureName, readBlocksMode, readFeatureOrigin, type BlocksMode, type FeatureOrigin } from './rules/effects/srdFeatures';
 
 /**
  * When a feature's uses come back (Mistwarden, 2026-12-06): a short rest, a
@@ -131,9 +131,14 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
  * always was. One that does not read (a hand-edited file) is left out.
  */
 function usesOf(record: Record<string, unknown>): Pick<FeatureEntry, 'uses' | 'foretold' | 'pool' | 'grant' | 'reroll' | 'rider' | 'die' | 'cost' | 'effects' | 'origin' | 'blocksMode'> {
-  const uses = readFeatureUses(record.uses);
+  let uses = readFeatureUses(record.uses);
   const foretold = readForetold(record.foretold);
-  const pool = record.pool === undefined ? undefined : readFeaturePool(record.pool);
+  let pool = record.pool === undefined ? undefined : readFeaturePool(record.pool);
+  // Ki was once counted by its uses beside an untouched pool: what was spent there moves into the pool, once, as the uses then read unspent.
+  if (uses && pool && uses.used > 0 && pool.used === 0 && typeof record.name === 'string' && baseFeatureName(record.name) === 'ki') {
+    pool = { ...pool, used: uses.used };
+    uses = { ...uses, used: 0 };
+  }
   const grant = record.grant === undefined ? undefined : readFeatureGrant(record.grant);
   const reroll = record.reroll === undefined ? undefined : readRerollRule(record.reroll);
   const rider = record.rider === undefined ? undefined : readDamageRider(record.rider);

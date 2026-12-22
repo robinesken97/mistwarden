@@ -69,7 +69,8 @@ const sheetOf = (character: Character): Record<string, unknown> =>
  * Takes the granted die `die` at `index` off the character's sheet, under the
  * row's lock: refused when the sheet no longer holds that very die there
  * (spent in another tab, or never granted), or when it names the rolls it
- * fits (a cantrip's die) and `kind`, the roll's, is not one. Runs in the
+ * fits (a cantrip's die) and `kind`, the roll's, is not one (left out: it is
+ * given up, not rolled). Runs in the
  * caller's transaction; the caller has checked who may (spendRefusal).
  */
 export async function takeGrantedDie(tx: Prisma.TransactionClient, characterId: string, index: number, die: GrantedDie, kind?: string | null): Promise<Spent> {
@@ -77,7 +78,7 @@ export async function takeGrantedDie(tx: Prisma.TransactionClient, characterId: 
   if (!fresh) return notHere;
   const sheet = sheetOf(fresh);
   const held = readGrantedDice(sheet);
-  if (held[index] && !grantedDieFits(held[index], kind)) return refused(`The ${held[index].featureName} die is not for this roll`);
+  if (kind !== undefined && held[index] && !grantedDieFits(held[index], kind)) return refused(`The ${held[index].featureName} die is not for this roll`);
   const spent = spendGrantedDie(held, index, die);
   if ('problem' in spent) return refused(spent.problem);
   const { grantedDice: _old, ...rest } = sheet;
@@ -207,11 +208,12 @@ export type Granted = { ok: true; giver: Character; recipient: Character; die: G
  * recipient's `grantedDice`, both rows locked and read afresh, in one
  * transaction. Refused when the feature is not there by that name, grants no
  * die (or none at the giver's level), has no use left, or the recipient holds
- * the most granted dice a sheet may. A second die by the same feature and
- * giver is added with a warning: limits on the sheet are soft.
+ * a Bardic Inspiration die already or the most granted dice a sheet may; a
+ * refusal spends nothing. `from` names the giver on the recipient's sheet
+ * (services/sheetHp.ts dieGiverName).
  * The caller has checked who may (grantRefusal).
  */
-export async function grantDie(giverId: string, index: number, name: string, recipientId: string): Promise<Granted> {
+export async function grantDie(giverId: string, index: number, name: string, recipientId: string, from: string): Promise<Granted> {
   return prisma.$transaction(async (tx): Promise<Granted> => {
     const rows = await lockAndRead(tx, [giverId, recipientId]);
     const giver = rows.get(giverId);
@@ -223,7 +225,7 @@ export async function grantDie(giverId: string, index: number, name: string, rec
       const sides = entry.grant && grantDieSides(entry.grant, giverSheet);
       if (!entry.grant) return `${entry.name} grants no die`;
       if (!sides) return `${entry.name} grants no die at this level`;
-      die = { die: sides, from: giver.name.slice(0, 100), featureName: entry.name.slice(0, 100) };
+      die = { die: sides, from, featureName: entry.name.slice(0, 100) };
       // A feature without a count of uses grants without spending one.
       return entry.uses ? oneUseSpent(entry) : entry;
     });
@@ -264,7 +266,7 @@ export async function grantRefusal(member: TableMember, giverId: string, recipie
  * the cantrip, or the recipient holds the most granted dice a sheet may. Both rows locked and read afresh.
  * The caller has checked who may (grantRefusal).
  */
-export async function grantSpellDie(giverId: string, spell: string, recipientId: string): Promise<Granted> {
+export async function grantSpellDie(giverId: string, spell: string, recipientId: string, from: string): Promise<Granted> {
   const cantrip = spellDie(spell);
   if (!cantrip) return refused(`${spell.slice(0, 60)} gives no die`);
   return prisma.$transaction(async (tx): Promise<Granted> => {
@@ -275,7 +277,7 @@ export async function grantSpellDie(giverId: string, spell: string, recipientId:
     const known = (list: unknown) => Array.isArray(list) && list.some((x) => (typeof x === 'string' ? x : (x as { name?: unknown } | null)?.name)?.toString().trim().toLowerCase() === spell.trim().toLowerCase());
     const casting = (sheetOf(giver).spellcasting ?? {}) as { cantrips?: unknown; spells?: unknown };
     if (!known(casting.cantrips) && !known(casting.spells)) return refused(`${giver.name} does not know ${cantrip.name}`);
-    const die: GrantedDie = { die: cantrip.die, from: giver.name.slice(0, 100), featureName: cantrip.name, on: cantrip.on };
+    const die: GrantedDie = { die: cantrip.die, from, featureName: cantrip.name, on: cantrip.on };
     const recipientSheet = sheetOf(recipient);
     const added = addGrantedDie(readGrantedDice(recipientSheet), die);
     if ('problem' in added) return refused(added.problem);

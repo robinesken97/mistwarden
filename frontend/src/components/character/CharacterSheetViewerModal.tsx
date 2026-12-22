@@ -202,11 +202,20 @@ export default function CharacterSheetViewerModal({
       : undefined,
     // A cast is said in the chat, never as a roll: no dice log entry, sound, roll mode or secret handling.
     logLine: canRoll && socket
-      ? async (text: string) => (await socket.sendChatMessage({
-        content: `${publicName ?? character.name} ${text}`,
-        type: MessageType.PLAYER,
-        clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
-      })).ok
+      ? async (text: string, secret?: boolean) => {
+        const line = {
+          content: `${publicName ?? character.name} ${text}`,
+          type: MessageType.PLAYER as const,
+          clientId: `cast-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+        };
+        if (!secret) return (await socket.sendChatMessage(line)).ok;
+        // A secret line is whispered to the GM and the owner; there is nobody to tell where the GM keeps the sheet.
+        const members = campaign?.memberships;
+        if (!members) return false;
+        const to = members.map((m) => m.userId).filter((id, i) => id !== user?.id && (members[i].role === 'GM' || id === character.userId));
+        const sent = await Promise.all(to.map((recipientId) => socket.sendChatMessage({ ...line, clientId: `${line.clientId}-${recipientId}`, recipientId })));
+        return sent.every((answer) => answer.ok);
+      }
       : undefined,
     ownsCharacter: !!user && character.userId === user.id,
     // A cast's damage, an item's roll and the concentration save say their total in the line; a secret roll's never goes in the chat.

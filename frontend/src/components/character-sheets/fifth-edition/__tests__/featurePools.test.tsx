@@ -3,7 +3,7 @@
  * counter per pool, never spent past empty or twice. SRD names only.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, renderHook, screen, within } from '@testing-library/react';
+import { act, render, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FeaturesSection } from '../components/FeatureGroups';
@@ -60,7 +60,7 @@ describe('a pool on the sheet', () => {
   });
 
   it('spends and gives back an amount for Lay on Hands, never more than there is', async () => {
-    const shift = vi.fn(), convert = vi.fn();
+    const shift = vi.fn().mockResolvedValue(true), convert = vi.fn();
     show(sheet([HANDS]), { shift, convert });
     await userEvent.click(screen.getByRole('button', { name: /^Lay on Hands: 20 of 25 points left/ }));
     const panel = screen.getByRole('group', { name: 'Points of Lay on Hands' });
@@ -74,6 +74,24 @@ describe('a pool on the sheet', () => {
     await userEvent.type(field, '2');
     await userEvent.click(within(panel).getByRole('button', { name: 'Give back' }));
     expect(shift.mock.calls).toEqual([[0, 'Lay on Hands', -7, true], [0, 'Lay on Hands', 2, true]]);
+  });
+
+  it('keeps the typed number when its tap was not taken', async () => {
+    let answer!: (done: boolean) => void;
+    const shift = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+    show(sheet([HANDS]), { shift, convert: vi.fn() });
+    await userEvent.click(screen.getByRole('button', { name: /^Lay on Hands: 20 of 25 points left/ }));
+    const panel = screen.getByRole('group', { name: 'Points of Lay on Hands' });
+    const spend = within(panel).getByRole('button', { name: 'Spend' });
+    await userEvent.type(within(panel).getByRole('textbox'), '7');
+    await userEvent.click(spend);
+    expect(spend).toBeDisabled();
+    await act(async () => answer(false));
+    expect(within(panel).getByRole('textbox')).toHaveValue('7');
+    await userEvent.click(spend);
+    await act(async () => answer(true));
+    expect(within(panel).getByRole('textbox')).toHaveValue('');
+    expect(shift).toHaveBeenCalledTimes(2);
   });
 
   it('gives a reader the counts and no button', () => {
@@ -102,10 +120,21 @@ describe('giving a die', () => {
   });
 
   it('shows why the server refused and stays open', async () => {
-    show(sheet([INSPIRATION]), actions(vi.fn().mockResolvedValue('No uses of Bardic Inspiration left')));
+    show(sheet([INSPIRATION]), actions(vi.fn().mockResolvedValue({ error: 'No uses of Bardic Inspiration left' })));
     await userEvent.click(screen.getByRole('button', { name: 'Give Bardic Inspiration' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Brom' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('No uses of Bardic Inspiration left');
+  });
+
+  it('locks the dialog when the answer was lost', async () => {
+    const live = actions(vi.fn().mockResolvedValue({ error: 'No answer from the server.', lost: true }));
+    show(sheet([INSPIRATION]), live);
+    await userEvent.click(screen.getByRole('button', { name: 'Give Bardic Inspiration' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Brom' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No answer from the server.');
+    expect(screen.getByRole('button', { name: 'Brom' })).toBeDisabled();
+    await userEvent.click(within(screen.getByRole('dialog')).getByText('Close'));
+    expect(live.give.send).toHaveBeenCalledTimes(1);
   });
 
   it('is off without a use and says why; without a campaign or for a reader there is no button', () => {
@@ -119,14 +148,14 @@ describe('giving a die', () => {
   });
 
   it('sends one grant for a double tap and reads the sheet again after a refusal', async () => {
-    let answer!: (ack: { ok: false; error: string }) => void;
-    const grantDie = vi.fn(() => new Promise<{ ok: false; error: string }>((resolve) => { answer = resolve; }));
+    let answer!: (ack: { ok: false; error: string; local?: true }) => void;
+    const grantDie = vi.fn(() => new Promise<{ ok: false; error: string; local?: true }>((resolve) => { answer = resolve; }));
     const reload = vi.fn();
     const { result } = renderHook(() => useFeaturePools({ move: vi.fn(), say: vi.fn(), table: { socket: { grantDie }, campaignId: 'c1', characterId: 'me', reload, warn: vi.fn() } }));
     const first = result.current.give!.send(0, 'Bardic Inspiration', 'them');
-    await expect(result.current.give!.send(0, 'Bardic Inspiration', 'them')).resolves.toMatch(/already/);
-    answer({ ok: false, error: 'No answer from the server.' });
-    await expect(first).resolves.toBe('No answer from the server.');
+    await expect(result.current.give!.send(0, 'Bardic Inspiration', 'them')).resolves.toEqual({ error: expect.stringMatching(/already/) });
+    answer({ ok: false, error: 'No answer from the server.', local: true });
+    await expect(first).resolves.toEqual({ error: 'No answer from the server. Check the uses left before you give it again.', lost: true });
     expect(grantDie).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledTimes(1);
   });
@@ -183,17 +212,16 @@ describe('a step on a pool', () => {
     expect(sheetPools(shiftPool(data, 0, 'Ki', 9))[0].remaining).toBe(5);
   });
 
-  it('saves once for a double tap and tells the chat of a healing pool', async () => {
-    let saved!: (done: boolean) => void;
-    const move = vi.fn(() => new Promise<boolean>((resolve) => { saved = resolve; }));
+  it('counts every quick tap and tells the chat of a healing pool once it is saved', async () => {
+    const saved: Array<(done: boolean) => void> = [];
+    const move = vi.fn(() => new Promise<boolean>((resolve) => { saved.push(resolve); }));
     const say = vi.fn().mockResolvedValue(undefined);
     const { result } = renderHook(() => useFeaturePools({ move, say }));
-    result.current.shift(0, 'Lay on Hands', -5, true);
-    result.current.shift(0, 'Lay on Hands', -5, true);
-    expect(move).toHaveBeenCalledTimes(1);
-    saved(true);
-    await vi.waitFor(() => expect(say).toHaveBeenCalledWith('uses Lay on Hands (5 points)'));
-    result.current.shift(0, 'Lay on Hands', -5);
-    expect(move).toHaveBeenCalledTimes(2);
+    const taps = [0, 1, 2].map(() => result.current.shift(0, 'Lay on Hands', -5, true));
+    expect(move).toHaveBeenCalledTimes(3);
+    expect(say).not.toHaveBeenCalled();
+    saved.forEach((done, i) => done(i < 2));
+    await expect(Promise.all(taps)).resolves.toEqual([true, true, false]);
+    expect(say.mock.calls).toEqual([['uses Lay on Hands (5 points)'], ['uses Lay on Hands (5 points)']]);
   });
 });

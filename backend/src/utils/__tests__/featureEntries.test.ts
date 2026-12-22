@@ -291,6 +291,23 @@ describe('mergeFeatureEntries', () => {
   });
 });
 
+describe('ki counted by its uses beside its pool', () => {
+  const ki = (used: number, pool: number) => ({ name: 'Ki', description: '', uses: { max: 5, used, recharge: 'short' }, pool: { max: 5, used: pool, recharge: 'short' } });
+  const read = (record: unknown) => readFeatureEntries([record])[0];
+
+  it('moves the spent uses into an untouched pool, once', () => {
+    const moved = read(ki(3, 0));
+    expect([moved.uses?.used, moved.pool?.used]).toEqual([0, 3]);
+    expect(read(moved)).toEqual(moved);
+    expect(read({ ...moved, pool: { ...moved.pool, used: 0 } }).pool?.used).toBe(0);
+  });
+
+  it('leaves a pool already counted, and any other feature', () => {
+    expect(read(ki(3, 1)).pool?.used).toBe(1);
+    expect(read({ ...ki(3, 0), name: 'Tides of Luck' }).pool?.used).toBe(0);
+  });
+});
+
 describe('collectSheetFeatures', () => {
   it('reads a sheet that only ever used the editor', () => {
     const sheet = {

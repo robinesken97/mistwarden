@@ -138,20 +138,23 @@ const isSorcery = (name: string) => SORCERY.includes(baseFeatureName(name));
 function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolActions }) {
   const [amount, setAmount] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const go = (sign: 1 | -1) => {
+  const [saving, setSaving] = useState(false);
+  const go = async (sign: 1 | -1) => {
+    if (saving) return;
     const n = wholeNumber(amount);
     if (n === null || n < 1) { setProblem('Enter a whole number, 1 or more.'); return; }
     if (sign < 0 && n > view.remaining) { setProblem(`Only ${view.remaining} left.`); return; }
-    actions.shift(view.index, view.name, sign * n, true);
-    setAmount('');
     setProblem(null);
+    setSaving(true);
+    // A number that was not taken stays, for the next try.
+    if (await actions.shift(view.index, view.name, sign * n, true).finally(() => setSaving(false))) setAmount('');
   };
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Points of ${view.name}`}>
       <input aria-label={`Points to spend or give back, ${view.name}`} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="Points"
-        onKeyDown={(e) => { if (e.key === 'Enter') go(-1); }} className={SHEET_FIELD} />
-      <button type="button" className={SHEET_CHIP} disabled={view.remaining === 0} onClick={() => go(-1)}><span className={CAP}>Spend</span></button>
-      <button type="button" className={SHEET_CHIP} disabled={view.remaining >= view.max} onClick={() => go(1)}><span className={CAP}>Give back</span></button>
+        onKeyDown={(e) => { if (e.key === 'Enter') void go(-1); }} className={SHEET_FIELD} />
+      <button type="button" className={SHEET_CHIP} disabled={saving || view.remaining === 0} onClick={() => void go(-1)}><span className={CAP}>Spend</span></button>
+      <button type="button" className={SHEET_CHIP} disabled={saving || view.remaining >= view.max} onClick={() => void go(1)}><span className={CAP}>Give back</span></button>
       {problem && <span role="alert" className="text-sm text-danger-ink">{problem}</span>}
     </div>
   );
@@ -250,7 +253,7 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   const pill: ReactNode = pooledAbove ? null : points
     ? !amount
       ? <UsesPill name={feature.name} unit="point" uses={{ max: points.max, used: points.max - points.remaining, recharge: points.recharge }}
-        onSet={poolActions && ((used) => poolActions.shift(index, feature.name, points.max - points.remaining - used))} />
+        onSet={poolActions && ((used) => void poolActions.shift(index, feature.name, points.max - points.remaining - used))} />
       : poolActions
         ? <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={`${feature.name}: ${points.remaining} of ${points.max} points left, spend or give back`} onClick={() => setOpen(!open)}
           className={cn(count, 'z-10 cursor-pointer after:absolute after:inset-x-0 after:-inset-y-2 after:content-[\'\'] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}><span className={CAP}>{counted}</span></button>

@@ -1333,11 +1333,11 @@ router.post('/:id/foretold/spend', authenticated, async (req: AuthenticatedReque
 });
 
 /**
- * POST /api/characters/:id/granted-dice/spend  { index, die, from, featureName, kind? }
+ * POST /api/characters/:id/granted-dice/spend  { index, die, from, featureName, kind?, drop? }
  * Spends one die granted to the character (rules/fifthEdition.ts GrantedDie) outside a table roll: by a sheet with no table,
  * which rolls the die itself. Takes `grantedDice[index]` off the sheet under the row's lock when it is still that die;
  * refuses one the sheet does not hold there, or one that names the rolls it fits (Guidance: checks) when `kind` is not one
- * (utils/featureSpend.ts).
+ * (utils/featureSpend.ts). With `drop: true` the die is given up instead (its time is over), whatever rolls it fits.
  * Authorization: the character's owner, or the GM of its campaign; not a spectator; a 5E sheet.
  */
 router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedRequest, res: Response) => {
@@ -1365,7 +1365,7 @@ router.post('/:id/granted-dice/spend', authenticated, async (req: AuthenticatedR
     if (character.gameSystem !== 'FIFTH_EDITION') {
       return res.status(400).json({ error: 'Validation Error', message: 'Granted dice are for 5E characters only' });
     }
-    const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, req.params.id, index, { die, from, featureName }, typeof body.kind === 'string' ? body.kind : null));
+    const taken = await prisma.$transaction((tx) => takeGrantedDie(tx, req.params.id, index, { die, from, featureName }, body.drop === true ? undefined : typeof body.kind === 'string' ? body.kind : null));
     if (!taken.ok) return res.status(taken.status).json({ error: taken.status === 404 ? 'Not Found' : 'Validation Error', message: taken.error });
     const updated = taken.character;
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {
