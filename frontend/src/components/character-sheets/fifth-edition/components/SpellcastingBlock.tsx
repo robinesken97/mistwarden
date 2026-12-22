@@ -237,9 +237,10 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
   );
   const top = (rolls || save) && <div className="flex items-start justify-between gap-4">{rolls ? entries : <span />}{saveFacts}</div>;
   return (
+    // The hint and its box are a group of their own: 24 px of ink over the hint (pt-2 on the facts' own 12 px gap).
     // 20 px of ink from the hint to the box and from the box to the description below (Robin 18.12., 01c): the hint's capitals end on
     // its baseline, so the gap is the ink; the description's first line stands 6 px inside its box, so its 12 px gap gets 2 px of padding here.
-    <div data-spell-chips className="flex flex-col gap-5 pb-0.5">
+    <div data-spell-chips className="flex flex-col gap-5 pt-2 pb-0.5">
       {note && <Hint>{note}</Hint>}
       {/* The box of what the spell does (Robin 18.12., 01c): the roll, its save, and under a hairline what a higher slot adds. */}
       <div data-spell-box className="flex flex-col gap-4 rounded-xl border border-ink/12 p-4">
@@ -343,6 +344,8 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   );
   const prepareSlot = !!live && preparing && spell.level > 0 && index >= 0;
   const cell = { '--col': place.col, '--row': place.row, '--below': place.row + 1 } as React.CSSProperties;
+  // Two columns: what a right-column spell opens spans both and starts under the left one, so it names its spell.
+  const names = place.col === 2;
   return (
     <>
       <Row
@@ -363,8 +366,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
                 onClick={() => live?.setPrepared(index, spell.name, !spell.prepared)}>
                 <span className={CAP}>{spell.alwaysPrepared ? 'Always' : spell.prepared ? 'Prepared' : 'Prepare'}</span>
               </button>
-            // A cantrip keeps its Cast button in the middle of the wider column while preparing.
-            ) : preparing && button ? <span className="flex w-24 justify-center">{button}</span> : button}
+            ) : button}
             <button type="button" aria-expanded={open} aria-label={`Details of ${spell.name}`} onClick={() => setOpen(!open)} className={cn(SPELL_EXPAND, open && 'bg-ink/10')}>
               <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
             </button>
@@ -376,8 +378,10 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
           {panel}
           {open && (
             // Under the text column, no frame (ui rules: opened row details start right of the symbol column).
-            <div className="mb-3 ml-13 space-y-3 pt-1 text-sm text-ink empty:hidden [text-box:trim-both_cap_alphabetic]">
-              {kind && <p className="text-ink-secondary">{kind}</p>}
+            // Under a right-column name the first line trims itself: WebKit drops the next gap when a block and its first child both trim the start.
+            <div className={cn('mb-3 ml-13 space-y-3 pt-1 text-sm text-ink empty:hidden [text-box:trim-both_cap_alphabetic]', names && '@min-[64.5rem]:[text-box:trim-end_cap_alphabetic]')}>
+              {names && <p data-opened-name className="hidden text-base font-bold [text-box:trim-both_cap_alphabetic] @min-[64.5rem]:block">{spell.name}</p>}
+              {kind && <p className={cn('text-ink-secondary', names && '@min-[64.5rem]:text-ink-muted @min-[64.5rem]:[text-box:trim-start_cap_alphabetic]')}>{kind}</p>}
               {innate?.uses && (
                 <div className="flex flex-wrap items-center gap-x-3">
                   <span className={LINE_LABEL}>{innate.source}</span>
@@ -756,9 +760,9 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       {recovering && recovery && live && <div className="mt-2"><RecoverPanel recovery={recovery} live={live} onClose={() => setRecovering(false)} /></div>}
       {over && <p data-over-max role="status" className="mt-4 text-[13px] text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
       {preparingNow && (
-        <div data-prepare-bar className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) px-3 py-2 text-sm text-ink">
-          <span className="min-w-0">Tap a spell to prepare it or not.{limit.max !== undefined && maxWhy && <span className="block text-[13px] text-ink-secondary">Maximum {limit.max}: {maxWhy}</span>}</span>
-          <button type="button" className={cn(SHEET_PILL, SHEET_PILL_ON, 'shrink-0')} onClick={() => setPreparing(false)}><span className={CAP}>Done</span></button>
+        // Closed by the count's tile above, which says Done while this stands.
+        <div data-prepare-bar className="mt-4 rounded-xl border border-(--sheet-accent)/40 bg-(--sheet-accent-bg) p-3 text-sm text-ink">
+          Tap a spell to prepare it or not.{limit.max !== undefined && maxWhy && <span className="block text-[13px] text-ink-secondary">Maximum {limit.max}: {maxWhy}</span>}
         </div>
       )}
       <div role="group" aria-label="Filter spells" className={cn('mt-4 grid grid-cols-3 gap-y-2 rounded-[10px] border border-ink/8 bg-ink/5 p-[3px]', filters.length > 3 && '@min-[34rem]:grid-cols-[repeat(6,auto)] @min-[50rem]:grid-cols-6')}>

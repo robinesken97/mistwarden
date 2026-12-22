@@ -89,7 +89,9 @@ describe('prepare mode', () => {
     expect(l.setPrepared).toHaveBeenLastCalledWith(2, 'Sleep', false);
     const bar = document.querySelector('[data-prepare-bar]') as HTMLElement;
     expect(bar).toHaveTextContent('Maximum 1: Wizard level 1 + Intelligence 0');
-    await userEvent.click(within(bar).getByRole('button', { name: 'Done' }));
+    // One Done only: the count's tile closes the mode.
+    expect(within(bar).queryByRole('button')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: /prepared\. Close prepare mode/ }));
     expect(screen.getByRole('button', { name: 'Cast Shield' })).toBeInTheDocument();
   });
 });
