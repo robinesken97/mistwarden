@@ -334,6 +334,25 @@ describe('projectCombatEvent: what the actor acts with, how a target went down a
     expect(projectCombatEvent(cast({ actor: null }), unsent())!.spell).toMatchObject({ name: 'Fireball' });
   });
 
+  it('does not tell a masked actor\'s spell from a weapon by its kind, its group or where the half was read', () => {
+    const grouped = cast({ groupId: 'g1', onSuccess: { damage: 'none', from: 'spell' } });
+    for (const viewer of [gm(), player(), player({ controlsActor: true })]) {
+      expect(projectCombatEvent(grouped, viewer)).toMatchObject({ kind: 'cast', groupId: 'g1', onSuccess: { damage: 'none', from: 'spell' } });
+    }
+    for (const viewer of [unsent(), unsent({ seeTargetNumbers: true }), unsent({ readByAll: () => true })]) {
+      const sent = projectCombatEvent(grouped, viewer)!;
+      expect(sent).toMatchObject({ kind: 'save', groupId: null });
+      // What a pass does stays: the target's player reads it on their own save.
+      expect(sent.onSuccess).toEqual({ damage: 'none' });
+    }
+    const kindOf = (over: Partial<CombatEvent>) => projectCombatEvent(cast(over), unsent())!.kind;
+    expect(kindOf({ against: { kind: 'ac' } })).toBe('attack');
+    expect(kindOf({ against: null })).toBe('effect');
+    // What is no cast keeps its kind, and nothing is added where there was none.
+    expect(kindOf({ kind: 'heal', against: null })).toBe('heal');
+    expect(projectCombatEvent(cast({ onSuccess: undefined }), unsent())).not.toHaveProperty('onSuccess');
+  });
+
   it('tells the slot of a creature\'s spell to the GM, to its own player and with playersSeeTargetNumbers; a player character\'s to all', () => {
     const slot = (viewer: CombatViewer, event = cast()) => projectCombatEvent(event, viewer)!.spell;
     const cantrip = cast({ spell: { id: null, name: 'Fire Bolt', slotLevel: null } });

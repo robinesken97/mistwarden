@@ -77,6 +77,7 @@ import { revealVanished } from './teleport';
 import { tickControl } from './effectControl';
 import { onCreatureTurn, restCreatures } from './creatureCombat';
 import { sheetReadByAll } from './sheetHp';
+import { playersSeeNumbers } from './mapAreas';
 import { formOf, formViewOf } from './transform';
 
 /** The turn that just changed: who acted, who acts now, and whether a new round began. */
@@ -122,16 +123,17 @@ export const rollOneDie = (sides: number): number => rollDice(`1d${sides}`).tota
 /**
  * Tell the GM, and the target's owner unless the row is hidden. For a hidden
  * row the owner is told `hiddenText` instead where one is given, with no
- * effect name or id, so a notice never names what the GM hid.
+ * effect name or id, so a notice never names what the GM hid. `ownerText`:
+ * the owner's words where they differ from the GM's.
  */
-export async function tell(io: Server, campaignId: string, row: HookRow, effect: Effect, text: string, ownerId: string | null, hiddenText?: string): Promise<void> {
+export async function tell(io: Server, campaignId: string, row: HookRow, effect: Effect, text: string, ownerId: string | null, hiddenText?: string, ownerText = text): Promise<void> {
   const where = row.targetCharacterId ? { characterId: row.targetCharacterId } : { tokenId: row.targetTokenId };
   const payload = { effectId: row.id, effect: effect.name, text, ...where };
   const plain = hiddenText === undefined ? null : { text: hiddenText, ...where };
   for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
     const { role, userId } = s as unknown as AuthenticatedFields;
     if (role === 'GM') s.emit('effect.hook', payload);
-    else if (ownerId !== null && role !== 'SPECTATOR' && userId === ownerId && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : payload);
+    else if (ownerId !== null && role !== 'SPECTATOR' && userId === ownerId && (!row.hidden || plain)) s.emit('effect.hook', row.hidden ? plain : { ...payload, text: ownerText });
   }
 }
 
@@ -160,7 +162,7 @@ export async function runHook(io: Server, campaignId: string, { row, effect, hoo
   const character = row.targetCharacterId
     ? await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { userId: true, data: true, gameSystem: true } })
     : null;
-  const tellIt = (text: string) => tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null);
+  const tellIt = (text: string, ownerText = text) => tell(io, campaignId, row, effect, `${effect.name}: ${text}`, character?.userId ?? null, undefined, `${effect.name}: ${ownerText}`);
   // Only for a creature at 0 hit points (a generic aura's `zeroHpRegain`, effects/aura.ts): nothing above it.
   if (hook.atZeroHp && !(await atZeroHp(campaignId, hook.of === 'target' ? { characterId: row.targetCharacterId, tokenId: row.targetTokenId } : { characterId: row.sourceCharacterId, tokenId: row.sourceTokenId }))) return;
   const a = hook.action;
@@ -455,12 +457,16 @@ export async function rollRowSave(
 /**
  * A saving throw hook, as the head of this file says: said in `manual`,
  * rolled in `auto` and `suggest`, and a success that ends the effect ends it
- * in `auto` alone.
+ * in `auto` alone. The owner is told the DC only where players are shown the
+ * target numbers.
  */
-async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Effect, a: SaveAction, targetSheet: unknown, tellIt: (text: string) => Promise<void>): Promise<void> {
+async function saveHook(io: Server, campaignId: string, row: HookRow, effect: Effect, a: SaveAction, targetSheet: unknown, tellBoth: (text: string, ownerText?: string) => Promise<void>): Promise<void> {
   const label = ABILITY_LABELS[a.save.ability];
   const dc = await saveDc(campaignId, row, a.save.dc, targetSheet);
   const dcText = dc === null ? 'the spell save DC' : `DC ${dc}`;
+  const numbers = dc === null || await playersSeeNumbers(prisma, campaignId);
+  // Every text below names the DC first of all, so the first match is it.
+  const tellIt = (text: string) => tellBoth(text, numbers ? text : text.replace(`, ${dcText}`, ''));
   const owed = `make a ${label} saving throw, ${dcText}.${a.onSuccess === 'end' ? ' A success ends it.' : ''}`;
   const mode = await campaignEffectsMode(campaignId);
   if (mode === 'manual') return tellIt(owed);

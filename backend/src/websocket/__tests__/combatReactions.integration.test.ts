@@ -259,6 +259,19 @@ describe('who is asked', () => {
     expect(await ask('bob', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'skip' })).toEqual({ ok: false, error: 'Only the creature\'s player or the DM can answer this' });
   });
 
+  it('names an attacker the player is not sent to the GM alone, on the card and when it is asked for again', async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, visible: false } : t))) } });
+    const asked = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: `1d1+${AC - 1}` }, spell: { name: 'Fire Bolt' }, secret: false });
+    expect(asked).toMatchObject({ ok: true });
+    const { eventId } = asked;
+    await until(() => offersTo('alice').length === 1 && offersTo('gm').length === 1, "Aldra's card");
+    for (const who of ['alice', 'gm'] as const) sockets[who].emit('reactions.request_state');
+    await until(() => offersTo('alice').length === 2 && offersTo('gm').length === 2, 'the open cards again');
+    for (const card of offersTo('gm')) expect(card).toMatchObject({ eventId, triggerTokenId: 'orc', triggerName: 'Orc', text: "Orc's Fire Bolt hits you." });
+    for (const card of offersTo('alice')) expect(card).toMatchObject({ eventId, triggerTokenId: null, triggerName: 'Unknown creature', text: "Unknown creature's attack hits you." });
+    expect(JSON.stringify(heard.alice)).not.toMatch(/Fire Bolt|"orc"/);
+  });
+
   it('asks nobody whose reaction is used this round: the event goes on at once', async () => {
     const state = getState(campaignId);
     state.combatants.find((c) => c.tokenId === 'pc')!.economy = { action: false, bonus: false, reaction: true, movementFt: 0 };

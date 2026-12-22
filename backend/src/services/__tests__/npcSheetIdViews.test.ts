@@ -88,6 +88,24 @@ describe('projectEffects: a sheet the player is not named', () => {
     })], viewer, seen, new Map([['pc-sheet', 'u1']]), names);
     expect(view).not.toHaveProperty('marked');
   });
+  it('tells the level a spell was cast at to the GM, with the target numbers, and of a source whose sheet or token is theirs', () => {
+    const cast = (over: Partial<ActiveEffect>, spellLevel: number | null = 5) => row({
+      targetCharacterId: 'pc-sheet', effect: { name: 'Hold Person', source: { kind: 'spell', name: 'Hold Person' }, modifiers: [], ...(spellLevel !== null && { spellLevel }) } as unknown as ActiveEffect['effect'], ...over,
+    });
+    const sent = (r: ActiveEffect, numbers = false, over: Partial<Seen> = {}) => projectEffects([r], viewer, { ...seen, ...over }, new Map(), names, { numbers, readsWhole: names })[0].effect;
+    const [npc, npcToken, pc, unknown, none] = [cast({ sourceCharacterId: 'npc-sheet' }), cast({ sourceTokenId: 'vt' }), cast({ sourceCharacterId: 'pc-sheet' }), cast({ sourceTokenId: 'lurker' }), cast({})];
+    for (const r of [npc, npcToken, unknown, none]) expect(sent(r)).not.toHaveProperty('spellLevel');
+    expect(sent(pc).spellLevel).toBe(5);
+    for (const r of [npc, npcToken, pc, none]) expect(sent(r, true).spellLevel).toBe(5);
+    // A source they are not sent is "Unknown", its slot with it, whatever the switch.
+    expect(sent(unknown, true)).not.toHaveProperty('spellLevel');
+    // Their own creature's; and nothing is said that says it is kept back.
+    expect(sent(npcToken, false, { controlled: new Set(['vt']) }).spellLevel).toBe(5);
+    expect(sent(cast({ sourceCharacterId: 'pc-sheet' }, null))).toEqual(sent(npc));
+    // A caller that passes no rule tells none; the GM reads every one.
+    expect(projectEffects([pc], viewer, seen, new Map(), names)[0].effect).not.toHaveProperty('spellLevel');
+    for (const r of [npc, npcToken, pc, unknown, none]) expect(projectEffects([r], { isGm: true, userId: 'g', role: 'GM' }, null, new Map())[0].effect.spellLevel).toBe(5);
+  });
   it('gives the GM the stored row', () => {
     const [view] = projectEffects([row({ targetCharacterId: 'npc-sheet', sourceCharacterId: 'npc-sheet' })], { isGm: true, userId: 'g', role: 'GM' }, null, new Map());
     expect(view.targetCharacterId).toBe('npc-sheet');
