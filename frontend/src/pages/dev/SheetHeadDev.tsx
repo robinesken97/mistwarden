@@ -145,7 +145,7 @@ interface CaseProps {
 function Card({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   if (ONLY && !ONLY.includes(id)) return null;
   return (
-    <section data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: WIDTH }}>
+    <section data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: `${WIDTH / 16}rem` }}>
       <p className="font-mono text-xs text-accent-ink">{title}</p>
       <div className="overflow-hidden rounded-2xl bg-surface shadow-[0_0_0_1px_var(--color-float-edge)]">{children}</div>
     </section>
