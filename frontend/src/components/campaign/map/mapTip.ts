@@ -18,7 +18,7 @@ import { themeRgb } from './themeRgb';
 export type MapTipTone = 'neutral' | 'accent' | 'ok' | 'danger';
 
 /** The theme's raised surface (--rgb-bg-surface-light, read live), nearly opaque. */
-const tipFill = (): string => themeRgb('bg-surface-light', '23 23 21', 0.96);
+const tipFill = (): string => themeRgb('bg-surface-light', '32 32 30', 0.96);
 // A drop without shadowBlur, which costs a slow iPad on every frame an area moves.
 const TIP_DROP = 'rgba(0, 0, 0, 0.3)';
 // The words, the check and the neutral border are the theme's ink, and the tones' borders its readable inks (-ink), so plate, words and edge

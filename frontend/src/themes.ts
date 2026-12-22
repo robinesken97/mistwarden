@@ -87,15 +87,15 @@ export const PRESET_THEMES: ThemeDefinition[] = [
       accentHover: '188 177 232',
       accentText: '27 26 29',
       // Calm neutral warm greys (style B): page, card, one fill, and a darker well.
-      bgBase: '3 3 2',
-      bgSurface: '13 13 12',
-      bgSurfaceLight: '23 23 21',
-      bgSurfaceDark: '1 1 0',
+      bgBase: '9 9 8',
+      bgSurface: '19 19 18',
+      bgSurfaceLight: '32 32 30',
+      bgSurfaceDark: '5 5 4',
       ink: '236 235 232',
       inkSecondary: '194 192 182',
       inkMuted: '177 175 167',
       // Panels drawn on paper are cards: the surface, not the fill.
-      paper: '13 13 12',
+      paper: '19 19 18',
       danger: '200 70 60',
       spirit: '160 130 230',
       // The coloured words keep the look they had on the old, lighter ground (20 / 30 / 30).
@@ -344,6 +344,13 @@ export const DAMAGE_HUES = {
   thunder: '160 40 100',
 } as const;
 
+/** The ring round a spell, effect or condition: what it does (Robin 22.12.). A symbol, so nudged per theme to 3:1 as DAMAGE_HUES. */
+export const RING_HUES = {
+  help: '46 187 92',
+  harm: '229 57 53',
+  plain: '177 175 167',
+} as const;
+
 /** A coin's metal (ui/Price), the same in every theme: the colours of the sheet's purse (Robin 15.12.: every coin looks like those). */
 export const COIN_HUES = {
   gp: '224 180 105',
@@ -429,6 +436,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
     ])),
     // A symbol, not text: 3:1 on the surfaces and the fill it sits on (a select, a chip).
     ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
+    ...Object.fromEntries(Object.entries(RING_HUES).map(([kind, hue]) => [`--rgb-ring-${kind}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
   };
 }
