@@ -10,7 +10,7 @@
 
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { Effect } from '@/utils/rules/effects/model';
-import { spellEffectFor, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
+import { spellEffectFor, spellKey, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
 
 export const CASTER_ONLY_SPELLS: ReadonlySet<string> = new Set([
   'divine favor', "hunter's mark", 'branding smite', 'false life', 'blink', 'time stop', 'blur', 'mislead', 'spiritual weapon', 'delayed blast fireball',
@@ -18,7 +18,7 @@ export const CASTER_ONLY_SPELLS: ReadonlySet<string> = new Set([
 
 /** The caster's effect of this cast, at the level it is cast at; undefined for a spell not on the list, one cast without its concentration, or one the server resolves. */
 export function casterEffect(cast: CastRequest, mappings: readonly SpellMappingRow[] = []): Effect | undefined {
-  if (cast.onServer || cast.keepConcentration || !CASTER_ONLY_SPELLS.has(cast.name.trim().toLowerCase())) return undefined;
+  if (cast.onServer || cast.keepConcentration || !CASTER_ONLY_SPELLS.has(spellKey(cast.name))) return undefined;
   return spellEffectFor(cast.name, mappings, cast.innate?.level ?? cast.slotLevel ?? cast.spellLevel);
 }
 

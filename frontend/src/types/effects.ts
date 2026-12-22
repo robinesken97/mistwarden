@@ -30,6 +30,8 @@ export interface EffectView {
   control?: EffectControlView;
   /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
   canGiveBack?: true;
+  /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
+  marked?: true;
 }
 
 /**

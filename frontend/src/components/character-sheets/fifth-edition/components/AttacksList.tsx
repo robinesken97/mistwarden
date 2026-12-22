@@ -30,8 +30,9 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import { formulaInWords } from '@/utils/rollFormula';
 import {
   attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, sneakWeaponOf, critExpression, OFF_HAND, optionRider, readDamageType, RECKLESS, recklessEffect,
-  sheetModifiers, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
+  RIDER_OFF_NO_TARGET, sheetModifiers, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type AttackTarget, type DamageRollPart, type DamageType, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
+import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { attackDamageRoll, attackFacts, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
@@ -108,7 +109,7 @@ interface AttacksListProps {
   /** A spell's school by name, for its ring (the sheet's spell list). */
   schoolOf?: (spell: string) => string | undefined;
   /** The sheet in a fight: the turn card (StandardActions) takes the standard actions' line. */
-  turn?: { data: FifthEditionCharacterData; characterId?: string | null; target?: { tokenId?: string; characterId?: string | null; name: string } };
+  turn?: { data: FifthEditionCharacterData; characterId?: string | null; target?: { tokenId?: string; characterId?: string | null; name: string; masked?: boolean } };
   /** The sheet's modifiers with the table's effects (sheetAttackModifiers): the options offered on each attack and the lines said with it. */
   mods?: readonly SourcedModifier[];
   /** Casting from a weapon's block, in place; absent (read only, not a caster), a spell that is not running has no Cast row. */
@@ -168,6 +169,9 @@ const extraParts = (type: DamageType | null | undefined, dice: string | null, fa
 /** Both kinds of row stand in the same two trailing columns' width: the switch or the button, right-aligned. */
 const EXTRA_SLOT = 72;
 
+/** A rider that holds against one marked creature, with no mark set: nothing can switch it on until there is one. */
+const lacksMark = (rider: AttackRider, view: EffectView | undefined) => !!rider.reasonOff && !rider.markTargetId && !view?.marked;
+
 /** A spell's disc in this block, in its school's colour (grey where the sheet names none): a smite its winged sword, else the effect's symbol. */
 const ExtraDisc: React.FC<{ name: string; school?: string; icon: React.ComponentProps<typeof StateIcon>['name'] }> = ({ name, school, icon }) => {
   const smite = smiteIcon(name);
@@ -178,16 +182,18 @@ const ExtraDisc: React.FC<{ name: string; school?: string; icon: React.Component
  * A running spell's rider on this attack (ride mock legend 3): the effect's symbol, the spell's name, under it the damage type, the rider's
  * dice and one key fact (the marked creature, or the time left), or in yellow why it is off; a switch at the right. On by default where the
  * target fits (AttackRider.on); the switch is the player's either way. A mark that is on no creature yet (cast with none selected on the map)
- * has Mark in the switch's place once one is selected.
+ * has Mark in the switch's place once one is selected, and until then its switch is out of use. A mark on a creature the player is not sent
+ * says only that it is set (EffectView.marked), and has no Mark: that would move it (Move does, in the active effects).
  */
 const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; context: RiderContext; onChange: (on: boolean) => void }> = ({ rider, on, attackName, context, onChange }) => {
   const view = rider.effectId ? context.viewOf(rider.effectId) : undefined;
   const dice = 'expression' in rider.damage ? rider.damage.expression.replace(/^\+/, '') : null;
   const icon = view ? effectState(view).icon : 'boon';
   const school = context.schoolOf?.(rider.name);
-  const mark = !on && rider.reasonOff && !rider.markTargetId && view?.canEnd ? context.mark : undefined;
-  const fact = mark ? <span key="off" className="text-warning-ink">{mark.refused ?? 'No mark yet'}</span> : !on && rider.reasonOff
-    ? <span key="off" className="text-warning-ink">{rider.reasonOff}</span>
+  const unmarked = lacksMark(rider, view);
+  const mark = unmarked && view?.canEnd ? context.mark : undefined;
+  const off = mark ? mark.refused ?? 'No mark yet' : unmarked ? RIDER_OFF_NO_TARGET : !on && !view?.marked ? rider.reasonOff : undefined;
+  const fact = off ? <span key="off" className="text-warning-ink">{off}</span> : view?.marked ? 'Marked.'
     : (rider.markTargetId ? context.nameOf(rider.markTargetId) : undefined) ?? riderTime(view);
   return (
     <StaticLibraryRow
@@ -198,7 +204,8 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; attackName: string; 
       parts={extraParts(rider.type, dice, fact)}
       slots={[{ width: EXTRA_SLOT, center: true, node: mark
         ? <Button variant="soft" className="w-18" disabled={mark.busy} aria-label={`Mark ${mark.name} with ${rider.name}`} onClick={() => mark.put(rider.effectId!)}>Mark</Button>
-        : <OnOff label={`${rider.name} on ${attackName}`} checked={on} onChange={onChange} /> }]}
+        // As tall as the buttons in this slot, so a row keeps its height when its button becomes the switch.
+        : <span className="flex h-11 items-center"><OnOff label={`${rider.name} on ${attackName}`} checked={on} disabled={unmarked} onChange={onChange} /></span> }]}
     />
   );
 };
@@ -336,12 +343,16 @@ const AttackEntry: React.FC<{
   const extras = (attack.additionalDamage ?? []).filter((entry) => entry.damageRoll?.trim());
   // Only a running spell's riders are switched here (they carry their effect row); a feature's (Divine Smite, Sneak Attack) is added from the roll menu, which spends its slot or use.
   const shown = riders.filter((r) => r.effectId);
-  const isOn = (r: AttackRider) => (switched[r.name]?.against === r.on ? switched[r.name].on : r.on);
+  const isOn = (r: AttackRider) => !lacksMark(r, riderContext.viewOf(r.effectId!)) && (switched[r.name]?.against === r.on ? switched[r.name].on : r.on);
   // The class features the roll menu adds that this weapon allows, with the ones the player pressed Add on: their dice go on the next damage roll of this weapon (any line), then the buttons read Add again.
-  const menu = derived ? addableRiders(derived, sheet as FifthEditionCharacterData | undefined) : [];
+  const menu = derived && !derived.spellAttack ? addableRiders(derived, sheet as FifthEditionCharacterData | undefined) : [];
   const [added, setAdded] = React.useState<string[]>([]);
   // A spell with a rider that is not running: cast it here (the Spells tab's flow), then it is a switch above.
-  const castable = casting ? castableExtras(sheet as FifthEditionCharacterData | undefined, shown.map((r) => r.name), casting.edition) : [];
+  const castable = casting && !derived?.spellAttack ? castableExtras(sheet as FifthEditionCharacterData | undefined, shown.map((r) => r.name), casting.edition) : [];
+  // The running and the castable spells in the sheet's spell order, so a row stays where it is when its spell starts or ends; a spell the sheet does not list comes last.
+  const spellOrder = ((sheet as FifthEditionCharacterData | undefined)?.spellcasting?.spells ?? []).map((spell) => spellKey(spell.name ?? ''));
+  const placeOf = (row: { name: string }) => { const at = spellOrder.indexOf(spellKey(row.name)); return at < 0 ? spellOrder.length : at; };
+  const spellRows = [...shown.map((rider) => ({ name: rider.name, rider })), ...castable.map((extra) => ({ name: extra.name, extra }))].sort((a, b) => placeOf(a) - placeOf(b));
   const addedDamage = menu.filter((o) => added.includes(o.name)).flatMap((o) => ('expression' in o.damage ? [{ name: o.name, damage: o.damage }] : []));
 
   /** A damage line's roll (its type: its own, the one its label names, else the attack's) with the riders that are on (the player's switches), after a natural 20 every die twice. */
@@ -507,10 +518,10 @@ const AttackEntry: React.FC<{
             {menu.map((o) => (
               <AddRow key={o.name} option={o} added={added.includes(o.name)} attackName={attack.name} onToggle={() => setAdded(added.includes(o.name) ? added.filter((n) => n !== o.name) : [...added, o.name])} />
             ))}
-            {shown.map((r) => (
-              <RiderRow key={r.name} rider={r} on={isOn(r)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [r.name]: { on: next, against: r.on } })} />
+            {spellRows.map((row) => ('extra' in row
+              ? <CastRow key={row.name} extra={row.extra} context={riderContext} sheet={sheet as FifthEditionCharacterData} casting={casting!} />
+              : <RiderRow key={row.name} rider={row.rider} on={isOn(row.rider)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [row.name]: { on: next, against: row.rider.on } })} />
             ))}
-            {castable.map((c) => <CastRow key={c.name} extra={c} context={riderContext} sheet={sheet as FifthEditionCharacterData} casting={casting!} />)}
           </ul>
         </RowGroup>
       )}
@@ -568,7 +579,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, li
   const riders = given ?? derived[0]?.riders ?? [];
   const target = turn?.target;
   const riderContext: RiderContext = {
-    mark: socket && target?.tokenId ? {
+    mark: socket && target?.tokenId && !target.masked ? {
       name: target.name, busy: marking.pending('mark'), refused: markRefused,
       put: (id) => void marking.run('mark', async () => {
         const answer = await socket.emitEffectMark(id, target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! });
@@ -642,8 +653,9 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, li
 /**
  * The creature an attack from this character is made against: the token selected on the map, where it is not one of
  * the character's own. A marked rider (Hunter's Mark) is on against it and off against another; Move puts the mark on it.
+ * `masked`: an obscured token the player may not name, which can take no mark.
  */
-export function useAttackTarget(characterId: string | null | undefined): (AttackTarget & { name: string }) | undefined {
+export function useAttackTarget(characterId: string | null | undefined): (AttackTarget & { name: string; masked?: boolean }) | undefined {
   const token = useGameStore((s) => (s.selectedTokenId ? s.tokens[s.selectedTokenId] : undefined));
   return React.useMemo(() => {
     if (!token || (characterId && token.characterId === characterId)) return undefined;
@@ -653,6 +665,7 @@ export function useAttackTarget(characterId: string | null | undefined): (Attack
       characterId: token.characterId ?? null,
       ...(typeof creatureType === 'string' && creatureType ? { creatureType } : {}),
       name: tokenDisplayName(token),
+      ...(token.obscured && !token.name && { masked: true }),
     };
   }, [token, characterId]);
 }

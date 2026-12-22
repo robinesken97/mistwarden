@@ -291,9 +291,11 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     });
   };
 
-  // Said in the log or chat once a change is saved, never inside it; a refusal is said where the sheet shows its problems.
+  // Said in the log or chat once a change is saved, never inside it; a refusal is said where the sheet shows its problems, after what already stands there.
   const say = async (text: string, failed = 'The change was saved but could not be posted to the chat.') => {
-    if (logLine && !(await logLine(text).catch(() => false))) setSheetProblem(failed);
+    if (logLine && !(await logLine(text).catch(() => false))) {
+      setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
+    }
   };
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
@@ -353,10 +355,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     if (!effect) return null;
     const markTarget = marksTarget(effect) && attackTarget
       ? attackTarget.characterId ? { characterId: attackTarget.characterId } : { tokenId: attackTarget.tokenId! } : undefined;
-    const answer = await socket.emitEffectApply({ targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect, ...(markTarget && { markTarget }) });
+    const payload = { targets: [{ characterId: character.id }], sourceCharacterId: character.id, effect };
+    let answer = await socket.emitEffectApply({ ...payload, ...(markTarget && { markTarget }) });
+    // The mark may be what was refused (a creature the player may not name): the spell runs without it, and its row asks for a target.
+    if (!answer.ok && !answer.local && markTarget) answer = await socket.emitEffectApply(payload);
     if (answer.ok) return null;
     return answer.local ? `${request.name} was cast, but its effect may not have started: ${answer.error} Check the active effects.`
-      : `${request.name} was cast, but its effect did not start: ${answer.error}`;
+      : `${request.name} was cast, but its effect did not start: ${answer.error.replace(/\.?$/, '.')}`;
   };
 
   const cast = (request: CastRequest) => {

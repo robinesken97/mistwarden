@@ -21,7 +21,7 @@ const data = (expended = 0) => ({
   spellcasting: { slots: { '1': { total: 4, expended }, '3': { total: 2, expended: 0 } } },
 }) as unknown as FifthEditionCharacterData;
 
-function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number } = {}) {
+function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, string>; noTable?: boolean; expended?: number; noLog?: boolean } = {}) {
   /** What happened, in order. */
   const order: string[] = [];
   let stored = { id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data: data(opts.expended) } as unknown as Character;
@@ -33,7 +33,7 @@ function setup(opts: { answer?: EffectApplyAck; automation?: Record<string, stri
     const [held, setCharacter] = useState(stored);
     return useSheetActions({
       character: held, setCharacter, canEdit: true, isGm: false, ownsCharacter: true, campaign: { id: 'camp', automation: opts.automation } as never,
-      logLine: async () => { order.push('said'); return true; }, rollTotal: async () => { order.push('rolled'); return 7; },
+      logLine: async () => { order.push('said'); return !opts.noLog; }, rollTotal: async () => { order.push('rolled'); return 7; },
       socket: opts.noTable ? null : socket as never,
     });
   });
@@ -105,9 +105,32 @@ describe('a caster-only spell cast from the sheet', () => {
     const refused = setup({ answer: { ok: false, error: 'Too many effects' } });
     await refused.cast();
     expect(refused.order).toEqual(['saved', 'applied', 'said']);
-    expect(refused.problem()).toBe('Divine Favor was cast, but its effect did not start: Too many effects');
+    expect(refused.problem()).toBe('Divine Favor was cast, but its effect did not start: Too many effects.');
     const lost = setup({ answer: { ok: false, error: 'No answer from the server.', local: true } });
     await lost.cast();
     expect(lost.problem()).toBe('Divine Favor was cast, but its effect may not have started: No answer from the server. Check the active effects.');
+  });
+
+  it('says both when the effect did not start and the cast did not reach the chat, the effect first', async () => {
+    const { cast, problem } = setup({ answer: { ok: false, error: 'Too many effects' }, noLog: true });
+    await cast();
+    expect(problem()).toBe('Divine Favor was cast, but its effect did not start: Too many effects. The cast was saved but could not be posted to the chat.');
+  });
+
+  it('starts unmarked where the server refuses the mark (a creature the player may not name), without a word on it', async () => {
+    select(token('shape'));
+    const { cast, emitEffectApply, problem } = setup();
+    emitEffectApply.mockResolvedValueOnce({ ok: false, error: 'You cannot see that token' });
+    await cast(mark);
+    expect(emitEffectApply.mock.calls.map(([sent]) => sent.markTarget)).toEqual([{ tokenId: 'shape' }, undefined]);
+    expect(emitEffectApply.mock.calls[1][0]).not.toHaveProperty('markTarget');
+    expect(problem()).toBeNull();
+  });
+
+  it('sends a cast nobody answered once: it may have arrived', async () => {
+    select(token('orc'));
+    const { cast, emitEffectApply } = setup({ answer: { ok: false, error: 'No answer from the server.', local: true } });
+    await cast(mark);
+    expect(emitEffectApply).toHaveBeenCalledTimes(1);
   });
 });

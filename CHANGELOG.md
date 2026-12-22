@@ -6,6 +6,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (a cast puts its effect in force)
 - Casting a spell that only ever works on its caster (Divine Favor, Hunter's Mark, Branding Smite, False Life, Blink, Time Stop, Blur, Mislead, Spiritual Weapon, Delayed Blast Fireball) from the sheet starts its effect: under each weapon "Cast" becomes the running effect's switch, Hunter's Mark marks the creature selected on the map or offers "Mark" once one is. With Effects set to manual nothing starts by itself.
+- Hunter's Mark cast at a creature the player cannot see starts without a mark, and a mark on a creature that is out of the player's sight reads "Marked.".
+- Dice that add to weapon attacks (Divine Favor, Hunter's Mark) no longer add to an attack a spell gives (Spiritual Weapon), which is a spell attack.
+- A spell cast again within five seconds at another level counts, where it was taken for the first cast sent twice.
+- The rows under "Can be added" keep their place and height when a spell starts running.
 
 ### Fixed (rules numbers on the sheet and in the Library)
 - A long rest ends the temporary hit points a character holds (before what its features give as the rest ends).

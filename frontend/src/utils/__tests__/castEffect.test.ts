@@ -31,6 +31,11 @@ describe('casterEffect', () => {
     expect(casterEffect(cast("Hunter's Mark", { slotLevel: null, ritual: true }))?.duration).toEqual({ rounds: 600 });
   });
 
+  it('finds a name typed with a curly apostrophe, as an iPad writes it', () => {
+    expect(casterEffect(cast('Hunter\u2019s Mark'))?.name).toBe("Hunter's Mark");
+    expect(srdSpellEffect('Hunter\u2018s Mark')?.name).toBe("Hunter's Mark");
+  });
+
   it("takes the instance's own mapping before the SRD table", () => {
     const own = { ...srdSpellEffect('Blur')!, duration: { rounds: 3 } };
     expect(casterEffect(cast('Blur', { spellLevel: 2, slotLevel: 2 }), [{ kind: 'spell', owner: '*', name: 'blur', mapping: { effects: [own] } }])?.duration).toEqual({ rounds: 3 });

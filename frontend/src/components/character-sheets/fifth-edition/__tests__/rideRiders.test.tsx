@@ -65,13 +65,17 @@ describe('riders on an attack', () => {
 
   it('puts a mark that is on nobody yet on the creature selected, from the row under the weapon', async () => {
     const unmarked = view('fx-mark', "Hunter's Mark");
-    const draw = (target?: { tokenId: string; characterId: string | null; name: string }) => render(<AttacksList attacks={[]} applied={[unmarked]} onRollAttack={vi.fn()} onRollDamage={vi.fn()}
+    const draw = (target?: { tokenId: string; characterId: string | null; name: string; masked?: boolean }) => render(<AttacksList attacks={[]} applied={[unmarked]} onRollAttack={vi.fn()} onRollDamage={vi.fn()}
       derived={sheetDerivedAttacks(sheet, [], { applied: [unmarked], target })} turn={{ data: sheet, characterId: 'char-1', target }} />);
-    // Nobody selected: the switch, off, saying what is missing.
-    const { unmount } = draw();
-    expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toHaveAttribute('aria-checked', 'false');
-    expect(screen.getByText('Off: pick the marked target')).toBeTruthy();
-    unmount();
+    // Nobody selected, or a token the player may not name: the switch, off and out of use, saying what is missing.
+    for (const target of [undefined, { tokenId: 'shape', characterId: null, name: 'Token', masked: true }]) {
+      const { unmount } = draw(target);
+      expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toBeDisabled();
+      expect(screen.getByText('Select a target.')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Damage 1d8+4' })).toBeTruthy();
+      unmount();
+    }
     draw({ tokenId: 'captain', characterId: null, name: 'Bandit Captain' });
     expect(screen.queryByRole('switch', { name: "Hunter's Mark on Longbow" })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: "Mark Bandit Captain with Hunter's Mark" }));
@@ -79,6 +83,27 @@ describe('riders on an attack', () => {
     socket.emitEffectMark.mockResolvedValueOnce({ ok: false, error: 'You cannot move that mark' } as never);
     await userEvent.click(screen.getByRole('button', { name: "Mark Bandit Captain with Hunter's Mark" }));
     expect(screen.getByText('You cannot move that mark')).toBeTruthy();
+  });
+
+  it('with the marked one not selected, still switches on by hand', async () => {
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied: [mark] })} applied={[mark]} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
+    expect(screen.getByText('Select a target.')).toBeTruthy();
+    await userEvent.click(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" }));
+    expect(screen.getByRole('button', { name: 'Damage 1d8+4+1d6' })).toBeTruthy();
+  });
+
+  it('says a mark is set where its creature is not one the player is sent, with the switch theirs and no Mark that would move it', async () => {
+    const hidden = { ...view('fx-mark', "Hunter's Mark"), marked: true as const };
+    const target = { tokenId: 'captain', characterId: null, name: 'Bandit Captain' };
+    render(<AttacksList attacks={[]} applied={[hidden]} onRollAttack={vi.fn()} onRollDamage={vi.fn()}
+      derived={sheetDerivedAttacks(sheet, [], { applied: [hidden], target })} turn={{ data: sheet, characterId: 'char-1', target }} />);
+    expect(screen.getByText('Marked.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Mark / })).toBeNull();
+    const toggle = screen.getByRole('switch', { name: "Hunter's Mark on Longbow" });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await userEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Damage 1d8+4+1d6' })).toBeTruthy();
+    expect(screen.getByText('Marked.')).toBeTruthy();
   });
 
   it('rides on a stored attack row too, where the sheet works out no attack of its own', async () => {

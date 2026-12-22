@@ -549,6 +549,9 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   },
 };
 
+/** A spell's name as the table's keys are written: an iPad types "Hunter\u2019s Mark" with a curly apostrophe. */
+export const spellKey = (name: string): string => name.trim().toLowerCase().replace(/[\u2018\u2019\u02BC]/g, "'");
+
 /** The names the table holds. */
 export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_EFFECTS);
 
@@ -558,7 +561,7 @@ export const SRD_SPELL_EFFECT_NAMES: readonly string[] = Object.keys(SRD_SPELL_E
  * of one effect. The Apply effect dialog offers them.
  */
 export function srdSpellVariants(name: string): Array<{ key: string; label: string }> {
-  const base = `${name.trim().toLowerCase()} (`;
+  const base = `${spellKey(name)} (`;
   return Object.entries(SRD_SPELL_EFFECTS)
     .filter(([key]) => key.startsWith(base))
     .map(([key, effect]) => ({ key, label: effect.name.slice(effect.name.lastIndexOf('(') + 1, -1) }));
@@ -566,7 +569,7 @@ export function srdSpellVariants(name: string): Array<{ key: string; label: stri
 
 /** The effect an SRD spell puts on its targets, as a fresh copy, or undefined for a spell the table lacks. */
 export function srdSpellEffect(name: string): Effect | undefined {
-  const effect = SRD_SPELL_EFFECTS[name.trim().toLowerCase()];
+  const effect = SRD_SPELL_EFFECTS[spellKey(name)];
   return effect ? (JSON.parse(JSON.stringify(effect)) as Effect) : undefined;
 }
 
@@ -582,6 +585,6 @@ export interface SpellMappingRow { kind: string; owner: string; name: string; ma
 export function spellEffectFor(name: string, rows: readonly SpellMappingRow[] = [], slotLevel?: number): Effect | undefined {
   const key = baseFeatureName(name);
   const own = rows.find((r) => r.kind === 'spell' && r.owner === '*' && r.name === key)?.mapping.effects?.[0];
-  const effect = own ?? SRD_SPELL_EFFECTS[name.trim().toLowerCase()];
+  const effect = own ?? SRD_SPELL_EFFECTS[spellKey(name)];
   return effect ? castSpellEffect(effect, slotLevel) : undefined;
 }
