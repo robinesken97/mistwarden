@@ -23,6 +23,8 @@ export interface Turn {
 export interface TurnField {
   slot: TurnSlotId;
   word: string;
+  /** "Moved " of an unknown speed, left out in a narrow row; `said` keeps it. */
+  lead?: string;
   /** None left: dimmed and struck. */
   used: boolean;
   badge?: string;
@@ -44,9 +46,11 @@ export function turnFields({ action, bonus, reaction, movement }: Turn): TurnFie
   if (movement) {
     const { left, label } = movement;
     const used = label === undefined && left === 0;
+    const lead = left === null && label.startsWith('Moved ') ? 'Moved ' : undefined;
     fields.push({
       slot: 'movement',
-      word: label ?? `${left} ft`,
+      word: label?.slice(lead?.length ?? 0) ?? `${left} ft`,
+      lead,
       used,
       said: `${NAME.movement}: ${used ? 'used' : label ?? `${left} ft left`}`,
     });

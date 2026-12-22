@@ -4,7 +4,7 @@
  * press opens the full head.
  */
 
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Heart, Shield } from 'lucide-react';
 import { HpBar } from '@/components/ui/HpField';
 import { headBarFill, HEAD_BAR } from './bar';
@@ -36,8 +36,26 @@ const BONUS_STRIKE = 'h-[0.3125rem] bg-[linear-gradient(rgb(var(--rgb-bg-surface
 export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature }: HeadShrunkProps) {
   const temp = hp?.temp ?? 0;
   const narrow = (classes: string) => !creature && classes;
+  const box = useRef<HTMLDivElement>(null);
+  const [wrapped, setWrapped] = useState(false);
+
+  // Once the figures wrap under the name, the padding has to give the air the one line gets from its height.
+  useLayoutEffect(() => {
+    const root = box.current!;
+    const measure = () => {
+      const title = root.querySelector('h2')!;
+      const figures = title.nextElementSibling as HTMLElement;
+      setWrapped(figures.offsetTop > title.offsetTop + title.offsetHeight);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(root);
+    return () => watch.disconnect();
+  }, [name, hp, ac, turn, end]);
+
   return (
-    <div data-head-shrunk className={'@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2'}>
+    <div ref={box} data-head-shrunk className={cn('@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-1 px-4', wrapped ? 'pt-6 pb-3.5' : 'py-2')}>
       {/* Under everything: the whole row opens the head, and the end slot stays its own button. */}
       <button type="button" aria-label={`Show the whole head of ${name}`} onClick={onOpen} className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
       {/* Wraps in its place, as the sketches draw it; the rest moves down only when not even the longest word fits. */}

@@ -38,7 +38,8 @@ it('words one left, more than one, a part of an Attack action, none left and the
 it('leaves movement out without the rule and says an unknown speed in the owner’s words', () => {
   expect(turnFields({ action: one, bonus: one, reaction: one })).toHaveLength(3);
   expect(words({ ...fresh, movement: { left: null, label: 'Moved 15 ft' } })[3])
-    .toEqual(['Moved 15 ft', false, undefined, 'Movement: Moved 15 ft']);
+    .toEqual(['15 ft', false, undefined, 'Movement: Moved 15 ft']);
+  expect(turnFields({ ...fresh, movement: { left: null, label: 'Moved 15 ft' } })[3].lead).toBe('Moved ');
 });
 
 it('opens the owner’s menu for the field pressed and runs its command', () => {
@@ -194,4 +195,26 @@ it('lets a type line that cannot stand beside the buttons run full width under t
   rerender(<HeadName name="Ilse" type={['Rogue 2', 'Wizard 3', 'chaotic good']} buttons={<button type="button">More</button>} />);
   expect(line()).toContain('col-span-2');
   sizes.forEach((spy) => spy.mockRestore());
+});
+
+it('raises the action’s count with its neighbours’, not on its own and not beside "1 attack"', () => {
+  const raised = (turn: Parameters<typeof HeadTurn>[0]['turn']) => {
+    const { container, unmount } = render(<HeadTurn turn={turn} />);
+    const found = [...container.querySelectorAll('[data-turn-badge]')].map((b) => b.className.includes(':absolute'));
+    unmount();
+    return found;
+  };
+  const two = { left: 2 };
+  expect(raised({ action: two, bonus: two, reaction: two })).toEqual([true, true, true]);
+  expect(raised({ action: two, bonus: one, reaction: one })).toEqual([false]);
+  expect(raised({ action: { left: 1, label: '1 attack', extra: 1 }, bonus: two, reaction: one })).toEqual([false, true]);
+});
+
+it('gives the shrunk head the one line’s air once its figures wrap', () => {
+  const head = () => render(<HeadShrunk name="Seraphina" hp={{ current: 7 }} onOpen={() => {}} />).container.querySelector('[data-head-shrunk]')!;
+  expect(head()).toHaveClass('py-2');
+  // jsdom lays nothing out: the figures report themselves under the name.
+  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return this.tagName === 'DIV' ? 40 : 0; });
+  expect(head()).toHaveClass('pt-6', 'pb-3.5');
+  top.mockRestore();
 });

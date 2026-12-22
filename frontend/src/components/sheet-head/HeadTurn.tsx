@@ -28,18 +28,23 @@ interface Open { slot: TurnSlotId; button: HTMLButtonElement; byKeyboard: boolea
 const FILL = { sheet: 'before:-inset-x-2 before:h-7', creature: 'before:inset-x-0 before:h-11' };
 const FIELD = 'relative isolate outline-hidden before:absolute before:top-1/2 before:-z-10 before:-translate-y-1/2 before:rounded-lg before:transition-colors hover:before:bg-fill aria-expanded:before:bg-fill focus-visible:before:outline-2 focus-visible:before:outline-brand after:absolute after:-inset-x-2 after:top-1/2 after:h-11 after:-translate-y-1/2';
 /**
- * Under 330 px of row the count of Bonus and Reaction stands above the end of its word, so the four still fit. The sketch
- * says -11 px from its 16 px line box, which is -14 px from this 1cap one: 2 px under the hairline.
+ * Under 330 px of row the count of Bonus and Reaction stands above the end of its word, so the four still fit, and an
+ * action's count with them: one row, one badge style. A lone action count, and the "+1" beside "1 attack", stay inline as
+ * the sketches draw them. The sketch says -11 px from its 16 px line box, which is -14 px from this 1cap one: 2 px under
+ * the hairline.
  */
 const BADGE_ABOVE = '@max-[20.625rem]:absolute @max-[20.625rem]:-top-[14px] @max-[20.625rem]:right-0 @max-[20.625rem]:ml-0 @max-[20.625rem]:h-3.5 @max-[20.625rem]:min-w-3.5 @max-[20.625rem]:px-[3px]';
 
-function Field({ field: { slot, word, used, badge }, live, trim }: { field: TurnField; live: boolean; trim: boolean }) {
+function Field({ field: { slot, word, lead, used, badge }, live, trim, raise }: { field: TurnField; live: boolean; trim: boolean; raise: boolean }) {
   return (
     <span className={cn(INK_ROW, 'relative gap-1.5 text-sm font-semibold whitespace-nowrap', used || !live ? 'text-ink-muted' : 'text-ink')}>
       <InkIcon size={16}><TurnSymbol slot={slot} size={16} className={used ? 'opacity-55' : live ? 'text-brand-ink' : undefined} /></InkIcon>
-      <span ref={trim ? endOnInk : undefined} className={cn('tabular-nums', INK)}>{word}</span>
+      <span ref={trim ? endOnInk : undefined} className={cn('tabular-nums', INK)}>
+        {lead && <span className="@max-[20.625rem]:hidden">{lead}</span>}
+        {word}
+      </span>
       {badge && (
-        <span data-turn-badge className={cn('-ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold', ON_BRAND, slot !== 'action' && BADGE_ABOVE)}>
+        <span data-turn-badge className={cn('-ml-0.5 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-brand-ink px-1 text-xs font-bold', ON_BRAND, raise && BADGE_ABOVE)}>
           <span className={INK}>{badge}</span>
         </span>
       )}
@@ -51,6 +56,8 @@ function Field({ field: { slot, word, used, badge }, live, trim }: { field: Turn
 export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
   const [open, setOpen] = useState<Open | null>(null);
   const fields = turnFields(turn);
+  const actionRises = turn.action.label === undefined && fields.some((f) => f.slot !== 'action' && f.badge);
+  const raise = (slot: TurnSlotId) => slot !== 'action' || actionRises;
   // Where the sketch puts it: centred under the field, inside the row's edges, 4 px under the field's 44 px.
   const at = open?.button.getBoundingClientRect();
   const row = open?.button.closest('[data-head-turn]')?.getBoundingClientRect();
@@ -77,11 +84,11 @@ export default function HeadTurn({ turn, menu, creature }: HeadTurnProps) {
             onClick={(e) => setOpen(open?.slot === field.slot ? null : { slot: field.slot, button: e.currentTarget, byKeyboard: e.detail === 0 })}
             className={cn(FIELD, creature ? FILL.creature : FILL.sheet)}
           >
-            <Field field={field} live trim={!creature} />
+            <Field field={field} live trim={!creature} raise={raise(field.slot)} />
           </button>
         ) : (
-          <div key={field.slot} role="group" aria-label={field.said}>
-            <Field field={field} live={false} trim={!creature} />
+          <div key={field.slot} role="group" aria-label={field.said} title={field.lead && `${field.said}.`}>
+            <Field field={field} live={false} trim={!creature} raise={raise(field.slot)} />
           </div>
         )))}
       </div>

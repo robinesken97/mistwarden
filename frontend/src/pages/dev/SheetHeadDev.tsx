@@ -367,7 +367,7 @@ export default function SheetHeadDev() {
             <HeadTurn turn={{ ...FRESH, action: { left: 1, label: '1 attack', extra: 1 } }} menu={turnMenu} />
           </>
         )} />
-        <Case id="bare" title="A viewer with no numbers" name={<HeadName name="Stranger" />} head={<div className="h-0" />} />
+        <Case id="bare" title="A viewer with no numbers" name={<HeadName name="Stranger" />} head={null} />
 
         <Shrunk id="shrunk-dragon" title="Shrunk, creature" name="Adult Black Dragon" hp={{ current: 119, max: 195 }} ac={19} turn={{ ...FRESH, movement: { left: 40 } }} creature />
         <Shrunk id="shrunk" title="Shrunk" name="Aldric" hp={{ current: 38, max: 44, temp: 5 }} ac={18} turn={FRESH} />
