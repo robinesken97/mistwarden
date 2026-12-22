@@ -57,6 +57,10 @@ function castAt(features: string[], level: number) {
 }
 
 describe('casting a healing spell', () => {
+  it('reads every level row under one name, with the ordinal in its own slot', () => {
+    open([], { slots: Object.fromEntries([1, 2, 3, 4].map((level) => [level, { total: 2, expended: 0 }])) });
+    for (const name of ['1st level', '2nd level', '3rd level', '4th level']) expect(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
+  });
   it('rolls the dice of the slot, the Wisdom modifier and Disciple of Life', () => {
     const cast = castAt(['Disciple of Life'], 2);
     expect(cast).toHaveBeenCalledWith(expect.objectContaining({
