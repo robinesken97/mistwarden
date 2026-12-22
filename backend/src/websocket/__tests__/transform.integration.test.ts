@@ -847,6 +847,26 @@ describe('the initiative order', () => {
     await call(gm, 'character.form.revert', { characterId: druid });
     expect(getState(campaignId).combatants[0].imageUrl).toBe('/api/assets/tokens/fern');
   });
+
+  it('is rolled with the form\'s Dexterity and a set bonus, not the total stored for the own shape; after the revert that total counts again', async () => {
+    const rolled = async (more: object) => {
+      await reset();
+      // Own Dexterity 8 (-1), the wolf's 15 (+2).
+      const sheet = await sheetOf(druid) as unknown as { stats: Record<string, unknown> };
+      await prisma.character.update({ where: { id: druid }, data: { data: toJson({ ...sheet, stats: { ...sheet.stats, dexterity: { score: 8, modifier: -1 } }, ...more }) } });
+      const expression = async () => {
+        const thrown = waitForEvent<{ id: string }>(gm, 'dice.rolled');
+        gm.emit('initiative.roll', { tokenId: 'fern', mapId });
+        return (await prisma.diceRoll.findUniqueOrThrow({ where: { id: (await thrown).id } })).expression;
+      };
+      expect((await call(gm, 'character.form.start', { characterId: druid, creatureId: wolf, source: { kind: 'feature' } })).ok).toBe(true);
+      const inForm = await expression();
+      await call(gm, 'character.form.revert', { characterId: druid });
+      return [inForm, await expression()];
+    };
+    expect(await rolled({ initiative: 9 })).toEqual(['1d20+2', '1d20+9']);
+    expect(await rolled({ initiative: 9, initiativeBonus: 4 })).toEqual(['1d20+6', '1d20+3']);
+  });
 });
 
 describe('the sheet', () => {

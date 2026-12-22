@@ -12,6 +12,7 @@ import type { Character, NpcStatBlock } from '@/types';
 import type { FifthEditionAttack, FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { Ability, FormView } from '@/utils/rules/transform';
 import { FIFTH_EDITION_SKILLS, sheetProficiencyBonus } from '@/utils/rules/fifthEdition';
+import { formInitiativeSheet } from '@/utils/rules/initiative';
 
 export interface SheetForm extends Pick<FormView, 'abilities' | 'ac' | 'speeds' | 'saves' | 'skills'> {
   /** The creature's stat block as printed: what it has beside the values worked out (armor, speed, senses, traits, actions). */
@@ -55,7 +56,7 @@ export function formStatBlock({ printed, abilities, ac, saves, skills }: SheetFo
   };
 }
 
-/** The sheet's data as the form reads it: its scores, attacks, saves and skills. Everything else is the character's own. */
+/** The sheet's data as the form reads it: its scores, attacks, saves, skills and initiative. Everything else is the character's own. */
 export function withForm(data: FifthEditionCharacterData, { abilities, saves, skills, attacks, keepsProficiencies }: SheetForm): FifthEditionCharacterData {
   const stats = { ...data.stats };
   for (const a of ABILITIES) stats[SHEET_ABILITY[a]] = { score: abilities[a].score, modifier: abilities[a].modifier };
@@ -66,7 +67,7 @@ export function withForm(data: FifthEditionCharacterData, { abilities, saves, sk
     const kept = modifier + times * proficiency;
     return kept >= total ? { proficient: times > 0, expertise: times > 1, otherBonus: 0 } : { proficient: false, expertise: false, otherBonus: total - modifier };
   };
-  return {
+  return formInitiativeSheet({
     ...data,
     stats,
     attacks,
@@ -74,5 +75,5 @@ export function withForm(data: FifthEditionCharacterData, { abilities, saves, sk
     customSkills: keepsProficiencies ? data.customSkills : [],
     savingThrows: Object.fromEntries(ABILITIES.map((a) => [SHEET_ABILITY[a], entry(data.savingThrows?.[SHEET_ABILITY[a]], abilities[a].modifier, saves[a].bonus)])),
     skills: Object.fromEntries(FIFTH_EDITION_SKILLS.map(({ key, ability }) => [key, entry(data.skills?.[key as keyof NonNullable<typeof data.skills>], abilities[ability].modifier, skills[key].bonus)])),
-  } as unknown as FifthEditionCharacterData;
+  } as unknown as FifthEditionCharacterData, abilities.dex.score);
 }

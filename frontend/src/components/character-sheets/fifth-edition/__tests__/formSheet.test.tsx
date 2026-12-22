@@ -7,6 +7,7 @@ import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { formStatBlock, withForm, type SheetForm } from '../sheetForm';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { formView } from '@/utils/rules/transform';
+import { fifthEditionInitiativeModifier, resolveCharacterInitiative } from '@/utils/rules/initiative';
 import { ABILITY_KEYS, fifthEditionSaveBreakdown, fifthEditionSkillBreakdown, FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { NpcStatBlock } from '@/types';
 import type { SheetLive } from '../sheetLive';
@@ -66,6 +67,32 @@ describe('the values of the form', () => {
     for (const a of ABILITY_KEYS) expect([a, fifthEditionSaveBreakdown(data, a === 'str' ? 'strength' : a === 'dex' ? 'dexterity' : a === 'con' ? 'constitution' : a === 'int' ? 'intelligence' : a === 'wis' ? 'wisdom' : 'charisma', []).total]).toEqual([a, view.saves[a].bonus]);
     for (const { key } of FIFTH_EDITION_SKILLS) expect([key, fifthEditionSkillBreakdown(data, key, []).total]).toEqual([key, view.skills[key].bonus]);
     expect(own).toEqual(druid());
+  });
+});
+
+describe('initiative in a form', () => {
+  const bonus = (data: unknown) => fifthEditionInitiativeModifier(data, []);
+  const inMind = (mind: 'own' | 'form', more: object) => {
+    const d = druid();
+    // The fixture ships `initiativeBonus: 0`: an older sheet has a total alone.
+    return { ...d, initiativeBonus: undefined, ...more, hp: { ...d.hp, form: { ...d.hp!.form!, mind, creature: { statBlock: BEAR } } } } as FifthEditionCharacterData;
+  };
+
+  it('is the form\'s Dexterity and what stays with the character, never the total stored for the own shape, which is there again after', () => {
+    // Dexterity 14 and a typed 7, no `initiativeBonus`; the bear's Dexterity is 10.
+    const own = inMind('own', { initiative: 7 });
+    expect(bonus(withForm(own, viewOf()))).toBe(0);
+    expect(bonus(withForm(inMind('own', { initiative: 7, initiativeBonus: 4 }), viewOf()))).toBe(4);
+    expect(bonus(withForm(inMind('form', { initiative: 7, initiativeBonus: 4 }), viewOf('form')))).toBe(0);
+    // Reverted: the sheet as stored.
+    expect([own.initiative, bonus({ ...own, hp: { maximum: 31, current: 31, temporary: 0 } })]).toEqual([7, 7]);
+  });
+
+  it('says the same on the form\'s page and in the roll menu (the kept copy of the creature)', () => {
+    const own = inMind('own', { initiative: 7, initiativeBonus: 4 });
+    render(<FifthEditionCharacterView character={character(own)} form={viewOf()} onRoll={vi.fn()} />);
+    expect(block().textContent).toMatch(/Initiative\s*\+4/);
+    expect(resolveCharacterInitiative('FIFTH_EDITION', own)).toMatchObject({ expression: '1d20+4' });
   });
 });
 

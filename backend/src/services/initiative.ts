@@ -35,6 +35,7 @@ import { dropStaleCrossings } from './areaTriggers';
 import { filterTokensByRole, getSpiritVisibilityBatch, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { canControlToken, canReadMap } from './permissions';
+import { formViewOf } from './transform';
 import {
   getState as getCombatState,
   setState as setCombatState,
@@ -478,9 +479,10 @@ export async function rollInitiative(
     });
     if (character) {
       // A sheet still in an older shape is read converted, nothing written. Its conditions and the token's count as on the sheet's own roll.
-      resolution = resolveCharacterInitiative(character.gameSystem, sheetAsRead(character.gameSystem, character.data), {
+      const sheet = sheetAsRead(character.gameSystem, character.data);
+      resolution = resolveCharacterInitiative(character.gameSystem, sheet, {
         automation: character.campaign?.automation, rules: character.campaign?.rules, tokenConditions: Array.isArray(token.conditions) ? token.conditions : [], trackEncumbrance: character.campaign?.trackEncumbrance,
-      });
+      }, (await formViewOf(sheet))?.abilities.dex.score);
     }
   }
   if (!resolution && token.statBlock) {
