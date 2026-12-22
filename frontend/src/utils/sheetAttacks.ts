@@ -11,7 +11,8 @@ import type { ItemSummary } from '@/types/items';
 import { SHEET_LIST_MAX } from '@/constants/sheetLimits';
 import { equipProficiency } from '@/utils/equipProficiency';
 import { readProficiencyGroups } from '@/utils/proficiencies';
-import { attackDamage, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamage, attackFits, collectModifiers, critExpression, deriveAttacks, manualAttackRow, ridersOf, sheetModifiers, type AttackRider, type AttackTarget, type DamageRollPart, type DerivedAttack } from '@/utils/rules/effects';
+import { rollDiceExpression, rollDiceTerms, type SourcedModifier } from '@/utils/rules/effects/evaluate';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { damagePurpose } from '@/utils/rollPurposes';
 import type { EffectView } from '@/types/effects';
@@ -105,6 +106,11 @@ export function attackDamageRoll(
   const critical = options.critical ? (options.label ? 'critical' : 'Critical') : undefined;
   const line = [...types, ...riders, options.label, critical].filter(Boolean).join(', ');
   return { expression, purpose: damagePurpose(attack.name, line || undefined), damageParts: parts.map(({ expression, type }) => ({ expression, type })), spent };
+}
+
+/** The dice effects add to an attack's d20, by its reach, as they follow it: "+1d4" (Bless), "-1d4" (Bane), "" for none. */
+export function attackRollDice(attack: Pick<AttackRow, 'range' | 'properties'>, mods: readonly SourcedModifier[], data: unknown): string {
+  return rollDiceExpression(rollDiceTerms([`attack.${attackFits(attack, 'ranged') ? 'ranged' : 'melee'}`, 'attack.all'], mods, data));
 }
 
 /** A spell's school as the sheet's spell list names it (a spell of the player's own; a library spell's is read from the library), by name. */

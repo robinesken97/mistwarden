@@ -34,7 +34,7 @@ import {
 } from '@/utils/rules/effects';
 import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
-import { attackDamageRoll, attackFacts, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
+import { attackDamageRoll, attackFacts, attackRollDice, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders, sheetSpellSchool } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
 import { ArmorNoCasting, castBlockOf, useSpellCast, type CastBlock } from './useSpellCast';
@@ -341,7 +341,7 @@ const AttackEntry: React.FC<{
   // (a new target that fits again turns a rider back to its default).
   const [switched, setSwitched] = React.useState<Record<string, { on: boolean; against: string }>>({});
   const socket = useOptionalWebSocket()?.socket;
-  const expression = `1d20${formatBonus(toHit)}`;
+  const expression = `1d20${attackRollDice(asOption, mods, sheet)}${formatBonus(toHit)}`;
   const purpose = attackPurpose(attack.name);
   const extras = (attack.additionalDamage ?? []).filter((entry) => entry.damageRoll?.trim());
   // Only a running spell's riders are switched here (they carry their effect row); a feature's (Divine Smite, Sneak Attack) is added from the roll menu, which spends its slot or use.

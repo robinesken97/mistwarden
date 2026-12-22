@@ -4,12 +4,14 @@
  * with the feature's name, advantage on the initiative roll, and the note of a
  * roll that holds only in a context the sheet cannot know.
  */
-import { afterEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { getCharacterRolls } from '@/utils/characterRolls';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectView } from '@/types/effects';
+import * as libraryLink from '../components/LibraryLink';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const view = (overrides: Record<string, unknown>, automation: unknown = {}) => {
@@ -130,6 +132,55 @@ describe('the roll picker', () => {
     expect(rolls.savingThrows.length).toBeGreaterThan(0);
     expect(rolls.savingThrows.every((r) => r.expression.startsWith('1d20+1d4'))).toBe(true);
     expect([...rolls.abilities, ...rolls.skills].every((r) => r.expression.startsWith('1d20-1d4'))).toBe(true);
+  });
+});
+
+describe('the dice effects add to an attack roll', () => {
+  const initial = useGameStore.getState();
+  // A spell's attack chip comes from its library link.
+  beforeEach(() => {
+    vi.spyOn(libraryLink, 'useLibraryReadable').mockReturnValue(true);
+    vi.spyOn(libraryLink, 'useLinkedSpells').mockReturnValue({ linked: [{ attackType: 'ranged' }] } as unknown as ReturnType<typeof libraryLink.useLinkedSpells>);
+  });
+  afterEach(() => { vi.restoreAllMocks(); useGameStore.setState(initial, true); });
+  const sheet = fifthEditionCharacter({
+    attacks: [{ name: 'Rope', attackBonus: 4, damageRoll: '1d4', damageType: 'bludgeoning' }],
+    inventory: [{ name: 'Rope', quantity: 1, equippable: true, equipped: true }, { name: 'Longbow', quantity: 1, equipped: true }],
+    spellcasting: { ability: 'Intelligence', spellSaveDC: 12, spellAttackBonus: 5, slots: {}, spells: [{ name: 'Fire Bolt', level: 0, prepared: true, librarySpellId: 'fire-bolt' }] },
+  });
+  const die = { count: 1, sides: 4 };
+  const onTable = (name: string, kind: 'bonus' | 'minusDice', hidden = false) => ({ id: name, targetCharacterId: sheet.id, pending: false, ...(hidden && { hidden: true }), effect: { name, source: { kind: 'spell', name }, modifiers: [{ kind, target: 'attack.all', dice: die }] } }) as unknown as EffectView;
+  /** What the to-hit of the rows and the inventory's Attack button send. */
+  const sent = (effects: EffectView[]) => {
+    useGameStore.setState({ effects });
+    const onRoll = vi.fn();
+    const { unmount } = render(<QueryClientProvider client={new QueryClient()}><FifthEditionCharacterView character={sheet} onRoll={onRoll} rollRules={{ automation: {}, rules: {}, tokenConditions: [] }} /></QueryClientProvider>);
+    for (const button of screen.getAllByRole('button', { name: /^To hit/ })) fireEvent.click(button);
+    fireEvent.click(screen.getByRole('button', { name: 'Details of Rope, in use' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Attack with Rope' }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Fire Bolt/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Roll spell attack for Fire Bolt/ }));
+    unmount();
+    return onRoll.mock.calls.map((c) => c[0] as string);
+  };
+
+  it('rolls Bless and Bane with every attack of the sheet', () => {
+    const rolls = sent([onTable('Bless', 'bonus'), onTable('Bane', 'minusDice')]);
+    expect(rolls.length).toBeGreaterThanOrEqual(4);
+    expect(rolls.filter((r) => !r.startsWith('1d20+1d4-1d4+'))).toEqual([]);
+  });
+
+  it('adds nothing without them, nor for a GM-only one in an open roll', () => {
+    const plain = sent([]);
+    expect(plain.join()).not.toMatch(/d4/);
+    expect(sent([onTable('Bless', 'bonus', true)])).toEqual(plain);
+  });
+
+  it('the roll picker rolls the same', () => {
+    const attacks = (effects: EffectView[]) => getCharacterRolls('FIFTH_EDITION', sheet.data, undefined, effects).combat.filter((r) => r.kind === 'attack').map((r) => r.expression);
+    expect(attacks([onTable('Bless', 'bonus')])).toContain('1d20+1d4+4');
+    expect(attacks([])).toContain('1d20+4');
   });
 });
 

@@ -22,7 +22,7 @@ import { SheetAttacksList, StandardActionsSection } from './components/AttacksLi
 import { formStatBlock, withForm, type SheetForm } from './sheetForm';
 import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { sheetSpellSchool } from '@/utils/sheetAttacks';
+import { sheetSpellSchool, attackRollDice } from '@/utils/sheetAttacks';
 import { critRangeOf, deriveAttacks, isCriticalHit, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { keptD20 } from '@/utils/rollKinds';
@@ -454,6 +454,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // Unless the campaign keeps conditions on rolls by hand the menu lists what a feature can add; by hand the roll's note says so (withNotes).
   rollWithDie && conditionsOnRollsMode(rollRules?.automation) !== 'manual' ? { rows: (purpose, expression) => dieRows(data, dieRollKind(purpose), expression), use: rollWithDie } : undefined);
   const rollAttack = (expression: string, purpose: string) => rollTest(expression, purpose, spellAttackTest(purpose) ?? ATTACK);
+  // A spell's attack and an item's Attack button send the d20 and the bonus: the dice effects add (Bless, Bane) go behind the d20 here.
+  const rollAttackWith = (dice: string, expression: string, purpose: string) => rollAttack(expression.replace('1d20', `1d20${dice}`), purpose);
+  const rollSpellAttack = (expression: string, purpose: string) => rollAttackWith(bonusDice('attack.spell', 'attack.all'), expression, purpose);
+  const rollItemAttack = (expression: string, purpose: string) => rollAttackWith(attackRollDice((data.attacks ?? []).find((a) => attackPurpose(a.name) === purpose) ?? {}, rolledMods, data), expression, purpose);
   const rollCheck = (expression: string, purpose: string) => rollTest(expression, purpose, checkTest(purpose) ?? CHECK);
   /** A roll's breakdown with what its features say that the dice do not take: a floor, a reason that waits on a context (rollNotes). */
   // Not where the campaign keeps conditions on rolls by hand: a Table campaign counts and says nothing of features.
@@ -1057,7 +1061,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <EquipmentPlaces note={onOwnPage ? `Worn and held items are out of use until you revert from ${held.name}.` : undefined} inventory={data.inventory} campaignId={character.campaignId ?? null} attacks={data.attacks} proficiencies={proficiencies} attunementMax={fifthEditionAttunementMax(data, tableMods)} live={live} />
           <InventoryList inventory={data.inventory} currency={data.currency} strengthScore={data.stats?.strength?.score} showWeight={trackEncumbrance}
             carrySizesLarger={statTerms(['carry'], tableMods, data).reduce((n, t) => n + Math.max(0, t.amount), 0)} attunementMax={fifthEditionAttunementMax(data, tableMods)} campaignId={character.campaignId ?? null}
-            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollAttack : undefined} live={live} restsWhileWorn={onOwnPage} />
+            characterId={character.id} attacks={data.attacks} proficiencies={proficiencies} onRollAttack={onRoll && !locked ? rollItemAttack : undefined} live={live} restsWhileWorn={onOwnPage} />
         </div>
 
         <div className={SHEET_COLUMN}>
@@ -1102,7 +1106,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // what decides is whether the character actually casts: an ability named,
     // or any cantrip, slot or spell recorded.
     showsSpells ? (
-      <SpellcastingBlock outOfUse={castOutOfUse} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
+      <SpellcastingBlock outOfUse={castOutOfUse} spellcasting={data.spellcasting ?? {}} character={data} campaignId={character.campaignId ?? null} live={live} edition={rollRules?.edition} onRollAttack={onRoll ? rollSpellAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined} />
     ) : (
       <p className="py-8 text-center text-ink-muted">This character is not a spellcaster.</p>
     )

@@ -139,8 +139,9 @@ export const autoFailed = (purpose: string | null | undefined): boolean => /\(Au
 
 /** The number the roll's one d20 shows (an advantage roll's kept die), or null where there is not exactly one. */
 export function keptD20(breakdown: DiceRollBreakdown | undefined): number | null {
-  const dice = diceOf(breakdown);
-  if (dice.length !== 1 || dice[0].sides !== 20) return null;
+  // The dice beside it (Bless, Bane) do not matter.
+  const dice = diceOf(breakdown).filter((r) => r.sides === 20);
+  if (dice.length !== 1) return null;
   const kept = dice[0].kept ?? dice[0].results ?? [];
   return kept.length === 1 ? kept[0] : null;
 }
