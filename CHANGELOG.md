@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
+- The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.
 
 ### Changed (dice)
 - One set of dice everywhere (dicefont by Franco Ponticelli, CC BY 3.0), and a dice term reads the same in rows, buttons and details: count and modifier bold, the die quieter, the damage symbol right behind the dice it belongs to.

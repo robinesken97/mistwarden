@@ -1,0 +1,131 @@
+// Added for Mistwarden on 2026-12-22.
+// ============================================
+// The log's list: round heads, turn heads and one box per action (joined entries share it) with its rows ruled by hairlines
+// (rules §6 "THE LOG").
+// It draws what `model.ts` hands it and decides nothing. Which rows are open is kept here, by their keys.
+// ============================================
+
+import { useState } from 'react';
+import { EyeOff, Heart } from 'lucide-react';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import { cn } from '@/utils/cn';
+import LogRow, { Name } from './LogRow';
+import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model';
+import { CAP, Hidden, LogRing } from './parts';
+
+const time = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+function RoundHead({ round }: { round: number | null }) {
+  return (
+    <h3 data-log-round={round ?? 'none'} className="flex items-center gap-3 pt-6 font-sans text-base leading-5 font-semibold tracking-normal text-ink-secondary before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
+      <span className={CAP}>{round === null ? 'Outside a fight' : `Round ${round}`}</span>
+    </h3>
+  );
+}
+
+const SUM = 'flex items-center gap-[0.3125rem] text-sm font-semibold text-ink-secondary lining-nums';
+
+/** What the turn's targets took and got back, healing without a plus. */
+function Sum({ sum }: { sum: LogSum }) {
+  return (
+    <>
+      {sum.damage && (
+        <span data-log-sum="damage" className={cn(SUM, 'ml-1')}>
+          <span className={CAP}>{sum.damage.total}</span>
+          {sum.damage.type
+            ? <><DamageTypeIcon type={sum.damage.type} size={16} /><Hidden> {damageTypeName(sum.damage.type)} damage</Hidden></>
+            : <span className={CAP}>damage</span>}
+        </span>
+      )}
+      {sum.heal !== null && (
+        <span data-log-sum="heal" className={cn(SUM, 'ml-1 text-success-ink')}>
+          <span className={CAP}>{sum.heal}</span>
+          <Heart aria-hidden="true" fill="currentColor" className="size-3.5" />
+          <Hidden> healing</Hidden>
+        </span>
+      )}
+    </>
+  );
+}
+
+function TurnHead({ head }: { head: LogTurnHead }) {
+  return (
+    <header data-log-turn="" className="flex min-h-6 items-center gap-2 pr-2 pl-1.5">
+      <LogRing ring={head.ring} name={head.name.text} head />
+      <h4 className={cn(CAP, 'min-w-0 font-sans text-base leading-5 font-bold tracking-normal text-ink [overflow-wrap:anywhere]')}><Name name={head.name} /></h4>
+      {head.sum && <Sum sum={head.sum} />}
+      {head.dmOnly && (
+        <span className="ml-1 flex items-center gap-[0.3125rem] text-sm whitespace-nowrap text-ink-muted">
+          <EyeOff aria-hidden="true" className="-my-0.5 size-4" />
+          <span className={CAP}>DM only</span>
+        </span>
+      )}
+      <time dateTime={head.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{time(head.at)}</time>
+    </header>
+  );
+}
+
+const STATUS = 'px-2 py-3 text-sm leading-5 text-ink-muted';
+
+/** One box: an entry and those joined to it. Its head row where it has one, a row per target, and what became of the whole thing. */
+function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly LogEntry[]; open: ReadonlySet<string>; onToggle: (key: string) => void; headSaysDm: boolean }) {
+  const [entry] = entries;
+  const rows = entries.flatMap((e) => (e.head ? [e.head, ...e.rows] : e.rows));
+  const isOpen = (i: number) => i >= 0 && rows[i].details !== null && open.has(rows[i].key);
+  return (
+    <div data-log-entry={entry.key} data-dm-only={entry.dmOnly ? '' : undefined} className={cn('rounded-xl bg-fill', entry.dmOnly && 'outline-1 -outline-offset-1 outline-ink/40 outline-dashed')}>
+      {entry.who && <p className="px-2 pt-3 text-sm font-semibold text-brand-ink"><Name name={entry.who} /></p>}
+      {rows.map((row, i) => (
+        <LogRow
+          key={row.key}
+          row={row}
+          open={open.has(row.key)}
+          onToggle={() => onToggle(row.key)}
+          ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
+          // The head over the box says it where all of it is the DM's; else the box's first row does.
+          dmNote={i === 0 && entry.dmOnly && !headSaysDm}
+          // An open row is rounded all round, a closed one only where it meets the box's corners.
+          className={isOpen(i)
+            ? cn('rounded-xl', isOpen(i - 1) && 'mt-1')
+            : cn(i === 0 && !entry.who && 'rounded-t-xl', i === rows.length - 1 && !entries.some((e) => e.status) && 'rounded-b-xl')}
+        />
+      ))}
+      {entries.map(({ key, status }) => status && (
+        <p key={key} data-log-status={status.kind} className={STATUS}>
+          {status.kind === 'notApplied' ? 'Not applied yet.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function Group({ group, open, onToggle, afterRound, first }: { group: LogGroup; open: ReadonlySet<string>; onToggle: (key: string) => void; afterRound: boolean; first: boolean }) {
+  const boxes: LogEntry[][] = [];
+  for (const entry of group.entries) {
+    if (entry.joined && boxes.length > 0) boxes[boxes.length - 1].push(entry);
+    else boxes.push([entry]);
+  }
+  return (
+    <section data-log-group={group.key} className={cn('flex flex-col gap-2', first ? '' : afterRound ? 'mt-4' : 'mt-6')}>
+      {group.head && <TurnHead head={group.head} />}
+      {boxes.map((entries) => <EntryBox key={entries[0].key} entries={entries} open={open} onToggle={onToggle} headSaysDm={group.head?.dmOnly === true} />)}
+    </section>
+  );
+}
+
+export default function LogStream({ blocks, defaultOpen }: { blocks: readonly LogBlock[]; /** Row keys open at first. */ defaultOpen?: readonly string[] }) {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(defaultOpen));
+  const toggle = (key: string) => setOpen((before) => {
+    const next = new Set(before);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  return (
+    <div className="@container/log">
+      {blocks.map((block, i) => {
+        if (block.kind === 'round') return <RoundHead key={block.key} round={block.round} />;
+        return <Group key={block.key} group={block} open={open} onToggle={toggle} first={i === 0} afterRound={blocks[i - 1]?.kind === 'round'} />;
+      })}
+    </div>
+  );
+}
