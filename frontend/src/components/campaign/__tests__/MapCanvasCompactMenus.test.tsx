@@ -10,7 +10,7 @@ import { render, screen, fireEvent, act, within, createEvent } from '@testing-li
 import { useState, type ReactNode } from 'react';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
-import { contact, mouse } from '@/test/pointer';
+import { contact } from '@/test/pointer';
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
