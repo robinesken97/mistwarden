@@ -405,7 +405,7 @@ function attackSymbol(name: string, index: number | undefined, inventory: readon
   const at = found >= 0 ? found : inventory.findIndex(named);
   // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
   if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]);
-  const weapon = itemSymbol('weapon', null, { name, properties });
+  const weapon = itemSymbol('weapon', { name, properties });
   return name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase() ? { ...weapon, src: classPicture({ name: 'monk' })! } : weapon;
 }
 
@@ -570,7 +570,7 @@ const AttackEntry: React.FC<{
         dieAttrs={{ title: `Click to roll ${label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }}
       >
         {derived && open
-          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), symbol.src === itemSymbol('bow', null).src ? 'bow' : 'weapon'), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, shownRoll) }} lead={words} />
+          ? <Parts group={{ terms: damageTerms(shownRoll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), symbol.src === itemSymbol('bow').src ? 'bow' : 'weapon'), dice: [...riderDiceOf(shown.filter(isOn), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, shownRoll) }} lead={words} />
           : typesLine}
       </RollEntry>
     );

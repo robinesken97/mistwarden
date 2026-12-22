@@ -170,20 +170,20 @@ describe("a Library row's symbol", () => {
     expect(spellSymbolPick('Evocation').src).toBe(spellSymbolPick('evocation').src);
     expect(spellSymbolPick('Glimmercraft')).toEqual(spellSymbolPick(null));
     const kinds = ['weapon', 'armor', 'shield', 'gear', 'tool', 'mount', 'vehicle', 'trade', 'wondrous', 'potion', 'ring', 'rod', 'scroll', 'staff', 'wand'];
-    const items = new Set([...kinds.map((kind) => itemSymbol(kind, null).src), itemSymbol('relic', null).src]);
+    const items = new Set([...kinds.map((kind) => itemSymbol(kind).src), itemSymbol('relic').src]);
     expect(items.size).toBe(kinds.length + 1);
     for (const src of [...spells, ...items]) expect(src).toBeTruthy();
   });
   it('shows a bow for a ranged weapon, by its weapon kind and not its name; a thrown melee weapon and one of unknown kind keep the sword', () => {
-    const sword = itemSymbol('weapon', null).src;
-    const bow = itemSymbol('bow', null).src;
+    const sword = itemSymbol('weapon').src;
+    const bow = itemSymbol('bow').src;
     expect(bow).not.toBe(sword);
-    expect(itemSymbol('weapon', null, { weaponRange: 'ranged' }).src).toBe(bow);
-    expect(itemSymbol('weapon', null, { properties: ['ammunition'] }).src).toBe(bow);
-    expect(itemSymbol('weapon', null, { subtype: 'Martial Melee', properties: ['finesse', 'thrown (20/60)'] }).src).toBe(sword);
-    expect(itemSymbol('weapon', null, { subtype: null, properties: [] }).src).toBe(sword);
-    expect(itemSymbol('gear', null, { weaponRange: 'ranged' }).src).toBe(itemSymbol('gear', null).src);
-    expect(carriedSymbol({ kind: 'weapon' }, { kind: 'weapon', rarity: null, weaponRange: 'ranged' }).src).toBe(bow);
+    expect(itemSymbol('weapon', { weaponRange: 'ranged' }).src).toBe(bow);
+    expect(itemSymbol('weapon', { properties: ['ammunition'] }).src).toBe(bow);
+    expect(itemSymbol('weapon', { subtype: 'Martial Melee', properties: ['finesse', 'thrown (20/60)'] }).src).toBe(sword);
+    expect(itemSymbol('weapon', { subtype: null, properties: [] }).src).toBe(sword);
+    expect(itemSymbol('gear', { weaponRange: 'ranged' }).src).toBe(itemSymbol('gear').src);
+    expect(carriedSymbol({ kind: 'weapon' }, { kind: 'weapon', weaponRange: 'ranged' }).src).toBe(bow);
     expect(carriedSymbol({ kind: 'weapon', properties: ['ammunition'] }).src).toBe(bow);
     // Nothing else says: the SRD table by name, as the row's attack reads it.
     expect(carriedSymbol({ kind: 'weapon', name: 'Dart', properties: ['finesse', 'thrown'] }).src).toBe(bow);
@@ -247,7 +247,7 @@ describe("a spell's own symbol", () => {
     expect(spellSymbol({ name: 'Own Hex', saveAbility: 'wisdom' }).ring).toBe(KIND_RING.harms);
     expect(spellSymbol({ name: 'Own Balm', healing: '1d4' }).ring).toBe(KIND_RING.helps);
     for (const bare of [null, undefined, 'necromancy']) expect(spellSymbol(bare).ring).toBe(KIND_RING.plain);
-    expect(itemSymbol('ring', 'rare').ring).toBe(KIND_RING.plain);
+    expect(itemSymbol('ring').ring).toBe(KIND_RING.plain);
   });
 });
 

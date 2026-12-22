@@ -14,7 +14,8 @@ import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { Block, BlockHeader } from '@/components/ui/Block';
 import EffectRow from '@/components/ui/EffectRow';
 import StatusPill from '@/components/ui/StatusPill';
-import { STATE_KIND_TONE, StateDisc } from './stateTone';
+import { KIND_RING, stateRingKind } from '@/utils/spellKinds';
+import { StateDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
 /** A condition's few words, by its name in any spelling ("poisoned", "Exhaustion"). */
@@ -31,12 +32,13 @@ export default function ConditionsSection({ token }: TokenCardSlotProps) {
       <ul aria-label="Conditions">
         {conditions.map((condition) => {
           const state = conditionState(condition, hidden.has(conditionKey(condition)));
+          const ring = stateRingKind(state);
           const summary = SUMMARIES.get(conditionKey(condition));
           return (
             <EffectRow
               key={condition}
-              icon={<StateDisc icon={state.icon} kind={state.kind} />}
-              ring={STATE_KIND_TONE[state.kind].ring}
+              icon={<StateDisc icon={state.icon} kind={ring} />}
+              ring={KIND_RING[ring]}
               name={condition}
               parts={summary ? [summary] : []}
               chips={state.dmOnly ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}

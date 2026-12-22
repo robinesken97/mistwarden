@@ -774,8 +774,8 @@ select:not([multiple], [size]) {
 @supports (color: oklch(from red min(l, 0.6) c h)) {
   [data-scheme='light'] .symbol-disc { --disc-ring: oklch(from var(--ring) min(l, 0.6) c h); }
 }
-/* A ring token (--rgb-ring-*, --color-ring-*) already fits its theme (themes.ts): drawn as it is, never darkened again. */
-[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); }
+/* A ring token (--rgb-ring-*, --color-ring-*) already fits its theme (themes.ts): drawn as it is, never darkened again, its line icon in the ink like the pictures. */
+[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); --disc-glyph: rgb(var(--rgb-ink)); }
 
 /* Light themes: the fill is the surface with a wash of the ink, not a still lighter tone, which no button or field stood out with (Warm Earth: 254 on 252).
    10 % is the wash the readable text shades are derived against (themes.ts deriveReadableTokens). */

@@ -111,7 +111,7 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, busy = 
       note={event?.damage && (event.onSuccess?.damage === 'none' ? 'A fail takes the full damage, a success none.' : 'A fail takes the full damage, a success half.')}
       row={(
         <StaticLibraryRow
-          symbol={<TokenSymbolAvatar token={token} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
+          symbol={<TokenSymbolAvatar token={token} name={prompt.name} type={token?.type ?? TokenType.PLAYER} disposition={token?.disposition} className="size-10" />}
           name={prompt.name}
           parts={[
             ...(ability ? [<><AbilityWord ability={abilityOf(ability)} />{bonus !== null && ` ${formatModifier(bonus)}`}</>] : []),

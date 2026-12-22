@@ -481,16 +481,16 @@ export function isRangedWeapon(weapon: WeaponSide): boolean {
   return range ? range === 'ranged' : !!srdWeaponByName(weapon.name ?? '')?.ranged;
 }
 
-/** An item's symbol by its kind (a bag for any other), in a grey ring (`_rarity` shows as the row's pill or words, not here); a `weapon` known to be ranged shows the bow. */
-export function itemSymbol(kind: string, _rarity: string | null, weapon?: WeaponSide | null): { src: string; ring: string } {
+/** An item's symbol by its kind (a bag for any other), in a grey ring; a `weapon` known to be ranged shows the bow. */
+export function itemSymbol(kind: string, weapon?: WeaponSide | null): { src: string; ring: string } {
   const shown = kind === 'weapon' && weapon && isRangedWeapon(weapon) ? 'bow' : kind;
   return { src: ICON_URLS[`item-${shown}`] ?? ICON_URLS.item, ring: KIND_RING.plain };
 }
 
-type CarriedFacts = WeaponSide & { kind?: string | null; rarity?: string | null };
-/** A carried item's symbol, the same in the Inventory, its place and its attack: the linked library item's kind, the row's own rarity first (a variant links to its plain base). */
+type CarriedFacts = WeaponSide & { kind?: string | null };
+/** A carried item's symbol, the same in the Inventory, its place and its attack: the linked library item's kind. */
 export function carriedSymbol(item: CarriedFacts, linked?: CarriedFacts | null): { src: string; ring: string } {
-  return itemSymbol(linked?.kind ?? item.kind ?? '', item.rarity ?? linked?.rarity ?? null, linked ?? item);
+  return itemSymbol(linked?.kind ?? item.kind ?? '', linked ?? item);
 }
 
 // ── Options: what the character builder offers, browsed in the Library ──
@@ -531,9 +531,8 @@ export function classPictureInk(row: { name: string; icon?: string | null }): [n
 
 /** A class row's symbol: the icon its row names if it is a known one, else its SRD name's own, else the generic class symbol. */
 export function classSymbol(row: { name: string; icon?: string | null }): { src: string; ring: string } {
-  const generic = optionSymbol('class');
   const key = classPictureKey(row);
-  return { ...generic, src: (key && ICON_URLS[`class-${key}`]) || generic.src };
+  return { src: (key && ICON_URLS[`class-${key}`]) || optionSymbol('class').src, ring: KIND_RING.plain };
 }
 
 /** A class row's symbol picture: the one its row names (an administrator's pick), else its SRD name's own, whatever its source; undefined for neither, and the row then shows the generic line icon. */
@@ -542,9 +541,9 @@ export function classPicture(row: { name: string; icon?: string | null }): strin
   return key ? ICON_URLS[`class-${key}`] : undefined;
 }
 
-/** An option's symbol in a grey ring; a condition's harms (the one that does not, Invisible, is told apart by name: utils/optionIcons optionRing). */
-export function optionSymbol(kind: OptionKind): { src: string; ring: string } {
-  return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item, ring: KIND_RING[kind === 'condition' ? 'harms' : 'plain'] };
+/** An option kind's picture; its ring is utils/optionIcons optionRing's. */
+export function optionSymbol(kind: OptionKind): { src: string } {
+  return { src: ICON_URLS[`option-${kind}`] ?? ICON_URLS.item };
 }
 
 // ── Every value a column may show, measured once for the tab (useLibraryColumns) ──

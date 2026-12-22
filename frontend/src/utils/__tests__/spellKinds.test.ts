@@ -65,4 +65,9 @@ describe('effectRingKind', () => {
     expect(effectRingKind({ kind: 'spell', name: 'Own Song' }, helpful)).toBe('helps');
     expect(effectRingKind({ kind: 'feature', name: 'Bane' }, helpful)).toBe('helps');
   });
+
+  it('never rings a harmful effect of a helping spell green', () => {
+    expect(effectRingKind({ kind: 'spell', name: 'Haste' }, { name: 'Haste (lethargy)', kind: 'harmful' })).toBe('harms');
+    expect(effectRingKind({ kind: 'spell', name: 'Haste' }, { name: 'Haste', kind: 'beneficial' })).toBe('helps');
+  });
 });

@@ -48,6 +48,9 @@ export function stateRingKind(state: { name: string; kind: StateKind }): SpellKi
   return state.kind === 'harmful' ? 'harms' : 'helps';
 }
 
-/** An effect's ring: an SRD spell's the spell's own kind, else what the effect does (`stateRingKind`). */
-export const effectRingKind = (source: { kind: string; name: string }, state: { name: string; kind: StateKind }): SpellKind =>
-  (source.kind === 'spell' ? SRD_SPELL_KINDS.get(spellKey(source.name)) : undefined) ?? stateRingKind(state);
+/** An effect's ring: an SRD spell's the spell's own kind, else what the effect does (`stateRingKind`). What harms never rings green: Haste's lethargy. */
+export function effectRingKind(source: { kind: string; name: string }, state: { name: string; kind: StateKind }): SpellKind {
+  const spell = source.kind === 'spell' ? SRD_SPELL_KINDS.get(spellKey(source.name)) : undefined;
+  const own = stateRingKind(state);
+  return spell === 'helps' && own === 'harms' ? own : spell ?? own;
+}
