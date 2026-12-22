@@ -51,11 +51,14 @@ export default function RollEntry({ expression, headline, dice, at, label, onRol
   const groups = dice ?? [{ expression: headline, type: damageType }];
   // A fixed damage has its symbol in the die's square: not behind the figure again.
   const written = hasDie ? groups : groups.map((g) => (damageType && readDamageType(g.type) === damageType ? { ...g, type: null } : g));
+  // Dice with their sources stand in two lines: the word goes beside the last term, in a box as high as the formula's capitals.
+  const stacked = written.some((g) => g.source);
+  const word = at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>;
   const text = (
     <div className="min-w-0">
       {/* The formula and the muted word share the middle of their capitals (rules 3, parts of different sizes), each trimmed to its caps, so the line is as tall as the capitals. */}
       <div className="flex items-center gap-x-1.5 text-xl leading-6 font-bold text-ink lining-nums tabular-nums">
-        <span className={CAP}><DiceTerm groups={written} size={18} /></span>{at && <span className={cn('text-[13px] font-normal text-ink-muted', CAP)}>{at}</span>}
+        <span className={CAP}><DiceTerm groups={written} size={18} after={stacked && word && <span className="flex h-[1cap] items-center">{word}</span>} /></span>{!stacked && word}
       </div>
       {/* The line under it starts 12 px of ink below the formula's baseline and ends on its last baseline (rules 1, describing text); a block of parts inside trims itself, a flex row would not. */}
       {children && <div className={cn('mt-3 text-sm leading-5 text-ink-secondary', CAP)}>{children}</div>}

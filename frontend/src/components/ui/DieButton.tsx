@@ -22,7 +22,8 @@ function SmallDie({ face, size, label, className }: { face: DieFace; size: numbe
       viewBox={DRAWINGS[face].viewBox}
       fill="currentColor"
       stroke="currentColor"
-      strokeWidth={0.7}
+      // Beside a line of text the drawing's own lines are too thin next to the symbols there: they get more.
+      strokeWidth={size <= 18 ? 1.5 : 0.7}
       data-die={face}
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
       className={cn('block shrink-0', className)}

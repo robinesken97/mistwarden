@@ -5,7 +5,7 @@
 // dice. "1d8 + 3 [slashing] + 3d8 [radiant]". No die symbol before a term.
 // ============================================
 
-import { Fragment, type CSSProperties } from 'react';
+import { Fragment, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { formatFormula } from '@/utils/rollFormula';
 import { readDamageType } from '@/utils/rules/effects/res';
@@ -31,14 +31,16 @@ interface DiceTermProps {
   size?: number;
   /** The symbol says its word on a tap. Off inside a button or a row that opens: a hover still names it. */
   tap?: boolean;
+  /** With sources: a word beside the last term ("critical"). */
+  after?: ReactNode;
   className?: string;
 }
 
-export default function DiceTerm({ groups, size, tap = true, className }: DiceTermProps) {
+export default function DiceTerm({ groups, size, tap = true, after, className }: DiceTermProps) {
   const stacked = groups.some((g) => g.source);
   const px = size ?? (stacked ? 18 : 14);
   return (
-    <span data-dice-term="" className={cn('lining-nums tabular-nums', stacked && 'flex flex-wrap items-start gap-x-3 gap-y-4', className)}>
+    <span data-dice-term="" className={cn('lining-nums tabular-nums', stacked && 'flex flex-wrap items-start gap-x-2.5 gap-y-4', className)}>
       {groups.map((g, i) => {
         const type = readDamageType(g.type);
         const term = (
@@ -55,12 +57,24 @@ export default function DiceTerm({ groups, size, tap = true, className }: DiceTe
               : g.type && <span className="font-medium text-ink-secondary"> {g.type}</span>}
           </span>
         );
+        if (!stacked) {
+          return (
+            <Fragment key={i}>
+              {/* In a line the group wraps after the plus: a space, not a margin, which would move on and indent the next line. 10 px and the symbol's side air are 12 of ink. */}
+              {i > 0 && <span className="ml-2.5 font-normal text-ink-secondary [word-spacing:.35em]">+ </span>}
+              {term}
+            </Fragment>
+          );
+        }
+        // The plus stands right after its dice (12 px of ink, as in a line), however long the source under them, and wraps with them: a new line starts with dice.
+        const tail = i < groups.length - 1 ? <span className={cn('font-normal text-ink-secondary', CAP)}>+</span> : after;
         return (
-          <Fragment key={i}>
-            {/* In a line the group wraps after the plus: a space, not a margin, which would move on and indent the next line. */}
-            {i > 0 && (stacked ? <span className={cn('font-normal text-ink-secondary', CAP)}>+</span> : <span className="ml-3 font-normal text-ink-secondary [word-spacing:.35em]">+ </span>)}
-            {g.source ? <span className="flex flex-col items-start gap-3">{term}<span className={cn('text-sm font-normal whitespace-nowrap text-ink-muted', CAP)}>{g.source}</span></span> : term}
-          </Fragment>
+          <span key={i} className={cn('grid justify-items-start gap-y-3', !!tail && 'grid-cols-[max-content_1fr]')}>
+            {term}
+            {/* In reading order the source comes before the plus: placed by row. */}
+            {g.source && <span className={cn('col-span-full row-start-2 text-sm font-normal whitespace-nowrap text-ink-muted', CAP)}>{g.source}</span>}
+            {tail && <span className="col-start-2 row-start-1 ml-2.5 flex">{tail}</span>}
+          </span>
         );
       })}
     </span>

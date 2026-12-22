@@ -548,6 +548,8 @@ const AttackEntry: React.FC<{
       );
     }
     const rolled = rolledLine(roll, label, type);
+    // Two groups or more say under each where its dice come from, the first the weapon's own. On a copy: the sent parts stay bare.
+    const dice = rolled.damageParts.length > 1 ? rolled.damageParts.map((p, i) => ({ ...p, source: i ? rolled.sources[i] : itemDisplayName(attack.name) })) : rolled.damageParts;
     const active = [...shown.filter(isOn), ...optionRiders];
     const headParts = rolled.damageParts.map((p) => p.expression);
     const types = [...new Set([typed, ...active.map((r) => r.type ?? typed), ...addedDamage.map((a) => a.damage.type ?? typed)].filter((t): t is DamageType => !!t))];
@@ -564,7 +566,7 @@ const AttackEntry: React.FC<{
         key={key}
         expression={rolled.expression}
         headline={headParts.map(formulaInWords).join(' + ')}
-        dice={rolled.damageParts}
+        dice={dice}
         at={crit ? 'critical' : undefined}
         damageType={typed}
         label={`${crit ? `Crit ${label ?? 'damage'}` : label ?? 'Damage'} ${rolled.expression}`}

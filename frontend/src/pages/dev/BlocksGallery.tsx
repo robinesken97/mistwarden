@@ -188,13 +188,16 @@ export default function BlocksGallery() {
             <DiceTerm groups={[{ expression: '2d6', type: 'fire' }]} />
             <DiceTerm groups={[{ expression: '1d20+7' }]} />
             <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing' }, { expression: '3d8', type: 'radiant' }]} size={18} />
-            <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }]} />
+            <DiceTerm groups={[{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite' }]} />
             <DiceTerm groups={[{ expression: '5', type: 'bludgeoning' }]} />
           </div>
           <div className="mt-6 flex flex-col gap-4">
             {/* Two long groups: on a phone the second wraps as a whole. */}
             <RollEntry expression="10d10+15+12d6+20" headline="10d10 + 15 + 12d6 + 20" label="Damage" onRoll={() => {}}
               dice={[{ expression: '10d10+15', type: 'piercing' }, { expression: '12d6+20', type: 'necrotic' }]} />
+            {/* An attack with riders, a critical hit: each group with its source, the longest names. */}
+            <RollEntry expression="2d10+5+10d8+2d8" headline="2d10 + 5 + 10d8 + 2d8" at="critical" label="Critical damage" onRoll={() => {}}
+              dice={[{ expression: '2d10+5', type: 'piercing', source: 'Heavy Crossbow +1' }, { expression: '10d8', type: 'radiant', source: 'Improved Divine Smite' }, { expression: '2d8', type: 'piercing', source: 'Colossus Slayer' }]} />
           </div>
         </SettingsCard>
 
