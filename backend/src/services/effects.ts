@@ -21,8 +21,8 @@
  *   concentration is a lasting change and adds up.
  * - End: the GM, whoever applied it, the owner of its source, or the
  *   controller or owner of its target. A pending row is declined the same way.
- *   The last one a concentration held ends that concentration, however it
- *   ended (areaConcentration.ts endConcentrationOfEffects).
+ *   The last one a concentration held ends that concentration where it is
+ *   the whole spell (areaConcentration.ts endConcentrationOfEffects).
  * - Mark: an effect whose rider holds only against one creature (Hunter's
  *   Mark) carries it as `effect.markTargetId`, set from `markTarget` at the
  *   apply and moved by `effect.mark`, by those who may end it, onto a
@@ -734,9 +734,7 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   if (!(await mayEnd(member, row))) return refuse('You cannot end that effect');
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
-  // By the rules the spell goes on without its row: a mark can move to a new creature, a rider spent on the hit still holds the one it hit (Branding Smite).
-  const spellGoesOn = !!effect && (marks(effect) || effect.modifiers.some((m) => m.kind === 'rider' && m.rider.oneHit === true));
-  if (count > 0) await clearEffectConditions([row], spellGoesOn ? { concentration: false } : {});
+  if (count > 0) await clearEffectConditions([row]);
   return { ok: true };
 }
 

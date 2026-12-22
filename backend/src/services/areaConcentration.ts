@@ -17,8 +17,8 @@
  *   on that spell as a failed save ends it (endConcentrationOfAreas). One
  *   erased by hand does so only as the last main area of the spell
  *   (anotherAreaOfSpellLies).
- *   The last effect it held, however it ended, does the same
- *   (endConcentrationOfEffects).
+ *   The last effect it held does the same where it is the whole spell, or
+ *   the spell itself is over (endConcentrationOfEffects).
  * - A spell cast again from the sheet while its concentration is held starts
  *   it afresh (a new `startedAt`): the areas of the cast before end when that
  *   sheet is saved (areasOfRecast, PUT /characters/:id). Not when the map
@@ -38,7 +38,11 @@ import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { endSheetConcentration } from './sheetConcentration';
-import { sheetReadByAll } from './sheetHp';
+import { sheetReadByPlayers } from './sheetHp';
+// A cycle (transform.ts reaches this file), used at call time only.
+import { isFormRow } from './transform';
+import { effectIsWholeSpell, spellEffectFor, srdSpellVariants } from '../utils/rules/effects/srdSpells';
+import type { Effect } from '../utils/rules/effects/model';
 import logger from '../utils/logger';
 import type { CombatEvent } from '../utils/rules/effects/combatEvent';
 import type { Server } from 'socket.io';
@@ -109,11 +113,14 @@ export async function effectsOfConcentration(campaignId: string, characterId: st
   }).map((r) => r.id);
 }
 
-/** Whether this sheet concentrates on the spell an effect row names. */
-function holdsEffect(sheet: unknown, stored: unknown): boolean {
+/** The spell an effect row names. */
+const spellOfEffect = (stored: unknown): string => {
   const effect = stored as { name?: unknown; source?: { name?: unknown } } | null;
-  return holdsArea(sheet, { spellId: null, label: String(effect?.source?.name ?? effect?.name ?? '') || null }, null);
-}
+  return String(effect?.source?.name ?? effect?.name ?? '');
+};
+
+/** Whether this sheet concentrates on the spell an effect row names. */
+const holdsEffect = (sheet: unknown, stored: unknown): boolean => holdsArea(sheet, { spellId: null, label: spellOfEffect(stored) || null }, null);
 
 const CAST_SAVE_MS = 30_000;
 
@@ -230,14 +237,41 @@ export async function endConcentrationOfAreas(campaignId: string, areas: Readonl
   }
 }
 
+const ROUNDS_PER: Record<string, number> = { round: 1, minute: 10, hour: 600, day: 14400 };
+
 /**
- * These effects have just ended, by any path: each caster's concentration ends with the last one it held, as above. Not
- * while another effect of the spell stands (a proposal still waiting too) or a main area of it lies, and only the
+ * Whether the time a row stood is its spell's full duration: by the SRD table for a concentration spell of it (Heat Metal's
+ * row there is one round of its minute), else by the library's words ("Concentration, up to 1 minute"). A duration neither
+ * tells is not known to be over.
+ */
+async function stoodFullDuration(row: Pick<ActiveEffect, 'campaignId' | 'effect'> & { remainingRounds?: number | null }): Promise<boolean> {
+  const own = row.effect as unknown as Effect;
+  const name = spellOfEffect(own);
+  const inTable = spellEffectFor(srdSpellVariants(name)[0]?.key ?? name, [], own.spellLevel);
+  let full = inTable?.concentration && inTable.duration && 'rounds' in inTable.duration ? inTable.duration.rounds : null;
+  if (full === null) {
+    const spells = await prisma.spellTemplate.findMany({ where: { name: { equals: name.trim(), mode: 'insensitive' }, OR: [{ campaignId: row.campaignId }, { campaignId: null }] }, select: { campaignId: true, duration: true } });
+    // The campaign's own spell stands in for the instance's. Read as frontend utils/spells.ts durationRounds reads it.
+    const words = (spells.find((s) => s.campaignId) ?? spells[0])?.duration?.toLowerCase().match(/(\d+)\s*(round|minute|hour|day)/);
+    full = words ? Number(words[1]) * ROUNDS_PER[words[2]] : null;
+  }
+  const rounds = own.duration && 'rounds' in own.duration ? own.duration.rounds : null;
+  // Time passed at once takes the clock below 0, which counts as time the spell stood too.
+  return full !== null && rounds !== null && rounds - (row.remainingRounds ?? rounds) >= full;
+}
+
+/**
+ * These effects have just ended, by any path: each caster's concentration ends with the last one it held, as above, where
+ * that ends the spell: the effect is the whole of it (srdSpells.ts effectIsWholeSpell, or a form a spell gave), and not
+ * merely a row put on for less than the spell's duration that ran out. Any other spell goes on without its effect, unless
+ * its full duration has passed or it is over by what ended the row (`spellOver`: Dispel Magic, a long rest).
+ *
+ * Not while another effect of the spell stands (a proposal still waiting too) or a main area of it lies, and only the
  * concentration on that cast: one started after the effect, or on another spell, is left alone. A proposal that never came
- * into force ends nothing, nor does a hidden effect on a sheet the players read: its end would show there.
+ * into force ends nothing, nor does a hidden effect on a sheet a player reads: its end would show there.
  * shortcut: a cast is told by its start (the player's clock) against the effect's (ours), 30 seconds of slack; link the row to its cast if two ever fall closer.
  */
-export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveEffect, 'campaignId' | 'concentrationOf' | 'pending' | 'hidden' | 'createdAt' | 'effect'>>): Promise<void> {
+export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveEffect, 'campaignId' | 'concentrationOf' | 'pending' | 'hidden' | 'createdAt' | 'effect'> & { remainingRounds?: number | null }>, spellOver = false): Promise<void> {
   for (const row of rows) {
     if (!row.concentrationOf || row.pending) continue;
     const { campaignId, concentrationOf: characterId } = row;
@@ -248,7 +282,11 @@ export async function endConcentrationOfEffects(rows: ReadonlyArray<Pick<ActiveE
         const sheet = sheetAsRead('FIFTH_EDITION', data as Prisma.JsonValue);
         return holdsEffect(sheet, row.effect) && !(time(heldOf(sheet)?.startedAt) > row.createdAt.getTime() + CAST_SAVE_MS);
       };
-      if (!holds(caster.data) || (row.hidden && (await sheetReadByAll(campaignId, caster)))) continue;
+      if (!holds(caster.data)) continue;
+      const ranOut = (row.remainingRounds ?? 1) <= 0;
+      // A form's rounds are the server's own (transform.ts), the spell's whole duration.
+      const over = spellOver || isFormRow(row) || (ranOut ? await stoodFullDuration(row) : effectIsWholeSpell(spellOfEffect(row.effect)));
+      if (!over || (row.hidden && (await sheetReadByPlayers(campaignId, caster)))) continue;
       const sheet = sheetAsRead('FIFTH_EDITION', caster.data);
       if ((await effectsOfConcentration(campaignId, characterId, sheet)).length > 0) continue;
       if ((await areasLetGoWhere(campaignId, characterId, sheet, true)).some((a) => !isCompanionArea(a))) continue;

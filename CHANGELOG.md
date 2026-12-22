@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Fixed (an ended effect ends its concentration)
-- When the last effect of a concentration spell ends (ended by hand, dispelled, its time run out, a save made, its creature gone), the caster's concentration on it ends too, and damage asks for no more saves. It stays while another creature or an area still has the spell, for Hunter's Mark, whose mark can move, and for Branding Smite once its damage is dealt.
+- When the last effect of a concentration spell ends, the caster's concentration on it ends too, and damage asks for no more saves, where the effect is the whole spell (Bless, Hold Person). It stays while another creature or an area still has the spell, and for a spell that goes on without a creature in it (Web, Entangle, Hunter's Mark, Branding Smite, Faerie Fire, Mislead, Pass without Trace) or that the SRD effects do not hold by concentration (Heat Metal, Eyebite). A spell's full duration, Dispel Magic and a long rest end it for every spell.
 
 ### Fixed (extra dice on attacks)
 - A critical hit also doubles the dice put on the damage roll from "Can be added" (Sneak Attack, Divine Smite); flat bonuses stay as they are.

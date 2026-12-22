@@ -594,7 +594,7 @@ export async function passTime(io: Server, campaignId: string, input: TimePass):
   });
   await sendEffectsState(io, campaignId);
   // No end hook: what it would put on (Haste's lethargy, until after the next turn) is over by the time passed.
-  await clearEffectConditions(withConditions, { endHooks: false });
+  await clearEffectConditions(withConditions, { endHooks: false, spellOver: rest === 'long' });
   await passAreaTime(io, campaignId, minutes);
   await passDoorRounds(io, campaignId, minutes * 10);
   // What a stat block creature gets back after the rest (services/creatureCombat.ts).

@@ -221,12 +221,13 @@ export async function setEffectConditions(io: Server, campaignId: string, ids: r
  * conditions each set, unless another effect in force there gives the same
  * one, which then holds it (see the head of this file). The control a row
  * gave goes back too (services/effectControl.ts), every end path being here,
- * and the caster's concentration ends with the last effect it held.
- * `concentration: false`: the caller has settled it, or the spell goes on.
+ * and the caster's concentration ends where the spell does (services/areaConcentration.ts
+ * endConcentrationOfEffects; `spellOver`: whatever spell it is, as Dispel Magic and a long rest end it).
+ * `concentration: false`: the caller has settled it.
  */
-export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false } = {}): Promise<void> {
+export async function clearEffectConditions(rows: readonly EndedRow[], opts: { endHooks?: boolean; concentration?: false; spellOver?: boolean } = {}): Promise<void> {
   await releaseControl(rows);
-  if (opts.concentration !== false) await endConcentrationOfEffects(rows);
+  if (opts.concentration !== false) await endConcentrationOfEffects(rows, opts.spellOver);
   // A form the row timed ends with it (Wild Shape's hours, Polymorph's concentration).
   if (rows.some(isFormRow)) await bestEffort('effects.forms.end', () => endFormsOfRows(getSocketInstance(), rows));
   // An aura that ended with its effect (its concentration, its duration) takes its zone rows with it (services/areaZones.ts).

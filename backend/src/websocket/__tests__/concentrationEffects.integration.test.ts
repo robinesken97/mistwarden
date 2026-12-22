@@ -8,7 +8,8 @@
  *
  * The other way round (services/areaConcentration.ts endConcentrationOfEffects):
  * the last effect a spell held ends, by hand or otherwise, and the caster's
- * concentration on that cast ends with it; a mark that can move, a spell that
+ * concentration on that cast ends with it where the effect is the whole spell
+ * (srdSpells.ts effectIsWholeSpell) or the spell itself is over; a spell that
  * still holds another creature or an area, and a newer cast are left alone.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -21,6 +22,8 @@ import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/
 import { toJson } from '../../utils/prisma-json';
 import { endSheetConcentration } from '../../services/sheetConcentration';
 import { takeOffCondition } from '../../services/effectConditions';
+import { onTurnChange } from '../../services/effectClock';
+import { getSocketInstance } from '../utils';
 
 jest.setTimeout(20000);
 
@@ -171,17 +174,61 @@ describe('the last effect of the spell ends', () => {
     expect(await prisma.mapArea.count({ where: { mapId } })).toBe(1);
   });
 
+  const spell = (name: string, rounds?: number) => ({ ...bless(name), ...(rounds && { duration: { rounds } }) });
+  const clock = (name: string, rounds: number) => row({ remainingRounds: rounds }, spell(name, rounds));
+  const pass = (minutes: number) => call(gm, 'time.pass', { minutes });
+
   it.each([
-    ['a mark that can move to another creature (Hunter\'s Mark)', { name: 'Hunter\'s Mark', rider: { onlyMarked: true } }],
-    ['a rider spent on the hit, whose spell goes on (Branding Smite)', { name: 'Branding Smite', rider: { oneHit: true } }],
-  ])('%s: ended by hand, the concentration stays; its time run out, it ends', async (_what, { name, rider }) => {
-    const effect = { name, source: { kind: 'spell', name }, modifiers: [{ kind: 'rider', rider: { dice: { count: 1, sides: 6 }, ...rider } }] };
+    ['Web, with its area held by nobody', 'Web', true],
+    ['Web, with no area', 'Web', false],
+    ['Hunter\'s Mark, whose mark can move', 'Hunter\'s Mark', false],
+    ['Branding Smite, which still holds the creature it hit', 'Branding Smite', false],
+    ['Heat Metal, whose table row is no concentration', 'Heat Metal', false],
+    ['Eyebite, which the table lacks', 'Eyebite', false],
+  ])('%s: the spell goes on without the effect, and the concentration stays', async (_what, name, area) => {
+    if (area) await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'square', anchorX: 100, anchorY: 100, angle: 0, sizeFt: 20, exact: true, label: name, concentrationOf: null } });
     await concentrateOn(name);
-    await end(owner, await row({ targetTokenId: null, targetCharacterId: caster }, effect));
+    await end(owner, await row({}, spell(name)));
     expect(await remaining()).toEqual([]);
     expect(await storedSpell()).toBe(name);
-    await row({ targetTokenId: null, targetCharacterId: caster, remainingRounds: 10 }, effect);
-    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+  });
+
+  it.each(['Heat Metal', 'Bless'])('%s for one round out of its minute: the round run out, the concentration stays', async (name) => {
+    await prisma.spellTemplate.create({ data: { campaignId, name: 'Heat Metal', level: 2, school: 'Transmutation', duration: 'Concentration, up to 1 minute', concentration: true, description: '' } });
+    try {
+      await concentrateOn(name);
+      const applied = await call(gm, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: { ...spell(name, 1), concentration: true }, sourceCharacterId: caster, concentration: true });
+      expect(applied.ok).toBe(true);
+      await onTurnChange(getSocketInstance(), campaignId, { prev: null, next: null, roundWrapped: true });
+      expect(await remaining()).toEqual([]);
+      expect(await storedSpell()).toBe(name);
+      // The whole minute: the spell is over, whatever it is.
+      await clock(name, 10);
+      expect(await pass(1)).toMatchObject({ ok: true });
+      expect(await storedSpell()).toBeNull();
+    } finally {
+      await prisma.spellTemplate.deleteMany({ where: { campaignId } });
+    }
+  });
+
+  it.each([['Web', 600], ['Hunter\'s Mark', 600], ['Branding Smite', 10]] as const)('%s: its full duration run out, or dispelled, it ends', async (name, rounds) => {
+    await concentrateOn(name);
+    await clock(name, rounds);
+    expect(await pass(rounds / 10)).toMatchObject({ ok: true });
+    expect(await storedSpell()).toBeNull();
+    await concentrateOn(name);
+    expect(await call(gm, 'effect.dispel', { id: await row({}, spell(name)), slotLevel: 3, spellLevel: 1 })).toMatchObject({ ok: true, ended: true });
+    expect(await storedSpell()).toBeNull();
+  });
+
+  it('a spell of an unknown duration: its rounds run out leave the concentration, a long rest ends it', async () => {
+    await concentrateOn('Eyebite');
+    await clock('Eyebite', 10);
+    await pass(1);
+    expect(await remaining()).toEqual([]);
+    expect(await storedSpell()).toBe('Eyebite');
+    await row({}, spell('Eyebite'));
+    expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
     expect(await storedSpell()).toBeNull();
   });
 
@@ -222,8 +269,8 @@ describe('the last effect of the spell ends', () => {
   });
 
   it('its rounds run out, dispelled, or stood up from: the concentration ends', async () => {
-    await row({ remainingRounds: 10 });
-    expect(await call(gm, 'time.pass', { minutes: 1 })).toMatchObject({ ok: true });
+    await clock('Bless', 10);
+    expect(await pass(1)).toMatchObject({ ok: true });
     expect(await storedSpell()).toBeNull();
 
     await concentrateOn('Bless');
@@ -263,5 +310,24 @@ describe('the last effect of the spell ends', () => {
     expect(await spellOf(ally)).toBeNull();
     expect(sent.filter(([event]) => event === 'character.updated')).toEqual([]);
     expect(JSON.stringify(sent)).not.toContain(ally);
+  });
+
+  it.each([
+    ['is a player\'s own', () => ownerId, null],
+    ['has a token a player controls', () => gmId, () => ownerId],
+  ] as const)('a hidden effect of a creature whose sheet %s: that player hears nothing, and the sheet stays', async (_what, sheetOwner, controller) => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.character.update({ where: { id: ally }, data: { npc: true, userId: sheetOwner() } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...(tokens as object[]), { ...(tokens as object[])[0], id: 'ally', characterId: ally, controlledBy: controller?.() ?? null }]) } });
+    try {
+      await concentrateOn('Bane', at(), ally);
+      const id = await row({ sourceCharacterId: ally, concentrationOf: ally, hidden: true }, bless('Bane'));
+      const sent = await heard(owner, () => end(gm, id));
+      expect(sent.filter(([event]) => event === 'character.updated')).toEqual([]);
+      expect(await spellOf(ally)).toBe('Bane');
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
+      await prisma.character.update({ where: { id: ally }, data: { userId: gmId } });
+    }
   });
 });
