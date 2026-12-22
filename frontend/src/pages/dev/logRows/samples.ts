@@ -70,7 +70,7 @@ const fumble = row('brann-fumble', creature('Bandit Captain'), 'Bandit Captain',
   result: word('Miss', 'danger'),
   details: attack(toHit(1, 7, 'fumble')),
 });
-const warlord = row('warlord', creature('Hobgoblin Warlord'), 'Hobgoblin Warlord', {
+const copper = row('copper', creature('Young Copper Dragon'), 'Young Copper Dragon', {
   second: [weapon('Longsword')],
   middle: die(12, 19, 'to hit', undefined, { mode: 'disadvantage' }),
   result: damage(11, ['slashing']),
@@ -156,7 +156,7 @@ export const EVENING: LogBlock[] = [
   ]),
 ];
 
-const flame = (key: string, sum: number, ...types: Array<[DamageType, number]>) => row(key, creature('Hobgoblin Warlord'), 'Hobgoblin Warlord', {
+const flame = (key: string, sum: number, ...types: Array<[DamageType, number]>) => row(key, creature('Young Copper Dragon'), 'Young Copper Dragon', {
   second: [weapon('Flame Tongue')], middle: die(15, 21, 'to hit'), result: damage(sum, ...types),
   details: attack(toHit(15, 6), roll([term([d(8, 5)], 3, 'slashing'), term([d(6, 4), d(6, 2)], null, 'fire'), term([d(8, 6), d(8, 3)], null, 'radiant')], sum)),
 });
@@ -166,7 +166,7 @@ export const LONG: LogBlock[] = [
   round(4),
   group('long-ilse', 'Ilse', pc('Ilse'), '20:30', [entry('long-fireball', [
     saved('dragon', creature('Adult Red Dragon'), 'Adult Red Dragon', 20, 7, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }], middle: die(20, 27, 'Natural 20', 'critical', {}, 'critical') }),
-    saved('warlord-fire', creature('Hobgoblin Warlord'), 'Hobgoblin Warlord', 1, 1, false, 28, { states: [DOWN], middle: die(1, 2, 'Natural 1', 'fumble', {}, 'danger') }),
+    saved('copper-fire', creature('Young Copper Dragon'), 'Young Copper Dragon', 1, 1, false, 28, { states: [DOWN], middle: die(1, 2, 'Natural 1', 'fumble', {}, 'danger') }),
   ], { head: fireball('long-fireball-head') })], { damage: { total: 63, type: 'fire' }, heal: null }),
   group('long-odo', 'Odo', pc('Odo'), '20:31', [entry('types', [
     flame('three', 23, ['slashing', 8], ['fire', 6], ['radiant', 9]),
@@ -185,7 +185,7 @@ export const LONG: LogBlock[] = [
     })]),
   ]),
   group('long-brann', 'Brann', pc('Brann'), '20:32', [entry('four-attacks', [
-    { ...longsword, key: 'l-longsword' }, { ...critical, key: 'l-critical' }, { ...fumble, key: 'l-fumble' }, warlord,
+    { ...longsword, key: 'l-longsword' }, { ...critical, key: 'l-critical' }, { ...fumble, key: 'l-fumble' }, copper,
   ])], { damage: { total: 52, type: 'slashing' }, heal: null }),
 ];
 

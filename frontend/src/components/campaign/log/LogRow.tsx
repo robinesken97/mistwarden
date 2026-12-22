@@ -335,6 +335,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
   const line = cn(LINE_DOWN, through && 'my-[0.03125rem]');
   return (
     <div
+      role="listitem"
       data-log-row={row.key}
       data-open={open && opens ? '' : undefined}
       data-tint={tint ?? undefined}

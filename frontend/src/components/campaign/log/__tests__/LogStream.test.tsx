@@ -5,6 +5,8 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { knownStateIcon } from '@/utils/tokenStates';
 import type { LogBlock, LogRollLine } from '../model';
 import LogStream from '../LogStream';
+import { rollEntry } from '../rollEntry';
+import { rollDice } from '@/utils/dice-parser';
 import { statesBelow } from '../LogRow';
 import { Cut } from '../parts';
 import { EVENING, LONG, STATES, openable } from '@/pages/dev/logRows/samples';
@@ -158,9 +160,9 @@ describe('the log rows', () => {
 
   it("keeps a state with the name's last word, and a ledger's last die with what is added", () => {
     const { container } = render(<LogStream blocks={[...EVENING, ...LONG]} defaultOpen={openable(EVENING)} />);
-    const name = row(container, 'warlord-fire').querySelector('[data-log-name]')!;
-    expect(name).toHaveTextContent('Hobgoblin Warlord, Down');
-    expect(name.querySelector('[data-state]')!.parentElement).toHaveTextContent(/^Warlord, Down/);
+    const name = row(container, 'copper-fire').querySelector('[data-log-name]')!;
+    expect(name).toHaveTextContent('Young Copper Dragon, Down');
+    expect(name.querySelector('[data-state]')!.parentElement).toHaveTextContent(/^Dragon, Down/);
     for (const tail of container.querySelectorAll('[data-log-tail]')) expect(tail.querySelectorAll('[data-die], svg, [role="img"]').length).toBeGreaterThan(0);
     expect(container.querySelector('[data-ledger="damage"] [data-log-tail]')).toHaveTextContent(/[+-] \d/);
   });
@@ -178,7 +180,7 @@ describe('the log rows', () => {
   });
 
   it('says why a roll was straight, and both of two dice rolled again', () => {
-    const rerolled = { from: 1, reason: 'Halfling Luck' };
+    const rerolled = { from: 1, reason: 'Lucky' };
     const hit: LogRollLine = {
       terms: [{ dice: [{ faces: 20, value: 12, rerolled }, { faces: 20, value: 14, rerolled }], bonus: 2, type: null }],
       total: 28, expression: null, mode: null, reason: 'Invisible, Poisoned cancel', added: [],
@@ -190,9 +192,28 @@ describe('the log rows', () => {
     const errors = vi.spyOn(console, 'error');
     const { container } = render(<LogStream blocks={blocks} defaultOpen={['straight']} />);
     const lines = [...container.querySelectorAll('[data-log-notes] p')].map((p) => p.textContent);
-    expect(lines).toEqual(['Invisible, Poisoned cancel.', 'Rerolled a 1 (Halfling Luck).', 'Rerolled a 1 (Halfling Luck).']);
+    expect(lines).toEqual(['Invisible, Poisoned cancel.', 'Rerolled a 1 (Lucky).', 'Rerolled a 1 (Lucky).']);
     expect(errors).not.toHaveBeenCalled();
     errors.mockRestore();
+  });
+
+  it('shows the dice a keep rule dropped, dimmed, with the formula', () => {
+    let at = 0;
+    const breakdown = rollDice('4d6kh2', () => ([6, 5, 2, 1][at++] - 0.5) / 6);
+    const entry = rollEntry('keep', { userId: 'u', userName: 'Robin', characterName: 'Brann', expression: '4d6kh2', result: breakdown.total, breakdown, purpose: null, timestamp: '2026-12-22T20:14:00.000Z' });
+    const base = EVENING.find((block) => block.kind === 'group')!;
+    if (base.kind !== 'group') throw new Error('no group');
+    const { container } = render(<LogStream blocks={[{ ...base, entries: [entry] }]} defaultOpen={['keep']} />);
+    const details = container.querySelector('[data-log-details]')!;
+    expect(details.querySelector('[data-log-formula]')).toHaveTextContent(/4d6.*=11/);
+    expect([...details.querySelectorAll('[data-log-dice] [role="img"]')].map((die) => die.getAttribute('aria-label')))
+      .toEqual(['d6, rolled 6', 'd6, rolled 5', 'd6, rolled 2, dropped', 'd6, rolled 1, dropped']);
+  });
+
+  it('gives every row of a box its own list item, one that does not open too', () => {
+    const { container } = render(<LogStream blocks={EVENING} />);
+    expect(screen.getAllByRole('listitem')).toHaveLength(container.querySelectorAll('[data-log-row]').length);
+    expect(row(container, 'misty').closest('[role="list"]')).not.toBeNull();
   });
 
   it('gives the "Poison" effect its symbol here only, never to a damage term', () => {

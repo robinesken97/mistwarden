@@ -83,6 +83,6 @@ describe('RolledDie', () => {
     expect(screen.getByRole('img', { name: 'd20, rolled 20' })).toHaveClass('text-warning-ink');
     expect(screen.getByRole('img', { name: 'd20, rolled 1' })).toHaveClass('text-danger-ink');
     expect(screen.getByRole('img', { name: 'd6, rolled 1' })).toHaveClass('text-ink');
-    expect(screen.getByRole('img', { name: 'd20, rolled 4' })).toHaveClass('opacity-45');
+    expect(screen.getByRole('img', { name: 'd20, rolled 4, dropped' })).toHaveClass('opacity-45');
   });
 });

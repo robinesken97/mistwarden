@@ -134,7 +134,8 @@ const DETAIL = 'flex flex-col gap-4 pt-1 pr-2 pb-3 pl-14 @max-[23.125rem]/log:pl
 function RollDetails({ of, roll, notes, label, shown }: { of: keyof typeof WORDS; roll: LogRollLine | null; notes: LogNote[]; label?: string; /** The row already shows every die. */ shown?: boolean }) {
   const dice = roll?.terms.flatMap((t) => t.dice) ?? [];
   // A single d20, and dice the row already shows, are read as their faces and what is added ("12 + 5", "4 + 6 + 3"); anything else as its formula, with the dice beside it or under it.
-  const faces = shown || (dice.length === 1 && dice[0].faces === 20) ? dice.filter((d) => d.state !== 'dropped').map((d) => d.value) : [];
+  // A dropped die stands nowhere in the row, so the formula and every die are shown after all.
+  const faces = (shown && dice.every((d) => d.state !== 'dropped')) || (dice.length === 1 && dice[0].faces === 20) ? dice.map((d) => d.value) : [];
   const bonus = roll?.terms.reduce((sum, t) => sum + (t.bonus ?? 0), 0) ?? 0;
   const type = roll?.terms.length && roll.terms.every((t) => t.type === roll.terms[0].type) ? roll.terms[0].type : null;
   const abilities = notes.flatMap((n) => (n.kind === 'onSuccess' ? n.abilities : []));

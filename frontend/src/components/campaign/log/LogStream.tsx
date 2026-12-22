@@ -14,7 +14,7 @@ import LogRow, { Name, Status } from './LogRow';
 import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model';
 import { CAP, Cut, Hidden, LogRing } from './parts';
 
-/** As the approved log: how long ago within the hour, else the clock. */
+/** As the approved log: how long ago within the hour, else the clock. `formatRelativeTime` writes "31m ago" or "31 minutes ago", not the sketch's "31 min ago". */
 function time(iso: string) {
   const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
   if (minutes >= 0 && minutes < 60) return minutes < 1 ? 'just now' : `${minutes} min ago`;
@@ -94,23 +94,25 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
   return (
     <div data-log-entry={entry.key} data-dm-only={entry.dmOnly ? '' : undefined} className={cn('rounded-xl bg-fill', entry.dmOnly && 'outline-1 -outline-offset-1 outline-ink/40 outline-dashed')}>
       {entry.who && <p className="px-2 pt-3 text-sm font-semibold text-ink-secondary"><Name name={entry.who} /></p>}
-      {rows.map((row, i) => (
-        <LogRow
-          key={row.key}
-          row={row}
-          label={asked.get(row.key)}
-          status={third.get(row.key)}
-          open={open.has(row.key)}
-          onToggle={onToggle}
-          ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
-          // The head over the box says it where all of it is the DM's; else the box's first row does.
-          dmNote={i === 0 && entry.dmOnly && !headSaysDm}
-          // An open row is rounded all round, a closed one only where it meets the box's corners.
-          className={isOpen(i)
-            ? cn('rounded-xl', isOpen(i - 1) && 'mt-1')
-            : cn(i === 0 && !entry.who && 'rounded-t-xl', i === rows.length - 1 && under.length === 0 && 'rounded-b-xl')}
-        />
-      ))}
+      <div role="list">
+        {rows.map((row, i) => (
+          <LogRow
+            key={row.key}
+            row={row}
+            label={asked.get(row.key)}
+            status={third.get(row.key)}
+            open={open.has(row.key)}
+            onToggle={onToggle}
+            ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
+            // The head over the box says it where all of it is the DM's; else the box's first row does.
+            dmNote={i === 0 && entry.dmOnly && !headSaysDm}
+            // An open row is rounded all round, a closed one only where it meets the box's corners.
+            className={isOpen(i)
+              ? cn('rounded-xl', isOpen(i - 1) && 'mt-1')
+              : cn(i === 0 && !entry.who && 'rounded-t-xl', i === rows.length - 1 && under.length === 0 && 'rounded-b-xl')}
+          />
+        ))}
+      </div>
       {under.map(({ key, status }) => status && <p key={key} data-log-status={status.kind} className={STATUS}><Status status={status} /></p>)}
     </div>
   );
