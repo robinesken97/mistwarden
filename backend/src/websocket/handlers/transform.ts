@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-18.
 // ============================================
 // A character's form (services/transform.ts): character.form.start,
-// character.form.revert, character.form.view. Each answers through its
+// character.form.revert, character.form.view, character.form.options. Each answers through its
 // acknowledgement; the service holds the rules of who may.
 // ============================================
 
@@ -9,7 +9,7 @@ import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { FormCharacterSchema, FormStartSchema } from '../../validators/transform';
-import { revertForm, startForm, viewForm, type FormMember } from '../../services/transform';
+import { formOptions, revertForm, startForm, viewForm, type FormMember } from '../../services/transform';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling } from '../shared';
 
@@ -74,6 +74,28 @@ export function registerTransformHandlers(io: Server, socket: AuthenticatedSocke
     } catch (error) {
       logger.error('character.form.view failed', { err: error });
       refuse('Failed to read the form');
+    }
+  });
+
+  /**
+   * CHARACTER.FORM.OPTIONS: the creatures the character's transforming feature allows now; the character's owner or the GM, never a spectator.
+   * Takes `{ characterId }`, answered `{ ok: true, options }`, each `{ id, name, challengeRating, creatureType, speed }`, or `{ ok: false, error }`.
+   */
+  socket.on('character.form.options', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId || !socket.userId) return refuse('Not authenticated to a campaign');
+      if (socket.role === 'SPECTATOR') return refuse('A spectator cannot change a character');
+      if (!withinCeiling(socket, 'character.form.options', ack)) return;
+      const parsed = FormCharacterSchema.safeParse(data);
+      if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Name the character');
+      const outcome = await formOptions(member(), parsed.data.characterId);
+      if (!outcome.ok) return refuse(outcome.error);
+      ack?.(outcome);
+    } catch (error) {
+      logger.error('character.form.options failed', { err: error });
+      refuse('Failed to list the forms');
     }
   });
 }
