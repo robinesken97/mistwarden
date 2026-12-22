@@ -102,7 +102,7 @@ import type {
   CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatEvent, CombatEventSent, CombatOnSuccess, CombatRequest, CombatSaveAnswer,
   CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
-import { TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
+import { NOT_CONFIRMED, TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema } from '../validators/combatEvent';
 import {
   charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
@@ -117,7 +117,7 @@ import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { bestSaveAbility, rollRowSave, saveTags } from './effectClock';
 import { canControlToken, canReadMap } from './permissions';
 import { campaignSettings, changeEconomy, emitToTokenPeople, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
-import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
+import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, reactionsBarred, reactionTimeoutMs, skipEventCardsOf, type CardMoment, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
 import { sheetConditions } from '../utils/sheetConditions';
 import { resendInitiativeState } from './initiative';
 import { mappingRows } from './featureMappings';
@@ -834,6 +834,8 @@ async function resolveAttack(
   if (result.critical) target.critical = true;
   // Named only where it decided: a natural 20 (or the attacker's crit range) is critical on its own.
   if (result.critical && !attackResult(event.roll, ac, critMin).critical) target.automatic = byState;
+  // Asked for and not found, on a hit that is no critical: the GMs are told, for theirs to grant by hand.
+  else if (request.autoCrit && result.outcome === 'hit' && !result.critical) target.automatic = [{ result: 'critical', reason: NOT_CONFIRMED, hidden: true }];
   if (request.damage && mode !== 'manual' && target.outcome !== 'miss') {
     const traits: HitTraits = {
       magical: !!request.spell || request.traits?.magical === true,
@@ -1254,14 +1256,17 @@ async function openReactionWindow(io: Server, campaignId: string, event: CombatE
   for (const { target, token, options } of cards) {
     // The attacker by a name the creature's player may know (as a save's prompt names it).
     const seen = token.controlledBy ? (await seenBy(campaignId, [{ userId: token.controlledBy, role: 'PLAYER' }])).get(token.controlledBy) : undefined;
-    const known = !!event.actor && (!token.controlledBy || seen?.tokenIds.has(event.actor.tokenId) === true);
-    const attacker = event.actor && known ? event.actor.name : UNKNOWN_CREATURE;
+    const known = !token.controlledBy || (!!event.actor && seen?.tokenIds.has(event.actor.tokenId) === true);
+    // What hit: as the creature's player may know it, and for the GMs by its own name. No name: it is not told.
+    const wordsOf = (name: string | undefined): OfferWords => ({
+      triggerTokenId: name ? event.actor!.tokenId : null, triggerName: name ?? UNKNOWN_CREATURE,
+      text: `${name ?? UNKNOWN_CREATURE}'s ${(name && event.spell?.name) || 'attack'} hits you.`,
+    });
     const offer = await offerReaction(io, campaignId, token.controlledBy ?? null, {
       kind: 'event', eventId: event.id, reactorTokenId: token.id, mapId: target.creature.mapId, reactorName: target.creature.name,
-      triggerTokenId: known ? event.actor!.tokenId : null, triggerName: attacker,
-      text: `${event.spell && known ? `${attacker}'s ${event.spell.name}` : `${attacker}'s attack`} hits you.`, mode,
+      ...wordsOf(known ? event.actor?.name : undefined), mode,
       options: options.map((o) => ({ key: o.key, name: o.name, ...(o.slotLevels && { slotLevels: o.slotLevels }) })),
-    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)), at);
+    }, reactionTimeoutMs(automation), (io2, card, choice, by, answer, actor) => oneAtATime(event.id, () => closeCard(io2, campaignId, card, choice, by, answer, actor)), at, wordsOf(event.actor?.realName ?? event.actor?.name));
     if (offer) offered += 1;
   }
   return offered > 0;

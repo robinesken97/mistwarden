@@ -90,8 +90,11 @@ export type EventCardClose = (io: Server, offer: ReactionOffer, choice: 'use' | 
 /** What `reaction.resolved` sends. `by`: the holder's side, the DM, or the time running out. */
 export interface ReactionResolved { id: string; choice: 'use' | 'skip'; by: 'player' | 'dm' | 'timeout' }
 
+/** What set a card off, in the GMs' words where the holder's leave a name out. */
+export type OfferWords = Pick<ReactionOffer, 'triggerTokenId' | 'triggerName' | 'text'>;
+
 /** `turnId`: an event card's, the turn its window opened in (initiativeState.ts `turnId`): that turn does not pass while it is open (cardsOfTurn). */
-interface HeldOffer { offer: ReactionOffer; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number }
+interface HeldOffer { offer: ReactionOffer; forGm?: OfferWords; campaignId: string; controlledBy: string | null; timer: NodeJS.Timeout | null; close?: EventCardClose; turnId?: string; turnsBegun?: number }
 
 /** The moment an event card answers, read with the request (services/combatEvents.ts), not when the card goes out: the turn, and how many turns of its own the reactor had begun. */
 export interface CardMoment { turnId?: string; turnsBegun: number }
@@ -123,12 +126,15 @@ function drop(held: HeldOffer): void {
   offers.delete(held.offer.id);
 }
 
+/** The card as `role` is sent it. */
+const cardFor = ({ offer, forGm }: HeldOffer, role: string | undefined): ReactionOffer => (role === 'GM' && forGm ? { ...offer, ...forGm } : offer);
+
 /** Offer a reaction card, unless the same one is open already (a drag that crosses back and forth). */
-export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment): Promise<ReactionOffer | null> {
+export async function offerReaction(io: Server, campaignId: string, controlledBy: string | null, offer: Omit<ReactionOffer, 'id' | 'expiresAt'>, timeoutMs: number | null, close?: EventCardClose, at?: CardMoment, forGm?: OfferWords): Promise<ReactionOffer | null> {
   const same = campaignOffers(campaignId).some((h) => h.offer.kind === offer.kind && h.offer.reactorTokenId === offer.reactorTokenId && h.offer.triggerTokenId === offer.triggerTokenId && h.offer.eventId === offer.eventId);
   if (same) return null;
   const full: ReactionOffer = { ...offer, id: randomUUID(), expiresAt: timeoutMs === null ? null : Date.now() + timeoutMs };
-  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null, ...(close && { close }), ...at };
+  const held: HeldOffer = { offer: full, campaignId, controlledBy, timer: null, ...(close && { close }), ...at, ...(forGm && { forGm }) };
   if (timeoutMs !== null) {
     held.timer = setTimeout(() => {
       void finish(io, held, 'skip', 'timeout').catch((err) => logger.warn('reaction timeout failed', { err }));
@@ -136,7 +142,7 @@ export async function offerReaction(io: Server, campaignId: string, controlledBy
     held.timer.unref();
   }
   offers.set(full.id, held);
-  await emitToTokenPeople(io, campaignId, [controlledBy], 'reaction.offer', full);
+  await emitToTokenPeople(io, campaignId, [controlledBy], 'reaction.offer', (role: string | undefined) => cardFor(held, role));
   return full;
 }
 
@@ -244,7 +250,7 @@ export async function fireReady(io: Server, actor: EconomyActor, tokenId: string
 
 /** What a member is still waiting on after a reload: their open cards and contests. */
 export function openFor(campaignId: string, role: string | undefined, userId: string | undefined): { offers: ReactionOffer[]; contests: ReturnType<typeof openContests> } {
-  const mine = campaignOffers(campaignId).filter((h) => canControlToken(role, h.controlledBy, userId)).map((h) => h.offer);
+  const mine = campaignOffers(campaignId).filter((h) => canControlToken(role, h.controlledBy, userId)).map((h) => cardFor(h, role));
   return { offers: mine, contests: openContests(campaignId, role, userId) };
 }
 

@@ -188,11 +188,30 @@ describe('turn hooks', () => {
     await call(gm, 'effect.apply', { targets: [{ tokenId: 'gob' }], effect: effect('Poisoned Wound', { hooks: [{ at: 'turnStart', of: 'target', action: { damage: { count: 1, sides: 4 }, type: 'poison' } }] }) });
     const [toOwner, toGm] = [waitForEvent<{ text: string }>(player, 'effect.hook'), waitForEvent<{ text: string }>(gm, 'effect.hook')];
     await start();
-    expect((await toOwner).text).toBe('Dread: make a Wisdom saving throw, DC 13. A success ends it.');
-    expect((await toGm).text).toContain('Dread');
+    // The DC is the DM's while the target numbers are off.
+    expect((await toOwner).text).toBe('Dread: make a Wisdom saving throw. A success ends it.');
+    expect((await toGm).text).toBe('Dread: make a Wisdom saving throw, DC 13. A success ends it.');
     const second = waitForEvent<{ text: string; tokenId: string }>(gm, 'effect.hook');
     await next(); // the goblin
     expect((await second).text).toMatch(/^Poisoned Wound: takes \d poison damage \(apply it by hand\)$/);
+  });
+
+  it('a rolled save tells the owner its result, and the DC only with the target numbers on', async () => {
+    try {
+      for (const numbers of [false, true]) {
+        await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects: 'auto' }, playersSeeTargetNumbers: numbers } });
+        await prisma.activeEffect.deleteMany({ where: { campaignId } });
+        clearState(campaignId);
+        order();
+        await call(gm, 'effect.apply', { targets: [{ characterId: charA }], effect: effect('Dread', { hooks: [hook('turnStart', { save: { ability: 'wis', dc: 41 }, onSuccess: 'end' })] }) });
+        const [toOwner, toGm] = [waitForEvent<{ text: string }>(player, 'effect.hook'), waitForEvent<{ text: string }>(gm, 'effect.hook')];
+        await start();
+        expect((await toGm).text).toMatch(/^Dread: Wisdom saving throw, DC 41: -?\d+, a failure\.$/);
+        expect((await toOwner).text).toMatch(numbers ? /^Dread: Wisdom saving throw, DC 41: -?\d+, a failure\.$/ : /^Dread: Wisdom saving throw: -?\d+, a failure\.$/);
+      }
+    } finally {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false } });
+    }
   });
 
   // A heavy load (encumbrance variant, utils/rules/tableRules.ts) gives disadvantage on a Dexterity save, but not to a creature in a form: its gear merges or falls.

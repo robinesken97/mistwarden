@@ -180,14 +180,21 @@ export interface CombatTarget {
   passedBy?: string;
   /** What gives its save against this cast disadvantage (Heightened Spell). */
   disadvantage?: string;
-  /** What decided its outcome without the dice: the conditions that fail its save, or make the hit on it critical. Absent where none did, and on entries stored before it. */
+  /**
+   * What decided its outcome without the dice: the conditions that fail its save, or make the hit on it critical. Absent where
+   * none did, and on entries stored before it. NOT_CONFIRMED alone, for the GMs, where the request asked for a critical hit the
+   * server found no reason for: `critical` is absent then.
+   */
   automatic?: CombatAutomatic[];
 }
+
+/** The `reason` of a critical hit the request asked for and the server did not find. */
+export const NOT_CONFIRMED = 'not confirmed';
 
 /** A condition that decided a target's result (a paralyzed creature's Dexterity save, a melee hit on an unconscious one), as the server found it. */
 export interface CombatAutomatic {
   result: 'fail' | 'critical';
-  /** The condition's name ("Paralyzed"), or the effect's or feature's that says so. */
+  /** The condition's name ("Paralyzed"), or the effect's or feature's that says so; or NOT_CONFIRMED. */
   reason: string;
   /** GMs only: players are not sent that condition, so they are sent no entry for it (combatEventView.ts). */
   hidden?: true;
@@ -277,7 +284,9 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'byPlayer' | 'actorTurnsBegun'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun'> & {
+  /** Without `from` where the actor is masked: it may name a spell. */
+  onSuccess?: { damage: CombatOnSuccess['damage']; from?: CombatOnSuccess['from'] };
   /** Without `slotLevel` where the viewer is not told the slot (a creature's cast); null stays a cantrip's. */
   spell?: { id: string | null; name: string; slotLevel?: number | null };
   against: { kind: 'ac' } | { kind: 'dc'; dc?: number; ability: AbilityKey; abilities?: AbilityKey[] } | null;

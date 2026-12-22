@@ -2174,7 +2174,7 @@ describe('a spell cast by a creature a member is not sent, on one with a DM-only
       expect(text).not.toMatch(new RegExp(KEPT, 'i'));
     }
     // This event's only: an earlier stretch's player character tells its slot.
-    expect(JSON.stringify(combatEvents(heard[who], eventId))).not.toMatch(/"slotLevel"|"traits"|"hidden"/);
+    expect(JSON.stringify(combatEvents(heard[who], eventId))).not.toMatch(/"slotLevel"|"traits"|"hidden"|"cast"|"from"|"groupId":"/);
   });
 });
 

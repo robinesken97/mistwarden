@@ -1289,17 +1289,24 @@ describe('what decided a result, and what a player is sent of a cast', () => {
     for (const [orc, more] of [[near, {}], [{ conditions: ['Paralyzed'] }, {}], [{ ...near, conditions: ['Paralyzed'] }, { weaponAttack: { range: 80 } }]] as const) {
       await place({ orc });
       for (const who of ['alice', 'gm'] as const) {
-        const target = targetOf('gm', await swing(who, more), 'orc');
-        expect(target).toMatchObject({ outcome: 'hit' });
-        expect(target).not.toHaveProperty('critical');
-        expect(target).not.toHaveProperty('automatic');
+        const id = await swing(who, more);
+        // The GMs read that it was asked for; no player, the one who asked included.
+        expect(targetOf('gm', id, 'orc')).toMatchObject({ outcome: 'hit', automatic: [{ result: 'critical', reason: 'not confirmed', hidden: true }] });
+        expect(targetOf('gm', id, 'orc')).not.toHaveProperty('critical');
+        for (const reader of PLAYERS) {
+          expect(targetOf(reader, id, 'orc')).toMatchObject({ outcome: 'hit' });
+          expect(targetOf(reader, id, 'orc')).not.toHaveProperty('critical');
+          expect(targetOf(reader, id, 'orc')).not.toHaveProperty('automatic');
+        }
       }
     }
     await place({ orc: { ...near, conditions: ['Paralyzed', 'Prone'] } });
     const id = await swing('alice');
     for (const who of WHO) expect(targetOf(who, id, 'orc')).toMatchObject({ critical: true, automatic: [{ result: 'critical', reason: 'Paralyzed' }] });
-    // Not asked for: not decided (a manual table leaves it to the player).
-    expect(targetOf('gm', await swing('alice', { autoCrit: undefined }), 'orc')).not.toHaveProperty('critical');
+    // Not asked for: not decided (a manual table leaves it to the player), and nothing to tell.
+    const plain = targetOf('gm', await swing('alice', { autoCrit: undefined }), 'orc');
+    expect(plain).not.toHaveProperty('critical');
+    expect(plain).not.toHaveProperty('automatic');
   });
 
   it('answers a player\'s automatic critical on a DM-only condition as on none; the DM\'s own counts it and only the DM reads why', async () => {

@@ -7,7 +7,9 @@
  * - A GM gets the event whole.
  * - A secret event goes to the GMs and the actor's controller only.
  * - What the actor acts with goes where the actor's name goes, not where the actor is masked: `weapon`, `spell`, `options`,
- *   the damage's `traits`, and a target's `passedBy` and `disadvantage` (the names of the caster's options).
+ *   the damage's `traits`, and a target's `passedBy` and `disadvantage` (the names of the caster's options). Nor does the
+ *   rest tell a spell from a weapon there: a `cast` goes as what it rolls (`attack`, `save`), without its `groupId` and
+ *   without where its half on a success was read (`onSuccess.from`).
  * - The slot a spell was cast with (`spell.slotLevel`): a player character's (`readByAll`) and the viewer's own always, any
  *   other creature's only with `playersSeeTargetNumbers`. Left out for a cantrip too, or its absence would tell the rest.
  * - A target whose token the viewer is not sent is left out; for the actor's controller (who made the roll) it is masked
@@ -164,6 +166,9 @@ function targetFor(viewer: CombatViewer, target: CombatTarget, event: CombatEven
   return sent;
 }
 
+/** What a masked actor's `cast` goes as: what is rolled against. */
+const KIND_OF_ROLL = { ac: 'attack', dc: 'save', none: 'effect' } as const;
+
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
 export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
   if (viewer.isGm) return event;
@@ -178,7 +183,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   // answer differently from an empty one. A masked row counts as reaching them.
   if (event.targets.length > 0 && targets.length === 0) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, spell, options, damage, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, weapon, spell, options, damage, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
   const maskStage = event.stage === 'awaitingReaction' && event.targets.some((t) => t.outcome === 'hit' && !viewer.readByAll(t.creature.tokenId) && viewer.seen?.controlled.has(t.creature.tokenId) !== true);
@@ -187,6 +192,9 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
     : event.against;
   return {
     ...rest,
+    kind: actorMasked && kind === 'cast' ? KIND_OF_ROLL[event.against?.kind ?? 'none'] : kind,
+    groupId: actorMasked ? null : groupId,
+    ...(onSuccess && { onSuccess: actorMasked ? { damage: onSuccess.damage } : onSuccess }),
     ...(roll && { roll: plainRoll(roll) }),
     ...(maskStage && { stage: 'rolled' as const }),
     against,

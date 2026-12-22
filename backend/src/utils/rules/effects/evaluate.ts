@@ -55,10 +55,12 @@ export const isRunningSpell = (e: Effect): boolean => e.source.kind === 'spell' 
  * The table's effects as they count: the same spell from several casters does not add up, the most potent one counts
  * while they overlap (SRD 5.1, Combining Magical Effects). That is the one cast with the highest slot, of equals the last.
  * Two marks on different creatures (Hunter's Mark) are no overlap.
+ * A player may not be sent every level: the server, which reads them all, marks what does not count (`outweighed`,
+ * services/effects.ts projectEffects), and a marked one is left out before any level is compared.
  * shortcut: the slot level alone says which is stronger; compare the modifiers once a spell's strength depends on more than its slot.
  */
-function counting(applied: readonly Effect[] | undefined): Effect[] {
-  const on = (applied ?? []).filter((e) => !e.off);
+export function counting(applied: readonly Effect[] | undefined): Effect[] {
+  const on = (applied ?? []).filter((e) => !e.off && !e.outweighed);
   const keyOf = (e: Effect) => JSON.stringify([e.name, e.markTargetId]);
   const best = new Map<string, Effect>();
   for (const e of on) {

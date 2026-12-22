@@ -129,6 +129,12 @@ describe('a masked target', () => {
     expect(head.actor).toEqual({ name: UNKNOWN_CREATURE, realName: null, tokenId: null, masked: true });
     expect(head.cancelledBy).toEqual({ name: 'Counterspell', by: { name: UNKNOWN_CREATURE, realName: null, tokenId: null, masked: true } });
   });
+
+  it('draws the row of a masked actor\'s cast as it is sent: a save, with no spell, group or source of the half', () => {
+    const { spell: _spell, ...sent } = event('x', { kind: 'save', groupId: null, onSuccess: { damage: 'none' }, against: { kind: 'dc', ability: 'dex' }, stage: 'resolved', actor: { masked: true, name: UNKNOWN_CREATURE }, targets: [target('pc', { outcome: 'fail' })] });
+    expect(eventHead(sent)).toMatchObject({ kind: 'save', spell: null, against: { kind: 'dc', ability: 'dex' }, actor: { masked: true } });
+    expect(targetRow(sent, sent.targets[0], 0, { viewerIsGm: false })).toMatchObject({ key: 'pc', outcome: 'fail' });
+  });
 });
 
 describe('the GM\'s copy and a player\'s', () => {

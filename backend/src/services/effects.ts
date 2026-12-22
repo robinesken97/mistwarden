@@ -55,7 +55,7 @@ import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
 import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
-import { isRunningSpell } from '../utils/rules/effects/evaluate';
+import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -66,7 +66,8 @@ import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditi
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
-import { emitToSheetHpReaders, sheetIdsSentTo } from './sheetHp';
+import { emitToSheetHpReaders, sheetIdsSentTo, sheetReadRule } from './sheetHp';
+import { playersSeeNumbers } from './mapAreas';
 
 export { clearEffectConditions, type EndedRow };
 
@@ -177,6 +178,20 @@ export interface Viewer {
   role: string;
 }
 
+/** The rows a stronger casting of the same spell on the same creature outweighs, among those a player may be sent and that are in force. */
+function outweighedRows(rows: readonly ActiveEffect[]): Set<string> {
+  const onTarget = new Map<string, Array<{ id: string; effect: Effect }>>();
+  for (const row of rows) {
+    const effect = row.hidden || row.pending ? undefined : readEffects([row.effect])?.[0];
+    const target = row.targetCharacterId ?? row.targetTokenId ?? '';
+    if (effect && !effect.off) onTarget.set(target, [...(onTarget.get(target) ?? []), { id: row.id, effect }]);
+  }
+  return new Set([...onTarget.values()].flatMap((held) => {
+    const counted = new Set(counting(held.map((h) => h.effect)));
+    return held.filter((h) => !counted.has(h.effect)).map((h) => h.id);
+  }));
+}
+
 /**
  * The rows as `viewer` is sent them. `owners` names each character's owner
  * (characterId to userId). The GM gets everything; anyone else an allowlist:
@@ -198,15 +213,24 @@ export interface Viewer {
  *   the bound token they are sent in its place, as their map has the
  *   creature, so the badge, the link and the mark still find it (Mistwarden,
  *   2026-12-18). Left out, no sheet is named.
+ * - the level it was cast at (`spellLevel`) as a combat event's slot goes
+ *   (combatEventView.ts): only where the source is one they are sent and its
+ *   sheet is theirs to read whole (a PC's is everyone's), or they control its
+ *   token, or with `playersSeeTargetNumbers` (`levels`; left out, none). An
+ *   effect with no source shows it with that switch alone.
+ * - a spell that a stronger casting outweighs marked so (`outweighed`), as the
+ *   levels above may be missing: their client then counts the one the server
+ *   does. Weighed among the rows they may be sent, so it tells of no hidden one.
  *   shortcut: a sheet with several bound tokens they are sent is named by the first; send them all only if that ever matters.
  */
-export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS): EffectView[] {
+export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: { numbers: boolean; readsWhole: SheetIdSent } = { numbers: false, readsWhole: NO_SHEET_IDS }): EffectView[] {
   const out: EffectView[] = [];
   const player = viewer.role === 'PLAYER' && viewer.userId !== undefined;
   const owns = (characterId: string | null) => player && characterId !== null && owners.get(characterId) === viewer.userId;
   const named = (characterId: string) => owns(characterId) || namesSheet(characterId);
   // The token bound to the sheet that they are sent, standing in for a sheet they are not named.
   const boundTokenOf = (characterId: string) => (seen ? [...seen.tokenIds].find((id) => seen.raw.get(id)?.characterId === characterId) : undefined);
+  const outweighed = viewer.isGm ? null : outweighedRows(rows);
   for (const row of rows) {
     const effect = readEffects([row.effect])?.[0];
     if (!effect) continue;
@@ -245,7 +269,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
       || (!!row.sourceTokenId && seen.tokenIds.has(row.sourceTokenId))
       || (!!row.sourceCharacterId && (owns(row.sourceCharacterId) || seen.characterIds.has(row.sourceCharacterId)));
     const canEnd = player && !byArea && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
-    const { hooks: _hooks, trigger: _trigger, markTargetId, ...shown } = effect;
+    const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, ...shown } = effect;
+    const levelTold = sourceKnown && (levels.numbers || (!!row.sourceCharacterId && levels.readsWhole(row.sourceCharacterId)) || (!!row.sourceTokenId && seen.controlled.has(row.sourceTokenId)));
     // The mark only where its creature is one they are sent.
     const markKnown = !!markTargetId && (owns(markTargetId) || seen.characterIds.has(markTargetId) || seen.tokenIds.has(markTargetId));
     // A marked sheet they are not named goes as its token they are sent.
@@ -258,7 +283,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, ...target, canEnd, canAccept: false,
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(levelTold && spellLevel !== undefined && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
@@ -351,13 +376,19 @@ export async function sendEffectsState(io: Server, campaignId: string, only?: Ef
   }
   const players = live.filter((r) => r.role !== 'GM' && r.userId).map((r) => ({ userId: r.userId as string, role: r.role ?? 'PLAYER' }));
   const sheets = rows.flatMap((r) => [r.targetCharacterId, r.sourceCharacterId, readEffects([r.effect])?.[0]?.markTargetId]);
-  const [seen, owners, namesOf] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets)]);
+  const [seen, owners, namesOf, numbers] = await Promise.all([seenBy(campaignId, players), ownersOf(campaignId, rows), sheetIdsSentTo(campaignId, players, sheets), playersSeeNumbers(prisma, campaignId)]);
+  // Whose casts tell their level: the sheets each reader may read whole.
+  const sources = new Map(rows.flatMap((r) => {
+    const userId = owners.get(r.sourceCharacterId ?? '');
+    return userId ? [[r.sourceCharacterId!, { id: r.sourceCharacterId!, userId }] as const] : [];
+  }));
+  const { whole } = await sheetReadRule(campaignId, [...sources.values()], players, seen);
   if (overtaken()) return;
   for (const r of live) {
     if (r.role === 'GM') r.emit('effects.state', { effects: projectEffects(rows, { isGm: true, userId: r.userId, role: 'GM' }, null, owners) });
     else if (r.userId) {
       const viewer = { isGm: false, userId: r.userId, role: r.role ?? 'PLAYER' };
-      r.emit('effects.state', { effects: projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer)) });
+      r.emit('effects.state', { effects: projectEffects(rows, viewer, seen.get(r.userId) ?? null, owners, namesOf(viewer), { numbers, readsWhole: (id) => sources.has(id) && whole(viewer, sources.get(id)!) }) });
     }
   }
 }

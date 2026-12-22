@@ -355,6 +355,8 @@ export interface Effect {
   markTargetId?: string;
   /** Instances only: the slot level the spell was cast with (upcast.ts castSpellEffect); what Dispel Magic checks against (dispel.ts). */
   spellLevel?: number;
+  /** As sent to a player only, never stored: a stronger casting of the same spell on this creature counts in its place (evaluate.ts counting). */
+  outweighed?: true;
   /** Definitions: what a higher slot changes (upcast.ts). */
   upcast?: SpellUpcast;
   /**
