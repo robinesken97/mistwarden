@@ -32,6 +32,7 @@ import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayo
 import { ChevronDown } from 'lucide-react';
 import { MenuPanel, type MenuLook } from '@/components/ui/MenuPanel';
 import { menuShown } from '@/components/ui/openMenus';
+import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 
 export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
@@ -60,6 +61,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   note?: string;
   /** The menu's opt-in look (MenuPanel look; the pilot page). */
   menuLook?: MenuLook;
+  /** Closed, the app's soft button showing `display`, no chevron: a row's "Use" that opens a menu of its ways. */
+  asButton?: boolean;
 }
 
 interface Row {
@@ -73,6 +76,8 @@ interface Row {
   short?: string;
   /** The option's data-head: it stands for its whole group (MenuPanel head). */
   head: boolean;
+  /** The option's data-action: the last row, which does something else (MenuPanel action). */
+  action: boolean;
   /** The option is chosen (with `multiple`, any number of them). */
   selected: boolean;
 }
@@ -93,6 +98,7 @@ function readRows(select: HTMLSelectElement): Row[] {
     color: o.dataset.color,
     short: o.dataset.short,
     head: o.dataset.head !== undefined,
+    action: o.dataset.action !== undefined,
     selected: o.selected,
   }));
 }
@@ -107,7 +113,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, row: asRow, menuColumns, note, menuLook, onPick, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, row: asRow, menuColumns, note, menuLook, onPick, asButton, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -298,21 +304,39 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
     }
   };
 
+  const trigger: React.ButtonHTMLAttributes<HTMLButtonElement> & React.RefAttributes<HTMLButtonElement> = {
+    ...(button as React.ButtonHTMLAttributes<HTMLButtonElement>),
+    ref: buttonRef,
+    type: 'button',
+    role: 'combobox',
+    'aria-haspopup': 'listbox',
+    'aria-expanded': open,
+    'aria-controls': open ? listId : undefined,
+    'aria-activedescendant': open && active >= 0 ? `${listId}-${active}` : undefined,
+    'aria-invalid': invalid || undefined,
+    // The value, as a native select's, for a script or a test that reads it.
+    value: chosen.value,
+    style,
+    onClick: (e) => {
+      (button.onClick as React.MouseEventHandler<HTMLButtonElement> | undefined)?.(e);
+      if (e.defaultPrevented) return;
+      if (open) close();
+      else show();
+    },
+    onKeyDown,
+    onBlur: (e) => {
+      (button.onBlur as React.FocusEventHandler<HTMLButtonElement> | undefined)?.(e);
+      // The focus going into the menu (its search field) keeps it open.
+      if (e.relatedTarget instanceof Node && panelRef.current?.contains(e.relatedTarget)) return;
+      close();
+    },
+  };
+
   return (
     <>
+      {asButton ? <Button {...trigger} variant="soft" className={className}>{display}</Button> : (
       <button
-        {...(button as React.ButtonHTMLAttributes<HTMLButtonElement>)}
-        ref={buttonRef}
-        type="button"
-        role="combobox"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listId : undefined}
-        aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
-        aria-invalid={invalid || undefined}
-        // The value, as a native select's, for a script or a test that reads it.
-        value={chosen.value}
-        style={style}
+        {...trigger}
         className={cn(
           asRow ? 'select-row focus-visible:-outline-offset-2' : 'inline-flex min-h-10 gap-2 py-2 pl-3 pr-2 pointer-coarse:min-h-11 focus-visible:outline-offset-1',
           'min-w-0 items-center rounded-[10px] bg-transparent text-start text-ink transition-colors pointer-coarse:text-base',
@@ -323,19 +347,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           invalid && 'ring-2 ring-danger/60',
           className
         )}
-        onClick={(e) => {
-          (button.onClick as React.MouseEventHandler<HTMLButtonElement> | undefined)?.(e);
-          if (e.defaultPrevented) return;
-          if (open) close();
-          else show();
-        }}
-        onKeyDown={onKeyDown}
-        onBlur={(e) => {
-          (button.onBlur as React.FocusEventHandler<HTMLButtonElement> | undefined)?.(e);
-          // The focus going into the menu (its search field) keeps it open.
-          if (e.relatedTarget instanceof Node && panelRef.current?.contains(e.relatedTarget)) return;
-          close();
-        }}
       >
         {/* Never cut off: a closed select shows a short form (display, an option's data-short) or wraps. */}
         {optionIcon && !asRow && chosen.index >= 0 && optionIcon(chosen.value)}
@@ -343,6 +354,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         {/* 20 px; the button gap is 8, so -ml-0.5 makes the text-chevron gap 6. */}
         <ChevronDown aria-hidden="true" className="-ml-0.5 size-5 shrink-0 text-ink-muted" />
       </button>
+      )}
       <select
         {...(native as React.SelectHTMLAttributes<HTMLSelectElement>)}
         ref={selectRef}
@@ -358,7 +370,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : !onPick && i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : !onPick && i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, action: row.action, icon: optionIcon?.(row.value), value: optionValue?.(row.value) }))}
           aria-multiselectable={multiple || undefined}
           // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
           onKeyDown={(e) => {

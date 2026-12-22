@@ -37,8 +37,8 @@ export interface TurnEconomy {
   taken?: TakenMove[];
 }
 
-/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, and whether ki paid for it. */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true }
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether ki paid for it, and for a Disengage the feet moved when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number }
 
 /** The standard actions `economy.use` takes. Grapple and Shove are contests (`contest.start`). */
 export type StandardAction = 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 'ready' | 'search' | 'useObject';

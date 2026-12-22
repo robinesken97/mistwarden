@@ -31,6 +31,7 @@ import { EquipmentPlaces } from './components/EquipmentPlaces';
 import { InventoryList } from './components/InventoryList';
 import { ActiveEffects } from './components/ActiveEffects';
 import DeathButtons from './components/DeathButtons';
+import { isDead, isDying } from '@/components/character/useDeathActions';
 import { HitPointPanel, ConditionsEditor, XpAward, ConcentrationHint, DeathSaveHint, HealHint, StatPanel } from './components/LivePanels';
 import type { SheetLive } from './sheetLive';
 import { ConcentrationTile, SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
@@ -875,9 +876,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   // ── Abilities, each with its save under it ──
   // ── Death saves: a row of their own under the abilities, on both tabs (pips are buttons where `live`) ──
-  const renderDeathSaves = () => data.deathSaves && (
+  const renderDeathSaves = () => (data.deathSaves || (live?.death && (isDying(data) || isDead(data)))) && (
     <div className="@container">
       {/* The mockup's ribbon: 44 px high with a mouse and on a tablet, pips 6 px apart. A phone puts the label on a line of its own and the two counts side by side under it, 60 px high as in the phone mockup. */}
+      {data.deathSaves && (
       <section className="grid min-h-11 grid-cols-2 items-center justify-items-center gap-x-6 gap-y-4 rounded-xl bg-ink/5 px-3 py-3 @min-[34rem]:flex @min-[34rem]:justify-center @min-[34rem]:py-0">
         <h3 className={cn(TILE_LABEL, CAP, 'col-span-2 font-body font-normal')}>Death Saves</h3>
         {([['Successes', data.deathSaves.successes, 'border-success bg-success'], ['Failures', data.deathSaves.failures, 'border-danger bg-danger']] as const).map(([label, count, on]) => (
@@ -902,6 +904,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           </span>
         ))}
       </section>
+      )}
       {live?.death && <DeathButtons sheet={data} actions={live.death} />}
     </div>
   );

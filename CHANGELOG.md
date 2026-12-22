@@ -5,8 +5,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (bonus Dash, Stabilize and Revive)
-- With Cunning Action, Dash, Disengage and Hide can be taken as a bonus action ("Bonus" on the turn card, Dash also on the token card); with Ki, Dash and Disengage for 1 ki (Step of the Wind). A second Dash in a turn is possible, and taking one back takes the last one only, with the slot and the ki it cost.
-- The Death Saves block has "Stabilize" while the character is dying and "Revive" when dead, with Revivify, Raise Dead, Resurrection and True Resurrection and what each gives back and takes. Owner and GM only; running it twice changes nothing.
+- With Cunning Action, Dash, Disengage and Hide can be taken as a bonus action (their "Use" opens "Action" or "Bonus action", on the turn card and for Dash on the token card); with Ki, Dash and Disengage for 1 ki (Step of the Wind), spent only on your own turn. A second Dash in a turn is possible, and taking one back takes the last one only, with the slot and the ki it cost. A Disengage cannot be taken back once you have moved with it.
+- The Death Saves block has "Stabilize" while the character is dying and "Revive" when dead, with Revivify, Raise Dead, Resurrection and True Resurrection and what each gives back and takes. Owner and GM only; running it twice changes nothing. Both write a line to the log, and a creature brought back keeps no more hit points than its exhaustion allows.
 
 ### Added (feature pools on the sheet)
 - Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.

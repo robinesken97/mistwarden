@@ -2,13 +2,15 @@
 /**
  * Dash, Disengage and Hide in a fight, from the turn card and the token card: as a bonus action where the sheet has the
  * feature (utils/bonusMoves.ts), and the last Dash or Disengage taken back. Ki is spent on the sheet before the turn is
- * marked and returned where the server refuses or gives the Dash back. One press at a time, a double tap counts once.
+ * marked and returned where the server refuses or gives the Dash back; outside its own turn a player spends none. One
+ * press at a time for each move, a double tap counts once.
  */
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '@/services/api';
 import { turnSheetKey, useSheetOf } from '@/hooks/useSheetOf';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useGameStore } from '@/stores/gameStore';
 import { shiftPool } from '@/components/character/useFeaturePools';
 import { bonusMoves, kiPool, type BonusAction } from '@/utils/bonusMoves';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
@@ -24,15 +26,19 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   characterId: string;
   tokenId: string;
   economy: TurnEconomy;
-  socket: Pick<typeof socketClient, 'takeStandardAction' | 'setEconomy' | 'on' | 'off'>;
+  socket: Pick<typeof socketClient, 'takeStandardAction' | 'setEconomy' | 'isConnected' | 'on' | 'off'>;
   say: (problem: string) => void;
 }) {
   const client = useQueryClient();
   const sheet = useSheetOf(characterId);
-  const manual = useOptionalCampaign()?.campaign?.automation?.standardActions === 'manual';
+  const campaign = useOptionalCampaign();
+  const manual = campaign?.campaign?.automation?.standardActions === 'manual';
+  const acting = useGameStore((s) => s.combat.currentTokenId);
+  // Ki is a player's only on the character's own turn; a fight with no turn running and the GM are free.
+  const waiting = campaign?.userRole !== 'GM' && !!acting && acting !== tokenId;
   const moves = bonusMoves(sheet);
-  const running = useRef(false);
-  const answered = useRef(0);
+  const running = useRef(new Set<BonusAction>());
+  const answered = useRef<Partial<Record<BonusAction, number>>>({});
 
   // The ki left is read again when the sheet changes, here or elsewhere.
   useEffect(() => {
@@ -42,16 +48,16 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     return () => { socket.off('character.updated', changed); };
   }, [characterId, client, socket]);
 
-  const once = async (job: () => Promise<void>) => {
-    if (running.current || Date.now() - answered.current < TAP_GAP_MS) return;
-    running.current = true;
+  const once = async (action: BonusAction, job: () => Promise<void>) => {
+    if (running.current.has(action) || Date.now() - (answered.current[action] ?? 0) < TAP_GAP_MS) return;
+    running.current.add(action);
     try {
       await job();
     } catch (error) {
       say(apiErrorMessage(error) ?? (error instanceof Error ? error.message : 'No answer from the server.'));
     } finally {
-      running.current = false;
-      answered.current = Date.now();
+      running.current.delete(action);
+      answered.current[action] = Date.now();
     }
   };
 
@@ -72,9 +78,16 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     }
   };
 
-  const take = (action: BonusAction, bonus: boolean) => once(async () => {
+  const offline = 'Not connected to server.';
+
+  const take = (action: BonusAction, bonus: boolean) => once(action, async () => {
     const ki = bonus && !!moves[action]?.ki;
-    if (ki) await shiftKi(-1);
+    if (ki) {
+      // Without the table's socket the turn cannot be marked: nothing is spent, or it goes back at once.
+      if (!socket.isConnected()) throw new Error(offline);
+      await shiftKi(-1);
+      if (!socket.isConnected()) { await shiftKi(1); throw new Error(offline); }
+    }
     const answer: EconomyAck & { local?: boolean } = await socket.takeStandardAction({ tokenId, action, ...(bonus && { slot: 'bonus' as const }), ...(ki && { ki: true as const }) });
     if (answer.ok) return;
     // No answer: the turn may be marked, so the ki stays spent and the player looks.
@@ -83,11 +96,14 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
   });
 
   /** The last one taken back; `without` where nothing is on record (set by hand, or a fight from before the record). */
-  const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch']) => once(async () => {
+  const undo = (action: 'dash' | 'disengage', without: EconomySetRequest['patch']) => once(action, async () => {
     const mine = (economy.taken ?? []).filter((t) => t.action === action);
-    const answer = await socket.setEconomy({ tokenId, patch: mine.length ? { undo: { action, of: mine.length } } : without });
-    if (!answer.ok) say(answer.error);
-    else if (mine[mine.length - 1]?.ki) await shiftKi(1);
+    const ki = !!mine[mine.length - 1]?.ki;
+    // Else a ki move reads as a lost answer: "Check the ki left." for nothing sent.
+    if (ki && !socket.isConnected()) throw new Error(offline);
+    const answer: EconomyAck & { local?: boolean } = await socket.setEconomy({ tokenId, patch: mine.length ? { undo: { action, of: mine.length } } : without });
+    if (!answer.ok) say(ki && answer.local ? `${answer.error} Check the ki left.` : answer.error);
+    else if (ki) await shiftKi(1);
   });
 
   return {
@@ -96,7 +112,13 @@ export function useBonusMoves({ characterId, tokenId, economy, socket, say }: {
     undo,
     /** Whether the one to take back next was a bonus action: its button reads Active, the other stays free. */
     byBonus: (action: BonusAction) => !!(economy.taken ?? []).filter((t) => t.action === action).pop()?.bonus,
-    /** Why the bonus action is off, undefined while it can be taken. */
-    off: (action: BonusAction) => moves[action]?.ki?.left === 0 || (economy.bonus && !manual) || (action === 'disengage' && !!economy.disengaged),
+    /** Why the bonus action cannot be taken, in the menu's words; undefined while it can. */
+    why: (action: BonusAction) => {
+      const ki = moves[action]?.ki;
+      if (action === 'disengage' && economy.disengaged) return 'Used';
+      if (ki && waiting) return 'Not your turn';
+      if (economy.bonus && !manual) return 'Used';
+      return ki?.left === 0 ? 'No ki left' : undefined;
+    },
   };
 }

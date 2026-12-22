@@ -213,6 +213,18 @@ describe('taking a Dash or Disengage back', () => {
     await prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', hp: { current: 10, maximum: 10, temporary: 0 } }) } });
   });
 
+  it('keeps a Disengage once it was walked with, not for steps taken before it', async () => {
+    await start();
+    const walked = (movementFt: number) => call(gm, 'economy.set', { tokenId: 'brann', patch: { movementFt } });
+    await walked(10);
+    await use({ slot: 'bonus', ki: true }, 'disengage');
+    expect((await undo(1, 'disengage')).ok).toBe(true);
+    await use({ slot: 'bonus', ki: true }, 'disengage');
+    await walked(15);
+    expect(await undo(1, 'disengage')).toEqual({ ok: false, error: 'Already moved while disengaged.' });
+    expect(economy('brann')).toMatchObject({ bonus: true, disengaged: true });
+  });
+
   it('is the player\'s own token only, and the record goes to nobody else', async () => {
     await start();
     expect((await call(player, 'economy.set', { tokenId: 'cultist', patch: { undo: { action: 'dash', of: 1 } } })).error).toBe('You can only act for your own token');

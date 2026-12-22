@@ -75,8 +75,8 @@ export interface TurnEconomy {
   taken?: TakenMove[];
 }
 
-/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, and whether ki paid for it (the client spends and returns the ki). */
-export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true }
+/** One Dash or Disengage: taken as a bonus action, whether it marked its slot, whether ki paid for it (the client spends and returns the ki), and for a Disengage the feet moved when it was taken. */
+export interface TakenMove { action: 'dash' | 'disengage'; bonus?: true; spent?: true; ki?: true; movementFt?: number }
 
 /** Nothing spent. */
 export const freshEconomy = (): TurnEconomy => ({ action: false, bonus: false, reaction: false, movementFt: 0 });

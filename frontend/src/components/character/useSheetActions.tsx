@@ -29,7 +29,7 @@ import { foretoldFeature, foretoldRolled, spendForetold, withForetoldRolls } fro
 import type { DieUse, HeldDie } from '@/utils/featureBlocks';
 import { adjustInspiration } from '@/utils/inspiration';
 import { applyRollMode } from '@/utils/rollModes';
-import { fifthEditionSaveBreakdown, formatModifier, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
+import { exhaustionRuleOf, fifthEditionSaveBreakdown, formatModifier, readGrantedDice, sameGrantedDie } from '@/utils/rules/fifthEdition';
 import { randomId } from '@/utils/uuid';
 import { lineText, rollText } from '@/utils/logLine';
 import {
@@ -303,7 +303,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
       setSheetProblem((before) => (before?.includes(failed) ? before : [before, failed].filter(Boolean).join(' ')));
     }
   };
-  const death = useDeathActions(move);
+  const death = useDeathActions(move, secretRoll ? undefined : say, exhaustionRuleOf(rules));
   const featurePools = useFeaturePools({
     move, say,
     table: socket && character.campaignId ? { socket, campaignId: character.campaignId, characterId: character.id, reload, warn: (text) => showToast?.(text, 'warning') } : undefined,

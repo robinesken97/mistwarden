@@ -200,7 +200,10 @@ export async function useStandardAction(io: Server, actor: EconomyActor, data: E
     if (spend && e[slot]) return slot === 'bonus' ? 'The bonus action is used this turn.' : 'The action is used this turn.';
     if (data.action === 'ready' && e.reaction) return 'The reaction is used this round: nothing to ready it with';
     const move = data.action === 'dash' || data.action === 'disengage'
-      ? { action: data.action, ...(slot === 'bonus' && { bonus: true as const }), ...(spend && { spent: true as const }), ...(data.ki && { ki: true as const }) }
+      ? {
+          action: data.action, ...(slot === 'bonus' && { bonus: true as const }), ...(spend && { spent: true as const }), ...(data.ki && { ki: true as const }),
+          ...(data.action === 'disengage' && { movementFt: e.movementFt }),
+        }
       : null;
     return {
       ...e,
@@ -296,6 +299,8 @@ function takeBack(e: TurnEconomy, { action, of }: { action: TakenMove['action'];
   const at = actions.lastIndexOf(action);
   if (at < 0 || actions.filter((a) => a === action).length !== of) return 'Already taken back.';
   const gone = taken[at];
+  // What was walked since went without opportunity attacks: the Disengage has done its work.
+  if (gone.movementFt !== undefined && e.movementFt > gone.movementFt) return 'Already moved while disengaged.';
   const next: TurnEconomy = { ...e, taken: taken.filter((_, i) => i !== at), ...(gone.spent && { [gone.bonus ? 'bonus' : 'action']: false }) };
   if (action === 'disengage') return { ...next, disengaged: of > 1 };
   const dashes = (e.dashes ?? 1) - 1;
