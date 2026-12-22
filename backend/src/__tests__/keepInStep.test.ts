@@ -815,7 +815,7 @@ describe('the chat limits', () => {
   });
 
   it('give the history route its longest page, which the chat reads as it looks back', () => {
-    expect(read('backend/src/routes/campaigns.ts')).toContain('limitNum > MAX_CHAT_HISTORY_PAGE');
+    expect(read('backend/src/routes/campaigns.ts')).toContain('limit > MAX_CHAT_HISTORY_PAGE');
     const walk = read('frontend/src/utils/messageHistory.ts');
     expect(walk).toContain("from '@/constants/chatLimits'");
     expect(walk).toContain('let limit = MAX_CHAT_HISTORY_PAGE;');
@@ -1380,10 +1380,10 @@ describe('a saved roll as the routes send it', () => {
 // email the server never sent.
 describe('the account fields a campaign membership and a chat message carry', () => {
   it.each([
-    ['MEMBER_USER_SELECT', 'MemberUser'],
-    ['MESSAGE_USER_SELECT', 'MessageUser'],
-  ])('%s in the routes and %s in the frontend name the same fields', (constant, type) => {
-    const select = new RegExp(`export const ${constant} = \\{([^}]*)\\}`).exec(read('backend/src/routes/campaigns.ts'))?.[1] ?? '';
+    ['MEMBER_USER_SELECT', 'MemberUser', 'routes/campaigns.ts'],
+    ['MESSAGE_USER_SELECT', 'MessageUser', 'services/campaignLog.ts'],
+  ])('%s on the server and %s in the frontend name the same fields', (constant, type, file) => {
+    const select = new RegExp(`export const ${constant} = \\{([^}]*)\\}`).exec(read(`backend/src/${file}`))?.[1] ?? '';
     const selected = [...select.matchAll(/(\w+):\s*true/g)].map((m) => m[1]).sort();
     const pick = new RegExp(`export type ${type} = Pick<User, ([^>]*)>`).exec(read('frontend/src/types/index.ts'))?.[1] ?? '';
     const declared = [...pick.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
