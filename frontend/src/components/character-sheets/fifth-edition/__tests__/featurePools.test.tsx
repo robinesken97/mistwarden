@@ -28,7 +28,7 @@ const sheet = (features: unknown[]) => ({ level: 5, class: 'Monk', classes: [{ n
 const show = (data: FifthEditionCharacterData, actions?: FeaturePoolActions) => render(
   <QueryClientProvider client={new QueryClient()}>
     <FeaturesSection campaignId="c1" foretoldValues={[]} pools={sheetPools(data)} poolActions={actions} onSetUses={actions ? vi.fn() : undefined}
-      groups={[{ key: 'g', kind: 'Other', name: 'Other', items: collectSheetFeatures(data).map((feature, index) => ({ feature, index })) }]} />
+      spellcasting={data.spellcasting} groups={[{ key: 'g', kind: 'Other', name: 'Other', items: collectSheetFeatures(data).map((feature, index) => ({ feature, index })) }]} />
   </QueryClientProvider>,
 );
 
@@ -37,16 +37,16 @@ const HANDS = { name: 'Lay on Hands', description: 'A pool of healing.', pool: p
 
 describe('a pool on the sheet', () => {
   it('shows one counter for ki, the pool, and a tap spends a point', async () => {
-    const shift = vi.fn();
-    show(sheet([KI]), { shift });
+    const shift = vi.fn(), convert = vi.fn();
+    show(sheet([KI]), { shift, convert });
     expect(screen.getAllByText(/^\d+\/\d+$/)).toHaveLength(1);
     await userEvent.click(screen.getByRole('button', { name: 'Spend a point of Ki, 4 of 5 left' }));
     expect(shift).toHaveBeenCalledWith(0, 'Ki', -1);
   });
 
   it('is off at 0 and says why', async () => {
-    const shift = vi.fn();
-    show(sheet([{ ...KI, pool: pool(5, 5) }]), { shift });
+    const shift = vi.fn(), convert = vi.fn();
+    show(sheet([{ ...KI, pool: pool(5, 5) }]), { shift, convert });
     expect(screen.getByText('No points left')).toBeInTheDocument();
     const pill = screen.getByRole('button', { name: 'Spend a point of Ki, 0 of 5 left' });
     expect(pill).toHaveAttribute('aria-disabled', 'true');
@@ -55,13 +55,13 @@ describe('a pool on the sheet', () => {
   });
 
   it('counts the common sorcery points on one row', () => {
-    show(sheet([{ name: 'Font of Magic', description: '', pool: pool(5) }, { name: 'Sorcery Points', description: '', pool: pool(5) }]), { shift: vi.fn() });
+    show(sheet([{ name: 'Font of Magic', description: '', pool: pool(5) }, { name: 'Sorcery Points', description: '', pool: pool(5) }]), { shift: vi.fn(), convert: vi.fn() });
     expect(screen.getAllByText('5/5')).toHaveLength(1);
   });
 
   it('spends and gives back an amount for Lay on Hands, never more than there is', async () => {
-    const shift = vi.fn();
-    show(sheet([HANDS]), { shift });
+    const shift = vi.fn(), convert = vi.fn();
+    show(sheet([HANDS]), { shift, convert });
     await userEvent.click(screen.getByRole('button', { name: /^Lay on Hands: 20 of 25 points left/ }));
     const panel = screen.getByRole('group', { name: 'Points of Lay on Hands' });
     const field = within(panel).getByRole('textbox');
@@ -87,7 +87,7 @@ describe('a pool on the sheet', () => {
 const INSPIRATION = { name: 'Bardic Inspiration', description: '', uses: { max: 3, used: 0, recharge: 'long' }, grant: { die: 6 } };
 
 describe('giving a die', () => {
-  const actions = (send = vi.fn().mockResolvedValue(null)) => ({ shift: vi.fn(), give: { campaignId: 'c1', selfId: 'me', send } });
+  const actions = (send = vi.fn().mockResolvedValue(null)) => ({ shift: vi.fn(), convert: vi.fn(), give: { campaignId: 'c1', selfId: 'me', send } });
 
   it('offers the rest of the party and gives with one tap', async () => {
     const live = actions();
@@ -114,7 +114,7 @@ describe('giving a die', () => {
     expect(screen.getByRole('button', { name: 'Give Bardic Inspiration' })).toBeDisabled();
     expect(screen.getByText('No uses left')).toBeInTheDocument();
     unmount();
-    show(sheet([INSPIRATION]), { shift: vi.fn() });
+    show(sheet([INSPIRATION]), { shift: vi.fn(), convert: vi.fn() });
     expect(screen.queryByRole('button', { name: 'Give Bardic Inspiration' })).not.toBeInTheDocument();
   });
 
@@ -129,6 +129,49 @@ describe('giving a die', () => {
     await expect(first).resolves.toBe('No answer from the server.');
     expect(grantDie).toHaveBeenCalledTimes(1);
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('sorcery points and spell slots', () => {
+  const FONT = { name: 'Font of Magic', description: '', pool: pool(5, 2) };
+  const caster = () => ({ ...sheet([FONT]), spellcasting: { slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 2 } } } }) as unknown as FifthEditionCharacterData;
+
+  // Created slots come first in the menu, the ones to turn into points after them.
+  const option = (name: string, at: number) => screen.getAllByRole('option', { name })[at];
+
+  it('offers what the points buy and what a slot gives, and does each on every pick', async () => {
+    const convert = vi.fn();
+    show(caster(), { shift: vi.fn(), convert });
+    const menu = screen.getByRole('combobox', { name: 'Sorcery points and spell slots' });
+    for (let i = 0; i < 2; i++) {
+      await userEvent.click(menu);
+      await userEvent.click(option('Level 1 slot', 0));
+    }
+    expect(convert.mock.calls).toEqual([[0, 'Font of Magic', 'create', 1], [0, 'Font of Magic', 'create', 1]]);
+    await userEvent.click(menu);
+    // 3 points buy no 3rd level slot (5); a level with no slot left cannot be turned.
+    expect(option('Level 3 slot', 0)).toHaveAttribute('aria-disabled', 'true');
+    expect(option('Level 2 slot', 1)).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(option('Level 1 slot', 1));
+    expect(convert).toHaveBeenLastCalledWith(0, 'Font of Magic', 'turn', 1);
+  });
+
+  it('gives a reader no menu', () => {
+    show(caster());
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  });
+
+  it('saves a conversion as one step on the stored sheet', async () => {
+    let change!: (s: FifthEditionCharacterData) => FifthEditionCharacterData;
+    const move = vi.fn((c: typeof change) => { change = c; return new Promise<boolean>(() => undefined); });
+    const { result } = renderHook(() => useFeaturePools({ move, say: vi.fn() }));
+    result.current.convert(0, 'Font of Magic', 'create', 1);
+    result.current.convert(0, 'Font of Magic', 'create', 1);
+    expect(move).toHaveBeenCalledTimes(1);
+    const after = change(caster());
+    expect(sheetPools(after)[0].remaining).toBe(1);
+    expect(after.spellcasting!.slots!['1'].total).toBe(5);
+    expect(() => change(after)).toThrow(/costs 2/);
   });
 });
 

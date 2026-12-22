@@ -30,7 +30,11 @@ import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rule
 import { cn } from '@/utils/cn';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
-import type { PoolView } from '@/utils/featureBlocks';
+import { CREATED_SLOT_COST, type PoolView } from '@/utils/featureBlocks';
+import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
+import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
+import { Select } from '@/components/ui/Select';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import { SORCERY_POINTS } from '@/utils/rules/effects';
 import type { FeaturePoolActions } from '@/components/character/useFeaturePools';
@@ -123,6 +127,9 @@ function UsesPill({ name, uses, onSet, unit = 'use' }: { name: string; uses: Fea
 const spentByAmount = ({ name, pool }: FeatureEntry) => baseFeatureName(name) === 'lay on hands'
   || (typeof pool?.max === 'object' && 'times' in pool.max && (pool.max.times ?? 1) > 1);
 
+const SORCERY = SORCERY_POINTS.map(baseFeatureName);
+const isSorcery = (name: string) => SORCERY.includes(baseFeatureName(name));
+
 /** The amount field of a pool spent in any amount, in the opened row: the hit point editor's field and buttons. */
 function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolActions }) {
   const [amount, setAmount] = useState('');
@@ -146,6 +153,41 @@ function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolAct
   );
 }
 
+type Slots = FifthEditionCharacterData['spellcasting'];
+
+/** Font of Magic at the row of the sorcery points: what they buy, and what a slot gives back. A menu of things to do. */
+function SlotMenu({ view, spellcasting, actions }: { view: PoolView; spellcasting: Slots; actions: FeaturePoolActions }) {
+  const sheet = { spellcasting };
+  const spent = view.max - view.remaining;
+  const points = (n: number) => (n === 1 ? '1 point' : `${n} points`);
+  const held = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((l) => (spellcasting?.slots?.[String(l) as '1']?.total ?? 0) > 0);
+  const pact = spellcasting?.pactSlots?.total ? spellcasting.pactSlots : undefined;
+  const turn = (slot: SlotPool, level: number, word: string) => (
+    <option key={slot} value={`turn:${slot}`} data-hint={`+${points(level)}`} disabled={spent === 0 || remainingSlots(sheet, slot) === 0}>{word}</option>
+  );
+  return (
+    <Select aria-label="Sorcery points and spell slots" display="Slots" className="w-full" value=""
+      onChange={() => undefined}
+      onPick={(value) => {
+        const [what, slot] = value.split(':') as ['create' | 'turn', string];
+        actions.convert(view.index, view.name, what, slot === 'pact' ? 'pact' : Number(slot));
+      }}>
+      <optgroup label="Create a slot">
+        {CREATED_SLOT_COST.map((cost, i) => (
+          <option key={cost} value={`create:${i + 1}`} data-hint={points(cost)}
+            disabled={view.remaining < cost || (spellcasting?.slots?.[String(i + 1) as '1']?.total ?? 0) >= SPELL_SLOTS_MAX}>Level {i + 1} slot</option>
+        ))}
+      </optgroup>
+      {(held.length > 0 || pact) && (
+        <optgroup label="Turn a slot into points">
+          {held.map((l) => turn(l, l, `Level ${l} slot`))}
+          {pact && turn('pact', pact.level, 'Pact slot')}
+        </optgroup>
+      )}
+    </Select>
+  );
+}
+
 interface RowProps {
   feature: FeatureEntry;
   index: number;
@@ -159,6 +201,8 @@ interface RowProps {
   poolActions?: FeaturePoolActions;
   /** A second row of the common sorcery points: the first one counts them. */
   pooledAbove?: boolean;
+  /** The sheet's spell slots, for the sorcery points' slot menu. */
+  spellcasting?: Slots;
   /** The choice this feature offers (a Fighting Style, the Invocations), with its Choose button. */
   choice?: ChoiceView;
   /** The spells this feature, a picked option, lets the character pick (Pact of the Tome's cantrips), with its Choose button. */
@@ -182,7 +226,7 @@ function ChooseButton({ name, open, onClick }: { name: string; open: boolean; on
 }
 const choiceButton = (c: ChoiceView, onChoose: (feature: string) => void) => <ChooseButton name={c.name} open={c.open > 0} onClick={() => onChoose(c.feature)} />;
 
-function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, poolActions, pooledAbove, choice, learning, symbol, onChoose }: RowProps) {
+function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, poolActions, pooledAbove, spellcasting, choice, learning, symbol, onChoose }: RowProps) {
   const [open, setOpen] = useState(false);
   const [giving, setGiving] = useState(false);
   const panelId = useId();
@@ -225,9 +269,12 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   const give = feature.grant ? poolActions?.give : undefined;
   const spent = !!give && !!feature.uses && feature.uses.used >= feature.uses.max;
   const giver = give && { node: <Button type="button" variant="soft" className="w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined };
-  const chooser = !onChoose ? giver
+  // Font of Magic sits where the sorcery points are counted.
+  const slotMenu = points && poolActions && !pooledAbove && isSorcery(feature.name)
+    ? { node: <SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} />, part: undefined } : undefined;
+  const chooser = slotMenu ?? (!onChoose ? giver
     : choice ? { node: choiceButton(choice, onChoose), part: chosenPart(choice) }
-      : learning ? { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) } : giver;
+      : learning ? { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) } : giver);
   const slots: RowSlot[] = [
     ...(chooser ? [{ width: CHOOSE_SLOT, node: chooser.node }] : []),
     ...(pill ? [{ width: wide ? USES_SLOT + 8 : USES_SLOT, node: pill }] : []),
@@ -296,6 +343,7 @@ interface GroupsProps {
   /** The sheet's pools (utils/featureBlocks sheetPools) and, for the owner and the GM, what changes them. */
   pools?: PoolView[];
   poolActions?: FeaturePoolActions;
+  spellcasting?: Slots;
   /** The sheet's choices (hooks/useCharacterChoices), for the owner and the GM: a feature that offers one gets its Choose button. */
   choices?: SheetChoices;
   onChoose?: (feature: string, option?: string) => void;
@@ -341,10 +389,9 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
   return own && own.count === 1 && own.picked.length === 1 && own.picked[0].name.toLowerCase() === named ? optionSymbol(own.feature, own.picked[0].option) : undefined;
 }
 
-export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], poolActions, choices, onChoose }: GroupsProps) {
+export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], poolActions, spellcasting, choices, onChoose }: GroupsProps) {
   // Font of Magic and Sorcery Points are one pool: the first of them on the sheet counts and pays (rules/effects/dice.ts).
-  const sorcery = SORCERY_POINTS.map(baseFeatureName);
-  const [, ...pooledAbove] = pools.filter((p) => sorcery.includes(baseFeatureName(p.name))).map((p) => p.index);
+  const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   return (
     <div>
       {groups.map((group, i) => (
@@ -354,7 +401,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>
             {group.items.map(({ feature, index }) => (
               <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses}
-                pool={pools.find((p) => p.index === index && p.name === feature.name)} poolActions={poolActions} pooledAbove={pooledAbove.includes(index)}
+                pool={pools.find((p) => p.index === index && p.name === feature.name)} poolActions={poolActions} pooledAbove={pooledAbove.includes(index)} spellcasting={spellcasting}
                 choice={choices && onChoose ? choiceOfFeature(choices.list, feature) : undefined}
                 learning={choices && onChoose ? learningOfFeature(choices.list, feature) : undefined}
                 symbol={choices ? optionSymbolOfFeature(choices.list, feature) : undefined} onChoose={onChoose} />

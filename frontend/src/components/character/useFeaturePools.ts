@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-22.
 import { useRef } from 'react';
-import { changeFeaturePool, sheetPools } from '@/utils/featureBlocks';
+import { changeFeaturePool, createSlotFromPoints, sheetPools, slotToPoints } from '@/utils/featureBlocks';
 import { lineText } from '@/utils/logLine';
 import type socketClient from '@/services/socket';
 import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
@@ -16,6 +16,8 @@ export function shiftPool(sheet: Sheet, index: number, name: string, by: number)
 export interface FeaturePoolActions {
   /** `by` below 0 spends; `told` says a spend in the chat, so the GM knows what to heal (Lay on Hands). */
   shift: (index: number, name: string, by: number, told?: boolean) => void;
+  /** Sorcery points made into a spell slot of `slot`, or a slot of it into points (Font of Magic). */
+  convert: (index: number, name: string, what: 'create' | 'turn', slot: number | 'pact') => void;
   /** A feature's die given to another character (the server spends the use). Only with a campaign and its socket. */
   give?: { campaignId: string; selfId: string; send: (index: number, name: string, toCharacterId: string) => Promise<string | null> };
 }
@@ -47,6 +49,9 @@ export function useFeaturePools({ move, say, table }: {
       const done = await move((sheet) => shiftPool(sheet, index, name, by), `The points of ${name} could not be saved.`);
       if (done && told && by < 0) await say(lineText('uses', name, by === -1 ? '1 point' : `${-by} points`));
     }),
+    convert: (index, name, what, slot) => once(index, () => move(
+      (sheet) => (what === 'create' ? createSlotFromPoints(sheet, index, name, Number(slot)) : slotToPoints(sheet, index, name, slot)),
+      'The spell slot could not be saved.')),
     give: table && {
       campaignId: table.campaignId,
       selfId: table.characterId,
