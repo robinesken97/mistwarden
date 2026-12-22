@@ -1505,6 +1505,113 @@ describe('a Hit Die spent from a sheet not every member reads', () => {
   });
 });
 
+/** A save rolled from a player's companion is filed as a Hit Die spent from it (handlers/characters.ts gmsAlone). */
+describe('a death save and a concentration save rolled from a player\'s companion', () => {
+  type Roll = { characterName: string | null; purpose: string | null; label: string | null; secret: boolean };
+  const COMPANION = `Wickham ${runId}`;
+  const down = () => toJson(sheet(COMPANION, { hp: { maximum: 300, current: 0, temporary: 0 }, concentration: { spell: 'Bless', pendingSaves: [{ dc: 17, damage: 34 }] } }));
+  const SAVES = [['deathSave.roll', 'Death Saving Throw'], ['concentration.roll', 'Constitution Save (Concentration)']] as const;
+  const got = { bob: {} as Record<Who, Roll[]>, gm: {} as Record<Who, Roll[]> };
+  const text = {} as Record<Who, string>;
+  const rolls = (list: Array<[string, unknown]>) => list.filter(([e, p]) => e.startsWith('dice.rolled') && SAVES.some(([, purpose]) => (p as Roll).purpose === purpose)).map(([, p]) => p as Roll);
+  let companionId: string;
+  let fight: ReturnType<typeof getState>;
+
+  beforeAll(async () => {
+    // Outside a fight every death save counts.
+    fight = getState(campaignId);
+    clearState(campaignId);
+    companionId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: COMPANION, npc: true, gameSystem: 'FIFTH_EDITION', data: down() } })).id;
+    for (const by of ['bob', 'gm'] as const) {
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      for (const [event, purpose] of SAVES) {
+        await prisma.character.update({ where: { id: companionId }, data: { data: down() } });
+        sockets[by].emit(event, { characterId: companionId });
+        await until(() => rolls(heard.gm).some((r) => r.purpose === purpose), `${by}'s ${purpose}`);
+      }
+      await barrier();
+      for (const who of WHO) got[by][who] = rolls(heard[who]);
+      if (by === 'bob') for (const who of WHO) text[who] = JSON.stringify(heard[who].filter(([e]) => e.startsWith('dice.')));
+    }
+  });
+  afterAll(async () => {
+    await prisma.character.delete({ where: { id: companionId } });
+    setState(campaignId, fight);
+  });
+
+  it.each(WHO)('its player\'s own: %s reads both rolls, named only where the sheet is theirs to read, never the DC', (who) => {
+    const name = who === 'gm' || who === 'bob' ? COMPANION : 'Unknown creature';
+    expect(got.bob[who]).toMatchObject([
+      { characterName: name, label: 'Death Save', secret: false },
+      { characterName: name, label: 'Concentration', secret: false },
+    ]);
+    expect(text[who]).not.toContain('DC 17');
+    if (name !== COMPANION) expect(text[who]).not.toContain(COMPANION);
+  });
+
+  it.each(MEMBERS)('the GM\'s from that companion: %s is told neither roll', (who) => {
+    expect(got.gm.gm).toMatchObject([{ secret: true }, { label: 'Concentration · DC 17', secret: true }]);
+    expect(got.gm[who]).toEqual([]);
+  });
+});
+
+/** The Song of Rest die says whose it is only where every member reads that bard's sheet; live and in the histories after a reload. */
+describe('a Song of Rest die from a bard not every member reads', () => {
+  type Roll = { purpose: string | null; label: string | null };
+  const BARD = `Ysolde ${runId}`;
+  const hitDice = [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 3 }];
+  const singer = (name: string) => toJson(sheet(name, { classes: [{ name: 'Bard', level: 3 }], featuresAndTraits: [{ name: 'Song of Rest', description: '' }] }));
+  const got = {} as Record<Who, Array<[string, unknown]>>;
+  const reloaded = {} as Record<Who, string>;
+  const songs = (list: Array<[string, unknown]>) => list.filter(([e, p]) => e.startsWith('dice.rolled') && (p as Roll).label === 'Song of Rest').map(([, p]) => p as Roll);
+  let companionId: string;
+
+  beforeAll(async () => {
+    companionId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: BARD, npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(BARD)) } })).id;
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids.bob }, data: { characterIds: [bobPcId, companionId] } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const from = new Date();
+    // The GM's NPC bard sings for Alice's character, then Bob's companion for Bob's.
+    const spends = [
+      { by: 'alice', characterId: wizardId, spender: { ...wizard(), hitDice }, bardId: npcId, bard: NPC_NAME },
+      { by: 'bob', characterId: bobPcId, spender: sheet('Brannoc', { hitDice }), bardId: companionId, bard: BARD },
+    ] as const;
+    for (const { by, characterId, spender, bardId, bard } of spends) {
+      await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+      await prisma.character.update({ where: { id: bardId }, data: { data: singer(bard) } });
+      await prisma.character.update({ where: { id: characterId }, data: { data: toJson(spender) } });
+      expect(await ask(by, 'character.hitdice.spend', { characterId, index: 0, heal: true })).toEqual({ ok: true });
+    }
+    await barrier();
+    for (const who of WHO) got[who] = [...heard[who]];
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      const history = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] };
+      const chat = (await agent.get(`/api/campaigns/${campaignId}/messages?limit=100`).expect(200)).body as unknown;
+      reloaded[who] = JSON.stringify([history.rolls.filter((r) => r.label === 'Song of Rest'), chat, await visibleLog(campaignId, ids[who], who === 'gm', from, new Date())]);
+    }
+  });
+  afterAll(async () => {
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids.bob }, data: { characterIds: [bobPcId] } });
+    await prisma.character.delete({ where: { id: companionId } });
+    for (const [id, data] of [[npcId, sheet(NPC_NAME)], [wizardId, wizard()], [bobPcId, sheet('Brannoc')]] as const) {
+      await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    }
+  });
+
+  it.each(WHO)('%s reads both dice as "Song of Rest" alone, live and after a reload', (who) => {
+    expect(songs(got[who])).toMatchObject([{ purpose: 'Song of Rest' }, { purpose: 'Song of Rest' }]);
+    expect(reloaded[who]).toContain('"purpose":"Song of Rest"');
+    expect(reloaded[who]).not.toContain('Song of Rest (');
+    if (who === 'gm') return;
+    expect(JSON.stringify(songs(got[who])) + reloaded[who]).not.toMatch(/Orvane|Thistle/);
+    if (who !== 'bob') expect(JSON.stringify(got[who]) + reloaded[who]).not.toContain(BARD);
+  });
+});
+
 /**
  * The fight a roll was made in (services/rollFight.ts): on a hidden creature's turn, and on one whose name is kept, a member
  * reads the round, the turn as the turn order names it, and the token that rolled only where the roll itself names it.
