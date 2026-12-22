@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (extra dice on attacks)
 - A critical hit also doubles the dice put on the damage roll from "Can be added" (Sneak Attack, Divine Smite); flat bonuses stay as they are.
+- With Improved Critical (or Superior Critical), a 19 (or 18) on an attack rolled from the sheet offers the critical damage, as a 20 does.
 
 ### Fixed (small numbers of the 5E rules)
 - Bonus dice of effects (Bless, Bane) are rolled with saving throws, ability checks and skills from the sheet and the roll picker, and with the concentration save, which also counts the table's other effects on the character. The roll picker reads the effects the table put on the character too, whoever cast them.

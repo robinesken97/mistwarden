@@ -12,6 +12,7 @@ import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import type { DiceRolledEvent } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { addManualAttack, sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
 import { getCharacterRolls } from '@/utils/characterRolls';
 import type { ItemSummary } from '@/types/items';
 import { AttacksList } from '../components/AttacksList';
@@ -80,6 +81,18 @@ describe('worked-out attacks on the sheet', () => {
     expect(screen.queryByRole('button', { name: /Crit damage/ })).not.toBeInTheDocument();
     await userEvent.click(within(actions()).getByRole('button', { name: /To hit \+5/ }));
     expect(within(actions()).getByRole('button', { name: /Damage 1d8\+3/ })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['with Improved Critical', ['Improved Critical'], true],
+    ['without it', [], false],
+  ])('a 19 %s', async (_name, features, critical) => {
+    const character = fighter({ level: 3, classes: [{ name: 'Fighter', level: 3 }], featuresAndTraits: features.map((name) => ({ name, description: '', ...srdFeatureBlocks(name) })) });
+    const onRollForResult = vi.fn().mockResolvedValue({ made: true, result: rolled(19) });
+    render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} onRollForResult={onRollForResult} />);
+    await userEvent.click(within(actions()).getByRole('button', { name: /To hit \+5/ }));
+    await within(actions()).findByText(/the damage if it hits/);
+    expect(!!within(actions()).queryByRole('button', { name: /Crit damage 2d8\+3/ })).toBe(critical);
   });
 
   it('a manual row is added to the stored attacks with its origin, the rest untouched', () => {

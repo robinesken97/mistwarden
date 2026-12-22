@@ -23,9 +23,9 @@ import { formStatBlock, withForm, type SheetForm } from './sheetForm';
 import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { sheetSpellSchool } from '@/utils/sheetAttacks';
-import { deriveAttacks, sheetModifiers } from '@/utils/rules/effects';
+import { critRangeOf, deriveAttacks, isCriticalHit, sheetModifiers } from '@/utils/rules/effects';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { critText } from '@/utils/rollKinds';
+import { keptD20 } from '@/utils/rollKinds';
 import type { DiceRolledEvent } from '@/types';
 import { EquipmentPlaces } from './components/EquipmentPlaces';
 import { InventoryList } from './components/InventoryList';
@@ -371,7 +371,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const formAc = form && formView?.ac != null ? npcStatValue({ ac: formView.ac }, 'ac', tableMods)?.value ?? formView.ac : formView?.ac;
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
   const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
-  // The attack whose last roll was a natural 20: its damage chips roll the critical hit until one of them is rolled.
+  // The attack whose last roll was a critical hit: its damage chips roll the critical hit until one of them is rolled.
   // Its name is one stored, an equipped item's (a weapon worked out from the sheet), or a feature's attack.
   const [critFor, setCritFor] = useState<string | null>(null);
   const derivedRows = deriveAttacks(data, sheetModifiers(data));
@@ -424,10 +424,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     lastAttack.current = name;
     if (!onRollForResult) return onRoll(expression, purpose);
     return onRollForResult(expression, purpose).then(({ made, result }) => {
-      const face = result ? critText('attack', result.breakdown)?.face ?? null : null;
+      const d20 = result ? keptD20(result.breakdown) : null;
+      // A natural 20, or lower where a feature says so (Improved Critical): a hit and a critical one, as the server reads it.
+      const critical = d20 !== null && isCriticalHit(d20, critRangeOf(rolledMods));
+      const face = critical ? 20 : d20 === 1 ? 1 : null;
       const outcome = result ? attackOutcome(result.result, face, targetAc) : 'unknown';
-      // A natural 20, or a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into one.
-      if (face === 20 || (face !== 1 && outcome !== 'miss' && autoCrit(name))) setCritFor(name);
+      // Else a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into a critical one.
+      if (critical || (face !== 1 && outcome !== 'miss' && autoCrit(name))) setCritFor(name);
       const then = result ? afterAttack(damageRule, outcome) : 'none';
       if (then !== 'none') setHitFor({ name, then, at: Date.now() });
       return made;
