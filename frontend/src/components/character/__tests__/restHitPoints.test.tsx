@@ -1,0 +1,145 @@
+// Added for Mistwarden on 2026-12-22.
+/**
+ * A long rest at the table: the sheet is saved, then the server brings the hit
+ * points to its own maximum, which an effect the player is not shown may raise.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Character } from '@/types';
+import type { EffectView } from '@/types/effects';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { useGameStore } from '@/stores/gameStore';
+import { useSheetActions, type SheetActions } from '../useSheetActions';
+
+const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
+vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+
+const score = { score: 10, modifier: 0 };
+const sheet = (current: number, over: Record<string, unknown> = {}): FifthEditionCharacterData => ({
+  characterName: 'Liora', class: 'Fighter', level: 4, race: 'Human', proficiencyBonus: 2,
+  stats: { strength: score, dexterity: score, constitution: score, intelligence: score, wisdom: score, charisma: score },
+  hp: { maximum: 40, current, temporary: 0 },
+  ...over,
+}) as unknown as FifthEditionCharacterData;
+const character = (data: FifthEditionCharacterData) => ({ id: 'c1', userId: 'u', campaignId: 'camp', updatedAt: 'v1', data }) as unknown as Character;
+const aid = { name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 }] };
+
+let actions: SheetActions;
+const rolled = vi.fn();
+
+interface Table { data: FifthEditionCharacterData; joined?: string | null; answer?: unknown; rules?: unknown }
+function setup({ data, joined = 'camp', answer = { ok: true, regained: 15 }, rules }: Table) {
+  const order: string[] = [];
+  mocks.getCharacter.mockResolvedValue({ character: character(data) });
+  mocks.updateCharacter.mockImplementation(async (_id: string, body: { data: FifthEditionCharacterData }) => {
+    order.push('saved');
+    return { character: character(body.data) };
+  });
+  const changeCharacterHp = vi.fn(async () => { order.push('healed'); return answer; });
+  const calls: Record<string, unknown> = {
+    isAtTable: (campaignId?: string) => joined !== null && (campaignId === undefined || campaignId === joined),
+    changeCharacterHp,
+    viewForm: vi.fn().mockResolvedValue({ ok: false, error: 'none' }),
+  };
+  const socket = new Proxy(calls, { get: (t, k: string) => (t[k] ??= vi.fn()) }) as never;
+  const logLine = vi.fn().mockResolvedValue(true);
+  function Harness() {
+    const [held, setCharacter] = useState(() => character(data));
+    actions = useSheetActions({ character: held, setCharacter, canEdit: true, isGm: false, socket, logLine, rollForetoldDice: rolled, campaign: { id: 'camp', rules } as never });
+    return <>{actions.dialogs}</>;
+  }
+  render(<Harness />);
+  const open = (kind: 'short' | 'long' = 'long') => {
+    act(() => actions.sheetProps.onRest!(kind));
+    return screen.getByRole('dialog', { name: `Take a ${kind} rest?` });
+  };
+  const lines = (dialog: HTMLElement) => within(dialog).queryAllByRole('listitem').map((li) => li.textContent);
+  const rest = async (dialog: HTMLElement, kind: 'short' | 'long' = 'long') => {
+    await userEvent.click(within(dialog).getByRole('button', { name: kind === 'long' ? 'Long rest' : 'Short rest' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+  const saved = () => (mocks.updateCharacter.mock.calls[0][1] as { data: FifthEditionCharacterData }).data;
+  return { open, lines, rest, saved, order, changeCharacterHp, logLine };
+}
+const MAXED = [[{ characterId: 'c1', delta: 100_000 }]];
+
+beforeEach(() => {
+  mocks.getCharacter.mockReset();
+  mocks.updateCharacter.mockReset();
+  rolled.mockReset();
+  useGameStore.setState({ effects: [] });
+});
+
+describe('a long rest at the table', () => {
+  // The hidden effect is not in the player's store: the preview names the maximum shown, the server is asked all the same.
+  it.each([
+    [30, ['Hit points 30 → 40']],
+    [40, []],
+  ])('saves, then asks the server to fill the hit points, from %i', async (current, shown) => {
+    const t = setup({ data: sheet(current) });
+    const dialog = t.open();
+    expect(t.lines(dialog)).toEqual(shown);
+    await t.rest(dialog);
+    expect(t.saved().hp!.current).toBe(40);
+    expect(t.order).toEqual(['saved', 'healed']);
+    expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
+    expect(t.logLine).not.toHaveBeenCalled();
+    expect(actions.sheetProblem).toBeNull();
+  });
+
+  it('names the maximum a shown effect raises, and saves no lower hit points', async () => {
+    useGameStore.setState({ effects: [{ targetCharacterId: 'c1', pending: false, effect: aid } as unknown as EffectView] });
+    const t = setup({ data: sheet(42) });
+    const dialog = t.open();
+    expect(t.lines(dialog)).toEqual(['Hit points 42 → 45']);
+    await t.rest(dialog);
+    expect(t.saved().hp!.current).toBe(42);
+    expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
+  });
+
+  it('does not count an effect the rest ends', async () => {
+    const t = setup({ data: sheet(30, { activeEffects: [{ ...aid, id: 'e1', until: 'long' }] }) });
+    const dialog = t.open();
+    expect(t.lines(dialog)).toEqual(['Effects ended: Aid', 'Hit points 30 → 40']);
+    await t.rest(dialog);
+    expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
+  });
+
+  it('keeps the word of a lost answer beside the foretold rolls that were not made, and saves once', async () => {
+    rolled.mockResolvedValue(null);
+    const t = setup({
+      data: sheet(30, { featuresAndTraits: [{ name: 'Foreseer', description: '', foretold: { count: 2 } }] }),
+      answer: { ok: false, error: 'No answer from the server. Check the sheet before you try again.', local: true },
+    });
+    await t.rest(t.open());
+    expect(actions.sheetProblem).toBe('No answer from the server. Check the sheet before you try again. The foretold rolls were not rolled. Roll them again or enter them by hand.');
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(1);
+  });
+
+  it('heals a form with its one call, not the character\'s own', async () => {
+    const form = { creatureId: 'wolf', name: 'Wolf', current: 3, maximum: 11 };
+    const t = setup({ data: sheet(30, { hp: { maximum: 40, current: 30, temporary: 0, form } }) });
+    await t.rest(t.open());
+    expect(t.changeCharacterHp.mock.calls).toEqual([[{ characterId: 'c1', delta: 8 }]]);
+  });
+
+  it.each([
+    ['away from a table', { joined: null }],
+    ['with another campaign\'s table joined', { joined: 'other' }],
+    ['under slow healing', { rules: { longRestHealing: 'slow' } }],
+  ])('asks nothing %s', async (_name, over) => {
+    const t = setup({ data: sheet(30), ...over });
+    await t.rest(t.open());
+    expect(t.order).toEqual(['saved']);
+    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing for a short rest', async () => {
+    const t = setup({ data: sheet(30) });
+    await t.rest(t.open('short'), 'short');
+    expect(t.changeCharacterHp).not.toHaveBeenCalled();
+  });
+});
