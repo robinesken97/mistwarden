@@ -11,6 +11,7 @@ import {
   type LibraryWeapon,
   type SourcedModifier,
 } from '../effects';
+import { srdSpellEffect } from '../effects/srdSpells';
 
 const scores = (str: number, dex: number) => ({
   strength: { score: str }, dexterity: { score: dex }, constitution: { score: 10 }, intelligence: { score: 10 }, wisdom: { score: 10 }, charisma: { score: 10 },
@@ -162,6 +163,13 @@ describe('deriveAttacks', () => {
     expect(deriveAll(duelist).map((r) => r.damageRoll)).toEqual(['1d8+5', '4']);
     const monk = sheet([equipped('Shortsword')], { stats: scores(10, 16), classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: ['Fighting Style: Dueling'] });
     expect(deriveAll(monk).map((r) => r.damageRoll)).toEqual(['1d6+5', '1d6+3']);
+  });
+
+  it('Dueling adds nothing to the weapon a spell gives (Spiritual Weapon), and still adds to the one held', () => {
+    const duelist = sheet([equipped('Longsword')], { featuresAndTraits: ['Fighting Style: Dueling'] });
+    const rows = deriveAll(duelist, [srdSpellEffect('Spiritual Weapon')!]);
+    expect(rows.find((r) => r.name === 'Spiritual Weapon')!.damageRoll).toBe('1d8');
+    expect(rows.find((r) => r.name === 'Longsword')!.damageRoll).toBe('1d8+5');
   });
 
   describe('Martial Arts', () => {

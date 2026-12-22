@@ -337,8 +337,8 @@ const AttackEntry: React.FC<{
   const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
   // An option's flat damage rides on every damage line of the attack while it is on.
   const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);
-  // The player's rider switches on this attack, by rider name, each kept only while the rider's default is the one it was set against
-  // (a new target that fits again turns a rider back to its default).
+  // The player's rider switches on this attack, by the rider's effect (the next cast starts at its default), each kept only while the rider's
+  // default is the one it was set against (a new target that fits again turns a rider back to its default).
   const [switched, setSwitched] = React.useState<Record<string, { on: boolean; against: string }>>({});
   const socket = useOptionalWebSocket()?.socket;
   const expression = `1d20${attackRollDice(asOption, mods, sheet)}${formatBonus(toHit)}`;
@@ -349,7 +349,7 @@ const AttackEntry: React.FC<{
   const held = derived?.spellAttack ? [] : heldRiders;
   // A choice by hand holds until the target or the mark says otherwise; one made without a mark ends with the first mark.
   const against = (r: AttackRider) => (lacksMark(r, riderContext.viewOf(r.effectId!)) ? 'no mark' : String(r.on));
-  const isOn = (r: AttackRider) => (switched[r.name]?.against === against(r) ? switched[r.name].on : r.on);
+  const isOn = (r: AttackRider) => (switched[r.effectId!]?.against === against(r) ? switched[r.effectId!].on : r.on);
   // The class features the roll menu adds that this weapon allows, with the ones the player pressed Add on: their dice go on the next damage roll of this weapon (any line), then the buttons read Add again.
   const menu = derived && !derived.spellAttack ? addableRiders(derived, sheet as FifthEditionCharacterData | undefined) : [];
   const [added, setAdded] = React.useState<string[]>([]);
@@ -527,7 +527,7 @@ const AttackEntry: React.FC<{
             ))}
             {spellRows.map((row) => ('extra' in row
               ? <CastRow key={row.name} extra={row.extra} context={riderContext} sheet={sheet as FifthEditionCharacterData} casting={casting!} />
-              : <RiderRow key={row.name} rider={row.rider} held={held.includes(row.rider)} on={!held.includes(row.rider) && isOn(row.rider)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [row.name]: { on: next, against: against(row.rider) } })} />
+              : <RiderRow key={row.name} rider={row.rider} held={held.includes(row.rider)} on={!held.includes(row.rider) && isOn(row.rider)} attackName={attack.name} context={riderContext} onChange={(next) => setSwitched({ ...switched, [row.rider.effectId!]: { on: next, against: against(row.rider) } })} />
             ))}
           </ul>
         </RowGroup>

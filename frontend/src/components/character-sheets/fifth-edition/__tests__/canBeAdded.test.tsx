@@ -266,6 +266,16 @@ describe('a spell that adds dice and is not running', () => {
     expect(rows.queryByRole('button', { name: 'Cast Divine Favor' })).toBeNull();
   });
 
+  it('switched off by hand, stays off for this cast and is on again at the next one', async () => {
+    const view = draw(casting(), [favor]);
+    const toggle = () => addedTo('Unarmed Strike').getByRole('switch', { name: 'Divine Favor on Unarmed Strike' });
+    await userEvent.click(toggle());
+    view.rerender(sheetList(casting(), [{ ...favor }]));
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    view.rerender(sheetList(casting(), [{ ...favor, id: 'fx-favor-2' }]));
+    expect(toggle().getAttribute('aria-checked')).toBe('true');
+  });
+
   it('keeps every row in its place when its spell starts running: the sheet\'s spell order', () => {
     const both = { ...paladin, featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }], spellcasting: { ...paladin.spellcasting, spells: [{ name: 'Divine Favor', level: 1, prepared: true }, { name: 'Hunter\u2019s Mark', level: 1, prepared: true }] } } as unknown as FifthEditionCharacterData;
     const order = (applied: EffectView[]) => {
