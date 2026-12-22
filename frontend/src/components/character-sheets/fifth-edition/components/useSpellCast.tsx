@@ -16,7 +16,7 @@ import CastPopover from './CastPopover';
 import CastMenu, { type CastRow } from './castMenu';
 import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
-import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor } from '@/utils/sheetMechanics';
+import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
 import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
@@ -107,8 +107,10 @@ export function DamageTypeName({ type }: { type: string }) {
  * What a cast still asks after its level, in the same small window: the armor, the casting options and the heal to roll by hand, the innate
  * use, the slot (suggest) and the concentration held. Its buttons stand in a dialog's footer.
  */
-function CastQuestions({ step, choice, spell, held, mode, auto, armor, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
+function CastQuestions({ step, choice, spell, held, mode, auto, pact, armor, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
   step: Step; choice: Choice; spell: Spell; held: FifthEditionConcentration | null; mode: ReturnType<typeof spendsOnCast>; auto: boolean; armor: string;
+  /** The slot that would be spent is a pact slot. */
+  pact: boolean;
   heal: CastPreview['heal'];
   /** The casting options that fit, with the pills' state and the line under them; null where none fits. */
   options: { fitting: Metamagic[]; picked: Metamagic[]; onToggle: (o: Metamagic) => void; overchannels: boolean; overchannel: boolean; onOverchannel: () => void; hint: string } | null;
@@ -130,7 +132,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, armor, heal, opt
   );
   const question = step === 'armor' ? `${armor}. Cast anyway?`
     : step === 'use' ? `Spend a use of ${spell.name}?`
-    : step === 'slot' ? `Spend a ${levelName(level!).replace(' level', '-level')} slot?`
+    : step === 'slot' ? `Spend a ${levelName(level!).replace(' level', '-level')}${pact ? ' pact' : ''} slot?`
     : step === 'concentration' ? `End concentration on ${held?.spell}?`
     : choice === 'ritual' ? 'Cast as a ritual' : `Cast at ${levelName(level ?? spell.level)}`;
   return (
@@ -472,8 +474,14 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     }
     return rises && upcast ? { text: upcast } : null;
   };
+  // The pact slots free at a level: a cast there spends one of them first (sheetAfterCast), so the count names them.
+  const pactLeft = (level: number) => (spellcasting.pactSlots?.level === level ? remainingSlots({ spellcasting }, 'pact') : 0);
+  const leftAt = (level: number, left: number) => {
+    const pact = pactLeft(level);
+    return !pact ? `${left} left` : pact === left ? `${left} pact left` : `${pact} pact + ${left - pact} left`;
+  };
   const rows = (): CastRow[] => [
-    ...free.map(({ level, left }) => ({ choice: level, label: levelName(level), what: whatAt(level), left: `${left} left` })),
+    ...free.map(({ level, left }) => ({ choice: level, label: levelName(level), what: whatAt(level), left: leftAt(level, left) })),
     ...(ritual ? [{ choice: 'ritual' as const, label: 'Ritual', what: { text: '10 minutes longer' }, left: 'no slot' }] : []),
   ];
 
@@ -484,7 +492,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const selfDice = overchanneled ? overchannelSelfDamage(level, sheet?.overchannelUsed ?? 0) : null;
     const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice));
     return (
-      <CastQuestions step={step} choice={choice} spell={spell} held={held} mode={mode} auto={auto} armor={castBlock?.reason ?? ''}
+      <CastQuestions step={step} choice={choice} spell={spell} held={held} mode={mode} auto={auto} pact={pactLeft(level) > 0} armor={castBlock?.reason ?? ''}
         heal={step === 'options' ? healAt(slotLevelOf(choice)) : null}
         options={step === 'options' && (fitting.length > 0 || overchannels) ? {
           fitting, picked, overchannels, overchannel,

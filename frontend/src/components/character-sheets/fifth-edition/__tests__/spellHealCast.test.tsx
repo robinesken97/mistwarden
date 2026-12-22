@@ -108,6 +108,18 @@ describe('casting a healing spell', () => {
     expect(picker).toHaveTextContent('70at 6th levelHealing');
     expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
   });
+  it('names the pact slots in a level\'s count, and the question says a pact slot would be spent', () => {
+    const client = new QueryClient();
+    const data = sheet([], [{ name: 'Aid', level: 2, prepared: true }], { 2: { total: 2, expended: 0 } }) as { spellcasting: Record<string, unknown> };
+    data.spellcasting.pactSlots = { level: 3, total: 2, expended: 1 };
+    const live = { cast: vi.fn(), slotsOnCast: 'suggest', concentrationMode: 'manual' } as unknown as SheetLive;
+    render(<QueryClientProvider client={client}><SpellcastingBlock spellcasting={data.spellcasting as never} character={data as never} campaignId="c" live={live} /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Cast Aid' }));
+    expect(row(2)).toHaveTextContent('2 left');
+    expect(row(3)).toHaveTextContent('1 pact left');
+    pick(3);
+    expect(screen.getByText('Spend a 3rd-level pact slot?')).toBeInTheDocument();
+  });
   it('says "same effect" where a higher slot adds nothing, and leaves that row on', () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
     client.setQueryData(['campaign-spell', 'c', 'd'], { description: 'You teleport yourself.' });
