@@ -589,6 +589,14 @@ export function setItemQuantity(sheet: Sheet, index: number, name: string, quant
   return row.quantity === quantity ? sheet : withItem(sheet, index, { ...row, quantity });
 }
 
+/** One piece of ammunition fired by hand: one fewer in its row, one more to search for later (item.ammo.recover brings half back). The row stays at none. */
+export function fireAmmunition(sheet: Sheet, index: number, name: string): Sheet {
+  const row = itemNamed(sheet, index, name);
+  const quantity = row.quantity ?? 1;
+  if (quantity < 1) throw new Error(`No ${name} left.`);
+  return withItem(sheet, index, { ...row, quantity: quantity - 1, ammoSpent: (row.ammoSpent ?? 0) + 1 });
+}
+
 /** A coin count changed by `delta`, never below none. */
 export function changeCoins(sheet: Sheet, coin: keyof NonNullable<Sheet['currency']>, delta: number): Sheet {
   if (!Number.isInteger(delta)) throw new Error('Enter a whole number of coins.');

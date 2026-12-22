@@ -243,6 +243,9 @@ export default function CharacterSheetViewerModal({
     socket: canRoll && socket ? socket : null,
     // The concentration save the server rolls goes as this sheet's rolls do: for its token, secret where they are.
     rollContext: { ...rollToken, ...(secretRolls ? { secret: true } : {}) },
+    rollName: publicName ?? character.name,
+    // The sheet's own roll (below): called on a press, never while this renders.
+    onRoll: canRoll && socket ? (...roll) => handleRoll(...roll) : undefined,
   });
   const { rollMode, setRollMode, sheetProblem } = actions;
   // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.

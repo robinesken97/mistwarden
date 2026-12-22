@@ -175,6 +175,7 @@ function PlayView({ initial, campaign: loadedCampaign }: { initial: Character; c
       ? (index) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: character.name }))
       : undefined,
     rollTotal: canRoll ? rolls.rollTotal : undefined,
+    onRoll: canRoll ? rolls.roll : undefined,
     rollForetold: canRoll ? rolls.rollForetold : undefined,
     rollWithDie: canRoll ? rolls.rollWithDie : undefined,
     rollForetoldDice: canRoll ? rolls.rollForetoldDice : undefined,

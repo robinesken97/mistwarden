@@ -38,7 +38,8 @@ export default function QuantitySelect({ value, onChange, max = 10, 'aria-label'
       </span>
     );
   }
-  const numbers = Array.from({ length: Math.max(max, value) }, (_, i) => i + 1).filter((n) => n <= max || n === value);
+  // A row can stand at none (spent ammunition): 0 is listed only while it is the value.
+  const numbers = [...(value < 1 ? [value] : []), ...Array.from({ length: Math.max(max, value) }, (_, i) => i + 1).filter((n) => n <= max || n === value)];
   return (
     <Select
       value={String(value)}

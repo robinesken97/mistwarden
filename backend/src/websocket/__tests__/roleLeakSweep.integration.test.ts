@@ -1082,6 +1082,57 @@ describe('a hidden trigger\'s save on a plain creature', () => {
 });
 
 /**
+ * What an NPC sheet's items do, used by the GM (services/itemUse.ts, 2026-12-22): a scroll's ability check is rolled and logged,
+ * with the sheet's name, the spell and the DC. It is the GM's alone, whether the page says how it files its rolls or, an old one, does not.
+ */
+describe('a Spell Scroll read, a wand cast and arrows fired on NPC sheets', () => {
+  const SPELL = `Winter Cone ${runId}`;
+  const WAND = `Ashen Wand ${runId}`;
+  const items = [
+    { name: `Spell Scroll (${SPELL})`, quantity: 1 },
+    { name: WAND, quantity: 1, charges: { max: 7, used: 0, recharge: 'dawn' }, itemSpells: { from: 'wielder', spells: [{ name: SPELL, level: 5, charges: 1 }] } },
+    { name: 'Longbow', quantity: 1, properties: ['Ammunition (range 150/600)'] },
+    { name: 'Arrows', quantity: 4 },
+  ];
+  const told = {} as Record<Who, string>;
+
+  beforeAll(async () => {
+    await prisma.spellTemplate.create({ data: { name: SPELL, level: 5, campaignId, classes: ['Wizard'] } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { inventory: items })) } });
+    await prisma.character.update({ where: { id: hiddenSheetId }, data: { data: toJson(sheet(HIDDEN_SHEET_NAME, { inventory: items })) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    // An old page files nothing; a new one names the token it has the sheet open for.
+    for (const [characterId, roll] of [[npcId, undefined], [hiddenSheetId, { characterName: HIDDEN_SHEET_NAME, tokenId: HIDDEN_TOKEN, mapId }]] as const) {
+      expect(await ask('gm', 'item.scroll.read', { characterId, itemIndex: 0, ...(roll && { roll }) })).toMatchObject({ ok: true, check: { dc: 15 } });
+    }
+    expect(await ask('gm', 'item.charges.cast', { characterId: npcId, itemIndex: 0, itemName: WAND, spell: SPELL })).toMatchObject({ ok: true, spent: true });
+    expect(await ask('gm', 'item.ammo.spend', { characterId: npcId, weaponIndex: 1 })).toMatchObject({ ok: true, spent: true });
+    expect(await ask('gm', 'item.ammo.recover', { characterId: npcId })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) told[who] = JSON.stringify(heard[who]);
+  });
+
+  afterAll(async () => {
+    await prisma.spellTemplate.deleteMany({ where: { campaignId, name: SPELL } });
+  });
+
+  it('the GM is sent both checks, so their absence is meaningful', () => {
+    expect(told.gm).toContain(SPELL);
+    expect(told.gm).toContain('Spell Scroll · DC 15');
+  });
+
+  it.each(MEMBERS)('%s is sent no name, spell, wand or DC, live or in the dice history', async (who) => {
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    const history = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    for (const text of [told[who], history]) {
+      for (const sentinel of [NPC_NAME, HIDDEN_SHEET_NAME, SPELL, WAND, 'Spell Scroll · DC 15']) expect(text).not.toContain(sentinel);
+    }
+  });
+});
+
+/**
  * The stretch the first one left out (2026-12-19): a lit map. Bob's token stands with the orc east of a wall, Alice's
  * west of it; Carl and the spectator have no token, so a lit map shows them none. A Flaming Sphere burns the orc as its turn ends
  * and is rammed into it, then the GM pushes the orc. Only Bob is sent the orc: its damage dice go to him and the GM (the saves are the

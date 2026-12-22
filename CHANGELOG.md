@@ -37,6 +37,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The dialog behind "Give" says which die it gives, for how long and how many uses are left, and who already holds an inspiration die (`inspirationDie` on the campaign's character roster, for those who may read the sheet). The "Slots" menu lists only the slot levels the character has.
 - A select's menu opens at full height where the screen has room; one that has to scroll ends under a whole row and fades where there is more.
 
+### Added (what items do, from the sheet)
+- A Spell Scroll of a campaign character ("Spell Scroll (Fireball)" or "Scroll of Fireball") is read by the server ("Read"): class list, ability check above the highest spell slot, and what became of the scroll are told in a dialog. The check of a sheet not everybody reads is logged for the DM only. "Use" no longer takes it away without them; without a campaign it stays "Use", the check up to the table.
+- Wands and staffs that cast spells have a "Cast" row for each spell, with its level and charges. Spells a wand's own die already casts keep the die; beside "Cast" rows the plain "Use" is gone.
+- The dialog after "Read" and "Cast" shows the spell, its level, save DC or attack bonus, and the spell's damage or healing die, rolled into the log.
+- A spell without a symbol of its own shows in the dice log and the cast dialog the same symbol as its row, not a wand.
+- Ammunition has "Spend" (by hand) and, at a table, "Recover" after the fight (half of what was spent).
+
 ### Added (the beasts a druid may become)
 - The server lists the beasts a character's Wild Shape allows now (`character.form.options`, the list on the sheet follows): for its player and the DM only, five facts each. The campaign's own creatures are in the DM's list alone, and a player can no longer start a form with one by its id.
 - Wild Shape does not start at 0 hit points or while a condition incapacitates the druid, and ends by itself when the druid falls unconscious. Polymorph lasts.

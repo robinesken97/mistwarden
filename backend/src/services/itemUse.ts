@@ -35,6 +35,7 @@ import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { rollForMember } from './dice';
+import { sheetReadByAll } from './sheetHp';
 import { visibleFrom } from './spellLibrary';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier, slotChips, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import {
@@ -193,9 +194,13 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   if (reading.outcome === 'check') {
     const dc = reading.dc;
     const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+    // Filed as the page files its rolls. The GM's from a sheet not everybody reads (an NPC's: the spell and the DC are the
+    // GM's) is secret whether the page asked for it or not; a player's own companion's names it to who may know it (`sheetId`).
+    const gmsAlone = actor.role === 'GM' && !(await sheetReadByAll(actor.campaignId, character));
+    const filed = { characterName: character.name, ...data.roll, sheetId: character.id, ...(gmsAlone && { secret: true }) };
     const rolled = await rollForMember(io, actor, {
+      ...filed,
       expression: `${d20}${formatModifier(spellcastingAbilityModifier(sheet))}`,
-      characterName: character.name,
       purpose: `Spell Scroll (${spellName}): spellcasting ability check`,
       kind: 'check',
       label: `Spell Scroll · DC ${dc}`,

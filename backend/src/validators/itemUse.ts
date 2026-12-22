@@ -41,7 +41,7 @@ export type ChargesCast = z.infer<typeof ChargesCastSchema>;
 /**
  * `item.scroll.read`: read the Spell Scroll at `itemIndex`. Where the spell is above what the reader can cast, the server
  * rolls the ability check (d20 + the spellcasting ability modifier) in `mode`; `onClassList` is the GM's word where the
- * library does not say which lists hold the spell.
+ * library does not say which lists hold the spell. `roll` files the check's roll; without it the server's own rule decides.
  */
 export const ScrollReadSchema = z.object({
   characterId: id,
@@ -49,5 +49,7 @@ export const ScrollReadSchema = z.object({
   itemName: name.optional(),
   mode: z.enum(['normal', 'advantage', 'disadvantage']).optional(),
   onClassList: z.boolean().optional(),
+  // How the page files its rolls (name shown, token, secret), as `character.hitdice.spend` carries it: the check is logged so.
+  roll: z.object({ characterName: name.optional(), tokenId: id.optional(), mapId: id.optional(), secret: z.boolean().optional() }).strict().optional(),
 }).strict();
 export type ScrollRead = z.infer<typeof ScrollReadSchema>;
