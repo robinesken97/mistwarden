@@ -121,6 +121,19 @@ describe('the sheet of a character in a form', () => {
     expect(screen.queryByRole('button', { name: /Hit Points/ })).toBeNull();
   });
 
+  it('away from the table (no page of the form): the own sheet says the form and locks what the table locks', async () => {
+    const live = { slotsOnCast: 'manual', concentrationMode: 'manual', equipSlots: 'auto', cast: vi.fn(), markSlot: vi.fn(), pendingHeal: null, concentrationCheck: null } as unknown as SheetLive;
+    const data = { ...druid(), attacks: [{ name: 'Quarterstaff', attackBonus: 3, damageRoll: '1d6', damageType: 'bludgeoning', range: 5 }],
+      spellcasting: { ability: 'wisdom', spells: [{ name: 'Entangle', level: 1, prepared: true }], slots: { 1: { total: 4, expended: 0 } } } } as unknown as FifthEditionCharacterData;
+    render(<FifthEditionCharacterView character={character(data)} onRoll={vi.fn()} live={live} rollRules={{ automation: { equipSlots: 'auto' } }} />);
+    expect(screen.getByText(/While you are a Black Bear/).textContent).toContain('Its page and hit points are at the table.');
+    expect(screen.queryByRole('radio', { name: 'Black Bear' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Hit Points|Revert/ })).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'To hit +3' })[0]).toBeDisabled();
+    await userEvent.click(screen.getByRole('tab', { name: /Spells/ }));
+    expect(screen.getByRole('button', { name: 'Cast Entangle' })).toBeDisabled();
+  });
+
   it('shows the character\'s own sheet one tap beside it, unchanged, saying once what is out of use', async () => {
     render(<FifthEditionCharacterView character={character()} form={viewOf()} onRoll={vi.fn()} />);
     await userEvent.click(screen.getByRole('radio', { name: 'Tamsin' }));
@@ -286,8 +299,8 @@ describe('the sheet of a character in a form', () => {
     };
     useGameStore.setState({ effects: [shield] });
     try {
-      render(<FifthEditionCharacterView character={character({ ...druid(), conditions: ['Charmed'] } as FifthEditionCharacterData)} form={viewOf()} onRoll={vi.fn()} />);
-      // The bear's printed 11 and the effect's 2.
+      render(<FifthEditionCharacterView character={character({ ...druid(), conditions: ['Charmed'] } as FifthEditionCharacterData)} form={{ ...viewOf(), ac: 13 }} onRoll={vi.fn()} />);
+      // The server's view holds the bear's 11 and the effect's 2 (services/transform.ts formViewOf): counted once, never again on the sheet.
       expect(block().textContent).toMatch(/Armor Class13 \(natural armor\)/);
       const heads = Array.from(block().querySelectorAll('h3')).map((h) => h.textContent);
       expect(heads.indexOf('Conditions')).toBeGreaterThan(-1);

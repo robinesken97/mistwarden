@@ -83,7 +83,6 @@ import type { RollWorkings } from '../RollWorkings';
 import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRules';
 import { rollDiceExpression, rollDiceTerms, statTerms } from '@/utils/rules/effects/evaluate';
 import type { StatTarget } from '@/utils/rules/effects/model';
-import { npcStatValue } from '@/utils/rules/effects/npcStat';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, grantOptions, sheetPools, type DieUse, type HeldDie } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
@@ -315,10 +314,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const notesId = useId();
   const stored = character.data as FifthEditionCharacterData;
   // The form the sheet holds, and the page shown: the form's stat block or the character's own sheet. A new form opens on its stat block.
-  const held = formView && stored.hp?.form ? stored.hp.form : null;
+  // Without the form's page (no table joined) the own sheet still counts as a form's: it says so and locks alike.
+  const held = printable ? null : stored.hp?.form ?? null;
   const heldKey = held ? held.effectId ?? held.creatureId : null;
   const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
-  const form = held && ownShownIn !== heldKey ? held : null;
+  const form = held && formView && ownShownIn !== heldKey ? held : null;
   const onOwnPage = !!held && !form;
   // What the form puts out of use on the own page (weapons, Unarmed Strike, casting) follows the Equipment slots rule, as armor without
   // proficiency does for casting: Auto turns its buttons off, Suggest and By hand only say it.
@@ -369,8 +369,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     ? ['A hidden effect is not counted, the roll is public.'] : []);
   /** The dice effects add to a save or a check (Bless, Bane), as they follow its d20: "+1d4". */
   const bonusDice = (...targets: StatTarget[]) => rollDiceExpression(rollDiceTerms(targets, rolledMods, data));
-  // The form's Armor Class with the effects on the character (Shield of Faith), the way the server counts it (npcStatValue): the creature's printed AC plus the bonuses of the effects that stay on a form.
-  const formAc = form && formView?.ac != null ? npcStatValue({ ac: formView.ac }, 'ac', tableMods)?.value ?? formView.ac : formView?.ac;
   // The sheet's conditions and its tokens' (rollModeFor counts each name once).
   const rollConditions = [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])];
   // The attack whose last roll was a critical hit: its damage chips roll the critical hit until one of them is rolled.
@@ -642,7 +640,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
     // Armor Class and speed as the sheet shows them: worked out, or the number typed (Mistwarden, 2026-12-12).
     const printed = (value: number | null | undefined): EffectiveStat => ({ value: value ?? undefined, mode: 'manual', computed: null, incomplete: false });
-    const ac = form ? printed(formAc) : fifthEditionArmorClass(data, tableMods);
+    const ac = form ? printed(formView?.ac) : fifthEditionArmorClass(data, tableMods);
     const worked = fifthEditionSpeed(data, exhaustionRule, tableMods, loadFeet);
     // A typed speed is the character's own number, the load comes off it here as the server takes it off.
     const speed = form ? printed(formView?.speeds.walk) : worked.mode === 'manual' && loadFeet > 0 && worked.value !== undefined ? { ...worked, value: Math.max(0, worked.value - loadFeet) } : worked;
@@ -783,7 +781,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             const cls = cn(VITAL_TILE, airOf(t), spanOf(t));
             // While a form is on, damage and healing go to it: they are changed on its page, and the tooltip says where the rest goes.
             if (t.key === 'hp' && held && !(form && live)) {
-              return <Tooltip key={t.key} side="top" tap content={onOwnPage ? `Damage goes to ${held.name} first. Change hit points there.` : formDamage} className={cn('min-w-0', spanOf(t))}><span className={cn(VITAL_TILE, airOf(t), 'h-full w-full', formFacts && FORM_HP)}>{body(t)}</span></Tooltip>;
+              return <Tooltip key={t.key} side="top" tap content={onOwnPage ? `Damage goes to ${held.name} first. Change hit points ${formView ? 'there' : 'at the table'}.` : formDamage} className={cn('min-w-0', spanOf(t))}><span className={cn(VITAL_TILE, airOf(t), 'h-full w-full', formFacts && FORM_HP)}>{body(t)}</span></Tooltip>;
             }
             if (t.key === 'init' && onRoll && !locked) {
               const advantage = fifthEditionInitiativeAdvantage(data);
@@ -973,7 +971,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         </div>
       </div>
       {onOwnPage && (
-        <Hint className="mt-3 text-center">While you are {withArticle(glued(held.name))}, its <StatWord stat="ac">AC</StatWord>, <StatWord stat="speed">Speed</StatWord>, <StatWord stat="init">Initiative</StatWord>{held.mind === 'form' ? ' and all six abilities' : <>, {abilityWords(BODY_SCORES)}</>} count.</Hint>
+        <Hint className="mt-3 text-center">While you are {withArticle(glued(held.name))}, its <StatWord stat="ac">AC</StatWord>, <StatWord stat="speed">Speed</StatWord>, <StatWord stat="init">Initiative</StatWord>{held.mind === 'form' ? ' and all six abilities' : <>, {abilityWords(BODY_SCORES)}</>} count.{!formView && ' Its page and hit points are at the table.'}</Hint>
       )}
       {/* The beast's page says the reverse: which scores are the form's (marked) and which the character's own (Wild Shape; Polymorph leaves none). */}
       {form && (
@@ -1119,7 +1117,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   // ── The form's page: its stat block, with the sheet's own hit points, abilities, skills and attacks in it ──
   const renderFormPage = (held: NonNullable<typeof form>, view: SheetForm) => {
-    const block = formStatBlock({ ...view, ac: formAc ?? null });
+    // The view's Armor Class already counts the effects that stay on a form (services/transform.ts formViewOf): nothing is added here.
+    const block = formStatBlock(view);
     const isAttack = (name: string) => view.attacks.some((a) => sameAttack(a.name, name));
     // All eighteen, as on the own sheet. A proficiency of the creature's own has no term of the character's in its total, yet it is one.
     const skills = Object.fromEntries(Object.entries(skillRows() ?? {}).map(([key, skill]) => [key, { ...skill, proficient: view.skills[key]?.proficient ?? skill.proficient }]));
@@ -1196,7 +1195,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
   return (
     <div data-sheet-root className="grid gap-4 lining-nums" style={sheetAccentVariables(data.themeColor)} {...rollRoot}>
-      {held && (
+      {held && formView && (
         /* Over the head, so it stands still as the page changes; equal halves, a long name in two lines on a phone. */
         <ChoiceSegments wraps hideLabel label="Sheet shown" value={form ? 'form' : 'own'} options={[['form', held.name], ['own', data.characterName || character.name]]}
           onChange={(page) => { setOwnShownIn(page === 'own' ? heldKey : null); setHpOpen(false); }} />

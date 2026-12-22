@@ -4,7 +4,7 @@
  * limit it was chosen by; a press takes the shape and closes the picker.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Footprints } from 'lucide-react';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { Hint } from '@/components/ui/Block';
@@ -19,6 +19,8 @@ import { PickerDialog } from './LibraryPicker';
 
 /** A short list needs no search field. */
 const SEARCH_FROM = 8;
+/** A second tap of the press that opened the picker lands on the list as it appears: nothing is taken for this long. */
+const DEAF_MS = 350;
 /** An 18 px symbol before its word, centred on the word's capitals (rules §5). */
 const SYMBOL = 'mr-1 inline-block size-[1.125rem] [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 const MOVES = ['fly', 'swim', 'climb', 'burrow'] as const;
@@ -63,6 +65,12 @@ export function FormPicker({ title, icon, shape, onClose }: {
     void options().then((ack) => { if (current) setAnswer(ack); });
     return () => { current = false; };
   }, [options]);
+  const armed = useRef(false);
+  useEffect(() => {
+    if (!answer?.ok) return;
+    const timer = setTimeout(() => { armed.current = true; }, DEAF_MS);
+    return () => clearTimeout(timer);
+  }, [answer]);
   const listed = answer?.ok ? answer.options : [];
   const wanted = search.trim().toLowerCase();
   const rows = listed.filter((o) => o.name.toLowerCase().includes(wanted)).map((o) => ({
@@ -83,7 +91,7 @@ export function FormPicker({ title, icon, shape, onClose }: {
       query={{ isLoading: !answer, isError: answer?.ok === false, error: answer?.ok === false ? { response: { data: { message: answer.error } } } : null }}
       total={listed.length}
       rows={rows}
-      onPick={(id) => { onClose(); shape.take(id); return ''; }}
+      onPick={(id) => { if (armed.current) { onClose(); shape.take(id); } return ''; }}
       onClose={onClose}
       action="Use"
       noSearch={listed.length < SEARCH_FROM}

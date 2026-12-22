@@ -48,13 +48,28 @@ export function useSheetForm({ character, socket, canEdit, effects, reload, warn
   // The time left counts down by rounds.
   const round = useGameStore((s) => (s.combat.active ? s.combat.round : 0));
   const [held, setHeld] = useState<Held | null>(null);
+  // One read at a time, then one for the latest state: events can come faster than answers, and every answer is newer
+  // than the one shown. An answer for a form that is gone or replaced is dropped.
+  const wanted = useRef<{ key: string; id: string; socket: typeof socketClient } | null>(null);
+  const due = useRef(false);
+  const asking = useRef(false);
+  const read = useCallback(async () => {
+    if (asking.current) return;
+    asking.current = true;
+    while (due.current && wanted.current) {
+      due.current = false;
+      const { key, id, socket } = wanted.current;
+      let page = await socket.viewForm(id);
+      if (!page.ok) page = await socket.viewForm(id);
+      if (page.ok && wanted.current?.key === key) setHeld({ key, page });
+    }
+    asking.current = false;
+  }, []);
   useEffect(() => {
-    if (!socket || !heldKey) return;
-    let current = true;
-    // A late answer is dropped: the sheet or the table has moved on since it was asked for.
-    void socket.viewForm(character.id).then((page) => { if (current && page.ok) setHeld({ key: heldKey, page }); });
-    return () => { current = false; };
-  }, [socket, character.id, heldKey, character.updatedAt, joinedEpoch, effects, round]);
+    wanted.current = socket && heldKey ? { key: heldKey, id: character.id, socket } : null;
+    due.current = true;
+    void read();
+  }, [read, socket, character.id, heldKey, character.updatedAt, joinedEpoch, effects, round]);
 
   const running = useRef(false);
   const [busy, setBusy] = useState(false);

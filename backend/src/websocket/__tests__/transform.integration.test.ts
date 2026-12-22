@@ -455,6 +455,23 @@ describe('character.form.options', () => {
     expect((await stags())?.map((o) => o.speed).sort()).toEqual(['40 ft.', '50 ft.']);
   });
 
+  it('answers with the same one of two that read the same, however the database holds them', async () => {
+    const twins: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const row = await beast(`Elk ${runId}`, '1/4', 9, '40 ft.', null);
+      made.push(row.id);
+      twins.push(row.id);
+      await prisma.creatureTemplate.update({ where: { id: row.id }, data: { source: `custom:${row.id}` } });
+    }
+    const listed = async () => (await options(owner)).options?.filter((o) => o.name.startsWith('Elk')).map((o) => o.id);
+    const [first, last] = [...twins].sort();
+    // A row written again moves in the table: each of the two in turn.
+    for (const id of [first, last]) {
+      await prisma.creatureTemplate.update({ where: { id }, data: { challengeRating: '1/4' } });
+      expect(await listed()).toEqual([last]);
+    }
+  });
+
   it('keeps the library\'s beast where the campaign\'s own of the name cannot be taken', async () => {
     const library = await beast(`Ox ${runId}`, '1/4', 15, '30 ft.', null);
     const own = await beast(`Ox ${runId}`, '5', 60, '30 ft.', null);

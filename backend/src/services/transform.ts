@@ -284,6 +284,8 @@ export async function formOptions(member: FormMember, characterId: string): Prom
   const creatures = await prisma.creatureTemplate.findMany({
     where: { id: { in: ofType.map((c) => c.id) } },
     select: { id: true, name: true, challengeRating: true, creatureType: true, statBlock: true },
+    // A fixed order: of two that read the same below, the same one stands for both every time.
+    orderBy: { id: 'asc' },
   });
   const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
   const options = creatures.filter((c) => formRefusal(c, rule) === null).map((c): FormOption => {
