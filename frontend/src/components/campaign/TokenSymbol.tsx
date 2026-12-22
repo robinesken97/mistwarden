@@ -13,16 +13,22 @@ import type { TokenIcon } from '@/utils/tokenIcons';
 import type { Token } from '@/types';
 import type { SpellTier } from '@/utils/libraryRowContent';
 import { useCharacterIcons } from '@/stores/gameStore';
-import { tokenIcon, tokenIconUrl } from './map/tokenSymbols';
+import { tokenIcon, tokenIconUrl, tokenLetter } from './map/tokenSymbols';
 import FramedPicture from '@/components/assets/FramedPicture';
 
-export default function TokenSymbol({ icon, type, disposition, className = 'w-8 h-8' }: {
-  icon: TokenIcon;
+export default function TokenSymbol({ icon, name, type, disposition, className = 'w-8 h-8' }: {
+  /** Null: the letter of `name`, the token's as sent. */
+  icon: TokenIcon | null;
+  name: string | null | undefined;
   type: string | null | undefined;
   disposition: string | null | undefined;
   className?: string;
 }) {
-  return <SymbolDisc src={tokenIconUrl(icon)} ring={hueColour(TOKEN_HUES[tokenKind(type, disposition)])} className={className} />;
+  return (
+    <SymbolDisc src={icon ? tokenIconUrl(icon) : undefined} ring={hueColour(TOKEN_HUES[tokenKind(type, disposition)])} className={className}>
+      {icon ? undefined : <span className="text-xl font-bold leading-none [text-box:trim-both_cap_alphabetic]">{tokenLetter(name)}</span>}
+    </SymbolDisc>
+  );
 }
 
 /** What a disc draws inside the ring: a `damage` symbol or a line `icon` in the disc's ink, else the picture `src`. A row that sets the symbol as children (EffectRow) draws the same through this. */
@@ -71,21 +77,19 @@ export function SymbolDisc({ src, picture, ring, tier, className = 'w-8 h-8', ch
 /**
  * The symbol avatar of a token with no picture, as the map draws it. A masked
  * token (obscured, no name sent) shows a question mark; `token` may be missing
- * (a combatant on another map): the symbol then comes from `characterId`.
+ * (a combatant on another map): the symbol then comes from `characterId` and
+ * the letter from `name`.
  */
-export function TokenSymbolAvatar({ token, type, disposition, characterId, className }: {
+export function TokenSymbolAvatar({ token, name, type, disposition, characterId, className }: {
   token?: Pick<Token, 'icon' | 'statBlock' | 'characterId' | 'obscured' | 'name'>;
+  name?: string;
   type: string | null | undefined;
   disposition: string | null | undefined;
   characterId?: string | null;
   className?: string;
 }) {
   const classIcons = useCharacterIcons();
-  if (token?.obscured && !token.name) {
-    return (
-      <div aria-hidden="true" className={`${className ?? 'w-8 h-8'} rounded-full shrink-0 flex items-center justify-center bg-stone-gray/20 text-sm font-semibold text-stone-gray`}>?</div>
-    );
-  }
-  const icon = tokenIcon(token ?? { characterId: characterId ?? null }, classIcons);
-  return <TokenSymbol icon={icon} type={type} disposition={disposition} className={className} />;
+  const masked = token?.obscured && !token.name;
+  const icon = masked ? null : tokenIcon(token ?? { characterId: characterId ?? null }, classIcons);
+  return <TokenSymbol icon={icon} name={token?.name ?? name} type={type} disposition={disposition} className={className} />;
 }

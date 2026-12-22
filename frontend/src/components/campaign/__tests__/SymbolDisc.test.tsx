@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
 import { CopyPlus } from 'lucide-react';
-import { SymbolDisc } from '../TokenSymbol';
+import { SymbolDisc, TokenSymbolAvatar } from '../TokenSymbol';
 import { optionSymbol } from '@/utils/optionIcons';
 
 describe('SymbolDisc', () => {
@@ -27,5 +27,22 @@ describe('SymbolDisc', () => {
     expect(disc.style.color).toBe('rgb(21, 20, 28)');
     expect(disc.style.background).toContain('radial-gradient');
     expect(disc.style.background).not.toContain('#3b3752');
+  });
+});
+
+describe('TokenSymbolAvatar', () => {
+  const token = { icon: null, statBlock: null, characterId: null, name: 'Varnir' };
+  const row = (over: object) => render(<TokenSymbolAvatar token={{ ...token, ...over }} type="npc" disposition="hostile" />).container;
+
+  it('shows the letter of a token nothing gives a symbol, "?" for a masked one', () => {
+    expect(row({}).textContent).toBe('V');
+    expect(row({}).querySelector('img')).toBeNull();
+    expect(row({ name: '', obscured: true, icon: 'dragon' }).textContent).toBe('?');
+    expect(row({ icon: 'dragon' }).querySelector('img')).not.toBeNull();
+  });
+
+  it('takes the combatant\'s name when the token is on another map', () => {
+    const { container } = render(<TokenSymbolAvatar name="Mira" type="npc" disposition="friendly" />);
+    expect(container.textContent).toBe('M');
   });
 });

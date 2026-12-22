@@ -198,9 +198,9 @@ describe('starting combat', () => {
     const dialog = screen.getByRole('dialog');
     const rows = dialog.querySelectorAll('.row.row-lead');
     expect(rows).toHaveLength(2);
-    // A token with a picture shows it; one without shows its symbol, both in the 40 px slot.
+    // A token with a picture shows it; one without shows its symbol or letter, both in the 40 px slot.
     expect(rows[0].querySelector('.row-ring img')).toHaveAttribute('alt', 'Hero');
-    expect(rows[1].querySelector('.row-ring img')).not.toBeNull();
+    expect(rows[1].querySelector('.row-ring')).toHaveTextContent('G');
     expect(dialog.querySelector('.modal-lead')).toHaveTextContent('A surprised creature cannot move');
   });
 

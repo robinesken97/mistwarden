@@ -130,10 +130,13 @@ function makeToken(id: string, overrides: Partial<Token> = {}): Token {
   } as Token;
 }
 
+const fakeImage = {} as HTMLImageElement;
+
 function baseTokenState(overrides: Partial<TokenDrawState> = {}): TokenDrawState {
   return {
     tokens: [],
-    tokenImages: new Map(),
+    // Each test token's picture is in the cache: without one it is drawn as a lettered disc with its own ring.
+    tokenImages: new Map((overrides.tokens ?? []).map((t) => [t.id, fakeImage])),
     animatingTokens: new Map(),
     heldAt: {},
     now: Date.now(),
@@ -158,8 +161,6 @@ function baseTokenState(overrides: Partial<TokenDrawState> = {}): TokenDrawState
     ...overrides,
   };
 }
-
-const fakeImage = {} as HTMLImageElement;
 
 // ── Tests ────────────────────────────────────────────────────────────────────
 
@@ -485,6 +486,16 @@ describe('drawTokens', () => {
       const masked = makeMockCtx();
       drawTokens(masked, baseTokenState({ tokens: [veiled], symbolSprites: new Map([['person', sprite]]), isGM: false }), viewport3x3);
       expect(count(masked, 'drawImage')).toBe(0);
+      expect(masked.calls.some((c) => c.method === 'fillText' && c.args[0] === '?')).toBe(true);
+    });
+
+    it('shows its name\'s letter, ringed like a symbol, when nothing gives it a symbol', () => {
+      const ctx = makeMockCtx();
+      const varnir = makeToken('n', { name: 'Varnir', imageUrl: '', statBlock: null });
+      drawTokens(ctx, baseTokenState({ tokens: [varnir], symbolSprites: new Map([['person', sprite]]), isGM: true, nameMode: 'never' }), viewport3x3);
+      expect(count(ctx, 'drawImage')).toBe(0);
+      expect(ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0])).toEqual(['V']);
+      expect(count(ctx, 'stroke')).toBe(2);
     });
   });
 
@@ -575,7 +586,7 @@ describe('drawTokens', () => {
 
   it('tokens without images get a lettered placeholder circle', () => {
     const ctx = makeMockCtx();
-    drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Goblin' })] }), viewport3x3);
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('a', { name: 'Goblin' })], tokenImages: new Map() }), viewport3x3);
     expect(count(ctx, 'fillText')).toBe(1);
     expect(ctx.calls.find((c) => c.method === 'fillText')?.args[0]).toBe('G');
   });
@@ -585,6 +596,7 @@ describe('drawTokens', () => {
     const ctx = makeMockCtx();
     drawTokens(ctx, baseTokenState({
       tokens: [makeToken('a', { name: 'Goblin', conditions: ['constructor', '__proto__', 'Prone'] })],
+      tokenImages: new Map(),
     }), viewport3x3);
     const texts = ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0]);
     // The letter, then one harmful badge with its count.
@@ -710,12 +722,13 @@ describe('drawTokens', () => {
       drawTokens(ctx, baseTokenState({
         tokens: [makeToken('a', { displayMode: 'full-art' } as Partial<Token>)],
         currentTurnTokenId: 'a',
+        tokenImages: new Map(),
       }), viewport3x3);
 
-      // No image, so the placeholder still draws its circle; the ring itself
-      // must be the two rounded rects, not arcs.
+      // No image, so the lettered disc still draws its circle with its ring
+      // and edge; the turn ring itself must be the two rounded rects, not arcs.
       expect(count(ctx, 'roundRect')).toBe(2);
-      expect(count(ctx, 'stroke')).toBe(2);
+      expect(count(ctx, 'stroke')).toBe(4);
     });
   });
 

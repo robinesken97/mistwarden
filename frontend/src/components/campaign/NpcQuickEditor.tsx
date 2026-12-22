@@ -211,6 +211,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const visible = current.visible;
   const obscured = current.obscured ?? false;
   const classIcons = useCharacterIcons();
+  const autoIcon = tokenIcon({ ...current, icon: null }, classIcons);
   const [savingVisibility, setSavingVisibility] = useState(false);
   const [isRemoving, setIsRemoving] = useState(false);
   // Set while the Remove confirmation is open.
@@ -1257,7 +1258,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             onChange={(e) => { void saveUpdate({ icon: e.target.value === 'auto' ? null : e.target.value as TokenIcon }); }}
             className="w-full text-sm pointer-coarse:h-11"
           >
-            <option value="auto">Automatic ({iconLabel(tokenIcon({ ...current, icon: null }, classIcons))})</option>
+            <option value="auto">Automatic ({autoIcon ? iconLabel(autoIcon) : 'Letter'})</option>
             {TOKEN_ICONS.map((icon) => <option key={icon} value={icon}>{iconLabel(icon)}</option>)}
           </Select>
           <SettingsRow bare className="mt-3" label="Hide name from players" hint="Players see no name plate and the order calls it an unknown creature." hintId={`${token.id}-name-hidden-help`}>

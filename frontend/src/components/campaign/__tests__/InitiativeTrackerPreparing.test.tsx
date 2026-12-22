@@ -76,16 +76,17 @@ describe('Add Combatant\'s list', () => {
     useGameStore.getState().setTokens([token('lich', 'Lich'), { ...token('ward', 'Ward'), type: TokenType.OBJECT }, { ...token('scout', 'Scout'), type: TokenType.PLAYER, disposition: TokenDisposition.FRIENDLY }]);
     const { unmount } = render(<InitiativeTracker />);
     fireEvent.click(screen.getByText('Add Combatant'));
+    // A token with no symbol shows its letter in the ring, so the row's text starts with it.
     const row = (name: string) => within(screen.getByRole('dialog')).getByText(name).closest('button');
-    expect(row('Lich')).toHaveTextContent(/^Lich$/);
-    expect(row('Ward')).toHaveTextContent(/^Ward$/);
-    expect(row('Scout')).toHaveTextContent(/^Scout$/);
+    expect(row('Lich')).toHaveTextContent(/^LLich$/);
+    expect(row('Ward')).toHaveTextContent(/^WWard$/);
+    expect(row('Scout')).toHaveTextContent(/^SScout$/);
     expect(within(screen.getByRole('dialog')).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Party1', 'Indifferent1', 'Objects1']);
     unmount();
     useGameStore.getState().setTokens([token('lich', 'Lich')]);
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByText('Add Combatant'));
-    expect(within(screen.getByRole('dialog')).getByText('Lich').closest('button')).toHaveTextContent(/^LichNPC$/);
+    expect(within(screen.getByRole('dialog')).getByText('Lich').closest('button')).toHaveTextContent(/^LLichNPC$/);
   });
 });
 

@@ -1,8 +1,8 @@
 // Added for Mistwarden on 2026-11-27.
 // ============================================
 // The look of a token with no picture: a dark disc with a white symbol for
-// its creature type or class (utils/tokenIcons.ts), ringed in the colour of
-// its disposition. The map draws each symbol from a picture of the disc and
+// its creature type or class (utils/tokenIcons.ts), else with the first letter
+// of its name, ringed in the colour of its disposition. The map draws each symbol from a picture of the disc and
 // symbol made once (a sprite) and kept for every token that shows it; the
 // ring is drawn over it, in the token's own colour.
 // ============================================
@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Token } from '@/types';
 import { isTokenIcon, statBlockIcon, type TokenIcon } from '@/utils/tokenIcons';
+import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 
 /** Each symbol's file as the build serves it, by name. */
 const ICON_URLS: Record<string, string> = Object.fromEntries(
@@ -23,17 +24,25 @@ export function tokenIconUrl(icon: TokenIcon): string {
 
 /**
  * The symbol a token is drawn with: its own, the creature type its stat block
- * gives, its character's class (`classIcons`, from the roster), or a person.
- * A player is sent the first two worked out, as `icon`.
+ * gives, or its character's class (`classIcons`, from the roster); null with
+ * none of these, and the token shows its letter (tokenLetter). A player is sent
+ * the first two worked out, as `icon`.
  */
 export function tokenIcon(
   token: Pick<Token, 'icon' | 'statBlock' | 'characterId'>,
   classIcons: Readonly<Record<string, TokenIcon>>,
-): TokenIcon {
+): TokenIcon | null {
   return (isTokenIcon(token.icon) ? token.icon : null)
     ?? statBlockIcon(token.statBlock)
     ?? (token.characterId ? classIcons[token.characterId] : undefined)
-    ?? 'person';
+    ?? null;
+}
+
+/** The letter of a token with no symbol: the first of the name it is sent with, "?" without one. */
+export function tokenLetter(name: string | null | undefined): string {
+  const sent = name?.trim();
+  if (!sent || sent === UNKNOWN_CREATURE) return '?';
+  return String.fromCodePoint(sent.codePointAt(0)!).toUpperCase();
 }
 
 /** The disc's dark centre and edge, as the approved look has them. */
@@ -43,6 +52,17 @@ export const SYMBOL_DISC_EDGE = '#15141c';
 const SYMBOL_SHARE = 0.66;
 /** A sprite's side in pixels: sharp on a token about 120 screen pixels wide at twice the pixel density. */
 const SPRITE_PX = 256;
+
+/** The dark disc under a symbol or a letter. */
+export function fillSymbolDisc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  const disc = ctx.createRadialGradient(x, y - r * 0.2, 0, x, y, r);
+  disc.addColorStop(0, SYMBOL_DISC_CENTRE);
+  disc.addColorStop(1, SYMBOL_DISC_EDGE);
+  ctx.fillStyle = disc;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
 
 /** The sprites made so far, null while one is loading or after it failed. */
 const sprites = new Map<TokenIcon, HTMLCanvasElement | null>();
@@ -60,13 +80,7 @@ function makeSprite(icon: TokenIcon): void {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     const r = SPRITE_PX / 2;
-    const disc = ctx.createRadialGradient(r, r * 0.8, 0, r, r, r);
-    disc.addColorStop(0, SYMBOL_DISC_CENTRE);
-    disc.addColorStop(1, SYMBOL_DISC_EDGE);
-    ctx.fillStyle = disc;
-    ctx.beginPath();
-    ctx.arc(r, r, r, 0, Math.PI * 2);
-    ctx.fill();
+    fillSymbolDisc(ctx, r, r, r);
     const side = SPRITE_PX * SYMBOL_SHARE;
     ctx.drawImage(img, r - side / 2, r - side / 2, side, side);
     sprites.set(icon, canvas);
@@ -83,7 +97,7 @@ function makeSprite(icon: TokenIcon): void {
  * at most 27, each 256 pixels square. A symbol not made yet is missing from
  * the map, and its token is drawn as a lettered circle meanwhile.
  */
-export function useTokenSymbolSprites(icons: readonly TokenIcon[]): ReadonlyMap<TokenIcon, HTMLCanvasElement> {
+export function useTokenSymbolSprites(icons: readonly (TokenIcon | null)[]): ReadonlyMap<TokenIcon, HTMLCanvasElement> {
   const [version, setVersion] = useState(made);
   const wanted = [...new Set(icons)].sort().join(',');
   useEffect(() => {
