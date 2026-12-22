@@ -7,9 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (what the table's combat entries tell players)
 - A combat entry says why a save failed or a hit was critical without the dice (a condition such as Paralyzed), and that a creature is down once its damage is applied. A condition only the DM sees is named to the DM alone.
 - What a creature casts follows the creature: a spell of one a player does not see is not named to them, and the slot level of a creature's spell shows with the target numbers. A player character's always shows.
-- An automatic critical hit counts where the server finds the condition and the distance as well. One it does not find is noted for the DM alone.
+- An automatic critical hit counts where the server finds the condition and the distance as well. One it does not find is kept in the entry's data as not confirmed, for the DM's client alone. Nothing shows it yet, a later card will.
 - A creature's type symbol, worked out from its stat block, is the DM's and its controller's. A symbol the DM chose shows to everyone.
-- The level a creature's spell was cast at shows with the target numbers on its effects too, and an unseen creature's cast reads as the attack or the save it asks for.
+- The level a creature's spell was cast at shows with the target numbers on its effects too (which of two castings of one spell counts is the same for everyone), and an unseen creature's cast reads as the attack or the save it asks for.
 - A save an effect asks for each turn names its DC to the player only with the target numbers.
 - A reaction card names the attacker and its spell to the DM even where the player does not see it.
 

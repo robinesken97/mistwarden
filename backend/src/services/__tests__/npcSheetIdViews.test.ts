@@ -9,6 +9,8 @@
 import type { ActiveEffect } from '@prisma/client';
 import { tokenSentTo, type MaskableToken } from '../../utils/tokenMask';
 import { projectEffects, type Seen } from '../effects';
+import { collectModifiers, hpMaxBonus } from '../../utils/rules/effects/evaluate';
+import type { Effect } from '../../utils/rules/effects/model';
 import { projectCombatEvent, eventSheetIds, type CombatViewer } from '../combatEventView';
 import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 
@@ -105,6 +107,31 @@ describe('projectEffects: a sheet the player is not named', () => {
     // A caller that passes no rule tells none; the GM reads every one.
     expect(projectEffects([pc], viewer, seen, new Map(), names)[0].effect).not.toHaveProperty('spellLevel');
     for (const r of [npc, npcToken, pc, unknown, none]) expect(projectEffects([r], { isGm: true, userId: 'g', role: 'GM' }, null, new Map())[0].effect.spellLevel).toBe(5);
+  });
+  it('has a player\'s client count the casting the server counts, its level withheld, and the other once it ends', () => {
+    const aid = (id: string, sourceCharacterId: string, level: number, over: Partial<ActiveEffect> = {}) => row({ id, targetCharacterId: 'pc-sheet', sourceCharacterId,
+      effect: { name: 'Aid', source: { kind: 'spell', name: 'Aid' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 5 * (level - 1) }], duration: { rounds: 4800 }, spellLevel: level } as unknown as ActiveEffect['effect'], ...over });
+    const [strong, weak] = [aid('strong', 'npc-sheet', 5), aid('weak', 'pc-sheet', 2)];
+    const sent = (rows: ActiveEffect[]) => projectEffects(rows, viewer, seen, new Map(), names, { numbers: false, readsWhole: names });
+    const max = (applied: Effect[]) => hpMaxBonus({}, collectModifiers({ sheet: {}, applied }));
+    const client = (rows: ActiveEffect[]) => max(sent(rows).filter((r) => !r.pending).map((r) => r.effect));
+    for (const rows of [[strong, weak], [weak, strong]]) {
+      expect(max(rows.map((r) => r.effect as unknown as Effect))).toBe(20);
+      expect(client(rows)).toBe(20);
+      expect(sent(rows).filter((r) => r.effect.outweighed).map((r) => r.id)).toEqual(['weak']);
+      expect(sent(rows).find((r) => r.id === 'strong')!.effect).not.toHaveProperty('spellLevel');
+    }
+    // Two castings whose levels are both withheld, the stronger one first.
+    expect(client([strong, aid('later', 'npc-sheet', 3)])).toBe(20);
+    // The stronger one ends: the rows go out again, and the other counts.
+    expect(client([weak])).toBe(5);
+    expect(sent([weak])[0].effect).not.toHaveProperty('outweighed');
+    // One on another creature, one only proposed and one the GM hides weigh nothing against it: a mark would tell of the hidden one.
+    for (const over of [{ targetCharacterId: null, targetTokenId: 'vt' }, { pending: true }, { hidden: true }]) {
+      expect(sent([aid('strong', 'npc-sheet', 5, over), weak]).find((r) => r.id === 'weak')!.effect).not.toHaveProperty('outweighed');
+    }
+    // The GM reads the levels themselves.
+    expect(projectEffects([strong, weak], { isGm: true, userId: 'g', role: 'GM' }, null, new Map()).some((r) => r.effect.outweighed)).toBe(false);
   });
   it('gives the GM the stored row', () => {
     const [view] = projectEffects([row({ targetCharacterId: 'npc-sheet', sourceCharacterId: 'npc-sheet' })], { isGm: true, userId: 'g', role: 'GM' }, null, new Map());

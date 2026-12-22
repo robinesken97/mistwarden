@@ -167,6 +167,14 @@ describe('healing up to the maximum the effects read (Aid)', () => {
     expect(changeHitPointsWithDeathSaves(hurt(), 'heal', 30, {}, false, { type: undefined, applied: [aid] }).sheet.hp?.current).toBe(25);
   });
 
+  it('a heal never lowers the hit points under a stronger casting whose level the player is not sent', () => {
+    const running = { ...aid, duration: { rounds: 4800 } };
+    const npc = { ...running, modifiers: [{ ...aid.modifiers[0], amount: 20 }] };
+    const own = { ...running, spellLevel: 2, outweighed: true as const };
+    const full = sheet({ hp: { current: 38, maximum: 20, temporary: 0 } });
+    for (const applied of [[npc, own], [own, npc]]) expect(changeHitPoints(full, 'heal', 1, false, applied).hp).toEqual({ current: 39, maximum: 20, temporary: 0 });
+  });
+
   it('stops at the stored maximum without it', () => {
     expect(changeHitPoints(hurt(), 'heal', 30).hp?.current).toBe(20);
   });

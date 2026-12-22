@@ -55,7 +55,7 @@ import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
 import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
-import { isRunningSpell } from '../utils/rules/effects/evaluate';
+import { counting, isRunningSpell } from '../utils/rules/effects/evaluate';
 import { tempHpAfterEffectEnds, tempHpGrantOf } from '../utils/rules/effects/tempHp';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, stillInCampaign } from '../websocket/utils';
@@ -178,6 +178,20 @@ export interface Viewer {
   role: string;
 }
 
+/** The rows a stronger casting of the same spell on the same creature outweighs, among those a player may be sent and that are in force. */
+function outweighedRows(rows: readonly ActiveEffect[]): Set<string> {
+  const onTarget = new Map<string, Array<{ id: string; effect: Effect }>>();
+  for (const row of rows) {
+    const effect = row.hidden || row.pending ? undefined : readEffects([row.effect])?.[0];
+    const target = row.targetCharacterId ?? row.targetTokenId ?? '';
+    if (effect && !effect.off) onTarget.set(target, [...(onTarget.get(target) ?? []), { id: row.id, effect }]);
+  }
+  return new Set([...onTarget.values()].flatMap((held) => {
+    const counted = new Set(counting(held.map((h) => h.effect)));
+    return held.filter((h) => !counted.has(h.effect)).map((h) => h.id);
+  }));
+}
+
 /**
  * The rows as `viewer` is sent them. `owners` names each character's owner
  * (characterId to userId). The GM gets everything; anyone else an allowlist:
@@ -204,6 +218,9 @@ export interface Viewer {
  *   sheet is theirs to read whole (a PC's is everyone's), or they control its
  *   token, or with `playersSeeTargetNumbers` (`levels`; left out, none). An
  *   effect with no source shows it with that switch alone.
+ * - a spell that a stronger casting outweighs marked so (`outweighed`), as the
+ *   levels above may be missing: their client then counts the one the server
+ *   does. Weighed among the rows they may be sent, so it tells of no hidden one.
  *   shortcut: a sheet with several bound tokens they are sent is named by the first; send them all only if that ever matters.
  */
 export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, seen: Seen | null, owners: ReadonlyMap<string, string>, namesSheet: SheetIdSent = NO_SHEET_IDS, levels: { numbers: boolean; readsWhole: SheetIdSent } = { numbers: false, readsWhole: NO_SHEET_IDS }): EffectView[] {
@@ -213,6 +230,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
   const named = (characterId: string) => owns(characterId) || namesSheet(characterId);
   // The token bound to the sheet that they are sent, standing in for a sheet they are not named.
   const boundTokenOf = (characterId: string) => (seen ? [...seen.tokenIds].find((id) => seen.raw.get(id)?.characterId === characterId) : undefined);
+  const outweighed = viewer.isGm ? null : outweighedRows(rows);
   for (const row of rows) {
     const effect = readEffects([row.effect])?.[0];
     if (!effect) continue;
@@ -265,7 +283,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     out.push({
       ...base, ...target, canEnd, canAccept: false,
       // A feature aura is never drawn: its row names it only where its holder is one they are sent, else "Aura" from "Unknown" (services/areaZones.ts).
-      effect: { ...shown, ...(levelTold && spellLevel !== undefined && { spellLevel }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
+      effect: { ...shown, ...(levelTold && spellLevel !== undefined && { spellLevel }), ...(outweighed?.has(row.id) && { outweighed: true as const }), ...(byArea && !sourceKnown && shown.source.id?.startsWith('aura:') && { name: 'Aura' }), source: sourceKnown ? shown.source : { kind: shown.source.kind, name: 'Unknown' }, ...(markShown && { markTargetId: markShown }) },
       ...(sourceToken && { sourceTokenId: sourceToken }),
       ...(sourceSheet && named(sourceSheet) && { sourceCharacterId: sourceSheet }),
       ...(controlView && { control: controlView }),
