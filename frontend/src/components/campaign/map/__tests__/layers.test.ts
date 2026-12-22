@@ -491,7 +491,7 @@ describe('drawTokens', () => {
 
     it('shows its name\'s letter, ringed like a symbol, when nothing gives it a symbol', () => {
       const ctx = makeMockCtx();
-      const varnir = makeToken('n', { name: 'Varnir', imageUrl: '', statBlock: null });
+      const varnir = makeToken('n', { name: 'Varnir', imageUrl: '', statBlock: null, disposition: TokenDisposition.HOSTILE });
       drawTokens(ctx, baseTokenState({ tokens: [varnir], symbolSprites: new Map([['person', sprite]]), isGM: true, nameMode: 'never' }), viewport3x3);
       expect(count(ctx, 'drawImage')).toBe(0);
       expect(ctx.calls.filter((c) => c.method === 'fillText').map((c) => c.args[0])).toEqual(['V']);

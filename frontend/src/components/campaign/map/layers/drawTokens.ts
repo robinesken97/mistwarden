@@ -293,8 +293,8 @@ function drawDownMarker(ctx: CanvasRenderingContext2D, zoom: number, geom: Token
 }
 
 /** Map units the disposition ring adds round a token's outline (drawn further down): pog 3, top-down 1.5, full-art none (a stripe inside). */
-function dispositionRingWidth(token: Token, hasSprite: boolean, displayMode: string, zoom: number): number {
-  if (hasSprite || effectiveTypeOf(token) !== TokenType.NPC || !token.disposition || displayMode === 'full-art') return 0;
+function dispositionRingWidth(token: Token, pictureless: boolean, displayMode: string, zoom: number): number {
+  if (pictureless || effectiveTypeOf(token) !== TokenType.NPC || !token.disposition || displayMode === 'full-art') return 0;
   return displayMode === 'pog' ? Math.max(3, 3 / zoom) : Math.max(1.5, 1.5 / zoom);
 }
 
@@ -703,7 +703,7 @@ export function drawTokens(
     const selected = isSelected(token.id);
     const active = state.currentTurnTokenId === token.id;
     // Only the token's own border (its disposition ring) lies inside the rings; the GM's marks and the badges hang over them.
-    const rimWidth = dispositionRingWidth(token, !!sprite, displayMode, zoom);
+    const rimWidth = dispositionRingWidth(token, !tokenImg, displayMode, zoom);
     const turnBase = selected ? selectionReach(rimWidth, zoom) : rimWidth;
     const reach = TURN_REACH / zoom;
     if (active) {
@@ -718,9 +718,9 @@ export function drawTokens(
 
     // Disposition ring (NPC tokens) — pog: solid ring; top-down: subtle ring;
     // full-art: bottom border stripe
-    // A symbol token carries its ring already.
+    // A token with no picture carries its ring already (drawPictureless).
     const effectiveType = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
-    if (!sprite && effectiveType === TokenType.NPC && token.disposition) {
+    if (tokenImg && effectiveType === TokenType.NPC && token.disposition) {
       const ringColor = hueColour(
         token.disposition === TokenDisposition.HOSTILE  ? TOKEN_HUES.hostile :
         token.disposition === TokenDisposition.FRIENDLY ? TOKEN_HUES.friendly :
