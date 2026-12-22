@@ -9,11 +9,16 @@ export const settle = { ms: 350 };
 let shownAt = 0;
 export const justShown = () => { shownAt = Date.now(); };
 
-/** For onClickCapture: a press this soon after is none, whatever made it. */
-export const holdEarlyPress = (e: SyntheticEvent) => {
+/** Whether a press now comes too soon after; for a menu or picker whose pick has no event. */
+export const pressIsEarly = () => {
   const since = Date.now() - shownAt;
   // Below zero the clock was set back: hold nothing then.
-  if (since < 0 || since >= settle.ms) return;
+  return since >= 0 && since < settle.ms;
+};
+
+/** For onClickCapture: a press this soon after is none, whatever made it. */
+export const holdEarlyPress = (e: SyntheticEvent) => {
+  if (!pressIsEarly()) return;
   e.preventDefault();
   e.stopPropagation();
 };

@@ -4,7 +4,7 @@
  * limit it was chosen by; a press takes the shape and closes the picker.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Hint } from '@/components/ui/Block';
 import { tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
 import type { FormShapeActions } from '@/components/character/useSheetForm';
@@ -13,12 +13,11 @@ import { creatureTypeIcon } from '@/utils/tokenIcons';
 import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
 import { crText } from '@/utils/rules/transform';
 import { speedParts } from './FactList';
+import { justShown, pressIsEarly } from './justShown';
 import { PickerDialog } from './LibraryPicker';
 
 /** A short list needs no search field. */
 const SEARCH_FROM = 8;
-/** A second tap of the press that opened the picker lands on the list as it appears: nothing is taken for this long. */
-const DEAF_MS = 350;
 /** An 18 px symbol before its word, centred on the word's capitals (rules §5); 2 px nearer on a phone, so two movements share a line at 390. */
 const SYMBOL = 'mr-1 max-sm:mr-0.5 inline-block size-[1.125rem] [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-.5625rem)]';
 const BARRED_WORD = { fly: 'flying', swim: 'swimming', climb: 'climbing', burrow: 'burrowing' };
@@ -47,12 +46,8 @@ export function FormPicker({ title, icon, shape, onClose }: {
     void options().then((ack) => { if (current) setAnswer(ack); });
     return () => { current = false; };
   }, [options]);
-  const armed = useRef(false);
-  useEffect(() => {
-    if (!answer?.ok) return;
-    const timer = setTimeout(() => { armed.current = true; }, DEAF_MS);
-    return () => clearTimeout(timer);
-  }, [answer]);
+  // A second tap of the press that opened the picker lands on the list as it appears.
+  useLayoutEffect(() => { if (answer?.ok) justShown(); }, [answer]);
   const listed = answer?.ok ? answer.options : [];
   const wanted = search.trim().toLowerCase();
   // Where only one type may be taken (Wild Shape: beasts), a row says the size alone: "Medium", not "Medium beast".
@@ -77,7 +72,7 @@ export function FormPicker({ title, icon, shape, onClose }: {
       query={{ isLoading: !answer, isError: answer?.ok === false, error: answer?.ok === false ? { response: { data: { message: answer.error } } } : null }}
       total={listed.length}
       rows={rows}
-      onPick={(id) => { if (armed.current) { onClose(); shape.take(id); } return ''; }}
+      onPick={(id) => { if (!pressIsEarly()) { onClose(); shape.take(id); } return ''; }}
       onClose={onClose}
       action="Use"
       noSearch={listed.length < SEARCH_FROM}

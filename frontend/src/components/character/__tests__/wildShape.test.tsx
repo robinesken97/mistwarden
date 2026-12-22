@@ -11,6 +11,7 @@ import { groupFeatures } from '@/utils/featureGroups';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '../useSheetActions';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -65,7 +66,7 @@ const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)
 /** The list takes no press for a moment after it appears. */
 const armed = () => act(async () => { await new Promise((r) => setTimeout(r, 360)); });
 
-beforeEach(() => { mocks.getCharacter.mockReset().mockImplementation(async () => ({ character: character(sheet(1), 'v2') })); });
+beforeEach(() => { settle.ms = 350; mocks.getCharacter.mockReset().mockImplementation(async () => ({ character: character(sheet(1), 'v2') })); });
 
 describe('the button on the Wild Shape row', () => {
   it('lists the beasts with the level\'s limit and takes the shape of the one pressed', async () => {

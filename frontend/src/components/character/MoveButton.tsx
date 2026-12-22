@@ -6,10 +6,9 @@
  */
 import { useLayoutEffect, useRef } from 'react';
 import { Select } from '@/components/ui/Select';
+import { justShown, pressIsEarly } from '@/components/character-sheets/fifth-edition/components/justShown';
 import type { BonusMove } from '@/utils/bonusMoves';
 
-/** The menu that has just opened takes no press: both taps of a double tap report `detail` 1, so by time. */
-const JUST_OPENED_MS = 350;
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 export default function MoveButton({ name, move, actionOff, bonusOff, back, onTake, className }: {
@@ -24,7 +23,6 @@ export default function MoveButton({ name, move, actionOff, bonusOff, back, onTa
   onTake: (bonus: boolean) => void;
   className?: string;
 }) {
-  const openedAt = useRef(0);
   const word = useRef<HTMLSpanElement>(null);
   // Picking can put another button in this place (Active, Undo): the focus goes there, else it falls to the page.
   useLayoutEffect(() => () => {
@@ -42,10 +40,10 @@ export default function MoveButton({ name, move, actionOff, bonusOff, back, onTa
       // At a row's right end: the menu's right edge on the button's.
       menuLook={{ align: 'end' }}
       optionValue={(way) => values[way] && <span className={CAP}>{values[way]}</span>}
-      onClick={() => { openedAt.current = Date.now(); }}
+      onClick={justShown}
       onChange={() => undefined}
       onPick={(way) => {
-        if (Date.now() - openedAt.current < JUST_OPENED_MS) return;
+        if (pressIsEarly()) return;
         if (way === 'back') back?.run();
         else onTake(way === 'bonus');
       }}>

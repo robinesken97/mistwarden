@@ -10,6 +10,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { bonusMoves } from '@/utils/bonusMoves';
 import type { Token } from '@/types';
 import type { TurnEconomy } from '@/types/economy';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 
 const sheets = vi.hoisted(() => ({ current: {} as Record<string, unknown> }));
 const api = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
@@ -44,6 +45,7 @@ const pick = async (way = /^Bonus action/, name = 'Dash') => { await open(name);
 const taken = (ki?: true): TurnEconomy['taken'] => [{ action: 'dash', spent: true }, { action: 'dash', bonus: true, spent: true, ...(ki && { ki }) }];
 
 beforeEach(() => {
+  settle.ms = 350;
   vi.useFakeTimers({ toFake: ['Date'] });
   seat.role = 'PLAYER';
   socket.isConnected.mockReset().mockReturnValue(true);

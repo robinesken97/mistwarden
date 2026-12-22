@@ -136,7 +136,6 @@ const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp
 /** The chosen row's check, 16 px. Its ink runs from 5 to 18 of the icon's 24: the drawing area moved by the half it is off, so its ink is centred on the words. */
 const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
 
-
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
   { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, note, fit, look, ...label },
   ref

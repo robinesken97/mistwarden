@@ -3,8 +3,8 @@
 import { useRef, useState } from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MenuPanel, type MenuItem, type MenuPanelProps } from '../MenuPanel';
 import { wholeRows } from '../anchorPanel';
+import { MenuPanel, type MenuItem, type MenuPanelProps } from '../MenuPanel';
 
 const ROLLS: MenuItem[] = ['Longsword', 'Dagger', 'Club', 'Mace', 'Spear', 'Sling', 'Javelin', 'Handaxe'].map((label) => ({ label, selected: false, value: '1d20' }));
 const ACTION: MenuItem = { label: 'Add or edit rolls', selected: false, action: true };

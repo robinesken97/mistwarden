@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as React from 'react';
 import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AttacksList } from '../components/AttacksList';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
@@ -20,7 +21,12 @@ import { useGameStore } from '@/stores/gameStore';
 import { settle } from '../components/justShown';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
-vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn() } }) }));
+/** The turn card's Use menu reads through the query client. */
+const Providers = ({ children }: { children: React.ReactNode }) => (
+  <QueryClientProvider client={new QueryClient()}><ToastProvider>{children}</ToastProvider></QueryClientProvider>
+);
+
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket: { emitEffectEnd: vi.fn(), on: vi.fn(), off: vi.fn() } }) }));
 
 const feature = (name: string) => ({ name, description: '', ...srdFeatureBlocks(name) });
 const base = { attacks: [], level: 5, proficiencyBonus: 3, stats: { dexterity: { score: 18 }, strength: { score: 16 } } };
@@ -61,7 +67,7 @@ function Sheet({ start, mode = 'auto', onRollDamage, target, answer }: {
 }
 const draw = (props: Partial<React.ComponentProps<typeof Sheet>> = {}) => {
   const onRollDamage = vi.fn();
-  render(<Sheet start={paladin()} onRollDamage={onRollDamage} {...props} />, { wrapper: ToastProvider });
+  render(<Sheet start={paladin()} onRollDamage={onRollDamage} {...props} />, { wrapper: Providers });
   return onRollDamage;
 };
 const row = (weapon: string) => within(screen.getByRole('list', { name: `Can be added on ${weapon}` }));
@@ -443,7 +449,7 @@ describe('Divine Smite on the whole sheet', () => {
 
   it('keeps the pick across the Spells tab after a refused roll, says its slot is spent, and the next try spends nothing more', async () => {
     let made = false;
-    render(<View onRoll={() => Promise.resolve(made)} />, { wrapper: ToastProvider });
+    render(<View onRoll={() => Promise.resolve(made)} />, { wrapper: Providers });
     await add();
     await pick(1);
     await damage('1d8+3+2d8');
@@ -462,7 +468,7 @@ describe('Divine Smite on the whole sheet', () => {
     let made = false;
     const onRoll = vi.fn(() => Promise.resolve(made));
     const nat20 = { result: 26, breakdown: { rolls: [{ type: 'dice', sides: 20, count: 1, results: [20] }] } } as unknown as DiceRolledEvent;
-    render(<View onRoll={onRoll} onRollForResult={async () => ({ made: true, result: nat20 })} />, { wrapper: ToastProvider });
+    render(<View onRoll={onRoll} onRollForResult={async () => ({ made: true, result: nat20 })} />, { wrapper: Providers });
     await userEvent.click(within(screen.getByRole('list', { name: 'Can be added on Longsword' }).closest('[data-attack-entry]') as HTMLElement).getByRole('button', { name: /To hit/ }));
     await add();
     await pick(1);
