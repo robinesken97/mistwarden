@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Internal (who sees a document)
+- The server can show a campaign's document to some players by name, not only to everyone or nobody. A player's list, the file and the pictures in it follow, and the DM and the players concerned are told when it changes. Nothing in the app sets it yet.
+- A document hidden at one table no longer drops out of the asset list of its own campaign's players.
+
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
 - The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.

@@ -859,8 +859,14 @@ export interface CampaignDocument {
   shared: boolean;
   /** Where the Documents tab files it, a path ("Handouts" until the GM moves it). */
   folder: string;
-  /** Whether the GM keeps it from the players. Only the GM's list carries a true. */
+  /** Whether the GM keeps it from the players not in `shownTo`. Only the GM's list carries a true. */
   hidden: boolean;
+  /**
+   * In the GM's list alone: the members a hidden document is shown to all the
+   * same, by user id. Everyone is `hidden` false, nobody `hidden` true with an
+   * empty list.
+   */
+  shownTo?: string[];
   /**
    * Whether the server will take an edit of its text from the signed-in
    * user, by the rule for deleting it. Offer Edit on this alone.

@@ -1587,6 +1587,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `dice.historyCleared` | The campaign | `dice.ts` |
 | `dice.rolled` | Members the handler picks; the campaign | `dice.ts` |
 | `dice.rolled.secret` | Members the handler picks | `dice.ts` |
+| `documents.changed` | One user's sockets | `campaignDocuments.ts` |
 | `drawing:added` | Map readers, as their role sees it | `drawings.ts` |
 | `drawing:previewed` | Members the handler picks | `drawings.ts` |
 | `drawing:removed` | Map readers, as their role sees it | `drawings.ts` |
