@@ -30,6 +30,8 @@ export interface EffectView {
   control?: EffectControlView;
   /** This member may hand the creature back (`effect.giveBack`): its controller, or the GM. */
   canGiveBack?: true;
+  /** Your own character's effect carries a mark, on a creature you are not sent: that one is set, never whose. */
+  marked?: true;
 }
 
 /**
@@ -106,7 +108,7 @@ export interface EffectControlRequest {
 }
 
 /** `effect.apply`'s answer: the ids of the rows in force and of those held for the GM. */
-export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string };
+export type EffectApplyAck = { ok: true; applied: string[]; pending: string[] } | { ok: false; error: string; /** Not the server's answer (no connection, none in time). */ local?: true };
 
 /** `effect.giveBack`'s answer; the new state comes as `effects.state` and the map. */
 export type EffectGiveBackAck = { ok: true } | { ok: false; error: string };

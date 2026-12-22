@@ -44,6 +44,7 @@ import { clearState } from '../initiativeState';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { visibleLog } from '../../services/playerAi';
+import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import type { CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(120000);
@@ -1164,6 +1165,52 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
     if (who !== 'alice') expect(found(all, FEAR_DC_FORMS)).toEqual([]);
     // The row carries the save's hooks (where the DC stands) for the GM alone.
     expect(all).not.toMatch(/"hooks"|"sourceSpellDC"/);
+  });
+});
+
+/**
+ * Hunter's Mark on Alice's wizard, its mark put by the GM on the creature no player is sent (services/effects.ts projectEffects):
+ * Alice, who owns the caster, learns that a mark is set (`marked`), and nobody but the GM whose it is.
+ */
+describe('a spell\'s mark on a hidden creature', () => {
+  type Row = { marked?: true; effect: { name: string; markTargetId?: string } };
+  const marked = {} as Record<Who, Array<[string, unknown]>>;
+  const rowsOf = (who: Who) => marked[who].filter(([e]) => e === 'effects.state')
+    .flatMap(([, p]) => (p as { effects: Row[] }).effects).filter((r) => r.effect.name === "Hunter's Mark");
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect(await ask('gm', 'effect.apply', {
+      targets: [{ characterId: wizardId }], sourceCharacterId: wizardId, effect: srdSpellEffect("Hunter's Mark"), markTarget: { tokenId: HIDDEN_TOKEN },
+    })).toMatchObject({ ok: true });
+    await barrier();
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of WHO) marked[who] = [...heard[who]];
+  });
+  afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+  it('names the mark to the GM', () => {
+    expect(rowsOf('gm').length).toBeGreaterThan(0);
+    expect(rowsOf('gm').every((r) => !!r.effect.markTargetId && !r.marked)).toBe(true);
+  });
+
+  it('tells the caster\'s owner that a mark is set', () => {
+    expect(rowsOf('alice').length).toBeGreaterThan(0);
+    expect(rowsOf('alice').every((r) => r.marked === true)).toBe(true);
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'alice'))('%s is not told that there is one', (who) => {
+    expect(rowsOf(who).filter((r) => 'marked' in r)).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s is told nothing of the marked creature', (who) => {
+    expect(rowsOf(who).filter((r) => 'markTargetId' in r.effect)).toEqual([]);
+    const all = JSON.stringify(marked[who]);
+    expect(found(all, HIDDEN_FORMS)).toEqual([]);
+    expect(all).not.toContain(hiddenSheetId);
   });
 });
 
