@@ -7,7 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (feature pools on the sheet)
 - Ki, sorcery points and Lay on Hands are spent and given back at their feature's row (Lay on Hands by amount, said in the chat). Ki shows one counter, the pool; Font of Magic and Sorcery Points count their common pool once. A "Slots" menu at that row turns points into a spell slot and a slot into points, and "Give" at Bardic Inspiration hands the die to a party member.
 - A creature holds one Bardic Inspiration die at a time: a second one is refused before a use is spent. The holder or the GM can remove a given die unrolled in the roll menu (`POST /api/characters/:id/granted-dice/spend` with `drop: true`), and a rest clears the dice of Bardic Inspiration, Guidance and Resistance.
-- A die given by a creature is named as the readers of the holder's sheet know that creature, never by the name of a sheet they cannot read. What a pool spent on a sheet that rolls in secret is whispered to its owner and the GM.
+- A die given by a creature is named as the readers of the holder's sheet know that creature, never by the name of a sheet they cannot read.
+- The dialog behind "Give" says which die it gives, for how long and how many uses are left, and who already holds an inspiration die (`inspirationDie` on the campaign's character roster, for those who may read the sheet). The "Slots" menu lists only the slot levels the character has.
+- A select's menu opens at full height where the screen has room; one that has to scroll ends under a whole row and fades where there is more.
 
 ### Added (what a roll belongs to)
 - A roll keeps what it belongs to, for the dice log to come: damage from the sheet, the roll menu, the inventory and a creature's card names the attack it follows, an attack says whether it is a critical hit (from 19 with Improved Critical), and a roll in a running fight carries the round, whose turn it is and the token that rolled. Players are told a turn as the turn order names it to them, never a hidden creature's. Older rolls and older clients keep working.

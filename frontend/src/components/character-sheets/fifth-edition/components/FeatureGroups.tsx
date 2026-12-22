@@ -15,13 +15,13 @@
  * nothing to open (a name typed by hand) has no chevron.
  */
 
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useId, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Award, ChevronDown, ChevronRight, Feather } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
-import { BlockHeader, BlockStack } from '@/components/ui/Block';
+import { Block, BlockHeader, BlockStack } from '@/components/ui/Block';
 import Tooltip from '@/components/ui/Tooltip';
-import OptionIcon, { choiceDisc, OriginGlyph } from '@/components/campaign/OptionIcon';
+import OptionIcon, { choiceDisc, optionIcon, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { StaticLibraryRow, type RowSlot } from '@/components/campaign/LibraryRow';
 import Button from '@/components/ui/Button';
@@ -30,7 +30,7 @@ import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rule
 import { cn } from '@/utils/cn';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
-import { CREATED_SLOT_COST, type PoolView } from '@/utils/featureBlocks';
+import { CREATED_SLOT_COST, type GrantOption, type PoolView } from '@/utils/featureBlocks';
 import { remainingSlots, type SlotPool } from '@/utils/sheetMechanics';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { Select } from '@/components/ui/Select';
@@ -41,7 +41,7 @@ import type { FeaturePoolActions } from '@/components/character/useFeaturePools'
 import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import { optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
-import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_ROWS } from '../sheetStyle';
+import { CAP, SHEET_FIELD, SHEET_ROWS } from '../sheetStyle';
 import { wholeNumber } from './LivePanels';
 import GiveDie from './GiveDie';
 import { SheetHead } from './SheetHead';
@@ -62,12 +62,8 @@ const HEAD_SYMBOL = { Class: 'class', Subclass: 'class', Species: 'species', Bac
 /** The two trailing slots in px: the uses pill (as wide as "99/99"), the chevron (its touch area is the whole row). */
 const USES_SLOT = 56;
 const CHEVRON_SLOT = 32;
-/** The Choose button's slot: "Choose" and "Change" at 16 px semibold are 58 px, and the checker wants 8 px of air at each side (72 gave 7). */
-const CHOOSE_SLOT = 80;
-/** The slot menu's: "Slots" and its chevron do not fit the button's 80 px. */
-const MENU_SLOT = 96;
-/** "Give" is short, and a long feature name beside it and the pool must not break inside a word at 360 px. */
-const GIVE_SLOT = 64;
+/** The one slot of Choose, Give and Slots: "Choose" at 16 px semibold is 58 px with 8 px of air at each side; wider, "Inspiration" beside it and the pool breaks inside the word at 360 px. */
+const CHOOSE_SLOT = 76;
 /** How long a press on the uses pill gives a use back instead of spending one. */
 const LONG_PRESS_MS = 500;
 /** The opened row's body (a BlockStack: its parts 24 px apart, the three-tier rhythm; was 16 in the mock's open panel): in the text column (40 px ring + 12 px gap), 10 px above the next row, as a row's own padding; 14/20 ink (a note's Markdown is brand-coloured elsewhere). */
@@ -88,6 +84,14 @@ function FeatureSymbol({ group, name }: { group: FeatureGroup; name: string }) {
   if (group.kind === 'Background') return <OptionIcon kind="background" name={group.name} ring={ring} />;
   if (group.kind === 'Feat') return <OptionIcon kind="feat" name={group.name} ring={ring} />;
   return <OptionIcon kind="feat" name={group.name} ring={ring} icon={Feather} />;
+}
+
+/** The same symbol for a dialog's title tile. */
+function titleSymbol({ kind, name, ofClass }: FeatureGroup): ReactElement {
+  const picture = kind === 'Class' || kind === 'Subclass' ? classPicture({ name: kind === 'Class' ? name : ofClass ?? '' }) : undefined;
+  if (picture) return <SymbolGlyph src={picture} />;
+  const Icon = kind === 'Other' ? Feather : optionIcon(HEAD_SYMBOL[kind], name);
+  return <Icon className="size-5" strokeWidth={1.8} />;
 }
 
 /** 13 px, 16 px on a touch screen (control text); "99/99" still fits the 56 px slot. */
@@ -152,9 +156,9 @@ function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolAct
   return (
     <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Points of ${view.name}`}>
       <input aria-label={`Points to spend or give back, ${view.name}`} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off" placeholder="Points"
-        onKeyDown={(e) => { if (e.key === 'Enter') void go(-1); }} className={SHEET_FIELD} />
-      <button type="button" className={SHEET_CHIP} disabled={saving || view.remaining === 0} onClick={() => void go(-1)}><span className={CAP}>Spend</span></button>
-      <button type="button" className={SHEET_CHIP} disabled={saving || view.remaining >= view.max} onClick={() => void go(1)}><span className={CAP}>Give back</span></button>
+        onKeyDown={(e) => { if (e.key === 'Enter') void go(-1); }} className={cn(SHEET_FIELD, 'h-11')} />
+      <Button type="button" variant="soft" disabled={saving || view.remaining === 0} onClick={() => void go(-1)}>Spend</Button>
+      <Button type="button" variant="soft" disabled={saving || view.remaining >= view.max} onClick={() => void go(1)}>Give back</Button>
       {problem && <span role="alert" className="text-sm text-danger-ink">{problem}</span>}
     </div>
   );
@@ -168,27 +172,35 @@ function SlotMenu({ view, spellcasting, actions }: { view: PoolView; spellcastin
   const spent = view.max - view.remaining;
   const points = (n: number) => (n === 1 ? '1 point' : `${n} points`);
   const held = [1, 2, 3, 4, 5, 6, 7, 8, 9].filter((l) => (spellcasting?.slots?.[String(l) as '1']?.total ?? 0) > 0);
+  // Only the levels this caster has slots of; a sheet with none entered cannot say, and shows them all.
+  const levels = CREATED_SLOT_COST.map((_, i) => i + 1).filter((l) => held.length === 0 || held.includes(l));
   const pact = spellcasting?.pactSlots?.total ? spellcasting.pactSlots : undefined;
-  const turn = (slot: SlotPool, level: number, word: string) => (
-    <option key={slot} value={`turn:${slot}`} data-hint={`+${points(level)}`} disabled={spent === 0 || remainingSlots(sheet, slot) === 0}>{word}</option>
+  /** What a row costs or gives, for the menu's value column. */
+  const worth = (value: string) => {
+    const [what, slot] = value.split(':');
+    return what === 'create' ? points(CREATED_SLOT_COST[Number(slot) - 1]) : `+${points(slot === 'pact' ? pact!.level : Number(slot))}`;
+  };
+  const turn = (slot: SlotPool, word: string) => (
+    <option key={slot} value={`turn:${slot}`} disabled={spent === 0 || remainingSlots(sheet, slot) === 0}>{word}</option>
   );
   return (
-    <Select aria-label="Sorcery points and spell slots" display="Slots" className="-my-2 w-full justify-center" value=""
+    <Select aria-label="Sorcery points and spell slots" display="Slots" className="-my-2 w-full gap-1! pl-1.5! pr-0.5! text-center!" value="" menuLook={{ compact: true, subGap: 16 }}
+      optionValue={(value) => <span className={CAP}>{worth(value)}</span>}
       onChange={() => undefined}
       onPick={(value) => {
         const [what, slot] = value.split(':') as ['create' | 'turn', string];
         actions.convert(view.index, view.name, what, slot === 'pact' ? 'pact' : Number(slot));
       }}>
       <optgroup label="Create a slot">
-        {CREATED_SLOT_COST.map((cost, i) => (
-          <option key={cost} value={`create:${i + 1}`} data-hint={points(cost)}
-            disabled={view.remaining < cost || (spellcasting?.slots?.[String(i + 1) as '1']?.total ?? 0) >= SPELL_SLOTS_MAX}>Level {i + 1} slot</option>
+        {levels.map((l) => (
+          <option key={l} value={`create:${l}`}
+            disabled={view.remaining < CREATED_SLOT_COST[l - 1] || (spellcasting?.slots?.[String(l) as '1']?.total ?? 0) >= SPELL_SLOTS_MAX}>Level {l} slot</option>
         ))}
       </optgroup>
       {(held.length > 0 || pact) && (
         <optgroup label="Turn a slot into points">
-          {held.map((l) => turn(l, l, `Level ${l} slot`))}
-          {pact && turn('pact', pact.level, 'Pact slot')}
+          {held.map((l) => turn(l, `Level ${l} slot`))}
+          {pact && turn('pact', 'Pact slot')}
         </optgroup>
       )}
     </Select>
@@ -205,6 +217,8 @@ interface RowProps {
   onSetUses?: (index: number, name: string, used: number) => void;
   /** This feature's pool, shown in place of its uses: one counter (ki). */
   pool?: PoolView;
+  /** What this feature gives, with "Give" (its die now). */
+  gift?: GrantOption;
   poolActions?: FeaturePoolActions;
   /** A second row of the common sorcery points: the first one counts them. */
   pooledAbove?: boolean;
@@ -233,7 +247,7 @@ function ChooseButton({ name, open, onClick }: { name: string; open: boolean; on
 }
 const choiceButton = (c: ChoiceView, onChoose: (feature: string) => void) => <ChooseButton name={c.name} open={c.open > 0} onClick={() => onChoose(c.feature)} />;
 
-function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, poolActions, pooledAbove, spellcasting, choice, learning, symbol, onChoose }: RowProps) {
+function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, gift, poolActions, pooledAbove, spellcasting, choice, learning, symbol, onChoose }: RowProps) {
   const [open, setOpen] = useState(false);
   const [giving, setGiving] = useState(false);
   const panelId = useId();
@@ -275,32 +289,36 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
   // Given from the chooser's slot; no uses left stops it.
   const give = feature.grant ? poolActions?.give : undefined;
   const spent = !!give && !!feature.uses && feature.uses.used >= feature.uses.max;
-  const giver = give && { node: <Button type="button" variant="soft" className="w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined, width: GIVE_SLOT };
+  const giver = give && { node: <Button type="button" variant="soft" className="w-full px-0!" disabled={spent} aria-label={`Give ${feature.name}`} onClick={() => setGiving(true)}>Give</Button>, part: spent ? 'No uses left' : undefined };
   // Font of Magic sits where the sorcery points are counted.
   const slotMenu = points && poolActions && !pooledAbove && isSorcery(feature.name)
-    ? { node: <SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} />, part: undefined, width: MENU_SLOT } : undefined;
+    ? { node: <SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} />, part: undefined } : undefined;
   const chooser = slotMenu ?? (!onChoose ? giver
     : choice ? { node: choiceButton(choice, onChoose), part: chosenPart(choice) }
       : learning ? { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) } : giver);
   const slots: RowSlot[] = [
     // Above the chevron, whose touch area is the whole row.
-    ...(chooser ? [{ width: 'width' in chooser ? chooser.width : CHOOSE_SLOT, node: <span className="relative z-10 block w-full">{chooser.node}</span> }] : []),
+    ...(chooser ? [{ width: CHOOSE_SLOT, node: <span className="relative z-10 block w-full">{chooser.node}</span> }] : []),
     ...(pill ? [{ width: wide ? USES_SLOT + 8 : USES_SLOT, node: pill }] : []),
     { width: CHEVRON_SLOT, node: chevron },
   ];
+  // Under the amount's field and over the recharge pill the gaps count from the words' ink.
+  const descriptionTrim = cn(amount && poolActions && recharges ? '[text-box:trim-both_cap_alphabetic]' : recharges && '[text-box:trim-end_cap_alphabetic]');
   const level = feature.origin?.level;
   const parts = [...(level ? [`Level ${level}`] : []), ...(chooser?.part ? [chooser.part] : []), ...(points?.remaining === 0 && !pooledAbove ? ['No points left'] : [])];
   return (
     <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
-      {giving && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} icon={Award} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setGiving(false)} />}
+      {giving && give && <GiveDie campaignId={give.campaignId} selfId={give.selfId} name={feature.name} die={gift?.die} uses={feature.uses} icon={titleSymbol(group)} onGive={(to) => give.send(index, feature.name, to)} onClose={() => setGiving(false)} />}
       {open && (
         <BlockStack id={panelId} className={BODY}>
           {amount && poolActions && <PoolAmount view={points!} actions={poolActions} />}
-          {feature.description && (pointer
+          {(feature.description || recharges) && <Block>
+          {feature.description && <div className={descriptionTrim}>{pointer
             ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
-            : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>)}
+            : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>}</div>}
           {recharges && <div className="flex flex-wrap items-center gap-2"><RechargeTag recharge={recharge!} /></div>}
+          </Block>}
           {feature.foretold && (
             <div><ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} /></div>
           )}
@@ -350,6 +368,8 @@ interface GroupsProps {
   onSetUses?: (index: number, name: string, used: number) => void;
   /** The sheet's pools (utils/featureBlocks sheetPools) and, for the owner and the GM, what changes them. */
   pools?: PoolView[];
+  /** The sheet's features that give a die (featureBlocks grantOptions). */
+  gifts?: GrantOption[];
   poolActions?: FeaturePoolActions;
   spellcasting?: Slots;
   /** The sheet's choices (hooks/useCharacterChoices), for the owner and the GM: a feature that offers one gets its Choose button. */
@@ -397,7 +417,7 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
   return own && own.count === 1 && own.picked.length === 1 && own.picked[0].name.toLowerCase() === named ? optionSymbol(own.feature, own.picked[0].option) : undefined;
 }
 
-export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], poolActions, spellcasting, choices, onChoose }: GroupsProps) {
+export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], gifts, poolActions, spellcasting, choices, onChoose }: GroupsProps) {
   // Font of Magic and Sorcery Points are one pool: the first of them on the sheet counts and pays (rules/effects/dice.ts).
   const [, ...pooledAbove] = pools.filter((p) => isSorcery(p.name)).map((p) => p.index);
   return (
@@ -409,7 +429,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>
             {group.items.map(({ feature, index }) => (
               <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses}
-                pool={pools.find((p) => p.index === index && p.name === feature.name)} poolActions={poolActions} pooledAbove={pooledAbove.includes(index)} spellcasting={spellcasting}
+                pool={pools.find((p) => p.index === index && p.name === feature.name)} gift={gifts?.find((g) => g.index === index)} poolActions={poolActions} pooledAbove={pooledAbove.includes(index)} spellcasting={spellcasting}
                 choice={choices && onChoose ? choiceOfFeature(choices.list, feature) : undefined}
                 learning={choices && onChoose ? learningOfFeature(choices.list, feature) : undefined}
                 symbol={choices ? optionSymbolOfFeature(choices.list, feature) : undefined} onChoose={onChoose} />

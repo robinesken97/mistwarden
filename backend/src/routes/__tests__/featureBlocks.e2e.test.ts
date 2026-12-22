@@ -175,6 +175,26 @@ describe('granting a die', () => {
     expect(await heldDice()).toEqual([another]);
   });
 
+  it('the roster names the inspiration die held to every reader of the sheet, and a GM creature\'s to no player', async () => {
+    const dice = [{ ...INSPIRATION, featureName: 'Guidance' }, INSPIRATION];
+    await setSheets(fighterSheet(dice));
+    const npc = await prisma.character.create({ data: { userId: gm.id, campaignId, name: 'Ogre', gameSystem: 'FIFTH_EDITION', data: toJson(fighterSheet(dice)) } });
+    const gmsSheets = (characterIds: string[]) => prisma.campaignMembership.updateMany({ where: { userId: gm.id, campaignId }, data: { characterIds } });
+    await gmsSheets([npc.id]);
+    try {
+      const seen = async (who: Who) => {
+        const { body } = await who.agent.get(`/api/campaigns/${campaignId}/characters`).expect(200);
+        return Object.fromEntries((body.roster as Array<{ characters: Array<{ id: string; inspirationDie?: unknown }> }>).flatMap((m) => m.characters).map((c) => [c.id, c.inspirationDie]));
+      };
+      const held = { die: INSPIRATION.die, from: INSPIRATION.from };
+      expect(await seen(gm)).toEqual({ [npc.id]: held, [bardId]: undefined, [fighterId]: held });
+      expect(await seen(bardOwner)).toEqual({ [bardId]: undefined, [fighterId]: held });
+    } finally {
+      await gmsSheets([]);
+      await prisma.character.delete({ where: { id: npc.id } });
+    }
+  });
+
   it('gives beside another feature\'s die, and refuses once the uses are spent', async () => {
     const guidance = { die: 4, from: 'Cleo', featureName: 'Guidance' };
     await setSheets(fighterSheet([guidance]), bardSheet(2));

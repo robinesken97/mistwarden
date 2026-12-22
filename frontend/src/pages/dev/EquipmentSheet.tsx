@@ -215,7 +215,7 @@ Object.assign(api, {
     return { character };
   },
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: [] }),
-  getCampaignCharacters: async () => ({ roster: [{ userId: 'u2', userName: 'Ida', role: 'PLAYER' as const, characters: ['Maren', 'Tobin', 'Ysolde'].map((name) => ({ id: name, name, tokenImageUrl: null, gameSystem: 'FIFTH_EDITION', userId: 'u2', hp: null })) }] }),
+  getCampaignCharacters: async () => ({ roster: [{ userId: 'u2', userName: 'Ida', role: 'PLAYER' as const, characters: ['Maren', 'Tobin', 'Ysolde'].map((name) => ({ id: name, name, tokenImageUrl: null, gameSystem: 'FIFTH_EDITION', userId: 'u2', hp: null, ...(name === 'Tobin' && { inspirationDie: { die: 8, from: 'Ysolde' } }) })) }] }),
   listCampaignClasses: async () => ({ classes: [], subclasses: [] }),
 });
 

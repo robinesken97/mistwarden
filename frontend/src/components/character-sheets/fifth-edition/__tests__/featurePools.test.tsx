@@ -8,8 +8,10 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { FeaturesSection } from '../components/FeatureGroups';
 import { shiftPool, useFeaturePools, type FeaturePoolActions } from '@/components/character/useFeaturePools';
-import { sheetPools } from '@/utils/featureBlocks';
+import { grantOptions, sheetPools } from '@/utils/featureBlocks';
 import { collectSheetFeatures } from '@/utils/featureEntries';
+import api from '@/services/api';
+import { CampaignRole, GameSystem } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -27,7 +29,7 @@ const pool = (max: unknown, used = 0, recharge = 'long') => ({ max, used, rechar
 const sheet = (features: unknown[]) => ({ level: 5, class: 'Monk', classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: features }) as unknown as FifthEditionCharacterData;
 const show = (data: FifthEditionCharacterData, actions?: FeaturePoolActions) => render(
   <QueryClientProvider client={new QueryClient()}>
-    <FeaturesSection campaignId="c1" foretoldValues={[]} pools={sheetPools(data)} poolActions={actions} onSetUses={actions ? vi.fn() : undefined}
+    <FeaturesSection campaignId="c1" foretoldValues={[]} pools={sheetPools(data)} gifts={grantOptions(data)} poolActions={actions} onSetUses={actions ? vi.fn() : undefined}
       spellcasting={data.spellcasting} groups={[{ key: 'g', kind: 'Other', name: 'Other', items: collectSheetFeatures(data).map((feature, index) => ({ feature, index })) }]} />
   </QueryClientProvider>,
 );
@@ -119,6 +121,17 @@ describe('giving a die', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it('says what it gives, and who already holds a die cannot be tapped', async () => {
+    vi.mocked(api.getCampaignCharacters).mockResolvedValueOnce({ roster: [{ userId: 'u2', userName: 'B', userAvatar: null, role: CampaignRole.PLAYER, joinedAt: '', characters: [{ id: 'them', name: 'Brom', tokenImageUrl: null, gameSystem: GameSystem.FIFTH_EDITION, userId: 'u2', hp: null, inspirationDie: { die: 8, from: 'Ysolde' } }] }] });
+    const live = actions();
+    show(sheet([{ ...INSPIRATION, uses: { max: 3, used: 1, recharge: 'long' } }]), live);
+    await userEvent.click(screen.getByRole('button', { name: 'Give Bardic Inspiration' }));
+    const row = await screen.findByRole('button', { name: /Brom/ });
+    expect(row).toBeDisabled();
+    expect(row).toHaveTextContent('Holds a d8 from Ysolde');
+    expect(screen.getByRole('dialog')).toHaveTextContent('Gives a d6 for 10 minutes, 2 of 3 uses left.');
+  });
+
   it('shows why the server refused and stays open', async () => {
     show(sheet([INSPIRATION]), actions(vi.fn().mockResolvedValue({ error: 'No uses of Bardic Inspiration left' })));
     await userEvent.click(screen.getByRole('button', { name: 'Give Bardic Inspiration' }));
@@ -163,7 +176,7 @@ describe('giving a die', () => {
 
 describe('sorcery points and spell slots', () => {
   const FONT = { name: 'Font of Magic', description: '', pool: pool(5, 2) };
-  const caster = () => ({ ...sheet([FONT]), spellcasting: { slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 2 } } } }) as unknown as FifthEditionCharacterData;
+  const caster = () => ({ ...sheet([FONT]), spellcasting: { slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 2 }, 3: { total: 2, expended: 0 } } } }) as unknown as FifthEditionCharacterData;
 
   // Created slots come first in the menu, the ones to turn into points after them.
   const option = (name: string, at: number) => screen.getAllByRole('option', { name })[at];
@@ -183,6 +196,9 @@ describe('sorcery points and spell slots', () => {
     expect(option('Level 2 slot', 1)).toHaveAttribute('aria-disabled', 'true');
     await userEvent.click(option('Level 1 slot', 1));
     expect(convert).toHaveBeenLastCalledWith(0, 'Font of Magic', 'turn', 1);
+    // Level 3 is there to turn and to create; no level this caster has no slots of.
+    await userEvent.click(menu);
+    expect(screen.queryByRole('option', { name: 'Level 4 slot' })).not.toBeInTheDocument();
   });
 
   it('gives a reader no menu', () => {

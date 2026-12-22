@@ -85,7 +85,7 @@ import { rollDiceExpression, rollDiceTerms, statTerms } from '@/utils/rules/effe
 import type { StatTarget } from '@/utils/rules/effects/model';
 import { npcStatValue } from '@/utils/rules/effects/npcStat';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
-import { dieHints, dieRollKind, dieRows, sheetPools, type DieUse, type HeldDie } from '@/utils/featureBlocks';
+import { dieHints, dieRollKind, dieRows, grantOptions, sheetPools, type DieUse, type HeldDie } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { nextLevelXp } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
@@ -1071,7 +1071,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id}
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
-          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} pools={sheetPools(data)} poolActions={live?.featurePools} spellcasting={data.spellcasting} choices={sheetChoices} onEdit={onEdit} />
+          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} pools={sheetPools(data)} gifts={grantOptions(data)} poolActions={live?.featurePools} spellcasting={data.spellcasting} choices={sheetChoices} onEdit={onEdit} />
           <section>
             {/* The section's one action sits in its header, at the right. */}
             <SheetHead icon={Eye} end={conditionsEdit}>Proficiencies &amp; senses</SheetHead>

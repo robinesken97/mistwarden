@@ -21,6 +21,7 @@ import { Check, Search } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -131,14 +132,22 @@ const GAP = 8;
 const EDGE = 16;
 /** The widest a menu grows for its words, in rem, unless its trigger is wider. */
 const MAX_REM = 26;
-/** The tallest a menu grows before it scrolls inside, as a share of the screen's height. */
+/** The tallest a menu that does not fit whole grows before it scrolls inside, as a share of the screen's height. */
 const MAX_VH = 0.6;
+
+/** The height at which a menu of at most `max` px ends under a whole row (its bottom padding added), so it is never cut inside one. */
+export function wholeRows(rowBottoms: readonly number[], max: number, padding: number): number {
+  const fits = rowBottoms.filter((bottom) => bottom + padding <= max);
+  return fits.length ? Math.max(...fits) + padding : max;
+}
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
   { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, note, fit, look, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
+  // Cut under a whole row the menu looks complete: a fade says there is more.
+  const { ref: scrollRef, more } = useScrollMore(panelRef, 'y');
   useImperativeHandle(ref, () => panelRef.current as HTMLDivElement);
   const [query, setQuery] = useState('');
   const inline = look?.inline === true;
@@ -177,10 +186,14 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
       // scrollHeight is the whole list whatever the max-height; clearing it would reset the panel's scroll.
       const below = vh - r.bottom - GAP - EDGE;
       const above = r.top - GAP - EDGE;
-      const want = Math.min(panel.scrollHeight, MAX_VH * vh);
-      const up = want > below && above > below;
+      const full = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
+      const want = Math.min(full, MAX_VH * vh);
+      const up = full > below && (full <= above || (want > below && above > below));
       const space = Math.max(0, up ? above : below);
-      panel.style.maxHeight = `${Math.min(MAX_VH * vh, space)}px`;
+      // Whole where there is room, else cut under a row.
+      const rows = Array.from(panel.querySelectorAll<HTMLElement>('[role="option"]'), (row) => row.offsetTop + row.offsetHeight);
+      const edge = (panel.offsetHeight - panel.clientHeight) + (parseFloat(getComputedStyle(panel).paddingBottom) || 0);
+      panel.style.maxHeight = `${full <= space ? space : wholeRows(rows, Math.min(MAX_VH * vh, space), edge)}px`;
       // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
       const drawn = panel.getBoundingClientRect().height;
       const top = up ? r.top - GAP - drawn : r.bottom + GAP;
@@ -279,7 +292,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
   let lastGroup: string | undefined;
   const panel = (
       <div
-        ref={panelRef}
+        ref={scrollRef}
         id={id}
         role="listbox"
         data-select-menu=""
@@ -300,7 +313,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-ink/10 bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
-          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5'
+          inset ? 'scroll-py-3 p-3' : 'scroll-py-1.5 p-1.5',
+          !inline && scrollFade(more, { axis: 'y' })
         )}
       >
         {search && (

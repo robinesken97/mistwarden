@@ -1167,7 +1167,6 @@ export default function InitiativeTracker({ phoneActions = 'menu' }: {
         <CharacterSheetViewerModal
           character={sheet.character}
           campaignId={campaign.id}
-          campaign={campaign}
           membership={membership}
           // Rolls from it reach the whole table, as from Roll... below,
           // or the GM alone for a combatant on a map the table is not on.
