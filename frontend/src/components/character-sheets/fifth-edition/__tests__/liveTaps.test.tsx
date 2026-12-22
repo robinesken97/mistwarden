@@ -204,7 +204,7 @@ describe('Cast', () => {
     const l = live();
     const sorcerer = caster({
       class: 'Sorcerer',
-      choices: ['subtle spell', 'quickened spell', 'careful spell'].map((option) => ({ feature: 'class:sorcerer:metamagic', option })),
+      choices: ['subtle spell', 'quickened spell', 'careful spell', 'twinned spell'].map((option) => ({ feature: 'class:sorcerer:metamagic', option })),
       featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 4, recharge: 'long' } }],
       spellcasting: { ability: 'charisma', spellSaveDC: 13, spellAttackBonus: 5, slots, spells: [{ name: 'Fireball', level: 3, prepared: true, ritual: false, concentration: false, castingTime: '1 action' }] },
     });
@@ -215,6 +215,8 @@ describe('Cast', () => {
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     // Careful Spell needs a save the sheet cannot read here (no library row): not offered.
     expect(within(picker).queryByRole('button', { name: 'Careful Spell' })).toBeNull();
+    // Twinned Spell fits Fireball as far as the sheet reads it, and is still not offered: without a target pick it would only spend points.
+    expect(within(picker).queryByRole('button', { name: 'Twinned Spell' })).toBeNull();
     await userEvent.click(within(picker).getByRole('button', { name: 'Subtle Spell' }));
     await userEvent.click(within(picker).getByRole('button', { name: 'Quickened Spell' }));
     expect(within(picker).getByRole('button', { name: 'Subtle Spell' })).toHaveAttribute('aria-pressed', 'false');

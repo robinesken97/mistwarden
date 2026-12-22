@@ -68,6 +68,8 @@ type Step = (typeof STEPS)[number];
 interface Flow { choice: Choice; step: Step | 'menu'; spend?: boolean }
 /** A description this short stands in the menu's row. */
 const SHORT_TEXT = 90;
+/** Not offered: their effect exists only in `combat.request`, which the sheet does not send, so the points would buy nothing. Back with target picking. */
+const NEEDS_TARGETS: ReadonlySet<Metamagic> = new Set<Metamagic>(['Careful Spell', 'Empowered Spell', 'Heightened Spell', 'Twinned Spell']);
 const slotLevelOf = (choice: Choice) => (typeof choice === 'number' ? choice : null);
 
 const signed = (n: number) => `${n < 0 ? '-' : '+'}${Math.abs(n)}`;
@@ -419,7 +421,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const castingOptions = (choice: Choice) => {
     const level = slotLevelOf(choice) ?? spell.level;
     const facts: CastFacts = { level, range: linked?.range ?? spell.range, duration, castingTime, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area };
-    const fitting = !slotless && sheet ? knownMetamagic(sheet).filter((o) => !metamagicProblem(o, facts)) : [];
+    const fitting = !slotless && sheet ? knownMetamagic(sheet).filter((o) => !NEEDS_TARGETS.has(o) && !metamagicProblem(o, facts)) : [];
     const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { level, damage: !!linked?.damage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
   };
