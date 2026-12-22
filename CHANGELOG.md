@@ -5,11 +5,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Added (the GM's buttons on a creature's stat block card)
-- Recharge entries (Fire Breath) show whether they are ready; rolling or using one spends it, and a spent one can be rolled or marked ready by hand.
-- "X/Day" entries show their uses left as on the character sheet; a long rest gives them back.
-- Legendary actions show how many are left, each with its cost and a Use button; Legendary Resistance has its count and a Use button.
-- The Multiattack's steps stand under it, each a tap to that attack's roll.
-- All of it is the GM's alone, and a second GM window follows.
+- What a creature can use stands among the roll buttons of its entry: Recharge entries (Fire Breath) with "Use", once spent with the d6 roll and "Ready"; "X/Day" entries and Legendary Resistance with "Use 2 of 3" and "Give back"; legendary actions with "Use" (or "Use 2 actions") and the number left beside the heading; the Multiattack with one button for each attack.
+- A used-up entry reads "Spent", and a recharge roll that failed stays with it ("Rolled 3, still spent.").
+- A long rest gives everything back; a new fight gives every creature its legendary actions back.
+- All of it is the GM's alone, and a second GM window follows; two windows that count at once both count.
+- A copied map or a scene template starts with fresh creatures.
+- Two "X/Day" entries that differ only in brackets ("Smite (Fire)" and "Smite (Cold)") count apart.
 
 ### Added (a cast puts its effect in force)
 - Casting a spell that only ever works on its caster (Divine Favor, Hunter's Mark, Branding Smite, False Life, Blink, Time Stop, Blur, Mislead, Spiritual Weapon, Delayed Blast Fireball) from the sheet starts its effect: under each weapon "Cast" becomes the running effect's switch, Hunter's Mark marks the creature selected on the map or offers "Mark" once one is. With Effects set to manual nothing starts by itself.

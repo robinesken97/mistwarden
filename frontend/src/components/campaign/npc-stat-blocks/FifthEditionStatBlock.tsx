@@ -61,29 +61,44 @@ export interface StatBlockSheetParts {
   onTurnList: boolean;
 }
 
-/** Roll buttons in two columns, under the line they roll from. A step without a roll is words in the same line (a Multiattack's). */
+export interface RollButton {
+  label: ReactNode;
+  /** What a tap rolls through `onRoll`; a button without one only does `onClick`. */
+  roll?: RollOption;
+  onClick?: () => void;
+  /** The dice a button without `roll` throws itself, for its symbol. */
+  die?: string;
+  disabled?: boolean;
+  /** Read out in place of the label, where that alone does not say of what. */
+  name?: string;
+}
+
+/** Buttons in two columns, under the line they belong to. */
 export function RollButtons({ rolls, onRoll, className = 'grid grid-cols-2 gap-2 py-1' }: {
-  rolls: Array<{ label: string; roll?: RollOption; after?: () => void }>;
+  rolls: RollButton[];
   onRoll: (expression: string, purpose: string) => void;
   className?: string;
 }) {
   if (rolls.length === 0) return null;
   return (
     <div className={className}>
-      {rolls.map(({ label, roll, after }, i) => (roll ? (
-        <button
-          key={`${i}:${roll.purpose}`}
-          type="button"
-          title={`Roll ${roll.expression}`}
-          onClick={() => { onRoll(roll.expression, roll.purpose); after?.(); }}
-          className="inline-flex h-8 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-lg border border-ink/15 bg-ink/5 px-3 text-xs font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand"
-        >
-          <Dices className="size-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{label}</span>
-        </button>
-      ) : (
-        <span key={i} className="font-semibold text-ink-secondary">{label}</span>
-      )))}
+      {rolls.map(({ label, roll, onClick, die, disabled, name }, i) => {
+        const dice = roll?.expression ?? die;
+        return (
+          <button
+            key={`${i}:${roll?.purpose ?? name}`}
+            type="button"
+            title={dice && `Roll ${dice}`}
+            aria-label={name}
+            disabled={disabled}
+            onClick={() => { if (roll) onRoll(roll.expression, roll.purpose); onClick?.(); }}
+            className="inline-flex h-8 pointer-coarse:h-11 min-w-0 items-center justify-center gap-2 rounded-lg border border-ink/15 bg-ink/5 px-3 text-xs font-semibold text-ink hover:bg-ink/10 focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-40 disabled:hover:bg-ink/5"
+          >
+            {dice && <Dices className="size-3.5 shrink-0" aria-hidden="true" />}
+            <span className="truncate">{label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -232,17 +247,29 @@ function ActionSection({ title, items, list, kind, onRoll, creature }: {
     <div>
       <div className="flex items-center gap-2 font-bold text-warning-ink uppercase tracking-wide border-b border-warning/20 pb-0.5 mb-1">
         {title}
-        {list === 'legendaryActions' && creature?.legendaryHead}
+        {list === 'legendaryActions' && creature?.legendaryCount}
       </div>
       <div className="space-y-1.5">
-        {items.map((item, i) => (
-          <div key={i} className="leading-snug">
-            <span className="font-semibold italic text-ink">{item.name}.</span>{' '}
-            <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown>{item.description}</Markdown></span>
-            {onRoll && kind && item.name && <RollButtons rolls={rollsOf(item)} onRoll={(expression, purpose) => { onRoll(expression, purpose); creature?.rolled(list, item); }} />}
-            {creature?.under(list, item)}
-          </div>
-        ))}
+        {list === 'legendaryActions' && creature && <RollButtons rolls={creature.legendaryButtons} onRoll={() => undefined} />}
+        {items.map((item, i) => {
+          // The GM's buttons stand in the same grid as the entry's rolls.
+          const gm = creature?.entry(list, item);
+          const buttons = [...(onRoll && kind && item.name ? rollsOf(item) : []), ...(gm?.buttons ?? [])];
+          return (
+            <div key={i} className="leading-snug">
+              <span className={`font-semibold italic ${gm?.spent ? 'text-ink-muted' : 'text-ink'}`}>{item.name}{!gm?.spent && '.'}</span>{' '}
+              {gm?.spent && <><span className="font-semibold text-warning-ink">Spent</span>.{' '}</>}
+              <span className="prose-notes text-ink-secondary [&_p]:inline"><Markdown>{item.description}</Markdown></span>
+              <RollButtons
+                rolls={buttons}
+                onRoll={(expression, purpose) => { onRoll?.(expression, purpose); creature?.rolled(list, item); }}
+                // Three with the GM's among them stand in one row where they fit, so the card does not grow by a row for one.
+                {...(gm?.buttons.length && buttons.length > 2 ? { className: 'flex flex-wrap gap-2 py-1 *:flex-auto *:px-2' } : {})}
+              />
+              {gm?.note && <div className="text-ink-muted">{gm.note}</div>}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

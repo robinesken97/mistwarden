@@ -70,8 +70,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         onClose={() => { close(first.token.id); setHeight('half'); }}
         edges={{ top: '3.25rem', bottom: 'calc(57px + env(safe-area-inset-bottom))' }}
       >
-        {/* The sheet's surface is the dark themes' fill: its soft buttons take the step above, or they would not show. */}
-        <Block className="px-4 pb-4 [--color-fill:var(--color-fill-on)]">
+        <Block className="px-4 pb-4">
           <Hint>{squareOf(first.token)}</Hint>
           {body(first.token, first.statBlock)}
         </Block>
@@ -101,9 +100,8 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
 function CardBody({ token, statBlock, gameSystem, onRoll }: {
   token: Token; statBlock: NonNullable<Token['statBlock']>; gameSystem: GameSystem | null; onRoll: StatBlockCardsProps['onRoll'];
 }) {
-  const roll = (expression: string, purpose: string) => onRoll(token, expression, purpose);
-  const creature = useCreatureParts(token, gameSystem, roll);
-  return <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={roll} creature={creature} />;
+  const creature = useCreatureParts(token, gameSystem);
+  return <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={(expression, purpose) => onRoll(token, expression, purpose)} creature={creature} />;
 }
 
 function StatCard({ name, square, pinned, onPin, onClose, children }: {

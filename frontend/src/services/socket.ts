@@ -121,11 +121,11 @@ export type FormViewAck = {
 export interface CreatureUpdateRequest {
   mapId: string;
   tokenId: string;
-  recharge?: { key: string; ready: boolean };
-  legendary?: { spend: string } | { used: number };
+  recharge?: { key: string; ready: boolean; rolled?: number };
+  legendary?: { spend: string } | { used: number } | { step: 1 | -1 };
   legendaryMax?: number | null;
-  resistance?: { spend: true } | { used: number };
-  daily?: { key: string; used: number };
+  resistance?: { spend: true } | { used: number } | { step: 1 | -1 };
+  daily?: { key: string } & ({ used: number } | { step: 1 | -1 });
   clearDamage?: true;
 }
 export type CreatureAck = { ok: true; creature: unknown } | { ok: false; error: string };

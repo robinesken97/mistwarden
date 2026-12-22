@@ -1,8 +1,8 @@
 // ============================================
 // The GM's controls for what the server keeps of a stat block creature
 // (backend services/creatureCombat.ts): Recharge, X/Day, legendary actions,
-// Legendary Resistance and the Multiattack's steps, under the entries of the
-// card's 5E block (FifthEditionStatBlock). The server reads the stat block;
+// Legendary Resistance and the Multiattack's steps, as buttons in the grids of
+// the card's 5E block (FifthEditionStatBlock). The server reads the stat block;
 // what it does not name gets no control. GM only (StatBlockCards).
 // ============================================
 
@@ -13,11 +13,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { rollForResult, tokenRollFields, useTableRoll } from '@/hooks/useTableRoll';
 import { actionRolls } from '@/utils/npcRolls';
-import Button from '@/components/ui/Button';
-import { DieButton } from '@/components/ui/DieButton';
-import { Row } from '@/components/ui/Row';
-import { UsesPill } from '@/components/character-sheets/fifth-edition/components/FeatureGroups';
-import { RollButtons } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
+import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 
 export type EntryList = 'traits' | 'actions' | 'bonusActions' | 'reactions' | 'legendaryActions';
 type Entry = { name: string; description: string };
@@ -26,41 +22,43 @@ type Count = { max: number; used: number; left: number };
 
 /** The creature as `token.creature.get` and `.state` send it (backend utils/creatureState.ts, the fields used here). */
 export interface CreatureView {
-  recharge: Array<Ref & { recharge: { min: number } | { rest: 'short' | 'long' }; ready: boolean }>;
+  recharge: Array<Ref & { recharge: { min: number } | { rest: 'short' | 'long' }; ready: boolean; rolled?: number }>;
   daily: Array<Ref & Count>;
-  legendary: { max: number | null; used: number; left: number | null; actions: Array<{ name: string; cost: number }> } | null;
+  legendary: { max: number | null; used: number; left: number | null; actions: Array<{ name: string; key: string; cost: number }> } | null;
   legendaryResistance: Count | null;
   multiattack: { text: string; steps: Array<{ count: number; label: string; action: string | null }> } | null;
 }
 
-/** What the card's block draws under its lines. */
+/** What the card's block draws for the GM. */
 export interface CreatureParts {
-  under: (list: EntryList, item: Entry) => ReactNode;
-  legendaryHead: ReactNode;
+  /** The buttons of an entry, whether it is used up, and the line under it. */
+  entry: (list: EntryList, item: Entry) => { buttons: RollButton[]; spent: boolean; note?: string };
+  /** What is left, beside the Legendary Actions heading. */
+  legendaryCount: ReactNode;
+  /** The buttons of the legendary actions as a whole, above them. */
+  legendaryButtons: RollButton[];
   /** A roll of the entry was made: a ready Recharge entry is spent by it. */
   rolled: (list: EntryList, item: Entry) => void;
 }
 
-const plural = (n: number) => (n === 1 ? '1 action' : `${n} actions`);
+/** "Use" with what is left, muted. */
+const countLabel = ({ left, max }: Count): ReactNode => <>Use <span className="text-ink-muted">{left} of {max}</span></>;
 
-function rechargeWords(recharge: CreatureView['recharge'][number]['recharge']): string {
-  if ('rest' in recharge) return recharge.rest === 'short' ? 'Recharges after a short or long rest.' : 'Recharges after a long rest.';
-  return `Recharges on ${recharge.min < 6 ? `${recharge.min}-6` : 6}.`;
+/** A counted entry's buttons: one use, and once one is spent what gives it back. */
+function countButtons(key: string, count: Count, step: (by: 1 | -1) => void): RollButton[] {
+  return [
+    { label: countLabel(count), name: `Use ${count.left} of ${count.max}: ${key}`, disabled: count.left === 0, onClick: () => step(1) },
+    ...(count.used > 0 ? [{ label: 'Give back', name: `Give back: ${key}`, onClick: () => step(-1) }] : []),
+  ];
 }
 
 /** The controls of this token's creature, or undefined: not 5E, a character's token, or nothing answered. */
-export function useCreatureParts(
-  token: Token,
-  gameSystem: GameSystem | null,
-  onRoll: (expression: string, purpose: string) => void,
-): CreatureParts | undefined {
+export function useCreatureParts(token: Token, gameSystem: GameSystem | null): CreatureParts | undefined {
   const { socket, joinedEpoch } = useWebSocket();
   const tableRoll = useTableRoll(socket);
   const mapId = useGameStore((s) => s.tokensMapId);
   const wanted = gameSystem === 'FIFTH_EDITION' && !token.characterId;
   const [view, setView] = useState<CreatureView | null>(null);
-  /** The last recharge roll made here, shown while the entry stands as it left it. */
-  const [last, setLast] = useState<{ key: string; ready: boolean; result: number } | null>(null);
   const [rolling, setRolling] = useState(false);
 
   useEffect(() => {
@@ -94,109 +92,63 @@ export function useCreatureParts(
     setRolling(true);
     const event = await rollForResult(socket, tableRoll, { expression: '1d6', purpose: `Recharge: ${entry.name}`, secret: true, ...tokenRollFields(token.id, mapId) });
     setRolling(false);
-    if (!event) return;
-    const ready = event.result >= min;
-    setLast({ key: entry.key, ready, result: event.result });
-    if (ready) send({ recharge: { key: entry.key, ready: true } });
+    // A roll that falls short is kept with the entry, so every window of the GM's shows it.
+    if (event) send({ recharge: { key: entry.key, ready: event.result >= min, rolled: event.result } });
   };
 
-  /** A count with what spends one and, once one is spent, what gives it back. */
-  const countRow = (title: string, used: number, giveBack: () => void, use?: ReactNode) => (
-    <Row
-      flush
-      title={title}
-      trailing={(used > 0 || use) && <>
-        {used > 0 && <Button variant="soft" onClick={giveBack}>Give back</Button>}
-        {use}
-      </>}
-    />
-  );
-
-  const rechargeRow = (list: EntryList, item: Entry) => {
-    const entry = rechargeOf(list, item);
-    if (!entry) return null;
+  const rechargeButtons = (entry: CreatureView['recharge'][number]): RollButton[] => {
     const { key, ready, recharge } = entry;
-    return (
-      <Row
-        flush
-        title={ready ? 'Ready.' : rechargeWords(recharge)}
-        line={last?.key === key && last.ready === ready ? `Rolled ${last.result}.` : undefined}
-        trailing={ready ? (
-          <Button variant="soft" aria-label={`Use ${key}`} onClick={() => send({ recharge: { key, ready: false } })}>Use</Button>
-        ) : <>
-          {'min' in recharge && <DieButton expression="1d6" aria-label={`Roll to recharge ${key}`} title="Roll 1d6 to recharge." disabled={rolling} onClick={() => void rollRecharge(entry, recharge.min)} />}
-          <Button variant="soft" aria-label={`${key} is ready`} onClick={() => send({ recharge: { key, ready: true } })}>Ready</Button>
-        </>}
-      />
-    );
-  };
-
-  const dailyRow = (list: EntryList, item: Entry) => {
-    const entry = view.daily.find((d) => d.list === list && d.name === item.name);
-    if (!entry) return null;
-    return (
-      <Row
-        flush
-        title="Uses left"
-        trailing={<UsesPill name={entry.key} uses={{ max: entry.max, used: entry.used, recharge: 'long' }} onSet={(used) => send({ daily: { key: entry.key, used } })} />}
-      />
-    );
-  };
-
-  const resistanceRow = (list: EntryList, item: Entry) => {
-    const r = view.legendaryResistance;
-    if (!r || list !== 'traits' || !/^Legendary Resistance\b/i.test(item.name)) return null;
-    return countRow(`${r.left} of ${r.max} left.`, r.used, () => send({ resistance: { used: r.used - 1 } }),
-      <Button variant="soft" aria-label="Use Legendary Resistance" disabled={r.left === 0} onClick={() => send({ resistance: { spend: true } })}>Use</Button>);
+    if (ready) return [{ label: 'Use', name: `Use: ${key}`, onClick: () => send({ recharge: { key, ready: false } }) }];
+    const words = 'min' in recharge ? `Recharge ${recharge.min < 6 ? `${recharge.min}-6` : 6}` : '';
+    return [
+      ...('min' in recharge ? [{ label: words, name: `${words}: ${key}`, die: '1d6', disabled: rolling, onClick: () => void rollRecharge(entry, recharge.min) }] : []),
+      { label: 'Ready', name: `Ready: ${key}`, onClick: () => send({ recharge: { key, ready: true } }) },
+    ];
   };
 
   const legendary = view.legendary?.max != null ? view.legendary : null;
-  const legendaryRow = (list: EntryList, item: Entry) => {
-    const action = list === 'legendaryActions' ? legendary?.actions.find((a) => a.name === item.name) : undefined;
-    if (!action) return null;
-    return (
-      <Row
-        flush
-        title={`Costs ${plural(action.cost)}.`}
-        trailing={<Button variant="soft" aria-label={`Use ${action.name}`} disabled={action.cost > (legendary!.left ?? 0)} onClick={() => send({ legendary: { spend: action.name } })}>Use</Button>}
-      />
-    );
-  };
 
-  // Each step a tap to its attack's roll; a step no attack of the block answers stays words.
-  const multiattackRow = (list: EntryList, item: Entry) => {
+  // Each step's attack to tap, as often as it is made (above three, once with the number); a step no roll answers gets none.
+  const multiattackButtons = (list: EntryList, item: Entry): RollButton[] => {
     const multi = view.multiattack;
-    if (!multi || (list !== 'actions' && list !== 'bonusActions') || !/^Multiattack\b/i.test(item.name.trim()) || item.description.trim() !== multi.text) return null;
-    const steps = multi.steps.map((step) => {
+    if (!multi || (list !== 'actions' && list !== 'bonusActions') || !/^Multiattack\b/i.test(item.name.trim()) || item.description.trim() !== multi.text) return [];
+    return multi.steps.flatMap((step) => {
       const found = ([['actions', 'Action'], ['bonusActions', 'Bonus Action']] as const).flatMap(([l, kind]) => {
         const entry = token.statBlock?.[l]?.find((e) => e.name === step.action);
         return entry ? [{ l, kind, entry }] : [];
       })[0];
-      const rolls = found && actionRolls(found.entry, found.kind);
-      const roll = rolls?.attack ?? rolls?.damage[0];
-      const words = found ? found.entry.name.replace(/\s*\([^)]*\)\s*$/, '') : step.label;
-      return {
-        label: step.count > 1 ? `${step.count} × ${words}` : words,
-        roll,
-        after: found && (() => rolled(found.l, found.entry)),
-      };
+      if (!found) return [];
+      const rolls = actionRolls(found.entry, found.kind);
+      const roll = rolls.attack ?? rolls.damage[0];
+      if (!roll) return [];
+      const words = found.entry.name.replace(/\s*\([^)]*\)\s*$/, '');
+      const button = { label: step.count > 3 ? `${step.count} × ${words}` : words, roll, onClick: () => rolled(found.l, found.entry) };
+      return Array.from({ length: step.count > 3 ? 1 : step.count }, () => button);
     });
-    return steps.some((s) => s.roll) ? <RollButtons rolls={steps} onRoll={onRoll} className="flex flex-wrap items-center gap-2 py-1" /> : null;
   };
 
   return {
-    under: (list, item) => {
-      const rows = [multiattackRow(list, item), rechargeRow(list, item), dailyRow(list, item), resistanceRow(list, item), legendaryRow(list, item)].filter(Boolean);
-      // The sheet's uses pill draws its focus ring in the sheet's accent, which a card has none of.
-      return rows.length > 0 && <div className="pt-1 pb-2 [--sheet-accent:var(--color-brand)]">{rows.map((row, i) => <div key={i}>{row}</div>)}</div>;
+    entry: (list, item) => {
+      const recharge = rechargeOf(list, item);
+      const daily = view.daily.find((d) => d.list === list && d.name === item.name);
+      const resistance = list === 'traits' && /^Legendary Resistance\b/i.test(item.name) ? view.legendaryResistance : null;
+      const action = list === 'legendaryActions' ? legendary?.actions.find((a) => a.name === item.name) : undefined;
+      const words = action && action.cost > 1 ? `Use ${action.cost} actions` : 'Use';
+      return {
+        buttons: [
+          ...multiattackButtons(list, item),
+          ...(recharge ? rechargeButtons(recharge) : []),
+          ...(daily ? countButtons(daily.key, daily, (step) => send({ daily: { key: daily.key, step } })) : []),
+          ...(resistance ? countButtons('Legendary Resistance', resistance, (step) => send({ resistance: { step } })) : []),
+          ...(action ? [{ label: words, name: `${words}: ${action.key}`, disabled: action.cost > (legendary!.left ?? 0), onClick: () => send({ legendary: { spend: action.key } }) }] : []),
+        ],
+        spent: recharge?.ready === false || daily?.left === 0 || resistance?.left === 0,
+        note: recharge?.rolled ? `Rolled ${recharge.rolled}, still spent.` : undefined,
+      };
     },
     // In the block's head line, where a count stands beside its title.
-    legendaryHead: legendary && <>
-      <span className="font-normal normal-case tracking-normal text-ink-muted">{`${legendary.left} of ${legendary.max} left.`}</span>
-      {legendary.used > 0 && (
-        <Button variant="soft-ghost" className="-my-3.5 -mr-4 ml-auto normal-case tracking-normal" onClick={() => send({ legendary: { used: legendary.used - 1 } })}>Give back</Button>
-      )}
-    </>,
+    legendaryCount: legendary && <span className="font-normal normal-case tracking-normal text-ink-muted">{`${legendary.left} of ${legendary.max} left`}</span>,
+    legendaryButtons: legendary && legendary.used > 0 ? [{ label: 'Give back', name: 'Give back: legendary action', onClick: () => send({ legendary: { step: -1 } }) }] : [],
     rolled,
   };
 }

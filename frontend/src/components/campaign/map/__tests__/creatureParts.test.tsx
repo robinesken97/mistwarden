@@ -5,9 +5,10 @@ import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
+// The server's own reading and counting, so that a button sends what the server takes.
+import { applyCreatureUpdate, creatureView, type CreatureCombatState } from '../../../../../../backend/src/utils/creatureState';
 import StatBlockCards from '../StatBlockCards';
 import { useStatBlockCards } from '../statCardSlots';
-import type { CreatureView } from '../creatureParts';
 
 const block = {
   ac: 19, speed: '40 ft.', abilities: { str: 27, dex: 10, con: 25, int: 16, wis: 13, cha: 21 },
@@ -20,24 +21,9 @@ const block = {
     { name: 'Fire Breath (Recharge 5-6)', description: 'Each creature in that area takes 63 (18d6) fire damage.' },
     { name: 'Healing Touch (3/Day)', description: 'The dragon touches another creature.' },
   ],
+  legendaryDescription: 'The dragon can take 3 legendary actions, choosing from the options below.',
   legendaryActions: [{ name: 'Detect', description: 'The dragon makes a Perception check.' }, { name: 'Wing Attack (Costs 2 Actions)', description: 'The dragon beats its wings.' }],
 };
-
-const creature = (over: Partial<CreatureView> = {}): CreatureView => ({
-  recharge: [{ list: 'actions', name: 'Fire Breath (Recharge 5-6)', key: 'Fire Breath', recharge: { min: 5 }, ready: true }],
-  daily: [{ list: 'actions', name: 'Healing Touch (3/Day)', key: 'Healing Touch', max: 3, used: 0, left: 3 }],
-  legendary: { max: 3, used: 2, left: 1, actions: [{ name: 'Detect', cost: 1 }, { name: 'Wing Attack (Costs 2 Actions)', cost: 2 }] },
-  legendaryResistance: { max: 3, used: 0, left: 3 },
-  multiattack: {
-    text: block.actions[0].description,
-    steps: [
-      { count: 1, label: 'Frightful Presence', action: 'Frightful Presence' },
-      { count: 1, label: 'bite', action: 'Bite' },
-      { count: 2, label: 'claws', action: 'Claw' },
-    ],
-  },
-  ...over,
-});
 
 const dragon = (over: Partial<Token> = {}): Token => ({
   id: 'dragon', name: 'Dragon', characterId: null, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 3, height: 3 }, layer: TokenLayer.TOKEN,
@@ -45,9 +31,11 @@ const dragon = (over: Partial<Token> = {}): Token => ({
   hp: null, showHpBar: false, initiative: null, statBlock: block, ...over,
 } as Token);
 
-type State = { mapId: string; tokenId: string; creature: CreatureView };
+type State = { mapId: string; tokenId: string; creature: unknown };
 let heard: ((m: State) => void) | null;
 let rolled: ((e: { id: string; result: number }) => void) | null;
+let state: CreatureCombatState;
+const answer = () => ({ ok: true, creature: creatureView(block, state) });
 const socket = {
   getCreature: vi.fn(),
   updateCreature: vi.fn(),
@@ -56,11 +44,11 @@ const socket = {
   off: vi.fn(),
   rollDice: vi.fn(),
 };
-const answer = (view: CreatureView) => ({ ok: true, creature: view });
 
 const onRoll = vi.fn();
-function open(token = dragon(), view = creature()) {
-  socket.getCreature.mockResolvedValue(answer(view));
+function open(stored: CreatureCombatState = {}, token = dragon()) {
+  state = stored;
+  socket.getCreature.mockImplementation(async () => answer());
   useGameStore.getState().setTokens([token], 'map1');
   useStatBlockCards.setState({ cards: [], slots: 2 });
   render(
@@ -72,90 +60,134 @@ function open(token = dragon(), view = creature()) {
   );
   act(() => { useStatBlockCards.getState().open(token.id); });
 }
-const change = (n = 1) => socket.updateCreature.mock.calls[n - 1][0];
+const sent = () => socket.updateCreature.mock.calls.map(([{ mapId: _m, tokenId: _t, ...change }]) => change);
+const button = (name: string) => screen.getByRole('button', { name });
+const press = async (name: string) => { await act(async () => { fireEvent.click(button(name)); }); };
 
 beforeEach(() => {
   vi.clearAllMocks();
   heard = rolled = null;
-  socket.updateCreature.mockImplementation(async () => ({ ok: false, error: '' }));
+  socket.updateCreature.mockImplementation(async ({ mapId: _m, tokenId: _t, ...change }) => {
+    const next = applyCreatureUpdate(block, state, change);
+    if ('error' in next) return { ok: false, error: next.error };
+    state = next.state;
+    return answer();
+  });
 });
 
 describe("the GM's controls on a stat block card", () => {
-  it('shows what is left, and each button sends its change', async () => {
+  it('stand in the button grid of their entry, with what is left on them and no lines of their own', async () => {
     open();
-    await screen.findByText('Ready.');
-    expect(screen.getByText('3 of 3 left.')).toBeInTheDocument();
-    expect(screen.getByText('1 of 3 left.')).toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Use: Fire Breath' });
+    expect(button('Use: Fire Breath').parentElement).toBe(button('Damage 18d6').parentElement);
+    expect(button('Use 3 of 3: Legendary Resistance')).toHaveTextContent('Use 3 of 3');
+    expect(button('Use: Detect')).toHaveTextContent(/^Use$/);
+    expect(button('Use 2 actions: Wing Attack')).toHaveTextContent('Use 2 actions');
+    expect(screen.getByText('3 of 3 left')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Give back|^Ready/ })).toBeNull();
+    expect(screen.queryByText(/Ready\.|Costs 1 action|Uses left|Spent/)).toBeNull();
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Use Fire Breath' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Spend a use of Healing Touch, 3 of 3 left' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Use Legendary Resistance' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Use Detect' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Give back' }));
-    expect(screen.getByRole('button', { name: 'Use Wing Attack (Costs 2 Actions)' })).toBeDisabled();
-    expect(socket.updateCreature.mock.calls.map(([c]) => c)).toEqual([
-      { mapId: 'map1', tokenId: 'dragon', recharge: { key: 'Fire Breath', ready: false } },
-      { mapId: 'map1', tokenId: 'dragon', daily: { key: 'Healing Touch', used: 1 } },
-      { mapId: 'map1', tokenId: 'dragon', resistance: { spend: true } },
-      { mapId: 'map1', tokenId: 'dragon', legendary: { spend: 'Detect' } },
-      { mapId: 'map1', tokenId: 'dragon', legendary: { used: 1 } },
+  it('a legendary action that costs more than one is taken by its key, and given back a step at a time', async () => {
+    open();
+    await screen.findByRole('button', { name: 'Use: Detect' });
+    await press('Use 2 actions: Wing Attack');
+    expect(screen.getByText('1 of 3 left')).toBeInTheDocument();
+    expect(button('Use 2 actions: Wing Attack')).toBeDisabled();
+    await press('Give back: legendary action');
+    expect(screen.getByText('2 of 3 left')).toBeInTheDocument();
+    expect(sent()).toEqual([{ legendary: { spend: 'Wing Attack' } }, { legendary: { step: -1 } }]);
+  });
+
+  it('counts go out as steps, so two taps on one view count twice', async () => {
+    socket.updateCreature.mockImplementation(async () => ({ ok: false, error: '' }));
+    open({ resistanceUsed: 1, dailyUsed: { 'Healing Touch': 1 } });
+    await screen.findByRole('button', { name: 'Use 2 of 3: Legendary Resistance' });
+    await press('Use 2 of 3: Legendary Resistance');
+    await press('Give back: Legendary Resistance');
+    await press('Use 2 of 3: Healing Touch');
+    await press('Use 2 of 3: Healing Touch');
+    await press('Give back: Healing Touch');
+    expect(sent()).toEqual([
+      { resistance: { step: 1 } }, { resistance: { step: -1 } },
+      { daily: { key: 'Healing Touch', step: 1 } }, { daily: { key: 'Healing Touch', step: 1 } }, { daily: { key: 'Healing Touch', step: -1 } },
     ]);
   });
 
-  it('a Multiattack step rolls its attack, one without an attack stays words', async () => {
+  it('an entry at none is off and marked Spent', async () => {
+    open({ dailyUsed: { 'Healing Touch': 3 } });
+    expect(await screen.findByRole('button', { name: 'Use 0 of 3: Healing Touch' })).toBeDisabled();
+    expect(screen.getByText('Spent')).toHaveClass('text-warning-ink');
+    expect(screen.getByText('Healing Touch (3/Day)')).toHaveClass('text-ink-muted');
+  });
+
+  it('Multiattack has a button for each attack, and none for a step without a roll', async () => {
     open();
-    fireEvent.click(await screen.findByRole('button', { name: '2 × Claw' }));
+    const claws = await screen.findAllByRole('button', { name: 'Claw' });
+    expect(claws).toHaveLength(2);
+    expect(screen.queryByText('Frightful Presence', { selector: 'span.text-ink-secondary' })).toBeNull();
+    fireEvent.click(claws[1]);
     expect(onRoll.mock.calls.map(([t, e, p]) => [t.id, e, p])).toEqual([['dragon', '1d20+14', 'Claw Attack']]);
-    expect(screen.queryByRole('button', { name: 'Frightful Presence' })).toBeNull();
-    expect(screen.getByText('Frightful Presence', { selector: 'span' })).toBeInTheDocument();
   });
 
   it("rolling the breath's damage spends it", async () => {
     open();
-    await screen.findByText('Ready.');
-    fireEvent.click(screen.getByRole('button', { name: 'Damage 18d6' }));
-    expect(change()).toMatchObject({ recharge: { key: 'Fire Breath', ready: false } });
+    await screen.findByRole('button', { name: 'Use: Fire Breath' });
+    await press('Damage 18d6');
+    expect(sent()).toEqual([{ recharge: { key: 'Fire Breath', ready: false } }]);
+    expect(screen.getByText('Spent')).toBeInTheDocument();
   });
 
-  it('spent: says when it is back, and a roll that reaches it makes it ready', async () => {
-    const spent = creature({ recharge: [{ ...creature().recharge[0], ready: false }] });
+  it('a roll by hand that falls short is kept with the entry, one that reaches brings it back', async () => {
     socket.rollDice.mockImplementation(async () => { setTimeout(() => rolled?.({ id: 'r1', result: 3 }), 0); return { ok: true, id: 'r1' }; });
-    open(dragon(), spent);
-    await screen.findByText('Recharges on 5-6.');
-    fireEvent.click(screen.getByRole('button', { name: 'Roll to recharge Fire Breath' }));
-    await screen.findByText('Rolled 3.');
+    open({ spent: ['Fire Breath'] });
+    await screen.findByRole('button', { name: 'Recharge 5-6: Fire Breath' });
+    fireEvent.click(button('Recharge 5-6: Fire Breath'));
+    await screen.findByText('Rolled 3, still spent.');
     expect(socket.rollDice.mock.calls[0][0]).toMatchObject({ expression: '1d6', purpose: 'Recharge: Fire Breath (Recharge 5-6)', secret: true, tokenId: 'dragon', mapId: 'map1' });
-    expect(socket.updateCreature).not.toHaveBeenCalled();
 
     socket.rollDice.mockImplementation(async () => { setTimeout(() => rolled?.({ id: 'r2', result: 5 }), 0); return { ok: true, id: 'r2' }; });
-    fireEvent.click(screen.getByRole('button', { name: 'Roll to recharge Fire Breath' }));
-    await waitFor(() => expect(socket.updateCreature).toHaveBeenCalled());
-    expect(change()).toMatchObject({ recharge: { key: 'Fire Breath', ready: true } });
-    fireEvent.click(screen.getByRole('button', { name: 'Fire Breath is ready' }));
-    expect(change(2)).toMatchObject({ recharge: { key: 'Fire Breath', ready: true } });
+    fireEvent.click(button('Recharge 5-6: Fire Breath'));
+    await screen.findByRole('button', { name: 'Use: Fire Breath' });
+    expect(screen.queryByText(/Rolled/)).toBeNull();
+    expect(sent()).toEqual([{ recharge: { key: 'Fire Breath', ready: false, rolled: 3 } }, { recharge: { key: 'Fire Breath', ready: true, rolled: 5 } }]);
+  });
+
+  it("shows the server's roll at the turn's start in place of an older one by hand", async () => {
+    open({ spent: ['Fire Breath'], rechargeRolled: { 'Fire Breath': 2 } });
+    await screen.findByText('Rolled 2, still spent.');
+    state = { spent: ['Fire Breath'], rechargeRolled: { 'Fire Breath': 4 } };
+    act(() => heard!({ mapId: 'map1', tokenId: 'dragon', creature: creatureView(block, state) }));
+    expect(screen.getByText('Rolled 4, still spent.')).toBeInTheDocument();
+    expect(screen.queryByText('Rolled 2, still spent.')).toBeNull();
+    await press('Ready: Fire Breath');
+    expect(screen.queryByText(/Rolled|Spent/)).toBeNull();
   });
 
   it('follows a change another window made, and only for this token', async () => {
     open();
-    await screen.findByText('3 of 3 left.');
-    act(() => heard!({ mapId: 'map1', tokenId: 'other', creature: creature({ legendaryResistance: { max: 3, used: 3, left: 0 } }) }));
-    expect(screen.queryByText('0 of 3 left.')).toBeNull();
-    act(() => heard!({ mapId: 'map1', tokenId: 'dragon', creature: creature({ legendaryResistance: { max: 3, used: 3, left: 0 } }) }));
-    expect(screen.getByText('0 of 3 left.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Use Legendary Resistance' })).toBeDisabled();
+    await screen.findByRole('button', { name: 'Use 3 of 3: Legendary Resistance' });
+    const spent = creatureView(block, { resistanceUsed: 3 });
+    act(() => heard!({ mapId: 'map1', tokenId: 'other', creature: spent }));
+    expect(screen.queryByRole('button', { name: 'Use 0 of 3: Legendary Resistance' })).toBeNull();
+    act(() => heard!({ mapId: 'map1', tokenId: 'dragon', creature: spent }));
+    expect(button('Use 0 of 3: Legendary Resistance')).toBeDisabled();
   });
 
-  it('a block the server reads nothing in, a refused answer and a character token look as before', async () => {
-    open(dragon(), creature({ recharge: [], daily: [], legendary: null, legendaryResistance: null, multiattack: null }));
+  it('a block the server reads nothing in and a refused answer look as before', async () => {
+    const plain = { ac: 10, speed: '30 ft.', abilities: block.abilities, actions: [block.actions[1]] };
+    socket.getCreature.mockImplementation(async () => ({ ok: true, creature: creatureView(plain, {}) }));
+    open({}, dragon({ statBlock: plain }));
+    socket.getCreature.mockImplementation(async () => ({ ok: true, creature: creatureView(plain, {}) }));
     await waitFor(() => expect(socket.getCreature).toHaveBeenCalledWith('map1', 'dragon'));
     const card = screen.getByRole('region', { name: 'Dragon stat block' });
     expect(within(card).queryByRole('button', { name: /^Use|ready|recharge|Give back/i })).toBeNull();
-    expect(within(card).queryByText(/left\.|Costs 1 action\./)).toBeNull();
+    expect(within(card).queryByText(/left|Spent/)).toBeNull();
   });
 
   it('a character token is not asked about', () => {
-    open(dragon({ characterId: 'c1' }));
+    open({}, dragon({ characterId: 'c1' }));
     expect(socket.getCreature).not.toHaveBeenCalled();
-    expect(screen.queryByText('Ready.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Use: Fire Breath' })).toBeNull();
   });
 });
