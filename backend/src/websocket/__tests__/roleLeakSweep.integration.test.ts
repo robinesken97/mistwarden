@@ -1360,6 +1360,53 @@ describe('a spell\'s mark on a hidden creature', () => {
 });
 
 /**
+ * Dispel Magic on a spell the Warden (the GM's NPC sheet) cast on the orc at 9th level: the check's DC is 10 + that level, which
+ * no player is told (services/effects.ts levelTold). Alice casts it, then the GM; the total and whether it ended stay known.
+ */
+describe('the check of Dispel Magic on a spell whose level no player is told', () => {
+  const LEVEL_FORMS: Forms = { 'text dc': /DC 19\b/, 'json dc': /"dc":19\b/, 'json level': /"spellLevel":9\b/ };
+  const told = {} as Record<Who, string>;
+  const answers = {} as Record<'alice' | 'gm', Awaited<ReturnType<typeof ask>> & { check?: { total: number } }>;
+
+  beforeAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersSeeTargetNumbers: false } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), spellcasting: { ability: 'intelligence' } }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const from = new Date();
+    for (const who of ['alice', 'gm'] as const) {
+      const put = await ask('gm', 'effect.apply', { targets: [{ tokenId: 'orc' }], sourceTokenId: 'warden', effect: { ...srdSpellEffect('Barkskin'), spellLevel: 9 } }) as { applied?: string[] };
+      const cast = who === 'gm' ? { checkBonus: 0 } : { casterCharacterId: wizardId, slotSpent: true };
+      answers[who] = await ask(who, 'effect.dispel', { id: put.applied![0], slotLevel: 3, ...cast }) as (typeof answers)['alice'];
+    }
+    await barrier();
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await barrier();
+    for (const who of WHO) {
+      const agent = request.agent(app);
+      expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+      // After a reload: what this stretch left in the two histories.
+      const since = <T extends { createdAt?: string; timestamp?: string }>(rows: T[]) => rows.filter((r) => new Date(r.createdAt ?? r.timestamp ?? 0) >= from);
+      const { rolls } = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Array<{ createdAt: string }> };
+      const { messages } = (await agent.get(`/api/campaigns/${campaignId}/messages?limit=100`).expect(200)).body as { messages: Array<{ createdAt: string }> };
+      expect(since(rolls).length).toBeGreaterThan(0);
+      told[who] = JSON.stringify([heard[who], since(rolls), since(messages), who === 'alice' || who === 'gm' ? answers[who] : null]);
+    }
+  });
+  afterAll(() => prisma.activeEffect.deleteMany({ where: { campaignId } }));
+
+  it('tells the GM every form the check below looks for, and the caster the total', () => {
+    expect(found(told.gm, LEVEL_FORMS)).toEqual(every(LEVEL_FORMS));
+    expect(answers.alice).toMatchObject({ ok: true, check: { total: expect.any(Number) } });
+  });
+
+  it.each(MEMBERS)('%s is told neither the DC nor the level', (who) => {
+    expect(found(told[who], LEVEL_FORMS)).toEqual([]);
+  });
+});
+
+/**
  * Found before the release (2026-12-19): a roll copy named its creature to a member the map does not send that creature
  * (services/dice.ts), live for a plain stat block's combat roll, in the history for an NPC sheet's too. A roll now names
  * its creature per reader as the combat event names its actor (services/combatEventView.ts). On a lit map with a wall,
