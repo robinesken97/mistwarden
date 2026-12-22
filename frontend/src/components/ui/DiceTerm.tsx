@@ -67,7 +67,7 @@ export default function DiceTerm({ groups, size, tap = true, after, className }:
             {formatFormula(g.expression).split(/(d\d+)/i).map((s, k) => s && (
               <span key={k} className={k % 2 ? 'font-medium text-ink-secondary' : 'font-bold text-ink'}>
                 {/* The space before a modifier is the sketch's 4 px in every font; copied text keeps it. */}
-                {s.startsWith(' ') ? <><span className="text-[0rem]"> </span><span className="ml-1">{s.slice(1)}</span></> : s}
+                {s.startsWith(' ') ? <><span className="inline-block w-0 whitespace-pre"> </span><span className="ml-1">{s.slice(1)}</span></> : s}
               </span>
             ))}
             {type
