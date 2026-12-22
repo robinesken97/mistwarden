@@ -16,16 +16,17 @@ export interface CastRow {
   left: string;
 }
 
-export default function CastMenu({ name, verb = 'Cast', note, rows, onChoose }: { name: string; /** What a row does with it. */ verb?: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; onChoose: (choice: CastRow['choice']) => void }) {
+export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoose }: { name: string; /** What a row does with it. */ verb?: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; /** Under the rows, in their columns (a subgrid of them). */ foot?: React.ReactNode; onChoose: (choice: CastRow['choice']) => void }) {
   const noteId = useId();
   // Columns only for what some row has: a symbol keeps its own, beside the words, so every symbol stands on one line down the menu. The words
   // stay on the middle (a track as wide as the symbol's mirrors it), the two 1fr tracks take the room of the phone sheet.
   const symbols = rows.some((row) => row.what?.symbol);
   const list = useRef<HTMLDivElement>(null);
+  const columns = useRef<HTMLDivElement>(null);
   // WebKit keeps the width it measured while the cells were still empty (words arriving in a subgrid do not resize its parent):
   // have it measure again, before the popover is placed by that width.
   useLayoutEffect(() => {
-    const grid = list.current!;
+    const grid = columns.current!;
     grid.style.columnGap = '0';
     void grid.offsetWidth;
     grid.style.columnGap = '';
@@ -48,9 +49,10 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, onChoose }: 
       {/* 24 px of ink to the first row's words, which sit lower in a 44 px row. */}
       {note && <p id={noteId} className={cn('mb-0.5 px-3 pt-3 pb-3 text-sm text-warning-ink max-sm:mb-0 max-sm:px-0 max-sm:pb-2 pointer-coarse:mb-0 pointer-coarse:pb-2', CAP)}>{note}</p>}
       {/* One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets. */}
-      <div ref={list} role="menu" aria-label={`${verb} ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown}
+      <div ref={columns}
         // In the phone sheet the row text stands on the head's lines, and the fill reaches past them. Without a note the first row's words stand 24 px of ink under the head.
         className={cn('grid gap-x-1.5 max-sm:-mx-3', !note && 'max-sm:-mt-u16', symbols ? 'grid-cols-[0_auto_1fr_1.125rem_auto_1.125rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
+        <div ref={list} role="menu" aria-label={`${verb} ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown} className="col-span-full grid grid-cols-subgrid">
         {rows.map((row, i) => (
           <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
             onClick={() => onChoose(row.choice)}
@@ -62,6 +64,8 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, onChoose }: 
             <span className={cn('mx-1.5 justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', symbols ? 'col-start-8' : 'col-start-4', CAP)}>{row.left}</span>
           </button>
         ))}
+        </div>
+        {foot}
       </div>
     </>
   );

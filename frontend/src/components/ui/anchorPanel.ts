@@ -10,9 +10,10 @@ const MAX_VH = 0.6;
 /**
  * Places `panel` (position fixed) by `a`: at least as wide as it, never past the panel it sits in or the screen less 16 px a side,
  * from the control's left edge, or with `end` from its right edge. `fit`: exactly as wide as it. Sets `data-side` to the side it took.
- * `tall`: the share of the screen's height it may take.
+ * `tall`: the share of the screen's height it may take. `cover`: where neither side holds it whole, it lies over its trigger rather than scroll
+ * (a window keeps its buttons at its foot).
  */
-export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, tall = MAX_VH }: { fit?: boolean; end?: boolean; tall?: number } = {}) {
+export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, tall = MAX_VH, cover }: { fit?: boolean; end?: boolean; tall?: number; cover?: boolean } = {}) {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   const r = a.getBoundingClientRect();
   const vw = window.innerWidth;
@@ -39,7 +40,8 @@ export function placeByAnchor(a: HTMLElement, panel: HTMLElement, { fit, end, ta
   const above = r.top - GAP - EDGE;
   const want = Math.min(panel.scrollHeight, tall * vh);
   const up = want > below && above > below;
-  const space = Math.max(0, up ? above : below);
+  const over = cover && panel.scrollHeight + panel.offsetHeight - panel.clientHeight > Math.max(below, above);
+  const space = Math.max(0, over ? vh - 2 * EDGE : up ? above : below);
   panel.style.maxHeight = `${Math.min(tall * vh, space)}px`;
   // Its drawn height (border and fractions included), else a menu above its trigger stood 6 px from it, not GAP.
   const drawn = panel.getBoundingClientRect().height;

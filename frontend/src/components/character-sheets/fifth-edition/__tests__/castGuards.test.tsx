@@ -34,8 +34,9 @@ const settled = () => act(async () => {});
 
 describe('cast guards', () => {
   // Only the clock is faked: what has just appeared takes no press until it is moved on.
-  // The pause at the start: a window the test before left open has just gone.
-  beforeEach(() => { settle.ms = 350; vi.useFakeTimers({ toFake: ['Date'] }); pause(); });
+  // A minute per test: when something was last shown outlives a test, and a clock starting from the real time could fall right after it and lose the first press.
+  let start = Date.now();
+  beforeEach(() => { settle.ms = 350; vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime((start += 60_000)); });
   afterEach(() => { settle.ms = 0; vi.useRealTimers(); });
 
   it("a double tap's second tap presses nothing in the menu that has just opened, nor beside it", async () => {

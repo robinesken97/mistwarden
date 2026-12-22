@@ -8,6 +8,9 @@ import * as React from 'react';
 import { act, render, screen, within, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { AttacksList } from '../components/AttacksList';
+import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import { fifthEditionCharacter } from './fifthEditionFixture';
+import type { DiceRolledEvent } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
 import type { SheetLive } from '../sheetLive';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
@@ -80,7 +83,7 @@ describe('Divine Smite on a weapon', () => {
     await add();
     await pick(2);
     expect(record).not.toHaveBeenCalled();
-    expect(row('Longsword').getByText('2nd-level slot')).toBeTruthy();
+    expect(row('Longsword').getByText('2nd level')).toBeTruthy();
     expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
     await damage('1d8+3+3d8');
     expect(onRollDamage).toHaveBeenCalledTimes(1);
@@ -261,8 +264,8 @@ describe('Divine Smite on a weapon', () => {
   });
 
   it.each([
-    ['two levels and a target known to be neither', bandit, slots([4, 0], [2, 0]), '2d8 or more', '6 slots left'],
-    ['one level and no target', undefined, slots([4, 3], [0, 0]), '2d8 or more', '1 slot left'],
+    ['two levels and a target known to be neither', bandit, slots([4, 0], [2, 0]), '2d8+', '6 slots left'],
+    ['one level and no target', undefined, slots([4, 3], [0, 0]), '2d8+', '1 slot left'],
     ['one level and a humanoid', bandit, slots([4, 0], [0, 0]), '2d8', '4 slots left'],
     ['one level and an undead', { tokenId: 'z', name: 'Zombie', creatureType: 'undead' }, slots([4, 0], [0, 0]), '3d8', '4 slots left'],
   ])('before Add names no slot: %s', (_, target, spell, dice, fact) => {
@@ -271,7 +274,7 @@ describe('Divine Smite on a weapon', () => {
     expect(text).toContain(dice);
     expect(text).toContain(fact);
     expect(text).not.toContain('-level slot');
-    if (!dice.endsWith('or more')) expect(text).not.toContain('or more');
+    if (!dice.endsWith('+')) expect(text).not.toContain(`${dice}+`);
   });
 });
 
@@ -398,10 +401,76 @@ describe('once per turn, in another creature\u2019s turn', () => {
     expect(record).not.toHaveBeenCalled();
   });
 
+  const ranger = (name: string, listed = name) => ({
+    ...base, class: 'Ranger', level: 20, classes: [{ name: 'Ranger', level: 20, subclass: 'Hunter' }], inventory: [{ name: 'Shortsword', equipped: true }], stats: { ...base.stats, wisdom: { score: 16 } },
+    featuresAndTraits: [{ ...feature(name), name: listed }],
+  }) as unknown as FifthEditionCharacterData;
+
+  it('Foe Slayer is for the own turn too', () => {
+    turnOf('foe');
+    draw({ start: ranger('Foe Slayer') });
+    expect(row('Shortsword').getByText('Not your turn')).toBeTruthy();
+    expect(button('Add', 'Foe Slayer', 'Shortsword')).toBeNull();
+  });
+
+  it('Colossus Slayer is offered in any turn', () => {
+    turnOf('foe');
+    draw({ start: ranger('Colossus Slayer') });
+    expect(button('Add', 'Colossus Slayer', 'Shortsword')).toBeTruthy();
+    expect(row('Shortsword').queryByText('Not your turn')).toBeNull();
+  });
+
   it('Sneak Attack is offered in any turn', async () => {
     turnOf('foe');
     draw({ start: rogue });
     expect(button('Add', 'Sneak Attack', 'Dagger')).toBeTruthy();
     expect(row('Dagger').queryByText('Not your turn')).toBeNull();
+  });
+});
+
+describe('Divine Smite on the whole sheet', () => {
+  /** The view over a sheet that is written as useSheetActions writes it. */
+  function View({ onRoll, onRollForResult }: { onRoll: () => Promise<boolean>; onRollForResult?: () => Promise<{ made: boolean; result: DiceRolledEvent }> }) {
+    const [sheet, setSheet] = React.useState(paladin());
+    stored = sheet;
+    const live = {
+      slotsOnCast: 'auto', cast: async () => {}, concentrate: () => {}, markSlot: () => {},
+      recordRiders: async (uses: readonly RiderSpend[]) => { record(uses); setSheet((now) => recordRiderUses(now, uses)); return true; },
+    } as unknown as SheetLive;
+    return <FifthEditionCharacterView character={fifthEditionCharacter(sheet as unknown as Record<string, unknown>)} live={live} onRoll={onRoll} onRollForResult={onRollForResult} />;
+  }
+  const tab = (name: RegExp) => userEvent.click(screen.getByRole('tab', { name }));
+
+  it('keeps the pick across the Spells tab after a refused roll, says its slot is spent, and the next try spends nothing more', async () => {
+    let made = false;
+    render(<View onRoll={() => Promise.resolve(made)} />, { wrapper: ToastProvider });
+    await add();
+    await pick(1);
+    await damage('1d8+3+2d8');
+    await tab(/^Spells/);
+    await tab(/^Overview/);
+    expect(row('Longsword').getByText('Added to the next roll')).toBeTruthy();
+    expect(row('Longsword').getByText('Slot already spent')).toBeTruthy();
+    made = true;
+    await damage('1d8+3+2d8');
+    expect(left(1)).toBe(3);
+    expect(row('Longsword').queryByText('Added to the next roll')).toBeNull();
+    expect(row('Longsword').queryByText('Slot already spent')).toBeNull();
+  });
+
+  it('after a refused critical roll the next try is the critical hit still', async () => {
+    let made = false;
+    const onRoll = vi.fn(() => Promise.resolve(made));
+    const nat20 = { result: 26, breakdown: { rolls: [{ type: 'dice', sides: 20, count: 1, results: [20] }] } } as unknown as DiceRolledEvent;
+    render(<View onRoll={onRoll} onRollForResult={async () => ({ made: true, result: nat20 })} />, { wrapper: ToastProvider });
+    await userEvent.click(within(screen.getByRole('list', { name: 'Can be added on Longsword' }).closest('[data-attack-entry]') as HTMLElement).getByRole('button', { name: /To hit/ }));
+    await add();
+    await pick(1);
+    const crit = () => userEvent.click(screen.getByRole('button', { name: 'Crit damage 2d8+3+4d8' }));
+    await crit();
+    made = true;
+    await crit();
+    expect(onRoll).toHaveBeenLastCalledWith('2d8+3+4d8', expect.stringMatching(/critical\)$/i), expect.anything());
+    expect(screen.queryByRole('button', { name: /^Crit damage/ })).toBeNull();
   });
 });

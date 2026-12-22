@@ -41,7 +41,7 @@ const once = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preven
 
 /** The row's glyph inside the head's tile, at the tile's 20 px; `symbol-disc` only so a light theme paints a picture dark (index.css). */
 const headIcon = (symbol: CastPopoverProps['symbol']) => (symbol
-  ? <span className="symbol-disc grid size-[30px] place-items-center"><DiscContent {...symbol} /></span> : WandSparkles);
+  ? <span className="symbol-disc grid size-7.5 place-items-center"><DiscContent {...symbol} /></span> : WandSparkles);
 
 type WindowProps = Omit<CastPopoverProps, 'shows'>;
 
@@ -50,7 +50,7 @@ function Floating({ anchor, title, subtitle, symbol, menu, onClose, children }: 
   const panel = useFocusTrap(true, onClose, { keepFocusInside: true });
   // Placed again on every draw (the steps and the read description change its height), and when the page scrolls or resizes.
   useLayoutEffect(() => {
-    const place = () => { if (anchor.current && panel.current) placeByAnchor(anchor.current, panel.current, { end: true, tall: 0.8 }); };
+    const place = () => { if (anchor.current && panel.current) placeByAnchor(anchor.current, panel.current, { end: true, tall: 0.8, cover: !menu }); };
     place();
     const scrolled = (e: Event) => { if (e.target !== panel.current) place(); };
     window.addEventListener('resize', place);

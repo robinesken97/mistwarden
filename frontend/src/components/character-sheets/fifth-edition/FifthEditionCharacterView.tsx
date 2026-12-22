@@ -18,7 +18,7 @@ import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie, type HitDi
 import { Character, type InspirationEffect } from '../../../types';
 import type { FifthEditionCharacterData } from '../../../types/game-systems';
 import { SkillsList, SKILL_NAMES } from './components/SkillsList';
-import { SheetAttacksList, StandardActionsSection } from './components/AttacksList';
+import { SheetAttacksList, StandardActionsSection, type RiderPicks } from './components/AttacksList';
 import { formStatBlock, withForm, type SheetForm } from './sheetForm';
 import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
@@ -305,6 +305,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   // The worked-out attacks opened to their parts: kept here, so a tab or the form page does not close them again.
   const [openAttacks, setOpenAttacks] = useState<ReadonlySet<string>>(() => new Set());
   const toggleAttack = (key: string) => setOpenAttacks((keys) => { const next = new Set(keys); if (!next.delete(key)) next.add(key); return next; });
+  // What Add put on each attack's next damage roll, kept the same way: a tab must not drop a pick whose slot is spent.
+  const riderPicks = useState<RiderPicks[0]>({});
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [xpOpen, setXpOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<TabId>('overview');
@@ -416,10 +418,18 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   });
   const watchedRoll: SheetRollHandler | undefined = onRoll && ((expression, purpose, ...damageParts) => {
     const name = attackNames.find((n) => purpose === attackPurpose(n) || purpose.startsWith(`${attackPurpose(n)} (`));
-    if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) setCritFor(null);
     // Its damage rolled: the offer is taken.
     if (hitFor !== null && purpose.startsWith(`${hitFor.name} Damage`)) setHitFor(null);
-    if (!name) return onRoll(expression, purpose, ...damageParts);
+    if (!name) {
+      const answer = onRoll(expression, purpose, ...damageParts);
+      // The critical hit is used up by a roll that is made: a refused one is rolled as critical again.
+      if (critFor !== null && /\bcritical\)$/i.test(purpose) && purpose.startsWith(`${critFor} Damage (`)) {
+        const used = () => setCritFor((now) => (now === critFor ? null : now));
+        if (answer instanceof Promise) void answer.then((ok) => { if (ok) used(); });
+        else used();
+      }
+      return answer;
+    }
     setCritFor(null);
     setKillFor(null);
     setHitFor(null);
@@ -1070,7 +1080,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id}
+            opened={{ keys: openAttacks, toggle: toggleAttack }} picks={riderPicks} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id}
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             live={live}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
@@ -1131,7 +1141,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         initiative: formatModifier(fifthEditionInitiativeBreakdown(data, rolledMods).total),
         concentration: data.concentration && <ConcentrationTile held={data.concentration} live={live} />,
         actions: (actions, reactions) => (
-          <SheetAttacksList form={{ actions, reactions }} opened={{ keys: openAttacks, toggle: toggleAttack }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
+          <SheetAttacksList form={{ actions, reactions }} opened={{ keys: openAttacks, toggle: toggleAttack }} picks={riderPicks} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
             critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id} />
         ),
         standard: <StandardActionsSection characterId={character.id} />,
