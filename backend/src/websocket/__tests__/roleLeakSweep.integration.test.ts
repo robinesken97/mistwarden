@@ -699,6 +699,10 @@ describe('the same table once the GM turns playersSeeTargetNumbers on', () => {
   });
 });
 
+/** What this member reads back of the past: the dice history and the log. */
+const historyText = async (agent: ReturnType<typeof request.agent>): Promise<string> =>
+  JSON.stringify(await Promise.all(['dice-rolls', 'log'].map(async (route) => (await agent.get(`/api/campaigns/${campaignId}/${route}?limit=100`).expect(200)).body as unknown)));
+
 describe('the REST reads a page makes on load', () => {
   const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
   beforeAll(async () => {
@@ -714,9 +718,10 @@ describe('the REST reads a page makes on load', () => {
     map: `/api/campaigns/${campaignId}/maps/${mapId}`,
     areas: `/api/campaigns/${campaignId}/maps/${mapId}/areas`,
     dice: `/api/campaigns/${campaignId}/dice-rolls?limit=100`,
+    log: `/api/campaigns/${campaignId}/log?limit=100`,
   });
 
-  it.each(MEMBERS)('%s reads the campaign, the roster, the map, its areas and the dice history without an NPC sheet, a hidden creature or a secret', async (who) => {
+  it.each(MEMBERS)('%s reads the campaign, the roster, the map, its areas, the dice history and the log without an NPC sheet, a hidden creature or a secret', async (who) => {
     const bodies: Record<string, unknown> = {};
     for (const [name, url] of Object.entries(loadUrls())) {
       const res = await get(who, url);
@@ -724,6 +729,7 @@ describe('the REST reads a page makes on load', () => {
       bodies[name] = res.body;
     }
     expect((bodies.dice as { rolls: unknown[] }).rolls.length).toBeGreaterThan(0);
+    expect((bodies.log as { items: Array<{ kind: string }> }).items.map((i) => i.kind)).toEqual(expect.arrayContaining(['roll', 'event']));
     const all = JSON.stringify(bodies);
     for (const forms of [SAVE_FORMS, HP_FORMS, HIDDEN_FORMS, TRIGGER_DC_FORMS]) expect(found(all, forms)).toEqual([]);
     expect(all).not.toContain(hiddenSheetId);
@@ -1213,7 +1219,7 @@ describe('a Spell Scroll read, a wand cast and arrows fired on NPC sheets', () =
   it.each(MEMBERS)('%s is sent no name, spell, wand or DC, live or in the dice history', async (who) => {
     const agent = request.agent(app);
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
-    const history = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    const history = await historyText(agent);
     for (const text of [told[who], history]) {
       for (const sentinel of [NPC_NAME, HIDDEN_SHEET_NAME, SPELL, WAND, 'Spell Scroll · DC 15']) expect(text).not.toContain(sentinel);
     }
@@ -2125,7 +2131,7 @@ describe('a weapon attack named by its weapon, two of them secret, one by a crea
     else expect(all).not.toContain(ALICE_SECRET_WEAPON);
     const agent = request.agent(app);
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
-    const history = JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    const history = await historyText(agent);
     expect(history).not.toContain(GM_SECRET_WEAPON);
     if (who !== 'alice') expect(history).not.toContain(ALICE_SECRET_WEAPON);
   });
@@ -2136,7 +2142,7 @@ describe('a weapon attack named by its weapon, two of them secret, one by a crea
     expect(JSON.stringify(armed[who])).not.toContain(MASKED_WEAPON);
     const agent = request.agent(app);
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
-    expect(JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body)).not.toContain(MASKED_WEAPON);
+    expect(await historyText(agent)).not.toContain(MASKED_WEAPON);
   });
 
   it('sends the masked actor\'s event to a player who is sent its target, so the test above is meaningful', () => {
@@ -2265,7 +2271,7 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
     expect((await agent.post('/api/auth/login').send({ email: address, password: TEST_PASSWORD })).status).toBe(200);
     return agent;
   };
-  const historyOf = async (address: string) => ((await (await agentFor(address)).get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body as { rolls: Roll[] }).rolls;
+  const historyOf = async (address: string) => historyText(await agentFor(address));
 
   beforeAll(async () => {
     const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 3], orc: [8, 6], warden: [9, 1], [HIDDEN_TOKEN]: [10, 10] };
@@ -2312,7 +2318,7 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
   it.each(MEMBERS)('%s reads the weapon\'s name nowhere: live, in the dice history, the re-send after a reload, the AI summary', async (who) => {
     for (const name of [WEAPON, SHORT]) {
       expect(JSON.stringify(seen[who])).not.toContain(name);
-      expect(JSON.stringify(await historyOf(email(who)))).not.toContain(name);
+      expect(await historyOf(email(who))).not.toContain(name);
       expect(JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who]))).not.toContain(name);
       expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toContain(name);
     }
@@ -2328,10 +2334,16 @@ describe('a creature a member is not sent attacks with a named weapon', () => {
 
   it('a member who joins afterwards reads it nowhere either: the history, the re-send, the AI summary', async () => {
     for (const name of [WEAPON, SHORT]) {
-      expect(JSON.stringify(await historyOf(email('late')))).not.toContain(name);
+      expect(await historyOf(email('late'))).not.toContain(name);
       expect(JSON.stringify(await openCombatEvents(campaignId, 'PLAYER', lateId))).not.toContain(name);
       expect(await visibleLog(campaignId, lateId, false, from, new Date())).not.toContain(name);
     }
+  });
+
+  it('and is refused both histories when they are no member any more', async () => {
+    const agent = await agentFor(email('late'));
+    await prisma.campaignMembership.deleteMany({ where: { campaignId, userId: lateId } });
+    for (const route of ['dice-rolls', 'log']) expect((await agent.get(`/api/campaigns/${campaignId}/${route}?limit=100`)).status).toBe(403);
   });
 });
 
@@ -2358,7 +2370,7 @@ describe('a creature\'s stat block action named by the action, one secret, one b
   const historyOf = async (who: Who) => {
     const agent = request.agent(app);
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
-    return JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body);
+    return await historyText(agent);
   };
 
   beforeAll(async () => {
@@ -2483,7 +2495,7 @@ describe('a spell cast by a creature a member is not sent, on one with a DM-only
     const agent = request.agent(app);
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     const all = [
-      JSON.stringify(heard[who]), JSON.stringify((await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`).expect(200)).body),
+      JSON.stringify(heard[who]), await historyText(agent),
       JSON.stringify(await openCombatEvents(campaignId, ROLE[who], ids[who])), await visibleLog(campaignId, ids[who], false, from, new Date()),
     ];
     for (const text of all) {

@@ -101,7 +101,7 @@ export function eventSheetIds(event: CombatEvent): string[] {
 const sees = (viewer: CombatViewer, tokenId: string) => viewer.seen?.tokenIds.has(tokenId) === true;
 const masked = (name = UNKNOWN_CREATURE): CombatMaskedCreature => ({ masked: true, name });
 /** A creature the viewer is not sent: a player character every member reads keeps its name, unless its token may not be named in public (`realName`). */
-const maskedFor = (viewer: CombatViewer, creature: CombatCreature): CombatMaskedCreature =>
+export const maskedFor = (viewer: CombatViewer, creature: CombatCreature): CombatMaskedCreature =>
   masked(!creature.realName && viewer.readByAll(creature.tokenId) ? creature.name : undefined);
 
 function stripReal(viewer: CombatViewer, creature: CombatCreature): CombatCreature {
