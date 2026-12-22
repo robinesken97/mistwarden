@@ -33,7 +33,7 @@ import type { EffectView } from '@/types/effects';
 import { effectUntil, type HandEffectUntil } from '@/utils/sheetMechanics';
 import { effectLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
-import { KIND_RING, effectRingKind, stateRingKind } from '@/utils/spellKinds';
+import { KIND_RING, effectRingKind } from '@/utils/spellKinds';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -182,7 +182,7 @@ export function ActiveEffects({ effects, live, applied = [], characterId, symbol
         <ul aria-label="Active effects" className={SHEET_ROWS}>
           {effects.map((effect) => {
             return (
-              <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={KIND_RING[stateRingKind(handState(effect.name))]}
+              <EffectRow key={effect.id} icon={symbol(handState(effect.name).icon)} ring={KIND_RING[effectRingKind({ kind: 'spell', name: effect.name }, handState(effect.name))]}
                 name={effect.name} parts={[effectUntil(effect), effect.source].filter((p): p is string => !!p)} actions={handRow(effect)} slotWidth={widths} />
             );
           })}
