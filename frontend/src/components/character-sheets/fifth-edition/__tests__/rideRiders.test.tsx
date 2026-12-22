@@ -67,13 +67,19 @@ describe('riders on an attack', () => {
     const unmarked = view('fx-mark', "Hunter's Mark");
     const draw = (target?: { tokenId: string; characterId: string | null; name: string; masked?: boolean }) => render(<AttacksList attacks={[]} applied={[unmarked]} onRollAttack={vi.fn()} onRollDamage={vi.fn()}
       derived={sheetDerivedAttacks(sheet, [], { applied: [unmarked], target })} turn={{ data: sheet, characterId: 'char-1', target }} />);
-    // Nobody selected, or a token the player may not name: the switch, off and out of use, saying what is missing.
-    for (const target of [undefined, { tokenId: 'shape', characterId: null, name: 'Token', masked: true }]) {
+    // Nobody selected, or a token the player may not name: the switch, off, saying what is missing. By hand it adds the die (a table without tokens), and no mark is sent.
+    for (const [target, reason] of [[undefined, 'No target selected.'], [{ tokenId: 'shape', characterId: null, name: 'Token', masked: true }, 'No mark yet']] as const) {
       const { unmount } = draw(target);
-      expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toHaveAttribute('aria-checked', 'false');
-      expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toBeDisabled();
-      expect(screen.getByText('Select a target.')).toBeTruthy();
+      const toggle = screen.getByRole('switch', { name: "Hunter's Mark on Longbow" });
+      expect(toggle).toHaveAttribute('aria-checked', 'false');
+      expect(screen.getByText(reason)).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Damage 1d8+4' })).toBeTruthy();
+      await userEvent.click(toggle);
+      expect(screen.getByRole('button', { name: 'Damage 1d8+4+1d6' })).toBeTruthy();
+      expect(screen.queryByText(reason)).toBeNull();
+      await userEvent.click(toggle);
+      expect(screen.getByRole('button', { name: 'Damage 1d8+4' })).toBeTruthy();
+      expect(socket.emitEffectMark).not.toHaveBeenCalled();
       unmount();
     }
     draw({ tokenId: 'captain', characterId: null, name: 'Bandit Captain' });
@@ -85,9 +91,28 @@ describe('riders on an attack', () => {
     expect(screen.getByText('You cannot move that mark')).toBeTruthy();
   });
 
+  it('keeps the die switched on by hand when a creature is selected, and leaves it to the mark once there is one', async () => {
+    const list = (markTargetId?: string, tokenId?: string) => {
+      const running = view('fx-mark', "Hunter's Mark", { markTargetId });
+      const target = tokenId ? { tokenId, characterId: null, name: 'Bandit Captain' } : undefined;
+      return <AttacksList attacks={[]} applied={[running]} derived={sheetDerivedAttacks(sheet, [], { applied: [running], target })} turn={{ data: sheet, characterId: 'char-1', target }} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />;
+    };
+    const { rerender } = render(list());
+    await userEvent.click(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" }));
+    rerender(list(undefined, 'captain'));
+    expect(screen.getByRole('button', { name: 'Damage 1d8+4+1d6' })).toBeTruthy();
+    expect(screen.getByText('On, no mark yet')).toBeTruthy();
+    expect(screen.getByRole('button', { name: "Mark Bandit Captain with Hunter's Mark" })).toBeTruthy();
+    rerender(list('captain', 'captain'));
+    expect(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" })).toHaveAttribute('aria-checked', 'true');
+    // Another creature than the marked one: the choice made without a mark no longer holds.
+    rerender(list('captain', 'other'));
+    expect(screen.getByRole('button', { name: 'Damage 1d8+4' })).toBeTruthy();
+  });
+
   it('with the marked one not selected, still switches on by hand', async () => {
     render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied: [mark] })} applied={[mark]} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);
-    expect(screen.getByText('Select a target.')).toBeTruthy();
+    expect(screen.getByText('No target selected.')).toBeTruthy();
     await userEvent.click(screen.getByRole('switch', { name: "Hunter's Mark on Longbow" }));
     expect(screen.getByRole('button', { name: 'Damage 1d8+4+1d6' })).toBeTruthy();
   });
