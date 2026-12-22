@@ -420,9 +420,9 @@ export async function rollRowSave(
   const by = asked?.roller ?? controller ?? await gmRoller(campaignId);
   if (!by) return null;
   const audience = !roller.statBlock && !roller.secret && !row.hidden ? asked?.audience : undefined;
-  // A save a player reads leaves GM-only effects out whole; one the GMs alone read (a creature's) counts them.
+  // A save a player reads leaves GM-only effects out whole; one the GMs alone read (a creature's, a secret event's) counts them.
   const read = by.role !== 'GM' || !!audience?.sentTo.length
-    || (asked?.combat ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);
+    || (asked?.combat && !row.hidden ? (await prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => asked.combat!.audience(m.userId, m.role)) : !secret);
   if (read) roller = await rollerWith(false) ?? roller;
   const named = roller.mode.reasons.filter((r) => !r.conditional && (r.effect === 'fail' || r.effect === 'success')).map((r) => r.label);
   if (roller.mode.autoFail) return { total: null, passed: false, named };

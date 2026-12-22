@@ -772,6 +772,11 @@ describe('a save with an area', () => {
       expect(pc.expression).toMatch(/^1d20[+-]\d+$/);
       expect(pc.expression).not.toContain('+8');
       expect(orc.expression).toMatch(/^2d20kl1-1d4\+/);
+      // The GM's secret save of the same character: no player reads it, so the effect counts.
+      const { eventId: secretId } = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 39, secret: true });
+      await until(() => last('gm', secretId!)?.stage === 'resolved', 'the resolved secret event');
+      const kept = await prisma.diceRoll.findUniqueOrThrow({ where: { id: last('gm', secretId!)!.targets[0].roll!.rollId! } });
+      expect(kept.expression).toMatch(/^2d20kl1-1d4\+/);
     } finally {
       await prisma.activeEffect.deleteMany({ where: { campaignId } });
     }
