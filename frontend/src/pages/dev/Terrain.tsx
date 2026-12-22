@@ -13,6 +13,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { Zap } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import type { MapArea } from '@/types/areas';
@@ -166,7 +167,7 @@ function AreaCard({ aoe, line = false, follow = null, strip = false }: { aoe?: t
     return null;
   });
   return (
-    <RailCard title="Spell area" onClose={noop} strip={strip}>
+    <RailCard title="Spell area" icon={Zap} onClose={noop} strip={strip}>
       <SpellAreaCard
         campaignId={CAMPAIGN} isGM mayDraw coarsePointer={false} userId="dm" tokens={PLAYER_TOKENS}
         config={config} setConfig={setConfig} anchored={false} clearAnchor={noop}

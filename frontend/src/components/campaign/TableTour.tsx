@@ -22,6 +22,7 @@ import { controlsToken } from '@/utils/tokenOwnership';
 import {
   clearTour, findShown, loadTour, pageDom, revealStep, saveTour, stepNote, TOUR_START_EVENT, TOURS, type TourKind,
 } from './tour/tourSteps';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export interface TableTourProps {
   campaignId: string;
@@ -237,7 +238,7 @@ export default function TableTour({ campaignId, kind, practice, live, userId, ro
             <X className="size-[1.125rem]" aria-hidden="true" />
           </button>
         </div>
-        <h2 id={titleId} className={folded ? 'sr-only' : 'font-heading text-lg font-bold text-brand-ink'}>{step.title}</h2>
+        <h2 id={titleId} className={folded ? 'sr-only' : CARD_TITLE_CLASS}>{step.title}</h2>
         <div id={bodyId} hidden={folded} className="space-y-2 text-sm text-ink">
           <p>{step.body}</p>
           {note && (

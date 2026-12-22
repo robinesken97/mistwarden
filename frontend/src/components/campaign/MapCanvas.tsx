@@ -232,6 +232,7 @@ import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { openRect } from './map/mapCover';
 import { ABOVE_PHONE_TABS_CLASS } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
+import { TITLE_FACE } from '@/components/ui/PanelHeader';
 
 /**
  * The time, for the move throttle and the arrow keys' pace, which run in
@@ -6495,7 +6496,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <div className="mb-1 flex shrink-0 items-center gap-3 border-b border-hairline px-4 pt-1 pb-2">
               <TokenSheetPicture token={contextMenu.token} imageSrc={cachedTokenImage(contextMenu.token, tokenImages)?.src} />
               <div className="min-w-0 flex-1">
-                <p className="m-0 truncate font-heading text-base leading-6 font-bold text-brand-ink">{tokenDisplayName(contextMenu.token)}</p>
+                <p className={`m-0 break-words text-base leading-6 ${TITLE_FACE}`}>{tokenDisplayName(contextMenu.token)}</p>
                 {(() => {
                   const line = tokenSheetLine(contextMenu.token, user?.id, campaign?.memberships, visibleTokenHp(contextMenu.token, characterHpCache, isGM && !previewing));
                   return line && <p className="m-0 truncate text-xs text-ink-muted">{line}</p>;

@@ -23,6 +23,7 @@ import Button from '@/components/ui/Button';
 import NoticeText from '@/components/common/NoticeText';
 import { GAME_CONTENT_NOTICES, INDEPENDENT_PRODUCT, MISTWARDEN_ORC_STATEMENTS } from '@/constants/gameContentNotices';
 import { cn } from '@/utils/cn';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** The licence's text, which the window links. */
 const LICENCE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
@@ -41,7 +42,7 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="space-y-2">
-      <h3 id={headingId} className="text-base font-semibold text-brand-ink font-heading">
+      <h3 id={headingId} className={CARD_TITLE_CLASS}>
         {title}
       </h3>
       {children}
