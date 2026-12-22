@@ -4,9 +4,10 @@
 // its amount, a short hairline between two (the rows' line of parts, index.css .parts-line). "Dexterity +2 + Proficiency +3"
 // becomes "[symbol] DEX +2 | [symbol] Proficiency +3". The symbol comes from the term's `kind` (rules/fifthEdition.ts
 // BreakdownTerm): an ability is AbilityWord (short name, full name in the title), a skill, save and proficiency their sheet
-// symbols, a die, a damage type, a condition or effect the symbol the table gives it, AC, HP, speed and distance the
+// symbols, a damage type, a condition or effect the symbol the table gives it, AC, HP, speed and distance the
 // symbols the app uses for them. An item is its library kind's symbol (a weapon's bonus the weapon's), a class feature its class's
-// until it has its own, a spell its own glyph, a condition the table's or the library's. A term that has none (NO_SYMBOL) is its name alone.
+// until it has its own, a spell its own glyph, a condition the table's or the library's. Dice are written by DiceTerm, with no
+// symbol before them. A term that has none (NO_SYMBOL) is its name alone.
 // The sentence of today ("Dexterity +2 + Proficiency +3", breakdownText.ts) stays the accessible name; the parts are
 // hidden from screen readers.
 // ============================================
@@ -31,7 +32,7 @@ import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } f
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
 import DamageTypeIcon from './DamageTypeIcon';
-import { DIE_GLYPHS, DieIcon } from './DieButton';
+import DiceTerm from './DiceTerm';
 import StateIcon from './StateIcon';
 import ItemKindIcon, { type ItemKindSymbol } from './ItemKindIcon';
 import type { StateIcon as StateIconName } from '@/components/campaign/map/stateIconData';
@@ -75,7 +76,7 @@ type LineSpec = { line: ComponentType<{ className?: string; strokeWidth?: number
 /** What a term's symbol is, before it is drawn; null where it has none. */
 export type SymbolSpec =
   | { lucide: LucideIcon } | LineSpec | PictureSpec
-  | { ability: string } | { die: keyof typeof DIE_GLYPHS } | { damage: DamageType } | { state: StateIconName } | { item: ItemKindSymbol };
+  | { ability: string } | { damage: DamageType } | { state: StateIconName } | { item: ItemKindSymbol };
 
 const PICTURE_KINDS: readonly OptionKind[] = ['species', 'background', 'feat', 'class'];
 
@@ -94,10 +95,6 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   if (kind === 'skill') {
     const Icon = key ? SKILL_ICONS[key] : undefined;
     return Icon ? { lucide: Icon } : null;
-  }
-  if (kind === 'die') {
-    const face = Number(key ?? /d(\d+)/i.exec(label)?.[1]);
-    return face in DIE_GLYPHS ? { die: face as keyof typeof DIE_GLYPHS } : null;
   }
   if (kind === 'damage') return key && (DAMAGE_TYPES as readonly string[]).includes(key) ? { damage: key as DamageType } : null;
   if (kind === 'item') return { item: (key as ItemKindSymbol | undefined) ?? 'wondrous' };
@@ -133,7 +130,6 @@ export function symbolOf(term: BreakdownTerm, dim?: boolean): ReactNode {
   if ('lucide' in spec) return lucide(spec.lucide, dim);
   if ('line' in spec) { const Icon = spec.line; return <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />; }
   if ('picture' in spec) return <PictureIcon src={spec.picture} />;
-  if ('die' in spec) return <DieIcon face={spec.die} size={14} className={SYMBOL} />;
   if ('damage' in spec) return <DamageTypeIcon type={spec.damage} size={14} className={SYMBOL} />;
   if ('state' in spec) return <StateIcon name={spec.state} size={14} className={SYMBOL} />;
   if ('item' in spec) return <ItemKindIcon kind={spec.item} size={14} className={SYMBOL} />;
@@ -147,8 +143,9 @@ export function TermName({ term }: { term: BreakdownTerm }) {
     const rest = term.label.toLowerCase().startsWith(term.key) ? term.label.slice(term.key.length) : '';
     return <span data-term="ability" className="whitespace-nowrap"><AbilityWord ability={term.key as Ability} inherit />{rest}</span>;
   }
-  // A die's dice are a figure like an amount: bold, in ink.
-  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.kind === 'die' && /^\d*d\d+$/i.test(term.label) ? 'font-semibold text-ink lining-nums tabular-nums' : term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
+  // Dice are written as dice, with no symbol before them.
+  if (term.kind === 'die') return <span data-term="die" className="whitespace-nowrap"><DiceTerm groups={[{ expression: term.label }]} /></span>;
+  return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
 }
 
 /** A term's amount as the sentence writes it: signed, a "Base" and a die without a sign. */

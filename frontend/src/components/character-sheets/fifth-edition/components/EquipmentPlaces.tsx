@@ -31,7 +31,6 @@ import { metaNodes, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import Tooltip from '@/components/ui/Tooltip';
@@ -133,10 +132,9 @@ const NOTHING = '';
 /** An option's value: the row's place in the inventory (names repeat), and the two-handed grip. */
 const valueOf = ({ index, grip }: PlaceOption) => `${index}${grip === 2 ? ':2' : ''}`;
 
-/** What an option gives, at its menu row's right: the damage type's symbol with the dice (`ch` wide, so the symbols share a line), an AC or a word, a dash for Nothing. */
-function optionFact(fact: MetaPart | undefined, ch: number): ReactNode {
-  if (!fact?.damageType) return fact && <span className={CAP}>{fact.text}</span>;
-  return <span className="flex items-center gap-1.5"><DamageTypeIcon type={fact.damageType} size={16} /><span className={CAP} style={{ minWidth: `${ch}ch` }}>{fact.text}</span></span>;
+/** What an option gives, at its menu row's right: the dice with their damage type's symbol behind (the symbols end the row, so they share a line), an AC or a word, a dash for Nothing. */
+function optionFact(fact: MetaPart | undefined): ReactNode {
+  return fact && <span className={CAP}>{metaNodes([fact])[0]}</span>;
 }
 
 /** The warnings beside the title: the one there is in its words, several as a count. Each row's badge says which item. */
@@ -234,7 +232,6 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
     const own = options.filter((option) => option.index === row.index);
     const current = own.find((option) => option.grip === (inBoth ? 2 : 1)) ?? own[0];
     const foot = live.equipFoot?.(footKinds(row.place, [...options.map((option) => inventory[option.index]), ...(item ? [item] : [])]));
-    const dice = Math.max(0, ...options.map((option) => (option.fact?.damageType ? option.fact.text.length : 0)));
     const from = item && { index: row.index!, name: item.name };
     const onPick = (value: string) => {
       const option = byValue.get(value);
@@ -266,7 +263,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
                 </span>
               );
             }}
-            optionValue={(value) => (value === NOTHING ? <Minus className="size-4" aria-hidden="true" /> : optionFact(byValue.get(value)?.fact, dice))}
+            optionValue={(value) => (value === NOTHING ? <Minus className="size-4" aria-hidden="true" /> : optionFact(byValue.get(value)?.fact))}
             display={(
               <span className="flex items-center gap-(--row-lead-gap)">
                 {symbol ?? <span aria-hidden="true" className="size-10 shrink-0 rounded-full border-2 border-dashed border-ink/20" />}

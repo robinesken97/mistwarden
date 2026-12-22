@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (dice)
+- One set of dice everywhere (dicefont by Franco Ponticelli, CC BY 3.0), and a dice term reads the same in rows, buttons and details: count and modifier bold, the die quieter, the damage symbol right behind the dice it belongs to.
+
 ### Changed (what a spell's ring says)
 - The ring round a spell, an effect or a condition says what it does: green helps or heals, red harms or hinders, grey neither, in place of the school's and the rarity's colour (school and rarity stay as words and pills). Eight more spells have a symbol of their own, and a token without picture or symbol shows the first letter of its name instead of a figure.
 

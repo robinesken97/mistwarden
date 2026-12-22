@@ -55,6 +55,22 @@ describe('riders on an attack', () => {
       [{ expression: '1d8+4', type: 'piercing' }, { expression: '1d4', type: 'radiant' }]);
   });
 
+  it('says under each group of the damage where its dice come from, only where there are two or more, and sends the parts bare', async () => {
+    const applied = [mark, favor];
+    const onRollDamage = vi.fn();
+    render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied, target: { tokenId: 'fanatic' } })} applied={applied} onRollAttack={vi.fn()} onRollDamage={onRollDamage} />);
+    const riders = screen.getByRole('list', { name: 'Can be added on Longbow' });
+    // The term of Longbow's damage: the first that has dice.
+    const term = () => [...document.querySelectorAll('[data-dice-term]')].find((e) => e.textContent!.includes('d8'))!.textContent;
+    expect(term()).toBe("1d8 + 4Longbow+1d6Hunter's Mark+1d4Divine Favor");
+    await userEvent.click(screen.getByRole('button', { name: 'Damage 1d8+4+1d6+1d4' }));
+    expect(onRollDamage.mock.lastCall![2]).toStrictEqual([{ expression: '1d8+4', type: 'piercing' }, { expression: '1d6', type: 'piercing' }, { expression: '1d4', type: 'radiant' }]);
+
+    await userEvent.click(within(riders).getByRole('switch', { name: "Hunter's Mark on Longbow" }));
+    await userEvent.click(within(riders).getByRole('switch', { name: 'Divine Favor on Longbow' }));
+    expect(term()).toBe('1d8 + 4');
+  });
+
   it('is off against a creature the mark is not on, and says why', () => {
     const applied = [mark];
     render(<AttacksList attacks={[]} derived={sheetDerivedAttacks(sheet, [], { applied, target: { tokenId: 'captain' } })} applied={applied} onRollAttack={vi.fn()} onRollDamage={vi.fn()} />);

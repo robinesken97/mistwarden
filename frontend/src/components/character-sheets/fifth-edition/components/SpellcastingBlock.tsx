@@ -210,11 +210,13 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       )}
       {damage.map((part) => {
         const added = part.terms.map(spellTermText).join(', ');
+        // A known type stands behind the dice above: the line keeps only what that does not say.
+        const word = !readDamageType(part.type) && <DamageTypeName type={part.type} />;
         return (
           <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)}
             label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
             onRoll={onRollDamage && (() => void onRollDamage(part.expression, damagePurpose(spell.name, added || undefined), typedPart(part)))} dieAttrs={sheetRoll}>
-            <DamageTypeName type={part.type} />{added && <span className="text-ink-muted">{` (${added})`}</span>}
+            {word || added ? <>{word}{added && <span className="text-ink-muted">{word ? ` (${added})` : added}</span>}</> : null}
           </RollEntry>
         );
       })}

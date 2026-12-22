@@ -22,9 +22,9 @@ describe('the tapped area card', () => {
 
   it('says the size, the dice with their type, the look and who sees it, as parts and not with middle dots', () => {
     const text = (area: AreaCardProps['area']) => render(<p>{areaFactParts(area)}</p>).container.textContent;
-    expect(text(SPHERE)).toBe('5 ft2d6 Fire');
+    expect(text(SPHERE)).toBe('5 ft2d6');
     expect(text({ ...SPHERE, shape: 'line', sizeFt: 60, widthFt: null, damage: null, damageType: null, audience: 'GM' })).toBe('60 ft × 5 ftFireDM only');
-    expect(text({ ...SPHERE, element: 'none', damage: '3d8', damageType: 'radiant' })).toBe('5 ft3d8 RadiantNone');
+    expect(text({ ...SPHERE, element: 'none', damage: '3d8', damageType: 'radiant' })).toBe('5 ft3d8None');
     card();
     expect(document.body.textContent).not.toContain('·');
   });
