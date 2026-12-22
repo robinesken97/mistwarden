@@ -33,7 +33,7 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentr
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
-import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, sheetReadByAll, sheetReadRule, withCurrentHp } from '../services/sheetHp';
+import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
@@ -48,7 +48,6 @@ import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/pris
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
 import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
 import { sheetSenses } from '../utils/rules/effects/evaluate';
-import { withConcentrationSave } from '../utils/concentrationSaves';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
@@ -859,15 +858,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       }
     }
     // A player who was sent current hit points capped (services/sheetHp.ts) and saves them as they came keeps the stored ones.
-    // A save that changes the maximum too (a level-up) adds to what it was sent: the same step is made from the stored ones.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm) {
-      const capped = await cappedForPlayers(character.campaignId, character);
-      if (capped !== null) {
-        const stored = (character.data as { hp: { current: number; maximum: number } }).hp;
-        const sent = (sheetData as { hp?: { current?: unknown; maximum?: unknown } }).hp;
-        if (typeof sent?.current === 'number' && (sent.current === capped || sent.maximum !== stored.maximum)) {
-          sheetData = withCurrentHp(sheetData, stored.current + sent.current - capped);
-        }
+    // A level-up adds one gain to the maximum and to what it was sent: the stored ones gain the same. Any other number is taken as typed.
+    const capped = sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm ? await cappedForPlayers(character.campaignId, character) : null;
+    if (capped !== null) {
+      const stored = (character.data as { hp: { current: number; maximum: number } }).hp;
+      const sent = (sheetData as { hp?: { current?: unknown; maximum?: unknown } }).hp;
+      if (typeof sent?.current === 'number' && typeof sent.maximum === 'number') {
+        const step = sent.current - capped;
+        if (step === 0 || step === sent.maximum - stored.maximum) sheetData = withCurrentHp(sheetData, stored.current + step);
       }
     }
     // Healing from 0 resets the death saves (utils/rules/hitPoints.ts), for a
@@ -900,8 +898,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     }
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
-    // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts).
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSave(character.data, sheetData);
+    // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSaveAsShown(character.data, sheetData, capped);
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.

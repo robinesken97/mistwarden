@@ -2681,9 +2681,43 @@ describe('an effect hidden from the players that raises a character\'s hit point
     expect(await stored()).toMatchObject({ current: 874, maximum: 306 });
     await agents.gm.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...hp, current: 868 } } }).expect(200);
     expect(await stored()).toMatchObject({ current: 868, maximum: 300 });
-    // A number of her own is taken as she typed it.
+    // A number of her own is taken as she typed it, beside a maximum of her own too.
+    await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...hp, maximum: 310, current: 250 } } }).expect(200);
+    expect(await stored()).toMatchObject({ current: 250, maximum: 310 });
+    await agents.gm.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...hp, current: 868 } } }).expect(200);
     await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...character.data.hp, current: 200 } } }).expect(200);
     expect(await stored()).toMatchObject({ current: 200 });
+  });
+
+  it('owes Alice the concentration save of what she sees lost when she changes her hit points herself', async () => {
+    const { data } = await prisma.character.findUniqueOrThrow({ where: { id: wizardId } });
+    const before = data as { hp: Record<string, unknown> };
+    const owed = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as { concentration?: { pendingSaves?: unknown } }).concentration?.pendingSaves;
+    /** Alice concentrating at 868 with 7 temporary hit points; `change` is hers, and every copy of the sheet after it owes `saves`. */
+    const afterChange = async (change: () => Promise<unknown>, saves: Array<{ dc: number; damage: number }>) => {
+      await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...before, hp: { ...before.hp, current: 868 }, concentration: { spell: 'Bless' } }) } });
+      for (const who of WHO) heard[who] = [];
+      const answer = await change();
+      expect(await owed()).toEqual(saves);
+      await until(() => WHO.every((who) => of(who, 'character.updated').length > 0), 'the changed sheet on every socket');
+      await barrier();
+      for (const who of WHO) expect(of(who, 'character.updated').at(-1)).toMatchObject({ character: { data: { concentration: { pendingSaves: saves } } } });
+      expect(found(JSON.stringify([answer, ...MEMBERS.map((who) => heard[who])]), REAL_FORMS)).toEqual([]);
+      return answer;
+    };
+    const save = (hp: object) => async () => {
+      const { character } = (await agents.alice.get(`/api/characters/${wizardId}`).expect(200)).body as { character: { data: { hp: object } } };
+      return (await agents.alice.put(`/api/characters/${wizardId}`).send({ data: { ...character.data, hp: { ...character.data.hp, ...hp } } }).expect(200)).body as unknown;
+    };
+    const typed = await afterChange(save({ current: 200 }), [{ dc: 52, damage: 105 }]);
+    expect(typed).toMatchObject({ character: { data: { hp: { current: 200 }, concentration: { pendingSaves: [{ dc: 52, damage: 105 }] } } } });
+    await afterChange(save({ temporary: 0 }), [{ dc: 10, damage: 7 }]);
+    expect(await stored()).toMatchObject({ current: 868 });
+    await afterChange(() => ask('alice', 'character.hp.update', { characterId: wizardId, current: 205 }), [{ dc: 50, damage: 100 }]);
+    // An amount is her own; one past everything she has counts what she sees gone, her temporary hit points included.
+    await afterChange(() => ask('alice', 'character.hp.update', { characterId: wizardId, delta: -47 }), [{ dc: 23, damage: 47 }]);
+    await afterChange(() => ask('alice', 'character.hp.update', { characterId: wizardId, delta: -900 }), [{ dc: 156, damage: 312 }]);
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
   });
 
   it('sends everyone the real numbers once the GM shows the effect', async () => {

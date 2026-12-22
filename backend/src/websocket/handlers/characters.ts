@@ -55,7 +55,7 @@ import { abilityKeyModifier } from '../../utils/rules/effects/formula';
 import { hitDieHealing, partyRestHealDie } from '../../utils/rules/effects/rest';
 import { defenseLines } from '../../utils/rules/effects/res';
 import { hitByItem, withTraits } from './damage';
-import { dieGiverName, emitHitPoints, emitToSheetHpReaders, hpMaxBonuses, knownCurrentHp, sheetReadByAll, type HpMaxBonus } from '../../services/sheetHp';
+import { dieGiverName, emitHitPoints, emitToSheetHpReaders, hpMaxBonuses, knownCurrentHp, sheetReadByAll, withConcentrationSaveAsShown, type HpMaxBonus } from '../../services/sheetHp';
 import { formDamage, formHealing } from '../../utils/rules/transform';
 import { formEnded, formOf, type StoredForm } from '../../services/transform';
 
@@ -745,13 +745,16 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         const applied = setting ? applyHpSet(character.gameSystem, read, delta, mode, bonus.all) : applyHpDelta(character.gameSystem, read, change, mode, crit, buffers, bonus.all);
         if ('error' in applied) return applied;
         // Damage while concentrating owes a Constitution save, noted on the sheet for its prompt.
-        const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSave(read, applied.data) : applied.data;
+        // A player's typed number, and an amount that takes all there is, count from the current hit points they were sent; any other amount is their own.
+        const stoodAt = hpCurrentOf(read);
+        const shown = socket.role !== 'GM' && stoodAt !== null && (setting || applied.hp.current <= 0) ? toldHp(read, stoodAt, bonus) : null;
+        const data = character.gameSystem === 'FIFTH_EDITION' ? withConcentrationSaveAsShown(read, applied.data, shown) : applied.data;
         const updated = await tx.character.update({ where: { id: characterId }, data: { data: toJson(data) } });
         // The current hit points as who healed is told them: the GM the stored ones, a player no more than they know of.
         const known = (current: number) => (socket.role === 'GM' ? current : toldHp(read, current, bonus));
         const stood = extractCharacterHp(character.gameSystem, read as Record<string, unknown>);
         const room = stood && hpInPlay({ ...applied.hp, current: known(applied.hp.current) }).current - hpInPlay({ ...stood, current: known(stood.current) }).current;
-        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: hpCurrentOf(read), room };
+        return { ...applied, data, updated, owesSave: data !== applied.data || applied.buffered === true, defense: hitBy?.defense ?? null, secret: hitBy?.secret ?? false, taken: setting ? 0 : -change, before: stoodAt, room };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });

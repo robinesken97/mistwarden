@@ -34,6 +34,7 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { campaignSockets, stillInCampaign } from '../websocket/utils';
 import { inForce, seenBy, sentTokenHp, type Seen } from './effects';
 import { extractCharacterHp, type CharacterHpInfo } from '../utils/characterHp';
+import { withConcentrationSave } from '../utils/concentrationSaves';
 import { characterForReader } from '../utils/gmNotes';
 import { rollSheet } from '../utils/logVisibility';
 import { readJsonObject } from '../utils/prisma-json';
@@ -359,6 +360,19 @@ export async function cappedForPlayers(campaignId: string | null, sheet: HpSourc
 export function withCurrentHp<T>(data: T, current: number | null): T {
   const sheet = data as { hp?: Record<string, unknown> };
   return current === null ? data : { ...data, hp: { ...sheet.hp, current } };
+}
+
+/**
+ * withConcentrationSave for a change a player typed: the damage is what they see lost, counted from the current hit points
+ * they were `shown` (cappedForPlayers). Null, or no lower than the stored ones, is the plain rule. `next` itself where no save is owed.
+ */
+export function withConcentrationSaveAsShown<T>(stored: unknown, next: T, shown: number | null): T {
+  const current = (sheet: unknown) => (sheet as { hp?: { current?: unknown } } | null)?.hp?.current;
+  const [was, now] = [current(stored), current(next)];
+  if (shown === null || typeof was !== 'number' || typeof now !== 'number' || shown >= was) return withConcentrationSave(stored, next);
+  const seen = withCurrentHp(next, Math.min(now, shown));
+  const owing = withConcentrationSave(withCurrentHp(stored, shown), seen);
+  return owing === seen ? next : withCurrentHp(owing, now);
 }
 
 /** A sheet as `isGm` or a player is answered it (utils/gmNotes.ts characterForReader), its hit points as a player may know them. */
