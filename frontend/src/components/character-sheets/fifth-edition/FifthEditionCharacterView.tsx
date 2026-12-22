@@ -425,8 +425,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     if (!onRollForResult) return onRoll(expression, purpose);
     return onRollForResult(expression, purpose).then(({ made, result }) => {
       const d20 = result ? keptD20(result.breakdown) : null;
-      // A natural 20, or lower where a feature says so (Improved Critical): a hit and a critical one, as the server reads it.
-      const critical = d20 !== null && isCriticalHit(d20, critRangeOf(rolledMods));
+      // A natural 20, or lower where a feature says so (Improved Critical, weapon attacks only): a hit and a critical one, as the server reads it.
+      const critical = d20 !== null && isCriticalHit(d20, spellAttackTest(purpose) ? undefined : critRangeOf(rolledMods));
       const face = critical ? 20 : d20 === 1 ? 1 : null;
       const outcome = result ? attackOutcome(result.result, face, targetAc) : 'unknown';
       // Else a hit (or a roll not known to miss) on a creature that turns any hit within 5 ft into a critical one.
@@ -1066,7 +1066,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
 
         <div className={SHEET_COLUMN}>
           <SheetAttacksList data={data} campaignId={character.campaignId ?? null} attacks={data.attacks ?? []} inventory={data.inventory} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id}
+            opened={{ keys: openAttacks, toggle: toggleAttack }} critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id}
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
           <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} choices={sheetChoices} onEdit={onEdit} />
@@ -1127,7 +1127,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         concentration: data.concentration && <ConcentrationTile held={data.concentration} live={live} />,
         actions: (actions, reactions) => (
           <SheetAttacksList form={{ actions, reactions }} opened={{ keys: openAttacks, toggle: toggleAttack }} data={{ ...data, inventory: [] }} campaignId={character.campaignId ?? null} attacks={view.attacks} onRollAttack={onRoll ? rollAttack : undefined} onRollDamage={onRoll ? handleRoll : undefined}
-            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} characterId={character.id} />
+            critFor={critFor} killFor={killFor} hitFor={hitFor} applied={rolledEffects} heldBack={heldBack} hints={leftOut({ kind: 'attack' })} characterId={character.id} />
         ),
         standard: <StandardActionsSection characterId={character.id} />,
         // They stay on the character in a form: the Overview's own blocks, in its order (Conditions, then Active Effects).

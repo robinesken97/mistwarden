@@ -95,6 +95,23 @@ describe('worked-out attacks on the sheet', () => {
     expect(!!within(actions()).queryByRole('button', { name: /Crit damage 2d8\+3/ })).toBe(critical);
   });
 
+  it.each([
+    [19, false],
+    [20, true],
+  ])('Improved Critical is for weapon attacks: a %i on a stored Fire Bolt row', async (face, critical) => {
+    const character = fighter({
+      level: 3, classes: [{ name: 'Fighter', level: 3 }], featuresAndTraits: [{ name: 'Improved Critical', description: '', ...srdFeatureBlocks('Improved Critical') }],
+      attacks: [FIST, { name: 'Fire Bolt', attackBonus: 5, damageRoll: '1d10', damageType: 'fire' }],
+      spellcasting: { ability: 'Intelligence', spellSaveDC: 12, spellAttackBonus: 5, slots: {}, spells: [{ name: 'Fire Bolt', level: 0, prepared: true }] },
+    });
+    const onRollForResult = vi.fn().mockResolvedValue({ made: true, result: rolled(face) });
+    render(<FifthEditionCharacterView character={character} onRoll={vi.fn()} onRollForResult={onRollForResult} />);
+    const row = within(within(actions()).getByRole('button', { name: /Damage 1d10/ }).closest('[data-attack-entry]') as HTMLElement);
+    await userEvent.click(row.getByRole('button', { name: /To hit \+5/ }));
+    await row.findByText(/the damage if it hits/);
+    expect(!!row.queryByRole('button', { name: /Crit damage 2d10/ })).toBe(critical);
+  });
+
   it('a manual row is added to the stored attacks with its origin, the rest untouched', () => {
     const data = fighter().data as unknown as FifthEditionCharacterData;
     const [row] = sheetDerivedAttacks(data, [null]);

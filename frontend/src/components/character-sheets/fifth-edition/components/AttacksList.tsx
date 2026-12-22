@@ -107,6 +107,8 @@ interface AttacksListProps {
   applied?: readonly EffectView[];
   /** Effects on the character that only the GM sees, left out of `applied` as the rolls are open: their spells run (no Cast row), their riders are listed and count for nothing. */
   heldBack?: readonly EffectView[];
+  /** What an attack's roll menu says beside its numbers: a hidden effect left out of an open roll. */
+  hints?: string[];
   /** The riders on every weapon attack (sheetRiders); the worked-out rows' where left out. */
   riders?: AttackRider[];
   /** A spell's school by name, for its ring (the sheet's spell list). */
@@ -320,7 +322,8 @@ const AttackEntry: React.FC<{
   sheet?: unknown;
   /** A worked-out attack: its parts open on the arrow at its name. */
   open?: boolean; onToggle?: () => void;
-}> = ({ symbol, attack, derived, crit = false, kill = false, hit = null, riders, heldRiders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle }) => {
+  hints?: string[];
+}> = ({ symbol, attack, derived, crit = false, kill = false, hit = null, riders, heldRiders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle, hints }) => {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
   const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
@@ -456,7 +459,7 @@ const AttackEntry: React.FC<{
       label={`To hit ${formatBonus(toHit)}`}
       onRoll={onRollAttack ? () => onRollAttack(expression, purpose) : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
-      dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange) : {}) }}
+      dieAttrs={{ className: 'select-none [-webkit-touch-callout:none] disabled:cursor-default', ...(onRollAttack ? rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, hints?.length ? { terms: [], notes: [], hints } : undefined) : {}) }}
     >
       {toHitGroup ? <Parts group={toHitGroup} lead="To hit" /> : 'To hit'}
     </RollEntry>
@@ -548,7 +551,7 @@ export function opportunityAttacks(attacks: readonly Attack[], inventory: readon
 /** "A", "A or B", "A, B or C". */
 export const orList = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`);
 
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, linkedItems, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], opened, critFor = null, killFor = null, hitFor = null, applied = [], heldBack = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse, casting }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, linkedItems, onRollAttack: rollsAttack, onRollDamage: rollsDamage, derived: workedOut = [], opened, critFor = null, killFor = null, hitFor = null, applied = [], heldBack = [], riders: given, schoolOf, turn, mods = [], characterId, form, outOfUse, casting, hints }) => {
   const list = attacks ?? [];
   // Which worked-out attacks are opened to their parts. The sheet keeps it across a tab or a form page; a list on its own keeps it while it is mounted.
   const [ownKeys, setOwnKeys] = React.useState<ReadonlySet<string>>(() => new Set());
@@ -623,14 +626,14 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, inventory, li
           {form?.actions}
           {list.length === 0 && derived.length === 0 && !form?.actions && <p className="mb-2.5 text-ink-muted">No attacks recorded</p>}
           {list.map((attack, index) => (
-            <AttackEntry key={index} attack={attack} symbol={attackSymbol(attack.name, undefined, inventory ?? [], linkedItems, attack.properties)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
+            <AttackEntry key={index} attack={attack} symbol={attackSymbol(attack.name, undefined, inventory ?? [], linkedItems, attack.properties)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)} riders={riders} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data} hints={hints}
               onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
           ))}
           {derived.map((attack) => {
             const key = `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`;
             return (
               <AttackEntry key={key} attack={attack} derived={attack} symbol={attackSymbol(attack.name, attack.derivedFrom.inventoryIndex, inventory ?? [], linkedItems, attack.properties)} crit={crit(attack.name)} kill={kill(attack.name)} hit={hitOn(attack.name)}
-                riders={attack.riders} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data}
+                riders={attack.riders} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={turn?.data} hints={hints}
                 open={openKeys.has(key)} onToggle={() => toggleKey(key)} onRollAttack={onRollAttack} onRollDamage={onRollDamage} casting={rowCasting} />
             );
           })}

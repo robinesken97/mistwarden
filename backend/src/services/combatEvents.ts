@@ -810,7 +810,8 @@ async function resolveAttack(
   target.ac = ac;
   if (cover) target.cover = cover;
   const mods = actorSheet ? collectModifiers({ sheet: actorSheet.data, applied: (await heldOn(campaignId, asked.actor!)).map((h) => h.effect) }) : [];
-  const critMin = critRangeOf(mods)?.min ?? 20;
+  // A feature's lower critical range is for weapon attacks only (SRD 5.1): a spell attack crits on a 20.
+  const critMin = (request.spell ? undefined : critRangeOf(mods)?.min) ?? 20;
   const result = attackResult(event.roll, ac, critMin, request.autoCrit === true);
   target.outcome = result.outcome;
   if (result.critical) target.critical = true;

@@ -177,6 +177,19 @@ describe('the dice effects add to an attack roll', () => {
     expect(sent([onTable('Bless', 'bonus', true)])).toEqual(plain);
   });
 
+  it('a hidden one left out of an open roll is said in the attack\'s roll menu, as with saves', () => {
+    const said = (hidden: boolean, secret?: boolean) => {
+      useGameStore.setState({ effects: [onTable('Bane', 'minusDice', hidden)] });
+      const { unmount } = render(<QueryClientProvider client={new QueryClient()}><FifthEditionCharacterView character={sheet} onRoll={vi.fn()} rollRules={{ automation: {}, rules: {}, tokenConditions: [], secret }} /></QueryClientProvider>);
+      const hints = JSON.parse(screen.getAllByRole('button', { name: /^To hit/ })[0].getAttribute('data-roll-parts') ?? '{"hints":[]}').hints as string[];
+      unmount();
+      return hints;
+    };
+    expect(said(true)).toEqual(['A hidden effect is not counted, the roll is public.']);
+    expect(said(false)).toEqual([]);
+    expect(said(true, true)).toEqual([]);
+  });
+
   it('the roll picker rolls the same', () => {
     const attacks = (effects: EffectView[]) => getCharacterRolls('FIFTH_EDITION', sheet.data, undefined, effects).combat.filter((r) => r.kind === 'attack').map((r) => r.expression);
     expect(attacks([onTable('Bless', 'bonus')])).toContain('1d20+1d4+4');

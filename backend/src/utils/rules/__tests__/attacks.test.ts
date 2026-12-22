@@ -172,6 +172,12 @@ describe('deriveAttacks', () => {
     expect(rows.find((r) => r.name === 'Longsword')!.damageRoll).toBe('1d8+5');
   });
 
+  it('a feature\'s critical range is on the weapon\'s row, not on a spell\'s attack', () => {
+    const rows = deriveAll(sheet([equipped('Longsword')], { featuresAndTraits: ['Improved Critical'] }), [srdSpellEffect('Spiritual Weapon')!]);
+    expect(rows.find((r) => r.name === 'Longsword')!.critRange).toMatchObject({ min: 19 });
+    expect(rows.find((r) => r.name === 'Spiritual Weapon')!.critRange).toBeUndefined();
+  });
+
   describe('Martial Arts', () => {
     const monkSheet = (level: number, inventory: unknown[] = [], extra: Record<string, unknown> = {}) =>
       ({ level, proficiencyBonus: 3, stats: scores(10, 16), classes: [{ name: 'Monk', level }], inventory, ...extra });

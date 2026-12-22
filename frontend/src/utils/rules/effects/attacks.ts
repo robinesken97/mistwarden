@@ -710,7 +710,8 @@ function build(b: Build, mods: readonly SourcedModifier[], data: unknown, riders
     ...(b.spellAttack && { spellAttack: true as const }),
     // Divine Favor, Hunter's Mark and every other rider add to weapon attacks (SRD 5.1).
     riders: b.spellAttack ? [] : riders,
-    ...(crit && { critRange: crit }),
+    // Improved Critical and the like are for weapon attacks (SRD 5.1).
+    ...(crit && !b.spellAttack && { critRange: crit }),
     ...(perAction && !b.offHand && { attacksPerAction: perAction }),
   };
 }
