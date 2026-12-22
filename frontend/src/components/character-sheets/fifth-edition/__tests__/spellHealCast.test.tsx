@@ -79,7 +79,9 @@ describe('casting a healing spell', () => {
     open(['Disciple of Life', 'Supreme Healing'], { mode: 'manual' });
     pick(2);
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
-    expect(picker).toHaveTextContent('2d8 + 7at 2nd level');
+    expect(picker).toHaveTextContent('2d8 + 7');
+    // The level is said once, by the window's head.
+    expect(picker.textContent!.match(/2nd level/g)).toHaveLength(1);
     for (const chip of ['WIS +3', 'Disciple of Life +4', 'Supreme Healing, maximised']) expect(screen.getByText(chip)).toBeInTheDocument();
     expect(picker).toHaveTextContent('Disciple of Life adds 2 plus the slot level to each healing spell, here 2 + 2. Supreme Healing counts every die at its highest.');
   });
@@ -105,7 +107,7 @@ describe('casting a healing spell', () => {
   it('a flat heal (Heal, 70) rolled by hand shows its number with no die to tap', () => {
     open([], { spells: [{ name: 'Heal', level: 6, prepared: true, librarySpellId: 'h' }], slots: { 6: { total: 1, expended: 0 } }, name: 'Heal', mode: 'manual' });
     const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
-    expect(picker).toHaveTextContent('70at 6th levelHealing');
+    expect(picker).toHaveTextContent('70Healing');
     expect(picker.querySelector('button[aria-label^="Roll"]')).toBeNull();
   });
   it('names the pact slots in a level\'s count, and the question says a pact slot would be spent', () => {
