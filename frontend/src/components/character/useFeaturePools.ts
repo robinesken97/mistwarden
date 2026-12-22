@@ -1,0 +1,38 @@
+// Added for Mistwarden on 2026-12-22.
+import { useRef } from 'react';
+import { changeFeaturePool, sheetPools } from '@/utils/featureBlocks';
+import { lineText } from '@/utils/logLine';
+import type { FifthEditionCharacterData as Sheet } from '@/types/game-systems/fifthEdition';
+
+/** The sheet with `by` points back in (or, below 0, spent from) feature `index`'s pool. Refuses what the pool does not hold. */
+export function shiftPool(sheet: Sheet, index: number, name: string, by: number): Sheet {
+  const pool = sheetPools(sheet).find((p) => p.index === index && p.name === name);
+  if (!pool) throw new Error('The features changed meanwhile. Open the sheet again.');
+  if (pool.remaining + by < 0) throw new Error(`${name} has only ${pool.remaining} left.`);
+  return changeFeaturePool(sheet, index, name, { remaining: Math.min(pool.max, pool.remaining + by) }).sheet;
+}
+
+export interface FeaturePoolActions {
+  /** `by` below 0 spends; `told` says a spend in the chat, so the GM knows what to heal (Lay on Hands). */
+  shift: (index: number, name: string, by: number, told?: boolean) => void;
+}
+
+/** What the sheet does with a feature's pool: each change is a step applied to the sheet as stored now. */
+export function useFeaturePools({ move, say }: {
+  move: (change: (sheet: Sheet) => Sheet, failed: string) => Promise<boolean>;
+  say: (text: string) => Promise<void>;
+}): FeaturePoolActions {
+  // Features with a save under way: a double tap never spends twice.
+  const busy = useRef(new Set<number>());
+  const once = (index: number, run: () => Promise<unknown>) => {
+    if (busy.current.has(index)) return;
+    busy.current.add(index);
+    void run().finally(() => busy.current.delete(index));
+  };
+  return {
+    shift: (index, name, by, told) => once(index, async () => {
+      const done = await move((sheet) => shiftPool(sheet, index, name, by), `The points of ${name} could not be saved.`);
+      if (done && told && by < 0) await say(lineText('uses', name, by === -1 ? '1 point' : `${-by} points`));
+    }),
+  };
+}

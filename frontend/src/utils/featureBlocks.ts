@@ -14,7 +14,7 @@
 
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { DiceRollEvent } from '@/types';
-import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '@/utils/featureEntries';
+import { collectSheetFeatures, readFeatureUses, type FeatureEntry, type FeatureRecharge } from '@/utils/featureEntries';
 import {
   extraD20Expression,
   grantDieSides,
@@ -57,7 +57,7 @@ export interface PoolView extends Placed {
   remaining: number;
   used: number;
   typed: boolean;
-  recharge: string;
+  recharge: FeatureRecharge;
 }
 
 /** The sheet's pools, in the order of its features. */

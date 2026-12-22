@@ -30,10 +30,15 @@ import { mappingName, type ChoiceLearnView, type ChoiceView } from '@/utils/rule
 import { cn } from '@/utils/cn';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
 import type { FeatureGroup, OriginKind } from '@/utils/featureGroups';
+import type { PoolView } from '@/utils/featureBlocks';
+import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
+import { SORCERY_POINTS } from '@/utils/rules/effects';
+import type { FeaturePoolActions } from '@/components/character/useFeaturePools';
 import { classPicture, smiteIcon } from '@/utils/libraryRowContent';
 import { optionSymbol, type DiscSymbol } from '@/utils/optionIcons';
 import { parseFeaturePointer } from '@/utils/levelUp';
-import { CAP, SHEET_ROWS } from '../sheetStyle';
+import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_ROWS } from '../sheetStyle';
+import { wholeNumber } from './LivePanels';
 import { SheetHead } from './SheetHead';
 import HeadButton from './HeadButton';
 import { RechargeTag } from './FeatureUses';
@@ -85,18 +90,18 @@ const PILL_SPENT = 'border-ink/12 text-ink-muted';
  * The uses left of the most, "1/1", in the row's uses slot. For whoever may change them it is the button: a tap spends one,
  * a long press (or Backspace) gives one back; at "0/1" a tap does nothing, a long press still works. Its touch area is 44 px high.
  */
-function UsesPill({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet?: (used: number) => void }) {
+function UsesPill({ name, uses, onSet, unit = 'use' }: { name: string; uses: FeatureUses; onSet?: (used: number) => void; unit?: 'use' | 'point' }) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const held = useRef(false);
   const left = uses.max - uses.used;
   const text = `${left}/${uses.max}`;
   const look = cn(PILL, left === 0 ? PILL_SPENT : PILL_LEFT);
-  if (!onSet) return <span className={look} role="img" aria-label={`${name}: ${left} of ${uses.max} uses left`}><span className={CAP}>{text}</span></span>;
+  if (!onSet) return <span className={look} role="img" aria-label={`${name}: ${left} of ${uses.max} ${unit}s left`}><span className={CAP}>{text}</span></span>;
   const giveBack = () => { if (uses.used > 0) onSet(uses.used - 1); };
   const stop = () => { if (timer.current) clearTimeout(timer.current); timer.current = null; };
   return (
-    <Tooltip content="Tap to spend a use, hold to get one back.">
-      <button type="button" aria-disabled={left === 0 || undefined} aria-label={`Spend a use of ${name}, ${left} of ${uses.max} left`} aria-keyshortcuts="Backspace"
+    <Tooltip content={`Tap to spend a ${unit}, hold to get one back.`}>
+      <button type="button" aria-disabled={left === 0 || undefined} aria-label={`Spend a ${unit} of ${name}, ${left} of ${uses.max} left`} aria-keyshortcuts="Backspace"
         className={cn(look, 'z-10 cursor-pointer touch-manipulation select-none [-webkit-touch-callout:none] after:absolute after:inset-x-0 after:-inset-y-2 after:content-[\'\'] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}
         onPointerDown={() => { held.current = false; stop(); timer.current = setTimeout(() => { held.current = true; giveBack(); }, LONG_PRESS_MS); }}
         onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop}
@@ -113,6 +118,33 @@ function UsesPill({ name, uses, onSet }: { name: string; uses: FeatureUses; onSe
   );
 }
 
+/** A pool spent in any amount (Lay on Hands, Preserve Life: five per level); the others (ki, sorcery points) go one at a time. */
+const spentByAmount = ({ name, pool }: FeatureEntry) => baseFeatureName(name) === 'lay on hands'
+  || (typeof pool?.max === 'object' && 'times' in pool.max && (pool.max.times ?? 1) > 1);
+
+/** The amount field of a pool spent in any amount, in the opened row: the hit point editor's field and buttons. */
+function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolActions }) {
+  const [amount, setAmount] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const go = (sign: 1 | -1) => {
+    const n = wholeNumber(amount);
+    if (n === null || n < 1) { setProblem('Enter a whole number, 1 or more.'); return; }
+    if (sign < 0 && n > view.remaining) { setProblem(`Only ${view.remaining} left.`); return; }
+    actions.shift(view.index, view.name, sign * n, true);
+    setAmount('');
+    setProblem(null);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Points of ${view.name}`}>
+      <input aria-label={`Points to spend or give back, ${view.name}`} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="numeric" autoComplete="off"
+        onKeyDown={(e) => { if (e.key === 'Enter') go(-1); }} className={SHEET_FIELD} />
+      <button type="button" className={SHEET_CHIP} disabled={view.remaining === 0} onClick={() => go(-1)}><span className={CAP}>Spend</span></button>
+      <button type="button" className={SHEET_CHIP} disabled={view.remaining >= view.max} onClick={() => go(1)}><span className={CAP}>Give back</span></button>
+      {problem && <span role="alert" className="text-sm text-danger-ink">{problem}</span>}
+    </div>
+  );
+}
+
 interface RowProps {
   feature: FeatureEntry;
   index: number;
@@ -121,6 +153,11 @@ interface RowProps {
   foretoldValues: number[];
   foretold?: SheetForetold;
   onSetUses?: (index: number, name: string, used: number) => void;
+  /** This feature's pool, shown in place of its uses: one counter (ki). */
+  pool?: PoolView;
+  poolActions?: FeaturePoolActions;
+  /** A second row of the common sorcery points: the first one counts them. */
+  pooledAbove?: boolean;
   /** The choice this feature offers (a Fighting Style, the Invocations), with its Choose button. */
   choice?: ChoiceView;
   /** The spells this feature, a picked option, lets the character pick (Pact of the Tome's cantrips), with its Choose button. */
@@ -144,15 +181,31 @@ function ChooseButton({ name, open, onClick }: { name: string; open: boolean; on
 }
 const choiceButton = (c: ChoiceView, onChoose: (feature: string) => void) => <ChooseButton name={c.name} open={c.open > 0} onClick={() => onChoose(c.feature)} />;
 
-function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, choice, learning, symbol, onChoose }: RowProps) {
+function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretold, onSetUses, pool, poolActions, pooledAbove, choice, learning, symbol, onChoose }: RowProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const pointer = parseFeaturePointer(feature.description);
-  const recharges = !!feature.uses && feature.uses.recharge !== 'none';
+  // A pool of 0 (ki at 1st level) is not there yet.
+  const points = pool && pool.max > 0 ? pool : undefined;
+  const amount = !!points && spentByAmount(feature);
+  const recharge = points?.recharge ?? feature.uses?.recharge;
+  const recharges = !!recharge && recharge !== 'none';
   // Only what the body would show: a feature with uses that never come back and no text has nothing to open.
-  const expandable = !!(feature.description || recharges || feature.foretold);
+  const expandable = !!(feature.description || recharges || feature.foretold || (amount && poolActions));
   const held = Math.min(foretoldValues.length, feature.foretold?.count ?? 0);
-  const pill: ReactNode = feature.uses
+  // "100/100" needs the wider pill.
+  const wide = !!points && points.max >= 100;
+  const count = points && cn(PILL, wide && 'w-16', points.remaining === 0 ? PILL_SPENT : PILL_LEFT);
+  const counted = points && `${points.remaining}/${points.max}`;
+  const pill: ReactNode = pooledAbove ? null : points
+    ? !amount
+      ? <UsesPill name={feature.name} unit="point" uses={{ max: points.max, used: points.max - points.remaining, recharge: points.recharge }}
+        onSet={poolActions && ((used) => poolActions.shift(index, feature.name, points.max - points.remaining - used))} />
+      : poolActions
+        ? <button type="button" aria-expanded={open} aria-controls={panelId} aria-label={`${feature.name}: ${points.remaining} of ${points.max} points left, spend or give back`} onClick={() => setOpen(!open)}
+          className={cn(count, 'z-10 cursor-pointer after:absolute after:inset-x-0 after:-inset-y-2 after:content-[\'\'] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--sheet-accent)')}><span className={CAP}>{counted}</span></button>
+        : <span className={count} role="img" aria-label={`${feature.name}: ${points.remaining} of ${points.max} points left`}><span className={CAP}>{counted}</span></span>
+    : feature.uses
     ? <UsesPill name={feature.name} uses={feature.uses} onSet={onSetUses ? (used) => onSetUses(index, feature.name, used) : undefined} />
     : feature.foretold
       ? <span className={cn(PILL, held === 0 ? PILL_SPENT : PILL_LEFT)} role="img" aria-label={`${feature.name}: ${held} of ${feature.foretold.count} foretold d20s held`}><span className={CAP}>{held}/{feature.foretold.count}</span></span>
@@ -171,20 +224,21 @@ function FeatureRow({ feature, index, group, campaignId, foretoldValues, foretol
       : learning && { node: <ChooseButton name={learning.name} open={learning.learn.open > 0} onClick={() => onChoose(learning.choice.feature, learning.option)} />, part: learnedPart(learning.learn) };
   const slots: RowSlot[] = [
     ...(chooser ? [{ width: CHOOSE_SLOT, node: chooser.node }] : []),
-    ...(pill ? [{ width: USES_SLOT, node: pill }] : []),
+    ...(pill ? [{ width: wide ? USES_SLOT + 8 : USES_SLOT, node: pill }] : []),
     { width: CHEVRON_SLOT, node: chevron },
   ];
   const level = feature.origin?.level;
-  const parts = [...(level ? [`Level ${level}`] : []), ...(chooser ? [chooser.part] : [])];
+  const parts = [...(level ? [`Level ${level}`] : []), ...(chooser ? [chooser.part] : []), ...(points?.remaining === 0 && !pooledAbove ? ['No points left'] : [])];
   return (
     <StaticLibraryRow symbol={symbol ? <SymbolDisc {...symbol} className="size-10" /> : <FeatureSymbol group={group} name={feature.name} />} name={feature.name} parts={parts} slots={slots}
       data-open={open || undefined} className={cn('[&>.library-row-static]:relative', expandable && '[&>.library-row-static]:hover:bg-ink/[.03]', '[[data-open]+&]:border-t-0')}>
       {open && (
         <BlockStack id={panelId} className={BODY}>
+          {amount && poolActions && <PoolAmount view={points!} actions={poolActions} />}
           {feature.description && (pointer
             ? <PointerText campaignId={campaignId} library={pointer.library} owner={pointer.owner} feature={feature.name} sentence={feature.description} />
             : feature.uses || feature.foretold ? <div className="prose-notes"><Markdown>{feature.description}</Markdown></div> : <p className="whitespace-pre-wrap">{feature.description}</p>)}
-          {recharges && <div className="flex flex-wrap items-center gap-2"><RechargeTag recharge={feature.uses!.recharge} /></div>}
+          {recharges && <div className="flex flex-wrap items-center gap-2"><RechargeTag recharge={recharge!} /></div>}
           {feature.foretold && (
             <div><ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} /></div>
           )}
@@ -232,6 +286,9 @@ interface GroupsProps {
   foretoldValues: number[];
   foretold?: SheetForetold;
   onSetUses?: (index: number, name: string, used: number) => void;
+  /** The sheet's pools (utils/featureBlocks sheetPools) and, for the owner and the GM, what changes them. */
+  pools?: PoolView[];
+  poolActions?: FeaturePoolActions;
   /** The sheet's choices (hooks/useCharacterChoices), for the owner and the GM: a feature that offers one gets its Choose button. */
   choices?: SheetChoices;
   onChoose?: (feature: string, option?: string) => void;
@@ -277,7 +334,10 @@ export function optionSymbolOfFeature(list: readonly ChoiceView[], feature: Feat
   return own && own.count === 1 && own.picked.length === 1 && own.picked[0].name.toLowerCase() === named ? optionSymbol(own.feature, own.picked[0].option) : undefined;
 }
 
-export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, choices, onChoose }: GroupsProps) {
+export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, onSetUses, pools = [], poolActions, choices, onChoose }: GroupsProps) {
+  // Font of Magic and Sorcery Points are one pool: the first of them on the sheet counts and pays (rules/effects/dice.ts).
+  const sorcery = SORCERY_POINTS.map(baseFeatureName);
+  const [, ...pooledAbove] = pools.filter((p) => sorcery.includes(baseFeatureName(p.name))).map((p) => p.index);
   return (
     <div>
       {groups.map((group, i) => (
@@ -287,6 +347,7 @@ export function FeatureGroups({ groups, campaignId, foretoldValues, foretold, on
           <ul className={i === groups.length - 1 ? SHEET_ROWS : undefined}>
             {group.items.map(({ feature, index }) => (
               <FeatureRow key={index} feature={feature} index={index} group={group} campaignId={campaignId} foretoldValues={foretoldValues} foretold={foretold} onSetUses={onSetUses}
+                pool={pools.find((p) => p.index === index && p.name === feature.name)} poolActions={poolActions} pooledAbove={pooledAbove.includes(index)}
                 choice={choices && onChoose ? choiceOfFeature(choices.list, feature) : undefined}
                 learning={choices && onChoose ? learningOfFeature(choices.list, feature) : undefined}
                 symbol={choices ? optionSymbolOfFeature(choices.list, feature) : undefined} onChoose={onChoose} />

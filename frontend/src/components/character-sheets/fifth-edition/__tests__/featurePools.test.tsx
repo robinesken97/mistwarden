@@ -1,0 +1,99 @@
+/**
+ * The pool of a feature on the sheet: ki, Lay on Hands, sorcery points. One
+ * counter per pool, never spent past empty or twice. SRD names only.
+ */
+import { describe, it, expect, vi } from 'vitest';
+import { render, renderHook, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { FeaturesSection } from '../components/FeatureGroups';
+import { shiftPool, useFeaturePools } from '@/components/character/useFeaturePools';
+import { sheetPools } from '@/utils/featureBlocks';
+import { collectSheetFeatures } from '@/utils/featureEntries';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+
+vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
+
+const pool = (max: unknown, used = 0, recharge = 'long') => ({ max, used, recharge });
+const sheet = (features: unknown[]) => ({ level: 5, class: 'Monk', classes: [{ name: 'Monk', level: 5 }], featuresAndTraits: features }) as unknown as FifthEditionCharacterData;
+const show = (data: FifthEditionCharacterData, actions?: { shift: ReturnType<typeof vi.fn> }) => render(
+  <QueryClientProvider client={new QueryClient()}>
+    <FeaturesSection campaignId="c1" foretoldValues={[]} pools={sheetPools(data)} poolActions={actions} onSetUses={actions ? vi.fn() : undefined}
+      groups={[{ key: 'g', kind: 'Other', name: 'Other', items: collectSheetFeatures(data).map((feature, index) => ({ feature, index })) }]} />
+  </QueryClientProvider>,
+);
+
+const KI = { name: 'Ki', description: 'Ki points.', uses: { max: 5, used: 0, recharge: 'short' }, pool: pool(5, 1, 'short') };
+const HANDS = { name: 'Lay on Hands', description: 'A pool of healing.', pool: pool(25, 5) };
+
+describe('a pool on the sheet', () => {
+  it('shows one counter for ki, the pool, and a tap spends a point', async () => {
+    const shift = vi.fn();
+    show(sheet([KI]), { shift });
+    expect(screen.getAllByText(/^\d+\/\d+$/)).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Spend a point of Ki, 4 of 5 left' }));
+    expect(shift).toHaveBeenCalledWith(0, 'Ki', -1);
+  });
+
+  it('is off at 0 and says why', async () => {
+    const shift = vi.fn();
+    show(sheet([{ ...KI, pool: pool(5, 5) }]), { shift });
+    expect(screen.getByText('No points left')).toBeInTheDocument();
+    const pill = screen.getByRole('button', { name: 'Spend a point of Ki, 0 of 5 left' });
+    expect(pill).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(pill);
+    expect(shift).not.toHaveBeenCalled();
+  });
+
+  it('counts the common sorcery points on one row', () => {
+    show(sheet([{ name: 'Font of Magic', description: '', pool: pool(5) }, { name: 'Sorcery Points', description: '', pool: pool(5) }]), { shift: vi.fn() });
+    expect(screen.getAllByText('5/5')).toHaveLength(1);
+  });
+
+  it('spends and gives back an amount for Lay on Hands, never more than there is', async () => {
+    const shift = vi.fn();
+    show(sheet([HANDS]), { shift });
+    await userEvent.click(screen.getByRole('button', { name: /^Lay on Hands: 20 of 25 points left/ }));
+    const panel = screen.getByRole('group', { name: 'Points of Lay on Hands' });
+    const field = within(panel).getByRole('textbox');
+    await userEvent.type(field, '21');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Spend' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Only 20 left.');
+    await userEvent.clear(field);
+    await userEvent.type(field, '7');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Spend' }));
+    await userEvent.type(field, '2');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Give back' }));
+    expect(shift.mock.calls).toEqual([[0, 'Lay on Hands', -7, true], [0, 'Lay on Hands', 2, true]]);
+  });
+
+  it('gives a reader the counts and no button', () => {
+    show(sheet([KI, HANDS]));
+    expect(screen.getByRole('img', { name: 'Ki: 4 of 5 points left' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Lay on Hands: 20 of 25 points left' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /point|Spend/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('a step on a pool', () => {
+  it('refuses to spend what the stored sheet no longer holds and gives back no more than the maximum', () => {
+    const data = sheet([{ ...KI, pool: pool(5, 4) }]);
+    expect(() => shiftPool(data, 0, 'Ki', -2)).toThrow('Ki has only 1 left.');
+    expect(() => shiftPool(data, 0, 'Lay on Hands', -1)).toThrow(/changed meanwhile/);
+    expect(sheetPools(shiftPool(data, 0, 'Ki', 9))[0].remaining).toBe(5);
+  });
+
+  it('saves once for a double tap and tells the chat of a healing pool', async () => {
+    let saved!: (done: boolean) => void;
+    const move = vi.fn(() => new Promise<boolean>((resolve) => { saved = resolve; }));
+    const say = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook(() => useFeaturePools({ move, say }));
+    result.current.shift(0, 'Lay on Hands', -5, true);
+    result.current.shift(0, 'Lay on Hands', -5, true);
+    expect(move).toHaveBeenCalledTimes(1);
+    saved(true);
+    await vi.waitFor(() => expect(say).toHaveBeenCalledWith('uses Lay on Hands (5 points)'));
+    result.current.shift(0, 'Lay on Hands', -5);
+    expect(move).toHaveBeenCalledTimes(2);
+  });
+});
