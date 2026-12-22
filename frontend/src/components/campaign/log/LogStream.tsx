@@ -23,7 +23,7 @@ function time(iso: string) {
 
 function RoundHead({ round }: { round: number | null }) {
   return (
-    <h3 data-log-round={round ?? 'none'} className="flex items-center gap-3 pt-6 font-sans text-base leading-5 font-semibold tracking-normal text-ink-secondary before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
+    <h3 data-log-round={round ?? 'none'} className="flex items-center gap-3 pt-6 font-body text-base leading-5 font-semibold tracking-normal text-ink-secondary before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
       <span className={CAP}>{round === null ? 'Outside a fight' : `Round ${round}`}</span>
     </h3>
   );
@@ -59,7 +59,7 @@ function TurnHead({ head }: { head: LogTurnHead }) {
   return (
     <header data-log-turn="" className="flex min-h-6 items-center gap-2 pr-2 pl-1.5">
       <LogRing ring={head.ring} name={head.name.text} head />
-      <h4 className={cn(CAP, 'min-w-0 font-sans text-base leading-5 font-bold tracking-normal text-ink [overflow-wrap:anywhere]')}><Name name={head.name} /></h4>
+      <h4 className={cn(CAP, 'min-w-0 font-body text-base leading-5 font-bold tracking-normal text-ink [overflow-wrap:anywhere]')}><Name name={head.name} /></h4>
       {head.sum && <Sum sum={head.sum} />}
       {head.dmOnly && (
         <span className="ml-1 flex items-center gap-[0.3125rem] text-sm whitespace-nowrap text-ink-muted">
