@@ -27,11 +27,11 @@ export interface RollLogListProps {
 
 /**
  * The events' result column (narrow list) stands with its middle on the cards' numbers: --log-result wide, pulled into the card's inset
- * by half of that less half the cards' number box (--roll-box). Set on the column itself, over the entry's own --roll-result; a long
+ * by half of that less half the cards' number box (--roll-box, as wide as an entry's total of that many figures). Set on the column itself, over the entry's own --roll-result; a long
  * word reaches into the inset like the cards', so the entry's row does not clip sideways here.
  */
-const COLUMN = { '--roll-box': '1.75rem', '--log-result': '4rem', '--roll-pull': '1.125rem' };
-const COLUMN_WIDE = { '--roll-box': '2.625rem', '--log-result': '5.5rem', '--roll-pull': '1.4375rem' };
+const COLUMN = { '--roll-box': '1.9375rem', '--log-result': '4.75rem', '--roll-pull': '1.40625rem' };
+const COLUMN_WIDE = { '--roll-box': '2.9375rem', '--log-result': '5.5rem', '--roll-pull': '1.28125rem' };
 const EVENT_COLUMN = '[&_.row]:[overflow-x:visible] [&_.row-trail]:-mr-(--roll-pull) [&_.row-trail]:[--roll-result:var(--log-result)] [&_.row-trail_.grid.w-full]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] [&_.row-trail_[data-outcome]]:[translate:calc(-1*max(0px,50%-var(--roll-box)/2-.5rem))]';
 
 export default function RollLogList({ items, userId, isGmRoller, events, below, style, pictures }: RollLogListProps) {

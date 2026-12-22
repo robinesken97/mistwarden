@@ -206,7 +206,11 @@ describe('what a row says (r2)', () => {
     const withEvents = await liveDiceTab('gm');
     const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-figure]')].map((e) => e.className);
     expect(trailing(withEvents).length).toBeGreaterThan(0);
-    for (const className of trailing(withEvents)) expect(className).toContain('w-(--roll-result');
+    // The cards' numbers take the list's box, the events' column is placed from the same pair (the list sets both).
+    for (const className of trailing(withEvents)) expect(className).toContain('var(--roll-box');
+    const list = withEvents.querySelector<HTMLElement>('[data-roll-log]')!;
+    expect(list.style.getPropertyValue('--roll-box')).not.toBe('');
+    expect(list.style.getPropertyValue('--log-result')).not.toBe('');
     expect(withEvents.firstElementChild).toHaveClass('@container');
   });
 
