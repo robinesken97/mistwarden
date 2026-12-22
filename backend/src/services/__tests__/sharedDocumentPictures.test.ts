@@ -204,7 +204,7 @@ describe('a document stored before what it names was kept', () => {
 
     await readSomeUnreadDocuments({ campaignIds: [campaignId] });
     expect(await prisma.asset.count({ where: { id: { in: docs }, picturesReadAt: null } })).toBe(0);
-    const found = await picturesInSharedDocuments([campaignId], new Set(mine));
+    const found = await picturesInSharedDocuments([campaignId], new Set(mine), otherId);
     expect(found.get(campaignId)).toEqual(new Set(mine));
 
     const opened = jest.spyOn(fs.promises, 'open');
@@ -218,7 +218,7 @@ describe('a document stored before what it names was kept', () => {
     const text = `${address(early)}\n${'filler '.repeat(Math.ceil((MAX_SCANNED_BYTES * 2) / 7))}\n${address(late)}\n`;
     await campaignDocument(text);
     await readAll();
-    const found = await picturesInSharedDocuments([campaignId], new Set([early, late]));
+    const found = await picturesInSharedDocuments([campaignId], new Set([early, late]), otherId);
     expect([...(found.get(campaignId) ?? [])]).toEqual([early]);
   });
 
@@ -236,7 +236,7 @@ describe('a document stored before what it names was kept', () => {
     fs.rmSync(doc.filePath);
     const warned = jest.spyOn(logger, 'warn');
     await readAll();
-    await picturesInSharedDocuments([campaignId], new Set([picture]));
+    await picturesInSharedDocuments([campaignId], new Set([picture]), otherId);
     expect(warned.mock.calls.filter(([message]) => String(message).includes('could not be read'))).toHaveLength(1);
     expect(await named(docId)).toEqual(new Set());
     expect(await readAt(docId)).toBeNull();
@@ -311,7 +311,7 @@ describe('a campaign with many handouts', () => {
       sent += 1;
       return (realQuery as (...a: unknown[]) => unknown).apply(this, args);
     } as never);
-    const found = await picturesInSharedDocuments([campaignId], new Set(candidates));
+    const found = await picturesInSharedDocuments([campaignId], new Set(candidates), otherId);
     expect(found.get(campaignId)?.size).toBe(candidates.length);
     expect(opened.mock.calls.filter(([file]) => ours.has(String(file)))).toHaveLength(0);
     // A few statements whatever the number of handouts (7 now), not one per handout.
@@ -355,7 +355,7 @@ describe('a campaign whose handouts were written after the tables were last anal
         return (realQuery as (...a: unknown[]) => unknown).apply(this, args);
       } as never);
       const start = performance.now();
-      const found = await picturesInSharedDocuments([campaignId], new Set(candidates));
+      const found = await picturesInSharedDocuments([campaignId], new Set(candidates), otherId);
       const ms = performance.now() - start;
 
       expect(found.get(campaignId)?.size).toBe(candidates.length);
@@ -385,7 +385,7 @@ describe('a document of another campaign the DM runs', () => {
       const docId = await campaignDocument(address(picture), { inCampaign: otherCampaign });
       await prisma.campaignDocument.create({ data: { campaignId, assetId: docId, linkedById: gmId } });
       await recordDocumentPictures(docId, new Set([picture]));
-      const found = await picturesInSharedDocuments([campaignId], new Set([picture]));
+      const found = await picturesInSharedDocuments([campaignId], new Set([picture]), otherId);
       expect(found.get(campaignId)?.has(picture) ?? false).toBe(false);
     } finally {
       await prisma.campaignDocument.deleteMany({ where: { campaignId } });
@@ -408,7 +408,7 @@ describe('a document of another campaign the DM runs', () => {
     docIds.push(doc.id);
     await prisma.campaignDocument.create({ data: { campaignId, assetId: doc.id, linkedById: gmId } });
     await recordDocumentPictures(doc.id, new Set([picture]));
-    const found = await picturesInSharedDocuments([campaignId], new Set([picture]));
+    const found = await picturesInSharedDocuments([campaignId], new Set([picture]), otherId);
     expect(found.get(campaignId)?.has(picture)).toBe(true);
   });
 });
@@ -428,9 +428,13 @@ describe('a document the DM has hidden from the players', () => {
     docIds.push(doc.id);
     const link = await prisma.campaignDocument.create({ data: { campaignId, assetId: doc.id, linkedById: gmId, hidden: true } });
     await recordDocumentPictures(doc.id, new Set([picture]));
-    expect((await picturesInSharedDocuments([campaignId], new Set([picture]))).get(campaignId)?.has(picture) ?? false).toBe(false);
-    await prisma.campaignDocument.update({ where: { id: link.id }, data: { hidden: false } });
-    expect((await picturesInSharedDocuments([campaignId], new Set([picture]))).get(campaignId)?.has(picture)).toBe(true);
+    expect((await picturesInSharedDocuments([campaignId], new Set([picture]), otherId)).get(campaignId)?.has(picture) ?? false).toBe(false);
+    // Shown to one player by name, it lends that player its pictures, and nobody else.
+    await prisma.campaignDocument.update({ where: { id: link.id }, data: { shownTo: [otherId] } });
+    expect((await picturesInSharedDocuments([campaignId], new Set([picture]), otherId)).get(campaignId)?.has(picture)).toBe(true);
+    expect((await picturesInSharedDocuments([campaignId], new Set([picture]), randomUUID())).get(campaignId)?.has(picture) ?? false).toBe(false);
+    await prisma.campaignDocument.update({ where: { id: link.id }, data: { hidden: false, shownTo: [] } });
+    expect((await picturesInSharedDocuments([campaignId], new Set([picture]), otherId)).get(campaignId)?.has(picture)).toBe(true);
   });
 });
 
@@ -473,7 +477,7 @@ describe('a global document someone else uploaded', () => {
     docIds.push(doc.id);
     await prisma.campaignDocument.create({ data: { campaignId, assetId: doc.id, linkedById: gmId } });
     await recordDocumentPictures(doc.id, new Set([picture]));
-    const found = await picturesInSharedDocuments([campaignId], new Set([picture]));
+    const found = await picturesInSharedDocuments([campaignId], new Set([picture]), otherId);
     expect(found.get(campaignId)?.has(picture) ?? false).toBe(false);
   });
 });
