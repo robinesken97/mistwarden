@@ -7,6 +7,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (the head of the new sheet and stat block)
 - One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
 
+### Fixed (a higher slot rolls every damage of a spell)
+- Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
+
 ### Changed (titles)
 - Every dialog, panel, prompt and card title is set in the text face, full ink, 20 px, with a muted second line under it; the small type beside titles, in the chat and in section heads is 14 px.
 
@@ -20,6 +23,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Internal (who sees a document)
 - The server can show a campaign's document to some players by name, not only to everyone or nobody. A player's list, the file and the pictures in it follow, and the DM and the players concerned are told when it changes. Nothing in the app sets it yet.
 - A document hidden at one table no longer drops out of the asset list of its own campaign's players.
+
+### Fixed (combat entries and hit points)
+- Damage, healing and effects of a combat entry land exactly once, also when the server stops in between or Apply is pressed twice. Where a part could not be stored, Apply does only the rest.
+- A hit point maximum raised by an effect the DM hides is told to the DM alone: players read the maximum and the current hit points without it, on the roster, the token bars, the sheet and in healing. The roster now counts a raised maximum (Aid) from the start.
+- A character that leaves its campaign, or a copy of it, no longer keeps hit points above its own maximum.
 
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.

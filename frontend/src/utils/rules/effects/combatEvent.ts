@@ -121,6 +121,8 @@ export interface CombatHealRolled {
 export interface CombatHealTaken {
   amount: number;
   applied: boolean;
+  /** GMs only: the amount a player reads, where an effect hidden from the players raised the maximum it was healed to. */
+  told?: number;
   /** GMs only: the server gives it none, for most healing has no effect on such a creature; the GM's to give by hand. */
   withheld?: 'undead' | 'construct';
 }

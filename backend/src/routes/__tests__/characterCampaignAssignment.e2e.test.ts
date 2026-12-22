@@ -148,4 +148,15 @@ describe('creating a character with a campaign preselected', () => {
 
     expect(res.body.character.campaignId).toBeNull();
   });
+
+  it('leaves the hit points an effect held above the maximum behind with the effect', async () => {
+    const sheet = { characterName: 'Aldra', level: 3, hp: { maximum: 20, current: 33, temporary: 0 } };
+    const { id } = await prisma.character.create({ data: { userId: playerId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', campaignId, data: sheet } });
+    await prisma.campaignMembership.update({ where: { userId_campaignId: { userId: playerId, campaignId } }, data: { characterIds: { push: id } } });
+    const effect = { name: 'Boon', source: { kind: 'manual', name: 'Boon' }, modifiers: [{ kind: 'bonus', target: 'hpMax', amount: 13 }] };
+    await prisma.activeEffect.create({ data: { campaignId, targetCharacterId: id, effect, hidden: true, pending: false } });
+    const left = (await playerAgent.post(`/api/characters/${id}/assign`).send({ campaignId: null }).expect(200)).body as { character: { data: unknown } };
+    expect(left.character.data).toEqual({ ...sheet, hp: { ...sheet.hp, current: 20 } });
+    expect((await prisma.character.findUniqueOrThrow({ where: { id } })).data).toEqual(left.character.data);
+  });
 });

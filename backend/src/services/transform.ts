@@ -66,8 +66,9 @@ import { broadcastMapData } from '../websocket/shared';
 import { emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState, setState as setCombatState } from '../websocket/initiativeState';
 import { resendInitiativeState } from './initiative';
-import { emitToSheetHpReaders, sheetReadRule } from './sheetHp';
-import { extractCharacterHp, readFormHp } from '../utils/characterHp';
+import { emitHitPoints, emitToSheetHpReaders, sheetReadRule } from './sheetHp';
+import { sheetOffEffects } from './effectFollow';
+import { readFormHp } from '../utils/characterHp';
 import { mappingRows } from './featureMappings';
 // A cycle (effects.ts reaches this file through effectConditions.ts), used at call time only.
 import { endRows, resendEffects, type EndedRow } from './effects';
@@ -432,8 +433,7 @@ export async function startForm(io: Server, member: FormMember, data: FormStart)
   const view = (await formViewOf(outcome.updated.data, await effectsOn(campaignId, character.id, gm))) ?? formView(outcome.updated.data, chosen, rule, sheetProficiencyBonus(outcome.updated.data));
   await afterChange(io, campaignId, outcome.updated, outcome.changed, outcome.form.looks, creature.imageUrl);
   // The hit points with the form's beside them (utils/characterHp.ts), as damage to it sends them: the bars show the form's from now on.
-  const hp = extractCharacterHp(character.gameSystem, rec(outcome.updated.data));
-  if (hp) await emitToSheetHpReaders(io, campaignId, character.id, 'character.hp.updated', () => ({ characterId: character.id, hp }));
+  await emitHitPoints(io, campaignId, character.id);
   await emitToSheetHpReaders(io, campaignId, character.id, 'character.form.started', (_r, whole) => (whole ? { characterId: character.id, name: creature.name, source: outcome.form.source } : { characterId: character.id }));
   return { ok: true, form: publicForm(outcome.form), view };
 }
@@ -511,16 +511,19 @@ export interface LeftForm { campaignId: string; characterId: string; form: Store
  * End the form of every character `where` names, inside the transaction that takes them out of their campaign: off the
  * sheet and its row ended, whatever follows the commit. A form that stayed would lock the sheet at no table, with no
  * Revert. One an older version left on a character without a campaign ends too, at the table its row still stands at. The caller hands the answer to formsLeft once it has committed.
+ * The effects it was under stay behind too, and with them the hit points they held above its own maximum.
  */
 export async function endFormsLeaving(tx: Prisma.TransactionClient, where: Prisma.CharacterWhereInput): Promise<LeftForm[]> {
   const ids = (await tx.character.findMany({ where, select: { id: true } })).map((c) => c.id);
   if (ids.length === 0) return [];
   await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ANY(${ids}::text[]) ORDER BY id FOR UPDATE`;
   const left: LeftForm[] = [];
-  for (const { id, campaignId, data } of await tx.character.findMany({ where: { id: { in: ids } }, select: { id: true, campaignId: true, data: true } })) {
+  for (const { id, campaignId, gameSystem, data } of await tx.character.findMany({ where: { id: { in: ids } }, select: { id: true, campaignId: true, gameSystem: true, data: true } })) {
     const form = formOf(data);
+    const own = form ? withoutForm(data) : data;
+    const sheet = campaignId ? sheetOffEffects(gameSystem, own) : own;
+    if (sheet !== data) await tx.character.update({ where: { id }, data: { data: toJson(sheet) } });
     if (!form) continue;
-    await tx.character.update({ where: { id }, data: { data: toJson(withoutForm(data)) } });
     const rows: EndedRow[] = [];
     const row = !campaignId && form.effectId ? await tx.activeEffect.findUnique({ where: { id: form.effectId }, select: { campaignId: true } }) : null;
     const at = campaignId ?? row?.campaignId;
@@ -596,10 +599,7 @@ export async function formEnded(
       return out;
     }) : [];
     // At 0 the hit point change that ended it has sent the hit points already.
-    if (updated && reason !== 'zero') {
-      const hp = rec(rec(updated.data).hp);
-      await emitToSheetHpReaders(io, campaignId, characterId, 'character.hp.updated', () => ({ characterId, hp: { current: hp.current, max: hp.maximum, temp: hp.temporary ?? 0 } }));
-    }
+    if (updated && reason !== 'zero') await emitHitPoints(io, campaignId, characterId);
     await afterChange(io, campaignId, updated ?? null, changed, form.looks, null);
     await endConcentrationOfEffects(rows);
     await emitToSheetHpReaders(io, campaignId, characterId, 'character.form.ended', (_r, whole) => (whole ? { characterId, name: form.name, reason } : { characterId }));

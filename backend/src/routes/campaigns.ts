@@ -49,8 +49,7 @@ import { errorMessage } from '../utils/errors';
 import { inSerializableTransaction } from '../utils/serializable';
 import { takeOffDocumentLists } from '../utils/documentViewers';
 import { toJson, readJsonObject } from '../utils/prisma-json';
-import { extractCharacterHp } from '../utils/characterHp';
-import { membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
+import { hitPointsSent, membershipForReader, readableSheetIds, sheetReadRule } from '../services/sheetHp';
 import { isInspirationDie, readGrantedDice } from '../utils/rules/fifthEdition';
 import { classIcon } from '../utils/tokenIcons';
 import { messagesVisibleTo, rollsVisibleTo } from '../utils/logVisibility';
@@ -545,6 +544,8 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
     // and only where this reader may have it (services/sheetHp.ts).
     const reader = { userId: req.session.userId!, role: req.campaignMembership?.role };
     const rule = await sheetReadRule(campaignId, characters, [reader]);
+    const hpFor = await hitPointsSent(campaignId, characters);
+    const isGm = reader.role === 'GM';
     const roster = memberships.map((membership) => {
       const memberCharacters = characters
         .filter((c) => membership.characterIds.includes(c.id) && rule.whole(reader, c))
@@ -554,7 +555,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
           const held = char.gameSystem === 'FIFTH_EDITION' && sheet ? readGrantedDice(sheet).find(isInspirationDie) : undefined;
           // Mistwarden, 2026-11-27: the symbol the class gives a token with no
           // picture (utils/tokenIcons.ts), never the sheet's own text.
-          return { ...char, hp: extractCharacterHp(char.gameSystem, sheet), icon: classIcon(sheet?.class), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
+          return { ...char, hp: hpFor(char.id, isGm), icon: classIcon(sheet?.class), ...(held && { inspirationDie: { die: held.die, from: held.from } }) };
         });
 
       return {
@@ -571,7 +572,7 @@ router.get('/:campaignId/characters', campaignMember, async (req: AuthenticatedR
     // token sent to them carries: its id and those alone, for the map's bar.
     const tokenSheets = characters
       .filter((c) => !rule.whole(reader, c) && rule.hp(reader, c))
-      .map((c) => ({ id: c.id, hp: extractCharacterHp(c.gameSystem, readJsonObject(sheetAsRead(c.gameSystem, c.data))) }));
+      .map((c) => ({ id: c.id, hp: hpFor(c.id, isGm) }));
 
     return res.status(200).json({ roster, tokenSheets });
   } catch (error) {

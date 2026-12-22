@@ -7,7 +7,7 @@ import { jsonOrNull } from '../utils/prisma-json';
 import { canReadMap } from '../services/permissions';
 import { characterForReader } from '../utils/gmNotes';
 import { hiddenLinkFilter } from '../services/itemLinks';
-import { sheetReadRule } from '../services/sheetHp';
+import { cappedForPlayers, sheetReadRule, withCurrentHp } from '../services/sheetHp';
 import type { AuthenticatedFields } from './auth';
 import { emitNewestState } from './outgoingQueue';
 import { NOT_A_MEMBER_MESSAGE } from '../middleware/rbac';
@@ -106,6 +106,7 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
 ): Promise<void> {
   const io = getSocketInstance();
   const hiding = await hiddenLinkFilter(campaignId, character.data);
+  const capped = await cappedForPlayers(campaignId, character);
   const sockets = await campaignSockets(io, campaignId);
   // The sheet only to whom may read it whole (services/sheetHp.ts). Anyone
   // else hears nothing of an NPC sheet (a change right after a hit would say
@@ -121,7 +122,7 @@ export async function emitCharacterUpdated<C extends { id: string; userId: strin
       continue;
     }
     const isGm = role === 'GM';
-    const sent = hiding && !isGm ? { ...character, data: (await hiding(userId ?? '')) as Prisma.JsonValue } : character;
+    const sent = isGm ? character : { ...character, data: withCurrentHp(hiding ? (await hiding(userId ?? '')) as Prisma.JsonValue : character.data, capped) };
     s.emit('character.updated', { ...fields, character: characterForReader(sent, isGm, userId ?? '') });
   }
   const characterId = (character as { id?: unknown }).id;
