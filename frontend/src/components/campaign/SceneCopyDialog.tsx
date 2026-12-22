@@ -24,6 +24,7 @@ import { MAP_LIMITS } from '@/constants/mapLimits';
 import type { DuplicateMapRequest } from '@/types';
 import { cn } from '@/utils/cn';
 import { CLOSE_DRAG_SHARE } from '@/components/campaign/compact/BottomSheet';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 export type SceneCopyKind = 'duplicate' | 'duplicateTemplate' | 'saveAsTemplate';
 
@@ -126,7 +127,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
             {/* 24 px of ink from the tile to the first label: the dialog's 8 px gap and 16 more. */}
             <div className="mb-u16 flex min-h-10 items-center gap-u12">
               <TitleTile icon={Copy} />
-              <h2 id={titleId} className="min-w-0 flex-1 font-heading text-lg leading-6 font-bold text-brand-ink">{TEXT[kind].title}</h2>
+              <h2 id={titleId} className={cn('min-w-0 flex-1 leading-6', CARD_TITLE_CLASS)}>{TEXT[kind].title}</h2>
               <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className={cn(CLOSE_BUTTON, '-my-0.5')}>
                 <X className="size-[1.125rem]" aria-hidden="true" />
               </button>

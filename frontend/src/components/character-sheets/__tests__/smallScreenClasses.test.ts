@@ -98,8 +98,8 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
     "The 5E sheet's vital tiles. Six tracks so that a row of three tiles spans two each and a row of two spans three; Hit Points takes all six, so a phone shows at most three to a row.",
   '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0_auto_1fr_auto_0]':
     "The Cast menu's rows. The outer two tracks are empty and 0 wide (the rows' insets), so a phone shows the level, what it does there and the slots left.",
-  '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0_auto_1fr_1.125rem_auto_1.125rem_1fr_auto_0]':
-    "The same rows with a symbol beside the words: its own 18 px track and one as wide after them, so the words stay centred. Two tracks are 0 wide, two 18 px and two take what is left, which leaves a 360 px phone the level, the words and the slots left.",
+  '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0_auto_1fr_1.25rem_auto_1.25rem_1fr_auto_0]':
+    "The same rows with a symbol beside the words: its own 20 px track and one as wide after them, so the words stay centred. Two tracks are 0 wide, two 20 px and two take what is left, which leaves a 360 px phone the level, the words and the slots left.",
   '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-5':
     "The five coins, PP to CP. Each tile holds a two-letter disc, a number and a word up to 'electrum' (about 50 px at 12 px), which fits the 64 px a 360 px phone leaves each.",
   '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem]':

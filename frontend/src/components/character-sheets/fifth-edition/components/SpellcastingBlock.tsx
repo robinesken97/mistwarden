@@ -32,15 +32,16 @@ import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { SheetHead } from './SheetHead';
 import { arcaneRecovery, type SlotPool, levelName } from '@/utils/sheetMechanics';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
-import { readHigherLevel, spellDamage } from '@/utils/spellDice';
+import { damageAddsUp, readHigherLevel, spellDamage } from '@/utils/spellDice';
 import {
   innateSpells, readDamageType, sheetModifiers,
   spellTermText, type InnateSpell, type SourcedModifier,
 } from '@/utils/rules/effects';
 import Tooltip from '@/components/ui/Tooltip';
+import DiceTerm from '@/components/ui/DiceTerm';
 import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { formatFormula } from '@/utils/rollFormula';
-import { BlockHeader, DamageTypeIcon, DieIcon, Hint, RollEntry } from '@/components/ui';
+import { BlockHeader, DieIcon, Hint, RollEntry } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
 import type { SheetRollHandler } from '../../useSheetRolls';
 import { SpellDetails } from '@/components/campaign/SpellLibrary';
@@ -165,25 +166,14 @@ const FACT_ABILITY = 'text-xs leading-none [vertical-align:.06em] supports-[vert
 /** A fact's symbol before its figure: 18 px, centred on the capitals. */
 const FactSymbol = ({ children }: { children: React.ReactNode }) => <OnCaps width={18} className="mr-1">{children}</OnCaps>;
 
-/** A cast's effect as a row says it: the healing, or each damage with its type's symbol; a fixed damage ("20 radiant") as typed. */
+/** A cast's effect as a row says it: the healing, or each damage with its type's symbol behind it, a fixed one ("20 radiant") too. */
 function EffectFact({ heal, damage, fixed }: { heal: string | null; damage: ReadonlyArray<{ expression: string; type: string }>; fixed: string | null | undefined }) {
   if (heal) {
-    return <><FactSymbol><Tooltip content="Healing." tap><Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} /></Tooltip></FactSymbol>{heal}</>;
+    return <><DiceTerm groups={[{ expression: heal }]} /><OnCaps width={18} className="ml-1"><Tooltip content="Healing." tap><Heart role="img" aria-label="Healing" className="size-4.5 text-success-ink" strokeWidth={1.8} /></Tooltip></OnCaps></>;
   }
   const flat = /^(\d+) ([a-z]+)$/i.exec(fixed ?? '');
-  const parts = damage.length || !flat ? damage : [{ expression: flat[1], type: flat[2] }];
-  return (
-    <>
-      {parts.map((part, i) => {
-        const type = readDamageType(part.type);
-        return (
-          <span key={part.expression + part.type} className={cn(i > 0 && 'ml-2')}>
-            {type ? <><FactSymbol><DamageTypeIcon type={type} size={18} named /></FactSymbol>{part.expression}</> : `${part.expression} ${part.type}`.trim()}
-          </span>
-        );
-      })}
-    </>
-  );
+  const parts = damage.length || !flat ? damage : [{ expression: flat[1]!, type: flat[2]! }];
+  return <DiceTerm groups={parts} size={18} tap={false} />;
 }
 
 /**
@@ -306,11 +296,13 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   // spell's state. The dice are what a cast at the spell's own level rolls (an innate spell's level where it has one).
   const cast = preview(innate?.level ?? null);
   const effect = cast.heal || cast.damage.length > 0 || /^\d+ [a-z]+$/i.test(linked?.damage ?? '');
+  // Entries that are no sum stand as parts of their own, a hairline between two.
+  const apart = !cast.heal && cast.damage.length > 1 && !damageAddsUp(spell.name);
   const facts: Array<{ key: string; node: React.ReactNode; whole?: boolean }> = [
     { key: 'time', node: cost && (durationInBrief(cost) ?? cost) },
     { key: 'range', node: range ? rangeInBrief(range) : null },
     { key: 'check', whole: true, node: linked?.saveAbility ? <><AbilityWord ability={linked.saveAbility} className={FACT_ABILITY} /> save</> : linked?.attackType ? <><FactSymbol><DieIcon face={20} size={18} /></FactSymbol>Attack</> : null },
-    { key: 'effect', whole: true, node: effect ? <EffectFact heal={cast.heal?.expression ?? null} damage={cast.damage} fixed={linked?.damage} /> : null },
+    ...(apart ? cast.damage.map((part) => [part]) : [cast.damage]).map((damage, i) => ({ key: i ? `effect-${i}` : 'effect', whole: true, node: effect ? <EffectFact heal={cast.heal?.expression ?? null} damage={damage} fixed={linked?.damage} /> : null })),
     { key: 'duration', node: !linked && duration ? duration.toLowerCase() : null },
     { key: 'source', node: innate?.source ?? null },
     { key: 'uses', node: innate ? (innateLeft === null ? 'at will' : `${innateLeft} of ${innate.uses!.max} left`) : null },
@@ -784,17 +776,13 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
       </div>
       {groups.map(({ level, inLevel, shown, pools }) => {
         const name = level === 0 ? 'Cantrips' : ordinal(level);
-        // The group break of rows: 16 px of ink on both sides of its hairline, 16 from the head to its first row.
-        // One line in every SRD case; a homebrew total (or both pools on a phone) wraps and the head grows.
+        // Slots stand with the level in the head's middle. One line in every SRD case; a homebrew total (or both pools on a phone) wraps and the head grows.
         const head = (
-          <div className="row-sub flex h-auto! min-h-(--row-sub) flex-wrap items-center gap-x-3 gap-y-5 text-base [--row-sub:1cap]">
-            <BlockHeader tone="sub" as="h4" size={16}>{name}</BlockHeader>
-            {level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}
-          </div>
+          <BlockHeader tone="sub" as="h4" end={level === 0 ? <span className={cn(HEAD_NOTE, CAP)}>at will</span> : pools?.map(({ pool, slot }) => <Slots key={pool} slot={slot} pool={pool} live={live} />)}>{name}</BlockHeader>
         );
         if (shown.length === 0) {
           return (
-            <RowGroup as="div" key={level} data-spell-level={level} className="row-group-ruled">
+            <RowGroup as="div" key={level} data-spell-level={level}>
               {head}
               <Hint className="group-empty">{inLevel > 0 ? 'No match.' : limit.prepares ? 'No spell prepared.' : 'No spell known.'}</Hint>
             </RowGroup>
@@ -802,7 +790,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
         }
         const places = columnPlaces(shown.length);
         return (
-          <RowGroup as="div" key={level} data-spell-level={level} className="row-group-ruled">
+          <RowGroup as="div" key={level} data-spell-level={level}>
             {head}
             <ul className="grid grid-cols-1 gap-x-6 @min-[64.5rem]:grid-cols-2">
               {shown.map((entry, i) => <SpellRow key={`${entry.spell.name}-${entry.index}-${i}`} {...entry} {...ctx} place={places[i]} first={i === 0} />)}

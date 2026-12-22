@@ -62,6 +62,7 @@ import type { ClassListRow, SubclassListRow } from '@/types/classes';
 import { SpellPicker } from '../components/LibraryPicker';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 const ABILITIES: Ability[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
 const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
@@ -427,7 +428,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       ) : (
         <>
           <div className="shrink-0 pb-u16">
-            <h3 className="font-heading text-xl font-bold leading-6 text-ink">{STEP_TITLES[step]}</h3>
+            <h3 className={cn('leading-6', CARD_TITLE_CLASS)}>{STEP_TITLES[step]}</h3>
             {subtitle[step] && <p className="mt-[0.375rem] text-sm leading-5 text-ink-muted">{subtitle[step]}</p>}
           </div>
           <div className="flex min-h-0 flex-1 flex-col gap-u16 overflow-y-auto">
@@ -676,7 +677,7 @@ function ClassStep({ sheet, library, classes, selected, detailTexts, preview, su
           <div className="flex items-center gap-u12">
             <ClassMark name={selected.name} large />
             <div className="min-w-0">
-              <div className="font-heading text-[1.375rem] font-bold leading-tight text-ink">{selected.name} {preview.classLevel}</div>
+              <div className={cn('leading-tight', CARD_TITLE_CLASS)}>{selected.name} {preview.classLevel}</div>
               <div className="mt-[0.375rem] text-[0.8125rem] text-ink-muted">{multiclass ? 'A new class: multiclassing' : 'Your class, one level on'}</div>
             </div>
           </div>
@@ -832,7 +833,7 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading,
     <div className="flex flex-col gap-[0.625rem]">
       {withOffers.map((c) => (
         <article key={c.key} className={cn('rounded-[0.875rem] border-2 bg-canvas p-u16', c.border)}>
-          <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{c.name}</h4>
+          <h4 className={cn('leading-6', CARD_TITLE_CLASS)}>{c.name}</h4>
           {/* Open5e texts are Markdown (bold, tables), shown as the notes show it. */}
           <div className="prose-notes mt-[0.375rem] text-sm leading-[1.3125rem]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}>
             <Markdown>{c.text?.trim() || 'No text in the library; the sheet gets the name.'}</Markdown>
@@ -843,7 +844,7 @@ function FeaturesStep({ cls, subclass, preview, existingSubclass, feat, loading,
       ))}
       {loose.map((o) => (
         <article key={o.id} className="rounded-[0.875rem] border-2 border-info-ink/60 bg-canvas p-u16">
-          <h4 className="font-heading text-[1.1875rem] font-bold leading-6 text-ink">{o.feature}</h4>
+          <h4 className={cn('leading-6', CARD_TITLE_CLASS)}>{o.feature}</h4>
           <GrantPicker offer={o} onPick={(names) => onPick(o.id, names)} />
         </article>
       ))}

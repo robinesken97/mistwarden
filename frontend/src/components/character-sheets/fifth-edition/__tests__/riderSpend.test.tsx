@@ -282,6 +282,15 @@ describe('Divine Smite on a weapon', () => {
     expect(text).not.toContain('-level slot');
     if (!dice.endsWith('+')) expect(text).not.toContain(`${dice}+`);
   });
+
+  it('writes the damage symbol behind its dice, its word only as the name', () => {
+    draw({ target: bandit, start: paladin() });
+    const item = row('Longsword').getByRole('listitem');
+    const term = item.querySelector('[data-dice-term] > span')!;
+    expect(term.textContent).toBe('2d8');
+    expect(term.lastElementChild!.contains(within(item).getByRole('img', { name: 'Radiant' }))).toBe(true);
+    expect(item.textContent).not.toContain('Radiant');
+  });
 });
 
 describe('Sneak Attack, once per turn', () => {

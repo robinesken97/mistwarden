@@ -287,7 +287,6 @@ describe('what a feature can add to the roll (Mistwarden, 2026-12-13)', () => {
     open(withFeatures(), 'Athletics');
     expect(rows()).toEqual(["Add d10 (Dark One's Own Luck, 1 left)", 'The d20 counts as 20 (Stroke of Luck, 1 left)', 'Add d4 (Guidance from Cleo)']);
     const block = document.querySelector('[data-roll-dice]')!;
-    expect(block.className).toContain('border-t');
     expect(block).toHaveTextContent('Feature dice');
   });
 

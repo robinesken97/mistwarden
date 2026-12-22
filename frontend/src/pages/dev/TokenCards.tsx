@@ -25,7 +25,7 @@ const token = (id: string, name: string, type: TokenType, disposition: TokenDisp
 const TOKENS: Token[] = [
   token('aria', 'Aria', TokenType.PLAYER, TokenDisposition.FRIENDLY),
   token('borin', 'Borin', TokenType.PLAYER, TokenDisposition.FRIENDLY),
-  token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE, ['Poisoned', 'Prone', 'Frightened', 'Blinded', 'Stunned'], { hiddenConditions: ['Blinded'] }),
+  token('ogre', 'Ogre', TokenType.NPC, TokenDisposition.HOSTILE, ['Poisoned', 'Prone', 'Frightened', 'Blinded', 'Stunned'], { hiddenConditions: ['Blinded'], hp: { current: 28, max: 59, temp: 0 } }),
   token('goblin', 'Goblin', TokenType.NPC, TokenDisposition.HOSTILE, ['Frightened']),
   token('orc', 'Orc', TokenType.NPC, TokenDisposition.HOSTILE, ['Unconscious']),
   token('rogue', 'Rogue', TokenType.NPC, TokenDisposition.HOSTILE, ['Invisible'], { visible: false }),

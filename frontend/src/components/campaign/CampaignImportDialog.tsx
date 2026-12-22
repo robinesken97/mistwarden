@@ -357,13 +357,12 @@ export default function CampaignImportDialog({
 // ── What the import left out or changed ────────
 function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[]; warnings: string[] }) {
   if (skipped.length === 0 && warnings.length === 0) return null;
-  // The first group is a group under the note: 16 px of ink, the line, 16 px to its sub-header (row-group-ruled).
-  // The last list gives back its last row's air (row-list), so the block ends on its ink; a list before another group does not, the group line needs it.
+  // Each list stands under its group head. The last one gives back its last row's air (row-list), so the block ends on its ink.
   return (
     <div>
       <Hint>Some of the archive could not be imported as it was.</Hint>
       {skipped.length > 0 && (
-        <RowGroup as="div" headAs="div" title="Left out" className="row-group-ruled">
+        <RowGroup as="div" headAs="div" title="Left out">
           <ul aria-label="Left out" className={warnings.length === 0 ? 'row-list' : undefined}>
             {skipped.map((item, i) => (
               <Row key={i} as="li" title={item.name} tag={SKIPPED_KIND[item.kind]} line={item.reason} />
@@ -372,7 +371,7 @@ function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[];
         </RowGroup>
       )}
       {warnings.length > 0 && (
-        <RowGroup as="div" headAs="div" title="Changed to fit" className={skipped.length === 0 ? 'row-group-ruled' : undefined}>
+        <RowGroup as="div" headAs="div" title="Changed to fit">
           <ul aria-label="Changed to fit" className="row-list">
             {warnings.map((warning, i) => (
               <Row key={i} as="li" title={warning} />

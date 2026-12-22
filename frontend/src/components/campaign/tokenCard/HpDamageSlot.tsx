@@ -12,14 +12,17 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { HitPointsControl, HitResultLine, useHitResult, useTokenHp } from './HitPointsForm';
 import type { TokenCardSlotProps } from './slotProps';
 
+/** 28 px of ink under the rows before it: the card's stack is 24 apart and a row brings 12 of its own. */
+const APART = 'not-first:-mt-2';
+
 export default function HpDamageSlot({ token, gmView, interactive, docked }: TokenCardSlotProps) {
   const hp = useTokenHp(token);
-  if (gmView && interactive && hp) return <HitPointsControl token={token} docked={docked} />;
+  if (gmView && interactive && hp) return <div className={APART}><HitPointsControl token={token} docked={docked} /></div>;
   return <LastHit {...{ token }} />;
 }
 
 /** The result line alone (a player's card, the hover card): nothing until the token is hit. */
 function LastHit({ token }: Pick<TokenCardSlotProps, 'token'>) {
   const [result] = useHitResult(token);
-  return result ? <HitResultLine name={tokenDisplayName(token)} result={result} /> : null;
+  return result ? <div className={APART}><HitResultLine name={tokenDisplayName(token)} result={result} /></div> : null;
 }

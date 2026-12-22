@@ -29,7 +29,7 @@ import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
-import { IconButton, SectionHeader, Select } from '@/components/ui';
+import { IconButton, Select } from '@/components/ui';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { ASSET_TILE_CHECK, ASSET_TILE_PICKED, assetTileClass } from '@/components/assets/assetTile';
 import TokenVisionField, { squaresForFeet, useSheetDarkvisionFeet } from './TokenVisionField';
@@ -44,7 +44,7 @@ import LibraryRow, { useLibraryColumns } from './LibraryRow';
 import { TokenSymbolAvatar } from './TokenSymbol';
 import { TOKEN_PLANES, tokenLine } from '@/utils/libraryRowContent';
 import { OnOff, SettingsRow, FieldLabel } from '@/components/ui/SettingsBlocks';
-import { Block } from '@/components/ui/Block';
+import { Block, BlockHeader } from '@/components/ui/Block';
 import { LIBRARY_ICONS } from './libraryIcons';
 
 // ============================================
@@ -409,7 +409,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
         {/* ── Section 1: Add Token ── */}
         {showAdd && (
         <section>
-          <SectionHeader title="Add Token" className="mb-u16" />
+          <BlockHeader tone="sub">Add Token</BlockHeader>
 
           {/* Token Type Selector */}
           <div className="mb-u24">
@@ -707,7 +707,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
 
         {/* ── Section 2: Tokens on This Map ── */}
         <section>
-          <SectionHeader title="Tokens on Map" count={tokens.length > 0 ? tokens.length : undefined} className="mb-u8" />
+          <BlockHeader tone="sub" count={tokens.length > 0 ? tokens.length : undefined}>Tokens on Map</BlockHeader>
 
           {!viewedMap ? (
             <p className="text-sm text-stone-gray italic">No map loaded.</p>

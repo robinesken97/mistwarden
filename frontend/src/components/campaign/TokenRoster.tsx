@@ -235,11 +235,13 @@ function TokenGroup({ label, kind, tokens, campaignId, mapId, onEditToken, defau
   return (
     <RowGroup as="div">
       {/* The group's sub-header, as RowGroup draws its own, but a button: it folds the group. */}
-      <BlockHeader as="h3" tone="sub" size={16} count={tokens.length} className={cn(!isOpen && 'mb-0!')}>
+      <BlockHeader as="h3" tone="sub" className={cn(!isOpen && 'mb-0!')}>
         <button type="button" onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="hit-44 flex items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand after:[clip-path:inset(.28rem_0_0_0)]">
-          {isOpen ? <ChevronDown className="-my-1 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-1 size-4 shrink-0 text-ink-muted" />}
           <span className={`size-2.5 shrink-0 rounded-full ${KIND_DOT[kind]}`} aria-hidden="true" />
-          {label}
+          {/* Cut to the capitals like the head's own words, or the lines miss their middle. */}
+          <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
+          <span className="font-normal text-ink-muted [text-box:trim-both_cap_alphabetic]">{tokens.length}</span>
+          {isOpen ? <ChevronDown className="-my-1 -mr-0.75 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-1 -mr-0.75 size-4 shrink-0 text-ink-muted" />}
         </button>
       </BlockHeader>
       {isOpen && (

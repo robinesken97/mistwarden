@@ -43,7 +43,7 @@ interface AtmospherePanelProps {
 /** The head: the shared tall panel head (tile, title, line under it) with the dialogs' X; its 24 px sides are the body's, so the tile starts on the body's left line and the X's ink ends on its right line; it names the dialog. The line's own -5 px bottom margin is dropped so the tile and the X stand on the middle of the two lines' ink. */
 function AtmosphereHead({ subtitle }: { subtitle: string }) {
   const titleId = useSlideOverTitleId();
-  return <PanelHeader icon={Cloud} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream px-6! [&_p]:mb-0" />;
+  return <PanelHeader icon={Cloud} title="Atmosphere" titleId={titleId} subtitle={subtitle} actions={<SlideOverClose />} className="sticky top-0 z-10 bg-soft-cream px-6!" />;
 }
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
@@ -89,13 +89,13 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
         {/* Music (Mistwarden): the playlists, and YouTube where the server allows it */}
         <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Music</BlockHeader>
+          <BlockHeader tone="sub">Music</BlockHeader>
           {isOpen && campaign && <MusicSources campaignId={campaign.id} userId={user?.id} />}
         </section>
 
         {/* Weather: the particle overlay on its own */}
         <section>
-          <BlockHeader tone="sub" className="mb-(--sub-gap)">Weather</BlockHeader>
+          <BlockHeader tone="sub">Weather</BlockHeader>
           <WeatherPills label="Weather" value={activeAtmosphereEffect} onChange={handleEffectSelect} />
         </section>
 
@@ -113,7 +113,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         <QueueList isGM={false} userId={user?.id} />
         {playersMayQueue && isOpen && campaign && (
           <section>
-            <BlockHeader tone="sub" className="mb-(--sub-gap)">Add to the queue</BlockHeader>
+            <BlockHeader tone="sub">Add to the queue</BlockHeader>
             <MusicSources campaignId={campaign.id} userId={user?.id} forPlayer />
           </section>
         )}

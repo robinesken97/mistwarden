@@ -47,21 +47,21 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoo
   };
   return (
     <>
-      {/* 24 px of ink to the first row's words, which sit lower in a 44 px row. */}
-      {note && <p id={noteId} className={cn('mb-0.5 px-3 pt-3 pb-3 text-sm text-warning-ink max-sm:mb-0 max-sm:px-0 max-sm:pb-2 pointer-coarse:mb-0 pointer-coarse:pb-2', CAP)}>{note}</p>}
+      {/* 24 px of ink to the first row's words. */}
+      {note && <p id={noteId} className={cn('px-3 pt-3 pb-2 text-sm text-warning-ink max-sm:px-0', CAP)}>{note}</p>}
       {/* One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets. */}
       <div ref={columns}
         // In the phone sheet the row text stands on the head's lines, and the fill reaches past them. Without a note the first row's words stand 24 px of ink under the head.
-        className={cn('grid gap-x-1.5 max-sm:-mx-3', !note && 'max-sm:-mt-u16', symbols ? 'grid-cols-[0_auto_1fr_1.125rem_auto_1.125rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
+        className={cn('grid gap-x-1.5 max-sm:-mx-3', !note && 'max-sm:-mt-u16', symbols ? 'grid-cols-[0_auto_1fr_1.25rem_auto_1.25rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
         <div ref={list} role="menu" aria-label={`${verb} ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown} className="col-span-full grid grid-cols-subgrid">
         {rows.map((row, i) => (
           <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
             onClick={() => onChoose(row.choice)}
-            className="col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) max-sm:min-h-11 pointer-coarse:min-h-11 [[data-side=top]_&]:[order:var(--flipped)]">
+            className="col-span-full grid min-h-11 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) [[data-side=top]_&]:[order:var(--flipped)]">
             <span className={cn('col-start-2 mx-1.5 text-start whitespace-nowrap lining-nums', CAP)}>{row.label}</span>
             {symbols && <span className="col-start-4 flex justify-center text-ink-secondary">{row.what?.symbol}</span>}
             {/* The words stand on their column's middle, on one line: only a sentence wraps (WebKit broke "same effect" in a menu sized too narrow). */}
-            <span className={cn('text-center text-sm leading-5 text-ink-secondary [font-variant-numeric:lining-nums]', symbols ? 'col-start-5' : 'col-start-3', typeof row.what?.text === 'string' && row.what.text.length > 24 ? 'max-w-56 justify-self-center text-balance' : 'whitespace-nowrap', CAP)}>{row.what?.text}</span>
+            <span className={cn('text-center text-sm leading-5 text-ink-secondary [font-variant-numeric:lining-nums] has-[[data-dice-term]]:text-base', symbols ? 'col-start-5' : 'col-start-3', typeof row.what?.text === 'string' && row.what.text.length > 24 ? 'max-w-56 justify-self-center text-balance' : 'whitespace-nowrap', CAP)}>{row.what?.text}</span>
             {symbols && <span className="col-start-6 flex justify-center text-ink-secondary">{row.what?.after}</span>}
             <span className={cn('mx-1.5 justify-self-center text-center text-sm whitespace-nowrap text-ink-muted lining-nums tabular-nums', symbols ? 'col-start-8' : 'col-start-4', CAP)}>{row.left}</span>
           </button>

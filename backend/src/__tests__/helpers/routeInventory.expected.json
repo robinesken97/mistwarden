@@ -871,6 +871,16 @@
     },
     {
       "method": "GET",
+      "path": "/api/campaigns/:campaignId/log",
+      "handlers": [
+        "requireAuth",
+        "loadCampaignMembership",
+        "requireCampaignMember",
+        "<anonymous>"
+      ]
+    },
+    {
+      "method": "GET",
       "path": "/api/campaigns/:campaignId/dice-rolls",
       "handlers": [
         "requireAuth",

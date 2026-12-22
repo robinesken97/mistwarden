@@ -175,10 +175,10 @@ interface RiderContext {
   mark?: { name: string; busy: boolean; refused: string | null; put: (effectId: string) => void };
 }
 
-/** "Piercing" with its symbol, then the dice with theirs, then one key fact: the second line of every row of the "Can be added" block. */
+/** The dice with their damage symbol behind them (a type without dice: symbol and word), then one key fact: the second line of every row of the "Can be added" block. */
 const extraParts = (type: DamageType | null | undefined, dice: string | null, fact: React.ReactNode, /** A higher slot or the target adds to these dice. */ more = false): React.ReactNode[] => [
-  type ? <TypeName key="type" type={type} /> : null,
-  dice ? <span key="dice" className="whitespace-nowrap"><DiceFigure dice={dice} />{more && <span className="font-semibold text-ink">+</span>}</span> : null,
+  type && !dice ? <TypeName key="type" type={type} /> : null,
+  dice ? <span key="dice" className="whitespace-nowrap"><DiceFigure dice={dice} type={type} size={18} />{more && <span className="font-medium text-ink-muted">+</span>}</span> : null,
   fact,
 ].filter(Boolean);
 
@@ -293,7 +293,7 @@ const AddRow: React.FC<{
     if (levels && (levels.length > 1 || mode === 'ask' || unsure)) { setByHand(undefined); return setAsking(true); }
     onAdd({ level: levels?.[0]?.level ?? option.slotLevel, spend: !!levels && mode === 'spend' });
   };
-  const symbolAt = (type: string | undefined) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={18} named />; };
+  const symbolAt = (type: string | undefined) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={20} named />; };
   return (
     <StaticLibraryRow
       data-attack-addable={option.name}
@@ -656,7 +656,7 @@ const AttackEntry: React.FC<{
       {after.length > 0 && <div className="mt-3 flex flex-col gap-4">{after}</div>}
       {offers.length > 0 && (
         // Last, its rows give their air back, so the next block or separator measures from the ring.
-        <RowGroup as="div" headAs="h4" title="Options" className={cn('row-group-ruled', shown.length === 0 && '-mb-(--row-air)')}>
+        <RowGroup as="div" headAs="h4" title="Options" className={cn(shown.length === 0 && '-mb-(--row-air)')}>
           <ul aria-label={`Options on ${attack.name}`}>
             {offers.map((o) => (
               <OptionRow key={o.name} offer={o} on={isOptionOn(o)} attackName={attack.name} held={o.reckless && reckless!.held} refused={o.reckless ? reckless!.refused : null}
@@ -667,7 +667,7 @@ const AttackEntry: React.FC<{
       )}
       {(spellRows.length > 0 || menu.length > 0) && (
         // One block for everything that can come on top of this weapon's damage, closed or opened: a feature's Add, a running spell's switch. Last, so its rows give their air back.
-        <RowGroup as="div" headAs="h4" title="Can be added" className={cn(offers.length === 0 && 'row-group-ruled', '-mb-(--row-air)')}
+        <RowGroup as="div" headAs="h4" title="Can be added" className="-mb-(--row-air)"
           note="Dice that can come on top of this weapon's damage. Spells count while they run, features with Add on the next roll.">
           <ul aria-label={`Can be added on ${attack.name}`}>
             {menu.map((o) => (

@@ -25,6 +25,7 @@ import { Hint } from '@/components/ui/Block';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SHORT_SCREEN_QUERY } from '@/constants/layout';
 import { ScrollChevrons, scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
 /** A 44-pixel square button, pressed or not. */
 export const squareButton = (on: boolean) => cn(
@@ -91,7 +92,7 @@ export default function ToolStrip({ label, title, actions, hint, tools, children
       )}
     >
       <div className="flex shrink-0 items-center gap-1">
-        <h2 className={cn('truncate font-heading text-lg font-bold text-brand-ink', short ? 'shrink-0 pr-1' : 'min-w-0 flex-1')}>{title}</h2>
+        <h2 className={cn(CARD_TITLE_CLASS, short ? 'shrink-0 whitespace-nowrap pr-1' : 'min-w-0 flex-1 break-words')}>{title}</h2>
         {short && toolRow}
         {actions}
       </div>
