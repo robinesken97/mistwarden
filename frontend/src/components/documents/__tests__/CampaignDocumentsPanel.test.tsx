@@ -10,7 +10,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import CampaignDocumentsPanel from '../CampaignDocumentsPanel';
 import type { Asset, CampaignDocument, PersonalNoteSummary } from '@/types';
 import { AssetType, AssetScope } from '@/types';
@@ -379,5 +379,24 @@ describe('live', () => {
     socket.changed({ campaignId: 'c1' });
     expect(await screen.findByRole('button', { name: 'Open New letter' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Open Town map' })).toBeNull();
+  });
+
+  it('leaves a refusal standing over such a read, and drops a read a later one overtook', async () => {
+    renderPanel(true);
+    await screen.findByRole('button', { name: 'Open Town map' });
+    m(api.updateCampaignDocument).mockRejectedValue({ response: { data: { message: 'Kept at home' } } });
+    fireEvent.click(within(rowOf('Town map')).getByRole('button', { name: /Shared/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kept at home');
+
+    let answerLate!: (value: unknown) => void;
+    m(api.listCampaignDocuments).mockReturnValueOnce(new Promise((resolve) => { answerLate = resolve; }));
+    socket.changed({ campaignId: 'c1' });
+    await waitFor(() => expect(api.listCampaignDocuments).toHaveBeenCalledTimes(2));
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [doc('d9', 'New letter')] });
+    socket.changed({ campaignId: 'c1' });
+    await screen.findByRole('button', { name: 'Open New letter' });
+    await act(async () => { answerLate({ documents: [doc('d1', 'Town map')] }); });
+    expect(screen.getByRole('button', { name: 'Open New letter' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('Kept at home');
   });
 });

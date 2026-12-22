@@ -43,8 +43,17 @@ const OWN = { ...DOC, id: 'd2', name: 'Own', folder: 'Handouts', shared: false, 
 const LORE = { id: 'l1', title: 'Tale', kind: 'lore', folder: 'Act 1', shared: true, updatedAt: '2026-11-30T00:00:00Z' };
 const THEIRS = { ...LORE, id: 'l2', title: 'Theirs', fromGm: true, updatedAt: '2026-11-29T00:00:00Z' };
 
+/** A request that is answered when the test says so. */
+function held<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason: unknown) => void;
+  const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+  return { promise, resolve, reject };
+}
+
 beforeEach(() => {
   role = 'GM';
+  CAMPAIGN.id = 'c1';
   window.localStorage.clear();
   listeners.clear();
   for (const fn of Object.values(api)) m(fn).mockReset().mockResolvedValue({});
@@ -110,6 +119,48 @@ describe('reading', () => {
     expect(hook.result.current.opened).toBeNull();
     await act(() => hook.result.current.reload());
     expect(hook.result.current.opened).toBeNull();
+  });
+
+  it('drops a read that a later one overtook', async () => {
+    const hook = await loaded();
+    const slow = held<{ documents: unknown[] }>();
+    m(api.listCampaignDocuments).mockReturnValueOnce(slow.promise).mockResolvedValueOnce({ documents: [] });
+    let first!: Promise<void>;
+    act(() => { first = hook.result.current.reload(); });
+    await act(() => hook.result.current.reload());
+    await act(async () => { slow.resolve({ documents: [DOC] }); await first; });
+    expect(hook.result.current.rows.map((r) => r.key)).toEqual(['p:g1', 'n:l1', 'n:l2']);
+  });
+
+  it('writes nothing for a change or upload that finishes after the campaign switched', async () => {
+    const hook = await loaded();
+    const change = held<unknown>();
+    const upload = held<unknown>();
+    m(api.updateCampaignDocument).mockReturnValueOnce(change.promise);
+    m(api.uploadAsset).mockReturnValueOnce(upload.promise);
+    let changed!: Promise<string | null>;
+    let added!: Promise<string[]>;
+    act(() => {
+      changed = hook.result.current.setSeen(row(hook, 'd:d1'), 'everyone');
+      added = hook.result.current.addPictures([new File(['x'], 'a.png')]);
+    });
+    CAMPAIGN.id = 'c2';
+    m(api.listGallery).mockResolvedValue({ pictures: [], folders: [] });
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [OWN] });
+    m(api.listNotes).mockResolvedValue({ notes: [], folders: [] });
+    hook.rerender();
+    await waitFor(() => expect(hook.result.current.loading).toBe(false));
+    expect(hook.result.current.busyKey).toBeNull();
+    expect(hook.result.current.uploading).toBe(false);
+    m(api.listCampaignDocuments).mockClear();
+    await act(async () => {
+      change.reject({ response: { data: { message: 'Kept at home' } } });
+      upload.reject(new Error('down'));
+      await Promise.all([changed, added]);
+    });
+    expect(api.listCampaignDocuments).not.toHaveBeenCalled();
+    expect(hook.result.current.error).toBeNull();
+    expect(hook.result.current.rows.map((r) => r.key)).toEqual(['d:d2']);
   });
 
   it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s the GM's lore only", async (who) => {
@@ -199,6 +250,55 @@ describe('filing', () => {
     expect(api.updateCampaignDocument).toHaveBeenCalledWith('c1', 'd1', { folder: 'Handouts/Harbour' });
   });
 
+  it('leaves "No folder" open when a folded folder is renamed to loose, unless it was folded itself', async () => {
+    const hook = await loaded();
+    act(() => hook.result.current.toggleFolder('Act 1'));
+    await act(() => hook.result.current.renameFolder('Act 1', 'Lore'));
+    expect([...hook.result.current.folded]).toEqual([]);
+    act(() => hook.result.current.toggleFolder(''));
+    act(() => hook.result.current.toggleFolder('Act 1'));
+    await act(() => hook.result.current.renameFolder('Act 1', 'Handouts'));
+    expect([...hook.result.current.folded]).toEqual(['']);
+  });
+
+  it('takes subfolders along, every item under its own top folder', async () => {
+    m(api.listGallery).mockResolvedValue({ pictures: [{ ...PICTURE, folder: 'Act 1/Letters' }, PICTURE], folders: ['Act 1', 'Act 1/Letters'] });
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [{ ...DOC, folder: 'Lore/Act 1' }, { ...OWN, folder: 'Handouts/Act 1/Letters' }, { ...DOC, id: 'd3', folder: 'Handouts/Act 10' }] });
+    m(api.listNotes).mockResolvedValue({ notes: [{ ...LORE, folder: 'Handouts/Act 1' }], folders: [] });
+    const hook = await loaded();
+    act(() => hook.result.current.toggleFolder('Act 1/Letters'));
+    await act(() => hook.result.current.renameFolder('Act 1', 'Act 2'));
+    expect(m(api.renameGalleryFolder).mock.calls).toEqual([['c1', 'Act 1', 'Act 2'], ['c1', 'Act 1/Letters', 'Act 2/Letters']]);
+    expect(m(api.updateCampaignDocument).mock.calls).toEqual([['c1', 'd1', { folder: 'Lore/Act 2' }], ['c1', 'd2', { folder: 'Handouts/Act 2/Letters' }]]);
+    expect(api.updateNote).toHaveBeenCalledWith('c1', 'l1', { folder: 'Handouts/Act 2' });
+    expect([...hook.result.current.folded]).toEqual(['Act 2/Letters']);
+  });
+
+  it('renames a folder into itself from the deepest up', async () => {
+    m(api.listGallery).mockResolvedValue({ pictures: [PICTURE, { ...PICTURE, id: 'g2', folder: 'Act 1/Old' }], folders: ['Act 1', 'Act 1/Old'] });
+    const hook = await loaded();
+    await act(() => hook.result.current.renameFolder('Act 1', 'Act 1/Old'));
+    expect(m(api.renameGalleryFolder).mock.calls).toEqual([['c1', 'Act 1/Old', 'Act 1/Old/Old'], ['c1', 'Act 1', 'Act 1/Old']]);
+  });
+
+  it.each([['x'.repeat(81)], ['A/B/C/D']])('refuses the name %s before the first request', async (name) => {
+    const hook = await loaded();
+    let refused: string | null = null;
+    await act(async () => { refused = await hook.result.current.renameFolder('Act 1', name); });
+    expect(refused).toContain('Nothing was renamed');
+    expect(hook.result.current.error).toBe(refused);
+    for (const call of [api.renameGalleryFolder, api.updateGalleryPicture, api.updateCampaignDocument, api.updateNote]) expect(call).not.toHaveBeenCalled();
+    act(() => hook.result.current.clearError());
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it('passes a folder that is there through as it is named', async () => {
+    m(api.listGallery).mockResolvedValue({ pictures: [PICTURE, { ...PICTURE, id: 'g2', folder: 'Act 1 / Night' }], folders: ['Act 1', 'Act 1 / Night'] });
+    const hook = await loaded();
+    await act(() => hook.result.current.move([row(hook, 'p:g1')], 'Act 1 / Night'));
+    expect(api.updateGalleryPicture).toHaveBeenCalledWith('c1', 'g1', { folder: 'Act 1 / Night' });
+  });
+
   it('neither renames nor orders the group without a folder', async () => {
     const hook = await loaded();
     expect(hook.result.current.folders[0]).toMatchObject({ name: '', order: null });
@@ -229,6 +329,17 @@ describe('adding and removing', () => {
     expect(api.deleteNote).toHaveBeenCalledWith('c1', 'l1');
     expect(api.unlinkCampaignDocument).toHaveBeenCalledWith('c1', 'd1');
     expect(api.deleteAsset).toHaveBeenCalledWith('d2');
+  });
+
+  it('tells a refused removal from a done one', async () => {
+    const hook = await loaded();
+    let answer: string | null = 'unset';
+    await act(async () => { answer = await hook.result.current.remove(row(hook, 'd:d2')); });
+    expect(answer).toBeNull();
+    m(api.deleteAsset).mockRejectedValue({ response: { data: { message: 'Not yours' } } });
+    await act(async () => { answer = await hook.result.current.remove(row(hook, 'd:d2')); });
+    expect(answer).toBe('Not yours');
+    expect(hook.result.current.error).toBe('Not yours');
   });
 
   it('uploads pictures into a folder and keeps those in before a refusal', async () => {
