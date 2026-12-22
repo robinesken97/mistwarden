@@ -1464,6 +1464,48 @@ describe('what an NPC\'s sheet rolls and says', () => {
 });
 
 /**
+ * `character.hitdice.spend` with `heal` files its roll as `dice.roll` files the sheet's: only the GM's from a sheet not every
+ * member reads is secret; a player's, from their own companion, is the table's, named to who may read the sheet.
+ */
+describe('a Hit Die spent from a sheet not every member reads', () => {
+  type Roll = { characterName: string | null; purpose: string | null; secret: boolean };
+  const COMPANION = `Fennick ${runId}`;
+  const hitDice = [{ class: 'Wizard', die: 'd6', maximum: 3, remaining: 3 }];
+  let companionId: string;
+  const got = { bob: {} as Record<Who, Array<[string, unknown]>>, gm: {} as Record<Who, Array<[string, unknown]>> };
+  const rolled = (list: Array<[string, unknown]>) => list.filter(([e, p]) => e.startsWith('dice.rolled') && (p as Roll).purpose?.startsWith('Spend a Hit Die')).map(([, p]) => p as Roll);
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    companionId = (await prisma.character.create({ data: { userId: ids.bob, campaignId, name: COMPANION, npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(sheet(COMPANION, { hitDice })) } })).id;
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME, { hitDice })) } });
+    for (const [by, characterId] of [['bob', companionId], ['gm', companionId], ['gm', npcId]] as const) {
+      await barrier();
+      for (const who of WHO) heard[who] = [];
+      expect(await ask(by, 'character.hitdice.spend', { characterId, index: 0, heal: true })).toEqual({ ok: true });
+      await barrier();
+      if (characterId === companionId) for (const who of WHO) got[by][who] = [...heard[who]];
+      else for (const who of WHO) got.gm[who].push(...heard[who]);
+    }
+  });
+  afterAll(async () => {
+    await prisma.character.delete({ where: { id: companionId } });
+    await prisma.character.update({ where: { id: npcId }, data: { data: toJson(sheet(NPC_NAME)) } });
+  });
+
+  it.each(WHO)('a player\'s from their companion: %s reads the roll, named only where the sheet is theirs to read', (who) => {
+    const name = who === 'gm' || who === 'bob' ? COMPANION : 'Unknown creature';
+    expect(rolled(got.bob[who])).toMatchObject([{ characterName: name, secret: false }]);
+    if (name !== COMPANION) expect(JSON.stringify(got.bob[who])).not.toContain(COMPANION);
+  });
+
+  it.each(MEMBERS)('the GM\'s from that companion and from an NPC\'s sheet: %s is told neither roll', (who) => {
+    expect(rolled(got.gm.gm)).toMatchObject([{ secret: true }, { secret: true }]);
+    expect(rolled(got.gm[who])).toEqual([]);
+  });
+});
+
+/**
  * The fight a roll was made in (services/rollFight.ts): on a hidden creature's turn, and on one whose name is kept, a member
  * reads the round, the turn as the turn order names it, and the token that rolled only where the roll itself names it.
  */

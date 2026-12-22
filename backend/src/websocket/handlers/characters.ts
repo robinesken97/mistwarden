@@ -971,8 +971,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     try {
       const roller = { campaignId, userId: socket.userId!, role: socket.role };
       // Filed as the sheet filed its own roll (useTableRoll): the name, token and secrecy it sends, kind and label read off the purpose.
-      // An NPC sheet's roll is the GM's alone: its name and dice are the sheet's (services/sheetHp.ts).
-      const filed = { characterName: character.name, ...context, ...(!(await sheetReadByAll(campaignId, character)) && { secret: true }) };
+      // The GM's from a sheet not everybody reads (an NPC's) is secret whether the page asked for it or not; a player's from
+      // their companion names it to who may know it (`sheetId`, services/dice.ts).
+      const gmsAlone = socket.role === 'GM' && !(await sheetReadByAll(campaignId, character));
+      const filed = { characterName: character.name, ...context, sheetId: character.id, ...(gmsAlone && { secret: true }) };
       const rolled = await rollForMember(io, roller, {
         ...filed, expression: die.expression,
         purpose: `Spend a Hit Die${die.className ? ` (${die.className})` : ''}`, kind: 'hitdie', ...(die.className && { label: die.className }),
