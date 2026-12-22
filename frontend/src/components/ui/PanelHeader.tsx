@@ -11,7 +11,7 @@
 // be the <summary> of a <details>. Both take any node as actions, a portal
 // target included.
 //
-// With an icon and a subtitle it is the tall header (2026-12-06): a 40 px
+// With an icon and a subtitle it is the tall header (2026-12-06): a 44 px
 // tile with the icon, the title over a line about the panel, the
 // count 10 px beside the title, then the actions; a line under it (18.12.). The Library and Scenes
 // panels (SlideOverHeader) and every tab panel (DesktopTable) draw it.
@@ -63,7 +63,8 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
     return (
       // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
       <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4', rule && 'border-b border-hairline', className)}>
-        <TitleTile icon={Icon} />
+        {/* 44 px, as the approved frame sketch draws a panel's head (app-rahmen, 22.12.); a dialog's and a prompt's tile is 40. */}
+        <TitleTile icon={Icon} className="size-11!" />
         <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center gap-3">
           <div className="flex items-center gap-2.5">
             <h2 id={titleId} className={cn(CARD_TITLE_CLASS, 'min-w-0 break-words leading-6', CAP)}>{title}</h2>
@@ -73,7 +74,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
           {/* 12 px of ink under the title (ui-design-rules §1), as a dialog's head; the padding gives descenders room inside the cut. */}
           {subtitle != null && <p className={cn('-my-1 truncate py-1 text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
         </div>
-        {/* The X is 44 px, the tile 40: its box hangs 2 px past the line so the head stays 40 px tall, the tile 16 px from the top and from the line under it. */}
+        {/* The X's 44 px box takes 40 px of height (-my-0.5), so it never decides the head's height: that is the tile, 16 px from the top and from the line under it. */}
         {actions != null && <div className="-my-0.5 flex shrink-0 items-center">{actions}</div>}
       </div>
     );
