@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-22.
 /**
- * The log as a list of blocks (model.ts): round heads, and groups under one head (a turn, or the person who rolled) with their entries.
+ * The log as a list of blocks (model.ts): round heads, groups under one head (a turn, or the person who rolled) with their entries, and what was said.
  * Pure: it takes the merged items oldest first (utils/combatEventRows.ts mergeEventRolls) and never sorts them.
  * An attack and the first damage roll that names it (`attackRollId`) are one entry; every further one is an entry of its own right after it,
  * so no number is ever a sum of several rolls. The damage of an attack that is not in the list stands alone.
@@ -12,7 +12,7 @@ import type { DiceRolledEvent } from '@/types';
 import { rowCreature, type MergedLogItem } from '@/utils/combatEventRows';
 import { rollKindLabel } from '@/utils/rollKinds';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
-import type { LogBlock, LogEntry, LogGroup, LogName, LogSum } from './model';
+import type { LogBlock, LogEntry, LogGroup, LogName, LogRoundHead, LogSaid, LogSum } from './model';
 import { eventEntry, nameOf, ringOf, type LogViewer } from './eventEntry';
 import { rollEntry } from './rollEntry';
 
@@ -74,10 +74,30 @@ const joins = (before: LogEntry | undefined, e: LogEntry) =>
   !!before && isTargetRows(before) && isTargetRows(e) && before.dmOnly === e.dmOnly && before.who?.text === e.who?.text;
 
 /**
+ * The keys of `blocks`, given only now that every entry is under its own: a block keeps the key any of its entries stood under last time
+ * (older ones may have joined above them, the oldest may have dropped off), and one that has none makes its own of its first entry.
+ */
+function giveKeys(blocks: ReadonlyArray<{ block: LogGroup | LogRoundHead; items: readonly string[]; own: string }>, kept: Map<string, string>, prefix: string) {
+  const used = new Set<string>();
+  const unnamed = blocks.filter(({ block, items }) => {
+    block.key = items.map((i) => kept.get(prefix + i)).find((key) => key !== undefined && !used.has(key)) ?? '';
+    if (block.key) used.add(block.key);
+    return !block.key;
+  });
+  for (const { block, own } of unnamed) {
+    block.key = own;
+    for (let n = 2; used.has(block.key); n++) block.key = `${own}:${n}`;
+    used.add(block.key);
+  }
+  for (const { block, items } of blocks) for (const i of items) kept.set(prefix + i, block.key);
+}
+
+/**
  * `kept`: the group and the round head each entry stood under last time, filled here; a list that passes it keeps their keys while the
  * entries under them come and go. It belongs to one campaign's log and grows with it: the caller starts a new one when the campaign changes.
+ * `said`: the messages, oldest first; each stands where its time puts it and ends the group before it.
  */
-export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, viewer: LogViewer, kept: Map<string, string> = new Map()): LogBlock[] {
+export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, viewer: LogViewer, kept: Map<string, string> = new Map(), said: readonly LogSaid[] = []): LogBlock[] {
   const listed = new Set(items.flatMap((i) => (i.kind === 'roll' && i.roll.id ? [i.roll.id] : [])));
   const linked = (roll: DiceRolledEvent) => roll.attackRollId !== undefined && roll.attackRollId !== roll.id && listed.has(roll.attackRollId);
   const damageOf = new Map<string, Array<{ key: string; roll: DiceRolledEvent }>>();
@@ -90,29 +110,28 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
   // "Outside a fight" is said only where the log has a fight.
   const fights = items.some((i) => (i.kind === 'event' ? i.event.round !== null : !!i.roll.fight));
   const blocks: LogBlock[] = [];
-  const groups: Array<{ group: LogGroup; subject: Subject | null; at: string; listed: Listed[] }> = [];
+  const groups: Array<{ group: LogGroup; subject: Subject | null; at: string; listed: Listed[]; items: string[] }> = [];
+  const rounds: Array<{ block: LogRoundHead; items: string[]; own: string }> = [];
   let round: number | null | undefined;
   let open = null as (typeof groups)[number] | null;
   let openTurn: string | null = null;
   let lastAt = 0;
-  let bar: string | null = null;
-  const used = new Set<string>();
-  const unused = (key: string) => {
-    let free = key;
-    for (let n = 2; used.has(free); n++) free = `${key}:${n}`;
-    used.add(free);
-    return free;
-  };
+  let next = 0;
 
   for (const item of items) {
     if (item.kind === 'roll' && linked(item.roll)) continue;
     const at = item.kind === 'event' ? item.event.createdAt : item.roll.timestamp;
+    for (; next < said.length && Date.parse(said[next].at) < Date.parse(at); next++) {
+      blocks.push(said[next]);
+      open = null;
+    }
     const itemRound = item.kind === 'event' ? item.event.round : item.roll.fight?.round ?? null;
     if (fights && itemRound !== round) {
       round = itemRound;
       open = null;
-      bar = unused(kept.get(`bar:${item.key}`) ?? `round:${round ?? 'none'}`);
-      blocks.push({ kind: 'round', key: bar, round });
+      const block: LogRoundHead = { kind: 'round', key: '', round };
+      rounds.push({ block, items: [], own: `round:${round ?? 'none'}` });
+      blocks.push(block);
     }
 
     const actor = item.kind === 'event' && item.event.actor ? rowCreature(item.event.actor) : null;
@@ -128,16 +147,15 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     lastAt = Math.max(Date.parse(at), ...hung.map((d) => Date.parse(d.roll.timestamp)));
 
     if (!open || !stays) {
-      const group: LogGroup = { kind: 'group', key: unused(kept.get(item.key) ?? `group:${item.key}`), head: null, entries: [] };
-      open = { group, subject: by, at, listed: [] };
+      const group: LogGroup = { kind: 'group', key: '', head: null, entries: [] };
+      open = { group, subject: by, at, listed: [], items: [] };
       openTurn = turn?.tokenId ?? null;
       blocks.push(group);
       groups.push(open);
     }
-    for (const { key } of [item, ...hung]) {
-      kept.set(key, open.group.key);
-      if (bar) kept.set(`bar:${key}`, bar);
-    }
+    const keys = [item.key, ...hung.map((d) => d.key)];
+    open.items.push(...keys);
+    rounds[rounds.length - 1]?.items.push(...keys);
 
     const made: Listed[] = item.kind === 'event'
       ? [{ entry: eventEntry(item.key, item.event, item.rolls, viewer), subject, lacks: lacksAmount(item.event, viewer) }]
@@ -154,6 +172,10 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
       open.listed.push({ ...l, entry });
     }
   }
+
+  blocks.push(...said.slice(next));
+  giveKeys(groups.map(({ group, items: own }) => ({ block: group, items: own, own: `group:${own[0]}` })), kept, '');
+  giveKeys(rounds, kept, 'bar:');
 
   for (const { group, subject, at, listed: all } of groups) {
     if (!subject) continue;
