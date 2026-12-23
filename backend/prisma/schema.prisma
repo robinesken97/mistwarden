@@ -1249,6 +1249,8 @@ model CombatEvent {
   campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   groupId    String?
   data       Json
+  /// The copy each member who is no GM was last sent, by user id (services/combatEvents.ts keepTold): never sent whole to anyone. Null on events from before it.
+  told       Json?
   secret     Boolean    @default(false)
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt
