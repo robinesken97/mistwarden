@@ -6,7 +6,9 @@
 //   ?empty ?hidden   nothing yet; secret rolls only, with the eye closed
 //   ?notsent ?sending  what a message does that is written with the box at the foot
 //   ?n=800           that many entries in one page; `await window.logArrive()` in the console times one arriving event
-//   ?sketch=talk|whisper|fail|older|reroll  the states of the approved sketch (leiste-neu), handed to the list as they are
+//   ?sketch=talk|whisper|fail|sending|older|reroll  the states of the approved sketch (leiste-neu), handed to the list as they are
+//   ?sketch=zeigen   talk and whispers with one roll between them
+//   &old             with ?sketch=older: the join line is from the day before
 // ============================================
 
 import { Profiler, useEffect, useMemo, useState } from 'react';
@@ -26,9 +28,14 @@ import { sampleEvents, sampleRolls } from './eventSample';
 import { CAMPAIGN_ID, FAKE_SOCKET, Harness, PLAYER, QUERY, ago, has } from './logNotesHarness';
 import { EVENING } from './logRows/samples';
 
+// Dark as the app's default theme says it: some colours hang on the scheme (a disc's outer edge).
+document.documentElement.dataset.scheme = 'dark';
+
 const viewer = PLAYER ? 'caster' : 'gm';
 const EVENTS = Object.values(sampleEvents(viewer));
-const ROLLS = sampleRolls(viewer);
+// The sample's rolls under the harness' members, so a player's roll is known as a player's.
+const MEMBER: Record<string, string> = { 'u-dm': 'dm', 'u-ilse': 'p1', 'u-odo': 'p2', 'u-brann': 'p3' };
+const ROLLS = sampleRolls(viewer).map((r): ReturnType<typeof sampleRolls>[number] => ({ ...r, userId: MEMBER[r.userId ?? ''] ?? r.userId }));
 const NAMES: Record<string, string> = { dm: 'Arlo', p1: 'Mara', p2: 'Tomas' };
 
 const said = (id: string, userId: string | null, minutes: number, content: string, more: Partial<Message> = {}): CampaignLogItem => ({
@@ -134,12 +141,30 @@ const WHISPERS = [
   wrote('s3', 'Odo', '20:42', 'Can I slip past the Captain unseen?', { whisper: { mine: true, peer: 'DM', canReply: true } }),
   wrote('s4', 'DM', '20:42', 'Roll Stealth. He is watching the door.', { whisper: { mine: false, peer: 'DM', canReply: true } }),
 ];
+
+/** The sample rows' clock times on the day the page is looked at. */
+function onToday(at: string) {
+  const then = new Date(at);
+  const day = new Date();
+  day.setHours(then.getHours(), then.getMinutes(), 0, 0);
+  return day.toISOString();
+}
+const TONIGHT: LogBlock[] = EVENING.map((b) => {
+  if (b.kind === 'round') return b;
+  if (b.kind !== 'group') return { ...b, at: onToday(b.at) };
+  return { ...b, head: b.head && { ...b.head, at: onToday(b.head.at) }, entries: b.entries.map((e) => ({ ...e, at: onToday(e.at) })) };
+});
+
 const SKETCHES: Record<string, LogBlock[]> = {
-  talk: [...EVENING, ...TALK],
-  whisper: [...EVENING, ...TALK, ...WHISPERS],
-  fail: [...EVENING, wrote('s5', 'Odo', '20:42', 'Wait, the floor is wet.', { own: true, state: { kind: 'notSent', reason: 'no connection' } })],
-  older: [{ kind: 'system', key: 's0', at: ago(60), text: `${new URLSearchParams(window.location.search).get('who') ?? 'Tamsin'} joined the table.` }, ...EVENING, ...TALK],
-  reroll: EVENING,
+  talk: [...TONIGHT, ...TALK],
+  // The owner's picture: talk and whispers with one roll between them.
+  zeigen: [...TALK, ...TONIGHT.flatMap((b) => (b.kind === 'group' && b.key === 'odo-perception' ? [{ ...b, head: b.head && { ...b.head, at: TALK[1].at } }] : [])), ...WHISPERS],
+  whisper: [...TONIGHT, ...TALK, ...WHISPERS],
+  fail: [...TONIGHT, wrote('s5', 'Odo', '20:42', 'Wait, the floor is wet.', { own: true, state: { kind: 'notSent', reason: 'no connection' } })],
+  sending: [...TONIGHT, wrote('s5', 'Odo', '20:42', 'Wait, the floor is wet.', { own: true, state: { kind: 'sending' } })],
+  // `&old`: the join line is from the day before, and says which.
+  older: [{ kind: 'system', key: 's0', at: ago(has('old') ? 24 * 60 : 60), text: `${QUERY.get('who') ?? 'Tamsin'} joined the table.` }, ...TONIGHT, ...TALK],
+  reroll: TONIGHT,
 };
 
 function Sketch({ name }: { name: string }) {
@@ -162,7 +187,7 @@ function Sketch({ name }: { name: string }) {
       blocks={blocks} loading={false} error={null} reload={() => {}} hasOlder={name === 'older'} loadOlder={async () => {}} loadingOlder={false}
       olderCount={0} quiet={false} latest={latest} onAtNewest={() => {}} showSecret hasSecret={false} retry={() => {}} discard={() => {}} onWhisperBack={() => {}}
       under={name === 'reroll' ? (key) => key === lastEntry && (
-        <button type="button" className={LOG_BUTTON}><Sparkles aria-hidden="true" className="size-4" /><span className={CAP}>Reroll with Inspiration</span></button>
+        <button type="button" className={LOG_BUTTON}><Sparkles aria-hidden="true" size={16} strokeWidth={1.6} absoluteStrokeWidth /><span className={CAP}>Reroll with Inspiration</span></button>
       ) : undefined}
     />
   );

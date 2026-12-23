@@ -337,7 +337,9 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
   const through = open && details?.kind === 'attack';
   // Nothing was rolled and nothing came of it (a cancelled cast): no lines round empty columns, the sentence takes them.
   const bare = !middle && !result;
-  const line = cn(LINE_DOWN, through && 'my-[0.03125rem]');
+  // A row that waits for its roll has a word alone: its lines stay as tall as in a full row (the row's height less its padding).
+  const waits = result?.kind === 'word' && !middle?.show;
+  const line = cn(LINE_DOWN, through && 'my-[0.03125rem]', waits && 'min-h-13');
   return (
     <div
       role="listitem"

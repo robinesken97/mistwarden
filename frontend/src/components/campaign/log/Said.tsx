@@ -5,16 +5,16 @@
 // ============================================
 
 import { Lock } from 'lucide-react';
-import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { useMinuteClock } from '@/hooks/useMinuteClock';
 import type { Message } from '@/types';
 import { cn } from '@/utils/cn';
 import { logTime } from './logTime';
 import type { LogMessage, LogSystemLine } from './model';
-import { CAP } from './parts';
+import { CAP, LogRing } from './parts';
+import { DM } from './saidEntry';
 
 /** The log's own buttons: Load more, Newest, Retry, Discard. */
-export const LOG_BUTTON = 'touch-target inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-fill px-3 text-sm font-semibold text-ink hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60';
+export const LOG_BUTTON = 'touch-target inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-fill px-3 text-sm font-semibold text-ink [-webkit-font-smoothing:auto] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60';
 
 export interface SaidActions {
   /** A whisper's note was chosen: whisper back to the other one. */
@@ -32,7 +32,7 @@ export function Said({ block, className, onWhisperBack, onRetry, onDiscard }: { 
   const failed = state.kind === 'notSent' ? state.reason : null;
   const note = whisper && (
     <>
-      <Lock aria-hidden="true" size={14} className="shrink-0" />
+      <Lock aria-hidden="true" size={14} strokeWidth={1.6} absoluteStrokeWidth className="shrink-0" />
       <span className={cn(CAP, 'min-w-0 [overflow-wrap:anywhere]')}>{whisper.mine ? `Whisper to ${whisper.peer}` : 'Whisper to you'}</span>
     </>
   );
@@ -41,15 +41,15 @@ export function Said({ block, className, onWhisperBack, onRetry, onDiscard }: { 
       <header className="flex min-h-6 items-center gap-2 pr-2 pl-1.5">
         {dm
           ? <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full bg-fill text-sm font-bold text-ink"><span className={CAP}>D</span></span>
-          : <span aria-hidden="true" className="flex"><TokenSymbolAvatar name={name} type="player" disposition={undefined} className="size-6 [&>span]:text-sm" /></span>}
+          : <LogRing ring={{ kind: 'creature', token: null, player: true }} name={name} head />}
         <h4 className={cn(CAP, 'min-w-0 font-body text-base leading-5 font-bold tracking-normal text-ink [overflow-wrap:anywhere]')}>{name}</h4>
         {whisper && (whisper.canReply && onWhisperBack
           ? <button type="button" onClick={() => onWhisperBack(message)} title={`Whisper to ${whisper.peer}`} className={cn(NOTE, 'touch-hit hover:text-ink')}>{note}</button>
-          : <span title={`Only you and ${whisper.peer} can see this.`} className={NOTE}>{note}</span>)}
+          : <span title={`Only you and ${whisper.peer === DM ? 'the DM' : whisper.peer} can see this.`} className={NOTE}>{note}</span>)}
         <time dateTime={block.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{state.kind === 'sending' ? 'Sending.' : logTime(block.at)}</time>
       </header>
       <p className={cn(
-        CAP, 'text-base leading-5 whitespace-pre-wrap text-ink [overflow-wrap:anywhere]',
+        CAP, 'text-base leading-[1.375rem] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]',
         whisper ? 'rounded-xl border border-dashed border-ink/40 p-3 pl-[2.3125rem]' : '-mt-0.5 pr-3 pl-[2.375rem]',
       )}>
         {block.text}
@@ -66,5 +66,14 @@ export function Said({ block, className, onWhisperBack, onRetry, onDiscard }: { 
 }
 
 export function SystemLine({ block, className }: { block: LogSystemLine; className?: string }) {
-  return <p data-log-system={block.key} title={logTime(block.at)} className={cn(CAP, 'px-2 text-center text-sm leading-5 text-ink-muted [overflow-wrap:anywhere]', className)}>{block.text}</p>;
+  useMinuteClock();
+  const when = logTime(block.at);
+  // Like an entry's head, a line from another day says which.
+  const old = new Date(block.at).toDateString() !== new Date().toDateString();
+  return (
+    <p data-log-system={block.key} title={when} className={cn(CAP, 'px-2 text-center text-sm leading-5 text-ink-muted [overflow-wrap:anywhere]', className)}>
+      {block.text}
+      {old && <> <span aria-hidden="true" className="mx-1 inline-block h-3 w-px bg-hairline [vertical-align:calc(.5cap-0.375rem)]" /> <time dateTime={block.at} className="whitespace-nowrap lining-nums">{when}</time></>}
+    </p>
+  );
 }

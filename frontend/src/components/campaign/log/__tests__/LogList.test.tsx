@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-23.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import LogList, { type LogListProps } from '../LogList';
 import LogStream from '../LogStream';
 import { sameData } from '../sameData';
@@ -17,12 +17,34 @@ const said = (key: string, rest: Partial<LogMessage> = {}): LogMessage => ({
 });
 const blocks = (keys: string) => keys.split('').map((key) => said(key));
 
-const contentHeight = (el: Element) => [...el.querySelectorAll('[data-log-message]')].reduce((sum, m) => sum + HEIGHTS[m.getAttribute('data-log-message')!], 0);
+const contentHeight = (el: Element) => [...el.querySelectorAll('[data-log-message]')].reduce((sum, m) => sum + heights[m.getAttribute('data-log-message')!], 0);
 
+const heights = { ...HEIGHTS };
 const tops = new WeakMap<Element, number>();
 const isList = (el: Element) => el.hasAttribute('data-log-scroll');
 
+/** What the list's own observer hands on, said by the test. */
+let resized: (entries: Array<{ target: Element }>) => void = () => {};
+
 beforeEach(() => {
+  Object.assign(heights, HEIGHTS);
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: typeof resized) { resized = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const scroller = this.closest('[data-log-scroll]');
+    let top = 0;
+    if (scroller && this.hasAttribute('data-log-message')) {
+      top = -scroller.scrollTop;
+      for (const m of scroller.querySelectorAll('[data-log-message]')) {
+        if (m === this) break;
+        top += heights[m.getAttribute('data-log-message')!];
+      }
+    }
+    return { top, bottom: top, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON: () => ({}) };
+  });
   Object.defineProperties(HTMLElement.prototype, {
     scrollHeight: { configurable: true, get(this: HTMLElement) { return isList(this) ? contentHeight(this) : 0; } },
     clientHeight: { configurable: true, get(this: HTMLElement) { return isList(this) ? VIEW : 0; } },
@@ -34,6 +56,8 @@ beforeEach(() => {
   });
 });
 afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   for (const key of ['scrollHeight', 'clientHeight', 'scrollTop']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key];
 });
 
@@ -93,6 +117,50 @@ describe('the log list', () => {
     expect(screen.queryByRole('button', { name: 'Newest' })).toBeNull();
   });
 
+  /** The list's content got another size without a new entry: a state wraps, a button or a font comes in. */
+  const grow = (el: HTMLElement, key: string, by: number) => act(() => {
+    heights[key] += by;
+    resized([{ target: el.firstElementChild! }]);
+  });
+
+  it('stays at the end when what is there grows', () => {
+    const { el } = list();
+    grow(el, 'd', 80);
+    expect(el.scrollTop).toBe(530 - VIEW);
+    expect(screen.queryByRole('button', { name: 'Newest' })).toBeNull();
+  });
+
+  it('holds what a reader above looks at when something over it grows', () => {
+    const { el, scrollTo } = list({ blocks: blocks('abcde') });
+    scrollTo(130);
+    grow(el, 'a', 80);
+    expect(el.scrollTop).toBe(130 + 80);
+  });
+
+  it('leaves a row the reader just opened where they pressed it', () => {
+    const { el } = list({ blocks: [...EVENING, ...blocks('abcd')] });
+    const before = el.scrollTop;
+    fireEvent.click(el.querySelector('[data-log-row] button[aria-expanded]')!);
+    grow(el, 'd', 200);
+    expect(el.scrollTop).toBe(before);
+  });
+
+  it('offers "Newest" for what a rejoin brings', () => {
+    const { el, scrollTo, update } = list();
+    scrollTo(20);
+    update({ blocks: [...blocks('abcd'), said('e', { at: '2026-12-22T20:20:00.000Z' })] });
+    expect(el.scrollTop).toBe(20);
+    expect(screen.getByRole('button', { name: 'Newest' })).toBeInTheDocument();
+  });
+
+  it('reads out new entries only, and nothing while history is put in', () => {
+    const { el, update } = list({ quiet: true });
+    expect(el).toHaveAttribute('aria-live', 'off');
+    expect(el).toHaveAttribute('aria-relevant', 'additions');
+    update({ quiet: false });
+    expect(el).toHaveAttribute('aria-live', 'polite');
+  });
+
   it('says why it is empty, and offers to read again', () => {
     const reload = vi.fn();
     const { update } = list({ blocks: [], showSecret: false, hasSecret: true, reload });
@@ -135,6 +203,37 @@ describe('what was said', () => {
     expect(container).toHaveTextContent('Takes all 28 and goes down.');
     expect(container).toHaveTextContent('Immune to fire, takes 0.');
     expect(container).toHaveTextContent('28, halved by the save, halved by resistance.');
+  });
+});
+
+describe('a memoised block', () => {
+  it('is drawn again when something deep in it changed', () => {
+    const { container, rerender } = render(<LogStream blocks={EVENING} />);
+    const changed = structuredClone(EVENING);
+    const group = changed.find((b) => b.kind === 'group')!;
+    if (group.kind === 'group') group.entries[0].rows[0].name.text = 'Renamed';
+    rerender(<LogStream blocks={changed} />);
+    expect(container).toHaveTextContent('Renamed');
+  });
+
+  it('says the day of a system line that is not from today', () => {
+    const line = (key: string, at: Date): LogBlock => ({ kind: 'system', key, at: at.toISOString(), text: `${key} joined.` });
+    const { container } = render(<LogStream blocks={[line('Old', new Date(2020, 11, 14, 20, 14)), line('New', new Date())]} />);
+    expect(container.querySelector('[data-log-system="Old"]')).toHaveTextContent('Old joined. 14 Dec 2020 20:14');
+    expect(container.querySelector('[data-log-system="New"]')!.textContent).toBe('New joined.');
+  });
+
+  it('says all of what changed an amount beside an immunity, and the fall', () => {
+    const blocks = structuredClone(EVENING);
+    for (const block of blocks) {
+      for (const row of block.kind === 'group' ? block.entries.flatMap((e) => e.rows) : []) {
+        for (const note of row.details?.notes ?? []) {
+          if (note.kind === 'took' && note.marks.includes('immunity')) Object.assign(note, { marks: ['immunity', 'resistance'], amount: 8, down: 'down' });
+        }
+      }
+    }
+    const { container } = render(<LogStream blocks={blocks} defaultOpen={openable(blocks)} />);
+    expect(container).toHaveTextContent('Immune to fire, halved by resistance, takes 8 and goes down.');
   });
 });
 
