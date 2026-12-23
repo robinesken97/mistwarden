@@ -926,7 +926,7 @@ export function CampaignProvider({ children }: CampaignProviderProps) {
   }, []);
 
   // Every roll at the table, in order, for the damage controls' Crit pre-set (utils/critDamage.ts):
-  // heard here, where it is always mounted, not in the Dice panel, which may be closed.
+  // heard here, where it is always mounted, not in the Log, which may be closed.
   useEffect(() => {
     socketClient.onDiceRolled(noteRoll);
     // A token's hit points changed or the turn moved on: the crit's pre-set ends.

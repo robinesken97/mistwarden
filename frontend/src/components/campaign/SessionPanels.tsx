@@ -1,12 +1,11 @@
 // ============================================
-// Session Panels: Chat, Dice, Initiative, Notes and Session
+// Session Panels: Log, Initiative, Notes and Session
 //
-// All five stay mounted, and the ones not open are hidden with
+// All four stay mounted, and the ones not open are hidden with
 // `invisible` (visibility: hidden) rather than unmounted or
-// display: none. This preserves chat history, dice results, and
-// socket listeners across tab switches, and keeps hidden panels'
-// layout measurable so ChatPanel's autoscroll-to-bottom keeps
-// working while the tab is inactive.
+// display: none. This preserves the log, what is typed and the socket
+// listeners across tab switches, and keeps hidden panels' layout
+// measurable.
 //
 // Which one is open is the game store's `sessionTab`, which the wide
 // layout's tab column (DesktopTable) and the compact layout's bar set.

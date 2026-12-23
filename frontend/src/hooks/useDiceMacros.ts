@@ -1,4 +1,4 @@
-// The saved rolls of one campaign: read, add, change, remove. Used by the old manager window and the log's foot.
+// The saved rolls of one campaign: read, add, change, remove. Used by the log's foot.
 import { useCallback, useState } from 'react';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';

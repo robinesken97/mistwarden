@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-// The campaign's chat cooldown, counted down after each message a box sends (the Chat tab's and the log's).
+// The campaign's chat cooldown, counted down after each message a box sends (the log's).
 
 import { useEffect, useState } from 'react';
 import type { Campaign } from '@/types';

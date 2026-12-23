@@ -888,7 +888,7 @@ export interface CampaignDocument {
 }
 
 /**
- * A saved dice roll, shown as a button in the dice panel.
+ * A saved dice roll, offered beside the dice keys.
  *
  * Private to whoever saved it and scoped to one campaign, so a table's homebrew
  * rolls do not follow you into an unrelated game. The expression is checked when
@@ -1826,7 +1826,7 @@ export interface DiceRolledEvent {
   /**
    * The stored roll's id. Optional because a roll made while the session is
    * paused is evaluated in the browser and never reaches the server, so it has
-   * no database row — see DiceRoller's local-roll path. Everything else, live
+   * no database row — see useDiceSend's local roll. Everything else, live
    * or replayed from history, carries one and dedupes on it.
    */
   id?: string;
@@ -1891,7 +1891,7 @@ export type ChatMessageAck = { ok: true; id: string } | { ok: false; error: stri
 /**
  * A system notice. The server sends the row's real id, which is what lets a
  * notice received live be recognised as the same message when history replays
- * it — see ChatPanel's merge.
+ * it — see mergeMessages.
  */
 export interface ChatSystemBroadcast {
   id: string;
@@ -2127,11 +2127,6 @@ export interface MessagePageInfo {
   hasMore: boolean;
   /** Send back as `cursor` for the page before this one. Opaque — do not build one. */
   nextCursor: string | null;
-}
-
-export interface MessageHistoryPage {
-  messages: Message[];
-  pagination: MessagePageInfo;
 }
 
 /** One entry of `GET /campaigns/:id/log`, as this member may see it. A combat event brings its rolls, oldest first; none of them comes as a `roll` of its own. */

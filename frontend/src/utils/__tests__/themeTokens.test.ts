@@ -181,8 +181,6 @@ describe('themed surfaces use semantic tokens', () => {
       // Decorative pictures.
       '/src/components/assets/AssetUploadModal.tsx': ['text-stone-gray/40'],
       '/src/components/campaign/CampaignImportDialog.tsx': ['text-brand-ink/50'],
-      '/src/components/campaign/ChatPanel.tsx': ['text-brand-ink/30'],
-      '/src/components/campaign/DiceRoller.tsx': ['text-ink-muted/40'],
       '/src/components/campaign/LibraryControls.tsx': ['text-brand-ink/30'],
       '/src/components/campaign/GalleryPanel.tsx': ['text-warm-gray/40'],
       '/src/components/campaign/MapCanvas.tsx': ['text-brand-ink/30'],

@@ -50,6 +50,20 @@ it('says under the same entry why a roll was refused', async () => {
   expect(screen.getByTestId('mine')).toContainElement(screen.getByRole('alert'));
 });
 
+it('spends before it rolls, and gives it back where the roll is refused', async () => {
+  const sheet = (inspiration: number) => ({ character: { id: 'c1', updatedAt: 'v1', data: { inspiration } } }) as never;
+  vi.mocked(api.getCharacter).mockResolvedValueOnce(sheet(1)).mockResolvedValueOnce(sheet(1)).mockResolvedValueOnce(sheet(0));
+  rollDice.mockResolvedValue({ ok: false, error: 'Too many rolls' });
+  render(<List />);
+  fireEvent.click(await button());
+  await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(2));
+  const [spent, back] = vi.mocked(api.updateCharacter).mock.invocationCallOrder;
+  const [asked] = rollDice.mock.invocationCallOrder;
+  expect(spent).toBeLessThan(asked);
+  expect(asked).toBeLessThan(back);
+  expect(vi.mocked(api.updateCharacter).mock.calls.map(([, sent]) => sent.data)).toEqual([{ inspiration: 0 }, { inspiration: 1 }]);
+});
+
 it('is dimmed while the flood wait runs', async () => {
   const { rerender } = render(<List waiting />);
   expect(await button()).toBeDisabled();

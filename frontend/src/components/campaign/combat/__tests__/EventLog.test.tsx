@@ -1,50 +1,20 @@
 /**
- * Combat events in the two dice logs (Mistwarden, 2026-12-19): the Dice tab (newest first in its state) and the sheet's roll log (oldest
- * first) draw an event as one entry with its rolls in it, each viewer from the copy they were sent (pages/dev/eventSample.ts, by hand after
- * the server's projectCombatEvent), live and after a reload; every other roll stays the entry it was.
+ * Combat events in the sheet's roll log (Mistwarden, 2026-12-19): it draws an event as one entry with its rolls in it, each viewer from the
+ * copy they were sent (pages/dev/eventSample.ts, by hand after the server's projectCombatEvent); every other roll stays the entry it was.
  */
 
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { DiceRolledEvent } from '@/types';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
-vi.mock('framer-motion', () => ({
-  useReducedMotionConfig: () => false,
-  motion: new Proxy({}, { get: () => (props: Record<string, unknown>) => {
-    const { children, ...rest } = props as { children?: unknown } & Record<string, unknown>;
-    const plain = Object.fromEntries(Object.entries(rest).filter(([k]) => !/^(initial|animate|exit|transition|layout|whileHover|whileTap)$/.test(k)));
-    return <div {...(plain as Record<string, unknown>)}>{children as never}</div>;
-  } }),
-  AnimatePresence: ({ children }: { children?: unknown }) => <>{children as never}</>,
-}));
-const table = vi.hoisted(() => ({ role: 'GM', history: [] as unknown[], rolled: null as ((roll: unknown) => void) | null, cleared: null as (() => void) | null }));
-vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: table.role, campaign: { id: 'campaign-1', status: 'ACTIVE', memberships: [], characters: [] } }) }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me' } }) }));
-vi.mock('@/contexts/WebSocketContext', () => {
-  const socket = {
-    onDiceRolled: (fn: (roll: unknown) => void) => { table.rolled = fn; }, onDiceRolledSecret: vi.fn(), onDiceHistoryCleared: (fn: () => void) => { table.cleared = fn; },
-    on: vi.fn(), off: vi.fn(), rollDice: vi.fn(),
-  };
-  return { useWebSocket: () => ({ socket, status: 'connected', reconnectCount: 0, joinedEpoch: 1 }) };
-});
-vi.mock('@/services/dice.service', () => ({ getDiceRolls: vi.fn(async () => table.history) }));
-vi.mock('@/services/api', () => {
-  const client = { listDiceMacros: vi.fn().mockResolvedValue({ macros: [] }) };
-  return { api: client, default: client };
-});
-vi.mock('../../DiceMacroManager', () => ({ default: () => null }));
-
-import DiceRoller from '../../DiceRoller';
 import EventEntry from '../EventLog';
 import { combatColumns } from '@/utils/combatEventRows';
 import { PlayRollLog } from '@/components/character/play/PlayRollLog';
 import { SAMPLE_VIEWERS, sampleEvents, sampleRolls, type SampleViewer } from '@/pages/dev/eventSample';
-import { useCombatEvents } from '@/stores/combatEventsStore';
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 
 beforeAll(() => { Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: () => undefined, configurable: true }); });
-beforeEach(() => { table.role = 'GM'; table.history = []; act(() => useCombatEvents.getState().reset()); });
 
 /** The log's entries from the top, oldest first: "event:<id>", or the label of an ordinary roll. */
 const entriesOf = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-combat-event], [data-dice-card]')]
@@ -58,43 +28,19 @@ function eventIn(log: HTMLElement, id: string) {
   return { head: entry.querySelector<HTMLElement>('[data-log-entry="head"]')!, rows, row: (key: string) => rows.find((r) => r.dataset.target === key)! };
 }
 
-async function diceTab(viewer: SampleViewer) {
-  table.role = viewer === 'gm' ? 'GM' : 'PLAYER';
-  render(<DiceRoller />);
-  const log = screen.getByRole('log', { name: 'Dice rolls' });
-  await waitFor(() => expect(log.getAttribute('aria-live')).toBe('polite'));
-  return log;
-}
-/** Live: each roll as it is made, then the events. */
-async function liveDiceTab(viewer: SampleViewer) {
-  const log = await diceTab(viewer);
-  act(() => { for (const roll of sampleRolls(viewer)) table.rolled!(roll); });
-  act(() => { for (const event of Object.values(sampleEvents(viewer))) useCombatEvents.getState().eventArrived(event); });
-  return log;
-}
-/** After a reload: the history (newest first) and the events sent again. */
-async function reloadedDiceTab(viewer: SampleViewer) {
-  table.history = [...sampleRolls(viewer)].reverse();
-  act(() => { for (const event of Object.values(sampleEvents(viewer))) useCombatEvents.getState().eventArrived(event); });
-  const log = await diceTab(viewer);
-  await waitFor(() => expect(log.querySelector('[data-dice-card]')).not.toBeNull());
-  return log;
-}
 async function sheetLog(viewer: SampleViewer) {
   const entries = sampleRolls(viewer).map((roll) => ({ key: roll.id!, kind: 'roll' as const, roll }));
   render(<PlayRollLog entries={entries} events={sampleEvents(viewer)} viewerIsGm={viewer === 'gm'} userId="me" where="Here." />);
   fireEvent.click(screen.getByRole('button', { name: /roll log/i }));
   return screen.getByRole('log');
 }
-const LOGS = [['the Dice tab, live', liveDiceTab], ['the Dice tab, after a reload', reloadedDiceTab], ['the sheet\'s log', sheetLog]] as const;
-
-describe.each(LOGS)('%s', (_name, open) => {
+describe('the sheet\'s log, open', () => {
   it.each(SAMPLE_VIEWERS)('shows the %s each event once, in its place between the ordinary rolls', async (viewer) => {
-    expect(entriesOf(await open(viewer))).toEqual(ORDER);
+    expect(entriesOf(await sheetLog(viewer))).toEqual(ORDER);
   });
 
   it('gives the GM the DC, every save, the Armor Class and what each target took', async () => {
-    const log = await open('gm');
+    const log = await sheetLog('gm');
     const fire = eventIn(log, 'ev-fire');
     expect(fire.head).toHaveTextContent('Ilse');
     expect(fire.head).toHaveTextContent('casts Fireball 3rd level');
@@ -112,7 +58,7 @@ describe.each(LOGS)('%s', (_name, open) => {
   });
 
   it('gives the caster the DC of their cast and the unseen creature by its placeholder, with its outcome alone', async () => {
-    const log = await open('caster');
+    const log = await sheetLog('caster');
     const { head, rows, row } = eventIn(log, 'ev-fire');
     expect(head).toHaveTextContent('DC 15 DEX');
     expect(rows).toHaveLength(3);
@@ -124,7 +70,7 @@ describe.each(LOGS)('%s', (_name, open) => {
   });
 
   it('gives the target their own save whole and an NPC\'s outcome with no number', async () => {
-    const log = await open('target');
+    const log = await sheetLog('target');
     const { head, rows, row } = eventIn(log, 'ev-fire');
     expect(head).toHaveTextContent('DC 15 DEX');
     expect(rows).toHaveLength(2);
@@ -135,7 +81,7 @@ describe.each(LOGS)('%s', (_name, open) => {
   });
 
   it('gives an onlooker no DC and no Armor Class, the dice on the table still', async () => {
-    const log = await open('onlooker');
+    const log = await sheetLog('onlooker');
     const { head } = eventIn(log, 'ev-fire');
     expect(head).not.toHaveTextContent('DC');
     expect(head).toHaveTextContent('DEX');
@@ -144,7 +90,7 @@ describe.each(LOGS)('%s', (_name, open) => {
   });
 
   it('draws an attack: its damage in the head, its d20 against the target, a critical written out', async () => {
-    const log = await open('gm');
+    const log = await sheetLog('gm');
     const hit = eventIn(log, 'ev-hit');
     expect(hit.head).toHaveTextContent(/Brann.*makes an attack.*1d8Slashing \+ 3/);
     expect(hit.row('goblin').querySelector('[data-dice-mode]')).toHaveAttribute('data-dice-mode', 'advantage');
@@ -156,63 +102,40 @@ describe.each(LOGS)('%s', (_name, open) => {
   });
 
   it('keeps a save that waits apart from one the server left to the DM', async () => {
-    const { rows } = eventIn(await open('gm'), 'ev-hold');
+    const { rows } = eventIn(await sheetLog('gm'), 'ev-hold');
     expect(rows.map((r) => r.querySelector('[data-outcome]')!.textContent)).toEqual(['Waiting', 'DM\'s call']);
   });
 });
 
-describe('the Dice tab', () => {
-  it('turns a waiting save into its result in place, its roll not twice', async () => {
-    const waiting: CombatEventSent = { ...sampleEvents('target')['ev-fire'], stage: 'rolled', targets: [{ creature: { tokenId: 'odo', mapId: 'm1', name: 'Odo' }, pending: true }] };
-    const log = await diceTab('target');
-    act(() => useCombatEvents.getState().eventArrived(waiting));
-    expect(eventIn(log, 'ev-fire').row('odo')).toHaveTextContent('Waiting');
-    act(() => table.rolled!(sampleRolls('target').find((r) => r.id === 'r-odo')!));
-    act(() => useCombatEvents.getState().eventArrived(sampleEvents('target')['ev-fire']));
-    expect(entriesOf(log)).toEqual(['event:ev-fire']);
-    expect(eventIn(log, 'ev-fire').row('odo')).toHaveTextContent('success');
-  });
-
-  it('keeps the rolls of an event it does not have as ordinary rolls', async () => {
-    const log = await diceTab('gm');
-    act(() => { for (const roll of sampleRolls('gm')) table.rolled!(roll); });
-    expect(entriesOf(log)).toHaveLength(sampleRolls('gm').length);
-    expect(log.querySelector('[data-combat-event]')).toBeNull();
-  });
-
-  it('leaves a secret event out with the secret rolls, and an event out once the history is cleared', async () => {
-    const secret = { ...sampleEvents('gm')['ev-hold'], id: 'ev-secret', secret: true };
-    const log = await diceTab('gm');
-    act(() => { useCombatEvents.getState().eventArrived(secret); useCombatEvents.getState().eventArrived(sampleEvents('gm')['ev-hit']); });
-    expect(entriesOf(log)).toEqual(['event:ev-hit', 'event:ev-secret']);
-    expect(within(eventIn(log, 'ev-secret').head).getByText('Secret')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Secret' }));
-    expect(entriesOf(log)).toEqual(['event:ev-hit']);
-    act(() => table.cleared!());
-    expect(entriesOf(log)).toEqual([]);
-    expect(log).toHaveTextContent('No rolls yet');
-  });
+it('keeps the rolls of an event it does not have as ordinary rolls', () => {
+  const rolls = sampleRolls('gm');
+  render(<PlayRollLog entries={rolls.map((roll) => ({ key: roll.id!, kind: 'roll', roll }))} events={{}} viewerIsGm userId="me" where="Here." />);
+  fireEvent.click(screen.getByRole('button', { name: /roll log/i }));
+  const log = screen.getByRole('log');
+  expect(entriesOf(log)).toHaveLength(rolls.length);
+  expect(log.querySelector('[data-combat-event]')).toBeNull();
 });
 
 describe('what a row says (r2)', () => {
   it('says "No damage rolled." only where an attack could have rolled damage: every target missed', async () => {
-    const log = await liveDiceTab('gm');
+    const log = await sheetLog('gm');
     expect(eventIn(log, 'ev-miss').head).toHaveTextContent('No damage rolled.');
     expect(eventIn(log, 'ev-hold').head).not.toHaveTextContent('No damage rolled');
     expect(eventIn(log, 'ev-hit').head).not.toHaveTextContent('No damage rolled');
   });
 
   it('keeps every total of a list with events on the result column', async () => {
-    const withEvents = await liveDiceTab('gm');
+    const withEvents = await sheetLog('gm');
     const trailing = (log: HTMLElement) => [...log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span')].map((e) => e.className);
     expect(trailing(withEvents).length).toBeGreaterThan(0);
     for (const className of trailing(withEvents)) expect(className).toContain('w-(--roll-result');
     expect(withEvents.firstElementChild).toHaveClass('@container');
   });
 
-  it('leaves an ordinary list as it was: no result column with no event in it, so names keep their width', async () => {
-    const log = await diceTab('gm');
-    act(() => { for (const roll of sampleRolls('gm').filter((r) => !r.combatEventId)) table.rolled!(roll); });
+  it('leaves an ordinary list as it was: no result column with no event in it, so names keep their width', () => {
+    render(<PlayRollLog entries={sampleRolls('gm').filter((r) => !r.combatEventId).map((roll) => ({ key: roll.id!, kind: 'roll', roll }))} events={{}} viewerIsGm userId="me" where="Here." />);
+    fireEvent.click(screen.getByRole('button', { name: /roll log/i }));
+    const log = screen.getByRole('log');
     const cards = log.querySelectorAll<HTMLElement>('[data-dice-card] [data-dice-right] > span');
     expect(cards.length).toBeGreaterThan(0);
     for (const el of cards) expect(el.className).not.toContain('w-(--roll-result');
@@ -246,7 +169,7 @@ describe('what a row says (r2)', () => {
   });
 
   it('centres an amount with no marks alone: no empty marks line under it', async () => {
-    const log = await liveDiceTab('gm');
+    const log = await sheetLog('gm');
     const alone = eventIn(log, 'ev-fire').row('goblin').querySelector('[data-consequence="damage"]')!;
     expect(alone.querySelector('[aria-hidden="true"].h-4')).toBeNull();
     const marked = eventIn(log, 'ev-fire').row('imp').querySelector('[data-consequence="damage"]')!;
@@ -280,33 +203,6 @@ describe('a cast with neither an attack nor a save', () => {
     expect(draw(lost, 'narrow')[1]).toContain('Not healed.');
     expect(draw({ ...lost, stage: 'resolved' }, 'narrow')[1]).not.toContain('Not healed');
     expect(draw(lost, 'narrow', false)[1]).not.toContain('Not healed');
-  });
-});
-
-describe('the GM\'s eye', () => {
-  it('leaves an NPC\'s secret save as its outcome alone, no die, no total, no formula, as an onlooker reads it', async () => {
-    const log = await liveDiceTab('gm');
-    const fire = () => eventIn(log, 'ev-fire');
-    // On: the GM's own copy of the roll, whole.
-    expect(fire().row('goblin')).toHaveTextContent('9');
-    expect(fire().row('goblin')).toHaveTextContent('11');
-    expect(fire().row('goblin')).toHaveTextContent('1d20 + 2');
-    fireEvent.click(screen.getByRole('button', { name: /secret/i }));
-    for (const key of ['goblin', 'imp']) {
-      const row = fire().row(key);
-      expect(row.querySelector('[data-outcome]')).not.toBeNull();
-      expect(row.querySelector('[data-die-row]')).toBeNull();
-      expect(row.textContent).not.toContain('1d20');
-      expect(row.querySelector('.font-extrabold')).toBeNull(); // the total's figure
-    }
-    // The bare die-face box (the d20's face, 9 and 15) is gone with the rest.
-    expect(fire().row('goblin').textContent).not.toMatch(/(^|\D)9(\D|$)/);
-    expect(fire().row('imp').textContent).not.toMatch(/(^|\D)15(\D|$)/);
-    // A player character's save is no secret roll: it stays.
-    expect(fire().row('odo')).toHaveTextContent('17');
-    // The row's total no longer widens a column either: the list's totals are what it still shows.
-    fireEvent.click(screen.getByRole('button', { name: /secret/i }));
-    expect(fire().row('goblin')).toHaveTextContent('11');
   });
 });
 

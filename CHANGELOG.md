@@ -29,8 +29,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (spells on the new sheet, Metamagic in the cast menu)
 - The new sheet's Spells tab adds and removes spells. The cast menu, on the live sheet too, has Metamagic over its levels instead of a second step, also with a single level, with the same options, costs and limits. It is a compact menu on every screen; adding a spell is a sheet from below on a phone, as is every library picker.
 
-### Internal (the new log's message box)
-- The message box, the head's buttons and the reroll with inspiration of the new log are built and tested; nothing in the app shows them yet.
+### Internal (the old Dice and Chat panels)
+- The old Dice and Chat panels, their saved rolls window and their tests are deleted; the tests of the Log tab hold what they checked. The dev page `/dev/rail-dice` is gone and `/dev/log` shows the play page's roll log only.
 
 ### Fixed (chat and doors)
 - A whisper typed with `/w` after a line break shows who will get it before it is sent.
@@ -96,7 +96,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
 
 ### Internal (one log for rolls, fights and messages)
-- The new log's rolls, combat events and messages are read, kept and sent in one place, live and from the history. Nothing in the app shows it yet; the Dice and Chat tabs stay as they are.
+- The new log's rolls, combat events and messages are read, kept and sent in one place, live and from the history.
 
 ### Internal (the Handouts panel)
 - One panel for pictures, documents and lore is built and tested; it is not yet at the table, where the two old panels stay as they are.
@@ -128,10 +128,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A player who types the current hit points they are shown at the table no longer lowers the stored ones.
 
 ### Internal (the new log)
-- The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
-- The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.
+- The new log's rows as plain data, made from the combat events and rolls each viewer is sent.
+- The new log's rows, boxes, heads and opened details as components, to be seen on a dev page.
 - The new log's list with messages, whispers, system and round lines, "Load more" and "Newest", on the dev page `/dev/log/stream`. It follows new entries only for a reader at the end and keeps the place of one who scrolled up.
-- `GET /api/campaigns/:id/log`: rolls, combat events and chat messages in one paged stream, each as the reader may see it, past fights included. A creature shown to a player later stays masked in the dice history of what it did before. Nothing reads the new route yet.
+- `GET /api/campaigns/:id/log`: rolls, combat events and chat messages in one paged stream, each as the reader may see it, past fights included. A creature shown to a player later stays masked in the dice history of what it did before.
 - A combat event keeps what each member was sent of it. The log, the dice history and a reload read a past event as it was told then, also after a scene change, a deleted or handed on token or a changed role. Events from before are shown as until now.
 
 ### Fixed (long rest and a raised maximum)

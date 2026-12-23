@@ -56,7 +56,6 @@ import type {
   CampaignImportResult,
 
   CampaignLogPage,
-  MessageHistoryPage,
   DiceRolledEvent,
   Session,
   SessionSummary,
@@ -1989,17 +1988,6 @@ class ApiClient {
   // ============================================
   // Messages
   // ============================================
-
-  async getMessages(
-    campaignId: string,
-    params?: { limit?: number; cursor?: string }
-  ): Promise<MessageHistoryPage> {
-    const response = await this.client.get<MessageHistoryPage>(
-      `/api/campaigns/${campaignId}/messages`,
-      { params }
-    );
-    return response.data;
-  }
 
   /**
    * Remove the legacy "X has joined / has left" system messages from a

@@ -6,7 +6,6 @@
 //   c=import-book  Import book (admin)
 //   c=shortcuts    Keyboard shortcuts
 //   c=template     New Character Template
-//   c=macros       Saved rolls (dice macros: a die in each row's slot, an empty slot for a flat number)
 //   c=confirm      A ConfirmDialog with a message and a second line
 //   c=who          Who sees it, with the content of the approved sketch (leiste-neu): a subtitle, switch rows, Cancel and Done
 //   c=revive       Revive, with the content of the approved sketch (bogen-offen, A): a lead, rows with a button, Cancel
@@ -14,12 +13,10 @@
 // Names are invented.
 // ============================================
 
-import api from '@/services/api';
 import ClassIconDialog from '@/components/admin/ClassIconDialog';
 import ImportBookDialog from '@/components/admin/ImportBookDialog';
 import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
 import NewCharacterTemplateModal from '@/components/character/NewCharacterTemplateModal';
-import DiceMacroManager from '@/components/campaign/DiceMacroManager';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { ClassListRow } from '@/types/classes';
 import { Eye, Heart, Images, List, PanelLeftClose } from 'lucide-react';
@@ -34,10 +31,6 @@ import { spellSymbol } from '@/utils/libraryRowContent';
 
 const WHICH = new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '').get('c') ?? 'class-icon';
 const noop = () => {};
-
-const macro = (id: string, name: string, expression: string, purpose: string | null = null) => ({ id, userId: 'u1', campaignId: 'c1', name, expression, characterName: null, purpose, createdAt: '', updatedAt: '' });
-// The requests the dialogs make, answered with sample data (a dev page has no server).
-(api as unknown as Record<string, unknown>).listDiceMacros = async () => ({ macros: [macro('m1', 'Fireball', '8d6'), macro('m2', 'Wild surge', '1d20+3'), macro('m3', 'Random weather', '1d100'), macro('m4', 'Flat bonus', '+5'), macro('m5', 'Meteor', '8d6+12')] });
 
 const PLAYERS = [['Jonas', 'Paladin 5', true], ['Mira', 'Wizard 5', true], ['Tomasz', 'Fighter 5', false], ['Lukas', 'Rogue 5', false]] as const;
 const REVIVALS = [['Revivify', '1 HP', 'No penalty', '1 minute'], ['Raise Dead', '1 HP', '\u22124 penalty', '10 days'], ['Resurrection', 'All HP', '\u22124 penalty', '100 years'], ['True Resurrection', 'All HP', 'No penalty', '200 years']] as const;
@@ -86,7 +79,6 @@ export default function DialogAir() {
   if (WHICH === 'import-book') return <ImportBookDialog open onClose={noop} onImported={noop} />;
   if (WHICH === 'shortcuts') return <ShortcutsPanel open onClose={noop} role="GM" />;
   if (WHICH === 'template') return <NewCharacterTemplateModal onClose={noop} onCreated={noop} />;
-  if (WHICH === 'macros') return <DiceMacroManager isOpen onClose={noop} campaignId="c1" onMacrosChanged={noop} />;
   if (WHICH === 'confirm') {
     return (
       <ConfirmDialog isOpen title="Switch edition" message="The rules switch to the other edition for every character in this campaign." confirmLabel="Switch" variant="warning" onConfirm={noop} onCancel={noop}>
