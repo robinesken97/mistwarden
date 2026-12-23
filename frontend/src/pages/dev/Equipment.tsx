@@ -91,7 +91,7 @@ function Slot({ slot, value, options, onPick, note, warning, alike, state, cost 
               </span>
             ) : <span aria-hidden="true" className="size-10 shrink-0 rounded-full border-2 border-dashed border-ink/20" />}
             <span className="library-picker-text min-w-0 flex-1">
-              <span className={cn('row-title block text-base font-bold', item ? 'text-ink' : 'text-ink-muted')}>{item?.name ?? 'Nothing'}</span>
+              <span className={cn('row-title block text-base', item ? 'text-ink' : 'text-ink-muted')}>{item?.name ?? 'Nothing'}</span>
               <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
             </span>
           </span>

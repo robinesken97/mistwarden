@@ -349,7 +349,7 @@ function SubraceList({ subraces, species }: { subraces: Subrace[]; species?: Spe
           return (
             <li key={key}>
               <button type="button" aria-expanded={open === key} onClick={() => setOpen(open === key ? null : key)} className="species-sub">
-                <span className="species-sub-name text-base leading-5 font-bold">{r.sub.name}</span>
+                <span className="species-sub-name text-base leading-5 font-semibold">{r.sub.name}</span>
                 <span className="species-sub-ability text-[13px] leading-[18px]">{ability}</span>
                 <span className="species-sub-dot text-[13px] leading-[18px]" aria-hidden="true">{ability && trait ? '·' : ''}</span>
                 <span className="species-sub-trait text-[13px] leading-[18px]">{trait}</span>

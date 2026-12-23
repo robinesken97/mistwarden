@@ -632,8 +632,8 @@ const AttackEntry: React.FC<{
         <span className="grid w-11 shrink-0 place-items-center"><SymbolDisc {...symbol} className="size-10" /></span>
         <div className="min-w-0 flex-1">
           <p className="sr-only">{sentence}</p>
-          {/* The name as a row's title (16/20 bold), under it what the attack is as parts: kind, reach or range, properties. The figures are in the rolls. */}
-          <p aria-hidden="true" className={cn(NAME, 'text-base leading-5 [text-box:trim-both_cap_alphabetic]')}>{itemDisplayName(attack.name)}</p>
+          {/* The name as a row's title (16/20 semibold), under it what the attack is as parts: kind, reach or range, properties. The figures are in the rolls. */}
+          <p aria-hidden="true" className="text-base leading-5 font-semibold text-ink [text-box:trim-both_cap_alphabetic]">{itemDisplayName(attack.name)}</p>
           <FactsLine className="mt-3" parts={[
             <WeaponFact key="kind" word={attackKind(attack).replace(/( Attack)?:$/, '')} />,
             ...(distance ? [<WeaponFact key="range" word={`${far} ${distance}`} />] : []),
