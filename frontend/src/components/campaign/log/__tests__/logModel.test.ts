@@ -229,15 +229,16 @@ describe('a save', () => {
   const hold = (t: Partial<CombatTargetSent>, more: Partial<CombatEventSent> = {}) =>
     event({ kind: 'cast', spell: { id: null, name: 'Hold Person', slotLevel: 2 }, against: { kind: 'dc', dc: 15, ability: 'wis' }, targets: [target('odo', t)], ...more });
 
-  it('without damage on one target is one row', () => {
-    const row = one(hold({ roll: { rollId: null, total: 8, face: 6 }, outcome: 'fail', consequences: [{ kind: 'condition', condition: 'paralyzed', status: 'applied' }] }), [], PLAYER);
-    expect(row).toMatchObject({
+  it('without damage on one target stands under the spell\'s own row, so neither row has a third line', () => {
+    const entry = eventEntry('k', hold({ roll: { rollId: null, total: 8, face: 6 }, outcome: 'fail', consequences: [{ kind: 'condition', condition: 'paralyzed', status: 'applied' }] }), [], PLAYER);
+    expect(entry.head).toMatchObject({ name: { text: 'Hold Person' }, second: [{ kind: 'save', dc: 15, abilities: ['wis'] }], middle: { caption: { text: '2nd level' } }, result: null });
+    expect(entry.rows).toMatchObject([{
       ring: { token: { id: 'odo' } },
-      second: [{ kind: 'spell', name: 'Hold Person', tone: 'harms' }, { kind: 'save', dc: 15, abilities: ['wis'] }],
+      second: [],
       states: [{ kind: 'condition', text: 'paralyzed', status: 'set', dmOnly: false }],
-      middle: { show: { kind: 'die', figure: '8' }, caption: { text: '2nd level' } },
+      middle: { show: { kind: 'die', figure: '8' }, caption: { text: 'save' } },
       result: { word: 'Fail', tone: 'danger' },
-    });
+    }]);
   });
 
   it('names a natural 20 and a natural 1 where the outcome would stand, and tints the row', () => {
@@ -262,7 +263,7 @@ describe('a save', () => {
     const gm = one(hold({ outcome: 'fail', automatic: [{ result: 'fail', reason: 'Stunned', hidden: true }] }));
     expect(gm).toMatchObject({ middle: { show: { kind: 'reason', name: 'Stunned', dmOnly: true } }, result: { word: 'Fail', caption: 'automatic' } });
     const player = one(hold({ outcome: 'fail' }), [], PLAYER);
-    expect(player).toMatchObject({ middle: { show: null }, result: { word: 'Fail', caption: null }, details: null });
+    expect(player).toMatchObject({ middle: null, result: { word: 'Fail', caption: null }, details: null });
   });
 
   it('says to the DM alone what was not put on, and that nothing followed', () => {
@@ -277,8 +278,10 @@ describe('a save', () => {
     const cast = hold({ outcome: 'success', passedBy: 'Sculpt Spells', disadvantage: 'Heightened Spell', cover: { label: 'Half cover', amount: 2 }, reactions }, { options: ['Heightened Spell'] });
     expect(one(cast).details).toEqual({ kind: 'roll', of: 'save', roll: null, notes: [
       { kind: 'passedBy', text: 'Sculpt Spells' }, { kind: 'disadvantage', text: 'Heightened Spell' }, { kind: 'cover', text: 'Half cover +2' },
-      { kind: 'reaction', text: 'Shield' }, { kind: 'reaction', text: 'Parry' }, { kind: 'reaction', text: 'Protection' }, { kind: 'option', text: 'Heightened Spell' },
+      { kind: 'reaction', text: 'Shield' }, { kind: 'reaction', text: 'Parry' }, { kind: 'reaction', text: 'Protection' },
     ] });
+    // The casting's own options stand with the spell's row.
+    expect(eventEntry('k', cast, [], DM).head?.details).toMatchObject({ notes: [{ kind: 'option', text: 'Heightened Spell' }] });
     expect(one(cast, [], PLAYER).details).toEqual({ kind: 'roll', of: 'save', roll: null, notes: [{ kind: 'reaction', text: 'Shield' }] });
     expect(one(cast, [], { ...PLAYER, controls: () => false }).details).toBeNull();
   });
