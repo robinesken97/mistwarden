@@ -80,18 +80,19 @@ export function chargesLeft(row: InventoryItem): string | undefined {
 export function rowParts(group: GroupId, inventory: readonly InventoryItem[], index: number, linked: Linked, { showWeight, open }: { showWeight: boolean; open: boolean }): MetaPart[] {
   const row = inventory[index];
   const places = equipPlaces(inventory);
-  const weight = showWeight && row.weight ? { text: pounds(rowWeight(row)) } : undefined;
+  // An opened row drops what its facts and its Place repeat.
+  const weight = !open && showWeight && row.weight ? { text: pounds(rowWeight(row)) } : undefined;
   const fact = placeFact(row, linked, equipSlotUse(row).hands === 2);
   if (group === 'attuned') return [{ text: attunedState(row, linked) }, ...(fact ? [fact] : [])];
   const charges = open ? undefined : chargesLeft(row);
   if (group === 'held') {
     const inHand = places.main === index ? 'Main hand' : places.off === index ? 'Off hand' : places.moreHeld.includes(index) ? 'Also held' : undefined;
-    const says = inHand && `${inHand}${inHand === 'Main hand' && row.hands === 2 && rowWeapon(row)?.versatile ? ', 2 hands' : ''}`;
+    const says = !open && inHand && `${inHand}${inHand === 'Main hand' && row.hands === 2 && rowWeapon(row)?.versatile ? ', 2 hands' : ''}`;
     return [
       ...(says ? [{ text: says }] : []),
       ...(charges ? [{ text: charges }] : []),
       // A weapon's dice stand on the Sheet tab's attacks and in the opened row.
-      ...(fact && !weaponOf(row, linked) && !charges ? [fact] : []),
+      ...(!open && fact && !weaponOf(row, linked) && !charges ? [fact] : []),
       ...(weight ? [weight] : []),
     ];
   }

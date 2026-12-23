@@ -82,7 +82,7 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
     setPicked(null);
   };
   return (
-    <div className="pt-3">
+    <div>
       <div className={cn('grid gap-2', coins.length > 4 ? 'grid-cols-5' : 'grid-cols-4')}>
         {coins.map(({ key: id, name }) => {
           const amount = currency[id] ?? 0;
@@ -220,7 +220,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const weapon = weaponOf(row, link);
     const fact = placeFact(row, link);
     const out: SheetFact[] = [];
-    if (link?.rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{link.rarity}</span> });
+    const rarity = link?.rarity ?? row.rarity;
+    if (rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{rarity}</span> });
     if (weapon) {
       // The sheet's own attack of the same name carries the modifier.
       const attack = attackOf(row.name)?.damageRoll?.trim();
@@ -236,9 +237,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     if (charges) {
       out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Charges', value: live ? <UsePips name={row.name} noun="charge" uses={charges} onSet={(used) => live.setCharges(index, row.name, used)} /> : chargesLeft(row) });
       const rolled = row.charges?.rechargeRoll;
-      const amount = rolled ? `${rolled} charges` : 'All charges';
       const when = charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`;
-      out.push({ icon: <FlameKindling aria-hidden="true" />, label: 'Recharge', value: <span>{metaNodes([{ text: amount }])[0]} at {when}</span> });
+      out.push({ icon: <FlameKindling aria-hidden="true" />, label: 'Recharge', value: <span>{rolled ? metaNodes([{ text: rolled }])[0] : 'All charges'} at {when}</span> });
     }
     if (row.value) out.push({ icon: <Coins aria-hidden="true" />, label: 'Value', value: <Price costCp={Math.round(row.value * 100)} around={20} exact /> });
     if (row.requiresAttunement || row.attuned) out.push({ icon: <FlameKindling aria-hidden="true" />, label: row.attuned ? 'Unattune' : 'Attune', value: 'Takes a short rest.' });
@@ -283,7 +283,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const asked = askingPlace?.index === index ? askingPlace.spot : null;
     const conflict = asked ? pickConflict(inventory, asked.place, asked.from, asked.pick) : null;
     const countedHere = !!live?.setItemQuantity && !quantityInRow(row, link, attacks);
+    const notes = row.notes && (link ? row.notes : noSemicolons(row.notes));
     const all = [
+      // The text stands here, not in `details.text`: the shared row puts that in a <p>, which the library's Markdown may not be in.
+      (notes || link) && <div key="text">{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</div>,
       live && spots.length > 0 && (
         <div key="place" className="flex items-center justify-between gap-3">
           <span className={CAP}>Place</span>
@@ -355,7 +358,6 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
           : <span className="text-base font-semibold text-ink tabular-nums">{quantity}</span>)}
       </span>
     );
-    const notes = row.notes && (link ? row.notes : noSemicolons(row.notes));
     return (
       <SheetRow
         key={rowKey}
@@ -370,7 +372,6 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         onToggle={() => openRow.toggle(rowKey)}
         details={open ? {
           facts: facts(index),
-          text: (notes || link) ? <>{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</> : undefined,
           actions: actions(group, index),
           source: link ? itemSourceTitle(link, sources.titles) : undefined,
         } : {}}

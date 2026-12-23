@@ -22,6 +22,8 @@ const inventory: Array<FifthEditionInventoryItem & { kind: string }> = [
   { name: 'Explorer’s pack', kind: 'gear', weight: 59, quantity: 1 },
 ];
 
-const part: DevPart = { data: { inventory, currency: { pp: 0, gp: 15, ep: 0, sp: 8, cp: 4 } } };
+const attacks = [{ name: 'Longsword', damageRoll: '1d8+4', attackBonus: 7, damageType: 'slashing', range: 5 }];
+
+const part: DevPart = { data: { inventory, attacks, currency: { pp: 0, gp: 15, ep: 0, sp: 8, cp: 4 } } };
 
 export default part;
