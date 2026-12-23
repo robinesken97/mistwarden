@@ -4,6 +4,20 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (spell areas)
+- A concentration area placed just as an older save of the caster's sheet was still being sent out is no longer removed from the map.
+
+### Changed (the sketches' lilac, dialog heads, switches)
+- The default theme's lilac fill is a shade lighter (186 175 230) with night-blue words on it. Other themes and saved colours are unchanged.
+- Dialogs: a line under the head, 16 px of padding at every width, buttons with 14 px words with a mouse and 16 on touch.
+- Panel heads: the line under the title wraps instead of being cut, and the buttons at the right are 44 px, 4 px apart.
+- A group head whose name wraps has its hairlines on the middle of the whole head.
+- A dialog opened with a mouse or finger shows no focus ring on its close button; with the keyboard it does.
+- The letter discs of members are plain, the four revival spells have their own symbols, and the "Copy scene" window has the same corners and edge as the others, also with forced colours.
+
+### Internal (the base of the new character sheet)
+- The model and the row of the new sheet are built and tested; nothing in the app shows them yet.
+
 ### Changed (rings and discs)
 - Creatures show a lighter ring on a near black disc, on the map, in rows, cards and dialogs. Spells, items and features stand on a clear disc with a thin ring; the violet gradient is gone.
 
@@ -14,6 +28,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On an upright iPad the sheet opens as tall as it is drawn; a height you set yourself is kept. In a narrow window the campaign name shortens first, so the top cards never run into each other.
 - A token released outside the window or over something lying on the map goes back to its square.
 - The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.
+- Cards, menus and notes over the map are no longer see-through: what lies under them no longer shows through their text. Rolled dice show over the cards.
 
 ### Changed (since when something is shown)
 - The app keeps since when each player sees a picture, a document or a shared lore note, and a player's lists are ordered by it, newest first. A new name, folder or text does not move an entry. What was shown before this update has no date and stands last.

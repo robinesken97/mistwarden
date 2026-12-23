@@ -26,7 +26,7 @@ export interface TeleportOverlayState {
 }
 
 // The default theme's accent, success and danger, as mapTip.ts writes them out.
-const ACCENT = 'rgb(169, 155, 224)';
+const ACCENT = 'rgb(186, 175, 230)';
 const GREEN = 'rgb(50, 203, 100)';
 const RED = 'rgb(224, 152, 148)';
 
@@ -41,7 +41,7 @@ export function drawTeleport(ctx: CanvasRenderingContext2D, state: TeleportOverl
     const r = (state.rangeFt / (state.feetPerSquare || 5)) * gridSize;
     ctx.beginPath();
     ctx.arc(from.x, from.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(169, 155, 224, 0.12)';
+    ctx.fillStyle = 'rgba(186, 175, 230, 0.12)';
     ctx.fill();
     ctx.setLineDash([6 * px, 5 * px]);
     ctx.lineWidth = 2 * px;

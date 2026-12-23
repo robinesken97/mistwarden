@@ -10,8 +10,8 @@
  *   area held by nothing would end at the sheet's next change.
  * - Ending: whenever a character's sheet is sent (onCharacterUpdated: the
  *   sheet saved, a concentration save failed, a rest), each area it holds
- *   whose spell the sheet no longer concentrates on ends, as a clock that ran
- *   out ends one (areaZones.ts endAreas).
+ *   whose spell neither that sheet nor the stored one concentrates on ends, as
+ *   a clock that ran out ends one (areaZones.ts endAreas).
  * - The other way round: an area that ends otherwise (dispelled by another
  *   spell, erased by hand, its clock ran out) ends the caster's concentration
  *   on that spell as a failed save ends it (endConcentrationOfAreas). One
@@ -308,7 +308,12 @@ export function registerAreaConcentrationHooks(end: EndAreas): void {
   unhook = onCharacterUpdated((event) => {
     if (event.gameSystem !== 'FIFTH_EDITION') return;
     void bestEffort('areas.concentration', async () => {
-      const gone = await areasLetGo(event.campaignId, event.characterId, sheetAsRead(event.gameSystem, event.data));
+      const sent = await areasLetGo(event.campaignId, event.characterId, sheetAsRead(event.gameSystem, event.data));
+      if (!sent.length) return;
+      // The sheet sent may be older than an area placed since (area:add checks the stored one): end only what the stored sheet, read after the areas, has let go too.
+      const stored = await prisma.character.findUnique({ where: { id: event.characterId }, select: { data: true } });
+      const still = await areasLetGo(event.campaignId, event.characterId, stored && sheetAsRead(event.gameSystem, stored.data));
+      const gone = sent.filter((a) => still.some((b) => b.id === a.id));
       if (gone.length) await end(getSocketInstance(), event.campaignId, gone);
     });
   });

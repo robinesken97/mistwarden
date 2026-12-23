@@ -128,8 +128,8 @@ export interface AreasLayerState {
 }
 
 /** A trigger's accent (mapTip.ts TIP_EDGE accent, the default theme's), its tint and its glyph's ink. */
-const TRIGGER_EDGE = 'rgb(169, 155, 224)';
-const TRIGGER_TINT = 'rgba(169, 155, 224, 0.16)';
+const TRIGGER_EDGE = 'rgb(186, 175, 230)';
+const TRIGGER_TINT = 'rgba(186, 175, 230, 0.16)';
 const TRIGGER_INK = 'rgb(205, 196, 240)';
 
 /**

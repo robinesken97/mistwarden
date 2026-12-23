@@ -470,13 +470,13 @@
        key would replace it, and Tailwind would read channels as a color.  */
 
     /* Primary brand */
-    --rgb-brand: 169 155 224;
-    --rgb-brand-dark: 196 187 236;
+    --rgb-brand: 186 175 230;
+    --rgb-brand-dark: 208 201 238;
 
     /* Accent / CTA */
-    --rgb-accent: 169 155 224;
-    --rgb-accent-hover: 188 177 232;
-    --rgb-accent-text: 27 26 29;
+    --rgb-accent: 186 175 230;
+    --rgb-accent-hover: 201 193 236;
+    --rgb-accent-text: 22 18 40;
 
     /* Backgrounds */
     --rgb-bg-base: 9 9 8;
@@ -505,8 +505,8 @@
        correctly during the first paint, before a theme is applied. */
     --rgb-brand-ink: 186 175 230;
     --rgb-on-brand: 22 18 40;
-    --rgb-brand-text: 59 59 59;
-    --rgb-brand-hover: 179 167 228;
+    --rgb-brand-text: 22 18 40;
+    --rgb-brand-hover: 194 185 233;
     --rgb-danger-fill: 200 70 60;
     --rgb-accent-ink: 186 175 230;
     --rgb-spirit-ink: 186 164 237;
@@ -1153,10 +1153,10 @@ select:not([multiple], [size]) {
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }
 /* A group head (rules §2, ui/Block BlockHeader tone="sub"): hairline, word, hairline over the full width, 12 px from line
-   to word, the lines on the middle of the word's capitals (a wrapped word keeps them on its first line). 28 px of ink above
+   to word, the lines on the middle of the whole head: of the capitals, or of all its lines where the word wraps. 28 px of ink above
    it: --sub-above and --sub-air are what stands there already (a column's gap, the air of a row before it). */
-.row-sub.group-head { --row-sub: 1cap; display: flex; align-items: flex-start; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
-.group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; margin-top: calc(.5cap - .5px); background: var(--row-rule); }
+.row-sub.group-head { --row-sub: 1cap; display: flex; align-items: center; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
+.group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; background: var(--row-rule); }
 /* A group head with buttons beside it, or one that is pressed: the row takes the head's air. */
 .group-head-row { display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
 .group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
@@ -1178,7 +1178,12 @@ select:not([multiple], [size]) {
 /* The head brings all 28: the body's own margin would collapse with it here and add to it in a flex part. */
 .card-body:has(> .group-head:first-child, > :first-child > .group-head:first-child) { margin-top: 0; }
 /* A modal's first head, however deep in first parts of its body. */
-[data-modal-head-box] + .group-head, [data-modal-head-box] + * .group-head:first-child:not([data-modal-head-box] + * :not(:first-child) .group-head) { --sub-above: 1.5rem; }
+[data-modal-head-box] + .group-head, [data-modal-head-box] + * .group-head:first-child:not([data-modal-head-box] + * :not(:first-child) .group-head) { --sub-above: 0rem; }
+/* The group head's own 28 px are the whole gap under the head's line: margins would collapse in a block body and add up in a flex one. */
+[data-modal-head-box]:has(+ .group-head, + * > .group-head:first-child, + * > :first-child > .group-head:first-child) { margin-bottom: 0; }
+/* The head's tile in a window, as the pixel-checked windows draw it: the step over the fill, radius 8, its symbol 22 px. */
+[data-modal-head-box] [data-title-tile] { background-color: var(--color-fill-on); border-radius: .5rem; }
+[data-modal-head-box] [data-title-tile] > svg { width: 1.375rem; height: 1.375rem; }
 [data-card-body] > .group-head:first-child, [data-card-body] > :first-child > .group-head:first-child { --sub-above: 1.5rem; }
 :has(> [role=tablist]) + [data-card-body] > .group-head:first-child, :has(> [role=tablist]) + [data-card-body] > :first-child > .group-head:first-child { --sub-above: var(--card-pad-top); }
 /* After a row, whose own 12 px of air is under its ink (a .row-list has given it back). */
@@ -1206,6 +1211,11 @@ select:not([multiple], [size]) {
 .hint + .row-list:not(.row-list-ruled) { margin-top: 0; }
 /* Under a card's tab line: 16 px of ink from the line to the first title, as the tab word over the line (terrain mock 4). */
 .row-list.row-list-tabs { margin-top: calc(var(--grp-line) - var(--row-air) - var(--card-pad-top)); }
+/* A list first under a dialog's head line: 24 px of ink to its first ring (12 of them the row's own air) and no second line over it. */
+[data-modal-head-box] + :is(.row-list.row-list-ruled, .row-list, .row, [data-row]), [data-modal-head-box] + * > :is(.row-list.row-list-ruled, .row-list, .row, [data-row]):first-child { margin-top: -.25rem; }
+[data-modal-head-box] + .row-list-ruled > :first-child, [data-modal-head-box] + .row-list-ruled > :first-child > :first-child { border-top: 0; }
+/* A list last over a dialog's footer keeps its last row's air: 16 px from the row's box to the buttons. */
+:has(+ [data-modal-foot]) > .row-list:last-child, .row-list:has(+ [data-modal-foot]) { margin-bottom: 0; }
 /* A group in a stack of blocks (BlockStack, 24 px apart): its hairline 16 px of ink under the block above, 16 to its sub-header. */
 .block-group { border-top: 1px solid var(--row-rule); padding-top: var(--grp-line); margin-top: calc(var(--grp-line) - 1.5rem); }
 /* A segment's or a tab's words (ui/ChoiceSegments SEGMENT_LABEL): cap-trimmed, so they centre on their capitals in WebKit
@@ -1270,12 +1280,14 @@ select:not([multiple], [size]) {
 @layer components { @supports not (text-box: trim-both cap alphabetic) { .hint { margin-block: -.3125rem; } } }
 /* On a sheet a note runs to the edge of its column: WebKit's `pretty` ended lines 80 px early to spare a short last line (owner, 20.12.). Unlayered, as .hint is. */
 [data-sheet-root] .hint { text-wrap: wrap; }
-/* A dialog's lead text (a Hint straight under the head, or ModalLead): 24 px of ink from its last baseline to the first ink of what it leads to (--head-gap, as a card's note to its first row;
+/* A dialog's lead text (a Hint straight under the head, or ModalLead): 16 px of ink under the head's line, then 24 from its last baseline to the first ink of what it leads to (--head-gap, as a card's note to its first row;
    Robin 19.12., Start Combat: "zu eng"). Rows bring 12 px of air of their own, so before them it keeps the other 12. */
 .modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child { margin-bottom: var(--head-gap); }
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ :is(.row-list, .row, [data-row-item], .row-group)) { margin-bottom: var(--row-air); }
 /* A group with a sub-header first has no row air above it: the 24 stay. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--head-gap); }
+/* Before a ruled list its first line counts in the 12, as the revive window's sketch draws it. */
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-list-ruled { margin-top: -1px; }
 /* A group head under the lead stands 28 under its text, as under anything else. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group > .group-head:first-child { --sub-above: var(--head-gap); }
 .card-body { margin-top: var(--head-gap); }
