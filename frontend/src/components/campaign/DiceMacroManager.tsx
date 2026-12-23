@@ -14,15 +14,14 @@
  * someone save a button that fails every time they press it.
  */
 
-import { useCallback, useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
 import { Dices, Plus, Pencil, Trash2, Loader2, Check, X } from 'lucide-react';
 import { Button, Modal, Input, IconButton } from '@/components/ui';
 import { ModalLead } from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import { BlockHeader } from '@/components/ui/Block';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import api from '@/services/api';
-import { apiErrorMessage } from '@/utils/errors';
+import { useDiceMacros } from '@/hooks/useDiceMacros';
 import { savedRollDetail } from '@/utils/savedRolls';
 import { dieForExpression } from '@/utils/rollFormula';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -47,16 +46,12 @@ export default function DiceMacroManager({
   initialExpression = '',
   onMacrosChanged,
 }: DiceMacroManagerProps) {
-  const [macros, setMacros] = useState<DiceMacro[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { macros, loading, error, setError, saving, deletingId, load, add, update, remove } = useDiceMacros(campaignId, onMacrosChanged);
 
   const [newName, setNewName] = useState('');
   const [newExpression, setNewExpression] = useState('');
   const [newCharacter, setNewCharacter] = useState('');
   const [newPurpose, setNewPurpose] = useState('');
-  const [saving, setSaving] = useState(false);
-
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editExpression, setEditExpression] = useState('');
@@ -64,28 +59,6 @@ export default function DiceMacroManager({
   const [editPurpose, setEditPurpose] = useState('');
 
   const [macroToDelete, setMacroToDelete] = useState<DiceMacro | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-
-  const publish = useCallback(
-    (next: DiceMacro[]) => {
-      setMacros(next);
-      onMacrosChanged(next);
-    },
-    [onMacrosChanged]
-  );
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const { macros: fetched } = await api.listDiceMacros(campaignId);
-      publish(fetched);
-    } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not load your macros.');
-    } finally {
-      setLoading(false);
-    }
-  }, [campaignId, publish]);
 
   // Reload each time it opens: another tab may have changed the list, and the
   // panel behind is about to render whatever this returns.
@@ -98,32 +71,14 @@ export default function DiceMacroManager({
     setNewPurpose('');
     setEditingId(null);
     setError(null);
-  }, [isOpen, load, initialExpression]);
+  }, [isOpen, load, initialExpression, setError]);
 
   const handleAdd = async () => {
-    setSaving(true);
-    setError(null);
-    try {
-      const characterName = newCharacter.trim();
-      const purpose = newPurpose.trim();
-      const { macro } = await api.createDiceMacro(campaignId, {
-        name: newName.trim(),
-        expression: newExpression.trim(),
-        ...(characterName ? { characterName } : {}),
-        ...(purpose ? { purpose } : {}),
-      });
-      publish([...macros, macro]);
-      setNewName('');
-      setNewExpression('');
-      setNewCharacter('');
-      setNewPurpose('');
-    } catch (err) {
-      // The server's wording explains itself — "Too many dice. Maximum 100 per
-      // expression." — so it is shown rather than replaced with something vague.
-      setError(apiErrorMessage(err) ?? 'Could not save that macro.');
-    } finally {
-      setSaving(false);
-    }
+    if (!(await add({ name: newName, expression: newExpression, characterName: newCharacter, purpose: newPurpose }))) return;
+    setNewName('');
+    setNewExpression('');
+    setNewCharacter('');
+    setNewPurpose('');
   };
 
   const startEditing = (macro: DiceMacro) => {
@@ -137,41 +92,14 @@ export default function DiceMacroManager({
 
   const handleSaveEdit = async () => {
     if (!editingId) return;
-    setSaving(true);
-    setError(null);
-    try {
-      // An empty character or purpose is sent as it is, which clears it.
-      const { macro } = await api.updateDiceMacro(campaignId, editingId, {
-        name: editName.trim(),
-        expression: editExpression.trim(),
-        characterName: editCharacter.trim(),
-        purpose: editPurpose.trim(),
-      });
-      // Replaced in place: the order is the order of the buttons, and an edit
-      // must not move one.
-      publish(macros.map((m) => (m.id === macro.id ? macro : m)));
-      setEditingId(null);
-    } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not save that change.');
-    } finally {
-      setSaving(false);
-    }
+    if (await update(editingId, { name: editName, expression: editExpression, characterName: editCharacter, purpose: editPurpose })) setEditingId(null);
   };
 
   const handleDelete = async () => {
     if (!macroToDelete) return;
     const doomed = macroToDelete;
     setMacroToDelete(null);
-    setDeletingId(doomed.id);
-    setError(null);
-    try {
-      await api.deleteDiceMacro(campaignId, doomed.id);
-      publish(macros.filter((m) => m.id !== doomed.id));
-    } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not delete that macro.');
-    } finally {
-      setDeletingId(null);
-    }
+    await remove(doomed);
   };
 
   const canAdd = newName.trim().length > 0 && newExpression.trim().length > 0 && !saving;
