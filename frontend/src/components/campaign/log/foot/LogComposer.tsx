@@ -72,10 +72,13 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
     },
   }), [targets, user?.id, roll]);
 
+  const { slashInBox, countedLength, typingRefusal, goesTo } = draftWhisper(text, others, targets, recipient);
+  const ready = !!text.trim() && canSend && !goesTo?.gone;
+
   const send = () => {
-    const content = text.trim();
-    if (!content || !canSend) return;
-    const sent = addressed(content, recipient?.id ?? null, others);
+    // Enter comes here too, past the disabled button: with the recipient gone nothing goes out and the text stays.
+    if (!ready) return;
+    const sent = addressed(text.trim(), recipient?.id ?? null, others);
     if ('refusal' in sent) { setRefusal(sent.refusal); return; }
     if (!onSend(sent.content, sent.to)) return;
     setText('');
@@ -89,11 +92,9 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
     send();
   };
 
-  const { slashInBox, countedLength, typingRefusal, goesTo } = draftWhisper(text, others, targets, recipient);
   const theGm = `the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`;
   // A die term the parser rolls. Never beside a whisper: a roll is seen by the table.
   const formula = !recipient && !slashInBox && /\d*d[\d%]/i.test(text) && diceExpressionProblem(text.trim()) === null;
-  const ready = !!text.trim() && canSend && !goesTo?.gone;
   const rollIt = () => {
     const typed = text;
     void roll?.run(typed.trim()).then((accepted) => { if (accepted) setText((now) => (now === typed ? '' : now)); });

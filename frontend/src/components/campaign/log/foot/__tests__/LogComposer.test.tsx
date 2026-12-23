@@ -85,7 +85,13 @@ it('keeps a member who left chosen and marked, never sending to everyone in thei
   type('still there?');
   expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
   enter();
-  expect(onSend).toHaveBeenCalledWith('still there?', 'mira');
+  fireEvent.submit(screen.getByRole('form', { name: 'Write a message' }));
+  expect(onSend).not.toHaveBeenCalled();
+  expect(box().value).toBe('still there?');
+  // A typed /w names someone who is still here, whatever was chosen.
+  type('/w Nora still there?');
+  enter();
+  expect(onSend).toHaveBeenCalledWith('still there?', 'gm');
 });
 
 it('keeps the whisper where the one chosen leaves while the list is open', () => {
@@ -97,8 +103,8 @@ it('keeps the whisper where the one chosen leaves while the list is open', () =>
   expect(screen.getByRole('combobox', { name: 'Send to', hidden: true }).textContent).toBe('Mira');
   type('psst');
   enter();
-  expect(onSend).toHaveBeenCalledWith('psst', 'mira');
-  expect(onSend).not.toHaveBeenCalledWith(expect.anything(), null);
+  expect(onSend).not.toHaveBeenCalled();
+  expect(box().value).toBe('psst');
 });
 
 it('takes the other person of a whisper pressed in the log', () => {
