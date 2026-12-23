@@ -41,7 +41,7 @@ describe('saidEntry', () => {
     expect(saidEntry('k', message({ type: 'WHISPER' as Message['type'], recipientId: 'b' }), about)).toMatchObject({ dm: false });
   });
 
-  it('calls the other end of a whisper "DM" where that is the DM, not by their account', () => {
+  it('calls the other end of a whisper the DM where it is, not by their account', () => {
     const whisper = (userId: string, recipientId: string) => saidEntry('k', message({ userId, recipientId, type: 'WHISPER' as Message['type'] }), about);
     expect(whisper('b', 'gm')).toMatchObject({ whisper: { mine: true, peer: DM } });
     expect(whisper('gm', 'b')).toMatchObject({ whisper: { mine: false, peer: DM } });

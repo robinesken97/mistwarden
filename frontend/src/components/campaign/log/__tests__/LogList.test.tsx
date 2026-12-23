@@ -7,6 +7,9 @@ import { sameData } from '../sameData';
 import type { LogBlock, LogMessage } from '../model';
 import type { Message } from '@/types';
 import { EVENING, openable } from '@/pages/dev/logRows/samples';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+
+const DM = CAMPAIGN_ROLE_SHORT.GM;
 
 /** Every entry has its own height: jsdom lays nothing out. */
 const HEIGHTS: Record<string, number> = { a: 120, b: 40, c: 200, d: 90, e: 310, x: 70, y: 130, z: 55 };
@@ -185,11 +188,11 @@ describe('the log list', () => {
 });
 
 describe('what was said', () => {
-  const whisper = { peer: 'DM', mine: true, canReply: true };
+  const whisper = { peer: DM, mine: true, canReply: true };
 
   it('whispers back from the note, and only there where it may', () => {
     const back = vi.fn();
-    const { container } = render(<LogStream blocks={[said('a', { whisper }), said('b', { dm: true, name: 'DM', whisper: { ...whisper, mine: false, canReply: false } })]} onWhisperBack={back} />);
+    const { container } = render(<LogStream blocks={[said('a', { whisper }), said('b', { dm: true, name: DM, whisper: { ...whisper, mine: false, canReply: false } })]} onWhisperBack={back} />);
     fireEvent.click(screen.getByRole('button', { name: 'Whisper to DM' }));
     expect(back).toHaveBeenCalledWith({ id: 'a' });
     expect(container).toHaveTextContent('Whisper to you');
