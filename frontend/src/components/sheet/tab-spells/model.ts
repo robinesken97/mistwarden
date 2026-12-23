@@ -83,14 +83,20 @@ export const isPreparable = (sheet: FifthEditionCharacterData, row: SpellsRow, e
 export const isUnprepared = (sheet: FifthEditionCharacterData, row: SpellsRow, prepares: boolean, edition?: string) =>
   prepares && isPreparable(sheet, row, edition) && !isPrepared(row.spell);
 
-/** Prepare mode's open choice: what stands on (`draft` over the sheet) and what closing would save. */
-export function prepareState(spells: readonly Spell[], preparable: readonly SpellsRow[], draft: ReadonlyMap<number, boolean>, max: number | undefined) {
-  const next = spells.map((spell, index) => (draft.has(index) ? { ...spell, prepared: draft.get(index)! } : spell));
+/** A spell's identity through a list that moves under an open choice. */
+export const spellKey = (spell: Spell) => `${spell.class ?? ''}/${spell.name}`;
+
+/** Prepare mode's open choice: what stands on (`draft` over the sheet) and what closing would save. A spell that is gone is left out. */
+export function prepareState(spells: readonly Spell[], preparable: readonly SpellsRow[], draft: ReadonlyMap<string, boolean>, max: number | undefined) {
+  const next = spells.map((spell) => (draft.has(spellKey(spell)) ? { ...spell, prepared: draft.get(spellKey(spell))! } : spell));
   const count = next.filter(countsAsPrepared).length;
   return {
     count,
     /** The closing button's words say Done: nothing left to choose, or the maximum reached (over it is the DM's call). */
     complete: max === undefined || count >= max || preparable.every((row) => isPrepared(next[row.index]!)),
-    changes: [...draft].filter(([index, on]) => on !== !!spells[index]?.prepared).map(([index, on]) => ({ index, name: spells[index]!.name, on })),
+    changes: spells.flatMap((spell, index) => {
+      const on = draft.get(spellKey(spell));
+      return on === undefined || on === !!spell.prepared ? [] : [{ index, name: spell.name, on }];
+    }),
   };
 }

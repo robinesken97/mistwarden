@@ -1,10 +1,11 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Spells tab: the figures, the action filter, a group per level with its slots, and what the old spell block could do. */
 
-import { useId, useState } from 'react';
+import { useId, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, ShieldCheck } from 'lucide-react';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { ArmorNoCasting, castBlockOf, castingTimeOf, spellCost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import type { TabProps } from '@/components/sheet/types';
@@ -24,7 +25,7 @@ import {
 import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
 import { classSymbol } from '@/utils/libraryRowContent';
 import SpellLine from './SpellLine';
-import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
+import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -48,17 +49,17 @@ function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]
         const name = pool === 'pact' ? 'Pact' : `${levelName(level)}`;
         return (
           <span key={pool} data-slots={pool} className="inline-flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5">
+            {total <= SPELL_SLOTS_MAX && <span className="inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-[2.125rem]">
               {Array.from({ length: total }, (_, i) => {
                 const full = i < left;
                 const dot = cn('block size-2.5 rounded-full', full ? 'bg-brand' : 'shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-ink)_30%,transparent)]');
                 return onMark ? (
                   <button key={i} type="button" onClick={() => onMark(pool, full)}
                     aria-label={`${name} slot ${i + 1} of ${total}, ${full ? 'left: mark it used' : 'used: free it'}`}
-                    className={cn(dot, 'relative after:absolute after:-inset-x-[3px] after:-inset-y-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand')} />
+                    className={cn(dot, 'relative after:absolute after:-inset-x-[3px] after:-inset-y-[1.0625rem] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand')} />
                 ) : <span key={i} aria-hidden="true" className={dot} />;
               })}
-            </span>
+            </span>}
             <span className={cn(TRIM, 'text-base font-normal whitespace-nowrap text-ink-muted tabular-nums')}>{left} of {total}{pool === 'pact' ? ' pact' : ''}</span>
           </span>
         );
@@ -70,8 +71,9 @@ function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]
 export default function SpellsTab({ data, live, core, roll, openRow, props }: TabProps) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [filter, setFilter] = useState<SpellFilter>('all');
-  /** Prepare mode's choices by the spell's place on the sheet; null outside it. Nothing is saved before Done. */
-  const [draft, setDraft] = useState<ReadonlyMap<number, boolean> | null>(null);
+  /** Prepare mode's choices by spell (spellKey); null outside it. Nothing is saved before Done. */
+  const [draft, setDraft] = useState<ReadonlyMap<string, boolean> | null>(null);
+  const [hidden, setHidden] = useState(false);
   const [recover, setRecover] = useState<SlotPool[]>([]);
   const castBlockId = useId();
   const formNoteId = useId();
@@ -103,6 +105,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
 
   // The closing buttons stand under the scrolling list, not in it (and not under its fade).
   const foot = root?.closest('[role=tabpanel]')?.parentElement;
+  // Outside the tab they must leave with it: the tab stays mounted, hidden, while another is shown.
+  useLayoutEffect(() => { setHidden(!!root?.closest('[hidden]')); });
 
   const close = (save: boolean) => {
     if (save) for (const { index, name, on } of state.changes) live?.setPrepared(index, name, on);
@@ -110,16 +114,16 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   };
 
   const line = (row: SpellsRow) => {
-    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : row.spell.name;
+    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.index}`;
     return (
       <SpellLine key={key} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId} saveDC={saveDC} attackBonus={attackBonus}
         unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} open={openRow.key === key} onToggle={() => openRow.toggle(key)}
         onRollAttack={props.onRoll ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
         prepare={preparing ? {
-          on: !!row.spell.alwaysPrepared || (draft.get(row.index) ?? !!row.spell.prepared),
+          on: !!row.spell.alwaysPrepared || (draft.get(spellKey(row.spell)) ?? !!row.spell.prepared),
           locked: !!row.spell.alwaysPrepared,
           full: limit.max !== undefined && state.count >= limit.max,
-          set: (on) => setDraft(new Map(draft).set(row.index, on)),
+          set: (on) => setDraft(new Map(draft).set(spellKey(row.spell), on)),
         } : undefined} />
     );
   };
@@ -222,7 +226,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
         </RowGroup>
       )}
 
-      {preparing && (() => {
+      {preparing && !hidden && (() => {
         const bar = (
           <div data-prepare-bar="" className="sticky bottom-0 z-20 flex-none border-t border-hairline bg-fill p-4">
             {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}

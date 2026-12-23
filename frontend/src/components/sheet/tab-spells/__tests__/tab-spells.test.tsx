@@ -35,6 +35,10 @@ async function open(character: Character, props: { live?: SheetLive; onRoll?: Sh
   await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
   return shown;
 }
+const update = (shown: ReturnType<typeof render>, character: Character, l: SheetLive) => shown.rerender(
+  <QueryClientProvider client={queryClient}><Sheet character={character} live={l} /></QueryClientProvider>,
+);
+const spellsOf = (id: string) => (caster(id).data as { spellcasting: { spells: Record<string, unknown>[] } & Record<string, unknown> }).spellcasting;
 const row = (name: string) => within(screen.getByRole('button', { name }).closest<HTMLElement>('[data-row-item]')!);
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
@@ -196,5 +200,72 @@ describe('the dice line', () => {
     const { container } = render(<SheetRow symbol={<span />} title="Flame Strike" dice={<DiceTerm groups={[{ expression: '4d6', type: 'fire' }, { expression: '4d6', type: 'radiant' }]} />} />);
     expect(container.querySelector('[data-plus], [data-plus-in]')).not.toBeNull();
     expect(container.querySelector('[data-row-item]')!.className).toContain('[&_[data-plus-in]]:font-bold');
+  });
+});
+
+describe('a list that changes under the tab', () => {
+  const prepare = () => userEvent.click(button(/Prepared/));
+  const toggle = (name: string) => userEvent.click(screen.getByRole('switch', { name: `Prepare ${name}` }));
+
+  it('keeps Cancel and Done to the Spells tab, and the choice for when it returns', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await prepare();
+    await toggle('Bless');
+    await userEvent.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(screen.getByRole('switch', { name: 'Prepare Bless' })).not.toBeChecked();
+    expect(button('Cancel')).toBeInTheDocument();
+  });
+
+  it('opens one of two spells of the same name', async () => {
+    const casting = spellsOf('sp-paladin');
+    const cure = casting.spells.find((s) => s.name === 'Cure Wounds')!;
+    await open(caster('sp-paladin', { spellcasting: { ...casting, spells: [...casting.spells, { ...cure, class: 'Bard' }] } }), { live: live() });
+    const [first, second] = screen.getAllByRole('button', { name: 'Cure Wounds' });
+    await userEvent.click(first!);
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps the choice on its spell when the list shifts, and drops a spell that is gone', async () => {
+    const l = live();
+    const casting = spellsOf('sp-paladin');
+    const shown = await open(caster('sp-paladin'), { live: l });
+    await prepare();
+    await toggle('Bless');
+    await toggle('Find Steed');
+    // Bless is removed and Cure Wounds moves to the first place; Find Steed stands one earlier.
+    const spells = casting.spells.filter((s) => s.name !== 'Bless');
+    update(shown, caster('sp-paladin', { spellcasting: { ...casting, spells } }), l);
+    expect(screen.getByRole('switch', { name: 'Prepare Cure Wounds' })).toBeChecked();
+    await userEvent.click(button('Done'));
+    expect(l.setPrepared).toHaveBeenCalledTimes(1);
+    expect(l.setPrepared).toHaveBeenCalledWith(spells.findIndex((s) => s.name === 'Find Steed'), 'Find Steed', true);
+  });
+
+  it('shows no dots for more slots than a level holds, only the count', async () => {
+    const casting = spellsOf('sp-paladin');
+    await open(caster('sp-paladin', { spellcasting: { ...casting, slots: { '1': { total: 25, expended: 0 }, '2': { total: 2, expended: 0 } } } }), { live: live() });
+    expect(screen.getByText('25 of 25')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^1st level slot/ })).toBeNull();
+    expect(button('2nd level slot 1 of 2, left: mark it used')).toBeInTheDocument();
+  });
+
+  it('casts a running spell again from the opened row, without ending it, and keeps the focus on the button', async () => {
+    const l = live();
+    const idle = caster('sp-paladin', { concentration: undefined });
+    const shown = await open(idle, { live: l });
+    button('Cast Bless').focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^1st/ }));
+    update(shown, caster('sp-paladin'), l);
+    expect(button('End concentration on Bless')).toHaveFocus();
+
+    await userEvent.click(button('Bless'));
+    await userEvent.click(button('Cast Bless again'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^2nd/ }));
+    expect(l.cast).toHaveBeenCalledTimes(2);
+    expect(l.endConcentration).not.toHaveBeenCalled();
   });
 });

@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** One spell of the Spells tab: its SheetRow, with Cast or End, and in prepare mode a switch. */
 
+import { cloneElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
 import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
@@ -36,6 +37,7 @@ import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { markOf, type SpellsRow } from './model';
 
 const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 function SpellSymbol({ row }: { row: SpellsRow }) {
@@ -132,6 +134,12 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const bonus = innate ? innateAttack(sheet, innate) : attackBonus;
   const d20 = `1d20${bonus >= 0 ? '+' : ''}${bonus}`;
   const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
+  // While it runs, the same button ends it (so the focus stays on it), and casting again stands in the opened row.
+  const end = running && live && button ? cloneElement(button, {
+    'aria-label': `End concentration on ${spell.name}`, 'aria-haspopup': undefined, 'aria-expanded': undefined, 'aria-describedby': undefined,
+    'aria-disabled': undefined, disabled: false, title: undefined, onClick: live.endConcentration, onKeyDown: undefined, children: <span className={TRIM}>End</span>,
+  }) : null;
+
   // All of it in the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
   const body = (
     <div className="flex flex-col gap-3">
@@ -152,6 +160,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
           {readDamageType(part.type) ? null : <DamageTypeName type={part.type} />}
         </RollEntry>
       ))}
+      {end && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {live && spell.concentration && (running
@@ -168,14 +177,12 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
         <OnOff label={`Prepare ${spell.name}`} checked={prepare.on} onChange={prepare.set} hit44 />
       </span>
     )
-  ) : running && live ? (
-    <SheetRowButton aria-label={`End concentration on ${spell.name}`} onClick={live.endConcentration}>End</SheetRowButton>
-  ) : button ? <span className="contents [&>button]:w-18! [&>button]:px-0! [&>button]:text-sm!">{button}</span> : undefined;
+  ) : button ? <span className="contents [&>button]:w-18! [&>button]:px-0! [&>button]:text-sm!">{end ?? button}</span> : undefined;
 
   return (
     <>
       <SheetRow symbol={<SpellSymbol row={row} />} tone={spellKind({ ...linked, name: spell.name })} mark={markOf(time)} title={spell.name}
-        parts={parts} trailing={trailing} dim={!prepare && (unprepared || !!offReason)} open={open} onToggle={onToggle}
+        parts={parts} trailing={trailing} dim={!prepare && !running && (unprepared || !!offReason)} open={open} onToggle={onToggle}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}
     </>
