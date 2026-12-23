@@ -1791,7 +1791,10 @@ router.put('/:campaignId/members/:userId/role', campaignGM, async (req: Authenti
           user: { select: MEMBER_USER_SELECT },
         },
       });
-      if (role === 'GM') await takeOffDocumentLists(tx, userId, [campaignId]);
+      if (role === 'GM') {
+        await takeOffDocumentLists(tx, userId, [campaignId]);
+        await dateSharedLore(tx, userId, campaignId);
+      }
       return { ok: true, updated } as const;
     });
     if (!outcome.ok) {
@@ -1920,6 +1923,7 @@ async function transferGMSeat(req: AuthenticatedRequest, res: Response) {
       });
       // The GM sees every document, and the lists name players alone.
       await takeOffDocumentLists(tx, incomingId, [campaignId]);
+      await dateSharedLore(tx, incomingId, campaignId);
       // The NPC sheets go with the seat (Character.npc, services/sheetHp.ts): marked, and the new GM's, so the old GM,
       // a player now, reads none of them as their owner and no player reads them as his. A sheet of his not marked yet
       // is one he kept as GM: an NPC. His marked player characters stay his.
@@ -2335,6 +2339,17 @@ const sharedGmLore = (campaignId: string) => ({
   user: { campaignMemberships: { some: { campaignId, role: 'GM' as const } } },
 });
 
+/**
+ * A member who takes the GM's seat brings lore they shared as GM before: the
+ * players see it from now on. Raw, as an update through Prisma would also date
+ * the text (updatedAt).
+ */
+async function dateSharedLore(tx: Prisma.TransactionClient, userId: string, campaignId: string): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE "PersonalNote" SET "sharedAt" = ${new Date()}
+    WHERE "userId" = ${userId} AND "campaignId" = ${campaignId} AND kind = 'lore' AND shared`;
+}
+
 /** What opening a note says about `shared`: refused unless the writer is the GM and the note is lore. */
 function sharedRefusal(res: Response, role: string | undefined, kind: string): Response | null {
   if (role !== 'GM') return res.status(403).json({ error: 'Forbidden', message: 'Only the DM can share a note with the players' });
@@ -2409,7 +2424,7 @@ router.post('/:campaignId/notes', campaignMember, async (req: AuthenticatedReque
           title: parsed.data.title,
           content: parsed.data.content ?? '',
           ...(parsed.data.kind ? { kind: parsed.data.kind } : {}),
-          ...(parsed.data.shared ? { shared: true } : {}),
+          ...(parsed.data.shared ? { shared: true, sharedAt: new Date() } : {}),
         },
       });
       const at = await placement(created, parsed.data, (folder) => noteSiblings(tx, created, folder));
@@ -2528,16 +2543,24 @@ router.put('/:campaignId/notes/:noteId', campaignMember, async (req: Authenticat
       const refused = sharedRefusal(res, req.campaignMembership?.role, kind);
       if (refused) return refused;
     }
-    const note = await prisma.$transaction(async (tx) => tx.personalNote.update({
-      where: { id: owned.id },
-      data: {
-        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
-        ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
-        ...(kind !== owned.kind ? { kind, sortIndex: null, shared: false } : {}),
-        ...(parsed.data.shared !== undefined ? { shared: parsed.data.shared } : {}),
-        ...(await placement(owned, parsed.data, (folder) => noteSiblings(tx, { ...owned, kind }, folder))),
-      },
-    }));
+    const note = await prisma.$transaction(async (tx) => {
+      const at = await placement(owned, parsed.data, (folder) => noteSiblings(tx, { ...owned, kind }, folder));
+      // Dated only where the players do not see it yet, by the row as it is now: another request may have shared or hidden it since.
+      const [stored] = parsed.data.shared
+        ? await tx.$queryRaw<Array<{ shared: boolean }>>`SELECT shared AND kind = 'lore' AS shared FROM "PersonalNote" WHERE id = ${owned.id} FOR UPDATE`
+        : [];
+      return tx.personalNote.update({
+        where: { id: owned.id },
+        data: {
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
+          ...(kind !== owned.kind ? { kind, sortIndex: null, shared: false } : {}),
+          ...(parsed.data.shared !== undefined ? { shared: parsed.data.shared } : {}),
+          ...(stored && !stored.shared ? { sharedAt: new Date() } : {}),
+          ...at,
+        },
+      });
+    });
 
     return res.status(200).json({ note });
   } catch (error) {

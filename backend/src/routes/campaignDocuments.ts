@@ -12,8 +12,9 @@ import { campaignMember, campaignGM } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { canReadAsset, documentsKeptAtHome, mayChangeAsset } from '../services/permissions';
 import { LinkDocumentSchema, UpdateDocumentLinkSchema } from '../validators/campaignDocuments';
-import { maySeeDocument, viewersToStore, type DocumentViewers } from '../utils/documentViewers';
+import { documentReaders, maySeeDocument, viewersToStore, type DocumentViewers } from '../utils/documentViewers';
 import { inSerializableTransaction } from '../utils/serializable';
+import { shownAtAfter } from '../utils/shownAt';
 import { broadcastToUser } from '../websocket/utils';
 import logger from '../utils/logger';
 
@@ -28,6 +29,8 @@ const LIBRARY_FOLDER = 'Rules';
 type Filed = DocumentViewers & { folder: string | null };
 /** How the campaign's own document stands while it has no link row. */
 const UNFILED: Filed = { hidden: false, shownTo: [], folder: null };
+/** Since when it is shown then: to everyone, from its upload on. */
+const unfiledShownAt = (uploadedAt: Date) => ({ '*': uploadedAt.toISOString() });
 
 /** Whether every id is a member of the campaign who is not its GM. Asked in the transaction that stores them, as one of them may be leaving. */
 async function allPlayers(tx: Prisma.TransactionClient, campaignId: string, userIds: string[]): Promise<boolean> {
@@ -183,7 +186,7 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
 
     const asset = await prisma.asset.findUnique({
       where: { id: assetId },
-      select: { id: true, type: true, scope: true, uploadedById: true, campaignId: true },
+      select: { id: true, type: true, scope: true, uploadedById: true, campaignId: true, createdAt: true },
     });
 
     // 404 for both a missing asset and one the caller may not read: the reply
@@ -204,6 +207,8 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
       });
     }
 
+    const own = asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId;
+    const readers = documentReaders({ ...UNFILED, ...viewers });
     const shared = await inSerializableTransaction(async (tx) => {
       if (!(await allPlayers(tx, campaignId, viewers.shownTo ?? []))) return null;
       const where = { campaignId_assetId: { campaignId, assetId } };
@@ -215,6 +220,7 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
           // A document of the server's Library is a rulebook until the GM files it elsewhere.
           folder: folder ?? (asset.scope === 'GLOBAL' ? LIBRARY_FOLDER : null),
           ...viewers,
+          shownAt: own ? shownAtAfter(unfiledShownAt(asset.createdAt), 'everyone', readers, new Date()) : shownAtAfter(null, [], readers, new Date()),
         },
         // Already shared: nothing to change, and not an error worth surfacing.
         update: {},
@@ -223,10 +229,7 @@ router.post('/:campaignId/documents', campaignGM, async (req: AuthenticatedReque
     });
     if (!shared) return notPlayers(res);
 
-    if (!shared.before) {
-      const own = asset.scope === 'CAMPAIGN' && asset.campaignId === campaignId;
-      await announce(campaignId, assetId, own ? UNFILED : null, shared.link);
-    }
+    if (!shared.before) await announce(campaignId, assetId, own ? UNFILED : null, shared.link);
     return res.status(201).json({ link: shared.link });
   } catch (error) {
     logger.error('Error linking document to campaign', { err: error });
@@ -255,13 +258,16 @@ router.patch('/:campaignId/documents/:assetId', campaignGM, async (req: Authenti
 
     const changed = await inSerializableTransaction(async (tx) => {
       const where = { campaignId_assetId: { campaignId, assetId } };
-      const before = await tx.campaignDocument.findUnique({ where });
-      if (!before && (await tx.asset.count({ where: { id: assetId, type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId } })) === 0) return 'not-here';
+      const before = await tx.campaignDocument.findUnique({ where, omit: { shownAt: false } });
+      const unfiled = before ? null : await tx.asset.findFirst({ where: { id: assetId, type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId }, select: { createdAt: true } });
+      if (!before && !unfiled) return 'not-here';
       if (!(await allPlayers(tx, campaignId, change.shownTo ?? []))) return 'not-players';
+      const stood = before ?? UNFILED;
+      const shownAt = shownAtAfter(unfiled ? unfiledShownAt(unfiled.createdAt) : before?.shownAt, documentReaders(stood), documentReaders({ ...stood, ...change }), new Date());
       const link = await tx.campaignDocument.upsert({
         where,
-        create: { campaignId, assetId, linkedById: req.session.userId!, ...change },
-        update: change,
+        create: { campaignId, assetId, linkedById: req.session.userId!, ...change, shownAt },
+        update: { ...change, shownAt },
       });
       return { before, link };
     });

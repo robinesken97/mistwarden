@@ -17,10 +17,14 @@ import { campaignMember, campaignGM } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { AddGalleryPictureSchema, UpdateGalleryPictureSchema, GalleryFolderOrderSchema, RenameGalleryFolderSchema } from '../validators/gallery';
 import { inPlaceOrder } from '../utils/folders';
+import { inSerializableTransaction } from '../utils/serializable';
+import { shownAtAfter, type Viewers } from '../utils/shownAt';
 import { broadcastToCampaign, broadcastToUser } from '../websocket/utils';
 import logger from '../utils/logger';
 
 const router = Router();
+
+const viewersOf = (p: Pick<GalleryPicture, 'shownToAll' | 'shownTo'>): Viewers => (p.shownToAll ? 'everyone' : p.shownTo);
 
 /** A picture as the GM sees it. */
 function forGm(p: GalleryPicture) {
@@ -222,20 +226,27 @@ router.patch('/:campaignId/gallery/:pictureId', campaignGM, async (req: Authenti
     const parsed = UpdateGalleryPictureSchema.safeParse(req.body);
     if (!parsed.success) return invalid(res, parsed.error.issues[0]?.message);
     const { campaignId, pictureId } = req.params;
-    const before = await prisma.galleryPicture.findFirst({ where: { id: pictureId, campaignId } });
-    if (!before) return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
-
     const data = { ...parsed.data };
-    if (data.shownTo) {
-      data.shownTo = [...new Set(data.shownTo)];
-      const players = await prisma.campaignMembership.count({
-        where: { campaignId, userId: { in: data.shownTo }, role: { not: 'GM' } },
-      });
-      if (players !== data.shownTo.length) return invalid(res, 'A picture can only be shown to players of this campaign');
-    }
-    const after = await prisma.galleryPicture.update({ where: { id: before.id }, data });
-    await announce(campaignId, before, after);
-    return res.json({ picture: forGm(after) });
+    if (data.shownTo) data.shownTo = [...new Set(data.shownTo)];
+
+    // Who saw it, and since when, read and written as one step: two changes at once would otherwise lose a date.
+    const changed = await inSerializableTransaction(async (tx) => {
+      const before = await tx.galleryPicture.findFirst({ where: { id: pictureId, campaignId }, omit: { shownAt: false } });
+      if (!before) return 'not-here';
+      if (data.shownTo) {
+        const players = await tx.campaignMembership.count({
+          where: { campaignId, userId: { in: data.shownTo }, role: { not: 'GM' } },
+        });
+        if (players !== data.shownTo.length) return 'not-players';
+      }
+      const shownAt = shownAtAfter(before.shownAt, viewersOf(before), viewersOf({ ...before, ...data }), new Date());
+      const after = await tx.galleryPicture.update({ where: { id: before.id }, data: { ...data, shownAt }, omit: { shownAt: false } });
+      return { before, after };
+    });
+    if (changed === 'not-here') return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
+    if (changed === 'not-players') return invalid(res, 'A picture can only be shown to players of this campaign');
+    await announce(campaignId, changed.before, changed.after);
+    return res.json({ picture: forGm(changed.after) });
   } catch (error) {
     logger.error('Error changing a gallery picture', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to change the picture.' });

@@ -8,6 +8,7 @@
  */
 
 import type { Prisma } from '@prisma/client';
+import type { Viewers } from './shownAt';
 
 export interface DocumentViewers {
   hidden: boolean;
@@ -22,6 +23,9 @@ export interface DocumentViewers {
 export function maySeeDocument(link: DocumentViewers | null | undefined, userId: string, isGM: boolean): boolean {
   return isGM || !link || !link.hidden || link.shownTo.includes(userId);
 }
+
+/** The players who may see a document, as its dates are kept (utils/shownAt.ts). */
+export const documentReaders = (link: DocumentViewers): Viewers => (link.hidden ? link.shownTo : 'everyone');
 
 /** The same rule as a filter on link rows, for a member who is not the GM. */
 export function documentsSeenBy(userId: string): Prisma.CampaignDocumentWhereInput {
@@ -39,12 +43,12 @@ export function viewersToStore(asked: { hidden?: boolean; shownTo?: string[] }):
 }
 
 /**
- * Take a user off the lists of these campaigns' documents: they are no longer
- * a player there, and must not find themselves listed on coming back. Part of
- * the serializable transaction that changes their membership.
+ * Take a user off the lists of these campaigns' documents, with the date it
+ * was shown to them: they are no longer a player there, and must not find
+ * themselves listed on coming back. Part of the serializable transaction that changes their membership.
  */
 export async function takeOffDocumentLists(tx: Prisma.TransactionClient, userId: string, campaignIds: string[]): Promise<void> {
   await tx.$executeRaw`
-    UPDATE "CampaignDocument" SET "shownTo" = array_remove("shownTo", ${userId})
+    UPDATE "CampaignDocument" SET "shownTo" = array_remove("shownTo", ${userId}), "shownAt" = "shownAt" - ${userId}::text
     WHERE "campaignId" = ANY(${campaignIds}::text[]) AND ${userId} = ANY("shownTo")`;
 }
