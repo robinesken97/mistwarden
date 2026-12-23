@@ -23,6 +23,7 @@ export interface AuthenticatedRequest<P = Record<string, string>> extends Reques
     role: CampaignRole;
     characterIds: string[];
     campaignId: string;
+    joinedAt: Date;
   };
 }
 
@@ -88,6 +89,7 @@ export async function loadCampaignMembership(
       role: membership.role,
       characterIds: membership.characterIds,
       campaignId: membership.campaignId,
+      joinedAt: membership.joinedAt,
     };
 
     return next();

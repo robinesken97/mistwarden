@@ -118,6 +118,18 @@ describe('PUT /api/campaigns/:campaignId/gm', () => {
       expect(Object.values(roles).filter((r) => r === 'GM')).toHaveLength(1);
     });
 
+    it('lore the new DM shared in an earlier turn is shown from now on, its text as old as it was', async () => {
+      const before = new Date();
+      const note = (over: object) => prisma.personalNote.create({ data: { userId: playerId, campaignId, title: 'Old lore', content: '', kind: 'lore', shared: true, sharedAt: new Date('2026-02-01T00:00:00Z'), ...over } });
+      const [shown, kept] = [await note({}), await note({ shared: false, sharedAt: null })];
+      expect((await (await login(emails.gm)).put(`/api/campaigns/${campaignId}/gm`).send({ userId: playerId })).status).toBe(200);
+      const after = await prisma.personalNote.findUniqueOrThrow({ where: { id: shown.id } });
+      expect(Math.abs(after.sharedAt!.getTime() - before.getTime())).toBeLessThan(60_000);
+      expect(after.updatedAt).toEqual(shown.updatedAt);
+      expect((await prisma.personalNote.findUniqueOrThrow({ where: { id: kept.id } })).sharedAt).toBeNull();
+      await prisma.personalNote.deleteMany({ where: { campaignId } });
+    });
+
     it('does not move campaign ownership', async () => {
       const agent = await login(emails.gm);
       await agent.put(`/api/campaigns/${campaignId}/gm`).send({ userId: playerId });
