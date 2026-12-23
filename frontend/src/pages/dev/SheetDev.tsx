@@ -137,7 +137,7 @@ export default function SheetDev() {
   }, []);
   return (
     <WebSocketContext.Provider value={FAKE_SOCKET}>
-    <div className="flex min-h-screen flex-wrap items-start gap-6 bg-canvas sm:p-4" data-ready={ready}>
+    <div className="flex min-h-page flex-wrap items-start gap-6 bg-canvas sm:p-4" data-ready={ready}>
       {CASES.filter((c) => !ONLY || ONLY.includes(c.id)).map(({ id, title, character, content }) => (
         <section key={id} data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: `${WIDTH / 16}rem` }}>
           <p className="font-mono text-xs text-accent-ink">{title}</p>
