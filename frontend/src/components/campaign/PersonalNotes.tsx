@@ -772,7 +772,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
           </>
         ) : (
           <>
-            <h3 className={cn('mt-6 text-xl leading-6 font-bold text-ink [overflow-wrap:anywhere]', CAP)}>{title}</h3>
+            <h3 className={cn('mt-6 font-body text-xl leading-6 font-bold text-ink [overflow-wrap:anywhere]', CAP)}>{title}</h3>
             {(() => {
               const parts = [
                 // A reader is told whose it is, and no folder of the DM's.
