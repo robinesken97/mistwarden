@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (spell areas)
+- A concentration area placed just as an older save of the caster's sheet was still being sent out is no longer removed from the map.
+
 ### Changed (the sketches' lilac, dialog heads, switches)
 - The default theme's lilac fill is a shade lighter (186 175 230) with night-blue words on it. Other themes and saved colours are unchanged.
 - Dialogs: a line under the head, 16 px of padding at every width, buttons with 14 px words with a mouse and 16 on touch.
