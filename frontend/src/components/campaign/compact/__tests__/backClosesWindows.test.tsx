@@ -164,7 +164,7 @@ describe('Back with a window opened from a panel in the dock', () => {
     );
   }
 
-  it('closes the window over the open dock, then leaves the page', async () => {
+  it('closes the window over the open sheet, then the sheet, then leaves the page', async () => {
     arriveAt('/campaigns/c3');
     render(<CompactPage party={<PartyWithWindow />} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
@@ -173,8 +173,13 @@ describe('Back with a window opened from a panel in the dock', () => {
 
     await pressBack();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Leave this campaign?' })).toBeNull());
-    // The dock is not a sheet of the history: it stays open, and the entry goes with the window.
+    // The phone's sheet holds the history too: it stays open under the window, and the next Back closes it.
     expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.pathname).toBe('/campaigns/c3');
+    expect(onSheetEntry()).toBe(true);
+
+    await pressBack();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'false'));
     expect(window.location.pathname).toBe('/campaigns/c3');
     await waitFor(() => expect(onSheetEntry()).toBe(false));
 
