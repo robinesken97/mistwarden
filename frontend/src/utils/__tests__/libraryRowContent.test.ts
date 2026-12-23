@@ -288,7 +288,7 @@ describe('every SRD spell has a symbol on purpose', () => {
       else expect(Boolean(symbol.mark || symbol.damage || symbol.smite !== undefined) || symbol.src !== spellSymbolPick(r.school).src, r.name).toBe(true);
     }
     expect(school).toEqual(SCHOOL_GLYPH);
-    expect(counts).toEqual({ glyph: 40, icon: 185, damage: 43, area: 1, healing: 2, school: 48 });
+    expect(counts).toEqual({ glyph: 41, icon: 184, damage: 43, area: 1, healing: 2, school: 48 });
   });
   it('maps only SRD names, and no name twice over an own glyph', () => {
     const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
