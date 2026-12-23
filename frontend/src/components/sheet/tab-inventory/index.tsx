@@ -83,7 +83,8 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
   };
   return (
     <div>
-      <div className={cn('grid gap-2', coins.length > 4 ? 'grid-cols-5' : 'grid-cols-4')}>
+      {/* Equal tiles that wrap rather than let a large sum run into its neighbour. */}
+      <div className="flex flex-wrap gap-2">
         {coins.map(({ key: id, name }) => {
           const amount = currency[id] ?? 0;
           const inside = (
@@ -94,10 +95,10 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
           );
           return live ? (
             <Button key={id} type="button" variant="soft" aria-expanded={picked === id} aria-label={`Change ${name} coins, ${amount} now`}
-              className={cn('h-11 min-w-0 gap-2 px-2!', picked === id && 'bg-fill-on! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}
+              className={cn('h-11 min-w-fit flex-1 basis-0 gap-2 px-2!', picked === id && 'bg-fill-on! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}
               onClick={() => { setText(''); setPicked(picked === id ? null : id); }}>{inside}</Button>
           ) : (
-            <div key={id} role="img" aria-label={`${amount} ${name} coins`} className="flex h-11 min-w-0 items-center justify-center gap-2 rounded-[10px] bg-fill px-2 text-ink">{inside}</div>
+            <div key={id} role="img" aria-label={`${amount} ${name} coins`} className="flex h-11 min-w-fit flex-1 basis-0 items-center justify-center gap-2 rounded-[10px] bg-fill px-2 text-ink">{inside}</div>
           );
         })}
       </div>

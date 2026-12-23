@@ -1,6 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** Sample data of 5d S3 for /dev/sheet (./part.ts): the inventory sketch's Aldric. */
 
+import type { Character } from '@/types';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 import type { DevPart } from './part';
 
@@ -24,6 +25,18 @@ const inventory: Array<FifthEditionInventoryItem & { kind: string }> = [
 
 const attacks = [{ name: 'Longsword', damageRoll: '1d8+4', attackBonus: 7, damageType: 'slashing', range: 5 }];
 
-const part: DevPart = { data: { inventory, attacks, currency: { pp: 0, gp: 15, ep: 0, sp: 8, cp: 4 } } };
+const currency = { pp: 0, gp: 15, ep: 0, sp: 8, cp: 4 };
+// A full pack with long names (?only=pack).
+const pack = Array.from({ length: 24 }, (_, i) => ({ ...inventory[i % inventory.length], equipped: false, attuned: false }));
+pack.unshift({ name: 'Adamantine Chain Mail of the Unyielding Northern Watch', kind: 'armor', weight: 55, quantity: 12, value: 120000 } as (typeof pack)[number]);
+
+const part: DevPart = {
+  data: { inventory, attacks, currency },
+  cases: [{
+    id: 'pack',
+    title: 'A full pack',
+    character: { id: 'c-pack', name: 'Aldric', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { characterName: 'Aldric', inventory: pack, currency: { ...currency, gp: 98765, ep: 12 } } } as unknown as Character,
+  }],
+};
 
 export default part;
