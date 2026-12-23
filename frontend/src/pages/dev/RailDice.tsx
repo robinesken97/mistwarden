@@ -7,7 +7,7 @@
 // edit), secretpop (my own live secret roll: the Secret Roll dialog), error, cooldown (a roll the server refuses),
 // hidden (the eye turned off over a log of secret rolls). The damage samples are stored as the table stores them (typed(): the real
 // parser, with the roll's typed parts), so the log reads their types by damageByType as the live one does. ?flow lays the panel out at its full height with no scroll
-// area, so every roll can be shot and measured. From 1024 px the panel is drawn as DesktopTable draws it (384 px, 448 from 1280, under its
+// area, so every roll can be shot and measured. From 1024 px the panel is drawn as DesktopTable draws it (384 px, under its
 // tall header, whose slot takes Secret and Clear); below that the sheet's full width. Names are SRD 5.1 or invented.
 // =====================================
 import { useEffect, useMemo, useState } from 'react';
@@ -317,7 +317,7 @@ export default function RailDice() {
               {compact ? (
                 <section aria-label={label} className={cn('flex flex-col bg-surface', !flow && 'h-dvh')}>{panel}</section>
               ) : (
-                <section aria-label={label} className={cn('flex w-96 flex-col border-r border-hairline bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112', !flow && 'h-dvh')}>
+                <section aria-label={label} className={cn('flex w-96 flex-col border-r border-hairline bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]', !flow && 'h-dvh')}>
                   <PanelHeader
                     className="border-b border-hairline"
                     icon={Dices}

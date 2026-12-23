@@ -19,13 +19,10 @@ export const BAR_BUTTON =
   'inline-flex shrink-0 items-center justify-center gap-1.5 h-10 min-w-10 pointer-coarse:h-11 pointer-coarse:min-w-11 px-3 rounded-xl ' +
   'text-sm font-medium text-ink whitespace-nowrap transition-colors hover:bg-ink/5 ' +
   'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
-/**
- * A framed icon button of the bar from tablet width: 38 px square in a thin
- * frame; a finger gets 44 (touch-hit), which 6 px apart do not overlap.
- */
+/** A ghost icon button of the floating bar from tablet width, 44 px square. */
 export const BAR_ICON =
-  'touch-hit inline-flex size-[38px] shrink-0 items-center justify-center rounded-[12px] border border-ink/18 text-ink transition-colors hover:bg-ink/5 ' +
-  'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
+  'inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary transition-colors hover:bg-fill hover:text-ink ' +
+  'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed';
 /** Pressed: a list open, or what it chose running (As player). */
 export const BAR_BUTTON_ON = 'bg-brand/20! text-brand-ink font-semibold shadow-[inset_0_0_0_1px_var(--color-brand)]';
 
@@ -154,7 +151,7 @@ export interface TopBarMenuProps {
   icon: LucideIcon;
   /** Words on the button beside the icon; none: an icon button. */
   text?: string;
-  /** An icon button drawn framed (BAR_ICON), as the bar draws them from tablet width. */
+  /** An icon button drawn as the floating bar's (BAR_ICON), from tablet width. */
   framed?: boolean;
   /** Drawn pressed while closed too (As player while a preview runs). */
   pressed?: boolean;
