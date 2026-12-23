@@ -35,7 +35,7 @@ import { spellKind } from '@/utils/spellKinds';
 import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { markOf, type SpellsRow } from './model';
 
-const PART = cn('mr-1 inline size-4.5', ICON_ON_CAPS_18);
+const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
 const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 function SpellSymbol({ row }: { row: SpellsRow }) {
@@ -91,7 +91,8 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
 
   const parts: React.ReactNode[] = [];
   if (innate) parts.push(innate.source);
-  else if (spell.alwaysPrepared && spell.level > 0) parts.push('Always prepared');
+  // The lock and one word: with "Always prepared" spelled out, the line wraps beside Concentration.
+  else if (!prepare && spell.alwaysPrepared && spell.level > 0) parts.push(<><Lock role="img" aria-label="Always" className={PART} />Prepared</>);
   const length = spellCost(time);
   if (length && !length.cost) parts.push(`${length.label} to cast`);
   if (dice) {
@@ -102,7 +103,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
       : <>{each}<DiceTerm groups={dice} size={18} tap={false} /></>);
   }
   if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />{dc !== undefined && `DC ${dc} `}<AbilityIcon ability={save} size={18} className={PART} />{abilityCode(save)}</>);
-  if (spell.concentration) parts.push(<><StateIcon name="concentrating" size={14} className="mr-1 inline align-[-0.125rem]" />Concentration</>);
+  if (spell.concentration) parts.push(<><StateIcon name="concentrating" size={18} className={cn(PART, 'text-spirit-ink')} />Concentration</>);
   if (running && !prepare) parts.push('Running');
   const touch = reach === 'Touch' || reach === 'Self';
   const Reach = touch ? ArrowRightFromLine : Ruler;

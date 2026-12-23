@@ -45,7 +45,7 @@ describe('the figures, groups and rows', () => {
     for (const text of ['14', '+6', '5/5', '1st level', '3 of 4', '2nd level', '2 of 2']) expect(within(tab).getByText(text)).toBeInTheDocument();
     expect(row('Cure Wounds').getByRole('img', { name: 'Healing' })).toBeInTheDocument();
     expect(row('Bless').getByText('Running')).toBeInTheDocument();
-    expect(row('Sanctuary').getByText('Always prepared')).toBeInTheDocument();
+    expect(row('Sanctuary').getByRole('img', { name: 'Always' })).toBeInTheDocument();
   });
 
   it('keeps one action type with the filter', async () => {

@@ -11,6 +11,7 @@ import type { TabProps } from '@/components/sheet/types';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
 import { BlockHeader, Button, DieIcon } from '@/components/ui';
 import AbilityIcon from '@/components/ui/AbilityIcon';
+import { SEGMENT_BUTTON, SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import type { Ability } from '@/utils/levelUp';
@@ -32,8 +33,8 @@ function Figure({ label, icon, value, onClick }: { label: string; icon: React.Re
   const Tag = onClick ? 'button' : 'div';
   return (
     <Tag {...(onClick && { type: 'button' as const, onClick })} data-figure={label}
-      className={cn('flex min-w-0 flex-col items-center gap-2', onClick && 'min-h-11 rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand')}>
-      <span className="flex h-5 items-center gap-1.5 text-2xl font-bold whitespace-nowrap text-ink">{value}</span>
+      className={cn('flex min-w-0 flex-col items-center gap-1', onClick && 'min-h-11 rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand')}>
+      <span className="flex h-5 items-center gap-1.5 text-2xl leading-5 font-bold whitespace-nowrap text-ink">{value}</span>
       <span className="flex h-5 items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5">{icon}<span className={TRIM}>{label}</span></span>
     </Tag>
   );
@@ -58,7 +59,7 @@ function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]
                 ) : <span key={i} aria-hidden="true" className={dot} />;
               })}
             </span>
-            <span className="text-base font-normal whitespace-nowrap text-ink-muted tabular-nums">{left} of {total}{pool === 'pact' ? ' pact' : ''}</span>
+            <span className={cn(TRIM, 'text-base font-normal whitespace-nowrap text-ink-muted tabular-nums')}>{left} of {total}{pool === 'pact' ? ' pact' : ''}</span>
           </span>
         );
       })}
@@ -132,8 +133,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
 
+      {/* 26 px: the figures' own line box then puts 28 px of ink under the tabs, as drawn. */}
       {casts && !preparing && (
-        <div className="mt-4 grid auto-cols-fr grid-flow-col">
+        <div className="mt-[1.625rem] grid auto-cols-fr grid-flow-col">
           <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} />
           <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} />
           {ability && (
@@ -156,13 +158,12 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       )}
 
       {hasCosts && !preparing && (
-        <div role="group" aria-label="Show spells" className="mt-4 flex gap-0.5 rounded-[10px] bg-fill p-0.5">
+        <div role="group" aria-label="Show spells" className={cn('mt-4 flex', SEGMENT_TRACK)}>
           {FILTERS.map(([value, label]) => (
             <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
-              className={cn('flex h-10 flex-auto items-center justify-center gap-1.5 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand',
-                filter === value ? 'bg-brand/22 text-ink [&_svg]:text-brand-ink' : 'text-ink-secondary hover:text-ink')}>
+              className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5', filter === value ? SEGMENT_ON : SEGMENT_OFF)}>
               {value !== 'all' && <TurnSymbol slot={value} size={16} />}
-              <span className={TRIM}>{label}</span>
+              <span className={SEGMENT_LABEL}>{label}</span>
             </button>
           ))}
         </div>
