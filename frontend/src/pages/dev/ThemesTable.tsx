@@ -145,6 +145,7 @@ client.defaults.adapter = (config) => {
     if (url === '/api/config') return answer({ uploadLimits: {}, maxUploadBytes: 10485760, smtp: { configured: false }, ai: { enabled: Q.has('ai') } });
     if (url.endsWith('/notes')) return answer({ notes: [], folders: [] });
     if (url.endsWith('/gallery')) return answer({ pictures: [], folders: [] });
+    if (url.endsWith('/documents')) return answer({ documents: [] });
     if (url === `/api/campaigns/${CAMPAIGN_ID}/characters`) return answer({ roster: [{ userId: 'dm', userName: 'Arlo', userAvatar: null, role: CampaignRole.GM, joinedAt: '2026-12-01T00:00:00.000Z', characters: [] }, ...ROSTER] });
   }
   return baseAdapter(config);
