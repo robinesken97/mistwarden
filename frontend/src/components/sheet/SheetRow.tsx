@@ -49,6 +49,8 @@ export interface SheetRowProps {
   dice?: ReactNode;
   /** A button (SheetRowButton), a switch or a value, never inside the title's button. */
   trailing?: ReactNode;
+  /** What stands under the row and belongs to it (an attack's dice and switches): inside the opened surface, above its details. */
+  children?: ReactNode;
   /** Spent or out of reach: ring and trailing control at .42. */
   dim?: boolean;
   /** With details and `onToggle` the whole row opens. */
@@ -83,7 +85,7 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle }: SheetRowProps) {
+export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, children }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
@@ -143,6 +145,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
         ) : undefined}
         trailing={trailing}
       />
+      {shown && children ? <div className="pt-3">{children}</div> : children}
       {shown && <Details id={panel} details={details} />}
     </div>
   );

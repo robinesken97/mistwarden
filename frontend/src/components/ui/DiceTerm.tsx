@@ -19,6 +19,8 @@ export interface DiceGroup {
   type?: string | null;
   /** Where the dice come from, under them ("Longsword"). */
   source?: string;
+  /** A symbol where the damage type's stands, for dice that have none: an effect's own (Bless). */
+  symbol?: ReactNode;
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -80,7 +82,8 @@ export default function DiceTerm({ groups, size, tap = true, after, className, f
                   </Tooltip>
                 </span>
               )
-              : g.type && <span className="font-medium text-ink-secondary"> {g.type}</span>}
+              : g.type ? <span className="font-medium text-ink-secondary"> {g.type}</span>
+              : g.symbol && <span className={cn(ON_CAPS, big ? 'ml-1.5' : 'ml-1')} style={{ '--half': `${px / 32}rem` } as CSSProperties}>{g.symbol}</span>}
           </span>
         );
         if (!stacked) {
