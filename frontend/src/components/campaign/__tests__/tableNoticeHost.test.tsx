@@ -2,9 +2,12 @@
  * The stack of the table's prompts (DeathSaveTurnNotice.tsx): it scrolls at any height once it does not fit, anchored at
  * the newest. jsdom lays nothing out, so this holds the structure the browser does that with.
  */
-import { act, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Zap } from 'lucide-react';
 import { TableNotice, TableNoticeHost } from '../DeathSaveTurnNotice';
+import PromptCard from '@/components/ui/PromptCard';
+import { stackSettle } from '@/components/ui/stackSettle';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 
 describe('the table notice stack', () => {
@@ -26,5 +29,60 @@ describe('the table notice stack', () => {
 
     expect(host).toHaveStyle({ marginLeft: '80px', marginRight: '320px' });
     act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
+  });
+});
+
+describe('a press meant for one card never hits another', () => {
+  afterEach(() => { stackSettle.ms = 0; vi.useRealTimers(); });
+  const card = (title: string, onClick: () => void) => (
+    <TableNotice key={title}><PromptCard title={title} icon={Zap} lead={`${title} waits.`} primary={{ label: `Use ${title}`, onClick }} /></TableNotice>
+  );
+  const stack = (...cards: React.ReactNode[]) => <><TableNoticeHost />{cards}</>;
+  const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+  const wait = () => act(() => { vi.advanceTimersByTime(500); });
+
+  it('takes no press on a card that has just arrived, or unfolded again', () => {
+    vi.useFakeTimers();
+    stackSettle.ms = 500;
+    const save = vi.fn();
+    const spend = vi.fn();
+    const { rerender } = render(stack(card('Save', save)));
+    wait();
+    // The new card stands where the older one's button was.
+    rerender(stack(card('Save', save), card('Reaction', spend)));
+    press('Use Reaction');
+    expect(spend).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeEnabled();
+    wait();
+    press('Use Reaction');
+    expect(spend).toHaveBeenCalledTimes(1);
+    // Answered: the older one unfolds under the same finger.
+    rerender(stack(card('Save', save)));
+    press('Use Save');
+    expect(save).not.toHaveBeenCalled();
+    wait();
+    press('Use Save');
+    expect(save).toHaveBeenCalledTimes(1);
+    // One opened by a press: the same.
+    rerender(stack(card('Save', save), card('Reaction', spend)));
+    wait();
+    press('Open: Save');
+    press('Use Save');
+    expect(save).toHaveBeenCalledTimes(1);
+    wait();
+    press('Use Save');
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds a card that is no PromptCard too', () => {
+    vi.useFakeTimers();
+    stackSettle.ms = 500;
+    const roll = vi.fn();
+    render(stack(<TableNotice key="hint"><button type="button" onClick={roll}>Roll</button></TableNotice>));
+    press('Roll');
+    expect(roll).not.toHaveBeenCalled();
+    wait();
+    press('Roll');
+    expect(roll).toHaveBeenCalledTimes(1);
   });
 });

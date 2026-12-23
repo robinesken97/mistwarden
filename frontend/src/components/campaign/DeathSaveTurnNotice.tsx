@@ -24,6 +24,7 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { InTableNotice } from '@/components/ui/noticeFold';
+import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { useTableLayout } from '@/contexts/LayoutContext';
 import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
@@ -61,10 +62,12 @@ export function useNoticeSlot(): HTMLElement | null {
 /** A notice in its slot, in the character's accent colour; `null` until the page has a slot. */
 export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
   const slot = useNoticeSlot();
+  // A card that comes or goes moves the others (stackSettle); noticeFold says when one unfolds.
+  useLayoutEffect(() => { if (!slot) return; stackMoved(); return stackMoved; }, [slot]);
   if (!slot) return null;
   // Alone in its slot, a card may be held below its height (its rows scroll); several keep theirs and the stack scrolls.
   return createPortal(
-    <div data-table-card="" className={cn('flex flex-col only:min-h-0', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>
+    <div data-table-card="" onClickCapture={holdPressAfterMove} className={cn('flex flex-col only:min-h-0', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>
       <InTableNotice.Provider value>{children}</InTableNotice.Provider>
     </div>,
     slot,

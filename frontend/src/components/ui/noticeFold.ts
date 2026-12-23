@@ -7,12 +7,15 @@
 
 import { createContext, useId, useLayoutEffect, useState, type RefObject } from 'react';
 import { create } from 'zustand';
+import { stackMoved } from './stackSettle';
 
 /** True inside a table notice (TableNotice): only a card there folds. */
 export const InTableNotice = createContext(false);
 
 interface Order { ids: string[]; pressed: string | null }
 const useOrder = create<Order>(() => ({ ids: [], pressed: null }));
+// A card that comes, goes or unfolds moves the others (stackSettle).
+useOrder.subscribe(stackMoved);
 
 /** Focus inside the card, or something typed in it. */
 export function holdsAnswer(card: Element): boolean {
