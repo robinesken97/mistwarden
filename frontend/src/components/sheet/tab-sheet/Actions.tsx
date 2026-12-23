@@ -2,7 +2,7 @@
 /**
  * The sheet tab's Actions group (sketch bogen-final): Dash, Disengage, Dodge and More as buttons; More opens the other actions as rows.
  * What a press does is the old turn card's (StandardActions.tsx TurnCard); what is left of the turn stands in the sheet's turn line.
- * Out of a fight, or view only, the actions are read as the old sheet's one line. A form's other actions are its stat block's.
+ * Out of a fight, or view only, the actions are read as the old sheet's one line.
  */
 
 import { useState, type FC, type ReactNode } from 'react';
@@ -13,11 +13,9 @@ import { Input } from '@/components/ui/Input';
 import ActionIcon from '@/components/ui/ActionIcon';
 import MoveButton from '@/components/character/MoveButton';
 import { useBonusMoves } from '@/components/character/useBonusMoves';
-import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import type { ActionIconName } from '@/components/campaign/map/actionIconData';
 import { StandardActionParts } from '@/components/character-sheets/fifth-edition/components/StandardActions';
 import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import { formStatBlock } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -29,7 +27,6 @@ import { activeUntil, TURN_ROWS, type TurnRowKey } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
-import { attackGlyph } from './fight/model';
 
 /** The buttons of the sketch; every other action is behind More. */
 const FRONT = ['dash', 'disengage', 'dodge'] as const;
@@ -46,25 +43,15 @@ const face = (key: TurnRowKey, name: string) => (
   </span>
 );
 
-const Actions: FC<TabProps> = ({ core, props, openRow }) => {
+const Actions: FC<TabProps> = ({ props }) => {
   const characterId = props.character.id;
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === characterId) : undefined));
   const socket = useOptionalWebSocket()?.socket;
-  const block = core.formView ? formStatBlock(core.formView) : undefined;
-  // The form's actions that are no attack: those stand under Attacks.
-  const own = block?.actions?.filter((a) => !core.formView!.attacks.some((x) => x.name.trim().toLowerCase() === a.name.trim().toLowerCase())) ?? [];
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
         ? <Turn characterId={characterId} combatant={combatant} socket={socket} />
         : <StandardActionParts />}
-      {own.map((action) => {
-        const key = `action:${action.name}`;
-        return (
-          <SheetRow key={key} symbol={<SymbolGlyph src={attackGlyph(action.name, undefined, [], [], [])} />} title={action.name}
-            details={{ text: action.description }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />
-        );
-      })}
     </RowGroup>
   );
 };

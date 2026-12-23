@@ -74,6 +74,8 @@ describe('hit point deltas', () => {
   it('a lower maximum pulls current hit points down with it', () => {
     expect(setMaxHitPoints(sheet(), 10).hp).toEqual({ maximum: 10, current: 10, temporary: 5 });
     expect(setMaxHitPoints(sheet(), 30).hp?.current).toBe(12);
+    // Effects that raise the maximum (Aid) keep the current hit points they allow.
+    expect(setMaxHitPoints(sheet(), 10, 5).hp?.current).toBe(12);
     expect(() => setMaxHitPoints(sheet(), 0)).toThrow();
   });
 });

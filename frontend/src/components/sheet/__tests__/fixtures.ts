@@ -35,7 +35,7 @@ export const effect = (name: string, over: Partial<EffectView> = {}): EffectView
 
 /** Aldric as a Brown Bear (Wild Shape): the sheet's `hp.form` and what the server works out of it (`form`). */
 export const inForm = (effectId = 'e1') => character(
-  { ...aldric, hp: { ...aldric.hp, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId, creatureId: 'm1', mind: 'own', ability: 'wis' } } },
+  { ...aldric, hp: { ...aldric.hp, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId, creatureId: 'm1', mind: 'own', ability: 'wis', source: { kind: 'feature', name: 'Wild Shape' } } } },
   { campaignId: 'k1' },
 );
 

@@ -206,10 +206,10 @@ export function damageAfterSheetDefenses(sheet: Sheet, amount: number, against: 
 }
 
 /** The sheet with a new hit point maximum (1 or more); the current hit points never stay above it. */
-export function setMaxHitPoints(sheet: Sheet, maximum: number): Sheet {
+export function setMaxHitPoints(sheet: Sheet, maximum: number, bonus = 0): Sheet {
   if (!Number.isInteger(maximum) || maximum < 1) throw new Error('The maximum is a whole number, 1 or more.');
   const { hp, current } = hpOf(sheet);
-  return { ...sheet, hp: { ...hp, maximum, current: Math.min(current, maximum) } };
+  return { ...sheet, hp: { ...hp, maximum, current: Math.min(current, maximum + bonus) } };
 }
 
 /** A death save pip tapped: the one at `index` (0 to 2) marks every pip up to it, or, when it is the last one marked, clears it. */

@@ -5,6 +5,7 @@
  * FifthEditionCharacterView (header, tiles, abilities).
  */
 
+import type { NpcStatBlock } from '@/types';
 import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
 import type { Turn } from '@/components/sheet-head/turnState';
 import type { TurnEconomy } from '@/types/economy';
@@ -51,11 +52,9 @@ export interface HeadRing {
 }
 
 export interface HeadStat {
-  id: 'ac' | 'speed' | 'init' | 'prof';
+  id: 'ac' | 'speed' | 'climb' | 'init' | 'prof';
   figure: string;
   word: string;
-  /** The own sheet's, while a form is on. */
-  dim?: boolean;
   /** Initiative's roll, a plain d20 with the initiative mode; none where it may not be rolled. */
   roll?: RollSpec & { rollMode: RollMode };
 }
@@ -113,6 +112,13 @@ function classLine(data: SheetCore['data']): string[] {
   return [data.race ?? '', ...classes, data.alignment ?? ''].filter(Boolean);
 }
 
+/** The type line of a form: the creature, its size and kind, its challenge rating. */
+function formLine({ form, formView }: SheetCore): string[] {
+  // The creature's type holds its size word ("Large beast").
+  const { creatureType, challengeRating }: Partial<NpcStatBlock> = formView?.printed ?? {};
+  return [form?.name, creatureType, challengeRating && `CR ${challengeRating}`].filter((part): part is string => !!part);
+}
+
 /** A figure to read, with a true minus sign as the sketches set it; a roll's expression keeps the hyphen. */
 const shown = (n: number) => formatModifier(n).replace('-', '\u2212');
 
@@ -131,12 +137,14 @@ function turnModel({ combatant, movementCounted }: HeadInput): Turn | undefined 
 }
 
 /** Concentration, conditions and exhaustion, each with its pictogram and what its ring says. None once dead. */
-function stateRings({ data, mods, down }: SheetCore): HeadRing[] {
+function stateRings({ data, mods, down, held }: SheetCore): HeadRing[] {
   if (down === 'Dead') return [];
   const rings: HeadRing[] = [];
   // Concentration ends as its caster falls unconscious.
   const spell = down ? undefined : data.concentration?.spell;
   if (spell) rings.push({ key: 'concentration', label: `Concentrating on ${spell}`, tone: 'concentration', state: conditionState('Concentrating') });
+  // The form's ring stands on both pages; it has no pictogram of a state (the head draws its paw).
+  if (held) rings.push({ key: 'form', label: `${held.source?.name ?? 'Wild Shape'}: ${held.name}`, tone: 'plain' });
   for (const condition of mods.conditions) {
     const state = conditionState(condition);
     rings.push({ key: `condition:${condition}`, label: condition, tone: stateRingKind(state), state });
@@ -156,16 +164,18 @@ function hitPoints(core: SheetCore): HeadModel['hp'] {
 }
 
 function facts(core: SheetCore, input: HeadInput): HeadStat[] {
-  const { data, form, formView, mods, exhaustionRule, loadFeet, heavy, locked, onOwnPage, notes, workings } = core;
-  const own = onOwnPage && { dim: true };
+  const { data, form, formView, mods, exhaustionRule, loadFeet, heavy, locked, notes, workings } = core;
+  // A form that climbs has five figures, so its words are the short ones (bogen-zustaende, "Tiergestalt").
+  const climb = form ? formView?.speeds.climb : undefined;
   const out: HeadStat[] = [];
   const ac = form ? formView?.ac : fifthEditionArmorClass(data, mods.table).value;
-  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) out.push({ id: 'ac', figure: String(ac), word: 'AC', ...own });
+  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) out.push({ id: 'ac', figure: String(ac), word: 'AC' });
   const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, loadFeet);
   const speed = form ? formView?.speeds.walk
     : worked.value === undefined ? undefined
     : worked.mode === 'manual' && loadFeet > 0 ? Math.max(0, worked.value - loadFeet) : worked.value;
-  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) out.push({ id: 'speed', figure: String(speed), word: 'Speed', ...own });
+  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) out.push({ id: 'speed', figure: String(speed), word: climb ? 'Walk' : 'Speed' });
+  if (climb) out.push({ id: 'climb', figure: String(climb), word: 'Climb' });
   if (data.stats?.dexterity !== undefined) {
     const advantage = fifthEditionInitiativeAdvantage(data);
     const bonus = fifthEditionInitiativeBreakdown(data, mods.rolled);
@@ -181,7 +191,7 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
       workings: workings(bonus, INITIATIVE_ROLL),
       rollMode,
     } : undefined;
-    out.push({ id: 'init', figure: shown(bonus.total), word: 'Initiative', ...own, ...(roll && { roll }) });
+    out.push({ id: 'init', figure: shown(bonus.total), word: climb ? 'Init.' : 'Initiative', ...(roll && { roll }) });
   }
   out.push({ id: 'prof', figure: shown(data.proficiencyBonus), word: 'Prof.' });
   return out;
@@ -207,7 +217,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
       notes: notes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', checkOn),
       workings: workings(checkWorked, checkOn),
     };
-    abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(restsOwn(abilityKey) && { dim: true }), ...(rolls && { check }) });
+    abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(rolls && { check }) });
 
     // A sheet that stores no save for an ability is not proficient in it: the figure still stands.
     const save = data.savingThrows?.[key];
@@ -225,7 +235,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
       bonus: shown(worked.total),
       proficient: form ? formView?.saves[abilityKey]?.proficient : save?.proficient ?? false,
       ...(told && down !== 'Dead' && rollModeFor({ kind: 'save', ability: key, conditions: mods.conditions }).autoFail && { fail: true }),
-      ...((restsOwn(abilityKey) || down === 'Dead') && { dim: true }),
+      ...(down === 'Dead' && { dim: true }),
       ...(rolls && { save: spec }),
     });
   }
@@ -236,8 +246,8 @@ export function headModel(core: SheetCore, input: HeadInput): HeadModel {
   const { data, form, down } = core;
   const inspiration = inspirationCount(data.inspiration);
   return {
-    name: form?.name ?? (data.characterName || input.characterName),
-    type: form ? [] : classLine(data),
+    name: data.characterName || input.characterName,
+    type: form ? formLine(core) : classLine(data),
     rings: stateRings(core),
     inspiration: down ? 0 : input.inspirationAsPoints ? inspiration : Math.min(1, inspiration),
     hp: hitPoints(core),

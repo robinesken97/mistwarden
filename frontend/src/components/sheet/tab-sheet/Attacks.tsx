@@ -3,6 +3,7 @@
 
 import { useState, type FC } from 'react';
 import { RowGroup } from '@/components/ui/Row';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { usePending } from '@/hooks/usePending';
@@ -12,6 +13,7 @@ import { castTurnKey } from '@/utils/spellTurn';
 import { riderTurn } from '@/utils/sheetMechanics';
 import { sheetAttackModifiers, sheetRiders } from '@/utils/sheetAttacks';
 import { RECKLESS, recklessEffect } from '@/utils/rules/effects';
+import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
 import { attackGlyph, attackOrder } from './fight/model';
@@ -69,10 +71,12 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     ...list.map((attack, index) => ({ attack, worked: undefined, key: `own-${index}-${attack.name}`, index: undefined as number | undefined, ringed: riders })),
     ...derived.map((attack) => ({ attack, worked: attack, key: `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`, index: attack.derivedFrom.inventoryIndex, ringed: attack.riders })),
   ], (row) => row.attack.name, list);
+  // A form's actions that are no attack (Multiattack) say how its attacks are made, so they stand under them.
+  const forms = core.formView?.printed.actions?.filter((a) => !core.formView!.attacks.some((x) => same(x.name, a.name))) ?? [];
   return (
     <RowGroup title="Attacks" data-sheet-attacks="">
       {core.onOwnPage && core.locked && <AutomationHint ruleKey="equipSlots">Your own attacks are out of use until you revert from {core.held!.name}.</AutomationHint>}
-      {rows.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
+      {rows.length === 0 && forms.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
       {rows.map(({ attack, worked, key, index, ringed }) => {
         const pickKey = `${characterId}:${key}`;
         return (
@@ -85,8 +89,16 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
             onRollAttack={props.onRoll ? roll.rollAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
-            dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll}
-            reason={core.onOwnPage && !core.locked ? `Out of use until you revert from ${core.held!.name}.` : undefined} />
+            dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} />
+        );
+      })}
+      {forms.map((action) => {
+        const key = `action:${action.name}`;
+        // Multiattack's text is its line; another action's opens with the row.
+        const short = /^multiattack$/i.test(action.name);
+        return (
+          <SheetRow key={key} symbol={<SymbolGlyph src={attackGlyph(action.name, undefined, [], [])} />} title={action.name}
+            {...(short ? { parts: [action.description] } : { details: { text: action.description }, open: openRow.key === key, onToggle: () => openRow.toggle(key) })} />
         );
       })}
     </RowGroup>

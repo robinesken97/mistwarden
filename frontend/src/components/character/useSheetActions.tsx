@@ -633,8 +633,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         }
       });
     },
-    setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum), 'The maximum could not be saved.'),
+    setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum, knownMaximum(sheet) - (sheet.hp?.maximum ?? 0)), 'The maximum could not be saved.'),
     toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
+    clearDeathSaves: () => void move((sheet) => ({ ...sheet, deathSaves: { successes: 0, failures: 0 } }), 'The death save could not be saved.'),
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
     setInnateUsed: (key, used) => void move((sheet) => setInnateUsed(sheet, key, used), 'The uses could not be saved.'),
     changeSpells: (change) => void move(change, 'The spell list could not be saved.'),
@@ -709,6 +710,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     deathSave: socket ? {
       // The prompt is the owner's; the GM rolls for an absent player from the roster or by hand.
       due: deathSaves.due && ownsCharacter,
+      own: ownsCharacter,
       roll: deathSaves.roll,
       rollByHand: deathSaves.rollByHand,
       pending: deathSaves.pending,

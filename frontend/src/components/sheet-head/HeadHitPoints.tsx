@@ -9,10 +9,8 @@ import { Heart } from 'lucide-react';
 import { HpBar } from '@/components/ui/HpField';
 import { headBarFill, HEAD_BAR } from './bar';
 import { cn } from '@/utils/cn';
-import { INK, PRESS, type HeadButtonProps } from './types';
+import { INK, PRESS, WORD_TONE, type HeadButtonProps } from './types';
 import InkIcon from './InkIcon';
-
-const WORD_TONE = { Dying: 'text-ring-harm', Stable: 'text-info-ink', Dead: 'text-ink-muted' } as const;
 
 interface HeadHitPointsProps {
   current: number;
@@ -42,7 +40,8 @@ export default function HeadHitPoints({ current, max, temp = 0, word, right, onP
     <div data-head-hp className="mt-[0.89375rem]">
       <div className="flex items-baseline gap-2">
         {onPress || buttonProps ? (
-          <button type="button" aria-label={said} {...buttonProps} onClick={onPress ?? buttonProps?.onClick} className={cn(line, PRESS, '-mx-2 -my-1.5 px-2 py-1.5')}>
+          // With its panel open the figures stand plain (the sketch), the pointer still over them.
+          <button type="button" aria-label={said} {...buttonProps} onClick={onPress ?? buttonProps?.onClick} className={cn(line, PRESS, '-mx-2 -my-1.5 px-2 py-1.5 aria-expanded:hover:bg-transparent')}>
             {figures}
           </button>
         ) : (

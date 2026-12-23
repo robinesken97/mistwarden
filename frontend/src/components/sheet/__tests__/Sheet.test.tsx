@@ -76,7 +76,7 @@ describe('Sheet', () => {
     expect(shrunk()).toBeNull();
   });
 
-  it('keeps the head whole on every tab while down or in a form, and with the hit point panel open', () => {
+  it('keeps the head whole on every tab in a form and with the hit point panel open, and shrinks it at 0 hit points', () => {
     const shrunk = () => screen.queryByRole('button', { name: /^Show the whole head/ });
     // A sheet lower than 800 px, where the other tabs start shrunk.
     const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
@@ -89,16 +89,19 @@ describe('Sheet', () => {
     show(<Sheet character={character()} />);
     expect(shrunk()).toBeTruthy();
     cleanup();
-    for (const held of [<Sheet key="down" character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} />, <Sheet key="form" character={inForm()} form={bear} />]) {
-      const view = show(held);
-      expect(shrunk()).toBeNull();
-      const panel = screen.getByRole('tabpanel');
-      size(view.container.querySelector('[data-sheet-head]')!, { offsetHeight: 200 });
-      size(panel, { scrollTop: 50, scrollHeight: 2000 });
-      fireEvent.scroll(panel);
-      expect(shrunk()).toBeNull();
-      cleanup();
-    }
+    const view = show(<Sheet character={inForm()} form={bear} />);
+    expect(shrunk()).toBeNull();
+    const inForms = screen.getByRole('tabpanel');
+    size(view.container.querySelector('[data-sheet-head]')!, { offsetHeight: 200 });
+    size(inForms, { scrollTop: 50, scrollHeight: 2000 });
+    fireEvent.scroll(inForms);
+    expect(shrunk()).toBeNull();
+    cleanup();
+    // At 0 hit points it shrinks like any other, the state where the bar was (kleinfragen/frage-4).
+    show(<Sheet character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} />);
+    expect(shrunk()).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Hit points 0, of 44, Dying' }).textContent).toBe('0 / 44Dying');
+    cleanup();
     // The panel opened from the hit points stands in the head: scrolling must not take it away.
     render(<Sheet character={character()} live={{} as never} />);
     fireEvent.click(screen.getByRole('button', { name: /^Hit points/ }));
@@ -118,12 +121,13 @@ describe('Sheet', () => {
     expect(screen.getByRole('button', { name: /^Hit points/ })).toBeTruthy();
   });
 
-  it('hands the stubs what they need, the hit point panel directly under the hit points', () => {
+  it('hands the stubs what they need, the hit point panel under the hit points and the dying block', () => {
     const view = render(<Sheet character={character()} />);
     const head = view.container.querySelector('[data-sheet-head]')!;
     const at = [...head.children].findIndex((el) => el.matches('[data-stub="hp"]'));
-    expect(head.children[at - 1]!.textContent).toContain('38');
-    expect(head.children[at + 1]!.matches('[data-stub="down"]')).toBe(true);
+    // The dying block draws nothing on a standing character, so the panel is then directly under the hit points.
+    expect(head.children[at - 1]!.matches('[data-stub="down"]')).toBe(true);
+    expect(head.children[at - 2]!.textContent).toContain('38');
     expect(roll.seen.down).toHaveProperty('rollTest');
     expect(roll.seen.foot).toHaveProperty('rollTest');
     expect(roll.seen.menu).toHaveProperty('mods');
@@ -136,22 +140,25 @@ describe('Sheet', () => {
     expect(root.className).not.toContain('overflow-y-auto');
     view.rerender(<Sheet character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} />);
     expect(root.className).toContain('overflow-y-auto');
+    // Down, the body keeps a low floor, so that its fade stays above the question's strip at the foot.
+    expect(screen.getByRole('tabpanel').className).toContain('min-h-12');
+    view.rerender(<Sheet character={inForm()} form={bear} />);
     expect(screen.getByRole('tabpanel').className).toContain('min-h-48');
   });
 
   it('switches between the form and the own sheet, for that form only', () => {
     const sheet = (effectId?: string) => <Sheet character={inForm(effectId)} form={bear} live={{} as never} />;
     const view = render(sheet());
-    const name = () => screen.getByRole('heading', { level: 2 }).textContent;
-    expect(name()).toBe('Brown Bear');
+    const onForm = () => screen.queryByText('Human') === null;
+    expect(onForm()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'own page' }));
-    expect(name()).toBe('Aldric');
+    expect(onForm()).toBe(false);
     // The own hit points wait while the form stands.
     expect(screen.queryByRole('button', { name: /^Hit points/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'form page' }));
-    expect(name()).toBe('Brown Bear');
+    expect(onForm()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'own page' }));
     view.rerender(sheet('e2'));
-    expect(name()).toBe('Brown Bear');
+    expect(onForm()).toBe(true);
   });
 });

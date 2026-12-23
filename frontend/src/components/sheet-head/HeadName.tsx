@@ -52,7 +52,8 @@ export default function HeadName({ name, type, pill, rings, buttons, creature }:
   // Nothing but the name in the whole head: 16 px of ink above and below it, the owner gives 12 of the upper ones.
   const bare = !typed && !rings && !buttons;
   return (
-    <div ref={box} data-head-name className={cn('grid min-h-11 grid-cols-[minmax(0,1fr)_auto] content-center gap-x-2', wide && !creature && 'grid-rows-[minmax(2.75rem,auto)_auto]', bare && 'only:min-h-0 only:pt-1 only:pb-4')}>
+    // Wrapped under the rings, the type line stays 12 px under the name: the rings overhang the name's capitals, 16 px from the top.
+    <div ref={box} data-head-name className={cn('grid grid-cols-[minmax(0,1fr)_auto] gap-x-2', wide && !creature ? 'pt-1 pb-[0.15625rem]' : 'min-h-11 content-center', bare && 'only:min-h-0 only:pt-1 only:pb-4')}>
       <div className="col-start-1 row-start-1 flex min-w-0 items-start gap-2 self-center">
         <h2 className={cn('min-w-0 font-body text-2xl leading-[1.875rem] font-bold break-words text-ink', INK)}>{name}</h2>
         {pill && (

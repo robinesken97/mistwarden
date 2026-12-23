@@ -376,6 +376,8 @@ export default function SheetHeadDev() {
         <Shrunk id="shrunk-widest" title="Shrunk, widest" name="Ilse" hp={{ current: 104, max: 104, temp: 12 }} ac={15} turn={{ ...FRESH, action: { left: 1, label: '1 attack', extra: 1 } }} />
         <Shrunk id="shrunk-long" title="Shrunk, long name" name="Seraphina Quillon Vanderbergen" hp={{ current: 104, max: 104, temp: 12 }} ac={15} turn={FRESH} />
         <Shrunk id="shrunk-peace" title="Shrunk, outside a fight" name="Aldric" hp={{ current: 38, max: 44 }} ac={18} />
+        {/* kleinfragen/frage-4 B, lower: its sketch keeps the turn's symbols, the sheet leaves them out at 0 hit points. */}
+        <Shrunk id="shrunk-down" title="Shrunk, dying" name="Maren of the Marsh" hp={{ current: 0, max: 31, word: 'Dying' }} ac={15} turn={FRESH} />
       </main>
     </LayoutProvider>
   );

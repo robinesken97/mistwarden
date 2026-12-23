@@ -66,10 +66,13 @@ export interface ConcentrationCheck {
 export interface DeathSaveLive {
   /** This character's turn at 0 hit points, for its owner: Roll death save, or a d20 rolled by hand. */
   due: boolean;
+  /** The viewer is the character's owner, not the DM looking on. */
+  own?: boolean;
   roll?: () => void;
   rollByHand?: (d20: number) => void;
   /** A proposal to accept (suggest), what to mark (manual) or what was applied (auto). */
-  pending: { text: string; accept?: () => void } | null;
+  /** `title` and `line`: a rolled d20's proposal in two lines. */
+  pending: { text: string; title?: string; line?: string; accept?: () => void } | null;
   dismiss: () => void;
 }
 
@@ -83,6 +86,8 @@ export interface SheetLive {
   hitPoints: (kind: 'damage' | 'heal' | 'temp', amount: number, critical?: boolean, against?: { type: DamageType } & HitTraits) => void;
   setMaxHitPoints: (maximum: number) => void;
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
+  /** Both counts back to none, for marks left over above 0 hit points. */
+  clearDeathSaves?: () => void;
   markSlot: (pool: SlotPool, use: boolean) => void;
   cast: (request: CastRequest) => void | Promise<unknown>;
   /** A spell added or removed (utils/sheetSpells): saved on the sheet as stored now. */
