@@ -1,44 +1,49 @@
 // Added for Mistwarden on 2026-12-23.
 /** The Spells tab: the figures, the action filter, a group per level with its slots, and what the old spell block could do. */
 
-import { useId, useLayoutEffect, useState } from 'react';
+import { useCallback, useId, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { BookOpen, ShieldCheck } from 'lucide-react';
+import { BookOpen, MoreHorizontal, ShieldCheck } from 'lucide-react';
 import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { ArmorNoCasting, castBlockOf, castingTimeOf, spellCost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import type { TabProps } from '@/components/sheet/types';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
-import { BlockHeader, Button, DieIcon } from '@/components/ui';
+import { BlockHeader, Button, DieIcon, Select } from '@/components/ui';
+import Tooltip from '@/components/ui/Tooltip';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { SEGMENT_BUTTON, SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import type { Ability } from '@/utils/levelUp';
 import { abilityCode } from '@/utils/libraryRowMeta';
+import { breakdownText } from '@/utils/breakdownText';
 import { cn } from '@/utils/cn';
 import { sheetModifiers } from '@/utils/rules/effects';
 import {
-  fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting, spellcastingAbilityKey,
+  fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC, fifthEditionSpellSaveDCBreakdown, hasSpellcasting, spellcastingAbilityKey,
 } from '@/utils/rules/fifthEdition';
 import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
 import { classSymbol } from '@/utils/libraryRowContent';
-import SpellLine from './SpellLine';
+import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
+const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
-function Figure({ label, icon, value, onClick }: { label: string; icon: React.ReactNode; value: React.ReactNode; onClick?: () => void }) {
+function Figure({ label, icon, value, onClick, parts }: { label: string; icon: React.ReactNode; value: React.ReactNode; onClick?: () => void; parts?: string }) {
   const Tag = onClick ? 'button' : 'div';
-  return (
+  const figure = (
     <Tag {...(onClick && { type: 'button' as const, onClick })} data-figure={label}
       className={cn('flex min-w-0 flex-col items-center gap-1', onClick && 'min-h-11 rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand')}>
       <span className="flex h-5 items-center gap-1.5 text-2xl leading-5 font-bold whitespace-nowrap text-ink">{value}</span>
       <span className="flex h-5 items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5">{icon}<span className={TRIM}>{label}</span></span>
     </Tag>
   );
+  // A press or the pointer shows what the figure is made of, as the old block's tiles spelled out.
+  return parts ? <Tooltip content={parts} tap className="flex justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">{figure}</Tooltip> : figure;
 }
 
 /** A head's slots: a dot each (pressed, it spends or frees one by hand), then how many are left. */
@@ -73,7 +78,6 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const [filter, setFilter] = useState<SpellFilter>('all');
   /** Prepare mode's choices by spell (spellKey); null outside it. Nothing is saved before Done. */
   const [draft, setDraft] = useState<ReadonlyMap<string, boolean> | null>(null);
-  const [hidden, setHidden] = useState(false);
   const [recover, setRecover] = useState<SlotPool[]>([]);
   const castBlockId = useId();
   const formNoteId = useId();
@@ -93,6 +97,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     ? levelGroups(undefined, preparable, 'all')
     : levelGroups(data.spellcasting, rows, filtered, data.concentration?.spell);
   const hasCosts = rows.some((row) => spellCost(castingTimeOf(row)));
+  const extras = EXTRA_FILTERS.filter(([key]) => rows.some((row) => row.spell[key]));
   const castBlock = castBlockOf(data, live, castBlockId, core.castOutOfUse?.off ? { id: formNoteId } : undefined);
   const mods = sheetModifiers(data);
   const saveDC = fifthEditionSpellSaveDC(data);
@@ -106,7 +111,14 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   // The closing buttons stand under the scrolling list, not in it (and not under its fade).
   const foot = root?.closest('[role=tabpanel]')?.parentElement;
   // Outside the tab they must leave with it: the tab stays mounted, hidden, while another is shown.
-  useLayoutEffect(() => { setHidden(!!root?.closest('[hidden]')); });
+  const hidden = useSyncExternalStore(
+    useCallback((changed: () => void) => {
+      const observer = new MutationObserver(changed);
+      if (root?.parentElement) observer.observe(root.parentElement, { attributes: true, attributeFilter: ['hidden'] });
+      return () => observer.disconnect();
+    }, [root]),
+    () => !!root?.closest('[hidden]'),
+  );
 
   const close = (save: boolean) => {
     if (save) for (const { index, name, on } of state.changes) live?.setPrepared(index, name, on);
@@ -139,9 +151,10 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
 
       {/* 26 px: the figures' own line box then puts 28 px of ink under the tabs, as drawn. */}
       {casts && !preparing && (
-        <div className="mt-[1.625rem] grid auto-cols-fr grid-flow-col">
-          <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} />
-          <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} />
+        // Three figures: the middle one on the row's middle, the other two flush.
+        <div className={cn('mt-[1.625rem] grid auto-cols-fr grid-flow-col', !(ability && prepares) && ability && '[&>:first-child]:justify-start [&>:first-child>*]:items-start [&>:last-child]:justify-end [&>:last-child>*]:items-end')}>
+          <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} parts={breakdownText(fifthEditionSpellSaveDCBreakdown(data), 'score')} />
+          <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} parts={breakdownText(fifthEditionSpellAttackBreakdown(data))} />
           {ability && (
             <Figure label="Ability" value={<><AbilityIcon ability={ability} size={18} /><span className={TRIM}>{abilityCode(ability)}</span></>}
               icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>} />
@@ -161,15 +174,25 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
         </p>
       )}
 
-      {hasCosts && !preparing && (
-        <div role="group" aria-label="Show spells" className={cn('mt-4 flex', SEGMENT_TRACK)}>
-          {FILTERS.map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
-              className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5', filter === value ? SEGMENT_ON : SEGMENT_OFF)}>
-              {value !== 'all' && <TurnSymbol slot={value} size={16} />}
-              <span className={SEGMENT_LABEL}>{label}</span>
-            </button>
-          ))}
+      {(hasCosts || extras.length > 0) && !preparing && (
+        <div className="mt-4 flex items-center gap-2">
+          <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
+            {FILTERS.map(([value, label]) => (
+              <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
+                className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5', filter === value ? cn(SEGMENT_ON, 'bg-brand-ink/22 [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
+                {value !== 'all' && <TurnSymbol slot={value} size={16} />}
+                <span className={SEGMENT_LABEL}>{label}</span>
+              </button>
+            ))}
+          </div>
+          {/* Ritual and Concentration have no segment: the "..." holds them, and picking the chosen one again clears it. */}
+          {extras.length > 0 && (
+            <Select asButton aria-label="More spell filters" value={extras.some(([v]) => v === filter) ? filter : ''} onPick={(v) => setFilter(filter === v ? 'all' : v as SpellFilter)}
+              display={<MoreHorizontal aria-hidden="true" className={cn('size-5', extras.some(([v]) => v === filter) && 'text-brand-ink')} />}
+              className="w-11! flex-none px-0!">
+              {extras.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </Select>
+          )}
         </div>
       )}
 
@@ -188,8 +211,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {!preparing && heldElsewhere && (
         <RowGroup as="div">
           <BlockHeader tone="sub">Concentration</BlockHeader>
-          <SheetRow symbol={<StateIcon name="concentrating" size={20} />} tone="concentration" title={heldElsewhere.spell}
-            parts={heldElsewhere.duration ? [heldElsewhere.duration] : undefined}
+          <SheetRow symbol={<SpellSymbol row={{ spell: { name: heldElsewhere.spell, level: 0, prepared: true, ritual: false, concentration: true }, linked: null, index: -1 }} />} tone={ringOf({ name: heldElsewhere.spell })} title={heldElsewhere.spell}
+            parts={[<><StateIcon name="concentrating" size={18} className="mr-1.5 inline text-spirit-ink" />Concentration</>, ...(heldElsewhere.duration ? [heldElsewhere.duration.replace(/^concentration,?\s*/i, '')] : [])]}
             trailing={live && <SheetRowButton aria-label={`End concentration on ${heldElsewhere.spell}`} onClick={live.endConcentration}>End</SheetRowButton>} />
         </RowGroup>
       )}

@@ -3,7 +3,7 @@
 
 import { cloneElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
+import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, Shield, ShieldCheck } from 'lucide-react';
 import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -17,7 +17,7 @@ import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import { RollEntry } from '@/components/ui';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
@@ -32,6 +32,7 @@ import { readDamageType, type SourcedModifier } from '@/utils/rules/effects';
 import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { spellKind } from '@/utils/spellKinds';
 import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { markOf, type SpellsRow } from './model';
@@ -40,7 +41,20 @@ const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-function SpellSymbol({ row }: { row: SpellsRow }) {
+/** A spell without an effect has the row's own quiet ring. */
+export function ringOf(spell: Parameters<typeof spellKind>[0]) {
+  const kind = spellKind(spell);
+  return kind === 'plain' ? undefined : kind;
+}
+
+/** "Fire damage"; null for a type the app does not know. */
+function kindWord(type: string) {
+  const known = readDamageType(type);
+  if (!known) return null;
+  return `${damageTypeName(known)} damage`;
+}
+
+export function SpellSymbol({ row }: { row: SpellsRow }) {
   const { icon: Icon, src, damage } = spellSymbol({ ...row.spell, ...row.linked, school: row.linked?.school ?? row.spell.school });
   if (Icon) return <Icon aria-hidden="true" />;
   if (damage) return <DamageTypeIcon type={damage} size={20} />;
@@ -94,9 +108,16 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const parts: React.ReactNode[] = [];
   if (innate) parts.push(innate.source);
   // The lock and one word: with "Always prepared" spelled out, the line wraps beside Concentration.
-  else if (!prepare && spell.alwaysPrepared && spell.level > 0) parts.push(<><Lock role="img" aria-label="Always" className={PART} />Prepared</>);
+  else if (!prepare && spell.alwaysPrepared && spell.level > 0) parts.push(<><Lock className={PART} aria-hidden="true" />Always</>);
+  // Opened, the facts below say casting time, range and duration.
   const length = spellCost(time);
-  if (length && !length.cost) parts.push(`${length.label} to cast`);
+  if (length && !length.cost && !open) parts.push(`${length.label} to cast`);
+  // Only what the effect's own data says in a flat number.
+  for (const mod of srdSpellEffect(spell.name)?.modifiers ?? []) {
+    if (mod.kind !== 'bonus' || typeof mod.amount !== 'number') continue;
+    if (mod.target === 'ac') parts.push(<><Shield className={PART} aria-hidden="true" />+{mod.amount} AC</>);
+    if (mod.target === 'hpMax') parts.push(`+${mod.amount} hit points`);
+  }
   if (dice) {
     // Darts and rays are each their own dice.
     const each = !cast.heal && (linked?.projectiles ?? 1) > 1 ? `${linked!.projectiles} \u00d7 ` : '';
@@ -112,7 +133,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const lasts = !dice && !save && !spell.concentration && duration && !/instant/i.test(duration) ? duration : null;
   // Key facts only (the sketch): beside where it is from stands one fact more, and a running spell says no more than that.
   const sourced = !!innate || (!!spell.alwaysPrepared && spell.level > 0);
-  const more = () => !running && !(sourced && parts.length > 1);
+  const more = () => !open && !running && !(sourced && parts.length > 1);
   // The sketch: how long stands before Touch and Self, after a distance.
   if (lasts && touch && more()) parts.push(lasts);
   if (reach && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
@@ -158,8 +179,8 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
         <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)}
           label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
           onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll}>
-          {/* A known type stands behind the dice: the line says only what that does not. */}
-          {readDamageType(part.type) ? null : <DamageTypeName type={part.type} />}
+          {/* Its purpose under it, as the attack's button has one. A known type's symbol already stands behind the dice. */}
+          {kindWord(part.type) ?? <DamageTypeName type={part.type} />}
         </RollEntry>
       ))}
       {end && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
@@ -183,7 +204,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
 
   return (
     <>
-      <SheetRow symbol={<SpellSymbol row={row} />} tone={spellKind({ ...linked, name: spell.name })} mark={markOf(time)} title={spell.name}
+      <SheetRow symbol={<SpellSymbol row={row} />} tone={ringOf({ ...linked, name: spell.name })} mark={markOf(time)} title={spell.name}
         parts={parts} trailing={trailing} dim={!prepare && !running && (unprepared || !!offReason)} open={open} onToggle={onToggle}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}

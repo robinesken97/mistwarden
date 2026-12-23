@@ -49,7 +49,7 @@ describe('the figures, groups and rows', () => {
     for (const text of ['14', '+6', '5/5', '1st level', '3 of 4', '2nd level', '2 of 2']) expect(within(tab).getByText(text)).toBeInTheDocument();
     expect(row('Cure Wounds').getByRole('img', { name: 'Healing' })).toBeInTheDocument();
     expect(row('Bless').getByText('Running')).toBeInTheDocument();
-    expect(row('Sanctuary').getByRole('img', { name: 'Always' })).toBeInTheDocument();
+    expect(row('Sanctuary').getByText('Always')).toBeInTheDocument();
   });
 
   it('keeps one action type with the filter', async () => {
@@ -72,6 +72,41 @@ describe('the figures, groups and rows', () => {
   it('says when nothing is recorded', async () => {
     await open(caster('sp-empty'), { live: live() });
     expect(screen.getByText('No spells recorded.')).toBeInTheDocument();
+  });
+});
+
+describe('the second line and the figures', () => {
+  it('says the flat number an effect\u2019s data has, and drops what the opened row\u2019s facts repeat', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    expect(row('Aid').getByText('+5 hit points')).toBeInTheDocument();
+    expect(row('Shield of Faith').getByText(/\+2 AC/)).toBeInTheDocument();
+    expect(row('Aid').queryByText('30 ft', { exact: false })).not.toBeNull();
+    await userEvent.click(button('Aid'));
+    expect(row('Aid').queryByText('30 ft', { exact: true })).toBeNull();
+  });
+
+  it('spells out the save DC and the attack on a press', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await userEvent.click(screen.getByText('Save DC'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('8 + Proficiency +3 + Charisma +3 = 14');
+  });
+
+  it('filters rituals and concentration from the "..." and clears them there', async () => {
+    await open(caster('sp-wizard'), { live: live() });
+    const more = () => screen.getByRole('combobox', { name: /More spell filters/ });
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('option', { name: 'Ritual' }));
+    expect(screen.getByRole('button', { name: 'Find Familiar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fireball' })).toBeNull();
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('option', { name: 'Ritual' }));
+    expect(screen.getByRole('button', { name: 'Fireball' })).toBeInTheDocument();
+  });
+
+  it('gives the damage button of an opened spell its purpose', async () => {
+    await open(caster('sp-wizard'), { live: live(), onRoll: vi.fn() });
+    await userEvent.click(button('Fire Bolt'));
+    expect(row('Fire Bolt').getByText('Fire damage')).toBeInTheDocument();
   });
 });
 

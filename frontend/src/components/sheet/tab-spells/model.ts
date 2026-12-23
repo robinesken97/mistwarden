@@ -9,7 +9,7 @@ import type { InnateSpell } from '@/utils/rules/effects';
 import { countsAsPrepared, isPrepared, slotChips, spellIsToPrepare } from '@/utils/rules/fifthEdition';
 import { levelName, type SlotPool } from '@/utils/sheetMechanics';
 
-export type SpellFilter = 'all' | Cost;
+export type SpellFilter = 'all' | Cost | 'ritual' | 'concentration';
 
 export interface SpellsRow {
   spell: Spell;
@@ -61,7 +61,8 @@ export const levelOf = (row: SpellsRow) => row.innate?.level ?? row.spell.level;
  */
 export function levelGroups(spellcasting: Spellcasting | undefined, rows: readonly SpellsRow[], filter: SpellFilter, held?: string): LevelGroup[] {
   const chips = slotChips({ spellcasting });
-  const shown = rows.filter((row) => filter === 'all' || row.spell.name === held || spellCost(castingTimeOf(row))?.cost === filter);
+  const shown = rows.filter((row) => filter === 'all' || row.spell.name === held
+    || (filter === 'ritual' || filter === 'concentration' ? row.spell[filter] : spellCost(castingTimeOf(row))?.cost === filter));
   const levels = [...new Set([...shown.map(levelOf), ...(filter === 'all' ? chips.map((chip) => chip.level) : [])])].sort((a, b) => a - b);
   return levels.map((level) => ({
     level,
