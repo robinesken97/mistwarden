@@ -7,7 +7,7 @@ import { ON_BRAND } from './types';
 
 const TONE = {
   concentration: 'border-spirit-ink text-spirit-ink',
-  harm: 'border-ring-harm text-ink',
+  harm: 'border-ring-harm text-ring-harm',
   /** Neither helps nor harms (Wild Shape). */
   plain: 'border-ring-plain text-ring-plain',
   /** Held and ready to spend (Heroic Inspiration): a filled disc. */
