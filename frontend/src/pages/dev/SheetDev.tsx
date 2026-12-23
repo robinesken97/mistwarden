@@ -113,12 +113,12 @@ useGameStore.setState({
   ],
 });
 
-for (const c of CASES.filter((c) => c.fight)) {
-  useGameStore.getState().setCombatState({
-    active: true, round: 1, currentTokenId: 'token',
-    combatants: [{ tokenId: 'token', mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } }],
-  });
-}
+// One fight with every case that stands in it, so that each has its turn line.
+const fighting = CASES.filter((c) => c.fight);
+useGameStore.getState().setCombatState({
+  active: true, round: 1, currentTokenId: 'Aldric',
+  combatants: fighting.map((c) => ({ tokenId: c.character.id, mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } })),
+});
 
 export default function SheetDev() {
   const [ready, setReady] = useState(false);
