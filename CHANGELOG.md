@@ -5,7 +5,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (the table's frame on a computer and an iPad)
-- The map runs to every edge of the screen. The title and the buttons sit in two cards at the top; the tabs, the panel and the map's tools float over the map as cards of one kind, and the tabs are only as tall as their entries. On an upright iPad the panel rises from below as a sheet, at most 480 px wide.
+- The map runs to every edge of the screen. The title and the buttons sit in two cards at the top; the tabs, the panel, the map's tools and an opened stat block float over the map as cards of one kind, the tabs are only as tall as their entries, and the tools are a little larger for a mouse. On an upright iPad the panel rises from below as a sheet, at most 480 px wide.
 - Opening or closing a panel no longer moves or resizes the map. Fit map, zooming and stepping to a token use the part of the map that is not covered.
 - A token dragged with the mouse across one of these cards stays in your hand; dropped on a card it goes back.
 - The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.

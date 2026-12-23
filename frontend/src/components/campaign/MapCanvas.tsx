@@ -5406,7 +5406,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     </>
   );
   // ── The wide layout's rail (map/MapRail.tsx), and what it opens ──
-  // One column of 40 px cells (44 on a touch screen), or two where one does
+  // One column of 44 px cells (40 on a phone layout with a mouse), or two where one does
   // not fit the map's height (map/railLayout.ts); its cells are in rem, so
   // a 4K screen's larger text scales them, and the sums with them.
   const rootScale = useMemo(
@@ -5415,7 +5415,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [canvasSize.width],
   );
-  const railCellPx = (coarsePointer ? 44 : 40) * rootScale;
+  // The floating tools card's cells are 44 px for a mouse too.
+  const railCell = compact && !coarsePointer ? 40 : 44;
+  const railCellPx = railCell * rootScale;
   const mapToolsShown = !!currentMap && !paint.on;
   const railToolCount = (mapToolsShown ? 4 + (drawOffered ? 1 : 0) : 0) + (isGM ? 1 : 0);
   const railGmCount = isGM && currentMap ? 2 : 0;
@@ -5429,7 +5431,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railBottom = mapCover.bottom + (compact ? dockHeight ?? 0 : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
-  const railPx = railWidth(railTwoCol ? 2 : 1, coarsePointer ? 44 : 40) * rootScale;
+  const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
   const statSlots = !compact && openArea.width >= 800 ? 2 : 1;
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);

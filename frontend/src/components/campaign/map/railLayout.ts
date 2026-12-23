@@ -2,7 +2,7 @@
 // The wide layout's map rail: one column of cells on the map's right edge,
 // or two balanced columns where one does not fit the map's height.
 //
-// Cells are 40 px with a mouse and 44 on a touch screen, 4 apart, with 4 of
+// Cells are 44 px (40 on a phone layout with a mouse), 4 apart, with 4 of
 // padding; a line between groups adds 1 px and one more gap. The rule
 // (layout spec): one column, unless its height plus 16 px is more than the
 // map is tall. Then the tools go in the inner column and the view and the

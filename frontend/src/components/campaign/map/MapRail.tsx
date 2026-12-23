@@ -117,6 +117,9 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
   );
 }
 
+/** The floating card's cells: 44 px for a mouse too, 20 px icons in secondary ink (app-rahmen). */
+const FLOATING_CELLS = '[&_[data-rail-cell]>button]:size-11 [&_[data-rail-cell]>button]:rounded-xl [&_[data-rail-cell]>button.text-ink]:text-ink-secondary [&_[data-rail-cell]>button>svg]:size-5 [&_[data-rail-zoom]]:size-11 [&_[data-rail-zoom]]:rounded-xl';
+
 const READOUT = 'flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px] text-[0.8125rem] leading-4 text-ink-secondary tabular-nums';
 
 /** The zoom in percent; a click lets any zoom be typed (Enter sets it, Escape leaves it). */
@@ -129,6 +132,7 @@ export function RailZoom({ zoom, onSet }: { zoom: number; onSet: (percent: numbe
       <input
         autoFocus
         aria-label="Zoom in percent"
+        data-rail-zoom=""
         inputMode="numeric"
         defaultValue={percent}
         onFocus={(e) => e.currentTarget.select()}
@@ -147,7 +151,7 @@ export function RailZoom({ zoom, onSet }: { zoom: number; onSet: (percent: numbe
     );
   }
   return (
-    <button type="button" aria-label={`Zoom ${percent}%, click to type a zoom`} onClick={() => setEditing(true)}
+    <button type="button" data-rail-zoom="" aria-label={`Zoom ${percent}%, click to type a zoom`} onClick={() => setEditing(true)}
       className={`${READOUT} hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand`}>
       {percent}%
     </button>
@@ -248,7 +252,7 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
         'z-30 flex gap-1 p-1',
         slim
           ? 'rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs'
-          : cn(TABLE_CARD, '[&_[data-rail-cell]>button]:rounded-xl [&_[data-on]]:bg-fill-on [&_[data-on]]:text-brand-ink [&_[data-on]]:shadow-none'),
+          : cn(TABLE_CARD, FLOATING_CELLS, '[&_[data-on]]:bg-fill-on [&_[data-on]]:text-brand-ink [&_[data-on]]:shadow-none'),
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
       )}
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
