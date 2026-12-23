@@ -138,6 +138,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     };
     const bad = Object.entries(SOURCES).flatMap(([file, source]) => [...source.matchAll(TAG)].flatMap((m) => {
       const cn = /\sclassName=(?:"([^"]*)"|\{([^{}]*)\})/.exec(attrsAt(source, m.index + m[0].length));
+      // The switch under an attack (Divine Smite) is lower than a row: the owner's sketch draws it so (bogen-final, 2026-12-22).
+      if (file.endsWith('/tab-sheet/fight/AttackBlock.tsx') && source.includes('data-attack-switch') && (cn?.[1] ?? '').startsWith('min-h-11! py-0! ')) return [];
       return cn && OVERRIDE.test(cn[1] ?? cn[2]) ? [`${file}: <${m[1]} className=${cn[1] ?? cn[2]}>`] : [];
     }));
     expect(bad).toEqual([]);
