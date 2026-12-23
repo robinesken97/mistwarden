@@ -51,7 +51,7 @@ function stubWidth(wide: boolean) {
   }));
 }
 
-function renderTable({ isOwner = false, layout }: { isOwner?: boolean; layout?: 'phone' | 'tablet' } = {}) {
+function renderTable({ isOwner = false, layout, status }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
@@ -59,7 +59,7 @@ function renderTable({ isOwner = false, layout }: { isOwner?: boolean; layout?: 
   };
   render(
     <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, party: <div>Party part</div> }}>
-      <DesktopTable layout={layout} campaign={campaign} isOwner={isOwner} {...props} />
+      <DesktopTable layout={layout} campaign={status ? ({ ...campaign, status } as Campaign) : campaign} isOwner={isOwner} {...props} />
     </TableHosts>,
   );
   return props;
@@ -206,19 +206,28 @@ describe('the dock', () => {
     expect(panel()).toHaveClass('fixed');
   });
 
-  it('opens at 40 % on a tablet, as before', () => {
+  it('opens the tall sheet on a tablet without a saved size, 662 px', () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Gallery'));
+    expect(dockSize()).toBe('tall');
+    expect(panel().style.height).toBe('41.375rem');
+  });
+
+  it('keeps the size the user saved when a tablet opens a tab', () => {
+    localStorage.setItem('mistwarden.tableDock', JSON.stringify({ open: false, party: false, size: 'mid' }));
     renderTable({ layout: 'tablet' });
     fireEvent.click(tab('Gallery'));
     expect(dockSize()).toBe('mid');
+    localStorage.removeItem('mistwarden.tableDock');
   });
 
   it("gives a tablet's Library sheet the dock's grip and size, and a phone's none", () => {
     renderTable({ layout: 'tablet' });
     fireEvent.click(tab('Documents'));
     const sheet = screen.getByRole('dialog', { name: 'Documents' });
-    expect(sheet.dataset.dockSize).toBe('mid');
-    fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
     expect(sheet.dataset.dockSize).toBe('tall');
+    fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    expect(sheet.dataset.dockSize).toBe('mid');
     cleanup();
     renderTable({ layout: 'phone' });
     act(() => openLibrary('documents'));
@@ -260,6 +269,16 @@ describe('what lies over the map', () => {
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
     fireEvent.click(tab('Gallery'));
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
+  });
+
+  it('takes a player’s paused banner under the top cards, and gives the room back with it', () => {
+    layOut();
+    state.role = 'PLAYER';
+    renderTable({ status: 'PAUSED' });
+    // The cards end at 60; the banner is 52 tall and stands 8 under them.
+    expect(cover().top).toBe(120);
+    cleanup();
+    expect(useTableChrome.getState().banner).toBe(0);
   });
 
   it('leaves the map’s box as it is when a panel opens on the wide layout', () => {

@@ -229,8 +229,9 @@ export interface MapRailProps {
 
 /**
  * The rail: the view's cells, the tools' and the GM's layers, in one column
- * with a line between groups, or in two (`twoColumns`): the tools inside,
- * the view and the GM's layers outside.
+ * with a line between groups, or in two (`twoColumns`). The floating card's
+ * two read as its one column does: down the left one, then down the right. A
+ * phone's have the tools inside, the view and the GM's layers outside.
  */
 export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
   const groups = [view, tools, gm].map((g) => g.filter(Boolean));
@@ -241,6 +242,13 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
     </div>
   );
   const [v, t, g] = groups;
+  const columns = () => {
+    if (!twoColumns) return column(groups, 'one');
+    if (slim) return [column([t], 'inner'), column([v, g], 'outer')];
+    let room = Math.ceil(groups.flat().length / 2);
+    const left = groups.map((group) => { const cells = group.slice(0, room); room -= cells.length; return cells; });
+    return [column(left, 'left'), column(groups.map((group, i) => group.slice(left[i].length)), 'right')];
+  };
   const rail = (
     <nav
       aria-label="Map tools"
@@ -258,7 +266,7 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
     >
       {hint}
-      {twoColumns ? [column([t], 'inner'), column([v, g], 'outer')] : column([v, t, g], 'one')}
+      {columns()}
     </nav>
   );
   if (!centred) return rail;

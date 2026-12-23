@@ -23,9 +23,10 @@
 // - phone-landscape (a phone on its side): the tabs in the top bar, a
 //   panel opening on the left.
 //
-// A docked panel opens at 40 % of the screen (on a phone tall, as 40 % showed
-// little under the header; 2026-12-06), tapping its tab again folds it, and a
-// tablet's grip drags it between folded, 40 % and 60 %, kept per device
+// A docked panel opens tall (a tablet's sheet 662 px as the sketch draws it,
+// or as much as the top cards leave; a phone's up to the screen's top, as 40 %
+// showed little under the header, 2026-12-06), tapping its tab again folds it,
+// and a tablet's grip drags it between folded, 40 % and tall, kept per device
 // (useDockPanel). The map keeps its size and view under whatever opens over
 // it; its controls stand clear (tableChromeStore's mapCover).
 //
@@ -95,6 +96,8 @@ const mapmakerSlot = (el: HTMLElement | null) => { useTableChrome.setState({ map
 const EDGE_LEFT = 'left-[max(0.5rem,env(safe-area-inset-left))]';
 const EDGE_RIGHT = 'right-[max(0.5rem,env(safe-area-inset-right))]';
 /** A tablet's sheet from below: a card of its own over the tab card, centred, the map in sight beside it. */
+/** A tablet's tall sheet, as the upright sketch draws it: 662 px. */
+const TABLET_TALL_REM = 41.375;
 const TABLET_SHEET = cn(TABLE_CARD, 'absolute mx-auto flex max-w-[30rem] flex-col overflow-hidden', EDGE_LEFT, EDGE_RIGHT);
 const COVER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
@@ -258,7 +261,7 @@ export default function DesktopTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docked]);
 
-  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at 40 %, a phone's tall. */
+  /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at its last size, a phone's tall. */
   const selectTab = (tab: WideTab) => {
     // Scenes, Library and Documents show a Library panel: pressed again it closes and folds, as an open tab folds.
     if (LIBRARY_TABS.includes(tab)) {
@@ -274,7 +277,7 @@ export default function DesktopTable({
       return;
     }
     if (isSessionTab(tab)) setSessionTab(tab);
-    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', size: layout === 'phone' ? 'tall' : 'mid' });
+    if (docked && !panel.open) dock.choose({ open: true, party: tab === 'party', ...(layout === 'phone' && { size: 'tall' }) });
     else panel.choose({ open: true, party: tab === 'party' });
   };
 
@@ -331,12 +334,16 @@ export default function DesktopTable({
   const drag = useRef<{ y: number; height: number; moved: boolean } | null>(null);
   /** What the docked panel stands on: a phone's tab row, a tablet's tab card and the 8 px round it. */
   const tabRows = layout === 'phone' ? DOCK_TABS.phone : TABLET_SHEET_FOOT;
+  /** The top cards and the 8 px under them, which the sheet stays below. */
+  const underTopCards = useTableChrome((st) => st.mapCover.top) + 8;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
   const snapHeights = () => {
     const room = area.current?.clientHeight ?? 0;
     const tabs = room - (dockPanel.current ? dockPanel.current.offsetTop + dockPanel.current.offsetHeight : room);
-    const share = (f: number) => Math.min(room - tabs, Math.round(window.innerHeight * f) - tabs);
-    return { mid: share(0.4), tall: layout === 'phone' ? room - tabs : share(0.6) };
+    const mid = Math.min(room - tabs, Math.round(window.innerHeight * 0.4) - tabs);
+    if (layout === 'phone') return { mid, tall: room - tabs };
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return { mid, tall: Math.min(room - underTopCards - tabs, TABLET_TALL_REM * rem) };
   };
   // ── A Library panel on the dock: a sheet over a backdrop; Back, Escape, the
   // backdrop and its × close it, and a tab shows its own panel in its place.
@@ -408,7 +415,8 @@ export default function DesktopTable({
     // A phone's tall panel covers the header too, up to the screen's top (Robin, 2026-12-07); see phoneFull below.
     // On a phone a panel is always full height, up to the screen's top over the header; no grip, its X closes it (Robin, 2026-12-07).
     if (layout === 'phone') return { bottom: tabRows, top: 'env(safe-area-inset-top)' };
-    return { bottom: tabRows, height: `calc(${dock.size === 'tall' ? 60 : 40}dvh - ${tabRows})` };
+    if (dock.size === 'mid') return { bottom: tabRows, height: `calc(40dvh - ${tabRows})` };
+    return { bottom: tabRows, height: `${TABLET_TALL_REM}rem`, maxHeight: `calc(100% - ${underTopCards}px - ${tabRows})` };
   };
 
   const aiOffered = isGM && serverConfig?.ai?.enabled === true;
@@ -426,7 +434,8 @@ export default function DesktopTable({
       aria-orientation={layout === 'wide' ? 'vertical' : 'horizontal'}
       className={cn(
         'flex shrink-0',
-        layout === 'wide' && cn(TABLE_CARD, 'absolute top-17 z-[35] max-h-[calc(100%-4.75rem)] w-[4.875rem] flex-col gap-1 overflow-y-auto overscroll-contain p-1 pr-[0.1875rem]', EDGE_LEFT),
+        // Over the panel beside it (z-35): as the sketch, its shadow falls on the panel.
+        layout === 'wide' && cn(TABLE_CARD, 'absolute top-17 z-[36] max-h-[calc(100%-4.75rem)] w-[4.875rem] flex-col gap-1 overflow-y-auto overscroll-contain p-1 pr-[0.1875rem]', EDGE_LEFT),
         layout === 'tablet' && cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[43] h-[3.625rem] items-center px-1', EDGE_LEFT, EDGE_RIGHT),
         layout === 'phone' && cn('border-t border-hairline bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]', DOCK_TABS_CLASS.phone),
         layout === 'phone-landscape' && 'h-full',
@@ -493,7 +502,7 @@ export default function DesktopTable({
 
   // ── The panel: beside the tabs (wide, phone on its side) or in the dock ──
   // Folded it stays laid out and inert: beside the tabs clipped to nothing,
-  // in the dock out of sight at its 40 % height.
+  // in the dock out of sight at its last height.
   const panelBody = (
     <div className="relative min-h-0 flex-1" onScrollCapture={floating ? fadeUnderHead : undefined}>
       {/* The session panels are the page's, moved in here (tableHosts.tsx). */}
@@ -751,9 +760,11 @@ export default function DesktopTable({
 
   // Asking first about work the page holds, such as Paint not saved.
   const toDashboard = () => leavePage('/dashboard');
-  const title = (look: string) => (
-    <h1 className={cn('min-w-0 truncate font-bold', look)} title={campaign.name}>
-      {campaign.name}
+  // The name adds only an ellipsis' room to its card's narrowest width (the
+  // grid's column), so it is the first thing a crowded top bar shortens.
+  const title = (box: string, look: string) => (
+    <h1 className={cn('grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]', box)} title={campaign.name}>
+      <span className={cn('truncate font-bold', look)}>{campaign.name}</span>
     </h1>
   );
   // Only while not connected: connecting, offline, or an error with Retry.
@@ -761,8 +772,10 @@ export default function DesktopTable({
 
   const topCards = (
     <header ref={titleBar} className={cn('pointer-events-none absolute top-2 z-[41] flex justify-between gap-2', EDGE_LEFT, EDGE_RIGHT)}>
-      {/* On the wide layout the title card ends where the panel does, open or not. */}
-      <div data-table-card className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 min-w-0 items-center gap-2 pl-[0.1875rem] pr-4', layout === 'wide' && 'w-[29.375rem]')}>
+      {/* On the wide layout the title card ends where the panel does, open or not.
+          Short of room, the name gives way first, then the buttons' track. Under
+          768 px a lost connection is its symbol and Retry, without the word. */}
+      <div data-table-card className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only', layout === 'wide' && 'w-[29.375rem]')}>
         <button
           type="button"
           onClick={toDashboard}
@@ -777,7 +790,7 @@ export default function DesktopTable({
           {layout === 'wide' && <span className="[text-box:trim-both_cap_alphabetic]">Dashboard</span>}
         </button>
         {layout === 'wide' && <span className="h-5 w-px shrink-0 bg-ink/20" aria-hidden="true" />}
-        {title('ml-1 py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
+        {title('ml-1', 'py-1.5 font-body text-base text-ink [text-box:trim-both_cap_alphabetic]')}
         {connection}
         {/* At the card's right end where the card is wider than its content. */}
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
@@ -791,7 +804,7 @@ export default function DesktopTable({
           )}
         </span>
       </div>
-      <div data-table-card className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 shrink-0 items-center gap-1 px-[0.1875rem]')}>
+      <div data-table-card className={cn(TABLE_CARD, 'pointer-events-auto flex h-13 min-w-0 items-center gap-1 px-[0.1875rem]')}>
         {barButtons}
       </div>
     </header>
@@ -810,7 +823,7 @@ export default function DesktopTable({
       >
         <ChevronLeft className="w-5.5 h-5.5" aria-hidden="true" />
       </button>
-      {title('mx-1 font-heading text-[17px] leading-6 text-brand-ink')}
+      {title('mx-1', 'font-heading text-[17px] leading-6 text-brand-ink')}
       {connection}
       <StatusChip status={campaign.status} dot />
       <span className="min-w-1 flex-1" />

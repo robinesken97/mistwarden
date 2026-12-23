@@ -3556,10 +3556,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // The carry is still recorded while it is put down, so the hold ends
         // even before a render has caught up with the drag's pick-up.
         const token = useGameStore.getState().tokens[carry.tokenId];
-        // A captured finger or pen lifts on the canvas even with a card over
-        // it: lifted over one (`data-table-card`), the token goes back.
-        const onCard = at && onTableCard(document.elementFromPoint?.(at.e.clientX, at.e.clientY) ?? null);
-        if (token && at && currentMap && !onCard) {
+        // A captured finger or pen lifts on the canvas even with something
+        // over it, and the window hears a mouse anywhere: only on the map
+        // itself is the token put down. Under a card, an overlay or outside
+        // the window (null) it goes back.
+        const under = at && document.elementFromPoint?.(at.e.clientX, at.e.clientY);
+        if (token && at && currentMap && (under === undefined || under === canvasRef.current)) {
           const free = freeCarryAt(at.e, at.gridPoint, carry.pointOffset, token.size);
           const square = carriedSquare({ square: at.gridCoords, offset: carry.offset, free }, token.size, currentMap);
           if (carry.group) putDownGroup(token, carry.group, square, carrySnaps(free));
