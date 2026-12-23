@@ -35,7 +35,7 @@ import { attackGlyph } from './fight/model';
 const FRONT = ['dash', 'disengage', 'dodge'] as const;
 const isFront = (key: TurnRowKey) => (FRONT as readonly string[]).includes(key);
 /** The sketch's `.btn`: 44 px, radius 10, 600, a 20 px symbol 8 px before the word. */
-const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 font-semibold';
+const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
 
 const face = (key: TurnRowKey, name: string) => (
   <span className="flex items-center gap-2">
