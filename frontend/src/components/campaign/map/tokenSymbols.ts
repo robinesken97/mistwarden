@@ -45,9 +45,9 @@ export function tokenLetter(name: string | null | undefined): string {
   return String.fromCodePoint(sent.codePointAt(0)!).toUpperCase();
 }
 
-/** The disc's dark centre and edge, as the approved look has them. */
-export const SYMBOL_DISC_CENTRE = '#3b3752';
-export const SYMBOL_DISC_EDGE = '#15141c';
+/** The disc's fill and the ink of its letter or symbol, as the approved sketch draws them; the map does not follow the theme. */
+export const SYMBOL_DISC_FILL = 'rgb(32, 32, 30)';
+export const SYMBOL_INK = 'rgb(236, 235, 232)';
 /** How much of the disc's width the symbol takes. */
 const SYMBOL_SHARE = 0.66;
 /** A sprite's side in pixels: sharp on a token about 120 screen pixels wide at twice the pixel density. */
@@ -55,10 +55,7 @@ const SPRITE_PX = 256;
 
 /** The dark disc under a symbol or a letter. */
 export function fillSymbolDisc(ctx: CanvasRenderingContext2D, x: number, y: number, r: number): void {
-  const disc = ctx.createRadialGradient(x, y - r * 0.2, 0, x, y, r);
-  disc.addColorStop(0, SYMBOL_DISC_CENTRE);
-  disc.addColorStop(1, SYMBOL_DISC_EDGE);
-  ctx.fillStyle = disc;
+  ctx.fillStyle = SYMBOL_DISC_FILL;
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
   ctx.fill();
@@ -81,8 +78,17 @@ function makeSprite(icon: TokenIcon): void {
     if (!ctx) return;
     const r = SPRITE_PX / 2;
     fillSymbolDisc(ctx, r, r, r);
-    const side = SPRITE_PX * SYMBOL_SHARE;
-    ctx.drawImage(img, r - side / 2, r - side / 2, side, side);
+    const side = Math.round(SPRITE_PX * SYMBOL_SHARE);
+    // The files are white: painted in the ink on a canvas of their own.
+    const symbol = document.createElement('canvas');
+    symbol.width = symbol.height = side;
+    const ink = symbol.getContext('2d');
+    if (!ink) return;
+    ink.drawImage(img, 0, 0, side, side);
+    ink.globalCompositeOperation = 'source-in';
+    ink.fillStyle = SYMBOL_INK;
+    ink.fillRect(0, 0, side, side);
+    ctx.drawImage(symbol, r - side / 2, r - side / 2);
     sprites.set(icon, canvas);
     made++;
     for (const listener of listeners) listener();
