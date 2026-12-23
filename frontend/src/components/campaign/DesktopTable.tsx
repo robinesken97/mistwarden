@@ -73,6 +73,7 @@ import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrar
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import Tooltip from '@/components/ui/Tooltip';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
@@ -834,7 +835,7 @@ export default function DesktopTable({
           TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
           layout === 'wide' && 'w-[29.375rem]',
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
-          // Where a second button narrows it, the time of day is its sun alone, then nothing, so the name keeps its room.
+          // Where a second button narrows it, the time of day is its sun alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
           // The tabs' card takes a sideways phone's middle.
           layout === 'phone-landscape' && '[&_[role=status]_span]:sr-only',
@@ -861,11 +862,13 @@ export default function DesktopTable({
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           {campaign.currentVibe && (
-            <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary @max-[15.5rem]:hidden" title={`Time of Day: ${campaign.currentVibe}`}>
-              <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="sr-only">Time of Day: </span>
-              <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
-            </span>
+            <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
+              <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary">
+                <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span className="sr-only">Time of day: </span>
+                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
+              </span>
+            </Tooltip>
           )}
         </span>
       </div>
