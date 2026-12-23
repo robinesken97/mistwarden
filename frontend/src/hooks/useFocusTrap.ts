@@ -32,6 +32,17 @@ const FOCUSABLE_SELECTORS = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+/**
+ * Whether the last thing the user did was point (mouse, finger, pen). A dialog
+ * opened that way shows no ring on the control it focuses. The browser does
+ * that itself after a click on a button, not after one on a map, a card or a row.
+ */
+let pointed = false;
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', () => { pointed = true; }, true);
+  document.addEventListener('keydown', () => { pointed = false; }, true);
+}
+
 /** An open trap, known by its identity. */
 type OpenTrap = object;
 
@@ -107,7 +118,7 @@ export function useFocusTrap(isOpen: boolean, onClose?: () => void, options: Foc
         container.querySelector<HTMLElement>('[data-autofocus]') ??
         container.querySelector<HTMLElement>(FOCUSABLE_SELECTORS);
       if (first) {
-        first.focus();
+        first.focus(pointed ? { focusVisible: false } : undefined);
       } else {
         // If nothing is focusable, make the container itself focusable
         container.setAttribute('tabindex', '-1');
