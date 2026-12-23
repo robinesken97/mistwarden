@@ -1248,6 +1248,10 @@ select:not([multiple], [size]) {
    group or list of rows, a list in a group), and the line box of a last text. */
 .card-note { margin-top: var(--row-note); text-box: trim-both cap alphabetic; }
 /* The one note under a control (ui/Block Hint, ui/Field's error line): 14/20 (the size is the text-sm of the element, which the touch rules read) like a row's second line, starting at its capitals and ending at its baseline, so a block's 12 px gap is ink to ink. Its colour is the caller's. */
+/* A dialog title beside its 40 px tile: its capitals on the tile's middle, the box as tall as before (28 px lines plus 12). Without text-box
+   (Safari 17) the 28 px line with 6 px round it, half a pixel lower. */
+.modal-title-tile { padding-block: .375rem; }
+@supports (text-box: trim-both cap alphabetic) { .modal-title-tile { text-box: trim-both cap alphabetic; padding-block: calc((2.5rem - 1cap) / 2); } }
 .hint { line-height: var(--row-l2-lh); text-box: trim-both cap alphabetic; text-wrap: pretty; }
 /* Safari 17 has no text-box: the same trim out of the 20 px line box (the air over a 14 px cap line). It sits in a layer so a caller's
    margin utility still wins; the text-box above stays unlayered because a last-child Hint in .card-body depends on it. */

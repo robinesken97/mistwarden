@@ -284,7 +284,8 @@ export function withinReach(a: Pick<Token, 'position' | 'size'>, b: Pick<Token, 
  * shortcut: a character's reach weapon (glaive, whip) is not read off the sheet; it counts 5 ft until the sheet's attacks are read here.
  */
 export function reachFt(token: Pick<Token, 'statBlock'>): number {
-  const text = token.statBlock ? JSON.stringify(token.statBlock) : '';
+  // Not the description: prose about a creature gives it no reach.
+  const text = token.statBlock ? JSON.stringify({ ...token.statBlock, description: undefined }) : '';
   const found = [...text.matchAll(/reach (\d+) ?(?:ft|feet)/gi)].map((m) => Number(m[1]));
   return Math.max(5, ...found);
 }

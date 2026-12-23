@@ -69,6 +69,8 @@ export interface ModalProps {
   titleBelow?: React.ReactNode;
   /** A line under the title of the plain, left-aligned head; several parts are set apart by short hairlines. */
   subtitle?: string | readonly string[];
+  /** A title of one or two lines, 20 px apart and on the tile's middle (the log sketch's questions). */
+  titleCentred?: boolean;
   /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
   /** Off for a phone sheet opened over another sheet (the Party dock), which already shows its grab handle. */
@@ -123,13 +125,13 @@ const HEAD_PARTS = '[&_.library-row-parts>*]:before:top-[calc((1cap-.875rem)/2)]
  * A plain head's title: the icon tile, the title, and under it a line about it (`subtitle`, the cast window's level: title and line
  * stand together on the tile's middle). A popover that is headed like a dialog draws it itself.
  */
-export function DialogHeading({ icon: Icon, iconInk, title, subtitle, titleId, titleIcon, titleRef, baselineRef }: {
-  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string | readonly string[]; titleId?: string; titleIcon?: React.ReactNode;
+export function DialogHeading({ icon: Icon, iconInk, title, subtitle, centred, titleId, titleIcon, titleRef, baselineRef }: {
+  icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string | readonly string[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
   titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
 }) {
   const heading = (
     <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words', CARD_TITLE_CLASS,
-      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : cn('leading-7', Icon ? 'py-1.5' : 'mt-2'), titleIcon != null && 'flex items-start gap-u8')}>
+      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : centred ? 'leading-5 [text-box:trim-both_cap_alphabetic]' : cn('leading-7', !Icon ? 'mt-2' : titleIcon != null ? 'py-1.5' : 'modal-title-tile'), titleIcon != null && 'flex items-start gap-u8')}>
       {titleIcon ? (<>
         {/* As tall as the title's first line, so the icon sits on its middle. */}
         <span aria-hidden="true" className="flex h-7 shrink-0 items-center">{titleIcon}</span>
@@ -142,12 +144,12 @@ export function DialogHeading({ icon: Icon, iconInk, title, subtitle, titleId, t
   return (
     <div data-modal-head="" className="flex gap-u12 min-w-0 items-start">
       {Icon && <TitleTile icon={Icon} ink={iconInk} />}
-      {subtitle ? (
+      {subtitle || centred ? (
         <div className="flex min-h-10 min-w-0 flex-col justify-center gap-3">
           {heading}
           {typeof subtitle === 'string'
             ? <p className="text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>
-            : <PartsLine spoken parts={subtitle} className={HEAD_PARTS} />}
+            : subtitle && <PartsLine spoken parts={subtitle} className={HEAD_PARTS} />}
         </div>
       ) : heading}
     </div>
@@ -237,6 +239,7 @@ export default function Modal({
   panelClassName,
   titleBelow,
   subtitle,
+  titleCentred,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -387,7 +390,7 @@ export default function Modal({
               <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
-                <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
+                <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} centred={titleCentred} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
                 {/* 44 px for every pointer, its middle on the title's first line: with a tile on the tile's middle, as the pixel-checked windows draw it. */}
                 <button

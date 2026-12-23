@@ -15,7 +15,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import type { MenuItem, MenuSubmenu } from '@/components/ui/menu';
+import { moveFocus, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -24,10 +24,14 @@ import { cn } from '@/utils/cn';
 const MENU_W = 240;
 
 const ROW =
-  'flex w-full items-center gap-3 min-h-10 px-4 text-left text-sm text-ink hover:bg-brand/10 ' +
+  'flex w-full items-center gap-3 text-left text-ink hover:bg-brand/10 ' +
   'focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ' +
   'disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:bg-transparent';
-const LIST = 'fixed z-60 py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]';
+const ROW_SIZE = 'min-h-10 px-4 text-sm';
+const PANEL_ROW_SIZE = 'h-8 rounded-lg px-3 text-base';
+const LIST = 'fixed z-60 rounded-xl border border-float-edge bg-surface';
+const LIST_LOOK = 'py-1 shadow-[0_10px_25px_var(--color-canvas)]';
+const PANEL_LIST_LOOK = 'p-1 shadow-[0_12px_32px_rgb(0_0_0/.6)]';
 
 interface ScenesMenuProps {
   /** Names the menu, and the action sheet's title. */
@@ -49,24 +53,15 @@ interface ScenesMenuProps {
   subCaption?: string;
   /** The action sheet's title; `label` by default. */
   sheetTitle?: string;
+  /** The popover as the app's other open menus draw it (MenuPanel): 264 px, rows of 32 with 16 px words. */
+  asPanel?: boolean;
 }
 
-/** Moves the focus among a list's enabled rows with the arrows, Home and End. */
-function moveFocus(e: React.KeyboardEvent<HTMLElement>) {
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-  const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])'));
-  if (rows.length === 0) return;
-  e.preventDefault();
-  const at = rows.indexOf(document.activeElement as HTMLElement);
-  const next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1
-    : e.key === 'ArrowDown' ? (at + 1) % rows.length : (at - 1 + rows.length) % rows.length;
-  rows[next].focus();
-}
-
-export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, opened: given, onClose }: ScenesMenuProps) {
+export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, asPanel, opened: given, onClose }: ScenesMenuProps) {
   const compact = useCompactLayout();
   const coarse = useCoarsePointer();
   const sheet = compact || coarse;
+  const width = asPanel ? 264 : MENU_W;
   const [own, setOpen] = useState(false);
   const open = !!given || own;
   const [sub, setSub] = useState<{ item: MenuSubmenu; top: number } | null>(null);
@@ -90,11 +85,11 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
     const b = given?.rect ?? button.current?.getBoundingClientRect();
     if (!open || sheet || !b || !list.current) return;
     const height = list.current.offsetHeight;
-    const left = Math.max(8, Math.min(window.innerWidth - MENU_W - 8, align === 'right' ? b.right - MENU_W : b.left));
-    const below = b.bottom + 6;
+    const left = Math.max(8, Math.min(window.innerWidth - width - 8, align === 'right' ? b.right - width : b.left));
+    const below = b.bottom + (asPanel ? 4 : 6);
     const top = below + height > window.innerHeight - 8 ? Math.max(8, b.top - 6 - height) : below;
     setAt({ left, top });
-  }, [open, sheet, align, given]);
+  }, [open, sheet, align, given, width, asPanel]);
 
   useEffect(() => {
     if (!open || sheet) return;
@@ -148,8 +143,8 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
             role="menu"
             aria-label={label}
             onKeyDown={moveFocus}
-            style={{ width: MENU_W, left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? 'visible' : 'hidden' }}
-            className={LIST}
+            style={{ width, left: at?.left ?? 0, top: at?.top ?? 0, visibility: at ? 'visible' : 'hidden' }}
+            className={cn(LIST, asPanel ? PANEL_LIST_LOOK : LIST_LOOK)}
           >
             {caption && <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{caption}</div>}
             {items.map((item) => {
@@ -177,10 +172,11 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   onKeyDown={(e) => {
                     if (item.children && e.key === 'ArrowRight') { e.preventDefault(); e.currentTarget.click(); }
                   }}
-                  className={cn(ROW, item.tone === 'danger' && 'text-danger-ink', opened && 'bg-brand/10 text-brand-ink')}
+                  className={cn(ROW, asPanel ? PANEL_ROW_SIZE : ROW_SIZE, item.tone === 'danger' && 'text-danger-ink!', opened && 'bg-brand/10 text-brand-ink')}
                 >
                   {Icon && <Icon className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
-                  <span className="flex-1 truncate">{busy ? item.busy?.label : item.label}</span>
+                  {/* The panel's words stand on their capitals, as the sketch's; its few labels are never cut. */}
+                  <span className={cn('flex-1', asPanel ? '[text-box:trim-both_cap_alphabetic]' : 'truncate')}>{busy ? item.busy?.label : item.label}</span>
                   {item.children && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                 </button>
               );
@@ -200,11 +196,11 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                 left: at.left + MENU_W + 4 + MENU_W > window.innerWidth ? Math.max(8, at.left - MENU_W - 4) : at.left + MENU_W + 4,
                 top: Math.max(8, sub.top),
               }}
-              className={LIST}
+              className={cn(LIST, LIST_LOOK)}
             >
               <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{subCaption ?? sub.item.label}</div>
               {sub.item.children.map((choice) => (
-                <button key={choice.id} type="button" role="menuitem" onClick={() => run(choice.run)} className={ROW}>
+                <button key={choice.id} type="button" role="menuitem" onClick={() => run(choice.run)} className={cn(ROW, ROW_SIZE)}>
                   <span className="flex-1 truncate">{choice.label}</span>
                 </button>
               ))}

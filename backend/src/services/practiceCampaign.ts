@@ -363,9 +363,9 @@ export const PRACTICE_CREATURES = ['Wolf', 'Skeleton'];
 /** An SRD creature found for a practice token: its id and stat block. */
 export type LinkedCreature = { id: string; statBlock: unknown };
 
-/** The tokens, each named in `creatures` carrying that creature's stat block, as a creature placed from the library does. */
+/** The tokens, each named in `creatures` carrying that creature's stat block, as a creature placed from the library does: its description is read from there. */
 const linkedTokens = (creatures: Record<string, LinkedCreature>) =>
-  TOKENS.map((t) => (creatures[t.name] ? { ...t, statBlock: creatures[t.name].statBlock, creatureTemplateId: creatures[t.name].id } : t));
+  TOKENS.map((t) => (creatures[t.name] ? { ...t, statBlock: { ...(creatures[t.name].statBlock as object), description: undefined }, creatureTemplateId: creatures[t.name].id } : t));
 
 /** The map as prepareMap takes one from an archive, its picture named by asset id. */
 export function practiceMapSource(mapAssetId: string, creatures: Record<string, LinkedCreature> = {}) {

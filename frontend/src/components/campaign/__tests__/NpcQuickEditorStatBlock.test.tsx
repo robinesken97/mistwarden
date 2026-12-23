@@ -19,6 +19,7 @@ import { TokenLayer, TokenType } from '@/types';
 const showToast = vi.fn();
 const updateToken = vi.fn();
 const emitMapChange = vi.fn();
+const getCreature = vi.fn();
 
 vi.mock('framer-motion', () => {
   const MotionDiv = (props: Record<string, unknown>) => {
@@ -39,7 +40,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign: { id: 'campaign-1', memberships: [], gameSystem: 'FIFTH_EDITION' }, currentMap: { id: 'map-1', feetPerSquare: 5 }, viewedMap: { id: 'map-1', feetPerSquare: 5 } }),
 }));
 vi.mock('@/services/api', () => {
-  const client = { updateToken: (...args: unknown[]) => updateToken(...args), listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: {} }) };
+  const client = { updateToken: (...args: unknown[]) => updateToken(...args), getCreature: (...args: unknown[]) => getCreature(...args), listAssets: vi.fn().mockResolvedValue({ assets: [], pagination: {} }) };
   return { api: client, default: client };
 });
 vi.mock('@/components/assets/AssetGrid', () => ({ default: () => null }));
@@ -73,6 +74,8 @@ beforeEach(() => {
   showToast.mockClear();
   emitMapChange.mockClear();
   updateToken.mockReset();
+  getCreature.mockReset();
+  getCreature.mockResolvedValue({ id: 'creature-1', statBlock: { ...statBlock, description: 'From the library.' } });
   updateToken.mockImplementation((_c: string, _m: string, _t: string, changes: { statBlock?: NpcStatBlock }) =>
     Promise.resolve({ token: { ...goblin, statBlock: changes.statBlock } }));
 });
@@ -105,5 +108,43 @@ describe('editing a stat block in the token editor', () => {
     await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 300 });
     expect(savedStatBlocks()[0]?.speed).toBe('35 ft.');
     expect(updateToken.mock.calls[0][2]).toBe('goblin');
+  });
+});
+
+describe('a creature\'s description on the token', () => {
+  /** Open the editor's stat block and its Description section. */
+  function openDescription(token: Token) {
+    render(<NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: /Description/ }));
+    return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' });
+  }
+  const linked: Token = { ...goblin, creatureTemplateId: 'creature-1' };
+
+  it('is the linked library creature\'s while the token has none, and is not copied by another edit', async () => {
+    const field = openDescription(linked);
+    await waitFor(() => expect(field.value).toBe('From the library.'));
+    expect(getCreature).toHaveBeenCalledWith('campaign-1', 'creature-1');
+
+    fireEvent.change(screen.getByPlaceholderText('30 ft., fly 60 ft.'), { target: { value: '25 ft.' } });
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(savedStatBlocks()[0]?.description).toBeUndefined();
+  });
+
+  it('stays empty on the token once cleared there', async () => {
+    const field = openDescription(linked);
+    await waitFor(() => expect(field.value).toBe('From the library.'));
+
+    fireEvent.change(field, { target: { value: '' } });
+    expect(field.value).toBe('');
+    fireEvent.blur(field);
+    await waitFor(() => expect(updateToken).toHaveBeenCalledTimes(1), { timeout: 3000 });
+    expect(savedStatBlocks()[0]?.description).toBe('');
+  });
+
+  it('is the token\'s own where it has one', () => {
+    const field = openDescription({ ...linked, statBlock: { ...statBlock, description: 'Edited on the token.' } });
+    expect(field.value).toBe('Edited on the token.');
+    expect(getCreature).not.toHaveBeenCalled();
   });
 });

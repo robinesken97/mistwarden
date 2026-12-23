@@ -16,7 +16,7 @@ export interface DevCase {
   /** Sample tabs in place of the real ones. */
   content?: Partial<Record<SheetTabId, FC<TabProps>>>;
   /** Laid over the page's own props (`form`, `rollRules`); `onRoll` and `live` set to undefined make it view only. */
-  props?: Partial<SheetProps>;
+  props?: Partial<SheetProps> & { onOpenLarge?: () => void };
 }
 
 export interface DevPart {

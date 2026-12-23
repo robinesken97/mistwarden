@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, cleanup, waitFor } from '@testing-library/react';
 import { CampaignRole, TokenLayer, TokenType, type CampaignMap, type RosterMember, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
 import { chooseOption } from '@/test/select';
@@ -53,6 +53,7 @@ const h = vi.hoisted(() => {
       updateToken: vi.fn(),
       addToken: vi.fn(),
       saveTokenAsTemplate: vi.fn(),
+      getCreature: vi.fn(),
       moveTokens: vi.fn(),
       deleteToken: vi.fn(),
       getCampaignCharacters: vi.fn(),
@@ -730,6 +731,15 @@ describe('what each item does', () => {
     expect(closed).toBe(true);
   });
 
+  it.each([
+    ['takes the linked creature\'s description along', undefined, 'From the library.'],
+    ['keeps the description typed on the token', 'Typed here.', 'Typed here.'],
+  ])('Save as Template %s', async (_name, own, saved) => {
+    h.api.getCreature.mockReset().mockResolvedValue({ statBlock: { description: 'From the library.' } });
+    await chooseOn(goblin({ creatureTemplateId: 'creature-1', statBlock: { ac: 15, description: own } as Token['statBlock'] }), 'Save as Template');
+    await waitFor(() => expect(h.api.saveTokenAsTemplate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ statBlock: expect.objectContaining({ ac: 15, description: saved }) })));
+  });
+
   it('Size grows the token from its top-left corner and keeps the menu open', () => {
     render(<MapCanvas />);
     show(goblin());
@@ -949,11 +959,11 @@ describe('the door menu', () => {
 
     expect(theMenu().className).toBe(MENU);
     expect(theMenu().getAttribute('style')).toBe('left: 150px; top: 104px; visibility: visible;');
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
   });
 
   it.each([
-    ['door-open', ['# 🚪 Open Door', 'Close Door (brand)', 'Lock Door (danger)']],
+    ['door-open', ['# 🚪 Open Door', 'Close Door (brand)', 'Lock Door']],
     ['door-locked', ['# 🔒 Locked Door', 'Unlock Door (brand)', 'Knock (brand)']],
   ] as const)("shows the DM a door that is %s its state and what it may become", (type, expected) => {
     renderWithDoor(type);
@@ -1057,7 +1067,7 @@ describe('the door menu', () => {
       render(<MapCanvas />);
       fireEvent.contextMenu(surface(), { clientX: 950, clientY: 704 });
 
-      expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+      expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
       expect(theMenu().getAttribute('style')).toBe('left: 770px; top: 584px; visibility: visible;');
     });
 
@@ -1089,7 +1099,7 @@ describe('where the menus are drawn', () => {
     render(<div data-group><MapCanvas /></div>);
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
 
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
     expect(theMenu().closest('[data-group]')).toBeNull();
     expect(theMenu().parentElement).toBe(document.body);
   });
@@ -1132,7 +1142,7 @@ describe('when a menu opens beside the map', () => {
     render(<><MapCanvas /><CampaignRoster /></>);
     const row = await screen.findByText('Brannoc');
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const finger = contact('touch', 1);
@@ -1220,7 +1230,7 @@ describe('when the map on screen changes', () => {
     h.set({ currentMap: mapNamed('map-a', { wallSegments: [{ id: 'd1', x1: 100, y1: 100, x2: 200, y2: 100, type: 'door-closed' }] }) });
     render(<MapCanvas />);
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
 
     act(() => { h.set({ currentMap: mapNamed('map-b') }); });
 

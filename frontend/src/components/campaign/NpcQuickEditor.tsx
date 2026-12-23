@@ -223,6 +223,19 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const [statBlockDraft, setStatBlockDraft] = useState<{ value: NpcStatBlock | null } | null>(null);
   const statBlock = statBlockDraft ? statBlockDraft.value : ((current.statBlock as NpcStatBlock | null | undefined) ?? null);
   const [editingStatBlock, setEditingStatBlock] = useState(false);
+  // A token placed before the library had a description shows the linked creature's, until it has its own.
+  const [linked, setLinked] = useState<{ id: string; description?: string } | null>(null);
+  const describedBy = editingStatBlock && statBlock && statBlock.description === undefined ? current.creatureTemplateId : null;
+  useEffect(() => {
+    if (!describedBy) return;
+    let stale = false;
+    api.getCreature(campaignId, describedBy).then(
+      (creature) => { if (!stale) setLinked({ id: describedBy, description: creature.statBlock?.description }); },
+      // A creature that cannot be read leaves the field empty; the library keeps its text.
+      () => {},
+    );
+    return () => { stale = true; };
+  }, [campaignId, describedBy]);
   const [showCreateStatBlock, setShowCreateStatBlock] = useState(false);
 
   // ── Token image editing state ──
@@ -1007,6 +1020,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                     statBlock={statBlock}
                     onChange={handleStatBlockChange}
                     gameSystem={campaignSystem}
+                    inheritedDescription={linked && linked.id === current.creatureTemplateId ? linked.description : undefined}
                   />
                 </div>
               ) : (

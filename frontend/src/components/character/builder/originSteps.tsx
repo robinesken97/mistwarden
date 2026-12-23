@@ -14,6 +14,7 @@ import Button from '@/components/ui/Button';
 import { cn } from '@/utils/cn';
 import { featureText, type Ability } from '@/utils/levelUp';
 import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
+import { xpText } from '@/utils/sheetMechanics';
 import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
 import { PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
@@ -367,7 +368,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
             <div className={cn(SECTION, 'flex flex-col gap-3 pt-2.5 md:max-lg:col-span-2 md:max-lg:items-center')}>
               <div className="w-full md:max-lg:w-auto md:max-lg:[&_.grid]:grid-cols-[52px_160px_52px]">
                 <BigStepper label="Starting level" value={level} min={1} max={20} onChange={(n) => set({ cls: { ...state.cls!, level: n } })}
-                  note={`Proficiency +${proficiencyBonusForLevel(level)} · ${XP_BY_LEVEL[level - 1].toLocaleString('en-US')} XP`} />
+                  note={`Proficiency +${proficiencyBonusForLevel(level)} · ${xpText(XP_BY_LEVEL[level - 1])} XP`} />
               </div>
               {prog && level >= prog.subclassLevel && (
                 <label className="flex w-full flex-col gap-1.5 text-[13px] text-ink-muted">{prog.subclassTitle ?? 'Subclass'}

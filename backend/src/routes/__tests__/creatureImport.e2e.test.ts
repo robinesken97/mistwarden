@@ -145,21 +145,31 @@ describe('POST /api/creatures/import-markdown', () => {
   it('imports only the blocks under a heading, keeps them when run again, and updates them in place when asked', async () => {
     const first = await importFile(admin.agent, { onlyUnderHeading: '## Checked Blocks' });
     expect(first.status).toBe(200);
-    expect(first.body.counts).toEqual({ imported: 2, updated: 0, kept: 0, skipped: 1, errors: 0 });
+    expect(first.body.counts).toEqual({ imported: 2, updated: 0, kept: 0, skipped: 1, errors: 0, descriptions: 0 });
     const before = await imported();
     expect(before.map((c) => c.name)).toEqual([`Moss Toad ${run}`, `Reed Stalker ${run}`]);
     expect(before[0]).toMatchObject({ campaignId: null, createdById: null, imageUrl: null, challengeRating: '1/4', creatureType: 'Medium beast', alignment: 'unaligned' });
 
     const changedFile = FILE.replace(block(`Moss Toad ${run}`), block(`Moss Toad ${run}`, 13));
     const kept = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown: changedFile });
-    expect(kept.body.counts).toEqual({ imported: 0, updated: 0, kept: 2, skipped: 1, errors: 0 });
+    expect(kept.body.counts).toEqual({ imported: 0, updated: 0, kept: 2, skipped: 1, errors: 0, descriptions: 0 });
     expect(((await imported())[0].statBlock as { hpMax: number }).hpMax).toBe((before[0].statBlock as { hpMax: number }).hpMax);
 
     const again = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown: changedFile, replaceExisting: true });
-    expect(again.body.counts).toEqual({ imported: 0, updated: 2, kept: 0, skipped: 1, errors: 0 });
+    expect(again.body.counts).toEqual({ imported: 0, updated: 2, kept: 0, skipped: 1, errors: 0, descriptions: 0 });
     const after = await imported();
     expect(after.map((c) => c.id)).toEqual(before.map((c) => c.id));
     expect((after[0].statBlock as { hpMax: number }).hpMax).toBe(13);
+  });
+
+  it('gives a stored creature the description it has none of when the file has one, and nothing else', async () => {
+    const [toad] = await imported();
+    const stored = { ...(toad.statBlock as Record<string, unknown>), ac: 19 };
+    await prisma.creatureTemplate.update({ where: { id: toad.id }, data: { statBlock: stored as object } });
+    const markdown = FILE.replace(block(`Moss Toad ${run}`), `${block(`Moss Toad ${run}`)}\nIt waits under fallen leaves.\n`);
+    const res = await importFile(admin.agent, { onlyUnderHeading: 'Checked Blocks', markdown });
+    expect(res.body.counts).toEqual({ imported: 0, updated: 1, kept: 1, skipped: 1, errors: 0, descriptions: 1 });
+    expect((await imported())[0].statBlock).toEqual({ ...stored, description: 'It waits under fallen leaves.' });
   });
 
   it('keeps one of an SRD creature\'s name beside it, and lists the imported one first', async () => {

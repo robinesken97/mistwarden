@@ -12,6 +12,23 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A message is a card like the others, only its symbol in the kind's colour, and stands in the top cards' row where they leave room for it.
 - Scrolled prompts and stat blocks fade out at the edge, and the token bar hides while a tool card is open or the map has no room for it.
 
+### Internal (the new log's message box)
+- The message box, the head's buttons and the reroll with inspiration of the new log are built and tested; nothing in the app shows them yet.
+
+### Fixed (chat and doors)
+- A whisper typed with `/w` after a line break shows who will get it before it is sent.
+- "Lock Door" is no longer red: it deletes nothing.
+
+### Fixed (menus)
+- A menu row that deletes something is red with a mouse too, as it is on touch.
+
+### Added (creature descriptions)
+- A creature has a description: the book import keeps the prose beside a stat block instead of leaving it out, and importing a file again adds it to creatures that have none. The GM edits it in the creature library and on a placed token, which shows its library creature's unless one is typed there. Players are never sent it.
+
+### Changed (the rest window)
+
+- A short or long rest asks in a new window: what comes back and what ends, each with what it was and what it becomes.
+
 ### Changed (row titles)
 - Row titles are semibold everywhere (the dice log keeps bold), the hairline between two parts of a second line is as tall as the capitals with 8 px on each side, and a character without a picture has a player's ring in the party overview.
 

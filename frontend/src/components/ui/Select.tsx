@@ -46,8 +46,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   display?: React.ReactNode;
   /** Every pick calls this, the checked one too; a row is checked only where `value` names it (a menu of things to do passes ""). */
   onPick?: (value: string) => void;
-  /** A symbol before each option's words, in the menu and on the closed button (DamageTypeSelect's damage types). */
-  optionIcon?: (value: string) => React.ReactNode;
+  /** A symbol before each option's words, in the menu and on the closed button (DamageTypeSelect's damage types; `closed` there, for another one). */
+  optionIcon?: (value: string, closed?: boolean) => React.ReactNode;
   /** What stands at an option's right in place of its `data-hint`: a symbol and a value, centred in one column (MenuPanel value). */
   optionValue?: (value: string) => React.ReactNode;
   /** A muted second line in an option's row (MenuPanel line). */
@@ -354,7 +354,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
         )}
       >
         {/* Never cut off: a closed select shows a short form (display, an option's data-short) or wraps. */}
-        {optionIcon && !asRow && chosen.index >= 0 && optionIcon(chosen.value)}
+        {optionIcon && !asRow && chosen.index >= 0 && optionIcon(chosen.value, true)}
         <span className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', !asRow && CAP)}>{display ?? chosen.short ?? chosen.label}</span>
         {/* 20 px; the button gap is 8, so -ml-0.5 makes the text-chevron gap 6. */}
         <ChevronDown aria-hidden="true" className="-ml-0.5 size-5 shrink-0 text-ink-muted" />
