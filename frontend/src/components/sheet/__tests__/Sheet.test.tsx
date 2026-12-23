@@ -115,12 +115,13 @@ describe('Sheet', () => {
     expect(screen.getByRole('button', { name: /^Hit points/ })).toBeTruthy();
   });
 
-  it('hands the stubs what they need, the hit point panel directly under the hit points', () => {
+  it('hands the stubs what they need, the hit point panel under the hit points and the dying block', () => {
     const view = render(<Sheet character={character()} />);
     const head = view.container.querySelector('[data-sheet-head]')!;
     const at = [...head.children].findIndex((el) => el.matches('[data-stub="hp"]'));
-    expect(head.children[at - 1]!.textContent).toContain('38');
-    expect(head.children[at + 1]!.matches('[data-stub="down"]')).toBe(true);
+    // The dying block draws nothing on a standing character, so the panel is then directly under the hit points.
+    expect(head.children[at - 1]!.matches('[data-stub="down"]')).toBe(true);
+    expect(head.children[at - 2]!.textContent).toContain('38');
     expect(roll.seen.down).toHaveProperty('rollTest');
     expect(roll.seen.foot).toHaveProperty('rollTest');
     expect(roll.seen.menu).toHaveProperty('mods');

@@ -26,6 +26,8 @@ interface HeadShrunkProps {
   end?: ReactNode;
   /** A stat block: its sketch sets the symbols 4 px apart (a sheet's 8), has no narrow rule. */
   creature?: boolean;
+  /** Someone who only looks: a "View only" pill by the name, the turn's symbols muted (bogen-zustaende 7). */
+  viewOnly?: boolean;
 }
 
 /** The line through a used symbol, cut out of its ground. */
@@ -33,7 +35,7 @@ const STRIKE = 'h-0.5 rounded-full bg-ink-muted shadow-[0_0_0_1.5px_rgb(var(--rg
 /** Over the circle with the plus it spares the plus. */
 const BONUS_STRIKE = 'h-[0.3125rem] bg-[linear-gradient(rgb(var(--rgb-bg-surface))_1.5px,rgb(var(--rgb-ink-muted))_1.5px_3.5px,rgb(var(--rgb-bg-surface))_3.5px)] [mask-image:radial-gradient(circle,transparent_5px,#000_5.5px)]';
 
-export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature }: HeadShrunkProps) {
+export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, viewOnly }: HeadShrunkProps) {
   const temp = hp?.temp ?? 0;
   const narrow = (classes: string) => !creature && classes;
   const box = useRef<HTMLDivElement>(null);
@@ -44,7 +46,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature }
     const root = box.current!;
     const measure = () => {
       const title = root.querySelector('h2')!;
-      const figures = title.nextElementSibling as HTMLElement;
+      const figures = root.querySelector<HTMLElement>('[data-shrunk-figures]')!;
       setWrapped(figures.offsetTop > title.offsetTop + title.offsetHeight);
     };
     measure();
@@ -60,7 +62,8 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature }
       <button type="button" aria-label={`Show the whole head of ${name}`} onClick={onOpen} className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
       {/* Wraps in its place, as the sketches draw it; the rest moves down only when not even the longest word fits. */}
       <h2 className={cn('pointer-events-none max-w-max min-w-min grow-[999] basis-0 font-body text-base leading-5 font-bold text-ink', INK)}>{name}</h2>
-      <div className="pointer-events-none flex min-w-max flex-1 items-center gap-2">
+      {viewOnly && <span className="pointer-events-none inline-flex h-6 items-center rounded-full bg-fill px-2.5 text-xs font-semibold text-ink-muted"><span className={INK}>View only</span></span>}
+      <div data-shrunk-figures="" className="pointer-events-none flex min-w-max flex-1 items-center gap-2">
         {hp && (
           <div role="img" aria-label={`Hit points ${hp.current}${temp > 0 ? `, ${temp} temporary` : ''}${hp.max === undefined ? '' : `, of ${hp.max}`}`} className="relative">
             <span className={cn(INK_ROW, 'gap-1.5 text-sm whitespace-nowrap')}>
@@ -81,7 +84,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature }
             </div>
           )}
           {turn && <div className={cn('flex items-center', creature ? 'gap-1' : 'gap-2 @max-[20.625rem]:gap-1.5')}>{turnFields(turn).map(({ slot, used, badge, said }) => (
-            <span key={slot} role="img" aria-label={said} title={`${said}.`} className={cn('pointer-events-auto relative flex size-5 shrink-0 items-center justify-center', narrow('@max-[20.625rem]:w-4.5'), used ? 'text-ink-muted' : 'text-brand-ink', badge && cn('mr-1', narrow('@max-[20.625rem]:mr-0')))} onClick={onOpen}>
+            <span key={slot} role="img" aria-label={said} title={`${said}.`} className={cn('pointer-events-auto relative flex size-5 shrink-0 items-center justify-center', narrow('@max-[20.625rem]:w-4.5'), used || viewOnly ? 'text-ink-muted' : 'text-brand-ink', badge && cn('mr-1', narrow('@max-[20.625rem]:mr-0')))} onClick={onOpen}>
               <span className={cn('contents', SKETCH_LINE)}><TurnSymbol slot={slot} size={18} className={used ? 'opacity-55' : undefined} /></span>
               {used && <span data-turn-strike aria-hidden="true" className={cn('absolute -inset-x-0.5 top-1/2 -translate-y-1/2 rotate-45', slot === 'bonus' ? BONUS_STRIKE : STRIKE)} />}
               {badge && (

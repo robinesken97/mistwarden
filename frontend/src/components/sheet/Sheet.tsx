@@ -79,18 +79,19 @@ export default function Sheet({ content, ...props }: Props) {
       className={cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
       {sheetRoll.menu}
       {collapsed ? (
-        <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} />
+        <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={!props.onRoll && !props.live} />
       ) : (
         <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden">
           <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu}
             {...(!props.onRoll && !props.live && { pill: 'View only' })} />
           <FormSwitch props={props} core={core} onPage={showPage} />
           {head.hp && (
-            <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(true) })}
+            <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(!hpOpen) })}
               {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
           )}
+          {/* Under the dying block, whose hand row it takes the place of. */}
+          <HeadDown props={props} core={core} roll={sheetRoll} hpOpen={hpOpen} />
           <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
-          <HeadDown props={props} core={core} roll={sheetRoll} />
           <HeadFacts facts={head.facts.map((f) => {
             const Icon = FACT_ICON[f.id];
             return { id: f.id, figure: f.figure, word: f.word, dim: f.dim, icon: <Icon className="size-3.5 shrink-0" aria-hidden="true" />, ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }) };
