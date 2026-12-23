@@ -183,3 +183,22 @@ describe('the guided tour over a dialog', () => {
     expect(next).toHaveFocus();
   });
 });
+
+describe('the focus ring on opening', () => {
+  async function openedAfter(act: () => void) {
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    act();
+    render(<Dialog name="Ring" />);
+    await nextFrame();
+    return focus.mock.calls[focus.mock.calls.length - 1]?.[0];
+  }
+
+  it('is held back when the dialog was opened with a pointer', async () => {
+    expect(await openedAfter(() => fireEvent.pointerDown(document.body))).toEqual({ focusVisible: false });
+  });
+
+  it('is left to the browser when it was opened with the keyboard', async () => {
+    fireEvent.pointerDown(document.body);
+    expect(await openedAfter(() => fireEvent.keyDown(document.body, { key: 'Enter' }))).toBeUndefined();
+  });
+});

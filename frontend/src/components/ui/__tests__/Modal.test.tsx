@@ -72,10 +72,12 @@ describe('Modal on a phone', () => {
     expect(classes(margin)).not.toContain('p-u16');
   });
 
-  it('pads 16 px on a phone and 24 px from sm up', () => {
+  it('pads 16 px at every width and draws a line under the head, 16 px below its ink and over the content', () => {
     const { dialog } = show();
-    expect(classes(dialog)).toEqual(expect.arrayContaining(['p-u16', 'sm:p-u24']));
-    expect(classes(dialog)).not.toContain('p-u24');
+    expect(classes(dialog)).toContain('p-u16');
+    expect(classes(dialog).filter((c) => /(^|:)p-u24$/.test(c))).toEqual([]);
+    const head = dialog.querySelector('[data-modal-head-box]') as HTMLElement;
+    expect(classes(head)).toEqual(expect.arrayContaining(['-mx-u16', 'px-u16', 'pb-u16', 'mb-u16', 'border-b', 'border-hairline']));
   });
 
   it('takes its height from what the browser shows', () => {
@@ -93,25 +95,24 @@ describe('Modal on a phone', () => {
   it('shares its row between the buttons on a phone, and from sm up keeps their own width at the right', () => {
     const { footer } = show({ size: 'lg' });
     expect(classes(footer)).toEqual(expect.arrayContaining([
-      'flex', 'flex-wrap', '*:whitespace-nowrap', '*:grow', '*:basis-[calc(50%-0.375rem)]', 'has-[>:nth-child(3)]:flex-col',
+      'flex', 'flex-wrap', '*:whitespace-nowrap', '*:grow', '*:basis-[calc(50%-0.25rem)]', 'has-[>:nth-child(3)]:flex-col',
       'sm:not-in-data-[narrow]:justify-end', 'sm:not-in-data-[narrow]:*:grow-0', 'sm:not-in-data-[narrow]:*:basis-auto', 'sm:not-in-data-[narrow]:*:min-w-24',
       'sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row',
     ]));
   });
 
-  it('has as much air over the footer buttons as the card has under them: 16 px, 24 from sm up (a panel of its own pads 16 on every side)', () => {
+  it('has as much air over the footer buttons as the card has under them: 16 px (a panel of its own pads 16 on every side)', () => {
     const { dialog, footer } = show();
     // One variable on the panel: the footer's padding and OVER_FOOTER's margin both read it, so they cannot drift apart.
     expect(classes(footer)).toContain('pt-(--foot-air)');
-    expect(classes(dialog)).toEqual(expect.arrayContaining(['[--foot-air:var(--spacing-u16)]', 'sm:[--foot-air:var(--spacing-u24)]']));
-    // The card's bottom padding is the same pair.
-    expect(classes(dialog)).toEqual(expect.arrayContaining(['p-u16', 'sm:p-u24']));
+    expect(classes(dialog)).toContain('[--foot-air:var(--spacing-u16)]');
+    // The card's bottom padding is the same.
+    expect(classes(dialog)).toContain('p-u16');
     expect(OVER_FOOTER).toContain('var(--foot-air)');
     cleanup();
     const custom = show({ panelClassName: 'p-u16 border-ink/10 bg-surface' });
     expect(classes(custom.footer)).toContain('pt-(--foot-air)');
     expect(classes(custom.dialog)).toContain('[--foot-air:var(--spacing-u16)]');
-    expect(classes(custom.dialog)).not.toContain('sm:[--foot-air:var(--spacing-u24)]');
   });
 
   it('marks the narrow sizes (sm, md), whose footer buttons fill the row at every screen size, and no wide one', () => {
