@@ -22,13 +22,19 @@ import SecretRollWindow from './SecretRollWindow';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const KEY = 'relative grid h-11 w-full min-w-0 place-items-center rounded-xl after:absolute after:-inset-x-[3px] after:inset-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-[.42]';
-const SMALL = 'rounded-xl! text-sm!';
+export const SMALL = 'rounded-xl! text-sm!';
 const FIELD = 'h-11 min-w-0 rounded-xl! border-ink/20! px-3! py-0! text-base focus:border-accent-ink! focus:ring-0!';
 
 /** The big arrows' own ink box, so a button centres what is seen (design rules 3). */
 const ARROW_INK = '2.8 0 18.4 24';
 
 const [ADVANTAGE, DISADVANTAGE, ABILITY] = SPECIAL_ROLLS;
+
+/** The dice roller's roll, for the composer's "Roll it": rolls with the same secret, character and purpose as the keys. */
+export interface ComposerRoll {
+  run: (expression: string) => Promise<boolean>;
+  disabled: boolean;
+}
 
 interface LogFootProps {
   campaign: Pick<Campaign, 'status'> | null;
@@ -39,8 +45,8 @@ interface LogFootProps {
   /** A paused table's roll: it stays in this tab. */
   addLocalRoll: (roll: DiceRolledEvent) => void;
   saved: ReturnType<typeof useDiceMacros>;
-  /** The message composer. */
-  children?: ReactNode;
+  /** The message composer (LogComposer); as a function it is handed the roll its "Roll it" makes, none for a spectator. */
+  children?: ReactNode | ((roll: ComposerRoll | undefined) => ReactNode);
 }
 
 export default function LogFoot({ campaign, role, user, socket, connected, addLocalRoll, saved, children }: LogFootProps) {
@@ -61,16 +67,17 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   useEffect(() => { void load(); }, [load]);
 
   /** Every roll from here carries the calculator's secret switch, character and purpose, the dice keys' too. */
+  /** Resolves false where the server refused: the secret switch then stays on. */
   const roll = (expr: string, macro?: DiceMacro) => {
     setExpression(expr);
-    void send(expr, { ...rollLabels({ characterName, purpose }, macro), secret }).then((accepted) => { if (accepted && secret) setSecret(false); });
+    return send(expr, { ...rollLabels({ characterName, purpose }, macro), secret }).then((accepted) => { if (accepted && secret) setSecret(false); return accepted; });
   };
-  const submit = (e: FormEvent) => { e.preventDefault(); roll(expression); };
+  const submit = (e: FormEvent) => { e.preventDefault(); void roll(expression); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     // Enter while an input method is composing confirms the candidate.
     if (e.nativeEvent.isComposing || e.key !== 'Enter') return;
     e.preventDefault();
-    roll(expression);
+    void roll(expression);
   };
   const clear = () => { setExpression(''); setCharacterName(''); setPurpose(''); setError(null); };
   const pick = (value: string) => {
@@ -124,7 +131,11 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
         </Tooltip>
       </div>
 
-      {children && <div className={open ? 'hidden' : 'contents'}>{children}</div>}
+      {children && (
+        <div className={open ? 'hidden' : 'contents'}>
+          {typeof children === 'function' ? children(spectator ? undefined : { run: roll, disabled: isRolling || rateLimitCooldown > 0 }) : children}
+        </div>
+      )}
 
       {open && (
         <form onSubmit={submit} aria-label="Write a roll" className="flex flex-col gap-2">

@@ -4,6 +4,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Internal (the new log's message box)
+- The message box, the head's buttons and the reroll with inspiration of the new log are built and tested; nothing in the app shows them yet.
+
+### Fixed (menus)
+- A menu row that deletes something is red with a mouse too, as it is on touch.
+
 ### Fixed (secret rolls)
 
 - A roll the server refuses (too many in a row, a mistyped formula) no longer switches "Secret Roll" off, so the next one does not go out open.

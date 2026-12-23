@@ -177,7 +177,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                   onKeyDown={(e) => {
                     if (item.children && e.key === 'ArrowRight') { e.preventDefault(); e.currentTarget.click(); }
                   }}
-                  className={cn(ROW, item.tone === 'danger' && 'text-danger-ink', opened && 'bg-brand/10 text-brand-ink')}
+                  className={cn(ROW, item.tone === 'danger' && 'text-danger-ink!', opened && 'bg-brand/10 text-brand-ink')}
                 >
                   {Icon && <Icon className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
                   <span className="flex-1 truncate">{busy ? item.busy?.label : item.label}</span>
