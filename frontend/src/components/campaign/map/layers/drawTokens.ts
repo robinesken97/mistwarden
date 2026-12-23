@@ -7,7 +7,7 @@
 // predicate; animation progress uses the caller-provided `now`.
 // ============================================
 
-import { TOKEN_HUES, dispositionCue, hueColour, tokenKind } from '@/utils/tokenColours';
+import { TOKEN_RING_HUES, dispositionCue, hueColour, tokenKind } from '@/utils/tokenColours';
 import type { Token } from '@/types';
 import { TokenLayer, TokenType, TokenDisposition } from '@/types';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
@@ -20,7 +20,7 @@ import { isTokenDowned, isTokenVisibleTo, visibleTokenHp } from '../tokenHitTest
 import { facing } from '@/utils/tokenRotation';
 import { isInvisibleToken } from '@/utils/tokenMask';
 import type { TokenIcon } from '@/utils/tokenIcons';
-import { fillSymbolDisc, tokenIcon, tokenLetter } from '../tokenSymbols';
+import { fillSymbolDisc, SYMBOL_INK, tokenIcon, tokenLetter } from '../tokenSymbols';
 import { themeRgb } from '../themeRgb';
 import { drawHpBar, drawNamePlate, furnitureScale, hpBarHeight, hpFillColour, OVER_TOKEN_GAP, TEMP_HP_PILL, UNDER_FLYING_TOKEN_GAP, UNDER_TOKEN_GAP, type NamePlateMarks, type TokenNameMode } from '../namePlates';
 import { framingSourceRect, isDefaultFraming, type Framing } from '@/utils/framing';
@@ -383,7 +383,7 @@ export function placeholderColor(token: Token): string {
   // lands on the neutral stone below by itself; the GM, who holds the real
   // fields, keeps seeing its own colour.
   const effectiveTypeForColor = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
-  return hueColour(TOKEN_HUES[tokenKind(effectiveTypeForColor, token.disposition)]);
+  return hueColour(TOKEN_RING_HUES[tokenKind(effectiveTypeForColor, token.disposition)]);
 }
 
 /**
@@ -403,24 +403,25 @@ function drawPictureless(
     ctx.drawImage(sprite, centerX - radius, centerY - radius, radius * 2, radius * 2);
   } else {
     fillSymbolDisc(ctx, centerX, centerY, radius);
-    const fontSize = Math.max(12, radius * 1.0);
+    // The sketch (app-rahmen): a 16 px letter and a 3 px ring on a 36 px disc.
+    const fontSize = Math.max(12, radius * (16 / 18));
     ctx.font = `bold ${fontSize}px 'Inter', system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = SYMBOL_INK;
     ctx.fillText(tokenLetter(token.name), centerX, centerY + fontSize * 0.04);
   }
-  const ring = radius * 0.09;
+  const ring = radius / 6;
   ctx.lineWidth = ring;
   ctx.strokeStyle = placeholderColor(token);
   ctx.beginPath();
   ctx.arc(centerX, centerY, radius - ring / 2, 0, Math.PI * 2);
   ctx.stroke();
-  // A dark edge outside the ring, so a red ring holds on a red map.
+  // A dark edge outside the ring, so a red ring holds on a red map. Outside, as the sketch draws it: inside, it takes the ring's outer half pixel.
   ctx.lineWidth = radius * 0.025;
   ctx.strokeStyle = 'rgba(0, 0, 0, 0.6)';
   ctx.beginPath();
-  ctx.arc(centerX, centerY, radius - ctx.lineWidth / 2, 0, Math.PI * 2);
+  ctx.arc(centerX, centerY, radius + ctx.lineWidth / 2, 0, Math.PI * 2);
   ctx.stroke();
 }
 
@@ -722,9 +723,9 @@ export function drawTokens(
     const effectiveType = token.type ?? (token.characterId ? TokenType.PLAYER : TokenType.NPC);
     if (tokenImg && effectiveType === TokenType.NPC && token.disposition) {
       const ringColor = hueColour(
-        token.disposition === TokenDisposition.HOSTILE  ? TOKEN_HUES.hostile :
-        token.disposition === TokenDisposition.FRIENDLY ? TOKEN_HUES.friendly :
-                                                          TOKEN_HUES.neutral
+        token.disposition === TokenDisposition.HOSTILE  ? TOKEN_RING_HUES.hostile :
+        token.disposition === TokenDisposition.FRIENDLY ? TOKEN_RING_HUES.friendly :
+                                                          TOKEN_RING_HUES.neutral
       );
       if (displayMode === 'full-art') {
         const stripeH = Math.max(3, 3 / zoom);

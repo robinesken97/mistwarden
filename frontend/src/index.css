@@ -744,26 +744,19 @@ select:not([multiple], [size]) {
   background-position: right 0.75rem center;
   background-size: 1rem 1rem;
 }
-/* The round symbol discs (SymbolDisc, OptionIcon): dark with a white symbol on a dark theme. A light theme turns them over: the theme's fill, the symbol in its ink, the ring darkened
+/* The round symbol discs (SymbolDisc, OptionIcon). A light theme paints their white symbol files in its ink and darkens a ring of no theme token
    toward the ink so it shows 3:1 on paper. The map's tokens (map/tokenSymbols.ts) stay dark in every theme: the map does not follow the theme. */
 :root {
-  --disc-centre: #3b3752;
-  --disc-edge: #15141c;
-  --disc-ink: #fff;
   --disc-outline: rgb(0 0 0 / 0.5);
 }
 .symbol-disc {
   --disc-ring: var(--ring);
-  --disc-glyph: #fff;
 }
 /* A flat disc (SymbolDisc `fill`, the log) has no outer edge on a dark theme. */
 [data-scheme='dark'] .symbol-disc[data-flat] { --disc-outline: transparent; }
 [data-scheme='light'] {
   --color-hairline: rgb(var(--rgb-ink) / 0.12);
   --color-float-edge: rgb(var(--rgb-ink) / 0.1);
-  --disc-centre: rgb(var(--rgb-bg-surface-light));
-  --disc-edge: color-mix(in srgb, rgb(var(--rgb-bg-surface-light)) 88%, rgb(var(--rgb-ink)));
-  --disc-ink: rgb(var(--rgb-ink));
   --disc-outline: rgb(var(--rgb-ink) / 0.16);
 }
 /* The symbol files are white pictures: one filter paints them in the theme's ink, no second set. applyThemeColors (themes.ts) makes the filter and
@@ -774,13 +767,12 @@ select:not([multiple], [size]) {
    value, so a second declaration it cannot compute would win the cascade and leave the ring (box-shadow) and the glyph without a colour. */
 [data-scheme='light'] .symbol-disc {
   --disc-ring: color-mix(in srgb, var(--ring) 58%, rgb(var(--rgb-ink)));
-  --disc-glyph: color-mix(in srgb, var(--disc-ring) 70%, rgb(var(--rgb-ink)));
 }
 @supports (color: oklch(from red min(l, 0.6) c h)) {
   [data-scheme='light'] .symbol-disc { --disc-ring: oklch(from var(--ring) min(l, 0.6) c h); }
 }
-/* A ring token (--rgb-ring-*, --color-ring-*) already fits its theme (themes.ts): drawn as it is, never darkened again, its line icon in the ink like the pictures. */
-[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); --disc-glyph: rgb(var(--rgb-ink)); }
+/* A ring token (--rgb-ring-*, --color-ring-*) already fits its theme (themes.ts): drawn as it is, never darkened again. */
+[data-scheme='light'] .symbol-disc[style*='-ring-'] { --disc-ring: var(--ring); }
 
 /* Light themes: the fill is the surface with a wash of the ink, not a still lighter tone, which no button or field stood out with (Warm Earth: 254 on 252).
    10 % is the wash the readable text shades are derived against (themes.ts deriveReadableTokens). */

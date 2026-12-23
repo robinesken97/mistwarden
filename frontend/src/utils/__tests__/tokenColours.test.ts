@@ -6,7 +6,7 @@
  * compares the map with the same constants would pass whatever they were.
  */
 import { describe, it, expect } from 'vitest';
-import { TOKEN_HUES, HP_HUES, TEMP_HP_FILL, DISPOSITION_OPTIONS, dispositionCue, dispositionWord, hpTier, tokenKind } from '../tokenColours';
+import { TOKEN_HUES, TOKEN_RING_HUES, HP_HUES, TEMP_HP_FILL, DISPOSITION_OPTIONS, dispositionCue, dispositionWord, hpTier, tokenKind } from '../tokenColours';
 
 const hex = (channels: string) => `#${channels.split(' ').map((c) => Number(c).toString(16).padStart(2, '0')).join('')}`;
 
@@ -19,6 +19,10 @@ describe('the token colours', () => {
       full: '#22c55e', good: '#84cc16', low: '#f59e0b', critical: '#ef4444',
     });
     expect(TEMP_HP_FILL).toBe('rgba(147, 197, 253, 0.75)');
+    // The rings of the approved sketches: lighter than the fills above.
+    expect(Object.fromEntries(Object.entries(TOKEN_RING_HUES).map(([k, v]) => [k, hex(v)]))).toEqual({
+      player: '#77a7fa', hostile: '#f48181', friendly: '#1db555', neutral: '#fbbf24', object: '#a3a19b',
+    });
   });
 
   it('put exactly half in good and a quarter in low', () => {

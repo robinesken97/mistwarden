@@ -22,11 +22,9 @@ import { ScrollText, Sparkles, X } from 'lucide-react';
 import type { Position, Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import { bloodiedShown } from '@/utils/rules/hitPoints';
-import { useTokenInitiative, useCharacterIcons, useEffectsOfToken } from '@/stores/gameStore';
-import TokenSymbol from './TokenSymbol';
-import { tokenIcon } from './map/tokenSymbols';
+import { useTokenInitiative, useEffectsOfToken } from '@/stores/gameStore';
+import { TokenSymbolAvatar } from './TokenSymbol';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { placeholderColor } from './map/layers/drawTokens';
 import FramedPicture from '@/components/assets/FramedPicture';
 import Button from '@/components/ui/Button';
 import { CLOSE_BUTTON, SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
@@ -155,7 +153,6 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   // `undefined` means "not in the turn order": the row is left out rather
   // than shown blank. `null` means it is, but nothing has rolled.
   const initiative = useTokenInitiative(token.id);
-  const classIcons = useCharacterIcons();
   const inTurnOrder = initiative !== undefined;
   // Apply effect: the GM's, on the card that stays open, at a table (it names the campaign's players).
   const tableCampaign = useOptionalCampaign()?.campaign;
@@ -200,16 +197,8 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
       alt=""
       className={`${size} rounded-ui object-cover border-2 border-warm-amber/50 shrink-0`}
     />
-  ) : !(token.obscured && !token.name) ? (
-    <TokenSymbol icon={tokenIcon(token, classIcons)} name={token.name} type={token.type} disposition={token.disposition} className={size} />
   ) : (
-    <div
-      className={`${size} rounded-ui border-2 border-warm-amber/50 shrink-0 flex items-center justify-center text-2xl font-semibold text-white`}
-      style={{ backgroundColor: placeholderColor(token) }}
-      aria-hidden="true"
-    >
-      {(token.name || '?').charAt(0).toUpperCase()}
-    </div>
+    <TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className={size} />
   );
 
   // The wide layout: at the map's bottom left, as wide as it needs: a row
