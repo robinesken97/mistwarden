@@ -229,7 +229,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
   if (h.opened?.kind === 'lore') {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        <PersonalNotes only={{ noteId: h.opened.id, edit: editNote && h.opened.mine, stamp: h.opened.date, back: 'Back to handouts', onClose: () => { h.open(null); setEditNote(false); void h.reload(); } }} />
+        <PersonalNotes only={{ noteId: h.opened.id, edit: editNote && h.opened.mine, stamp: h.opened, back: 'Back to handouts', onClose: () => { h.open(null); setEditNote(false); void h.reload(); } }} />
       </div>
     );
   }

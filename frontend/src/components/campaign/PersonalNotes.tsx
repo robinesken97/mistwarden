@@ -53,6 +53,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
 import { CalendarDays, ChevronLeft, Ellipsis, Eye, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useOnRejoin } from '@/hooks/useOnRejoin';
 import { useGameStore } from '@/stores/gameStore';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
@@ -134,9 +136,9 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
 
 /**
  * Opens one note and nothing else, as Handouts does: `edit` starts in the editor, `onClose` is "back", and a change of
- * `stamp` (the row's date) reads the open note again.
+ * `stamp` (the row as the last read of the lists made it) reads the open note again.
  */
-export interface OnlyNote { noteId: string; edit?: boolean; back?: string; stamp?: string | null; onClose: () => void }
+export interface OnlyNote { noteId: string; edit?: boolean; back?: string; stamp?: object | null; onClose: () => void }
 
 export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; headSlot?: HTMLElement | null } = {}) {
   const { campaign, userRole } = useCampaign();
@@ -199,7 +201,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
       return fetched;
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not load your notes.');
-      return [];
+      return undefined; // nothing is known of the list, so an open note does not close over it
     }
   }, [campaignId]);
 
@@ -219,19 +221,26 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
   }, [campaignId]);
 
   // The panel stays mounted while another tab is shown, so read the list again
-  // each time it comes back: the GM may have shared or unshared lore meanwhile,
-  // and an open note of the GM's that is no longer shared closes.
+  // each time it comes back and after a reconnect: the GM may have shared, edited
+  // or unshared lore meanwhile, and an open note of the GM's that is no longer
+  // shared closes.
   const onScreen = useGameStore((s) => s.sessionShown && s.sessionTab === 'notes');
   const openRef = useRef<string | null>(null);
   openRef.current = readOnly ? selectedId : null; // only the DM's lore can vanish from under the reader
-  const firstRun = useRef(true);
-  useEffect(() => {
-    if (firstRun.current) { firstRun.current = false; return; }
-    if (!onScreen || inOnly) return;
+  const readAgain = () => {
+    if (inOnly) return; // Handouts reads its own list and closes what left it
     void loadList().then((fetched) => {
       if (openRef.current && fetched && !fetched.some((n) => n.id === openRef.current)) deselect();
     });
-  }, [onScreen, loadList, inOnly]);
+  };
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return; }
+    if (onScreen) readAgain();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the tab comes on screen or the campaign changes
+  }, [onScreen, loadList]);
+  const { joinedEpoch } = useWebSocket();
+  useOnRejoin(joinedEpoch, readAgain);
 
   /**
    * Write one note's text to the server.
@@ -333,9 +342,11 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
     [campaignId, flush, rememberFolder, inOnly, onlyEdit]
   );
 
-  // The open note changed elsewhere (the DM's lore, or a note Handouts shows): read it again, never over text being typed.
-  const stamp = only ? only.stamp : readOnly ? notes.find((n) => n.id === selectedId)?.updatedAt : undefined;
-  const seenStamp = useRef<{ id: string | null; stamp: string | null | undefined }>({ id: null, stamp: undefined });
+  // The open note may have changed elsewhere (the DM's lore, or a note Handouts shows): read it again after each read of
+  // the list, never over text being typed. The row itself is the sign, not its date: a player's date of a shared note
+  // stays the day it was shown, so that the server never says when a note was edited.
+  const stamp: object | null | undefined = only ? only.stamp : readOnly ? notes.find((n) => n.id === selectedId) : undefined;
+  const seenStamp = useRef<{ id: string | null; stamp: object | null | undefined }>({ id: null, stamp: undefined });
   const openIdRef = useRef<string | null>(null);
   openIdRef.current = selectedId;
   const editingRef = useRef(editing);
@@ -346,14 +357,16 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
     if (!campaignId || !selectedId || was.id !== selectedId || !was.stamp || !stamp || was.stamp === stamp) return;
     const before = draftRef.current;
     if (editingRef.current || isUnsaved(before, savedRef.current)) return;
+    let latest = true;
     api.getNote(campaignId, selectedId).then(({ note }) => {
-      // Typed or left meanwhile: what is on screen stays.
-      if (openIdRef.current !== note.id || editingRef.current || draftRef.current !== before) return;
+      // A newer read asked, typed or left meanwhile: what is on screen stays.
+      if (!latest || openIdRef.current !== note.id || editingRef.current || draftRef.current !== before) return;
       draftRef.current = before && { noteId: note.id, title: note.title, content: note.content };
       setTitle(note.title);
       setContent(note.content);
       setSavedSnapshot({ noteId: note.id, title: note.title, content: note.content });
     }, () => undefined);
+    return () => { latest = false; };
   }, [campaignId, selectedId, stamp]);
 
   // From Handouts one note is opened at once, and nothing else is listed.

@@ -166,14 +166,15 @@ export default function SessionControls() {
   const since = activeSession && new Date(activeSession.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const action = 'w-full';
   const end = (
-    <Button variant="soft" className={cn(action, 'text-danger-ink!')} onClick={() => setIsEndModalOpen(true)} disabled={isLoading}>
+    <Button variant="soft" className={cn(action, 'text-danger-ink!')} onClick={() => { setError(''); setIsEndModalOpen(true); }} disabled={isLoading}>
       End session
     </Button>
   );
 
   return (
     <>
-      {error && <p role="alert" className="mt-6 text-sm leading-5 text-danger-ink text-balance [text-box:trim-both_cap_alphabetic]">{error}</p>}
+      {/* While the End dialog is open the refusal stands in it. */}
+      {error && !isEndModalOpen && <p role="alert" className="mt-6 text-sm leading-5 text-danger-ink text-balance [text-box:trim-both_cap_alphabetic]">{error}</p>}
       <RowGroup title="Session">
         {activeSession ? (
           <Row
@@ -216,8 +217,9 @@ export default function SessionControls() {
         <EndSessionModal
           session={activeSession}
           onConfirm={handleEndConfirm}
-          onClose={() => setIsEndModalOpen(false)}
+          onClose={() => { setError(''); setIsEndModalOpen(false); }}
           isSubmitting={isLoading}
+          error={error}
         />
       )}
 

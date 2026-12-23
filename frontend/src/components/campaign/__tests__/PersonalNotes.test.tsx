@@ -17,15 +17,18 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import PersonalNotes, { sessionTitle, SESSION_TEMPLATE } from '../PersonalNotes';
 import AiWriteCard from '../AiWriteCard';
+import { useGameStore } from '@/stores/gameStore';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { PersonalNote, PersonalNoteSummary } from '@/types';
 
 const campaign = { id: 'camp-1' };
-const me = vi.hoisted(() => ({ role: null as string | null }));
+const me = vi.hoisted(() => ({ role: null as string | null, joined: 1 }));
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ campaign, userRole: me.role }),
 }));
+
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ joinedEpoch: me.joined }) }));
 
 vi.mock('@/services/api', () => {
   const client = {
@@ -93,6 +96,7 @@ async function openForEdit(id: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   me.role = null;
+  me.joined = 1;
   window.localStorage.clear();
   // `shouldAdvanceTime` lets testing-library's waitFor keep polling; without it
   // the fake clock never moves and every wait deadlocks.
@@ -719,15 +723,73 @@ describe('PersonalNotes only', () => {
     expect(updateNote).not.toHaveBeenCalled();
   });
 
-  it('reads the open note again when its row changes, and never over text being typed', async () => {
+  /** A row as the server dates it for a player: the day it was shown, which an edit leaves. */
+  const shownRow = () => ({ id: 'g1', date: '2026-12-01T00:00:00.000Z' });
+
+  it('reads the open note again after each read of the lists, though its date stays', async () => {
     getNote.mockResolvedValue({ note: lore('g1', { fromGm: true, shared: true }) });
     listNotes.mockResolvedValue({ notes: [], folders: [] });
     const onClose = vi.fn();
-    const { rerender } = render(<PersonalNotes only={{ noteId: 'g1', stamp: 'a', onClose }} />);
+    const row = shownRow();
+    const { rerender } = render(<PersonalNotes only={{ noteId: 'g1', stamp: row, onClose }} />);
     expect(await screen.findByText('text of g1')).toBeInTheDocument();
+    getNote.mockClear();
+    rerender(<PersonalNotes only={{ noteId: 'g1', stamp: row, onClose }} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(getNote).not.toHaveBeenCalled(); // the same read of the lists asks for nothing
     getNote.mockResolvedValue({ note: lore('g1', { fromGm: true, shared: true, content: 'new words' }) });
-    rerender(<PersonalNotes only={{ noteId: 'g1', stamp: 'b', onClose }} />);
+    rerender(<PersonalNotes only={{ noteId: 'g1', stamp: shownRow(), onClose }} />);
     expect(await screen.findByText('new words')).toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(getNote).toHaveBeenCalledTimes(1); // and the answer asks for nothing further
+  });
+
+  it('drops the late answer of an older read', async () => {
+    const note = (content: string) => ({ note: lore('g1', { fromGm: true, shared: true, content }) });
+    getNote.mockResolvedValue(note('text of g1'));
+    listNotes.mockResolvedValue({ notes: [], folders: [] });
+    const onClose = vi.fn();
+    const { rerender } = render(<PersonalNotes only={{ noteId: 'g1', stamp: shownRow(), onClose }} />);
+    expect(await screen.findByText('text of g1')).toBeInTheDocument();
+    let late: (value: unknown) => void = () => undefined;
+    getNote.mockReturnValueOnce(new Promise((resolve) => { late = resolve; }));
+    rerender(<PersonalNotes only={{ noteId: 'g1', stamp: shownRow(), onClose }} />);
+    getNote.mockResolvedValue(note('newest words'));
+    rerender(<PersonalNotes only={{ noteId: 'g1', stamp: shownRow(), onClose }} />);
+    expect(await screen.findByText('newest words')).toBeInTheDocument();
+    await act(async () => { late(note('older words')); });
+    expect(screen.getByText('newest words')).toBeInTheDocument();
+    expect(screen.queryByText('older words')).toBeNull();
+  });
+
+  it.each(['the tab is shown again', 'a reconnect'])('reads a shared note open in My notes again when %s, and closes it once withdrawn', async (how) => {
+    const shared = lore('g1', { fromGm: true, shared: true }); // updatedAt is the day it was shown, before and after an edit
+    listNotes.mockImplementation(async () => ({ notes: [{ ...shared }], folders: [] })); // every read is new objects, as from the server
+    getNote.mockResolvedValue({ note: shared });
+    useGameStore.setState({ sessionTab: 'notes', sessionShown: true });
+    const { rerender } = render(<PersonalNotes />);
+    await openNote('g1');
+    let reads = 0;
+    const again = async () => {
+      reads += 1;
+      if (how === 'a reconnect') { me.joined = 1 + reads; rerender(<PersonalNotes />); }
+      else {
+        await act(async () => { useGameStore.setState({ sessionShown: false }); });
+        await act(async () => { useGameStore.setState({ sessionShown: true }); });
+      }
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    };
+    getNote.mockResolvedValue({ note: { ...shared, content: 'new words' } });
+    await again();
+    expect(await screen.findByText('new words')).toBeInTheDocument();
+    // A read that fails closes nothing.
+    listNotes.mockRejectedValueOnce(new Error('offline'));
+    await again();
+    expect(screen.getByText('new words')).toBeInTheDocument();
+    listNotes.mockResolvedValue({ notes: [], folders: [] });
+    await again();
+    await waitFor(() => expect(screen.queryByText('new words')).toBeNull());
+    expect(updateNote).not.toHaveBeenCalled();
   });
 
   it('leaves the DM\'s editor alone when the row changes', async () => {
@@ -735,11 +797,11 @@ describe('PersonalNotes only', () => {
     listNotes.mockResolvedValue({ notes: [{ ...summary('l1', 'The Mist'), kind: 'lore' }], folders: [] });
     getNote.mockResolvedValue({ note: lore('l1') });
     const onClose = vi.fn();
-    const { rerender } = render(<PersonalNotes only={{ noteId: 'l1', edit: true, stamp: 'a', onClose }} />);
+    const { rerender } = render(<PersonalNotes only={{ noteId: 'l1', edit: true, stamp: {}, onClose }} />);
     const editor = await screen.findByLabelText('Note content');
     fireEvent.change(editor, { target: { value: 'half typed' } });
     getNote.mockClear();
-    rerender(<PersonalNotes only={{ noteId: 'l1', edit: true, stamp: 'b', onClose }} />);
+    rerender(<PersonalNotes only={{ noteId: 'l1', edit: true, stamp: {}, onClose }} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(getNote).not.toHaveBeenCalled();
     expect(editor).toHaveValue('half typed');

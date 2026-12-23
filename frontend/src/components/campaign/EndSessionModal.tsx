@@ -36,6 +36,8 @@ interface EndSessionModalProps {
   onConfirm: (saveState: boolean, notes: string) => Promise<void>;
   onClose: () => void;
   isSubmitting: boolean;
+  /** Why the last try to end it failed; the dialog stays open with what was typed. */
+  error?: string;
 }
 
 // ============================================
@@ -47,6 +49,7 @@ export default function EndSessionModal({
   onConfirm,
   onClose,
   isSubmitting,
+  error,
 }: EndSessionModalProps) {
   const [saveState, setSaveState] = useState(true);
   const [notes, setNotes] = useState('');
@@ -106,6 +109,8 @@ export default function EndSessionModal({
             <Hint className="text-right">{notes.length} / 2000</Hint>
             <Hint>Saved with this session. Everyone in the campaign can read it in Notes → Sessions.</Hint>
           </Block>
+
+          {error && <Hint role="alert" className="text-danger-ink!">{error}</Hint>}
         </BlockStack>
       </form>
     </Modal>

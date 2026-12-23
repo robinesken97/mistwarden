@@ -10,10 +10,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { CampaignStatus } from '@/types';
 
 const resumeSession = vi.fn();
+const endSession = vi.fn();
 const setActiveSession = vi.fn();
 const updateCampaignStatus = vi.fn();
 let context: { status: CampaignStatus; activeSession: { id: string; sessionNumber: number; startedAt: string } | null };
@@ -28,7 +29,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
   }),
 }));
 vi.mock('@/services/api', () => {
-  const client = { resumeSession: (...args: unknown[]) => resumeSession(...args) };
+  const client = { resumeSession: (...args: unknown[]) => resumeSession(...args), endSession: (...args: unknown[]) => endSession(...args) };
   return { api: client, default: client };
 });
 
@@ -39,6 +40,7 @@ const button = (name: string) => screen.queryByRole('button', { name });
 
 beforeEach(() => {
   resumeSession.mockReset();
+  endSession.mockReset();
   setActiveSession.mockReset();
   updateCampaignStatus.mockReset();
 });
@@ -95,5 +97,27 @@ describe('SessionControls', () => {
     render(<SessionControls />);
     fireEvent.click(button('Resume')!);
     expect(await screen.findByRole('alert')).toHaveTextContent(/no|Failed to resume session/);
+  });
+
+  it.each([
+    ['the server refuses', { response: { data: { message: 'The session is already over.' } } }, 'The session is already over.'],
+    ['the network fails', new Error('Network Error'), 'Failed to end session.'],
+  ])('shows the failure in the End dialog when %s, keeps the note and lets it be pressed again', async (_how, failure, said) => {
+    context = { status: CampaignStatus.ACTIVE, activeSession: open };
+    endSession.mockRejectedValueOnce(failure).mockResolvedValueOnce({});
+    render(<SessionControls />);
+    fireEvent.click(button('End session')!);
+    const dialog = screen.getByRole('dialog');
+    const end = () => within(dialog).getByRole('button', { name: 'End session' });
+    fireEvent.change(within(dialog).getByLabelText(/Session notes/), { target: { value: 'The ford held.' } });
+    fireEvent.click(end());
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(said);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(within(dialog).getByLabelText(/Session notes/)).toHaveValue('The ford held.');
+    expect(end()).toBeEnabled();
+    fireEvent.click(end());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(endSession).toHaveBeenLastCalledWith('campaign-1', 'session-3', true, 'The ford held.');
+    expect(screen.queryByText(said)).toBeNull();
   });
 });
