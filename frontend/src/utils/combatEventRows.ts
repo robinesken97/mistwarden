@@ -401,7 +401,7 @@ export function eventDamageDice(event: CombatEventSent, rolls: readonly DiceRoll
 // ── The dice log's double rolls (rule 4) ──
 
 /** What a dice log entry must carry to be matched with its event: DiceRolledEvent's id and combatEventId. */
-export type EventRoll = Pick<DiceRolledEvent, 'id' | 'combatEventId' | 'timestamp'>;
+export type EventRoll = Pick<DiceRolledEvent, 'id' | 'clientKey' | 'combatEventId' | 'timestamp'>;
 
 /** Every stored roll id an event names: its d20, its damage, its healing, each target's save, each reaction's. */
 export function eventRollIds(event: CombatEventSent): string[] {
@@ -425,16 +425,17 @@ function ownerOf(events: CombatEventSent[]): (roll: EventRoll) => CombatEventSen
 }
 
 /** The kinds a log draws as an entry: the ones a `combat.request` makes. Another kind's rolls stay ordinary rolls. */
-const LOGGED_KINDS: ReadonlySet<CombatEventKind> = new Set(['attack', 'save', 'heal', 'effect', 'cast']);
+export const LOGGED_KINDS: ReadonlySet<CombatEventKind> = new Set(['attack', 'save', 'heal', 'effect', 'cast']);
 
 /**
  * The events a log renders as entries (mergeEventRolls `rendered`), of those it may show (the caller leaves out what its viewer has hidden,
  * such as secret ones). One none of whose rolls is in the log is left out where it has none there because the log dropped them:
  * - `full`: the log keeps its newest rolls only and is full, so an event from before its oldest roll has scrolled out with them;
- * - `cleared`: the events kept when the dice history was cleared.
+ * - `cleared`: the events kept when the dice history was cleared;
+ * - `since`: how far back the log is read (ISO time): an event from before stands in a page not read yet.
  */
-export function loggedEvents(events: Readonly<Record<string, CombatEventSent>>, rolls: readonly EventRoll[], { full = false, cleared }: { full?: boolean; cleared?: ReadonlySet<string> } = {}): string[] {
-  const oldest = full ? rolls.reduce((min, r) => (r.timestamp < min ? r.timestamp : min), rolls[0]?.timestamp ?? '') : '';
+export function loggedEvents(events: Readonly<Record<string, CombatEventSent>>, rolls: readonly EventRoll[], { full = false, cleared, since = '' }: { full?: boolean; cleared?: ReadonlySet<string>; since?: string } = {}): string[] {
+  const oldest = full ? rolls.reduce((min, r) => (r.timestamp < min ? r.timestamp : min), rolls[0]?.timestamp ?? '') : since;
   const owned = new Set(rolls.map((r) => r.combatEventId));
   const ids = new Set(rolls.map((r) => r.id));
   return Object.values(events)
@@ -467,7 +468,7 @@ export function mergeEventRolls<R extends EventRoll>({ rolls, order, events, ren
   const list = [...new Set(rendered)].flatMap((id) => (events[id] ? [events[id]] : [])).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
   const owner = ownerOf(list);
   // Worked oldest first; a roll keeps its key from its place in the list as given.
-  const indexed = rolls.map((roll, i) => ({ roll, key: roll.id ?? `roll:${i}:${roll.timestamp}` }));
+  const indexed = rolls.map((roll, i) => ({ roll, key: roll.id ?? roll.clientKey ?? `roll:${i}:${roll.timestamp}` }));
   if (order === 'newestFirst') indexed.reverse();
   const items: Array<MergedLogItem<R>> = [];
   const entryOf = new Map<string, Extract<MergedLogItem<R>, { kind: 'event' }>>();

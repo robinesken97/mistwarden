@@ -14,6 +14,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { isPhoneLayout, useCompactLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { useGrowingTextarea } from '@/hooks/useGrowingTextarea';
 import { getMessages } from '@/services/message.service';
+import { isJoinLeave, isPending, newClientId, outgoing, pendingId, pendingMessage, receivedMessage, receivedSystemMessage, whisperOf, withoutKey, withReceived, withSent } from '@/utils/chatMessages';
 import { mergeMessages } from '@/utils/messageMerge';
 import { cursorBefore } from '@/utils/messageHistory';
 import { api } from '@/services/api';
@@ -21,8 +22,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChatMessage from './ChatMessage';
 import JumpToNewest from './JumpToNewest';
 import ChatMessageSkeleton from '@/components/skeletons/ChatMessageSkeleton';
-import { CampaignRole, MessageType } from '@/types';
-import type { Message, ChatMessageBroadcast, ChatMessageEvent, MessageHistoryPage } from '@/types';
+import { CampaignRole } from '@/types';
+import type { Message, ChatMessageBroadcast, MessageHistoryPage } from '@/types';
 import Button from '@/components/ui/Button';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { Block, Hint } from '@/components/ui/Block';
@@ -69,21 +70,6 @@ const LENGTH_WARNING_AT = MAX_CHAT_MESSAGE_LENGTH - 200;
  * message, since the server counts the message alone.
  */
 const WHISPER_PREFIX_ROOM = '/whisper '.length + DISPLAY_NAME_MAX_LENGTH + 1;
-
-/**
- * A name for a message being sent, which the server gives back on the
- * sender's copy and uses to post a resent message once. Not
- * crypto.randomUUID, which a page served over plain http does not have.
- */
-function newClientId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
-
-/** The id a message being sent is shown under until the server names it. */
-const pendingId = (clientId: string) => `temp-${clientId}`;
-
-/** A message still being sent, or not sent: the server has not named it. */
-const isPending = (message: Message) => message.id.startsWith('temp-');
 
 /**
  * What comes before the oldest message held, and how Load More reaches it:
@@ -188,10 +174,7 @@ export default function ChatPanel() {
       const { deleted } = await api.clearJoinLeaveMessages(campaign.id);
       if (deleted > 0) {
         setMessages((prev) =>
-          prev.filter((m) => {
-            const action = (m.metadata as { action?: string } | null)?.action;
-            return action !== 'user.joined' && action !== 'user.left';
-          })
+          prev.filter((m) => !isJoinLeave(m))
         );
       }
     } catch (err) {
@@ -503,34 +486,8 @@ export default function ChatPanel() {
     const handleChatMessage = (data: ChatMessageBroadcast) => {
       console.log('[ChatPanel] Received chat message:', data);
 
-      // Convert broadcast format to Message format
-      const newMessage: Message = {
-        id: data.id,
-        campaignId: campaignId!,
-        userId: data.userId,
-        user: { id: data.userId, displayName: data.userName },
-        recipientId: data.recipientId ?? null,
-        recipient: data.recipientId ? { id: data.recipientId, displayName: data.recipientName ?? '' } : null,
-        type: data.type,
-        content: data.content,
-        metadata: null,
-        createdAt: data.timestamp,
-      };
-
-      // Our own message comes back with the name it was sent under, and
-      // takes the place of the copy shown while it was sending (or marked
-      // Not sent, when the answer was lost but the message went through).
-      // Anything already shown under its id is not added again.
       const ownPendingId = data.clientId ? pendingId(data.clientId) : null;
-      addMessages((prev) => {
-        const pendingIndex = ownPendingId ? prev.findIndex((msg) => msg.id === ownPendingId) : -1;
-        if (pendingIndex !== -1) {
-          const updated = [...prev];
-          updated[pendingIndex] = newMessage;
-          return prev.some((msg) => msg.id === data.id) ? updated.filter((msg, i) => i === pendingIndex || msg.id !== data.id) : updated;
-        }
-        return prev.some((msg) => msg.id === data.id) ? prev : [...prev, newMessage];
-      });
+      addMessages((prev) => withReceived(prev, receivedMessage(data, campaignId!), data.clientId));
       if (ownPendingId) setNotSent((prev) => withoutKey(prev, ownPendingId));
 
       // Auto-scroll if user was at bottom; otherwise say something arrived.
@@ -544,19 +501,7 @@ export default function ChatPanel() {
     const handleSystemMessage = (data: ChatSystemBroadcast) => {
       console.log('[ChatPanel] Received system message:', data);
 
-      const systemMessage: Message = {
-        // The server's own id, not one made up here. A fabricated id can never
-        // match the row when history replays it, so the notice appeared twice.
-        id: data.id,
-        campaignId: campaignId!,
-        userId: null,
-        type: MessageType.SYSTEM,
-        content: data.content,
-        metadata: data.metadata || null,
-        createdAt: data.timestamp,
-      };
-
-      addMessages((prev) => mergeMessages(prev, [systemMessage]));
+      addMessages((prev) => mergeMessages(prev, [receivedSystemMessage(data, campaignId!)]));
 
       if (wasAtBottomRef.current) {
         setTimeout(() => scrollToBottom(true), 50);
@@ -633,19 +578,13 @@ export default function ChatPanel() {
    * shown takes the stored id; refused or unanswered, it is marked Not sent
    * with the reason, for Retry or Discard.
    */
-  const deliver = async (clientId: string, content: string, type: ChatMessageEvent['type'], recipientId?: string) => {
+  const deliver = async (message: Message) => {
     if (!socket) return;
-    const id = pendingId(clientId);
+    const { id } = message;
     setNotSent((prev) => withoutKey(prev, id));
-    const answer = await socket.sendChatMessage({ content, type, clientId, ...(recipientId ? { recipientId } : {}) });
+    const answer = await socket.sendChatMessage(outgoing(message));
     if (answer.ok) {
-      // Usually the message itself has come back first and taken its place.
-      setMessages((prev) => {
-        if (!prev.some((msg) => msg.id === id)) return prev;
-        return prev.some((msg) => msg.id === answer.id)
-          ? prev.filter((msg) => msg.id !== id)
-          : prev.map((msg) => (msg.id === id ? { ...msg, id: answer.id } : msg));
-      });
+      setMessages((prev) => withSent(prev, id, answer.id));
     } else if (messagesRef.current.some((msg) => msg.id === id)) {
       // Still showing as sending: the message itself has not come back.
       setNotSent((reasons) => ({ ...reasons, [id]: answer.error }));
@@ -653,11 +592,7 @@ export default function ChatPanel() {
   };
 
   /** Send a message marked Not sent again, under the name it had, to whoever it was for. */
-  const retry = (message: Message) => {
-    // A copy still being sent holds the type that was asked for, PLAYER or GM.
-    const asked = message.type === MessageType.GM ? MessageType.GM : MessageType.PLAYER;
-    void deliver(message.id.slice('temp-'.length), message.content, asked, message.recipientId ?? undefined);
-  };
+  const retry = (message: Message) => void deliver(message);
 
   /** Drop a message marked Not sent. */
   const discard = (message: Message) => {
@@ -686,24 +621,15 @@ export default function ChatPanel() {
       return;
     }
 
-    const clientId = newClientId();
-
-    // The type asked for, PLAYER or GM, also on a whisper: the server makes
-    // it a WHISPER, and Retry sends what was asked.
-    const messageType: ChatMessageEvent['type'] = userRole === 'GM' ? MessageType.GM : MessageType.PLAYER;
-
-    const optimisticMessage: Message = {
-      id: pendingId(clientId),
+    const optimisticMessage = pendingMessage({
       campaignId,
-      userId: user.id,
-      user: { id: user.id, displayName: user.displayName },
-      recipientId: to?.id ?? null,
-      recipient: to ? { id: to.id, displayName: targets.get(to.id)?.displayName ?? to.name } : null,
-      type: messageType,
+      clientId: newClientId(),
+      from: user,
+      asGm: userRole === 'GM',
       content,
-      metadata: null,
+      to: to ? { id: to.id, displayName: targets.get(to.id)?.displayName ?? to.name } : null,
       createdAt: new Date().toISOString(),
-    };
+    });
 
     addMessages((prev) => [...prev, optimisticMessage]);
 
@@ -714,7 +640,7 @@ export default function ChatPanel() {
     // Start rate limit cooldown
     startCooldown();
 
-    void deliver(clientId, content, messageType, to?.id);
+    void deliver(optimisticMessage);
   };
 
   const chooseRecipient = (e: ChangeEvent<HTMLSelectElement>) => {
@@ -733,16 +659,6 @@ export default function ChatPanel() {
     setBoxRefusal(null);
     textareaRef.current?.focus();
   }, [targets, user?.id]);
-
-  /** How a whisper is labelled in the list, or null for a message to everyone. */
-  const whisperView = (message: Message): { label: string; peer: string; canReply: boolean } | null => {
-    if (message.type !== MessageType.WHISPER && !message.recipientId) return null;
-    const mine = message.userId === user?.id;
-    const peerId = mine ? message.recipientId : message.userId;
-    const fallback = mine ? message.recipient?.displayName : message.user?.displayName;
-    const peer = (peerId ? targets.get(peerId)?.label : undefined) || fallback || 'Unknown User';
-    return { label: mine ? `Whisper to ${peer}` : `Whisper from ${peer}`, peer, canReply: !!peerId && targets.has(peerId) && peerId !== user?.id };
-  };
 
   // A whisper typed as `/w <name> ` has its message counted alone, as the
   // server counts it.
@@ -980,7 +896,7 @@ export default function ChatPanel() {
         ) : (
           <>
             {messages.map((message) => {
-              const whisper = whisperView(message);
+              const whisper = whisperOf(message, user?.id, targets);
               return (
                 <ChatMessage
                   key={message.id}
@@ -990,7 +906,7 @@ export default function ChatPanel() {
                   notSentReason={notSent[message.id]}
                   onRetry={retry}
                   onDiscard={discard}
-                  whisperLabel={whisper?.label}
+                  whisperLabel={whisper ? `Whisper ${whisper.mine ? 'to' : 'from'} ${whisper.peer}` : undefined}
                   whisperPeer={whisper?.peer}
                   sentByGM={!!gmUserId && message.userId === gmUserId}
                   onWhisperBack={whisper?.canReply ? whisperBack : undefined}
@@ -1045,12 +961,4 @@ export default function ChatPanel() {
       </div>
     </div>
   );
-}
-
-/** The same record without `key`. */
-function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
-  if (!(key in record)) return record;
-  const next = { ...record };
-  delete next[key];
-  return next;
 }

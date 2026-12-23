@@ -300,7 +300,7 @@ function Result({ result }: { result: LogResult }) {
 
 /** What became of the whole thing, where there is something to say. */
 export function Status({ status }: { status: NonNullable<LogEntry['status']> }) {
-  return <>{status.kind === 'notApplied' ? 'Not applied yet.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}</>;
+  return <>{status.kind === 'notApplied' ? 'Not applied yet.' : status.by === null ? 'Cancelled.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}</>;
 }
 
 const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.25rem_1px_5.125rem] items-center rounded-[inherit] py-3 pl-2 text-left min-h-[4.75rem] @max-[23.125rem]/log:grid-cols-[2rem_minmax(0,1fr)_1px_6.25rem_1px_5rem]';

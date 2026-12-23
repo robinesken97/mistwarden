@@ -9,6 +9,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { getDiceRolls } from '@/services/dice.service';
 import api from '@/services/api';
+import { eventsWithoutSecret, rollKey } from '@/utils/diceLog';
 import { mayDisplayRoll, visibleRolls } from '@/utils/secretRolls';
 import type { Character, DiceRolledEvent, DiceRolledSecretEvent, DiceMacro } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -20,8 +21,7 @@ import { CampaignStatus } from '@/types';
 import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
 import EventEntry, { resultWidth } from './combat/EventLog';
 import { useCombatEvents } from '@/stores/combatEventsStore';
-import type { CombatEventSent, CombatRoll } from '@/utils/rules/effects/combatEvent';
-import { combatColumns, loggedEvents, markedSecret, mergeEventRolls } from '@/utils/combatEventRows';
+import { combatColumns, loggedEvents, mergeEventRolls } from '@/utils/combatEventRows';
 import { damageByType } from '@/utils/rules/effects/damageParts';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Modal from '@/components/ui/Modal';
@@ -40,18 +40,6 @@ import { rollLabels, savedRollDetail } from '@/utils/savedRolls';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
 import { cn } from '@/utils/cn';
 import { useDiceLogOnScreen } from '@/utils/diceLogOnScreen';
-
-/**
- * Stable identity for a roll, used to dedupe the live socket stream against
- * history replayed from the server.
- *
- * Stored rolls carry their database id. A roll made while the session is paused
- * never reaches the server and has none, so it falls back to the roller and
- * timestamp — which is what the whole list keyed on before rolls had ids at all.
- */
-function rollKey(roll: DiceRolledEvent): string {
-  return roll.id ?? `${roll.userId}-${roll.timestamp}`;
-}
 
 /** Rolls kept in the list; the oldest go first. */
 const KEPT_ROLLS = 50;
@@ -381,13 +369,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
 
   // The log's entries, newest first as the rolls are: an event with its rolls in it, every other roll as it is. A secret event goes with the secret rolls.
   // With the eye off, a target whose roll is one of the secret rolls (an NPC's save) shows its outcome alone, as an onlooker reads it: no die, no total.
-  const secretRollIds = new Set(rolls.flatMap((r) => (r.secret && r.id !== undefined ? [r.id] : [])));
-  const isSecretRoll = (roll: CombatRoll | null | undefined) => roll != null && (markedSecret(roll) || (roll.rollId !== null && secretRollIds.has(roll.rollId)));
-  const shownEvents = showSecretRolls ? events : Object.fromEntries(Object.entries(events).filter(([, e]) => !e.secret).map(([id, e]): [string, CombatEventSent] => [id, {
-    ...e,
-    roll: isSecretRoll(e.roll) ? undefined : e.roll,
-    targets: e.targets.map((t) => (isSecretRoll(t.roll) ? { ...t, roll: undefined } : t)),
-  }]));
+  const shownEvents = showSecretRolls ? events : eventsWithoutSecret(events, rolls);
   const shown = mergeEventRolls({ rolls: shownRolls, order: 'newestFirst', events: shownEvents, rendered: loggedEvents(shownEvents, shownRolls, { full: rolls.length >= KEPT_ROLLS, cleared: clearedEvents }) });
   // Only a list with events has the result column: an ordinary one keeps its width for names (the log's rework settles one layout).
   const hasEvents = shown.some((item) => item.kind === 'event');
