@@ -30,7 +30,7 @@ export default function LogPanel() {
   // A paused table's players roll in this tab only, and a spectator not at all: neither rerolls.
   const off = userRole === CampaignRole.SPECTATOR || (campaign?.status === CampaignStatus.PAUSED && userRole !== CampaignRole.GM);
   const [flood, setFlood] = useState(false);
-  const under = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood });
+  const under = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood || status !== 'connected' });
   const panelHeader = useTableChrome((st) => st.panelHeader);
   const head = panelHeader?.tab === 'log' ? panelHeader.el : null;
   const compact = useCompactLayout();

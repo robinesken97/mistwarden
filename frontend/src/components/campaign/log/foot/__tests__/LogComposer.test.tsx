@@ -53,6 +53,8 @@ it('sends nothing without a connection and keeps the draft', () => {
   expect(onSend).not.toHaveBeenCalled();
   expect(box()).toHaveAttribute('readonly');
   expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+  // Faded like the field and the dice keys, not only grey as an empty box has it.
+  expect(screen.getByRole('button', { name: 'Send message' })).toHaveClass('disabled:opacity-[.42]!');
   expect(box().value).toBe('Hello');
 });
 

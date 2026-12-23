@@ -144,6 +144,12 @@ it('is off without a connection, and says so', () => {
   for (const name of ['d20', 'd100', 'Write a roll']) expect(key(name)).toBeDisabled();
 });
 
+it('still rolls on the own screen where the session is paused and the connection is gone', () => {
+  foot({ status: CampaignStatus.PAUSED, connected: false });
+  fireEvent.click(key('d6'));
+  expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d6' }));
+});
+
 it('waits out the server\'s rate limit', async () => {
   rollDice.mockResolvedValue({ ok: false, error: 'Rate limit exceeded.' });
   const onFlood = vi.fn();

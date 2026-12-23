@@ -68,8 +68,8 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   const [managing, setManaging] = useState(false);
   const open = calculator && !spectator;
 
-  // With no connection nothing can be rolled or sent; the composer is told the same (LogPanel).
-  const offline = !connected;
+  // With no connection nothing can be sent; a paused table's roll stays in this tab and needs none.
+  const offline = !connected && !paused;
   const off = spectator || offline;
 
   const { load } = saved;
@@ -106,7 +106,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   const calculatorName = added ? `Calculator: ${added}.` : 'Write a roll';
   const KeyIcon = hidden ? EyeOff : Calculator;
   // A pause is said by the page's banner, so not again here.
-  const note = offline ? 'Not connected to server.' : spectator ? 'You are watching this campaign.' : null;
+  const note = !connected ? 'Not connected to server.' : spectator ? 'You are watching this campaign.' : null;
 
   return (
     <div className="flex flex-col gap-2 border-t border-hairline px-4 pb-4 pt-3 text-sm">

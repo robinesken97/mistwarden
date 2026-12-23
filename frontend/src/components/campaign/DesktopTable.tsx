@@ -882,7 +882,7 @@ export default function DesktopTable({
         {/* Under the top cards, between the panel and the map's tools. */}
         {paused && (
           <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
-            <SessionPausedBanner />
+            <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
           </div>
         )}
         {layout === 'wide' && tabs}

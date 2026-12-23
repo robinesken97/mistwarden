@@ -176,7 +176,7 @@ export default function LogComposer({ campaign, user, onSend, roll, offline = fa
           // Off while the recipient is gone: the line above says so, and nothing may go to anyone else in their place.
           disabled={!ready}
           // Empty, it looks as the sketch's: the arrow is grey, not faded.
-          className={cn(SMALL, 'grid size-11 shrink-0 place-items-center p-0!', !ready && 'text-ink-secondary!', !ready && canSend && 'disabled:opacity-100!', !canSend && 'disabled:opacity-[.42]!')}
+          className={cn(SMALL, 'grid size-11 shrink-0 place-items-center p-0!', !ready && 'text-ink-secondary!', !ready && canSend && !offline && 'disabled:opacity-100!', (!canSend || offline) && 'disabled:opacity-[.42]!')}
         >
           <Send className="size-[18px]" aria-hidden="true" />
         </Button>
