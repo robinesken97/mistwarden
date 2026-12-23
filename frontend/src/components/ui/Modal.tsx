@@ -204,6 +204,12 @@ export const SCROLL_TO_EDGE = '-mr-u16 pr-u16';
 /** The same for a card that pads 16 px at every width (a prompt card, a token card, the area card). */
 export const SCROLL_TO_EDGE_CARD = SCROLL_TO_EDGE;
 
+/**
+ * A dialog card's radius and edge. The hairline is a ring outside the card, as the sketches draw it (a border would take 1 px of the 16
+ * on every side); forced colours drop the ring's shadow, so there the edge is a border.
+ */
+export const DIALOG_CARD = 'rounded-2xl ring-1 ring-float-edge shadow-2xl forced-colors:border';
+
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
@@ -333,8 +339,8 @@ export default function Modal({
               exit={dialogExit}
               transition={{ duration: 0.2 }}
               className={cn(
-                // The hairline is a ring outside the card, as the sketches draw it: a border would take 1 px of the 16 on every side.
-                'w-full relative rounded-2xl ring-1 ring-float-edge shadow-2xl',
+                'w-full relative',
+                DIALOG_CARD,
                 panelClassName ?? cn('p-u16 border-float-edge bg-surface', SIZE_CLASSES[size]),
                 FOOT_AIR,
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',

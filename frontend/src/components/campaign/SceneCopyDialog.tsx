@@ -16,7 +16,7 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Input } from '@/components/ui/Input';
-import { CLOSE_BUTTON, DIALOG_ACTIONS, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_ACTIONS, DIALOG_CARD, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useTableLayout } from '@/contexts/LayoutContext';
@@ -102,8 +102,9 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           data-narrow=""
           aria-labelledby={titleId}
           className={cn(
-            'flex w-full flex-col gap-2 overflow-y-auto border border-float-edge bg-surface p-4 shadow-2xl',
-            phone ? 'max-h-[calc(100dvh-1rem)] rounded-t-2xl pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem] rounded-xl',
+            'flex w-full flex-col gap-2 overflow-y-auto border-float-edge bg-surface p-4',
+            DIALOG_CARD,
+            phone ? 'max-h-[calc(100dvh-1rem)] rounded-b-none pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem]',
           )}
         >
           {phone && (

@@ -75,7 +75,7 @@ export default function DialogAir() {
     return (
       <Modal open onClose={noop} title="Revive Aldric" icon={Heart} size="sm" footer={<Button variant="soft">Cancel</Button>}>
         <ModalLead>A penalty falls by 1 after each long rest.</ModalLead>
-        <ul aria-label="Revival spells" className="row-list row-list-ruled">
+        <ul aria-label="Revival spells" className="row-list row-list-ruled border-b border-hairline">
           {REVIVALS.map(([name, ...parts]) => (
             <StaticLibraryRow key={name} symbol={<SymbolDisc {...spellSymbol({ name, school: 'necromancy' })} className="size-10" />} name={name} parts={[...parts]} slots={[{ width: 72, node: <Button variant="soft" className="w-full">Use</Button> }]} />
           ))}

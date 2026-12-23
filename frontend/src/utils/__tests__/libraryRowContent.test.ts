@@ -210,6 +210,12 @@ describe("a spell's own symbol", () => {
     const glyphs = Object.keys(SRD_SPELL_GLYPHS).map((name) => spellOwnSymbol(name)!.src);
     expect(new Set(glyphs).size).toBe(glyphs.length);
   });
+  it('gives each revival spell its own symbol (rules §5)', () => {
+    const files = import.meta.glob<string>('../../assets/library-icons/glyph-*.svg', { eager: true, import: 'default' });
+    for (const [spell, glyph] of [['Revivify', 'heart-beats'], ['Raise Dead', 'heart-wings'], ['Resurrection', 'angel-outfit'], ['True Resurrection', 'sunbeams']]) {
+      expect(spellOwnSymbol(spell)!.src, spell).toBe(files[`../../assets/library-icons/glyph-${glyph}.svg`]);
+    }
+  });
   it('marks a family tier on its base glyph: Mass, Greater, and Hold Monster as a Greater Hold Person', () => {
     const pair = (base: string, higher: string) => [spellSymbolPick({ name: base }), spellSymbolPick({ name: higher })];
     for (const [base, higher, tier] of [['Cure Wounds', 'Mass Cure Wounds', 'mass'], ['Healing Word', 'Mass Healing Word', 'mass'], ['Heal', 'Mass Heal', 'mass'],
@@ -282,7 +288,7 @@ describe('every SRD spell has a symbol on purpose', () => {
       else expect(Boolean(symbol.mark || symbol.damage || symbol.smite !== undefined) || symbol.src !== spellSymbolPick(r.school).src, r.name).toBe(true);
     }
     expect(school).toEqual(SCHOOL_GLYPH);
-    expect(counts).toEqual({ glyph: 37, icon: 188, damage: 43, area: 1, healing: 2, school: 48 });
+    expect(counts).toEqual({ glyph: 40, icon: 185, damage: 43, area: 1, healing: 2, school: 48 });
   });
   it('maps only SRD names, and no name twice over an own glyph', () => {
     const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
@@ -335,8 +341,8 @@ describe('every SRD spell has a symbol on purpose', () => {
     // The dice log reads own glyphs only: a mark never reaches it.
     expect(spellOwnSymbol('Suggestion')).toBeNull();
     // A glyph file another spell uses is a src, not a mark.
-    expect(spellSymbolPick({ name: 'Raise Dead' }).src).toBe(spellSymbolPick({ name: 'Revivify' }).src);
-    expect(spellSymbolPick({ name: 'Raise Dead' }).mark).toBeUndefined();
+    expect(spellSymbolPick({ name: 'Reincarnate' }).src).toBe(spellSymbolPick({ name: 'Raise Dead' }).src);
+    expect(spellSymbolPick({ name: 'Reincarnate' }).mark).toBeUndefined();
   });
 });
 

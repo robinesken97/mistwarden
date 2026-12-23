@@ -10,6 +10,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Panel heads: the line under the title wraps instead of being cut, and the buttons at the right are 44 px, 4 px apart.
 - A group head whose name wraps has its hairlines on the middle of the whole head.
 - A dialog opened with a mouse or finger shows no focus ring on its close button; with the keyboard it does.
+- The letter discs of members are plain, the four revival spells have their own symbols, and the "Copy scene" window has the same corners and edge as the others, also with forced colours.
 
 ### Added (the head of the new sheet and stat block)
 - One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
