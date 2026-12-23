@@ -19,6 +19,8 @@ import StateIcon from '@/components/ui/StateIcon';
 import type { Ability } from '@/utils/levelUp';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { breakdownText } from '@/utils/breakdownText';
+import { CampaignRole } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { cn } from '@/utils/cn';
 import { sheetModifiers } from '@/utils/rules/effects';
 import {
@@ -32,6 +34,7 @@ import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellK
 const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
 const EXTRA_FILTERS = [['ritual', 'Ritual'], ['concentration', 'Concentration']] as const;
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
+const OVER_MAX = `Over your maximum. Fine if your ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]} allows it.`;
 
 function Figure({ label, icon, value, onClick, parts }: { label: string; icon: React.ReactNode; value: React.ReactNode; onClick?: () => void; parts?: string }) {
   const Tag = onClick ? 'button' : 'div';
@@ -164,10 +167,11 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           )}
         </div>
       )}
-      {over && !preparing && <p data-over-max="" role="status" className="mt-4 text-sm text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
+      {over && !preparing && <p data-over-max="" role="status" className="mt-4 text-sm text-warning-ink">{OVER_MAX}</p>}
 
+      {/* Trimmed to the baseline: the head below then stands 28 px of ink under it, as drawn (bogen-offen 4-zauber). */}
       {preparing && (
-        <p className="mt-4 text-sm text-ink-muted">
+        <p className="mt-4 text-sm text-ink-muted [text-box:trim-end_cap_alphabetic]">
           {limit.max === undefined ? 'Choose your prepared spells.' : `Choose ${limit.max} spells.`}
           {preparable.some((row) => row.spell.alwaysPrepared) && ' Always prepared spells are locked.'}
         </p>
@@ -210,9 +214,10 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
 
       {!preparing && heldElsewhere && (
         <RowGroup as="div">
-          <BlockHeader tone="sub">Concentration</BlockHeader>
+          {/* 4 px of box: the symbol's own 1.5 px of air makes it 6 px of ink to the word. */}
+          <BlockHeader tone="sub" className="[&_h3]:gap-1.5" icon={<StateIcon name="concentrating" size={18} className="text-spirit-ink" />}>Concentration</BlockHeader>
           <SheetRow symbol={<SpellSymbol row={{ spell: { name: heldElsewhere.spell, level: 0, prepared: true, ritual: false, concentration: true }, linked: null, index: -1 }} />} tone={ringOf({ name: heldElsewhere.spell })} title={heldElsewhere.spell}
-            parts={[<><StateIcon name="concentrating" size={18} className="mr-1.5 inline text-spirit-ink" />Concentration</>, ...(heldElsewhere.duration ? [heldElsewhere.duration.replace(/^concentration,?\s*/i, '').replace(/^u/, 'U')] : [])]}
+            parts={heldElsewhere.duration ? [heldElsewhere.duration.replace(/^concentration,?\s*/i, '').replace(/^u/, 'U')] : []}
             trailing={live && <SheetRowButton aria-label={`End concentration on ${heldElsewhere.spell}`} onClick={live.endConcentration}>End</SheetRowButton>} />
         </RowGroup>
       )}
@@ -252,7 +257,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       {preparing && !hidden && (() => {
         const bar = (
           <div data-prepare-bar="" className="sticky bottom-0 z-20 flex-none border-t border-hairline bg-fill p-4">
-            {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
+            {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{OVER_MAX}</p>}
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" variant="soft" className="bg-fill-on!" onClick={() => close(false)}>Cancel</Button>
               <Button type="button" variant={state.complete ? 'primary' : 'soft'} className={state.complete ? undefined : 'bg-fill-on!'} disabled={!state.complete} onClick={() => close(true)}>

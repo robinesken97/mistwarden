@@ -39,6 +39,8 @@ import { markOf, type SpellsRow } from './model';
 import '@/styles/note-markdown.css';
 
 const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
+/** The opened spell's two dice as the sheet's attacks draw theirs (tab-sheet/fight): 40 px, soft fill, ink, a step lighter than the opened surface. */
+const ROLL = 'grid-cols-[2.5rem_minmax(0,1fr)] [&>button]:size-10! [&>button]:rounded-lg! [&>button]:bg-hover! [&>button]:text-ink! [&>button]:ring-0! [&>button_svg]:size-6!';
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
@@ -176,12 +178,12 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
       {higher && <div><h4 className="mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></div>}
       {linked?.attackType && (
         <RollEntry expression={d20} headline={formatFormula(d20)} label={`Roll spell attack for ${spell.name}, ${d20.slice(4)}`}
-          onRoll={onRollAttack && (() => void onRollAttack(d20, attackPurpose(spell.name)))} dieAttrs={sheetRoll}>Spell attack</RollEntry>
+          onRoll={onRollAttack && (() => void onRollAttack(d20, attackPurpose(spell.name)))} dieAttrs={sheetRoll} className={ROLL}>Spell attack</RollEntry>
       )}
       {cast.damage.map((part) => (
         <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)}
           label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
-          onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll}>
+          onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll} className={ROLL}>
           {/* Its purpose under it, as the attack's button has one. A known type's symbol already stands behind the dice. */}
           {kindWord(part.type) ?? <DamageTypeName type={part.type} />}
         </RollEntry>
@@ -208,7 +210,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   return (
     <>
       <SheetRow symbol={<SpellSymbol row={row} />} tone={ringOf({ ...linked, name: spell.name })} mark={markOf(time)} title={spell.name}
-        parts={parts} trailing={trailing} dim={!prepare && !running && (unprepared || !!offReason)} open={open} onToggle={onToggle}
+        parts={parts} trailing={trailing} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
         details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
       {panel}
     </>

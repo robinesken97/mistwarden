@@ -333,3 +333,20 @@ describe('a list that changes under the tab', () => {
     expect(l.endConcentration).not.toHaveBeenCalled();
   });
 });
+
+describe('the last round', () => {
+  it('heads a concentration that is not on the list with its mark, and does not say the word again', async () => {
+    await open(caster('sp-paladin', { concentration: { spell: 'Fly', duration: 'Concentration, up to 10 minutes' } }), { live: live() });
+    const head = screen.getByRole('heading', { name: 'Concentration' });
+    expect(head.querySelector('svg')).not.toBeNull();
+    const held = within(screen.getByText('Fly').closest<HTMLElement>('[data-row-item]')!);
+    expect(held.getByText('Up to 10 minutes')).toBeInTheDocument();
+    expect(held.queryByText('Concentration')).toBeNull();
+  });
+
+  it('draws an unprepared spell as pressable', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    const trail = button('Cast Find Steed').closest('.row-trail')!;
+    expect(trail.closest('[data-row-item]')!.innerHTML).not.toContain('opacity-[.42]');
+  });
+});
