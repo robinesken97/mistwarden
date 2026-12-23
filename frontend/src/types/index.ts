@@ -1828,6 +1828,8 @@ export interface DiceRolledEvent {
    * or replayed from history, carries one and dedupes on it.
    */
   id?: string;
+  /** A name of the browser's own for a roll without an id (hooks/useLogStream.ts), so that a list keeps its entry as others come and go. Never sent. */
+  clientKey?: string;
   /** Null for a roll whose roller has since deleted their account. */
   userId: string | null;
   userName: string | null;
