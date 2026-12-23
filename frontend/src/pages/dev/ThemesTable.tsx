@@ -6,7 +6,8 @@
 // fog and spell areas. The grounds are self-drawn (pages/dev/themes/*.svg).
 //   ?theme=<id>      a preset theme, set with applyThemeColors (all of it)
 //   ?ground=dungeon|meadow
-//   ?tab=party|dice  which tab is open on the left (default party)
+//   ?tab=<rail word>  which tab is open on the left (default party); handouts has the sketch's own content
+//   ?player          the table as a player sees it
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
@@ -40,8 +41,18 @@ import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/De
 import { useToast } from '@/contexts/ToastContext';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { api } from '@/services/api';
+import { LibraryBig } from 'lucide-react';
+import MapManager from '@/components/campaign/MapManager';
+import TokenManager from '@/components/campaign/TokenManager';
+import SpellLibrary from '@/components/campaign/SpellLibrary';
+import LibraryTabs from '@/components/campaign/LibraryTabs';
+import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
+import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
+import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { sampleEvents, sampleRolls } from './eventSample';
-import { Table, token, noop, CAMPAIGN_ID } from './panelHarness';
+import { Table, token, noop, CAMPAIGN_ID, PLAYER } from './panelHarness';
+import { listed, PEOPLE } from './handoutsSample';
+import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
 
@@ -54,6 +65,11 @@ const RAIL = CROWD ? 'none' : Q.get('rail') ?? 'effects';
 const CELL = 70;
 // The wide layout's saved choice: the panel open, on Party or on the session panel the page names.
 localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'log' && Q.get('tab') !== 'initiative' }));
+// Handouts as the sketch opens them: by folder, the last two folded.
+if (TAB === 'handouts') {
+  localStorage.setItem(handoutFoldedKey(CAMPAIGN_ID), '["Chapel","Rules"]');
+  localStorage.setItem(GALLERY_VIEW_KEY, 'folders');
+}
 
 // The theme the app would paint: set before the first render, and again whenever the page's own ThemeProvider repaints it.
 const paintTheme = () => {
@@ -143,13 +159,32 @@ client.defaults.adapter = (config) => {
   const answer = (data: unknown) => Promise.resolve({ data, status: 200, statusText: '', headers: {}, config });
   if ((config.method ?? 'get') === 'get') {
     if (url === '/api/config') return answer({ uploadLimits: {}, maxUploadBytes: 10485760, smtp: { configured: false }, ai: { enabled: Q.has('ai') } });
-    if (url.endsWith('/notes')) return answer({ notes: [], folders: [] });
-    if (url.endsWith('/gallery')) return answer({ pictures: [], folders: [] });
-    if (url.endsWith('/documents')) return answer({ documents: [] });
+    const handouts = () => listed(PLAYER, (flag) => Q.has(flag));
+    if (url.endsWith('/notes')) return answer({ notes: handouts().notes, folders: [] });
+    if (url.endsWith('/gallery')) return answer({ pictures: handouts().pictures, folders: PLAYER ? undefined : ['Village', 'Chapel'] });
+    if (url.endsWith('/documents')) return answer({ documents: handouts().documents });
+    if (url.endsWith('/spells')) return answer({ spells: [] });
     if (url === `/api/campaigns/${CAMPAIGN_ID}/characters`) return answer({ roster: [{ userId: 'dm', userName: 'Arlo', userAvatar: null, role: CampaignRole.GM, joinedAt: '2026-12-01T00:00:00.000Z', characters: [] }, ...ROSTER] });
   }
   return baseAdapter(config);
 };
+
+/** The rail's Scenes and Library entries, as CampaignPage mounts them (without the panels no entry opens first). */
+function SampleLibrary() {
+  const library = useTableChrome((s) => s.library);
+  const close = useTableChrome((s) => s.libraryClose);
+  return (
+    <InPanelContext.Provider value>
+      <PanelCloseContext.Provider value={close}>
+        {!PLAYER && <MapManager isOpen={library === 'scenes'} onClose={closeLibrary} />}
+        <PanelTabsContext.Provider value={{ title: 'Library', subtitle: wideTabSubtitle('library', !PLAYER), icon: LibraryBig, tabs: <LibraryTabs isGM={!PLAYER} /> }}>
+          {!PLAYER && <TokenManager isOpen={library === 'tokens'} onClose={closeLibrary} />}
+          <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
+        </PanelTabsContext.Provider>
+      </PanelCloseContext.Provider>
+    </InPanelContext.Provider>
+  );
+}
 
 // ── The scene ──
 
@@ -228,6 +263,8 @@ function Inner() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
+    // Handouts names who sees what: the sketch's people, set before the panels mount.
+    if (TAB === 'handouts' && campaign) campaign.memberships = [['dm', 'Arlo'], ...PEOPLE].map(([userId, displayName]) => ({ userId, campaignId: CAMPAIGN_ID, role: userId === 'dm' ? CampaignRole.GM : CampaignRole.PLAYER, characterIds: [], user: { id: userId, displayName } })) as unknown as typeof campaign.memberships;
     setReady(true);
     if (CROWD && campaign) campaign.automation = { ...campaign.automation, reactionTimeout: '30s' };
     // The stat block opens once the map has said how many it has room for, the second prompt after the first.
@@ -267,6 +304,7 @@ function Inner() {
     ),
     session: <SessionPanels />,
     party: <div className="space-y-4"><CampaignRoster /><TokenRoster onEditToken={noop} /></div>,
+    library: <SampleLibrary />,
   }), []);
   if (!campaign || !ready) return null;
   return (
@@ -275,13 +313,13 @@ function Inner() {
         <TableHosts parts={parts}>
           {/* ?offline=1 shows the top bar without its connection. */}
           <WebSocketContext.Provider value={(Q.has('offline') ? { ...bus, status: 'disconnected', connected: false, reconnect: noop } : bus) as never}>
-          <DesktopTable layout={layout} campaign={{ ...campaign, name: Q.get('name') ?? campaign.name, currentVibe: (Q.get('vibe') as typeof campaign.currentVibe) ?? campaign.currentVibe }} isOwner onOpenTool={noop} onOpenShortcuts={noop} onLeft={noop} />
+          <DesktopTable layout={layout} campaign={{ ...campaign, name: Q.get('name') ?? campaign.name, currentVibe: (Q.get('vibe') as typeof campaign.currentVibe) ?? campaign.currentVibe }} isOwner={!PLAYER} onOpenTool={noop} onOpenShortcuts={noop} onLeft={noop} />
           </WebSocketContext.Provider>
         </TableHosts>
       </SpellAreaCampaign.Provider>
       <TableNoticeHost />
       {Q.has('conc') && <WebSocketContext.Provider value={bus as never}><TableCharacterNotices userId="p1" mine={new Set(['char-aria'])} isGm={false} /></WebSocketContext.Provider>}
-      <TableTurnPrompts userId="dm" isGm automation={campaign.automation} />
+      <TableTurnPrompts userId={PLAYER ? 'p1' : 'dm'} isGm={!PLAYER} automation={campaign.automation} />
       {Q.has('video') && <WebSocketContext.Provider value={bus as never}><AtmosphereYouTube fromGM={false} /></WebSocketContext.Provider>}
     </div>
   );

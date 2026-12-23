@@ -346,10 +346,11 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
             </ScenesMenu>
           ))}
         </div>
-        <ChoiceSegments label="Show" hideLabel value={kind} options={KINDS} onChange={setKind} chosenClass={{ all: CHOSEN, picture: CHOSEN, document: CHOSEN }} className="mt-3 [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10" />
+        <ChoiceSegments label="Show" hideLabel value={kind} options={KINDS} onChange={setKind} chosenClass={{ all: CHOSEN, picture: CHOSEN, document: CHOSEN }} className="mt-3 [&_[role=radio]]:font-semibold max-[374px]:[&_[role=radio]]:px-1 pointer-fine:[&_[role=radio]]:h-10" />
       </div>
       {h.error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{h.error}</p>}
-      <LibraryScroll className="px-4">
+      {/* The sketch's scroll fade: over the 24 px under the head and the last 32 px. At rest it covers only air. */}
+      <LibraryScroll className="px-4 [mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)]">
         <div {...menuHandlers}>
           {h.loading ? (
             <p role="status" className={cn(NONE, 'flex items-center justify-center gap-2')}><Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading</p>

@@ -590,12 +590,12 @@ export default function DesktopTable({
       onClick={() => panel.choose({ open: false, party: panel.party })}
       aria-label="Fold panel"
       title="Fold panel"
-      className="ml-1 inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       {/* A phone's sheet and a tablet's go down; a phone's head has the sketch's X. */}
       {layout === 'phone' ? <X className="size-4" aria-hidden="true" />
-        : docked ? <ChevronDown className="size-[18px]" aria-hidden="true" />
-          : <PanelLeftClose className="size-[18px]" aria-hidden="true" />}
+        : docked ? <ChevronDown className="size-4" aria-hidden="true" />
+          : <PanelLeftClose className="size-4" aria-hidden="true" />}
     </button>
   );
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
