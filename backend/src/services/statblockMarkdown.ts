@@ -26,8 +26,8 @@
  * with it (the items of a list it introduced, or rules: saves, damage, distances); from
  * the first that does not, they are the creature's `description`, and the
  * block's warnings say how many and where they start (Mistwarden, 2026-12-23;
- * they were left out before). So is a bold run-in paragraph after the last action
- * that is surely prose (isProse). The introduction of a family ("## Black Dragon",
+ * they were left out before). A bold run-in paragraph ("**Name.** text") is always an
+ * entry, never description. The introduction of a family ("## Black Dragon",
  * its words, then "### Young Black Dragon" and so on) goes first into the
  * description of each, where every stat block under the heading carries its
  * name; else it is left out and the first of them says so. It ends at the first
@@ -198,18 +198,6 @@ const continuesRules = (text: string): boolean =>
   && !/^(?:Armor Class|Hit Points|Speed|Senses|Languages|Challenge)\b/.test(text)
   && !/\b(?:its|the|a) lair\b|\bregion containing\b|\binitiative count 20\b/i.test(text);
 
-/** A word that only rules use, or any number. */
-const RULES_WORDS = /\b(?:attacks?|hits?|DC|checks?|saves?|saving|actions?|reactions?|turns?|rounds?|targets?|creatures?|magic\w*|spells?|speed|moves?|regains?|recharges?|feet|ft|damage|AC|advantage|disadvantage|day|rest|dash|disengage|dodge|hide)\b|\d/i;
-
-/**
- * Whether a "Name. text" after the actions is surely a bold run-in paragraph of the description: no word of the
- * rules, and not begun as a rule is ("The drake ...", "It ...").
- * shortcut: prose that uses such a word or begins so stays an entry, which the creature's controller sees; to keep
- * it apart, a file puts it under the family's heading.
- */
-const isProse = ({ name, parts }: Entry): boolean => parts.length > 0 && !/[()]/.test(name)
-  && !/^(?:The|It|Each|One|As|If|When|While)\b/.test(parts[0]) && !RULES_WORDS.test(parts.join(' '));
-
 /** One block's lines, from the line after its heading. Returns the row and the index it stopped at. */
 function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords, family?: Family): { row: MarkdownBlockRow; stop: number } {
   const warnings: string[] = [];
@@ -251,16 +239,8 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
   // Paragraphs after the last entry that do not continue it are the creature's description.
   const trimTail = () => {
     if (!at.last || isLairList(section.list)) return;
-    // Bold run-in prose after the last action ("**Lonely Hunters.** ...") is description too, never a trait.
-    const prose: string[] = [];
-    let count = 0;
-    const list = lists[section.list];
-    while (section.list !== 'traits' && at.inSection && list.length > 1 && isProse(list[list.length - 1])) {
-      const { name: title, parts } = list.pop()!;
-      prose.unshift(`**${title}.** ${parts.join('\n\n')}`);
-      count += parts.length;
-      at.last = list[list.length - 1];
-    }
+    // shortcut: a bold run-in paragraph of prose ("**Old Songs.** ...") is read as an entry, since no word tells it from
+    // a feature for sure; to keep it apart, a file puts it under the family's heading.
     const entry = at.last;
     const tail = entry.parts.slice(entry.own);
     // An entry with no words of its own on its line has them in the next paragraph.
@@ -272,8 +252,8 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
       listing = listed || /:\s*$/.test(tail[keep]);
       keep++;
     }
-    const trailing = [...entry.parts.splice(entry.own + keep), ...prose];
-    const left = tail.length - keep + count;
+    const trailing = entry.parts.splice(entry.own + keep);
+    const left = trailing.length;
     if (left > 0) {
       const first = trailing[0];
       described.push(...trailing);

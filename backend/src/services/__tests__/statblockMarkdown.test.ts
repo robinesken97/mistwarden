@@ -605,12 +605,11 @@ describe('readStatBlockMarkdown, what a description may not take or lose', () =>
     expect(rows.map((r) => r.warnings)).toEqual([[], []]);
   });
 
-  it('keeps bold run-in prose after the last action, and what stands before it, as the description', () => {
-    const row = creature(`${GOBLIN}\nThey sing at dusk.\n\n**Lonely Hunters.** Goblins of this kind live alone.\n\n**Old Songs.** Their songs are long.\n`);
-    expect(row.creature.statBlock.actions?.map((a) => a.name)).toEqual(['Scimitar', 'Shortbow']);
-    expect(row.creature.statBlock.actions?.[1].description).toMatch(/piercing damage\.$/);
-    expect(row.creature.statBlock.description).toBe('They sing at dusk.\n\n**Lonely Hunters.** Goblins of this kind live alone.\n\n**Old Songs.** Their songs are long.');
-    expect(row.warnings).toEqual([expect.stringMatching(/^Kept 3 paragraphs after "Shortbow" as the description/)]);
+  it('never takes a bold run-in paragraph for description, a feature without a rules word would be lost', () => {
+    const row = creature(`${GOBLIN}\n**Vanish.** Becomes invisible until dawn.\n\n**Breath.** Choose one:\n\n1. Fog.\n\n2. Song.\n\n**Old Songs.** Their songs are long.\n`);
+    expect(row.creature.statBlock.actions?.map((a) => a.name)).toEqual(['Scimitar', 'Shortbow', 'Vanish', 'Breath', 'Old Songs']);
+    expect(row.creature.statBlock.actions?.[3].description).toMatch(/Song\.$/);
+    expect(row.creature.statBlock).not.toHaveProperty('description');
   });
 
   it.each([

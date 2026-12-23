@@ -4800,8 +4800,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       if (!campaign?.id) return;
       // A template has no link to the library, so it takes the linked creature's description along.
       let statBlock = token.statBlock || null;
+      let descriptionLost = false;
       if (statBlock && statBlock.description === undefined && token.creatureTemplateId) {
         const creature = await api.getCreature(campaign.id, token.creatureTemplateId).catch(() => null);
+        descriptionLost = !creature;
         if (creature?.statBlock?.description) statBlock = { ...statBlock, description: creature.statBlock.description };
       }
       try {
@@ -4818,7 +4820,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           statBlock,
           sightRadius: token.sightRadius ?? null,
         });
-        showToast(`Saved ${tokenDisplayName(token)} as a template`, 'success');
+        showToast(`Saved ${tokenDisplayName(token)} as a template${descriptionLost ? ', without its description, which could not be read' : ''}`, descriptionLost ? 'warning' : 'success');
       } catch (err) {
         showToast(apiErrorMessage(err) || 'Could not save the token as a template.', 'error');
       }
