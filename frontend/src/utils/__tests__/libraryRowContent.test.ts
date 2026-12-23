@@ -233,7 +233,7 @@ describe("a spell's own symbol", () => {
     const heal = spellSymbolPick({ name: 'Prayer of Healing', school: 'Evocation', healing: '2d8+mod' });
     expect(heal.src).not.toBe(school.src);
     expect(heal.damage).toBeUndefined();
-    expect(spellSymbolPick({ name: 'Burning Hands', school: 'Evocation', damage: '3d6 fire' })).toEqual({ ...school, ring: KIND_RING.harms, damage: 'fire' });
+    expect(spellSymbolPick({ name: 'Own Flames', school: 'Evocation', damage: '3d6 fire' })).toEqual({ ...school, ring: KIND_RING.harms, damage: 'fire' });
     expect(spellSymbolPick({ name: 'Sample spell', school: 'Evocation', damage: '3d8 radiant' }).damage).toBe('radiant');
     expect(spellSymbolPick({ name: 'Frost Thing', school: 'Evocation', damage: '', element: 'cold' }).damage).toBe('cold');
     // Water and none are no damage type; an unknown word neither.
@@ -288,7 +288,7 @@ describe('every SRD spell has a symbol on purpose', () => {
       else expect(Boolean(symbol.mark || symbol.damage || symbol.smite !== undefined) || symbol.src !== spellSymbolPick(r.school).src, r.name).toBe(true);
     }
     expect(school).toEqual(SCHOOL_GLYPH);
-    expect(counts).toEqual({ glyph: 41, icon: 184, damage: 43, area: 1, healing: 2, school: 48 });
+    expect(counts).toEqual({ glyph: 85, icon: 184, healing: 2, school: 48 });
   });
   it('maps only SRD names, and no name twice over an own glyph', () => {
     const srd = new Set(srdSpells.names.map((n) => n.toLowerCase()));
@@ -319,17 +319,17 @@ describe('every SRD spell has a symbol on purpose', () => {
       expect(rule(name), name).toBe('icon');
     }
     expect(spellSymbolPick(rows.find((r) => r.name === 'Web')!).mark).toBe('state:restrained');
-    // A spell about its damage keeps the damage type's symbol.
-    expect(rule('Cone of Cold')).toBe('damage');
-    expect(rule('Delayed Blast Fireball')).toBe('area');
+    // A spell outside the SRD keeps its damage type's symbol.
+    expect(spellSymbolRule({ name: 'Own Frost', damage: '8d8 cold' })).toBe('damage');
+    expect(spellSymbolRule({ name: 'Own Ember', element: 'fire' })).toBe('area');
     expect(rule('Prayer of Healing')).toBe('healing');
   });
 
   it("hands the disc a mark or a damage type as its `icon` (the one way a component symbol reaches it), a glyph or school as `src`", () => {
-    const burning = spellSymbol({ name: 'Burning Hands', school: 'Evocation', damage: '3d6 fire' });
+    const burning = spellSymbol({ name: 'Own Flames', school: 'Evocation', damage: '3d6 fire' });
     expect(burning.icon).toBeTypeOf('function');
     expect(burning).not.toHaveProperty('damage');
-    expect(burning.icon).toBe(spellSymbol({ name: 'Burning Hands', school: 'Evocation', damage: '3d6 fire' }).icon);
+    expect(burning.icon).toBe(spellSymbol({ name: 'Own Flames', school: 'Evocation', damage: '3d6 fire' }).icon);
     expect(spellSymbol({ name: 'Web' }).icon).toBeTypeOf('function');
     expect(spellSymbol({ name: 'Fireball' }).icon).toBeUndefined();
     expect(spellSymbol({ name: 'Fireball' }).src).toBe(spellSymbolPick({ name: 'Fireball' }).src);
