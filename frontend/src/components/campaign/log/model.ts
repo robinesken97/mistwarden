@@ -31,7 +31,7 @@ export interface LogMessage {
   key: string;
   /** ISO time. */
   at: string;
-  /** The character's name, "DM" for the DM's; a display name where neither tells the writer apart. */
+  /** The character's name, the role's short label for the DM; a display name where neither tells the writer apart. */
   name: string;
   /** The DM wrote it. Read this, never the name: a member writes their own. */
   dm: boolean;
