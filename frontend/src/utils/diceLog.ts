@@ -14,7 +14,7 @@ import { markedSecret } from '@/utils/combatEventRows';
  * timestamp — which is what the whole list keyed on before rolls had ids at all.
  */
 export function rollKey(roll: DiceRolledEvent): string {
-  return roll.id ?? `${roll.userId}-${roll.timestamp}`;
+  return roll.id ?? roll.clientKey ?? `${roll.userId}-${roll.timestamp}`;
 }
 
 /**
