@@ -1,11 +1,16 @@
 // ============================================
 // The GM's stat block cards during play (map/statCardSlots.ts holds which
-// are open). On the wide layout and a tablet each is a card 360 px wide left
+// are open). On the wide layout and a tablet each is a card 384 px wide left
 // of the rail, the older at the left, that its header drags (within the
 // map, left of the rail and above the dock); the header
 // names the token and its square, the only place the map gives grid
 // coordinates, with Pin (where two cards fit) and Close. On a phone the one
 // block is a half-height sheet on the dock that its handle takes to full.
+// While a prompt card waits, a block is its head alone (on a phone over the
+// cards in the stack); a press opens it until closed, and the cards are their
+// one line while it stands (ui/noticeFold): above the phone's foot under the
+// top cards, else under the block, which ends above them. The next card folds
+// it again, unless somebody types in it.
 //
 // The 5E block's saves, skills and actions roll through `onRoll`, the token
 // menu's own roll path (MapCanvas), and it carries the controls for what the
@@ -13,22 +18,28 @@
 // this for the GM alone, and a player's tokens carry no stat block.
 // ============================================
 
-import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { GripVertical, Pin, X } from 'lucide-react';
 import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
-import { PHONE_SHEET_EDGES, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES, TABLE_CARD } from '@/constants/layout';
+import { CARD_COLUMN, PHONE_SHEET_EDGES, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES, TABLE_CARD, UNDER_TOP_CARDS } from '@/constants/layout';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
-import { useStatBlockCards } from './statCardSlots';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { shiftInto, useStatBlockCards } from './statCardSlots';
 import { useCreatureParts } from './creatureParts';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import HeadShrunk from '@/components/sheet-head/HeadShrunk';
+import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
+import { holdNotices, typingIn, useHeld } from '@/components/ui/noticeFold';
 
 interface StatBlockCardsProps {
   /** A phone: one sheet on the dock. */
@@ -48,6 +59,25 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   const tokens = useGameStore((s) => s.tokens);
   const [height, setHeight] = useState<SheetHeight>('half');
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
+  const waiting = useTableChrome((s) => s.waiting);
+  const headSlot = useTableChrome((s) => s.noticeHeadSlot);
+  // The one block opened over the waiting prompts.
+  const [opened, setOpened] = useState<string | null>(null);
+  useEffect(() => { if (!waiting) setOpened(null); }, [waiting]);
+  const held = useHeld() === 'block';
+  const notices = useTableChrome((s) => s.notices);
+  const stackFoot = useTableChrome((s) => s.stackFoot);
+  const toastRoom = useTableChrome((s) => s.toastRoom);
+  // Every new card folds the block, except one somebody types in: that one stays, on a phone at half height, and the new card is a line.
+  useEffect(() => useTableChrome.subscribe((s, before) => {
+    if (s.waiting <= before.waiting) return;
+    const typing = typingIn()?.dataset.statId;
+    setOpened(typing ?? null);
+    if (typing) setHeight('half');
+  }), []);
+  const folded = (tokenId: string) => waiting > 0 && !(held && opened === tokenId);
+  const unfold = (tokenId: string) => { stackMoved(); setOpened(tokenId); holdNotices('block'); };
+  const fold = () => { stackMoved(); holdNotices(null); };
 
   // A token taken off the map, or its block, takes its card with it.
   useEffect(() => {
@@ -65,6 +95,12 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   if (phone) {
     const first = open[0];
     if (!first) return null;
+    if (folded(first.token.id)) {
+      return headSlot && createPortal(
+        <BlockHead className="w-full" token={first.token} ac={first.statBlock.ac} onOpen={() => unfold(first.token.id)} onClose={() => close(first.token.id)} />,
+        headSlot,
+      );
+    }
     return (
       <BottomSheet
         open
@@ -72,32 +108,65 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         subtitle={squareOf(first.token)}
         height={height}
         onHeightChange={setHeight}
-        onClose={() => { close(first.token.id); setHeight('half'); }}
-        edges={sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES}
+        onClose={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }}
+        edges={{
+          ...(sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES),
+          // Under the prompts' lines, or under a notice over them: a sheet's head is never covered.
+          ...(held && stackFoot > 0 ? { top: `${stackFoot + 8}px` } : toastRoom ? { top: `calc(${UNDER_TOP_CARDS} + ${toastRoom}px)` } : undefined),
+        }}
       >
-        <Block className="px-4 pb-4">
-          {body(first.token, first.statBlock)}
-        </Block>
+        <div data-stat-id={first.token.id} data-holds="block" onClickCapture={holdPressAfterMove}>
+          <Block className="px-4 pb-4">
+            {body(first.token, first.statBlock)}
+          </Block>
+        </div>
       </BottomSheet>
     );
   }
 
   if (open.length === 0) return null;
   return (
-    <div data-stat-cards="" className="pointer-events-none absolute z-30 flex items-start gap-2" style={place}>
-      {open.map(({ card, token, statBlock }) => (
+    <div
+      data-stat-cards=""
+      className="pointer-events-none absolute z-30 flex items-start gap-2"
+      // Under a notice at the top of the column; held over the prompts, the cards end above their lines.
+      style={{ ...place, top: place.top + toastRoom, ...(held && waiting > 0 && { bottom: Math.max(place.bottom, notices + 8) }) }}
+    >
+      {open.map(({ card, token, statBlock }) => folded(token.id) ? (
+        <BlockHead key={card.tokenId} token={token} ac={statBlock.ac} onOpen={() => unfold(token.id)} onClose={() => close(token.id)} />
+      ) : (
         <StatCard
           key={card.tokenId}
+          id={token.id}
           name={tokenDisplayName(token)}
           square={squareOf(token)}
           pinned={slots > 1 ? card.pinned : null}
           onPin={() => togglePin(token.id)}
-          onClose={() => close(token.id)}
+          onClose={() => { if (waiting) fold(); else close(token.id); }}
         >
           {body(token, statBlock)}
         </StatCard>
       ))}
     </div>
+  );
+}
+
+const CARD_WIDTH = `${CARD_COLUMN.width} max-w-[calc(100vw-2rem)]`;
+
+/** A stat block while a prompt waits: its name, hit points, AC and X in one line. */
+function BlockHead({ token, ac, onOpen, onClose, className = CARD_WIDTH }: { token: Token; ac: number; onOpen: () => void; onClose: () => void; className?: string }) {
+  const name = tokenDisplayName(token);
+  return (
+    <section data-table-card="" data-stat-id={token.id} aria-label={`${name} stat block`} onClickCapture={holdPressAfterMove} className={cn('pointer-events-auto text-ink', className, TABLE_CARD)}>
+      <HeadShrunk
+        creature
+        name={name}
+        hp={token.hp ?? undefined}
+        ac={ac}
+        onOpen={onOpen}
+        end={<button type="button" onClick={onClose} aria-label="Close" title="Close" className="inline-flex h-11 w-8 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><X className="size-5" aria-hidden="true" /></button>}
+      />
+    </section>
   );
 }
 
@@ -108,14 +177,32 @@ function CardBody({ token, statBlock, gameSystem, onRoll }: {
   return <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={(expression, purpose) => onRoll(token, expression, purpose)} creature={creature} />;
 }
 
-function StatCard({ name, square, pinned, onPin, onClose, children }: {
-  name: string; square: string;
+function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
+  id: string; name: string; square: string;
   /** Null where one card fits, which has no Pin. */
   pinned: boolean | null;
   onPin: () => void; onClose: () => void; children: ReactNode;
 }) {
-  // shortcut: a dragged card is not kept on the map as it shrinks; Close and open again to bring it back.
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const { ref: scroller, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
+  const ref = useRef<HTMLElement>(null);
+  // A dragged card comes back inside as the room shrinks: the notices grow or the window changes.
+  useLayoutEffect(() => {
+    const card = ref.current;
+    const box = card?.closest<HTMLElement>('[data-stat-cards]');
+    if (!card || !box || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      const c = card.getBoundingClientRect();
+      const lane = box.getBoundingClientRect();
+      const map = box.offsetParent?.getBoundingClientRect() ?? lane;
+      const x = shiftInto(c.left, c.right, map.left, lane.right);
+      const y = shiftInto(c.top, c.bottom, map.top, lane.bottom);
+      // Only a dragged card: one in its own place may be wider than a narrow map.
+      setOffset((o) => ((o.x || o.y) && (x || y) ? { x: o.x + x, y: o.y + y } : o));
+    });
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, []);
   const [drag, setDrag] = useState<{ pointerId: number; x: number; y: number; from: { x: number; y: number }; min: { x: number; y: number }; max: { x: number; y: number } } | null>(null);
   const grip = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
@@ -146,8 +233,14 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
   };
   return (
     <section
+      ref={ref}
+      // A token a finger lifts over the card goes back (MapCanvas).
+      data-table-card=""
+      data-stat-id={id}
+      data-holds="block"
       aria-label={`${name} stat block`}
-      className={cn('pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col text-ink', TABLE_CARD)}
+      onClickCapture={holdPressAfterMove}
+      className={cn('pointer-events-auto flex max-h-full min-h-0 flex-col text-ink', CARD_WIDTH, TABLE_CARD)}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
       <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-4 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
@@ -177,7 +270,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
         />
       </div>
       {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
-      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4">{children}</div>
+      <div ref={scroller} className={cn('min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4', scrollFade(more, { axis: 'y' }))}>{children}</div>
     </section>
   );
 }

@@ -53,7 +53,7 @@ import {
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
-import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout } from '@/constants/layout';
+import { ABOVE_PHONE_TABS_CLASS, DOCK_FOOT, TABLE_CARD, type TableLayout, CARD_COLUMN } from '@/constants/layout';
 import { useKeyboardInset } from '@/hooks/useKeyboardInset';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -61,7 +61,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome, NO_COVER, floatingBanner } from '@/stores/tableChromeStore';
-import { setDeathSaveNoticeSlot } from '@/components/campaign/DeathSaveTurnNotice';
+import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { sheetOpened, UNDER_EVERY_SHEET } from '@/components/campaign/compact/sheetHistory';
 import { DisplaySettings, DISPLAY_SETTINGS_LABEL } from '@/components/campaign/DisplaySettings';
@@ -108,13 +108,11 @@ const TABLET_TALL_REM = 41.375;
 const PHONE_REST_REM = 7.3125;
 /** The least a phone's sheet keeps at rest, its head and a message field, before it rises instead (a keyboard). */
 const PHONE_SHEET_MIN = '20rem';
-/** A waiting card's least room between the sheet's head and the panel's foot: its title, its two buttons and the note. */
-const PHONE_CARD_REM = 16.25;
-/** What stays of the panel under a waiting card (min-h-24): its foot, such as the dice's formula field. */
-const PANEL_FOOT_REM = 6;
 const TABLET_SHEET = cn(TABLE_CARD, 'absolute mx-auto flex max-w-[30rem] flex-col overflow-hidden', EDGE_LEFT, EDGE_RIGHT);
 /** A tablet's sheet leaves the two columns of map tools free at its right, and as much at its left to stay centred (below 716 px of width). */
 const TABLET_SHEET_WIDTH = 'max-w-[min(30rem,calc(100%-14.75rem))]';
+/** The map tools' two columns with the 8 px on both sides of them: half of what a tablet's sheet leaves free. */
+const TOOLS_STRIP_REM = 7.375;
 const COVER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
 /**
@@ -221,9 +219,6 @@ export default function DesktopTable({
   const sessionSlot = useTableSlot('session');
   const partySlot = useTableSlot('party');
   const librarySlot = useTableSlot('library');
-  /** The waiting cards' place in the dock's panel. */
-  const noticeBox = useRef<HTMLDivElement>(null);
-  const [cramped, setCramped] = useState(false);
   // A Library panel (Scenes, Tokens, ...) shows in the panel slot, or a sheet
   // on the dock, without choosing a tab: closing it shows what was there.
   const library = useTableChrome((s) => s.library);
@@ -289,6 +284,11 @@ export default function DesktopTable({
     }
     // Over a Library panel a tab shows its own panel, never folds it.
     if (library !== null) closeLibrary();
+    // Opened or picked while prompts wait, the panel shows and their cards fold.
+    if (docked && useTableChrome.getState().waiting > 0) {
+      holdNotices('sheet');
+      if (peek && tab === activeTab) return;
+    }
     if (panel.open && tab === activeTab && library === null) {
       panel.choose({ open: false, party: panel.party });
       return;
@@ -354,7 +354,21 @@ export default function DesktopTable({
   /** What the docked panel stands on: the tab card and the 8 px round it, or a phone's keyboard. */
   const dockFoot = layout === 'phone' && keyboard > 0 ? `max(${DOCK_FOOT}, ${keyboard}px)` : DOCK_FOOT;
   /** The top cards and the 8 px under them, which the sheet stays below. */
-  const underTopCards = useTableChrome((st) => st.mapCover.top) + 8;
+  const toastRoom = useTableChrome((st) => st.toastRoom);
+  const underTopCards = useTableChrome((st) => st.mapCover.top) + toastRoom + 8;
+  // While prompts wait, an open panel their cards would lie on is its head alone (sketch karte/10-gedraenge no. 94): a press
+  // on it opens it again and the cards fold to their lines (noticeFold `held`), as they do while someone types in it.
+  const held = useHeld();
+  const waiting = useTableChrome((st) => st.waiting);
+  const notices = useTableChrome((st) => st.notices);
+  const stackFoot = useTableChrome((st) => st.stackFoot);
+  const mapRail = useTableChrome((st) => st.rail);
+  /** The card column would lie on a tablet's open sheet: the screen is too narrow for both side by side. */
+  const [lies, setLies] = useState(false);
+  const cardsLie = layout === 'phone' || (layout === 'tablet' && lies);
+  const peek = cardsLie && waiting > 0 && held !== 'sheet' && dragHeight === null;
+  /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
+  const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
   const snapHeights = () => {
     const room = area.current?.clientHeight ?? 0;
@@ -374,10 +388,12 @@ export default function DesktopTable({
   const dockDrag = libraryShown ? null : dragHeight;
   /** Sets the size; over the Library the dock stays folded or open as it was. */
   const setDockSize = (size: 'mid' | 'tall') => dock.choose({ open: libraryShown ? dock.open : true, party: dock.party, size });
-  const toggleDockSize = () => setDockSize(dock.size === 'mid' ? 'tall' : 'mid');
+  // A press on a sheet that is its head alone opens it and keeps its size.
+  const toggleDockSize = () => { if (peek) holdNotices('sheet'); else setDockSize(dock.size === 'mid' ? 'tall' : 'mid'); };
   const onGripDown = (e: ReactPointerEvent<HTMLElement>) => {
     const el = gripTarget();
-    if (!el) return;
+    // A sheet that is its head alone opens on the click (dockSection).
+    if (!el || (peek && !libraryShown)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { y: e.clientY, height: el.offsetHeight, moved: false };
   };
@@ -422,6 +438,10 @@ export default function DesktopTable({
       if (drag.current) return;
       const next = { ...NO_COVER };
       const sheet = docked && dock.open ? dockPanel.current : null;
+      // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const aside = !!sheet && !!tabList.current && room.clientWidth - sheet.offsetLeft - sheet.offsetWidth >= TOOLS_STRIP_REM * rem;
+      useTableChrome.setState({ sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
       const bar = titleBar.current;
       next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
@@ -432,45 +452,36 @@ export default function DesktopTable({
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
       const was = useTableChrome.getState().mapCover;
       if (COVER_SIDES.some((side) => was[side] !== next[side])) useTableChrome.setState({ mapCover: next });
+      setLies(!!sheet && sheet.getBoundingClientRect().right + 8 > window.innerWidth - (mapRail ? mapRail + 16 : 8) - CARD_COLUMN.rem * rem);
+      // A phone's head stands on the cards (sketch no. 94): they keep their foot above the tabs and leave it room at the top.
+      const head = peek && layout === 'phone' && sheet && tabList.current
+        ? { foot: room.clientHeight - tabList.current.offsetTop, height: sheet.offsetHeight + 8 } : null;
+      const head0 = useTableChrome.getState().sheetHead;
+      if (head0?.foot !== head?.foot || head0?.height !== head?.height) useTableChrome.setState({ sheetHead: head });
+      // The room between the two top cards, where a notice stands if it fits on one line (ToastContainer).
+      const cards = bar?.children.length === 2 ? [...bar.children].map((c) => c.getBoundingClientRect()) : null;
+      const headerRoom = cards ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
+      const room0 = useTableChrome.getState().headerRoom;
+      if (room0?.top !== headerRoom?.top || room0?.left !== headerRoom?.left || room0?.right !== headerRoom?.right) useTableChrome.setState({ headerRoom });
     };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current]) if (el) observer?.observe(el);
+    for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
-  }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner]);
-  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER }); }, []);
+  }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner, peek, notices, mapRail]);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
-  // A waiting card shows its title and buttons: a phone's sheet whose rest leaves less than PHONE_CARD_REM
-  // under its head stands tall while a card waits in it, and goes back to its size once none does.
-  const measureCramped = useEffectEvent(() => {
-    const box = noticeBox.current;
-    if (layout !== 'phone' || !box?.firstElementChild?.childElementCount) { setCramped(false); return; }
-    const { mid, tall } = snapHeights();
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-    const atRest = Math.max(mid, Math.min(tall, parseFloat(PHONE_SHEET_MIN) * rem));
-    setCramped(atRest - box.offsetTop - PANEL_FOOT_REM * rem < PHONE_CARD_REM * rem);
-  });
-  useLayoutEffect(() => {
-    const box = noticeBox.current;
-    measureCramped();
-    if (!box) return undefined;
-    const observer = new MutationObserver(measureCramped);
-    observer.observe(box, { childList: true, subtree: true });
-    window.addEventListener('resize', measureCramped);
-    return () => { observer.disconnect(); window.removeEventListener('resize', measureCramped); };
-  }, [layout, panel.open, underTopCards, keyboard]);
-  const dockSize = cramped && dock.size === 'mid' ? 'tall' : dock.size;
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
     if (dragged !== null) return { bottom: dockFoot, height: dragged };
     if (layout === 'phone') {
-      const rest = `calc(${underTopCards}px + ${PHONE_REST_REM}rem)`;
+      const rest = `calc(${sheetTop}px + ${PHONE_REST_REM}rem)`;
       return {
         bottom: dockFoot,
-        top: size === 'tall' ? underTopCards : `max(${underTopCards}px, min(${rest}, 100% - ${dockFoot} - ${PHONE_SHEET_MIN}))`,
+        top: size === 'tall' ? sheetTop : `max(${sheetTop}px, min(${rest}, 100% - ${dockFoot} - ${PHONE_SHEET_MIN}))`,
       };
     }
-    if (size === 'mid') return { bottom: dockFoot, height: `calc(40dvh - ${dockFoot})` };
-    return { bottom: dockFoot, height: `${TABLET_TALL_REM}rem`, maxHeight: `calc(100% - ${underTopCards}px - ${dockFoot})` };
+    if (size === 'mid') return { bottom: dockFoot, height: `calc(40dvh - ${dockFoot})`, maxHeight: `calc(100% - ${sheetTop}px - ${dockFoot})` };
+    return { bottom: dockFoot, height: `${TABLET_TALL_REM}rem`, maxHeight: `calc(100% - ${sheetTop}px - ${dockFoot})` };
   };
 
   const aiOffered = isGM && serverConfig?.ai?.enabled === true;
@@ -547,8 +558,7 @@ export default function DesktopTable({
   // Folded it stays laid out and inert: beside the tabs clipped to nothing,
   // in the dock out of sight at its last height.
   const panelBody = (
-    // At least a panel's foot (the dice's formula field, the chat's box) stays under a waiting card.
-    <div className={cn('relative flex-1', docked ? 'min-h-24' : 'min-h-0')} onScrollCapture={fadeUnderHead}>
+    <div className="relative min-h-0 flex-1" onScrollCapture={fadeUnderHead}>
       {/* The session panels are the page's, moved in here (tableHosts.tsx). */}
       <div ref={sessionSlot.ref} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', panel.party && 'invisible')} />
       {/* The Party content is the page's, moved in here. */}
@@ -579,7 +589,7 @@ export default function DesktopTable({
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
   const panelHeader = (
     <PanelHeader
-      className="border-ink/20"
+      className={peek ? 'border-transparent' : 'border-ink/20'}
       icon={WIDE_TAB_LOOKS[activeTab].icon}
       title={WIDE_TAB_LOOKS[activeTab].label}
       subtitle={wideTabSubtitle(activeTab, isGM)}
@@ -643,23 +653,19 @@ export default function DesktopTable({
       id="wide-panel"
       aria-label={WIDE_TAB_LOOKS[activeTab].label}
       inert={!panel.open || undefined}
-      data-dock-size={panel.open ? dockSize : 'folded'}
+      data-dock-size={panel.open ? dock.size : 'folded'}
       data-table-card={panel.open || undefined}
-      style={dockStyle(dockDrag, dockSize)}
-      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', !panel.open && dockDrag === null && 'invisible')}
+      // A prompt that arrives while someone types in it leaves it open (noticeFold `typingIn`).
+      data-holds={cardsLie ? 'sheet' : undefined}
+      onClick={peek ? (e) => { if (!(e.target as HTMLElement).closest('button')) holdNotices('sheet'); } : undefined}
+      // Its head alone: a phone's stands on the cards, a tablet's stays at the foot under them.
+      style={peek ? { bottom: layout === 'phone' && notices ? notices + 8 : dockFoot } : dockStyle()}
+      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', peek && 'cursor-pointer', !panel.open && dockDrag === null && 'invisible')}
     >
       {grip}
       {panelHeader}
-      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing; a card taller than its share scrolls, faded where more is.
-          A phone's sheet at rest is short: the card leaves the panel 16 rem there, so its message or formula field stays in sight. */}
-      {/* A phone's takes all but the panel's foot: what waits comes before the log. */}
-      <div
-        ref={noticeBox}
-        className={cn(layout !== 'phone' && 'max-h-[80%]', 'flex min-h-0 flex-col overflow-y-auto overscroll-contain has-[>div:empty]:hidden')}
-      >
-        <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className="flex min-h-0 flex-col" />
-      </div>
-      {panelBody}
+      {/* Kept mounted, so what was typed stays. */}
+      <div className={peek ? 'h-0 overflow-hidden' : 'contents'} inert={peek || undefined}>{panelBody}</div>
     </section>
   );
 
@@ -800,10 +806,11 @@ export default function DesktopTable({
   // Asking first about work the page holds, such as Paint not saved.
   const toDashboard = () => leavePage('/dashboard');
   // The name adds only an ellipsis' room to its card's narrowest width (the
-  // grid's column), so it is the first thing a crowded top bar shortens.
+  // grid's column), so it is the first thing a crowded top bar shortens. A
+  // phone's takes a second line first.
   const title = (box: string, look: string) => (
     <h1 className={cn('grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]', box)} title={campaign.name}>
-      <span className={cn('truncate font-bold', look)}>{campaign.name}</span>
+      <span className={cn('font-bold', layout === 'phone' ? 'line-clamp-2 leading-5 [overflow-wrap:anywhere]' : 'truncate', look)}>{campaign.name}</span>
     </h1>
   );
   // Only while not connected: connecting, offline, or an error with Retry.
@@ -844,8 +851,8 @@ export default function DesktopTable({
         {connection}
         {/* At the card's right end where the card is wider than its content. */}
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
-          {/* A phone's card has room for the dot only; a tablet's and a sideways phone's too while the lost connection stands beside the name. */}
-          <StatusChip status={campaign.status} plain dot={layout === 'phone' || (layout !== 'wide' && !!connection)} />
+          {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
+          {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           {campaign.currentVibe && (
             <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary @max-[15.5rem]:hidden" title={`Time of Day: ${campaign.currentVibe}`}>
               <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />

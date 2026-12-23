@@ -31,6 +31,28 @@ interface TableChromeState {
   mapCover: MapCover;
   /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
   banner: number;
+  /** How far up from the window's foot the floating notices reach (TableNoticeHost); 0: none. */
+  notices: number;
+  /** How far down from the window's top the notices reach while they stand under the top cards, over what is held open below them; 0: at the foot. */
+  stackFoot: number;
+  /** The height a notice (ToastContainer) takes at the top of the card column, its gap included; 0: none, or it stands in the top cards' row. */
+  toastRoom: number;
+  /** An upright phone's video player, its gap included: kept free under the top cards, so it stays on screen above any number of cards. */
+  videoRoom: number;
+  /** An upright phone's panel while it is its head alone on the waiting cards: the cards' foot above the tabs, and the height the head takes over them. */
+  sheetHead: { foot: number; height: number } | null;
+  /** The free width between the two top cards, in window px, where a notice stands in their row; null: no such room. */
+  headerRoom: { top: number; left: number; right: number } | null;
+  /** How many prompt cards are up (TableNotice): while any waits, a stat block is its head alone. */
+  waiting: number;
+  /** A phone's place for that head, over the cards in the stack. */
+  noticeHeadSlot: HTMLElement | null;
+  /** A phone's or tablet's dock panel is open: its sheet lies over the map from below, the map tools too. */
+  sheetUp: boolean;
+  /** An open sheet that leaves the map tools' strip free: the cover from below in that strip (the tabs); else null. */
+  toolbarFoot: number | null;
+  /** The map rail's width while it stands (MapCanvas); 0: none. */
+  rail: number;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
   library: LibraryPanel | null;
   /** The Library tab's panel last shown, which the tab opens again; null: none yet this visit. */
@@ -69,6 +91,17 @@ export const useTableChrome = create<TableChromeState>(() => ({
   panelHeader: null,
   mapCover: NO_COVER,
   banner: 0,
+  notices: 0,
+  stackFoot: 0,
+  toastRoom: 0,
+  videoRoom: 0,
+  sheetHead: null,
+  headerRoom: null,
+  waiting: 0,
+  noticeHeadSlot: null,
+  sheetUp: false,
+  toolbarFoot: null,
+  rail: 0,
   libraryClose: null,
   partyShown: true,
   ...storedLibrary(),

@@ -5,8 +5,13 @@ import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import StatBlockCards from '../StatBlockCards';
 import { useStatBlockCards } from '../statCardSlots';
+import { Zap } from 'lucide-react';
+import { TableNotice, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import PromptCard from '@/components/ui/PromptCard';
+import { holdNotices } from '@/components/ui/noticeFold';
 
 const block = {
   ac: 13, speed: '40 ft.', abilities: { str: 12, dex: 15, con: 12, int: 3, wis: 12, cha: 6 }, skills: { perception: 3 },
@@ -23,11 +28,14 @@ const place = { top: 8, right: 64, bottom: 8 };
 
 // The cards ask the server for what each creature has spent (creatureParts.tsx); with no map none is asked.
 const live = { socket: {}, joinedEpoch: 0 };
-const render = (ui: ReactNode) => renderBare(<ToastProvider><WebSocketContext.Provider value={live as never}>{ui}</WebSocketContext.Provider></ToastProvider>);
+const wrapped = (ui: ReactNode) => <ToastProvider><WebSocketContext.Provider value={live as never}>{ui}</WebSocketContext.Provider></ToastProvider>;
+const render = (ui: ReactNode) => renderBare(wrapped(ui));
 
 beforeEach(() => {
   useGameStore.getState().setTokens([token('wolf', 'Wolf', 12, 4), token('skel', 'Skeleton', 16, 12)]);
   useStatBlockCards.setState({ cards: [], slots: 2 });
+  useTableChrome.setState({ waiting: 0, noticeHeadSlot: null });
+  holdNotices(null);
 });
 
 describe('StatBlockCards', () => {
@@ -88,5 +96,91 @@ describe('StatBlockCards', () => {
 
     act(() => { useGameStore.getState().setTokens([token('skel', 'Skeleton', 16, 12)]); });
     expect(useStatBlockCards.getState().cards).toEqual([]);
+  });
+});
+
+describe('StatBlockCards while a prompt waits', () => {
+  const wait = (n: number) => act(() => { useTableChrome.setState({ waiting: n }); });
+
+  it('is the head alone: a press opens the block over the prompts until closed, the head\'s X closes it', () => {
+    render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);
+    act(() => { useStatBlockCards.getState().open('wolf'); });
+    wait(1);
+    const head = () => screen.getByRole('region', { name: 'Wolf stat block' });
+    expect(within(head()).queryByText('Square 12, 4')).toBeNull();
+    expect(within(head()).getByRole('img', { name: 'Armor Class 13' })).toBeInTheDocument();
+
+    fireEvent.click(within(head()).getByRole('button', { name: 'Show the whole head of Wolf' }));
+    expect(within(head()).getByText('Square 12, 4')).toBeInTheDocument();
+    fireEvent.click(within(head()).getByRole('button', { name: 'Close' }));
+    expect(within(head()).queryByText('Square 12, 4')).toBeNull();
+
+    fireEvent.click(within(head()).getByRole('button', { name: 'Close' }));
+    expect(useStatBlockCards.getState().cards).toEqual([]);
+  });
+
+  const cards = (titles: string[]) => (
+    <>
+      <StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />
+      <TableNoticeHost />
+      {titles.map((t) => <TableNotice key={t}><PromptCard title={t} icon={Zap} lead={`${t} waits.`} countdown={{ left: 24 }} primary={{ label: `Use ${t}`, onClick: vi.fn() }} /></TableNotice>)}
+    </>
+  );
+  /** The Wolf's block open over a waiting Save. */
+  const opened = () => {
+    const view = render(cards([]));
+    act(() => { useStatBlockCards.getState().open('wolf'); });
+    view.rerender(wrapped(cards(['Save'])));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the whole head of Wolf' }));
+    // The block is in front: the card is its one line.
+    expect(screen.queryByRole('button', { name: 'Use Save' })).toBeNull();
+    return view;
+  };
+
+  it('folds the open block to its head as a new prompt arrives', () => {
+    const view = opened();
+    view.rerender(wrapped(cards(['Save', 'Reaction'])));
+    expect(screen.queryByText('Square 12, 4')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeVisible();
+  });
+
+  it('keeps a block somebody types in, its field untouched, and shows the new prompt as a line', () => {
+    const view = opened();
+    const field = screen.getByText('Square 12, 4').closest('[data-holds]')!.appendChild(document.createElement('input'));
+    fireEvent.change(field, { target: { value: '7' } });
+    field.focus();
+    view.rerender(wrapped(cards(['Save', 'Reaction'])));
+    expect(document.activeElement).toBe(field);
+    expect(field.value).toBe('7');
+    expect(field.isConnected).toBe(true);
+    expect(screen.getByRole('button', { name: 'Open: Reaction, Reaction waits. 24 seconds left' })).toBeVisible();
+
+    // A press on a line brings the prompt forward; the block keeps the typed figure's place no longer.
+    fireEvent.click(screen.getByRole('button', { name: 'Open: Reaction, Reaction waits. 24 seconds left' }));
+    expect(screen.queryByText('Square 12, 4')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeVisible();
+  });
+
+  it('opens again as the whole block once nothing waits', () => {
+    render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);
+    act(() => { useStatBlockCards.getState().open('wolf'); });
+    wait(1);
+    wait(0);
+    expect(screen.getByText('Square 12, 4')).toBeInTheDocument();
+  });
+
+  it('stands over the cards in the stack on a phone', () => {
+    const slot = document.body.appendChild(document.createElement('div'));
+    useTableChrome.setState({ noticeHeadSlot: slot });
+    render(<StatBlockCards phone place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);
+    act(() => { useStatBlockCards.getState().open('wolf'); });
+    wait(1);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(slot).getByRole('region', { name: 'Wolf stat block' })).toBeInTheDocument();
+    fireEvent.click(within(slot).getByRole('button', { name: 'Show the whole head of Wolf' }));
+    expect(screen.getByRole('dialog', { name: 'Wolf' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close Wolf' }));
+    expect(within(slot).getByRole('region', { name: 'Wolf stat block' })).toBeInTheDocument();
+    slot.remove();
   });
 });
