@@ -54,6 +54,8 @@ export interface HeadStat {
   id: 'ac' | 'speed' | 'init' | 'prof';
   figure: string;
   word: string;
+  /** The own sheet's, while a form is on. */
+  dim?: boolean;
   /** Initiative's roll, a plain d20 with the initiative mode; none where it may not be rolled. */
   roll?: RollSpec & { rollMode: RollMode };
 }
@@ -62,6 +64,7 @@ export interface HeadScore {
   ability: Ability;
   modifier: string;
   score: number;
+  dim?: boolean;
   check?: RollSpec;
 }
 
@@ -153,22 +156,23 @@ function hitPoints(core: SheetCore): HeadModel['hp'] {
 }
 
 function facts(core: SheetCore, input: HeadInput): HeadStat[] {
-  const { data, form, formView, mods, exhaustionRule, loadFeet, heavy, locked, notes, workings } = core;
+  const { data, form, formView, mods, exhaustionRule, loadFeet, heavy, locked, onOwnPage, notes, workings } = core;
+  const own = onOwnPage && { dim: true };
   const out: HeadStat[] = [];
   const ac = form ? formView?.ac : fifthEditionArmorClass(data, mods.table).value;
-  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) out.push({ id: 'ac', figure: String(ac), word: 'AC' });
+  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) out.push({ id: 'ac', figure: String(ac), word: 'AC', ...own });
   const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, loadFeet);
   const speed = form ? formView?.speeds.walk
     : worked.value === undefined ? undefined
     : worked.mode === 'manual' && loadFeet > 0 ? Math.max(0, worked.value - loadFeet) : worked.value;
-  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) out.push({ id: 'speed', figure: String(speed), word: 'Speed' });
+  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) out.push({ id: 'speed', figure: String(speed), word: 'Speed', ...own });
   if (data.stats?.dexterity !== undefined) {
     const advantage = fifthEditionInitiativeAdvantage(data);
     const bonus = fifthEditionInitiativeBreakdown(data, mods.rolled);
     const { automation, rules } = input.rollRules ?? {};
     const counted = conditionsOnRollsMode(automation) === 'auto';
-    const own = counted ? advantage !== 'none' : advantage === 'advantage';
-    const rollMode: RollMode = own ? (input.rollMode === 'disadvantage' ? 'normal' : 'advantage') : (input.rollMode ?? 'normal');
+    const adv = counted ? advantage !== 'none' : advantage === 'advantage';
+    const rollMode: RollMode = adv ? (input.rollMode === 'disadvantage' ? 'normal' : 'advantage') : (input.rollMode ?? 'normal');
     const roll = !!input.onRoll && !locked ? {
       expression: `1d20${formatModifier(bonus.total)}`,
       purpose: 'Initiative',
@@ -177,7 +181,7 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
       workings: workings(bonus, INITIATIVE_ROLL),
       rollMode,
     } : undefined;
-    out.push({ id: 'init', figure: shown(bonus.total), word: 'Initiative', ...(roll && { roll }) });
+    out.push({ id: 'init', figure: shown(bonus.total), word: 'Initiative', ...own, ...(roll && { roll }) });
   }
   out.push({ id: 'prof', figure: shown(data.proficiencyBonus), word: 'Prof.' });
   return out;
@@ -203,7 +207,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
       notes: notes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', checkOn),
       workings: workings(checkWorked, checkOn),
     };
-    abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(rolls && { check }) });
+    abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(restsOwn(abilityKey) && { dim: true }), ...(rolls && { check }) });
 
     const save = data.savingThrows?.[key];
     if (!save) continue;

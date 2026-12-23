@@ -18,6 +18,7 @@ import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import StateIcon from '@/components/ui/StateIcon';
 import { heldForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { applyRollMode } from '@/utils/rollModes';
 import { cn } from '@/utils/cn';
 import type { HeadModel, HeadStat, RollSpec } from './model/head';
@@ -64,7 +65,8 @@ export default function Sheet({ content, ...props }: Props) {
   if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   const [hpOpen, setHpOpen] = useState(false);
   // Down or in a form, and with the hit point panel open, the head stays whole.
-  const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab, !!core.down || !!core.held || hpOpen);
+  const whole = !!core.down || !!core.held || hpOpen;
+  const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab, whole);
   const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(body, 'y');
   const id = useId();
 
@@ -73,7 +75,8 @@ export default function Sheet({ content, ...props }: Props) {
   const ac = head.facts.find((f) => f.id === 'ac')?.figure;
 
   return (
-    <div ref={root} data-sheet="" className="flex h-full min-h-0 flex-col bg-surface" {...sheetRoll.rootProps}>
+    <div ref={root} data-sheet="" style={sheetAccentVariables(core.data.themeColor)}
+      className={cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
       {sheetRoll.menu}
       {collapsed ? (
         <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} />
@@ -86,21 +89,21 @@ export default function Sheet({ content, ...props }: Props) {
             <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(true) })}
               {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
           )}
-          <HeadDown props={props} core={core} roll={sheetRoll} />
           <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
+          <HeadDown props={props} core={core} roll={sheetRoll} />
           <HeadFacts facts={head.facts.map((f) => {
             const Icon = FACT_ICON[f.id];
-            return { id: f.id, figure: f.figure, word: f.word, icon: <Icon className="size-3.5 shrink-0" aria-hidden="true" />, ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }) };
+            return { id: f.id, figure: f.figure, word: f.word, dim: f.dim, icon: <Icon className="size-3.5 shrink-0" aria-hidden="true" />, ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }) };
           })} />
           <HeadAbilities
-            abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, ...(a.check && { buttonProps: press(sheetRoll, a.check, props) }) }))}
+            abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && { buttonProps: press(sheetRoll, a.check, props) }) }))}
             saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && { buttonProps: press(sheetRoll, save, props) }) }))}
           />
           {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
         </div>
       )}
       <HeadTabs id={id} tabs={headTabs} active={tab} onSelect={setTab} flush={collapsed} />
-      <div ref={fadeRef} onScroll={onScroll} {...sheetTabPanel(id, tab)} className={cn('min-h-0 flex-1 overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' }))}>
+      <div ref={fadeRef} onScroll={onScroll} {...sheetTabPanel(id, tab)} className={cn(whole ? 'min-h-48' : 'min-h-0', 'flex-1 overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' }))}>
         {/* A tab once shown stays, so what it holds (a search, a folded group) is still there. */}
         {tabs.filter((t) => seen.has(t.id)).map((t) => {
           const Body = content?.[t.id] ?? TABS[t.id];

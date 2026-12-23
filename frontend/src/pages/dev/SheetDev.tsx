@@ -11,6 +11,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { applyThemeColors, getThemeById } from '@/themes';
 import type { Character } from '@/types';
 import type { EffectView } from '@/types/effects';
+import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import effects from './sheet/effects';
 import fight from './sheet/fight';
 import inventory from './sheet/inventory';
@@ -61,11 +62,27 @@ const LongList: FC<TabProps> = () => (
   </div>
 );
 
+const score = (value: number) => ({ score: value, modifier: Math.floor((value - 10) / 2) });
+// A Brown Bear's own numbers, as the server would work them out of the sheet's `hp.form`.
+const BEAR_ABILITIES = { str: score(19), dex: score(10), con: score(16), int: score(9), wis: score(12), cha: score(16) };
+const BEAR = {
+  abilities: BEAR_ABILITIES,
+  ac: 11, speeds: { walk: 40 }, attacks: [], keepsProficiencies: true, printed: {},
+  skills: Object.fromEntries(FIFTH_EDITION_SKILLS.map((skill) => [skill.key, { bonus: BEAR_ABILITIES[skill.ability].modifier, proficient: false }])),
+  // The paladin keeps his Wisdom and Charisma saves in the bear.
+  saves: Object.fromEntries(Object.entries(BEAR_ABILITIES).map(([a, s]) => [a, a === 'wis' || a === 'cha' ? { bonus: s.modifier + 3, proficient: true } : { bonus: s.modifier, proficient: false }])),
+} as unknown as NonNullable<DevCase['props']>['form'];
+
 const CASES: DevCase[] = [
   { id: 'aldric', title: 'Aldric, a paladin in a fight', character: paladin(38), fight: true, content: fromParts('content') },
   { id: 'fighter', title: 'No spells', character: sheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], { hp: { current: 44, maximum: 44, temporary: 0 }, armorClass: 18 }) },
   { id: 'level1', title: 'Level 1 without spells', character: sheet('Tobin', 'Rogue', 1, [10, 16, 12, 13, 11, 14], [1, 3], { hp: { current: 9, maximum: 9, temporary: 0 }, armorClass: 14 }) },
   { id: 'down', title: 'Down at 0', character: paladin(0) },
+  {
+    id: 'form', title: 'As a Brown Bear', props: { form: BEAR },
+    character: { ...paladin(38, { hp: { current: 38, maximum: 44, temporary: 0, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind: 'own', ability: 'wis' } } }), campaignId: 'k1' },
+  },
+  { id: 'view', title: 'As another player sees it', character: paladin(38), props: { onRoll: undefined, live: undefined } },
   {
     id: 'long', title: 'A long sheet', content: { sheet: LongList, inventory: LongList }, character: sheet('Seraphina Quillon Vanderbergen', 'Fighter', 5, [16, 14, 14, 12, 10, 13], [0, 2], {
       race: 'Half-Elf', alignment: 'chaotic good', hp: { current: 41, maximum: 68, temporary: 0 }, armorClass: 17, exhaustionLevel: 1,
@@ -104,11 +121,11 @@ export default function SheetDev() {
   return (
     <WebSocketContext.Provider value={FAKE_SOCKET}>
     <div className="flex min-h-page flex-wrap items-start gap-6 bg-canvas sm:p-4" data-ready={ready}>
-      {CASES.filter((c) => !ONLY || ONLY.includes(c.id)).map(({ id, title, character, content }) => (
+      {CASES.filter((c) => !ONLY || ONLY.includes(c.id)).map(({ id, title, character, content, props }) => (
         <section key={id} data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: `${WIDTH / 16}rem` }}>
           <p className="font-mono text-xs text-accent-ink">{title}</p>
           <div className="overflow-hidden rounded-2xl shadow-[0_0_0_1px_var(--color-float-edge)]" style={{ height: `${HEIGHT / 16}rem` }}>
-            <Sheet character={character} onRoll={() => {}} live={LIVE} content={content} />
+            <Sheet character={character} onRoll={() => {}} live={LIVE} content={content} {...props} />
           </div>
         </section>
       ))}

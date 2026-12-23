@@ -14,6 +14,13 @@ vi.mock('../states/FormSwitch', () => ({
   ),
 }));
 
+// What the other stubs are handed, and where they stand.
+const roll = vi.hoisted(() => ({ seen: {} as Record<string, unknown> }));
+vi.mock('../states/HeadDown', () => ({ default: (p: { roll: unknown }) => { roll.seen.down = p.roll; return <i data-stub="down" />; } }));
+vi.mock('../states/FootStrips', () => ({ default: (p: { roll: unknown }) => { roll.seen.foot = p.roll; return <i data-stub="foot" />; } }));
+vi.mock('../HitPointPanel', () => ({ default: () => <i data-stub="hp" /> }));
+vi.mock('../SheetMenu', () => ({ default: (p: { core: unknown }) => { roll.seen.menu = p.core; return null; } }));
+
 const opens = (key: string) => ({ openRow }: TabProps) => <button type="button" onClick={() => openRow.toggle(key)}>{openRow.key ?? 'none'}</button>;
 const size = (el: Element, sizes: Record<string, number>) => Object.entries(sizes).forEach(([name, value]) => Object.defineProperty(el, name, { configurable: true, writable: true, value }));
 
@@ -106,6 +113,27 @@ describe('Sheet', () => {
     view.rerender(<Sheet character={character()} live={{} as never} />);
     expect(screen.queryByText('View only')).toBeNull();
     expect(screen.getByRole('button', { name: /^Hit points/ })).toBeTruthy();
+  });
+
+  it('hands the stubs what they need, the hit point panel directly under the hit points', () => {
+    const view = render(<Sheet character={character()} />);
+    const head = view.container.querySelector('[data-sheet-head]')!;
+    const at = [...head.children].findIndex((el) => el.matches('[data-stub="hp"]'));
+    expect(head.children[at - 1]!.textContent).toContain('38');
+    expect(head.children[at + 1]!.matches('[data-stub="down"]')).toBe(true);
+    expect(roll.seen.down).toHaveProperty('rollTest');
+    expect(roll.seen.foot).toHaveProperty('rollTest');
+    expect(roll.seen.menu).toHaveProperty('mods');
+  });
+
+  it('carries the character\'s colour, and scrolls whole when the head cannot shrink', () => {
+    const view = render(<Sheet character={character({ ...aldric, themeColor: '#336699' })} />);
+    const root = view.container.querySelector<HTMLElement>('[data-sheet]')!;
+    expect(root.style.getPropertyValue('--sheet-accent')).not.toBe('');
+    expect(root.className).not.toContain('overflow-y-auto');
+    view.rerender(<Sheet character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} />);
+    expect(root.className).toContain('overflow-y-auto');
+    expect(screen.getByRole('tabpanel').className).toContain('min-h-48');
   });
 
   it('switches between the form and the own sheet, for that form only', () => {

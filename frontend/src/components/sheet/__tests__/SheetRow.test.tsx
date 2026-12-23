@@ -47,6 +47,17 @@ describe('SheetRow', () => {
     for (const glyph of ['helps', 'harms']) expect(screen.getByText(glyph).parentElement!.className).toContain('[&>*]:text-ink!');
   });
 
+  it('leaves a plain or concentration ring its glyph\'s own colour', () => {
+    render(<><SheetRow symbol={<i>plain</i>} title="Mage Armor" /><SheetRow symbol={<i>holds</i>} tone="concentration" title="Bless" /></>);
+    for (const glyph of ['plain', 'holds']) expect(screen.getByText(glyph).parentElement!.className).not.toContain('text-ink!');
+  });
+
+  it('dims the circle of a row out of use, never what holds its badge or mark', () => {
+    render(<><SheetRow symbol={<i>armor</i>} title="Leather armor" warnings={['Not proficient.']} dim /><SheetRow symbol="*" title="Shield" mark="reaction" dim /></>);
+    expect(screen.getByText('armor').parentElement!.className).toContain('opacity-[.42]');
+    for (const name of ['Warning: Not proficient.', 'Reaction']) expect(screen.getByRole('img', { name }).closest('[class~="opacity-[.42]"]')).toBeNull();
+  });
+
   it('puts its actions in the opened panel above the source, and one warning badge on the ring', () => {
     render(<SheetRow symbol={<svg />} title="Leather armor" mark="bonus" warnings={['Two suits of armor.', 'Not proficient.']} open onToggle={() => {}}
       details={{ text: 'Light armor.', actions: <button type="button">Take off</button>, source: 'SRD 5.1' }} />);

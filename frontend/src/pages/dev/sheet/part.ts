@@ -3,7 +3,7 @@
 
 import type { FC } from 'react';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import type { SheetTabId, TabProps } from '@/components/sheet/types';
+import type { SheetProps, SheetTabId, TabProps } from '@/components/sheet/types';
 import type { Character } from '@/types';
 import type { EffectView } from '@/types/effects';
 
@@ -15,6 +15,8 @@ export interface DevCase {
   fight?: boolean;
   /** Sample tabs in place of the real ones. */
   content?: Partial<Record<SheetTabId, FC<TabProps>>>;
+  /** Laid over the page's own props (`form`, `rollRules`); `onRoll` and `live` set to undefined make it view only. */
+  props?: Partial<SheetProps>;
 }
 
 export interface DevPart {

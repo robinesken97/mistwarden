@@ -103,7 +103,8 @@ export function sheetCore({ character, form: formView, castInForm = false, rollR
     conditions: oneOfEach(
       [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? []), ...(down === 'Dying' || down === 'Stable' ? ['Unconscious'] : [])],
       (data.exhaustionLevel ?? 0) > 0,
-    ),
+      // The sheet's own concentration has its ring and its count: a token's "Concentrating" would be a second one.
+    ).filter((name) => !(!down && data.concentration?.spell && conditionKey(name) === 'concentrating')),
   };
 
   /** A roll's tooltip text and its hover card lines. */

@@ -72,6 +72,9 @@ const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const PARTS = 'library-row-parts -ml-[1.0625rem]! [&>*]:pl-[1.0625rem]! [&>*]:before:left-u8! [&>*]:before:top-0! [&>*]:before:h-full!';
 // A fact's symbol is 1.6 px of line at any size; the sketches draw the casting time's clock thinner, 1.75 units scaled with it.
 const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5 [&>svg]:[stroke-width:1.6] [&>svg>*]:[vector-effect:non-scaling-stroke] [&>svg.lucide-clock]:[stroke-width:1.75] [&>svg.lucide-clock>*]:[vector-effect:none]';
+// The plus between two dice groups is bold ink here, 4 px after the symbol and a plain space before its dice (sketch `also`);
+// DiceTerm's muted one with more air belongs to the roll rows.
+const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[data-plus-in]]:font-bold [&_[data-plus-in]]:text-ink [&_[data-plus-in]]:[word-spacing:normal]';
 // The value's capitals stand where the label's do, which is trimmed and centred on 20 px.
 const VALUE = cn(TRIM, 'block supports-[text-box:trim-both_cap_alphabetic]:py-[calc((1.25rem-1cap)/2)]');
 
@@ -91,17 +94,18 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
       data-row-item=""
       data-open={shown || undefined}
       className={cn(
+        PLUS,
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
         shown && 'mx-[-0.5rem] mt-1 mb-2 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
       )}
     >
       <Row
-        className={cn('[&_.row-title]:font-semibold!', opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-ring]:opacity-[.42] [&>.row-trail]:opacity-[.42]')}
+        className={cn('[&_.row-title]:font-semibold!', opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42]')}
         lead={
-          <span className={cn('relative grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary')}>
-            {symbol}
+          <span className="relative grid size-10">
+            <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>
             {!!warnings?.length && (
-              <span className="absolute -right-1 -bottom-1 z-10 flex">
+              <span className="absolute -right-[2.5px] -bottom-[2.5px] z-10 flex">
                 <Tooltip content={warnings.join('\n')} tap>
                   <span role="img" aria-label={`Warning: ${warnings.join(' ')}`}
                     className={cn('grid size-4.5 place-items-center rounded-full bg-warning-ink text-xs font-bold text-[rgb(40_24_0)] light:text-surface', discRing)}>
@@ -111,10 +115,10 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
               </span>
             )}
             {mark && !warnings?.length && (
-              <span className="absolute -right-1.5 -bottom-1.5 z-10 flex">
+              <span className="absolute -right-[4.5px] -bottom-[4.5px] z-10 flex">
                 <Tooltip content={`${MARK_LABEL[mark]}.`}>
                   <span role="img" aria-label={MARK_LABEL[mark]}
-                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', shown ? 'bg-fill' : 'bg-surface', discRing)}>
+                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill' : 'bg-surface', discRing)}>
                     {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
                   </span>
                 </Tooltip>

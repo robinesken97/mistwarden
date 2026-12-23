@@ -2,7 +2,7 @@
 /** Sample data of 5d S4 for /dev/sheet (./part.ts): the spell rows that stand in until the Spells tab is built. */
 
 import type { FC } from 'react';
-import { Clock, Hand, Hourglass, Ruler, ShieldCheck } from 'lucide-react';
+import { ArrowRightFromLine, Clock, Hand, Hourglass, Ruler, ShieldCheck } from 'lucide-react';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import type { TabProps } from '@/components/sheet/types';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -26,7 +26,7 @@ const cast = <SheetRowButton>Cast</SheetRowButton>;
 const Spells: FC<TabProps> = ({ openRow }) => (
   <div>
     <SheetRow symbol={<Ring name="Greater Invisibility" />} tone="helps" title="Greater Invisibility" trailing={cast}
-      parts={[<><StateIcon name="concentrating" size={14} className="mr-1 inline align-[-0.125rem]" />Concentration</>, <><Hand className={ROW} aria-hidden="true" />Touch</>]}
+      parts={[<><StateIcon name="concentrating" size={14} className="mr-1 inline align-[-0.125rem]" />Concentration</>, <><ArrowRightFromLine className={ROW} aria-hidden="true" />Touch</>]}
       details={{ text: 'You or a creature you touch becomes invisible until the spell ends.', source: 'SRD 5.1' }} open={openRow.key === 'gi'} onToggle={() => openRow.toggle('gi')} />
     <SheetRow symbol={<Ring name="Fireball" />} tone="harms" title="Fireball" trailing={cast} parts={openRow.key === 'Fireball' ? [fire, dc] : [fire, dc, range(150)]}
       open={openRow.key === 'Fireball'} onToggle={() => openRow.toggle('Fireball')}

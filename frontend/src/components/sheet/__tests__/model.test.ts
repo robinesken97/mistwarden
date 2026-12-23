@@ -92,6 +92,23 @@ describe('the sheet model', () => {
     expect(page.onOwnPage).toBe(true);
   });
 
+  it('head: the own page in a form dims its armour, speed, initiative and the checks the body replaces', () => {
+    const own = sheetCore({ character: inForm(), form: bear }, [], true);
+    const head = headModel(own, input());
+    expect(head.facts.filter((f) => f.dim).map((f) => f.id)).toEqual(['ac', 'speed', 'init']);
+    expect(head.abilities.filter((a) => a.dim).map((a) => a.ability)).toEqual(['strength', 'dexterity', 'constitution']);
+    const inBear = headModel(sheetCore({ character: inForm(), form: bear }, []), input());
+    expect([...inBear.facts, ...inBear.abilities].some((v) => v.dim)).toBe(false);
+  });
+
+  it('head: a token\'s "Concentrating" beside the sheet\'s concentration is one ring and one count', () => {
+    const one = tokens(aldric, ['Concentrating']);
+    expect(headModel(one, input()).rings.map((r) => r.label)).toEqual(['Concentrating on Bless', 'Deafened']);
+    expect(tabModel(one, [], 'c1')).toEqual(tabModel(core(), [], 'c1'));
+    // Without a spell on the sheet the token's mark is all there is.
+    expect(headModel(tokens({ ...aldric, concentration: undefined }, ['Concentrating']), input()).rings.map((r) => r.label)).toContain('Concentrating');
+  });
+
   it('head: a heavy load slows the character and is told to the rolls', () => {
     const loaded = { ...aldric, inventory: [{ name: 'Anvil', weight: 200, quantity: 1 }] };
     const heavy = core(loaded, [], { rules: { encumbrance: 'variant' } });
