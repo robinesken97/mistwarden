@@ -52,7 +52,7 @@ const stillPending = (event: CombatEventSent, tokenId: string) => event.targets.
  * shortcut: the payload carries no version, so an old copy at the SAME stage still replaces the kept one (a save answered
  * meanwhile reads as open until the event comes again); send the stored row's updatedAt with the event if a screen needs it.
  */
-const behind = (event: CombatEventSent, kept: CombatEventSent | undefined) =>
+export const behind = (event: CombatEventSent, kept: CombatEventSent | undefined) =>
   !!kept && COMBAT_EVENT_STAGES.indexOf(event.stage) < COMBAT_EVENT_STAGES.indexOf(kept.stage)
   && !(event.awaitsDamage && kept.stage === 'awaitingReaction' && !kept.damage);
 
