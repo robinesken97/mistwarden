@@ -41,6 +41,7 @@ export interface CreatureFormFields {
   conditionImmunities: string;
   senses: string;
   languages: string;
+  description: string;
 }
 
 /** Drop entries where both the name and description are blank. */
@@ -95,5 +96,7 @@ export function buildCreatureStatBlock(
     conditionImmunities: form.conditionImmunities || undefined,
     senses: form.senses || undefined,
     languages: form.languages || undefined,
+    // An emptied one stays as '': a later import fills only a creature with no such field.
+    description: form.description || (source?.description !== undefined ? '' : undefined),
   };
 }

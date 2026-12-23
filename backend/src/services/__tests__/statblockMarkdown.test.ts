@@ -303,12 +303,12 @@ describe('readStatBlockMarkdown', () => {
     expect(c.statBlock.legendaryActions?.[0].description).toMatch(/^The drake can take 2 legendary actions/);
   });
 
-  it('leaves out the description after the last action, and says so', () => {
+  it('keeps the paragraphs after the last action as the description, and says so', () => {
     const row = creature(DRAKE);
     const rise = row.creature.statBlock.legendaryActions?.at(-1);
     expect(rise?.description).toBe('The drake flies up to half its flying speed.');
-    expect(row.warnings).toEqual([expect.stringMatching(/^Left out 2 paragraphs after "Rise \(Costs 2 Actions\)"/)]);
-    expect(JSON.stringify(row.creature)).not.toMatch(/hollow tops|warm to the touch/);
+    expect(row.warnings).toEqual([expect.stringMatching(/^Kept 2 paragraphs after "Rise \(Costs 2 Actions\)" as the description/)]);
+    expect(row.creature.statBlock.description).toBe('Thrumwing drakes nest in the hollow tops of old towers and hum when they sleep.\n\nTheir eggs are warm to the touch for a century.');
   });
 
   it('keeps numbered options with the action that lists them, and a paragraph between them', () => {
@@ -322,7 +322,7 @@ describe('readStatBlockMarkdown', () => {
       'If the target is an object, it is coated in frost instead.',
       expect.stringMatching(/^3\. Pull Beam/),
     ]);
-    expect(row.warnings).toEqual([expect.stringMatching(/^Left out 1 paragraph after "Lantern Beams"/)]);
+    expect(row.warnings).toEqual([expect.stringMatching(/^Kept 1 paragraph after "Lantern Beams"/)]);
   });
 
   it('reads a ";" before the alignment, a singular damage field, spell lists and actions grouped by form', () => {
@@ -421,13 +421,14 @@ describe('readStatBlockMarkdown', () => {
     accountsForEveryArmorClass(markdown, { onlyUnderHeading: 'Checked Blocks' });
   });
 
-  it('keeps a paragraph of rules after the last action, leaves out the description before a lair section, and keeps the lair', () => {
+  it('keeps a paragraph of rules after the last action, takes the description before a lair section, and keeps the lair apart from it', () => {
     const markdown = GOBLIN.trimEnd()
       + '\n\nA prone target hit by the shortbow takes 2 (1d4) extra damage.'
       + '\n\nGoblins keep caves.\n\n**Lair Actions**\n\nOn initiative count 20 the lair shakes.\n';
     const row = creature(markdown);
     expect(row.creature.statBlock.actions?.at(-1)?.description).toMatch(/piercing damage\.\nA prone target hit by the shortbow takes 2 \(1d4\) extra damage\.$/);
-    expect(row.warnings).toEqual([expect.stringMatching(/^Left out 1 paragraph after "Shortbow" as description, not stat block, from "Goblins keep caves\."/)]);
+    expect(row.warnings).toEqual([expect.stringMatching(/^Kept 1 paragraph after "Shortbow" as the description, not stat block, from "Goblins keep caves\."/)]);
+    expect(row.creature.statBlock.description).toBe('Goblins keep caves.');
     expect(row.creature.statBlock.lairActions).toEqual([{ name: 'Lair Actions', description: 'On initiative count 20 the lair shakes.' }]);
   });
 });
@@ -464,7 +465,7 @@ describe('readStatBlockMarkdown, sections', () => {
     const markdown = ADEPT.trimEnd() + '\n\nAt will: stray words left by a scan\n\n#### Actions for Form 2\n\n<!-- p. 9 -->\n';
     const row = creature(markdown);
     expect(row.creature.statBlock.bonusActions?.at(-1)?.description).toBe('The adept moves up to half its speed.');
-    expect(row.warnings).toEqual([expect.stringMatching(/^Left out 1 paragraph after "Slither"/)]);
+    expect(row.warnings).toEqual([expect.stringMatching(/^Kept 1 paragraph after "Slither"/)]);
   });
 });
 
@@ -539,5 +540,40 @@ describe('readStatBlockMarkdown, what the dry run says', () => {
     const row = creature(GOBLIN.replace(twice, `${twice}\n\n${twice}`));
     expect(row.creature.statBlock.traits?.[0].description).toBe(twice);
     expect(row.warnings).toEqual([expect.stringMatching(/^"Nimble Escape": Dropped a paragraph printed twice/)]);
+  });
+});
+
+describe('readStatBlockMarkdown, descriptions', () => {
+  /** An invented block of the drake family. */
+  const member = (name: string) => GOBLIN.replace('### Goblin', `### ${name}`);
+  const family = (...names: string[]) => `## Mire Drake\n\nMire drakes sleep under the reeds.\n\n<!-- p. 3 -->\n\nThey hoard bells.\n\n${names.map(member).join('\n')}`;
+  const creatures = (markdown: string, options = {}) => only(readStatBlockMarkdown(markdown, options).rows, 'creature');
+  const INTRO = 'Mire drakes sleep under the reeds.\n\nThey hoard bells.';
+
+  it('has none where the file says nothing about the creature', () => {
+    expect(creature(GOBLIN).creature.statBlock).not.toHaveProperty('description');
+  });
+
+  it('gives a family\'s introduction to each block that carries the family\'s name, its own words after it', () => {
+    const rows = creatures(`${family('Young Mire Drake', 'Mire Drake Elder').trimEnd()}\n\nThe eldest wear moss.\n`);
+    expect(rows.map((r) => r.creature.statBlock.description)).toEqual([INTRO, `${INTRO}\n\nThe eldest wear moss.`]);
+    expect(rows[0].warnings).toEqual([]);
+  });
+
+  it('reads the introduction above a section named for the import', () => {
+    const [row] = creatures(family('Young Mire Drake'), { onlyUnderHeading: 'Mire Drake' });
+    expect(row.creature.statBlock.description).toBe(INTRO);
+  });
+
+  it('gives it to nobody where one block under the heading does not carry the name, and says so once', () => {
+    const rows = creatures(family('Young Mire Drake', 'Reed Stalker'));
+    expect(rows.map((r) => r.creature.statBlock.description)).toEqual([undefined, undefined]);
+    expect(rows.map((r) => r.warnings)).toEqual([['Left out the introduction under "Mire Drake": the heading does not say which creatures it describes'], []]);
+  });
+
+  it('cuts a description too long, and says so', () => {
+    const row = creature(`${GOBLIN}\n${'The cave hums. '.repeat(800)}\n`);
+    expect(row.creature.statBlock.description).toHaveLength(10000);
+    expect(row.warnings).toContain('Description: cut to 10000 characters');
   });
 });

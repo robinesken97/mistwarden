@@ -35,6 +35,8 @@ interface StatBlockEditorProps {
    * scores and skills.
    */
   gameSystem?: string | null;
+  /** The linked library creature's description, shown while this stat block has none of its own. */
+  inheritedDescription?: string;
 }
 
 type ActionEntry = { name: string; description: string };
@@ -43,6 +45,7 @@ export default function StatBlockEditor({
   statBlock,
   onChange: onChangeProp,
   gameSystem = 'FIFTH_EDITION',
+  inheritedDescription,
 }: StatBlockEditorProps) {
   const onChange = useCallback(
     (updated: NpcStatBlock) => onChangeProp(withGameSystem(updated, gameSystem)),
@@ -308,6 +311,22 @@ export default function StatBlockEditor({
           </div>
         );
       })}
+
+      {/* ── Description ── */}
+      <SectionHeader title="Description" section="description" expanded={isExpanded('description')} toggle={toggleSection} />
+      {isExpanded('description') && (
+        <div className="pl-1">
+          <textarea
+            aria-label="Description"
+            value={statBlock.description ?? inheritedDescription ?? ''}
+            // An emptied one stays as '', or the library's text would come back.
+            onChange={(e) => update({ description: e.target.value })}
+            maxLength={STAT_BLOCK_LIMITS.maxCreatureDescriptionLength}
+            rows={6}
+            className="input-field w-full text-xs resize-y"
+          />
+        </div>
+      )}
 
       {/* ── Notes ── */}
       <SectionHeader title="Notes" section="notes" expanded={isExpanded('notes')} toggle={toggleSection} />

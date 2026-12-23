@@ -21,10 +21,14 @@
  * Lair Actions and Regional Effects are the creature's lair: kept as its
  * `lairActions` and `regionalEffects` (Mistwarden, 2026-12-18; they were left out
  * before), every paragraph to the block's end, since a lair's words are not
- * a stat block's to tell apart from description. Paragraphs after the last entry are kept while they go on with it
- * (the items of a list it introduced, or rules: saves, damage, distances); from
- * the first that does not, such as a description of the creature, they are
- * left out, and the block's warnings say how many and where they start.
+ * a stat block's to tell apart from description. Paragraphs after the last entry stay with it while they go on
+ * with it (the items of a list it introduced, or rules: saves, damage, distances); from
+ * the first that does not, they are the creature's `description`, and the
+ * block's warnings say how many and where they start (Mistwarden, 2026-12-23;
+ * they were left out before). The introduction of a family ("## Black Dragon",
+ * its words, then "### Young Black Dragon" and so on) goes first into the
+ * description of each, where every stat block under the heading carries its
+ * name; else it is left out and the first of them says so.
  *
  * Added for Mistwarden on 2026-12-18: a Challenge line left unbolded
  * ("Challenge 1/2 (100 XP)") or labelled Challenge Rating or CR is read, a
@@ -44,6 +48,7 @@ import { normalizeSkillKey, proficiencyBonusForCR, MAX_PROFICIENCY_BONUS } from 
 import { SIZE_MAP } from './creatureSeed';
 import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
 import { STAT_BLOCK_LIMITS } from '../validators/statBlockLimits';
+import { MAX_STAT_BLOCK_LENGTH } from '../validators/statBlock';
 
 /** A creature read from a block, checked as the Creature Library checks one it is given. */
 export type ReadCreature = CreateCreatureInput & { size: { width: number; height: number } };
@@ -190,8 +195,11 @@ const continuesRules = (text: string): boolean =>
   && !/\b(?:its|the|a) lair\b|\bregion containing\b|\binitiative count 20\b/i.test(text);
 
 /** One block's lines, from the line after its heading. Returns the row and the index it stopped at. */
-function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords): { row: MarkdownBlockRow; stop: number } {
+function readBlock(lines: string[], start: number, end: number, name: string, headingLine: number, doc: DocWords, family?: Family): { row: MarkdownBlockRow; stop: number } {
   const warnings: string[] = [];
+  if (family && 'leftOut' in family) warnings.push(`Left out the introduction under "${family.leftOut}": the heading does not say which creatures it describes`);
+  /** The paragraphs of the creature's description, the family's introduction first. */
+  const described: string[] = family && 'text' in family ? [family.text] : [];
   const errors: string[] = [];
   const block: Record<string, unknown> = { gameSystem: 'FIFTH_EDITION' };
   const lists: Record<ListKey, Entry[]> = { traits: [], actions: [], bonusActions: [], reactions: [], legendaryActions: [], lairActions: [], regionalEffects: [] };
@@ -242,8 +250,8 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     const left = tail.length - keep;
     if (left > 0) {
       const first = tail[keep];
-      entry.parts.splice(at.anchor + keep);
-      warnings.push(`Left out ${left} paragraph${left === 1 ? '' : 's'} after "${entry.name}" as description, not stat block, from "${first.length > 40 ? `${first.slice(0, 40)}…` : first}"`);
+      described.push(...entry.parts.splice(at.anchor + keep));
+      warnings.push(`Kept ${left} paragraph${left === 1 ? '' : 's'} after "${entry.name}" as the description, not stat block, from "${first.length > 40 ? `${first.slice(0, 40)}…` : first}"`);
     }
   };
   // The entry before keeps its anchor: a section that gets no entry of its
@@ -420,6 +428,18 @@ function readBlock(lines: string[], start: number, end: number, name: string, he
     }
   }
 
+  if (described.length) {
+    const clean = cleanText(described.join('\n\n'), doc.words);
+    warnings.push(...clean.warnings.map((w) => `Description: ${w}`), ...finishedTextWarnings(clean.text, doc, 'Description'));
+    block.description = clean.text.slice(0, STAT_BLOCK_LIMITS.maxCreatureDescriptionLength);
+    if (clean.text.length > STAT_BLOCK_LIMITS.maxCreatureDescriptionLength) warnings.push(`Description: cut to ${STAT_BLOCK_LIMITS.maxCreatureDescriptionLength} characters`);
+    // As with the lair: the creature is never refused for what was left out before.
+    if (JSON.stringify(block).length > MAX_STAT_BLOCK_LENGTH) {
+      delete block.description;
+      warnings.push('Left out the description: with it the stat block is too large');
+    }
+  }
+
   const sizeWord = type?.creatureType.split(/\s+/)[0] ?? '';
   const sizeName = Object.keys(SIZE_MAP).find((s) => s.toLowerCase() === sizeWord.toLowerCase());
   if (type && !sizeName) warnings.push(`Size "${sizeWord}" not known: placed as one square`);
@@ -455,6 +475,46 @@ function sectionOf(label: string): { list: ListKey; label: string; prefix: strin
   return null;
 }
 
+/** A family's introduction for one of its stat blocks, or the heading of one that could not be given. */
+type Family = { text: string } | { leftOut: string };
+
+const headingLevel = (line: string): number => HEADING.exec(line.trim())?.[1].length ?? 99;
+/** A name's words between spaces, to look for one name in another. */
+const wordsOf = (name: string): string => ` ${name.split(/\s+/).map(normaliseCreatureName).filter(Boolean).join(' ')} `;
+
+/**
+ * The introductions families share, by the line of each stat block's heading: the words under a `#` or `##` heading
+ * that come before its `###` blocks. Each block gets them where every stat block under the heading carries the
+ * heading's name; else only the first is told they were left out.
+ */
+function familyIntroductions(lines: string[]): Map<number, Family> {
+  const found = new Map<number, Family>();
+  const nextAtMost = (from: number, level: number): number => {
+    const at = lines.findIndex((l, n) => n > from && headingLevel(l) <= level);
+    return at < 0 ? lines.length : at;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const heading = HEADING.exec(lines[i].trim());
+    if (!heading || heading[1].length > 2) continue;
+    const first = nextAtMost(i, 3);
+    if (first === lines.length || headingLevel(lines[first]) !== 3) continue;
+    const intro = lines.slice(i + 1, first).map((l) => l.trim()).filter((l) => !PAGE_MARKER.test(l) && !RULE.test(l));
+    const text = plainLatex(intro.join('\n')).replace(/\n{3,}/g, '\n\n').trim();
+    // A block of the older format under the heading is no introduction.
+    if (!text || intro.some((l) => PLAIN_ARMOR_CLASS.test(l) || BOLD_ARMOR_CLASS.test(l))) continue;
+    const end = nextAtMost(first, 2);
+    const blocks: number[] = [];
+    for (let n = first; n < end; n++) {
+      if (headingLevel(lines[n]) === 3 && lines.slice(n + 1, Math.min(nextAtMost(n, 3), end)).some((l) => BOLD_ARMOR_CLASS.test(l.trim()))) blocks.push(n);
+    }
+    if (!blocks.length) continue;
+    const family = wordsOf(heading[2]);
+    if (blocks.every((n) => wordsOf(HEADING.exec(lines[n].trim())![2]).includes(family))) for (const n of blocks) found.set(n, { text });
+    else found.set(blocks[0], { leftOut: heading[2] });
+  }
+  return found;
+}
+
 /** Every stat block in `markdown`, or under one heading of it. */
 export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOptions = {}): MarkdownReadResult {
   const lines = withoutComments(markdown.replace(/^\uFEFF/, '').split(/\r?\n/), true);
@@ -471,6 +531,7 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
     if (next >= 0) to = next;
   }
 
+  const families = familyIntroductions(lines);
   const rows: MarkdownBlockRow[] = [];
   let armorClassLines = 0;
   for (let i = from; i < to; i++) {
@@ -478,7 +539,7 @@ export function readStatBlockMarkdown(markdown: string, options: MarkdownReadOpt
     if (BOLD_ARMOR_CLASS.test(raw)) armorClassLines++;
     const heading = HEADING.exec(raw);
     if (heading && heading[1].length === 3) {
-      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, doc);
+      const { row, stop } = readBlock(lines, i + 1, to, heading[2], i + 1, doc, families.get(i));
       rows.push(row);
       for (let n = i + 1; n < stop; n++) if (BOLD_ARMOR_CLASS.test(lines[n].trim())) armorClassLines++;
       i = stop - 1;

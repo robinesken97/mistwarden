@@ -256,6 +256,9 @@ describe('the form\'s page: the printed stat block and its attacks as sheet rows
     expect(fromCopy).toEqual(fromRow);
     // Read again through the pick-list, it is the same: what a restored backup is cut to.
     expect(formCreatureCopy(copy)).toEqual(copy);
+    const described = formCreatureCopy({ statBlock: { ...block, description: 'SECRET prose' } })!;
+    expect(JSON.stringify([described, formView(sheet, { name: 'Wolf', ...described }, wild, 3)])).not.toContain('SECRET');
+    expect(JSON.stringify(formView(sheet, { ...wolf, statBlock: { ...(wolf.statBlock as object), description: 'SECRET prose' } }, wild, 3))).not.toContain('SECRET');
     expect(formCreatureCopy(null)).toBeNull();
     expect(formCreatureCopy({ statBlock: 'x' })).toBeNull();
   });

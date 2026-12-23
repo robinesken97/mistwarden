@@ -92,6 +92,8 @@ describe('reach', () => {
     expect(withinReach(token('ogre', 0, { size: { width: 2, height: 2 } }), token('b', 2), 5, 5)).toBe(true);
     expect(reachFt(token('a', 0))).toBe(5);
     expect(reachFt(token('a', 0, { statBlock: { actions: [{ desc: 'Melee Weapon Attack: +5 to hit, reach 10 ft., one target.' }] } }))).toBe(10);
+    // Prose about the creature is no reach.
+    expect(reachFt(token('a', 0, { statBlock: { description: 'Its howl has a reach 60 ft. beyond the walls.' } }))).toBe(5);
   });
 
   it('left offers a foe that can react, on the other side, the move out of its reach', () => {

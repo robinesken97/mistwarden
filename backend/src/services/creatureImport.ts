@@ -10,7 +10,8 @@
  * punctuation aside, are (normaliseCreatureName): importing a file twice
  * updates the creatures in place, keeping their ids, favourites and pictures,
  * when asked to (replaceExisting); else it leaves them as they are (Mistwarden,
- * 2026-12-18: stored entries may have been corrected by hand).
+ * 2026-12-18: stored entries may have been corrected by hand), except that one
+ * with no description is given the file's (2026-12-23).
  * One of the SRD's name is another creature: both are kept, and the list
  * puts the imported one first.
  */
@@ -24,6 +25,7 @@ import { normalizeAssetUrl } from '../utils/asset-urls';
 import { issueMessages } from '../validators/issueMessages';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { EditionSchema, SourceNameSchema } from '../validators/librarySources';
+import { MAX_STAT_BLOCK_LENGTH } from '../validators/statBlock';
 import { readStatBlockMarkdown, normaliseCreatureName, HeadingNotFoundError, type MarkdownBlockRow } from './statblockMarkdown';
 
 /** What an imported creature's source starts with; the tag follows. */
@@ -129,7 +131,11 @@ export async function importCreatureMarkdown(input: unknown): Promise<ImportOutc
       dryRun,
       armorClassLines: read.armorClassLines,
       replaceExisting,
-      counts: { imported: count('imported'), updated: count('updated'), kept: count('kept'), skipped: count('skipped'), errors: count('error') },
+      counts: {
+        imported: count('imported'), updated: count('updated'), kept: count('kept'), skipped: count('skipped'), errors: count('error'),
+        // For how many creatures the file holds a description (the report's rows are the file's, in order).
+        descriptions: read.rows.filter((r, i) => r.status === 'creature' && !!r.creature.statBlock.description && rows[i].status !== 'skipped').length,
+      },
       rows,
     },
   };
@@ -164,7 +170,12 @@ async function place(
     size: toJson(c.size),
   };
   const id = byName.get(key);
-  if (id && !replaceExisting) return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
+  if (id && !replaceExisting) {
+    if (c.statBlock.description && await addDescription(db, id, c.statBlock.description, dryRun)) {
+      return { line: row.line, name: row.name, status: 'updated', warnings: [...row.warnings, 'Added the description; the rest stays as stored'] };
+    }
+    return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
+  }
   if (id) {
     // The picture, placement defaults and favourites stay as they are.
     if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: fields });
@@ -172,6 +183,21 @@ async function place(
   }
   toCreate.push({ ...fields, id: randomUUID(), source, campaignId: null, createdById: null, imageUrl: null, disposition: 'hostile', displayMode: 'pog' });
   return { line: row.line, name: row.name, status: 'imported', warnings: row.warnings };
+}
+
+/**
+ * Give a stored creature the description it has none of, and touch nothing else. One that holds the field, an emptied
+ * one too, was written or cleared by someone and stays.
+ */
+async function addDescription(db: Prisma.TransactionClient, id: string, description: string, dryRun: boolean): Promise<boolean> {
+  // Read here, not with the names, so that a correction saved meanwhile is what gets written back.
+  const stored = await db.creatureTemplate.findUnique({ where: { id }, select: { statBlock: true } });
+  const block = stored?.statBlock as Record<string, unknown> | null | undefined;
+  if (!block || block.description !== undefined) return false;
+  const filled = { ...block, description };
+  if (JSON.stringify(filled).length > MAX_STAT_BLOCK_LENGTH) return false;
+  if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: { statBlock: toJson(filled) } });
+  return true;
 }
 
 /** Delete every creature imported under the tag. */
