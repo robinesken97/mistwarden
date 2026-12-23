@@ -86,14 +86,16 @@ export default function MoveToFolderDialog({ itemName, current, folders, onSubmi
         </>
       }
     >
-      <form onSubmit={(e) => { e.preventDefault(); void submit(); }} className="flex flex-col gap-u12">
-        <div role="group" aria-label="Folders" className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
-          {folders.map((f) => pill(f, f))}
-          {pill('', noneLabel)}
-        </div>
+      <form onSubmit={(e) => { e.preventDefault(); void submit(); }}>
         <Field label="Folder" hint={hint ?? 'Pick one above or type a new one. Use / for a folder inside another, as in Act I/Arc C. Empty means no folder.'} error={error}>
           {(props) => (
-            <Input {...props} value={path} onChange={(e) => { setPath(e.target.value); setPickedNone(false); }} maxLength={MAX_PATH} placeholder="New folder" autoComplete="off" />
+            <>
+              <div role="group" aria-label="Folders" className="flex max-h-48 flex-wrap gap-2 overflow-y-auto">
+                {folders.map((f) => pill(f, f))}
+                {pill('', noneLabel)}
+              </div>
+              <Input {...props} value={path} onChange={(e) => { setPath(e.target.value); setPickedNone(false); }} maxLength={MAX_PATH} placeholder="New folder" autoComplete="off" />
+            </>
           )}
         </Field>
       </form>

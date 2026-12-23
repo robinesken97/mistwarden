@@ -44,7 +44,7 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
    * words; a screen reader hears the button's aria-label and this short form.
    */
   display?: React.ReactNode;
-  /** A menu of things to do, not of values: every pick calls this and none is checked. */
+  /** Every pick calls this, the checked one too; a row is checked only where `value` names it (a menu of things to do passes ""). */
   onPick?: (value: string) => void;
   /** A symbol before each option's words, in the menu and on the closed button (DamageTypeSelect's damage types). */
   optionIcon?: (value: string) => React.ReactNode;
@@ -372,7 +372,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : !onPick && i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, action: row.action, icon: optionIcon?.(row.value), value: optionValue?.(row.value), line: optionLine?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : onPick ? value !== undefined && row.value === String(value) : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, action: row.action, icon: optionIcon?.(row.value), value: optionValue?.(row.value), line: optionLine?.(row.value) }))}
           aria-multiselectable={multiple || undefined}
           // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
           onKeyDown={(e) => {

@@ -43,18 +43,14 @@ import { LIBRARY_SQUARE, LibraryScroll } from './LibraryScroll';
 import { Avatar, StaticLibraryRow } from './LibraryRow';
 import { matchesSearch } from '@/utils/folders';
 import { optionalStorage } from '@/utils/optionalStorage';
-import { sheetClassLevels } from '@/utils/rules/fifthEdition';
-import { AssetScope, AssetType, type GalleryPicture } from '@/types';
+import { addPictureFile } from '@/services/galleryUpload';
+import { GALLERY_VIEW_KEY, classLinesOf, galleryFolders, swapFolder } from '@/utils/handouts';
+import type { GalleryPicture } from '@/types';
 import { UPLOAD_EXTENSIONS } from '@/constants/uploadTypes';
 import { FIRST_LEVEL, pictureAddress } from './map/mapPictureLevel';
 
-/** The GM's view, kept per device: 'all' is one list of every picture by name, else the folders. */
-export const GALLERY_VIEW_KEY = 'mistwarden.galleryView';
 /** The gallery folders folded in a campaign, kept per device. */
 export const galleryFoldedKey = (campaignId: string) => `mistwarden.galleryFolders.${campaignId}`;
-
-/** The file's name without its extension, as a picture's first name. */
-const baseName = (file: File) => file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Picture';
 
 type Seen = 'hidden' | 'everyone' | 'players';
 const SEEN: readonly (readonly [Seen, string])[] = [['hidden', 'Hidden'], ['everyone', 'Everyone'], ['players', 'Players']];
@@ -62,23 +58,6 @@ const SEEN: readonly (readonly [Seen, string])[] = [['hidden', 'Hidden'], ['ever
 const byName = (a: GalleryPicture, b: GalleryPicture) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 /** "Ada", "Ada and Bo", "Ada, Bo and Cy". */
 export const nameList = (list: readonly string[]) => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`);
-
-/** The folders in the server's order; one a picture is in that the order does not name yet (a stale list) goes last. */
-export function galleryFolders(pictures: readonly GalleryPicture[], ordered: readonly string[] | undefined): string[] {
-  const used = [...new Set(pictures.map((p) => p.folder ?? '').filter(Boolean))];
-  const known = (ordered ?? []).filter((f) => used.includes(f));
-  return [...known, ...used.filter((f) => !known.includes(f)).sort((a, b) => a.localeCompare(b))];
-}
-
-/** The folders with `name` one place up or down; null at the end. A gallery folder is one name: a "/" nests nothing. */
-export function swapFolder(folders: readonly string[], name: string, dir: -1 | 1): string[] | null {
-  const at = folders.indexOf(name);
-  const to = at + dir;
-  if (at < 0 || to < 0 || to >= folders.length) return null;
-  const next = [...folders];
-  [next[at], next[to]] = [next[to], next[at]];
-  return next;
-}
 
 /** A name to give: a picture's or a folder's. */
 type Naming = { kind: 'picture'; picture: GalleryPicture } | { kind: 'folder'; folder: string };
@@ -183,16 +162,7 @@ export default function GalleryPanel() {
     const added: GalleryPicture[] = [];
     try {
       for (const file of [...files]) {
-        // The type first: the server reads the parts in order (services/drawnPicture.ts).
-        const form = new FormData();
-        form.append('type', AssetType.MAP);
-        form.append('scope', AssetScope.CAMPAIGN);
-        form.append('campaignId', campaignId);
-        form.append('name', baseName(file));
-        form.append('tags', 'gallery');
-        form.append('file', file);
-        const { asset } = await api.uploadAsset(form);
-        added.push((await api.addGalleryPicture(campaignId, { assetId: asset.id, name: baseName(file), folder })).picture);
+        added.push(await addPictureFile(campaignId, file, folder));
       }
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'The picture could not be added.');
@@ -277,14 +247,7 @@ export default function GalleryPanel() {
     if (campaignId && !classesAsked.current) {
       classesAsked.current = true;
       api.getCampaignCharacterOverview(campaignId).then(({ characters }) => {
-        // A player's first sheet with a class gives "Wizard 9"; a sheet without one its character's name.
-        const lines: Record<string, string> = {};
-        for (const c of characters) {
-          const classes = sheetClassLevels(c.data).map((k) => `${k.name} ${k.level}`).join(' / ');
-          if (classes) lines[c.userId] ??= classes;
-        }
-        for (const c of characters) lines[c.userId] ??= c.name;
-        setClassLines(lines);
+        setClassLines(classLinesOf(characters));
       }).catch(() => { /* The line under each name stays the fallback. */ });
     }
   };
