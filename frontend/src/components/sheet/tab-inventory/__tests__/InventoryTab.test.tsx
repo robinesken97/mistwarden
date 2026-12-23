@@ -138,7 +138,7 @@ describe('Inventory tab', () => {
     expect(live.pickEquipment).not.toHaveBeenCalled();
     fireEvent.click(button('Take off Shield'));
     expect(vi.mocked(live.pickEquipment).mock.calls[0][3]).toBe(true);
-    // Once, and quantities of counted rows stand in their rows only.
+    // Once.
     expect(screen.queryByRole('button', { name: 'Take off Shield' })).toBeNull();
   });
 
@@ -154,9 +154,9 @@ describe('Inventory tab', () => {
     expect(live.pickEquipment).not.toHaveBeenCalled();
   });
 
-  it('draws charges as dots up to ten and as a number above, and no quantity in the details', () => {
+  it('draws charges as dots up to ten and as a number above', () => {
     const live = fake();
-    const inventory = [{ name: 'Rod', charges: { max: 3, used: 0, recharge: 'dawn' } }, { name: 'Staff', charges: { max: 20, used: 0, recharge: 'dawn' } }, { name: 'Greatsword', equippable: true }];
+    const inventory = [{ name: 'Rod', charges: { max: 3, used: 0, recharge: 'dawn' } }, { name: 'Staff', charges: { max: 20, used: 0, recharge: 'dawn' } }];
     const panel = show({ live, data: { ...gear, inventory } });
     open('Rod');
     fireEvent.click(button('Rod: charge 3 of 3'));
@@ -164,8 +164,71 @@ describe('Inventory tab', () => {
     open('Staff');
     expect(panel.textContent).toContain('20/20');
     expect(panel.querySelector('[data-recharge-tag]')).toBeNull();
+  });
+
+  it('keeps every item countable, at its row\'s end or else in the opened row', () => {
+    const live = fake();
+    show({ live });
+    // A single weapon held and carried, an attuned and a charged item: none shows a number on its closed row.
+    for (const [index, name] of [[0, 'Longsword'], [2, 'Greatsword'], [3, 'Ring of Jumping'], [7, 'Rod']] as const) {
+      open(name);
+      choose(`Quantity of ${name}`, '3');
+      expect(live.setItemQuantity).toHaveBeenLastCalledWith(index, name, 3);
+    }
+    open('Javelin');
+    expect(screen.getAllByRole('combobox', { name: 'Quantity of Javelin' })).toHaveLength(1);
+  });
+
+  it('has no recharge line for charges that never come back', () => {
+    const panel = show({ data: { ...gear, inventory: [{ name: 'Rod', charges: { max: 3, used: 1, recharge: 'none' } }] } });
+    open('Rod');
+    expect(panel.textContent).toContain('2 of 3 charges');
+    expect(panel.textContent).not.toMatch(/Recharge|none rest/);
+  });
+
+  it.each(['auto', 'suggest', 'manual'] as const)('has Use off at no charges left, at the row\'s end and in the opened row (%s)', (ammoCharges) => {
+    const empty = { max: 3, used: 3, recharge: 'dawn' };
+    show({ live: fake({ ammoCharges }), data: { ...gear, inventory: [{ name: 'Rod', charges: empty }, { name: 'Wand', kind: 'wand', equippable: true, equipped: true, charges: empty }] } });
+    expect((button('Use Rod') as HTMLButtonElement).disabled).toBe(true);
+    open('Wand');
+    expect((button('Use Wand') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('never spends another item\'s charge when the list moved under the question', () => {
+    const live = fake({ ammoCharges: 'suggest' });
+    const client = new QueryClient();
+    const rod = (name: string) => ({ name, charges: { max: 3, used: 0, recharge: 'dawn' } });
+    const sheet = (inventory: object[]) => (
+      <QueryClientProvider client={client}><Sheet character={character({ ...gear, inventory }, { campaignId: null })} live={live} /></QueryClientProvider>
+    );
+    const { rerender } = render(sheet([rod('Rod'), rod('Staff')]));
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    fireEvent.click(button('Use Rod'));
+    expect(button('Spend')).toBeTruthy();
+    rerender(sheet([rod('Staff')]));
+    expect(screen.queryByRole('button', { name: 'Spend' })).toBeNull();
+    expect(live.useItem).not.toHaveBeenCalled();
+  });
+
+  it('keeps the charge\'s Use beside Drink for a consumable with charges', () => {
+    const live = fake();
+    show({ live, data: { ...gear, inventory: [{ name: 'Potion of Healing', useRoll: '2d4+2', charges: { max: 2, used: 0, recharge: 'none' } }] } });
+    fireEvent.click(button('Drink Potion of Healing'));
+    open('Potion of Healing');
+    fireEvent.click(button('Use Potion of Healing, 2 charges left'));
+    expect(live.useItem).toHaveBeenCalledWith(0, 'Potion of Healing', 1, true);
+  });
+
+  it('gives the focus back to the row after a question, and to the place question when it opens', () => {
+    show({ live: fake({ ammoCharges: 'suggest', equipSlots: 'suggest' }) });
+    fireEvent.click(button('Use Rod'));
+    fireEvent.click(button('Just roll'));
+    expect(document.activeElement).toBe(button('Rod'));
     open('Greatsword');
-    expect(screen.queryByRole('combobox', { name: 'Quantity of Greatsword' })).toBeNull();
+    choose('Place of Greatsword', 'Main hand');
+    expect(document.activeElement).toBe(document.querySelector('[data-equip-confirm]'));
+    fireEvent.click(button('Cancel'));
+    expect(document.activeElement).toBe(button('Greatsword'));
   });
 
   it('ends a linked SRD item with its text and the SRD\'s short name', async () => {
