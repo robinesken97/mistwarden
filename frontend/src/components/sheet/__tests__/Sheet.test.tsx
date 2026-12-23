@@ -109,6 +109,19 @@ describe('Sheet', () => {
     size(panel, { scrollTop: 50, scrollHeight: 2000 });
     fireEvent.scroll(panel);
     expect(shrunk()).toBeNull();
+    cleanup();
+    // So must a d20 typed for a death save.
+    const down = render(<Sheet character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} live={{ deathSave: { due: true, own: true, roll: vi.fn(), rollByHand: vi.fn() } } as never} />);
+    size(down.container.querySelector('[data-sheet-head]')!, { offsetHeight: 200 });
+    const dying = screen.getByRole('tabpanel');
+    size(dying, { scrollTop: 50, scrollHeight: 2000 });
+    const d20 = screen.getByRole('textbox', { name: 'Rolled d20' });
+    fireEvent.change(d20, { target: { value: '14' } });
+    fireEvent.scroll(dying);
+    expect(shrunk()).toBeNull();
+    fireEvent.change(d20, { target: { value: '' } });
+    fireEvent.scroll(dying);
+    expect(shrunk()).toBeTruthy();
     height.mockRestore();
   });
 

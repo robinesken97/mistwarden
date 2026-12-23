@@ -44,6 +44,8 @@ export function useCollapse(tab: SheetTabId, hold = false) {
     tops.current[tab] = scrollTop;
     if (hold) return;
     if (!collapsed) {
+      // A number typed into the head (a death save rolled by hand) would go with it.
+      if (head.current?.querySelector('input')?.value) return;
       // Only where the body still scrolls once it has grown, else the clamp to the top would open it again at once.
       const gained = (head.current?.offsetHeight ?? SHRUNK) - SHRUNK;
       if (scrollTop > SCROLLED && scrollHeight - clientHeight > gained + SCROLLED) setChosen((c) => ({ ...c, [tab]: true }));
