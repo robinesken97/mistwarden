@@ -18,7 +18,7 @@ import { prisma } from '../config/database';
 import { AddGalleryPictureSchema, UpdateGalleryPictureSchema, GalleryFolderOrderSchema, RenameGalleryFolderSchema } from '../validators/gallery';
 import { inPlaceOrder } from '../utils/folders';
 import { inSerializableTransaction } from '../utils/serializable';
-import { shownAtAfter, type Viewers } from '../utils/shownAt';
+import { byShownAt, shownAtAfter, shownAtFor, type Viewers } from '../utils/shownAt';
 import { broadcastToCampaign, broadcastToUser } from '../websocket/utils';
 import logger from '../utils/logger';
 
@@ -41,15 +41,15 @@ function forGm(p: GalleryPicture) {
   };
 }
 
-/** A picture as a player it is shown to sees it: no folder, no other players. */
-function forPlayer(p: GalleryPicture) {
+/** A picture, read with its dates, as a player it is shown to sees it: since when they do, no folder, no other players. */
+function forPlayer(p: GalleryPicture, userId: string, joinedAt: Date) {
   return {
     id: p.id,
     assetId: p.assetId,
     name: p.name,
     url: `/api/assets/maps/${p.assetId}`,
     thumbnailUrl: `/api/assets/maps/${p.assetId}/thumbnail`,
-    updatedAt: p.updatedAt,
+    shownAt: shownAtFor(p.shownAt, userId, joinedAt),
   };
 }
 
@@ -64,12 +64,12 @@ async function announce(campaignId: string, before: GalleryPicture | null, after
     if (!after || !(after.shownToAll || after.shownTo.length > 0)) return;
     const players = await prisma.campaignMembership.findMany({
       where: { campaignId, role: { not: 'GM' } },
-      select: { userId: true },
+      select: { userId: true, joinedAt: true },
     });
     const sees = (p: GalleryPicture | null, userId: string) => !!p && (p.shownToAll || p.shownTo.includes(userId));
-    for (const { userId } of players) {
+    for (const { userId, joinedAt } of players) {
       if (sees(after, userId) && !sees(before, userId)) {
-        broadcastToUser(userId, 'gallery.shown', { campaignId, picture: forPlayer(after) });
+        broadcastToUser(userId, 'gallery.shown', { campaignId, picture: forPlayer(after, userId, joinedAt) });
       }
     }
   } catch (error) {
@@ -104,7 +104,8 @@ const invalid = (res: Response, message: string | undefined) =>
 /**
  * GET /api/campaigns/:campaignId/gallery
  * The GM gets every picture and the folders in order (`folders`); a player
- * only the pictures shown to them, never a folder or the order.
+ * only the pictures shown to them, never a folder or the order, by when they
+ * came to see each (utils/shownAt.ts).
  * Requires: Campaign membership (any role)
  */
 router.get('/:campaignId/gallery', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
@@ -118,9 +119,10 @@ router.get('/:campaignId/gallery', campaignMember, async (req: AuthenticatedRequ
     }
     const pictures = await prisma.galleryPicture.findMany({
       where: { campaignId, OR: [{ shownToAll: true }, { shownTo: { has: userId } }] },
-      orderBy: { updatedAt: 'desc' },
+      omit: { shownAt: false },
     });
-    return res.json({ pictures: pictures.map(forPlayer) });
+    const { joinedAt } = req.campaignMembership!;
+    return res.json({ pictures: pictures.map((p) => forPlayer(p, userId, joinedAt)).sort(byShownAt) });
   } catch (error) {
     logger.error('Error listing the gallery', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to load the gallery.' });

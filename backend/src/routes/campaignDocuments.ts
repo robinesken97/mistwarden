@@ -14,7 +14,7 @@ import { canReadAsset, documentsKeptAtHome, mayChangeAsset } from '../services/p
 import { LinkDocumentSchema, UpdateDocumentLinkSchema } from '../validators/campaignDocuments';
 import { documentReaders, maySeeDocument, viewersToStore, type DocumentViewers } from '../utils/documentViewers';
 import { inSerializableTransaction } from '../utils/serializable';
-import { shownAtAfter } from '../utils/shownAt';
+import { byShownAt, shownAtAfter, shownAtFor } from '../utils/shownAt';
 import { broadcastToUser } from '../websocket/utils';
 import logger from '../utils/logger';
 
@@ -73,16 +73,17 @@ async function announce(campaignId: string, assetId: string, before: Filed | nul
  * altogether, so nothing, not even a count, tells them it exists; the file is
  * refused to them as well (canReadAsset). One shown to them by name reads as
  * any other (`hidden` false, no `shownTo`), so it does not say that others are
- * not shown it: the campaign's own document always carries its upload's time
- * and uploader, never those of the link row the GM's change made, and the
- * order is by that time. A document of another campaign that keeps it from
+ * not shown it: the campaign's own document always carries its uploader, never
+ * who made its link row, and a player is told one time alone, since when they
+ * see it (`shownAt`, utils/shownAt.ts), which their order is by. A document of another campaign that keeps it from
  * this player is left out too. The GM's list holds everything.
  */
 router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId } = req.params;
     const userId = req.session.userId!;
-    const isGM = req.campaignMembership?.role === 'GM';
+    const { role, joinedAt } = req.campaignMembership!;
+    const isGM = role === 'GM';
     const viewers = ({ hidden, shownTo }: DocumentViewers) => (isGM ? { hidden, shownTo } : { hidden: false });
     const assetFields = {
       id: true,
@@ -109,6 +110,7 @@ router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRe
     const [links, own] = await Promise.all([
       prisma.campaignDocument.findMany({
         where: { campaignId },
+        omit: { shownAt: false },
         include: {
           asset: { select: assetFields },
           linkedBy: { select: { id: true, displayName: true } },
@@ -126,27 +128,34 @@ router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRe
     const keptAtHome = await documentsKeptAtHome([...linked], campaignId, isGM ? [] : [userId]);
     const listed = [
       ...links.filter((link) => maySeeDocument(link, userId, isGM) && !keptAtHome(link.assetId, userId)),
-      ...own.filter((asset) => !linked.has(asset.id)).map((asset) => ({ ...UNFILED, asset, createdAt: asset.createdAt, linkedBy: asset.uploadedBy })),
+      ...own.filter((asset) => !linked.has(asset.id)).map((asset) => ({ ...UNFILED, asset, createdAt: asset.createdAt, linkedBy: asset.uploadedBy, shownAt: unfiledShownAt(asset.createdAt) })),
     ]
       .map((link) => {
         // Shared in from elsewhere: the GM can stop sharing it.
         const shared = !(link.asset.scope === 'CAMPAIGN' && link.asset.campaignId === campaignId);
         return {
-          ...link.asset,
+          id: link.asset.id,
+          link,
+          shared,
           linkedAt: shared ? link.createdAt : link.asset.createdAt,
+          shownAt: shownAtFor(link.shownAt, userId, joinedAt),
+        };
+      })
+      .sort(isGM ? (a, b) => a.linkedAt.getTime() - b.linkedAt.getTime() || (a.id < b.id ? -1 : 1) : byShownAt);
+    const isAdmin = req.session.platformRole === 'ADMIN';
+    const documents = await Promise.all(
+      listed.map(async ({ link, shared, linkedAt, shownAt }) => {
+        const { scope, campaignId: assetCampaignId, uploadedById, createdAt, ...asset } = link.asset;
+        return {
+          ...asset,
+          ...(isGM ? { createdAt, linkedAt } : { shownAt }),
           linkedBy: shared ? link.linkedBy : link.asset.uploadedBy,
           folder: link.folder ?? DEFAULT_FOLDER,
           ...viewers(link),
           shared,
+          canEdit: await mayChangeAsset({ scope, campaignId: assetCampaignId, uploadedById }, userId, isAdmin),
         };
       })
-      .sort((a, b) => a.linkedAt.getTime() - b.linkedAt.getTime() || (a.id < b.id ? -1 : 1));
-    const isAdmin = req.session.platformRole === 'ADMIN';
-    const documents = await Promise.all(
-      listed.map(async ({ scope, campaignId: assetCampaignId, uploadedById, ...doc }) => ({
-        ...doc,
-        canEdit: await mayChangeAsset({ scope, campaignId: assetCampaignId, uploadedById }, userId, isAdmin),
-      }))
     );
 
     return res.status(200).json({ documents });

@@ -443,6 +443,65 @@ describe('personal notes', () => {
       expect((await player.get(notesUrl())).body.folders).toEqual([]);
     });
 
+    describe('since when it is shared', () => {
+      const EARLIER = '2026-02-01T10:00:00.000Z';
+      const LATER = '2026-02-02T10:00:00.000Z';
+      const joined = (at: string) => prisma.campaignMembership.updateMany({ where: { campaignId, userId: playerId }, data: { joinedAt: new Date(at) } });
+      const dated = (id: string, sharedAt: string | null) => prisma.personalNote.update({ where: { id }, data: { sharedAt: sharedAt && new Date(sharedAt) } });
+      /** The note as the player reads it, in the list and opened: one date, sent under both names. */
+      const dateOf = async (id: string): Promise<string | null> => {
+        const listed = (await player.get(notesUrl())).body.notes.find((n: { id: string }) => n.id === id);
+        const opened = (await player.get(`${notesUrl()}/${id}`)).body.note;
+        for (const note of [listed, opened]) {
+          expect(note).toMatchObject({ shownAt: listed.shownAt, updatedAt: listed.shownAt });
+          for (const key of ['createdAt', 'sharedAt', 'userId']) expect(note).not.toHaveProperty(key);
+        }
+        return listed.shownAt;
+      };
+      beforeEach(() => joined('2026-01-01T00:00:00Z'));
+
+      it('a new text, a new title, another folder or sharing it once more leaves the date', async () => {
+        const id = await lore();
+        const started = new Date().toISOString();
+        await share(id);
+        expect((await dateOf(id))! >= started).toBe(true);
+        await dated(id, EARLIER);
+        const before = (await player.get(notesUrl())).body.notes[0];
+        for (const body of [{ content: 'more' }, { folder: 'Act I' }, { folder: null }, { shared: true, content: 'and more' }]) {
+          expect((await gm.put(`${notesUrl()}/${id}`).send(body)).status).toBe(200);
+        }
+        expect((await player.get(notesUrl())).body.notes[0]).toEqual(before);
+        await gm.put(`${notesUrl()}/${id}`).send({ title: 'The Fog' });
+        expect(await dateOf(id)).toBe(EARLIER);
+      });
+
+      it('shared anew, after hiding it or after it was another kind, it has a new date', async () => {
+        const id = await lore('The Mist', { shared: true });
+        for (const hide of [{ shared: false }, { kind: 'note' }]) {
+          await dated(id, EARLIER);
+          await gm.put(`${notesUrl()}/${id}`).send(hide);
+          await gm.put(`${notesUrl()}/${id}`).send({ kind: 'lore', shared: true });
+          expect((await dateOf(id))! > EARLIER).toBe(true);
+        }
+      });
+
+      it('shared before the date was kept it has none, and one who joined later sees it since then', async () => {
+        const id = await lore('The Mist', { shared: true });
+        await dated(id, null);
+        expect(await dateOf(id)).toBeNull();
+        await dated(id, EARLIER);
+        await joined(LATER);
+        expect(await dateOf(id)).toBe(LATER);
+      });
+
+      it('two of one name stand in the order they were shown, whichever was edited last', async () => {
+        const [first, second] = [await lore('Twin', { shared: true }), await lore('Twin', { shared: true })];
+        await dated(second, LATER);
+        await dated(first, EARLIER);
+        expect((await player.get(notesUrl())).body.notes.map((n: { id: string }) => n.id)).toEqual([second, first]);
+      });
+    });
+
     it("shared lore does not count against a player's note limit", async () => {
       await share(await lore());
       await prisma.personalNote.createMany({
