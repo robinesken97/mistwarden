@@ -18,7 +18,7 @@ import { decodeMessageCursor } from '../../utils/messageCursor';
 import { EVENT_BATCH, EVENT_ROUNDS } from '../../services/campaignLog';
 import { visibleLog } from '../../services/playerAi';
 import { openCombatEvents, sendCombatEvent } from '../../services/combatEvents';
-import { clearState, setState } from '../../websocket/initiativeState';
+import { clearState, flushCombatStates, setState } from '../../websocket/initiativeState';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 import type { Server } from 'socket.io';
 
@@ -539,6 +539,8 @@ describe('what a member was sent then', () => {
 
   afterEach(async () => {
     clearState(campaignId);
+    // The order is stored 200 ms later, in the background: in a later test that write counted as one of the read's queries.
+    await flushCombatStates();
     await switchTo({ playersSeeTargetNumbers: false, playersSeeDefenses: false, spiritLayerEnabled: false });
     await leave('outsider');
     await roleOf('gm', 'GM');
