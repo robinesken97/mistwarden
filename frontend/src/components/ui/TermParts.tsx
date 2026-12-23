@@ -69,7 +69,7 @@ export function WeaponFact({ word }: { word: string }) {
 }
 
 /** The labels that stay words: no symbol exists for them. The list the owner reads (Robin, 20.12.): a test checks that every other term resolves. */
-export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability'];
+export const NO_SYMBOL: readonly string[] = ['Base', 'Other', 'Spellcasting ability', 'Set by hand'];
 
 type PictureSpec = { picture: string };
 type LineSpec = { line: ComponentType<{ className?: string; strokeWidth?: number }> };

@@ -194,8 +194,6 @@ describe('themed surfaces use semantic tokens', () => {
       '/src/pages/auth/ResetPasswordPage.tsx': ['text-brand-ink/70'],
       // The map pin of a scene card without a picture.
       '/src/components/campaign/MapManager.tsx': ['text-ink-muted/40'],
-      // A proficiency box that cannot be ticked.
-      '/src/components/campaign/npc-stat-blocks/ProficiencyEditor.tsx': ['text-ink-muted/40'],
     };
     const found: string[] = [];
     for (const [path, source] of Object.entries(SOURCES)) {
