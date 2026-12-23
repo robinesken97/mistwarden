@@ -22,7 +22,8 @@ export type HandoutRow = {
   name: string;
   /** The folder as this list shows it, '' for none. Always none for a player: their list has no folders. */
   folder: string;
-  date: string;
+  /** The GM's: when it was last changed or shared. A player's: since when they see it, null when that was not kept yet. */
+  date: string | null;
   /** Who sees it. The GM's alone: a player's lists do not say. */
   seen: 'everyone' | 'players' | 'hidden';
   /** With `seen` 'players': the chosen ones who are still players here. */
@@ -38,7 +39,7 @@ export type HandoutRow = {
 /** A document's path as this list shows it: Handouts and Lore themselves are loose, and are not named above a folder. */
 export const viewFolder = (path: string): string => (path === 'Handouts' || path === 'Lore' ? '' : path.replace(/^(Handouts|Lore)\//, ''));
 
-/** The three lists as rows, newest first. `playerIds` are the members other than the GM. */
+/** The three lists as rows, newest first, those without a date last. `playerIds` are the members other than the GM. */
 export function handoutRows(
   lists: { pictures: readonly GalleryPicture[]; documents: readonly CampaignDocument[]; notes: readonly PersonalNoteSummary[] },
   { isGM, playerIds }: { isGM: boolean; playerIds: readonly string[] },
@@ -49,23 +50,25 @@ export function handoutRows(
   };
   // The server sends a player the documents' and lore notes' folders too; their list does not use them.
   const filed = (folder: string) => (isGM ? folder : '');
+  const dated = (changed: string | null | undefined, shownAt: string | null | undefined) => (isGM ? changed : shownAt) ?? null;
+  const at = (row: HandoutRow) => (row.date ? Date.parse(row.date) : 0);
   const rows: HandoutRow[] = [
     ...lists.pictures.map((picture): HandoutRow => ({
       kind: 'picture', picture, key: `p:${picture.id}`, id: picture.id, name: picture.name, folder: filed(picture.folder ?? ''),
-      date: picture.updatedAt, mine: true, ...audience(picture.shownToAll === true, picture.shownTo),
+      date: dated(picture.updatedAt, picture.shownAt), mine: true, ...audience(picture.shownToAll === true, picture.shownTo),
     })),
     ...lists.documents.map((doc): HandoutRow => ({
       kind: 'document', doc, key: `d:${doc.id}`, id: doc.id, name: doc.name, folder: filed(viewFolder(doc.folder || 'Handouts')),
-      date: doc.linkedAt, mine: true, ...audience(!doc.hidden, doc.shownTo),
+      date: dated(doc.linkedAt, doc.shownAt), mine: true, ...audience(!doc.hidden, doc.shownTo),
     })),
     // A player's notes hold their own lore too; only the GM's shared lore is a handout.
     ...lists.notes.filter((n) => n.kind === 'lore' && (isGM || n.fromGm)).map((note): HandoutRow => ({
       kind: 'lore', note, key: `n:${note.id}`, id: note.id, name: note.title, folder: filed(viewFolder(shownLoreFolder(note.folder))),
-      date: note.updatedAt, mine: !note.fromGm, ...audience(note.fromGm === true || note.shared === true, []),
+      date: dated(note.updatedAt, note.shownAt), mine: !note.fromGm, ...audience(note.fromGm === true || note.shared === true, []),
     })),
   ];
   // The key settles a tie, so the order does not depend on how the server happened to send them.
-  return rows.sort((a, b) => Date.parse(b.date) - Date.parse(a.date) || naturalCompare(a.name, b.name) || a.key.localeCompare(b.key));
+  return rows.sort((a, b) => at(b) - at(a) || naturalCompare(a.name, b.name) || a.key.localeCompare(b.key));
 }
 
 /** The picture folders in the server's order; one a picture is in that the order does not name yet (a stale list) goes last. */
@@ -121,23 +124,24 @@ export interface HandoutPeriod {
 
 /**
  * The player's list, the GM's flat view and search results: "Today", then one group per month, by the viewer's
- * local time. Groups and rows keep the order of `rows`, so give them newest first.
+ * local time, and "Earlier" for the rows without a date. Groups and rows keep the order of `rows`, so give them
+ * newest first.
  */
 export function timeGroups(rows: readonly HandoutRow[], now = new Date()): HandoutPeriod[] {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const groups = new Map<string, HandoutPeriod>();
   for (const row of rows) {
-    const d = new Date(row.date);
+    const d = row.date ? new Date(row.date) : null;
     // Everything from midnight on, a server clock running ahead included.
-    const today = d.getTime() >= midnight;
-    const key = today ? 'today' : `${d.getFullYear()}-${d.getMonth() + 1}`;
+    const today = d !== null && d.getTime() >= midnight;
+    const key = !d ? 'earlier' : today ? 'today' : `${d.getFullYear()}-${d.getMonth() + 1}`;
     const group = groups.get(key);
     if (group) {
       group.rows.push(row);
       continue;
     }
-    const month = d.toLocaleDateString('en-US', { month: 'long' });
-    const title = today ? 'Today' : d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}`;
+    const month = d?.toLocaleDateString('en-US', { month: 'long' });
+    const title = !d ? 'Earlier' : today ? 'Today' : d.getFullYear() === now.getFullYear() ? `${month}` : `${month} ${d.getFullYear()}`;
     groups.set(key, { key, title, rows: [row] });
   }
   return [...groups.values()];

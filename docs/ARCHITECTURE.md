@@ -723,6 +723,7 @@ erDiagram
         string campaignId FK
         string groupId
         json data
+        json told
         bool secret
         datetime createdAt
     }
@@ -743,6 +744,7 @@ erDiagram
         string campaignId FK
         string title
         string content
+        datetime sharedAt
         datetime updatedAt
     }
 
@@ -910,6 +912,7 @@ erDiagram
         string folder
         boolean hidden
         string[] shownTo
+        json shownAt
         datetime createdAt
     }
 
@@ -921,6 +924,7 @@ erDiagram
         string folder
         bool shownToAll
         string[] shownTo
+        json shownAt
     }
 
     SystemSettings {

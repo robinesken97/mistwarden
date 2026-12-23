@@ -141,8 +141,14 @@ export function createPrismaClient(url: string | undefined = process.env.DATABAS
     // that needs one selects it. The types still list them: read them only
     // through such a select. Mistwarden, 2026-12-12: so is the combat
     // state, which holds hidden combatants. Mistwarden, 2026-12-14: and the
-    // gallery's folder order.
-    omit: { campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true }, campaignMembership: { noteFolderOrder: true } },
+    // gallery's folder order. Mistwarden, 2026-12-23: and since when each
+    // reader sees a picture or a document, which names the others.
+    omit: {
+      campaign: { sceneFolderOrder: true, galleryFolderOrder: true, combatState: true },
+      campaignMembership: { noteFolderOrder: true },
+      campaignDocument: { shownAt: true },
+      galleryPicture: { shownAt: true },
+    },
     log: [
       ...(process.env.NODE_ENV === 'development' ? [{ emit: 'stdout' as const, level: 'query' as const }] : []),
       { emit: 'event', level: 'error' },

@@ -288,7 +288,7 @@ describe('Documents tab', () => {
       await written('Open letter');
       const list = async () => (await player.get(url())).body;
       const before = await list();
-      expect(before.documents.map((d: { name: string }) => d.name)).toEqual(['Letter', 'Linked', 'Open letter']);
+      expect(before.documents.map((d: { name: string }) => d.name)).toEqual(['Open letter', 'Linked', 'Letter']);
 
       await change(id, { hidden: true, shownTo: [playerId, watcherId] });
       await change(elsewhere.id, { hidden: true, shownTo: [playerId, watcherId] });
@@ -297,6 +297,98 @@ describe('Documents tab', () => {
       const all = JSON.stringify([await list(), (await player.get(`/api/assets/documents/${id}`)).body, (await player.get(`/api/assets/${id}`)).body]);
       expect(all).not.toContain('shownTo');
       expect(all).not.toContain(watcherId);
+    });
+
+    describe('since when they see it', () => {
+      const EARLIER = '2026-02-01T10:00:00.000Z';
+      const LATER = '2026-02-02T10:00:00.000Z';
+      let started: string;
+      beforeEach(async () => {
+        await prisma.campaignMembership.updateMany({ where: { campaignId }, data: { joinedAt: new Date('2026-01-01T00:00:00Z') } });
+        started = new Date().toISOString();
+      });
+      /** The campaign's own, uploaded then; made in the database, as an account may write only so many documents in a while. */
+      const uploaded = async (name: string, at: string) => {
+        const asset = await prisma.asset.create({ data: {
+          type: 'DOCUMENT', scope: 'CAMPAIGN', campaignId, uploadedById: gmId, filename: 'o.md', originalName: 'o.md',
+          mimeType: 'text/markdown', fileSize: 1, filePath: '/nonexistent/o.md', name, createdAt: new Date(at),
+        } });
+        assetIds.push(asset.id);
+        return asset.id;
+      };
+      const docs = async (agent: Agent) => (await agent.get(url())).body.documents;
+      const dateOf = async (agent: Agent): Promise<string | null> => (await docs(agent))[0].shownAt;
+      const isNew = (date: string | null) => expect(date! >= started).toBe(true);
+
+      it("the campaign's own is seen since its upload, and filing it makes it no newer", async () => {
+        const id = await uploaded('Letter', EARLIER);
+        expect(await dateOf(player)).toBe(EARLIER);
+        await change(id, { folder: 'Letters' });
+        expect(await dateOf(player)).toBe(EARLIER);
+        await change(id, { hidden: true, shownTo: [playerId] });
+        const before = await docs(player);
+        expect(before[0].shownAt).toBe(EARLIER);
+        await change(id, { hidden: true, shownTo: [playerId, otherId] });
+        expect(await docs(player)).toEqual(before);
+        isNew(await dateOf(other));
+        await change(id, { hidden: false });
+        expect(await docs(player)).toEqual(before);
+        await change(id, { hidden: true });
+        await change(id, { hidden: false });
+        isNew(await dateOf(player));
+      });
+
+      it('one shared from elsewhere is seen since then, to those it is shared with', async () => {
+        const id = await someoneElses('USER');
+        await gm.post(url()).send({ assetId: id, hidden: true, shownTo: [playerId] });
+        isNew(await dateOf(player));
+        const [first] = await docs(player);
+        await change(id, { hidden: false });
+        expect(await docs(player)).toEqual([first]);
+        expect((await dateOf(other))! >= first.shownAt).toBe(true);
+      });
+
+      it('one shared before the dates were kept has none, until it is shown again', async () => {
+        const id = await someoneElses('USER');
+        await prisma.campaignDocument.create({ data: { campaignId, assetId: id, linkedById: gmId, hidden: true, shownTo: [playerId] } });
+        expect(await dateOf(player)).toBeNull();
+        await change(id, { hidden: false });
+        expect(await dateOf(player)).toBeNull();
+        isNew(await dateOf(other));
+        await change(id, { hidden: true, shownTo: [playerId] });
+        expect(await dateOf(player)).toBeNull();
+      });
+
+      it("lists the newest first, whatever was changed last; the DM's list stays by when each was added", async () => {
+        const old = await uploaded('Old', EARLIER);
+        await uploaded('Recent', LATER);
+        const undated = await uploaded('Undated', '2026-02-03T10:00:00.000Z');
+        await prisma.campaignDocument.create({ data: { campaignId, assetId: undated, linkedById: gmId } });
+        await change(old, { folder: 'Letters' });
+        const names = async (agent: Agent) => (await docs(agent)).map((d: { name: string }) => d.name);
+        expect(await names(player)).toEqual(['Recent', 'Old', 'Undated']);
+        expect(await names(gm)).toEqual(['Old', 'Recent', 'Undated']);
+      });
+
+      it('a player is told that one date and no reader, the DM no map', async () => {
+        const id = await uploaded('Letter', EARLIER);
+        const made = await gm.post(url()).send({ assetId: id, hidden: true, shownTo: [playerId, otherId] });
+        expect(JSON.stringify(made.body)).not.toContain('shownAt');
+        for (const agent of [player, other]) {
+          const all = JSON.stringify(await docs(agent));
+          expect(all).not.toMatch(new RegExp(`${playerId}|${otherId}|createdAt|linkedAt|updatedAt`));
+          expect((await docs(agent))[0].shownAt).toEqual(expect.any(String));
+        }
+        expect(JSON.stringify(await docs(gm))).not.toContain('shownAt');
+      });
+
+      it('a player who leaves takes their date along', async () => {
+        const id = await uploaded('Letter', EARLIER);
+        await change(id, { hidden: true, shownTo: [playerId, otherId] });
+        await player.post(`/api/campaigns/${campaignId}/leave`);
+        const row = await prisma.campaignDocument.findFirstOrThrow({ where: { assetId: id }, omit: { shownAt: false } });
+        expect(Object.keys(row.shownAt as object)).toEqual([otherId]);
+      });
     });
 
     it('lends its pictures to the listed alone', async () => {
