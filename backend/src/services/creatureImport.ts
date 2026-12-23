@@ -11,7 +11,8 @@
  * updates the creatures in place, keeping their ids, favourites and pictures,
  * when asked to (replaceExisting); else it leaves them as they are (Mistwarden,
  * 2026-12-18: stored entries may have been corrected by hand), except that one
- * with no description is given the file's (2026-12-23).
+ * with no description is given the file's (2026-12-23); replacing one, a file
+ * with no description leaves the stored one.
  * One of the SRD's name is another creature: both are kept, and the list
  * puts the imported one first.
  */
@@ -177,13 +178,26 @@ async function place(
     return { line: row.line, name: row.name, status: 'kept', warnings: row.warnings };
   }
   if (id) {
+    const warnings = [...row.warnings];
+    // A file with no description leaves the stored one, as it may have been written by hand.
+    if (c.statBlock.description === undefined) {
+      const stored = await db.creatureTemplate.findUnique({ where: { id }, select: { statBlock: true } });
+      const description = (stored?.statBlock as { description?: unknown } | null | undefined)?.description;
+      if (typeof description === 'string') {
+        const kept = { ...c.statBlock, description };
+        if (fits(kept)) fields.statBlock = toJson(kept);
+        else warnings.push('Left out the stored description: with it the stat block is too large');
+      }
+    }
     // The picture, placement defaults and favourites stay as they are.
     if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: fields });
-    return { line: row.line, name: row.name, status: 'updated', warnings: row.warnings };
+    return { line: row.line, name: row.name, status: 'updated', warnings };
   }
   toCreate.push({ ...fields, id: randomUUID(), source, campaignId: null, createdById: null, imageUrl: null, disposition: 'hostile', displayMode: 'pog' });
   return { line: row.line, name: row.name, status: 'imported', warnings: row.warnings };
 }
+
+const fits = (statBlock: object): boolean => JSON.stringify(statBlock).length <= MAX_STAT_BLOCK_LENGTH;
 
 /**
  * Give a stored creature the description it has none of, and touch nothing else. One that holds the field, an emptied
@@ -195,7 +209,7 @@ async function addDescription(db: Prisma.TransactionClient, id: string, descript
   const block = stored?.statBlock as Record<string, unknown> | null | undefined;
   if (!block || block.description !== undefined) return false;
   const filled = { ...block, description };
-  if (JSON.stringify(filled).length > MAX_STAT_BLOCK_LENGTH) return false;
+  if (!fits(filled)) return false;
   if (!dryRun) await db.creatureTemplate.update({ where: { id }, data: { statBlock: toJson(filled) } });
   return true;
 }

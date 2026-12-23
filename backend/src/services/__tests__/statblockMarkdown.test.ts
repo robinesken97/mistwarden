@@ -374,7 +374,7 @@ describe('readStatBlockMarkdown', () => {
       .replace('**Actions**', '<!-- Book p. 4 -->\n\n**Actions**')
       + '\n<!-- p. 5 -->\n\n**Pack Tactics.** Not read: the page marker ends the block.\n';
     const { creature: c, warnings } = creature(markdown);
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual(['Stopped reading at line 38: the text after it is left out']);
     expect(c.statBlock.traits).toEqual([{ name: 'Nimble Escape', description: 'The goblin can take the Disengage or Hide action as a bonus action on each of its turns.' }]);
     expect(c.statBlock.actions?.[0]).toEqual({ name: 'Scimitar', description: 'Melee Weapon Attack: +4 to hit, reach 5 ft., one target. Hit: 5 (1d6 + 2) slashing damage.' });
     expect(c.statBlock.actions?.map((a) => a.name)).toEqual(['Scimitar', 'Shortbow']);
@@ -575,5 +575,51 @@ describe('readStatBlockMarkdown, descriptions', () => {
     const row = creature(`${GOBLIN}\n${'The cave hums. '.repeat(800)}\n`);
     expect(row.creature.statBlock.description).toHaveLength(10000);
     expect(row.warnings).toContain('Description: cut to 10000 characters');
+  });
+});
+
+describe('readStatBlockMarkdown, what a description may not take or lose', () => {
+  const member = (name: string) => GOBLIN.replace('### Goblin', `### ${name}`);
+
+  it('cuts a description and a lair entry before a character that takes two units, not through it', () => {
+    const row = creature(`${GOBLIN}\n${'a'.repeat(9999)}\u{1F40D}\n`);
+    expect(row.creature.statBlock.description).toBe('a'.repeat(9999));
+    const lair = creature(`${GOBLIN}\n**Lair Actions**\n\n${'b'.repeat(4999)}\u{1F40D}\n`);
+    expect(lair.creature.statBlock.lairActions?.[0].description).toBe('b'.repeat(4999));
+  });
+
+  it.each(['#### Lair Actions', '**Lair Actions**'])('ends a family\'s introduction at "%s", and says what it left out', (lair) => {
+    const rows = only(readStatBlockMarkdown(`## Mire Drake\n\nMire drakes sleep.\n\n${lair}\n\nThe lair floods.\n\n${member('Young Mire Drake')}\n${member('Mire Drake Elder')}`).rows, 'creature');
+    expect(rows.map((r) => r.creature.statBlock.description)).toEqual(['Mire drakes sleep.', 'Mire drakes sleep.']);
+    expect(rows.map((r) => r.warnings)).toEqual([['Left out the lair or other sections of the introduction under "Mire Drake"'], []]);
+  });
+
+  it.each(['<!-- p. 4 -->', '---', '#### Their Habits'])('says that text after "%s" is left out', (end) => {
+    const row = creature(`${GOBLIN}\n${end}\n\nGoblins keep caves.\n`);
+    expect(row.creature.statBlock).not.toHaveProperty('description');
+    expect(row.warnings).toEqual([expect.stringMatching(/^Stopped reading at line \d+: the text after it is left out$/)]);
+  });
+
+  it('says nothing about a page marker or a rule with no text before the next heading', () => {
+    const rows = only(readStatBlockMarkdown(`${GOBLIN}\n<!-- p. 4 -->\n\n---\n\n${member('Cave Goblin')}`).rows, 'creature');
+    expect(rows.map((r) => r.warnings)).toEqual([[], []]);
+  });
+
+  it('keeps bold run-in prose after the last action, and what stands before it, as the description', () => {
+    const row = creature(`${GOBLIN}\nThey sing at dusk.\n\n**Lonely Hunters.** Goblins of this kind live alone.\n\n**Old Songs.** Their songs are long.\n`);
+    expect(row.creature.statBlock.actions?.map((a) => a.name)).toEqual(['Scimitar', 'Shortbow']);
+    expect(row.creature.statBlock.actions?.[1].description).toMatch(/piercing damage\.$/);
+    expect(row.creature.statBlock.description).toBe('They sing at dusk.\n\n**Lonely Hunters.** Goblins of this kind live alone.\n\n**Old Songs.** Their songs are long.');
+    expect(row.warnings).toEqual([expect.stringMatching(/^Kept 3 paragraphs after "Shortbow" as the description/)]);
+  });
+
+  it.each([
+    'The goblin hums.',
+    'Goblins make a Wisdom check.',
+    'Goblins step 10 feet.',
+  ])('leaves a last action that may be rules: %s', (text) => {
+    const row = creature(`${GOBLIN}\n**Hum.** ${text}\n`);
+    expect(row.creature.statBlock.actions?.map((a) => a.name)).toEqual(['Scimitar', 'Shortbow', 'Hum']);
+    expect(row.creature.statBlock).not.toHaveProperty('description');
   });
 });

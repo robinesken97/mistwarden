@@ -42,7 +42,7 @@ const run = async (stored: object, extra: object = {}) => {
   db.creatureTemplate.findMany.mockResolvedValue([{ id: 'toad', name: 'Moss Toad' }]);
   db.creatureTemplate.findUnique.mockResolvedValue({ statBlock: stored });
   const out = await importCreatureMarkdown({ markdown: FILE, sourceTag: 'notes', edition: '2014', ...extra });
-  return out.body as { counts: Record<string, number>; rows: Array<{ status: string }> };
+  return out.body as { counts: Record<string, number>; rows: Array<{ status: string; warnings: string[] }> };
 };
 
 beforeEach(() => jest.clearAllMocks());
@@ -69,4 +69,25 @@ it('keeps a creature too large to take it', async () => {
   const body = await run({ ...STORED, filler: 'x'.repeat(65_500) });
   expect(body.counts).toMatchObject({ updated: 0, kept: 1 });
   expect(db.creatureTemplate.update).not.toHaveBeenCalled();
+});
+
+describe('replacing a stored creature', () => {
+  const BARE = FILE.replace('It waits under fallen leaves.\n', '');
+  const replaced = () => db.creatureTemplate.update.mock.calls[0][0].data.statBlock;
+
+  it.each(['Written by the DM.', ''])('keeps the stored description %j where the file has none', async (description) => {
+    await run({ ...STORED, description }, { markdown: BARE, replaceExisting: true });
+    expect(replaced()).toMatchObject({ ac: 12, description });
+  });
+
+  it('takes the file\'s where it has one', async () => {
+    await run({ ...STORED, description: 'Written by the DM.' }, { replaceExisting: true });
+    expect(replaced()).toMatchObject({ description: 'It waits under fallen leaves.' });
+  });
+
+  it.each([false, true])('says when the stored one no longer fits (dry run: %s)', async (dryRun) => {
+    const body = await run({ ...STORED, description: 'x'.repeat(65_500) }, { markdown: BARE, replaceExisting: true, dryRun });
+    expect(body.rows[0].warnings).toContain('Left out the stored description: with it the stat block is too large');
+    if (!dryRun) expect(replaced()).not.toHaveProperty('description');
+  });
 });
