@@ -959,11 +959,11 @@ describe('the door menu', () => {
 
     expect(theMenu().className).toBe(MENU);
     expect(theMenu().getAttribute('style')).toBe('left: 150px; top: 104px; visibility: visible;');
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
   });
 
   it.each([
-    ['door-open', ['# 🚪 Open Door', 'Close Door (brand)', 'Lock Door (danger)']],
+    ['door-open', ['# 🚪 Open Door', 'Close Door (brand)', 'Lock Door']],
     ['door-locked', ['# 🔒 Locked Door', 'Unlock Door (brand)', 'Knock (brand)']],
   ] as const)("shows the DM a door that is %s its state and what it may become", (type, expected) => {
     renderWithDoor(type);
@@ -1067,7 +1067,7 @@ describe('the door menu', () => {
       render(<MapCanvas />);
       fireEvent.contextMenu(surface(), { clientX: 950, clientY: 704 });
 
-      expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+      expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
       expect(theMenu().getAttribute('style')).toBe('left: 770px; top: 584px; visibility: visible;');
     });
 
@@ -1099,7 +1099,7 @@ describe('where the menus are drawn', () => {
     render(<div data-group><MapCanvas /></div>);
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
 
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
     expect(theMenu().closest('[data-group]')).toBeNull();
     expect(theMenu().parentElement).toBe(document.body);
   });
@@ -1142,7 +1142,7 @@ describe('when a menu opens beside the map', () => {
     render(<><MapCanvas /><CampaignRoster /></>);
     const row = await screen.findByText('Brannoc');
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
 
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const finger = contact('touch', 1);
@@ -1230,7 +1230,7 @@ describe('when the map on screen changes', () => {
     h.set({ currentMap: mapNamed('map-a', { wallSegments: [{ id: 'd1', x1: 100, y1: 100, x2: 200, y2: 100, type: 'door-closed' }] }) });
     render(<MapCanvas />);
     fireEvent.contextMenu(surface(), { clientX: 150, clientY: 104 });
-    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door (danger)']);
+    expect(rows()).toEqual(['# 🚪 Closed Door', 'Open Door (brand)', 'Lock Door']);
 
     act(() => { h.set({ currentMap: mapNamed('map-b') }); });
 

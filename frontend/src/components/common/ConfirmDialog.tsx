@@ -6,10 +6,11 @@
 // ============================================
 
 import { useCallback } from 'react';
-import { AlertTriangle, AlertCircle, HelpCircle, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, AlertCircle, HelpCircle, Trash2, type LucideIcon } from 'lucide-react';
 import { Button, Modal, type ButtonVariant } from '@/components/ui';
+import { cn } from '@/utils/cn';
 
-export type ConfirmVariant = 'danger' | 'warning' | 'info';
+export type ConfirmVariant = 'danger' | 'warning' | 'info' | 'quiet';
 
 interface ConfirmDialogProps {
   isOpen: boolean;
@@ -21,7 +22,10 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   /** Label for the cancel button (default: "Cancel") */
   cancelLabel?: string;
-  /** Visual style of the confirm button (default: "danger") */
+  /**
+   * Visual style of the confirm button (default: "danger"). "quiet" is the log sketch's question (leiste-neu 5e): a lilac
+   * trash tile, two soft buttons, the word red, and a two-line title centred on the tile.
+   */
   variant?: ConfirmVariant;
   /** Show spinner and disable buttons while action is in progress */
   isLoading?: boolean;
@@ -53,6 +57,12 @@ const VARIANT_CONFIG: Record<ConfirmVariant, {
     icon: AlertCircle,
     ink: 'text-warning-ink',
     button: 'primary',
+  },
+  quiet: {
+    icon: Trash2,
+    ink: 'text-brand-ink',
+    button: 'soft',
+    confirmClass: 'text-danger-ink!',
   },
   info: {
     icon: HelpCircle,
@@ -88,6 +98,7 @@ export default function ConfirmDialog({
       title={title}
       icon={icon ?? variantIcon}
       iconInk={ink}
+      titleCentred={variant === 'quiet'}
       size="sm"
       layer="overlay"
       closeDisabled={isLoading}
@@ -96,7 +107,7 @@ export default function ConfirmDialog({
         <>
           <Button
             type="button"
-            variant="secondary"
+            variant={variant === 'quiet' ? 'soft' : 'secondary'}
             onClick={handleCancel}
             disabled={isLoading}
           >
@@ -116,7 +127,10 @@ export default function ConfirmDialog({
     >
       <div className="space-y-u12">
         {/* First line trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
-        <p className="text-sm text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{message}</p>
+        {/* The quiet question's is muted and trimmed at both ends, as its sketch has it. */}
+        <p className={cn('text-sm', variant === 'quiet'
+          ? 'text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]'
+          : 'text-ink-secondary [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]')}>{message}</p>
         {children}
       </div>
     </Modal>

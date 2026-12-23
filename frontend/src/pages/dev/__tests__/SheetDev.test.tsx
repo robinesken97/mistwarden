@@ -12,5 +12,6 @@ describe('SheetDev', () => {
     expect(one('form').getByRole('heading', { level: 2 }).textContent).toBe('Brown Bear');
     expect(one('view').getByText('View only')).toBeTruthy();
     expect(one('aldric').queryByText('View only')).toBeNull();
-  });
+  // It draws every state of the sheet at once: more than the default 5 seconds on a busy runner.
+  }, 30_000);
 });

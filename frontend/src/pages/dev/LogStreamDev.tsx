@@ -12,11 +12,9 @@
 // ============================================
 
 import { Profiler, useEffect, useMemo, useState } from 'react';
-import { Sparkles } from 'lucide-react';
 import LogList, { type LogListProps } from '@/components/campaign/log/LogList';
-import { LOG_BUTTON } from '@/components/campaign/log/Said';
+import { RerollButton } from '@/components/campaign/log/useLogReroll';
 import type { LogBlock, LogMessage } from '@/components/campaign/log/model';
-import { CAP } from '@/components/campaign/log/parts';
 import { PanelHeader } from '@/components/ui/PanelHeader';
 import { WIDE_TAB_LOOKS } from '@/components/campaign/sessionTabs';
 import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
@@ -188,7 +186,7 @@ function Sketch({ name }: { name: string }) {
       blocks={blocks} loading={false} error={null} reload={() => {}} hasOlder={name === 'older'} loadOlder={async () => {}} loadingOlder={false}
       olderCount={0} quiet={false} latest={latest} onAtNewest={() => {}} showSecret hasSecret={false} retry={() => {}} discard={() => {}} onWhisperBack={() => {}}
       under={name === 'reroll' ? (key) => key === lastEntry && (
-        <button type="button" className={LOG_BUTTON}><Sparkles aria-hidden="true" size={16} strokeWidth={1.6} absoluteStrokeWidth /><span className={CAP}>Reroll with Inspiration</span></button>
+        <div className="flex w-full flex-col items-center gap-2 pt-2"><RerollButton /></div>
       ) : undefined}
     />
   );
@@ -210,7 +208,8 @@ function WithCharacters({ children }: { children: React.ReactNode }) {
 
 export default function LogStreamDev() {
   const sketch = QUERY.get('sketch');
-  const look = WIDE_TAB_LOOKS.chat;
+  // The Log's symbol is the two dice (the sketch's rail).
+  const look = WIDE_TAB_LOOKS.dice;
   return (
     <Harness tab="chat">
       <WithCharacters>

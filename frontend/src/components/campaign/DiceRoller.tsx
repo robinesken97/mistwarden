@@ -11,10 +11,8 @@ import { getDiceRolls } from '@/services/dice.service';
 import api from '@/services/api';
 import { eventsWithoutSecret, rollKey } from '@/utils/diceLog';
 import { mayDisplayRoll, visibleRolls } from '@/utils/secretRolls';
-import type { Character, DiceRolledEvent, DiceRolledSecretEvent, DiceMacro } from '@/types';
-import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { canEditCharacterIn } from '@/services/permissions';
-import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirationRerollPick } from '@/utils/inspiration';
+import type { DiceRolledEvent, DiceRolledSecretEvent, DiceMacro } from '@/types';
+import { useInspirationReroll } from '@/hooks/useInspirationReroll';
 import { useDiceSend } from '@/hooks/useDiceSend';
 import { QUICK_ROLLS, SPECIAL_ROLLS } from '@/utils/quickRolls';
 import { CampaignStatus } from '@/types';
@@ -35,7 +33,7 @@ import { DieButton } from '@/components/ui/DieButton';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import DiceMacroManager from './DiceMacroManager';
 import JumpToNewest from './JumpToNewest';
-import { apiErrorStatus, errorSummary } from '@/utils/errors';
+import { errorSummary } from '@/utils/errors';
 import { rollLabels, savedRollDetail } from '@/utils/savedRolls';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH, MAX_ROLL_PURPOSE_LENGTH } from '@/constants/diceLimits';
 import { cn } from '@/utils/cn';
@@ -378,82 +376,9 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
     shown.flatMap((item) => (item.kind === 'roll' ? [String(item.roll.result)] : [])),
   );
 
-  // "Reroll (Inspiration)" under my newest roll, for a 5E character of mine
-  // (or, for the GM, any) that holds inspiration, when the campaign's
-  // inspiration effect rerolls. The list carries no sheets, so that
-  // character's inspiration is loaded and kept current here.
-  const rerollPick = user && !isPaused && !isSpectator && (campaign?.inspirationEffect ?? 'reroll') !== 'advantage'
-    ? inspirationRerollPick(rolls, user.id, (campaign?.characters ?? []).filter((c) => c.gameSystem === 'FIFTH_EDITION' && canEditCharacterIn(user, c, campaign)))
-    : null;
-  const rerollCharacterId = rerollPick?.character.id;
-  const [rerollInspiration, setRerollInspiration] = useState<{ id: string; count: number } | null>(null);
-  useEffect(() => {
-    if (!rerollCharacterId) return;
-    let live = true;
-    const take = (character: Character) => {
-      if (live) setRerollInspiration({ id: character.id, count: inspirationCount((character.data as FifthEditionCharacterData | undefined)?.inspiration) });
-    };
-    api.getCharacter(rerollCharacterId).then(({ character }) => take(character)).catch(() => undefined);
-    const onUpdated = (data: { characterId: string; character?: Character }) => {
-      if (data.characterId === rerollCharacterId && data.character?.data) take(data.character);
-    };
-    socket?.on('character.updated', onUpdated);
-    return () => { live = false; socket?.off('character.updated', onUpdated); };
-  }, [rerollCharacterId, socket]);
-  const rerollRollId = rerollPick && rerollInspiration?.id === rerollPick.character.id && rerollInspiration.count > 0 ? rerollPick.roll.id : undefined;
-
-  /**
-   * Spend one inspiration through the normal character update, then roll my newest roll again as it was. Spent first,
-   * so two tabs (or a sheet change in between) never reroll twice on one inspiration; a roll that fails gives it back.
-   */
-  const rerolling = useRef(false);
-  const rerollWithInspiration = async () => {
-    if (!rerollPick || !socket || rerolling.current) return;
-    const { roll, character } = rerollPick;
-    const asPoints = campaign?.inspirationAsPoints ?? false;
-    // The change applied to the sheet as stored now, again on a 409 (another write in between); null where none is left.
-    const adjustBy = async (delta: number): Promise<number | null> => {
-      for (let attempt = 0; ; attempt++) {
-        const { character: fresh } = await api.getCharacter(character.id);
-        const sheet = fresh.data as FifthEditionCharacterData;
-        if (delta < 0 && inspirationCount(sheet.inspiration) < -delta) return null;
-        const inspiration = adjustInspiration(sheet.inspiration, delta, asPoints);
-        try {
-          await api.updateCharacter(character.id, { data: { ...sheet, inspiration }, updatedAt: fresh.updatedAt });
-          return inspirationCount(inspiration);
-        } catch (e) {
-          if (apiErrorStatus(e) !== 409 || attempt >= 4) throw e;
-        }
-      }
-    };
-    rerolling.current = true;
-    setError(null);
-    try {
-      const left = await adjustBy(-1);
-      if (left === null) {
-        setRerollInspiration({ id: character.id, count: 0 });
-        return;
-      }
-      setRerollInspiration({ id: character.id, count: left });
-      setIsRolling(true);
-      const answer = await socket.rollDice({
-        expression: roll.expression,
-        characterName: roll.characterName ?? undefined,
-        ...inspirationRerollFields(roll),
-        secret: roll.secret,
-      });
-      clearPendingRoll();
-      if (!answer.ok) {
-        setError(answer.error);
-        const back = await adjustBy(1);
-        if (back !== null) setRerollInspiration({ id: character.id, count: back });
-      }
-    } catch (e) {
-      setError(`The inspiration could not be spent: ${errorSummary(e)}`);
-    } finally {
-      rerolling.current = false;
-    }
-  };
+  const { rollId: rerollRollId, reroll: rerollWithInspiration } = useInspirationReroll({
+    rolls, user, campaign, socket, off: isPaused || isSpectator, setError, setIsRolling, clearPendingRoll,
+  });
 
   /** Any secret roll this viewer could see — decides whether to offer the toggle. */
   const hasSecretRolls = rolls.some(

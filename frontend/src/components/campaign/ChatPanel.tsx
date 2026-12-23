@@ -22,7 +22,6 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 import ChatMessage from './ChatMessage';
 import JumpToNewest from './JumpToNewest';
 import ChatMessageSkeleton from '@/components/skeletons/ChatMessageSkeleton';
-import { CampaignRole } from '@/types';
 import type { Message, ChatMessageBroadcast, MessageHistoryPage } from '@/types';
 import Button from '@/components/ui/Button';
 import { PanelHeader } from '@/components/ui/PanelHeader';
@@ -30,10 +29,10 @@ import { Block, Hint } from '@/components/ui/Block';
 import { errorMessage, errorSummary } from '@/utils/errors';
 import type { ChatSystemBroadcast } from '@/types';
 import { MAX_CHAT_MESSAGE_LENGTH } from '@/constants/chatLimits';
-import { DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 import { useOnlineUserIds } from '@/stores/gameStore';
-import { whisperTargets, readSlashWhisper, isSlashWhisper, slashWhisperRefusal, byLabel } from '@/utils/chatWhisper';
-import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+import { whisperTargets, addressed, draftWhisper, byLabel, CHAT_KEYS_HINT, LENGTH_WARNING_AT, WHISPER_PREFIX_ROOM } from '@/utils/chatWhisper';
+import { useChatCooldown } from '@/hooks/useChatCooldown';
+import RecipientOptions from './RecipientOptions';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { Select } from '@/components/ui/Input';
@@ -61,15 +60,6 @@ const MAX_HELD_SCROLLED_UP = 2 * MAX_HELD_MESSAGES;
  * Past it, the list starts again from the newest pages.
  */
 const MAX_RESYNC_PAGES = 10;
-
-/** Shown under the box once a message is this close to the limit. */
-const LENGTH_WARNING_AT = MAX_CHAT_MESSAGE_LENGTH - 200;
-
-/**
- * Room in the box for `/whisper <name> ` (or `/w`) ahead of a whisper's
- * message, since the server counts the message alone.
- */
-const WHISPER_PREFIX_ROOM = '/whisper '.length + DISPLAY_NAME_MAX_LENGTH + 1;
 
 /**
  * What comes before the oldest message held, and how Load More reaches it:
@@ -116,9 +106,6 @@ function withinCap(held: Held, atNewest: boolean): Held {
   return kept.length === now.messages.length ? now : { ...now, messages: kept, earlier: { kind: 'find' } };
 }
 
-/** How the box sends and breaks lines: its title and its description. */
-const CHAT_KEYS_HINT = 'Press Enter to send, Shift+Enter for new line.';
-
 export default function ChatPanel() {
   const { id: campaignId } = useParams<{ id: string }>();
   const { socket, joinedEpoch } = useWebSocket();
@@ -153,7 +140,6 @@ export default function ChatPanel() {
    */
   const [recipient, setRecipient] = useState<{ id: string; name: string } | null>(null);
   const recipientGone = recipient !== null && !targets.has(recipient.id);
-  const recipientName = recipient ? (targets.get(recipient.id)?.label ?? recipient.name) : null;
   /** Why the panel itself did not send what is in the box (a `/w` it could not read). */
   const [boxRefusal, setBoxRefusal] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -212,9 +198,7 @@ export default function ChatPanel() {
     }
   }, []);
 
-  // Rate limiting state (10 messages per minute = 1 per 6 seconds)
-  const [canSend, setCanSend] = useState(true);
-  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const { canSend, cooldownSeconds, startCooldown } = useChatCooldown(campaign);
 
   // Refs
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -520,36 +504,6 @@ export default function ChatPanel() {
   }, [socket, campaignId, addMessages]);
 
   // ============================================
-  // Rate Limiting
-  // ============================================
-
-  /**
-   * Cooldown timer
-   */
-  useEffect(() => {
-    if (cooldownSeconds > 0) {
-      const timer = setTimeout(() => {
-        setCooldownSeconds((prev) => prev - 1);
-      }, 1000);
-
-      return () => clearTimeout(timer);
-    } else if (cooldownSeconds === 0 && !canSend) {
-      setCanSend(true);
-    }
-
-    return undefined;
-  }, [cooldownSeconds, canSend]);
-
-  /**
-   * Start rate limit cooldown (only if the GM has enabled it for this campaign)
-   */
-  const startCooldown = () => {
-    if (!campaign?.chatCooldownEnabled) return;
-    setCanSend(false);
-    setCooldownSeconds(campaign.chatCooldownSeconds ?? 5);
-  };
-
-  // ============================================
   // Send Message
   // ============================================
 
@@ -608,16 +562,9 @@ export default function ChatPanel() {
     const text = messageInput.trim();
     if (!text || !canSend || !socket || !campaignId || !user) return;
 
-    // `/w <name> <message>` whispers this one message; anything it cannot
-    // read as that is kept in the box with the reason, and sent to no one.
-    let to = recipient;
-    let content = text;
-    const slash = readSlashWhisper(text, others);
-    if (slash.kind === 'to' && slash.content) {
-      to = { id: slash.userId, name: targets.get(slash.userId)?.label ?? '' };
-      content = slash.content;
-    } else if (slash.kind !== 'none') {
-      setBoxRefusal(slashWhisperRefusal(slash));
+    const sent = addressed(text, recipient?.id ?? null, others);
+    if ('refusal' in sent) {
+      setBoxRefusal(sent.refusal);
       return;
     }
 
@@ -626,8 +573,8 @@ export default function ChatPanel() {
       clientId: newClientId(),
       from: user,
       asGm: userRole === 'GM',
-      content,
-      to: to ? { id: to.id, displayName: targets.get(to.id)?.displayName ?? to.name } : null,
+      content: sent.content,
+      to: sent.to ? { id: sent.to, displayName: targets.get(sent.to)?.displayName ?? recipient?.name ?? '' } : null,
       createdAt: new Date().toISOString(),
     });
 
@@ -660,25 +607,7 @@ export default function ChatPanel() {
     textareaRef.current?.focus();
   }, [targets, user?.id]);
 
-  // A whisper typed as `/w <name> ` has its message counted alone, as the
-  // server counts it.
-  const slashInBox = isSlashWhisper(messageInput);
-  const typedWhisper = slashInBox ? readSlashWhisper(messageInput.trim(), others) : null;
-  const countedLength = typedWhisper?.kind === 'to' ? typedWhisper.content.length : messageInput.length;
-
-  // The line under the box names who the message will reach: whoever a
-  // typed `/w` names, whatever the To list says, or else the To list's
-  // choice. A `/w` that fits nobody, or several, says so as it is typed, in
-  // a line that is not announced; the same words are announced if it is sent.
-  const typedTarget = typedWhisper?.kind === 'to' ? targets.get(typedWhisper.userId) : undefined;
-  const typingRefusal = typedWhisper && (typedWhisper.kind === 'several' || typedWhisper.kind === 'nobody') ? slashWhisperRefusal(typedWhisper) : null;
-  const goesTo: { id: string; name: string; gone: boolean } | null = typedTarget
-    ? { id: typedTarget.userId, name: typedTarget.label, gone: false }
-    : typingRefusal
-      ? null
-      : recipient && { id: recipient.id, name: recipientName ?? recipient.name, gone: recipientGone };
-  const gmTarget = others.find((t) => t.userId === gmUserId);
-  const players = others.filter((t) => t.userId !== gmUserId);
+  const { slashInBox, countedLength, typingRefusal, goesTo } = draftWhisper(messageInput, others, targets, recipient);
 
   // ============================================
   // Render
@@ -716,24 +645,7 @@ export default function ChatPanel() {
       onChange={chooseRecipient}
       className="w-32 min-w-0 shrink-0 text-sm"
     >
-      <option value="">Everyone</option>
-      {recipientGone && recipient && <option value={recipient.id}>{recipient.name} (no longer in the campaign)</option>}
-      {/* The GM in a group the app names, which nothing a member writes can copy. */}
-      {gmTarget && (
-        <optgroup label={onlineUserIds.has(gmTarget.userId) ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : `${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}, not in session`}>
-          <option value={gmTarget.userId}>{gmTarget.label}</option>
-        </optgroup>
-      )}
-      {players.some((t) => onlineUserIds.has(t.userId)) && (
-        <optgroup label="In session">
-          {players.filter((t) => onlineUserIds.has(t.userId)).map((t) => <option key={t.userId} value={t.userId}>{t.label}</option>)}
-        </optgroup>
-      )}
-      {players.some((t) => !onlineUserIds.has(t.userId)) && (
-        <optgroup label="Not in session">
-          {players.filter((t) => !onlineUserIds.has(t.userId)).map((t) => <option key={t.userId} value={t.userId}>{t.label}</option>)}
-        </optgroup>
-      )}
+      <RecipientOptions others={others} gmUserId={gmUserId} online={onlineUserIds} gone={recipientGone ? recipient : null} />
     </Select>
   );
   const messageBox = (
