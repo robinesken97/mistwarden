@@ -1,9 +1,78 @@
 // Added for Mistwarden on 2026-12-23.
-/** The Sheet tab's Skills group (5d S1). */
+/** The Sheet tab's Skills group (5d S2): the pip, the skill's symbol, its ability and the figure; a press rolls it. */
 
 import type { FC } from 'react';
+import { cn } from '@/utils/cn';
+import { BlockHeader } from '@/components/ui/Block';
+import { RowGroup } from '@/components/ui/Row';
+import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import { rollTarget } from '@/components/character-sheets/useSheetRolls';
+import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { TabProps } from '../types';
+import { skillViews, type SkillMark, type SkillView } from './rest/model';
 
-const Skills: FC<TabProps> = () => null;
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+
+const MARK: Record<SkillMark, { words: string; look: string }> = {
+  none: { words: 'Not proficient.', look: 'border-[1.5px] border-ink/30' },
+  half: { words: 'Half proficiency.', look: 'border-[1.5px] border-brand-ink bg-[linear-gradient(90deg,var(--color-brand-ink)_50%,transparent_50%)]' },
+  proficient: { words: 'Proficient.', look: 'bg-brand-ink' },
+  expertise: { words: 'Expertise.', look: 'bg-brand-ink outline-[1.5px] outline-offset-[1.5px] outline-brand-ink' },
+};
+
+function Row({ skill, onRoll, gameSystem }: { skill: SkillView; onRoll?: (expression: string, purpose: string) => unknown; gameSystem: string | null }) {
+  const Icon = SKILL_ICONS[skill.key];
+  const rolls = skill.rest === 'off' ? undefined : onRoll;
+  const strong = skill.mark === 'proficient' || skill.mark === 'expertise';
+  const inside = (
+    <>
+      <span role="img" aria-label={MARK[skill.mark].words} className={cn('size-2.5 shrink-0 rounded-full', MARK[skill.mark].look)} />
+      {/* The player's own skills have no symbol: the slot stays, so the names line up. */}
+      <span className="grid w-4.5 shrink-0 place-items-center text-ink-secondary">{Icon && <Icon aria-hidden="true" className="size-4.5" />}</span>
+      <span className={cn(TRIM, 'min-w-0 flex-1 wrap-break-word text-base leading-5', skill.rest ? 'text-ink-muted' : 'text-ink')}>{skill.name}</span>
+      <span className={cn(TRIM, 'w-8 shrink-0 text-xs leading-5 font-bold tracking-[0.05em] text-ink-muted')}>{skill.ability}</span>
+      <span className={cn(TRIM, 'w-7 shrink-0 text-center text-base leading-5', skill.rest ? 'text-ink-muted' : strong ? 'font-bold text-brand-ink' : 'font-medium text-ink-secondary')}>{formatModifier(skill.bonus).replace('-', '\u2212')}</span>
+    </>
+  );
+  const row = 'flex flex-1 items-center gap-3 text-left';
+  return (
+    <div data-row-item="">
+      {/* The wrapper takes the hairline, so that line and row are 44 together. */}
+      <div className="flex min-h-11 flex-col">
+        {rolls ? (
+          <button type="button" data-skill-row
+            className={cn(row, '-mx-2 cursor-pointer select-none rounded-lg px-2 [-webkit-touch-callout:none] hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand')}
+            onClick={() => void rolls(skill.expression, skill.purpose)}
+            {...rollTarget(skill.expression, skill.purpose, gameSystem, skill.breakdown, undefined, skill.workings)}>
+            {inside}
+          </button>
+        ) : <div data-skill-row className={row}>{inside}</div>}
+      </div>
+    </div>
+  );
+}
+
+const Skills: FC<TabProps> = ({ core, roll, props }) => {
+  const { skills, own } = skillViews(core);
+  const onRoll = props.onRoll ? roll.rollCheck : undefined;
+  // The list is pulled up to its head and 2 into the next one, as the sketch: a row's text stands centred in its 44.
+  const rows = (list: SkillView[]) => <div className="-mt-0.5 -mb-[1.5px]">{list.map((skill) => <Row key={skill.key} skill={skill} onRoll={onRoll} gameSystem={props.character.gameSystem} />)}</div>;
+  return (
+    <>
+      {skills.length > 0 && (
+        <RowGroup as="div">
+          <BlockHeader tone="sub" size={16}>Skills</BlockHeader>
+          {rows(skills)}
+        </RowGroup>
+      )}
+      {own.length > 0 && (
+        <RowGroup as="div">
+          <BlockHeader tone="sub" size={16}>Your own skills</BlockHeader>
+          {rows(own)}
+        </RowGroup>
+      )}
+    </>
+  );
+};
 
 export default Skills;
