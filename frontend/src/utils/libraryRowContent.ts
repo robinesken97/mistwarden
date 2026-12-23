@@ -355,7 +355,7 @@ export const SRD_SPELL_GLYPHS: Record<string, string> = {
   'eldritch blast': 'laser-precision', 'thunderwave': 'sonic-shout', 'moonbeam': 'moon', 'ice storm': 'ice-bolt',
   'spiritual weapon': 'rune-sword', 'darkness': 'eclipse', 'shield': 'energy-shield', 'mage armor': 'robe',
   'counterspell': 'cancel', 'bless': 'prayer', 'sleep': 'night-sleep', 'misty step': 'teleport',
-  'revivify': 'heart-beats', 'raise dead': 'heart-wings', 'resurrection': 'angel-outfit', 'true resurrection': 'sunbeams',
+  'death ward': 'heart-shield', 'revivify': 'heart-beats', 'raise dead': 'heart-wings', 'resurrection': 'angel-outfit', 'true resurrection': 'sunbeams',
   'cure wounds': 'hand-bandage', 'healing word': 'healing', 'heal': 'health-increase', 'lesser restoration': 'lotus',
   'invisibility': 'invisible-face', 'hold person': 'imprisoned',
   'produce flame': 'fire-spell-cast', 'flaming sphere': 'burning-meteor', 'call lightning': 'lightning-storm', 'ray of frost': 'frozen-arrow',
