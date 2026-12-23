@@ -104,7 +104,7 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   const className = head ? HEAD_RING : ROW_RING;
   if (ring.kind === 'creature') {
     const token = ring.token ?? undefined;
-    return <span aria-hidden="true" className="flex"><TokenSymbolAvatar token={token} name={name} type={token?.type} disposition={token?.disposition} className={className} /></span>;
+    return <span aria-hidden="true" className="flex"><TokenSymbolAvatar token={token} name={name} type={token?.type ?? (ring.player ? 'player' : undefined)} disposition={token?.disposition} className={className} /></span>;
   }
   const { symbol } = ring;
   const colour = KIND_RING[ring.tone];

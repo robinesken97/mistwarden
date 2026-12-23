@@ -65,24 +65,25 @@ export type TableLayout = 'wide' | 'tablet' | 'phone' | 'phone-landscape';
 export const TABLE_CARD = 'rounded-2xl border border-float-edge bg-surface shadow-[0_8px_24px_rgb(0_0_0/0.5)]';
 
 /**
- * The height of the table's header on a phone and of its row of dock tabs, and
- * what stands clear of them, written once. Tailwind reads class names whole
- * from the source, so the class forms stand beside the lengths;
- * `constants/__tests__/layout.test.ts` holds the two to one another.
+ * What stands clear of the frame's cards on a phone and a tablet, written
+ * once: the tab card floats 8 px above the home indicator, 58 tall, and the
+ * top cards end 60 below the table's top, which the shell has put under the
+ * notch; what stands by either keeps 8 px more.
+ * Tailwind reads class names whole from the source, so the class form stands
+ * beside the length; `constants/__tests__/layout.test.ts` holds the two to
+ * one another.
  */
-export const PHONE_HEADER = '3.25rem';
-/** 56 px and its border on a phone, above the home indicator. */
-export const DOCK_TABS = { phone: 'calc(57px + env(safe-area-inset-bottom))' } as const;
-/** The dock's tab row. */
-export const DOCK_TABS_CLASS = { phone: 'h-[calc(57px+env(safe-area-inset-bottom))]' } as const;
-/** A tablet's tab card floats 8 px above the home indicator, 58 tall; the sheet stands 8 above it. */
-export const TABLET_SHEET_FOOT = 'calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.125rem)';
-/** A phone's menu sheet that stands on the tab row. */
-export const ABOVE_PHONE_TABS_CLASS = 'bottom-[calc(57px+env(safe-area-inset-bottom))]';
-/** A phone's bottom sheet: under the header, on the tab row. */
-export const PHONE_SHEET_EDGES = { top: PHONE_HEADER, bottom: DOCK_TABS.phone };
+export const DOCK_FOOT = 'calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.125rem)';
+// For what is fixed to the screen only: inside the table the shell has already cleared the notch.
+export const UNDER_TOP_CARDS = 'calc(env(safe-area-inset-top) + 4.25rem)';
+/** A phone's menu sheet that stands on the tab card. */
+export const ABOVE_PHONE_TABS_CLASS = 'bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)]';
+/** A phone's bottom sheet: under the top cards, on the tab card. */
+export const PHONE_SHEET_EDGES = { top: UNDER_TOP_CARDS, bottom: DOCK_FOOT };
+/** The same sheet from the side on a phone turned on its side, which has no tab card. */
+export const SIDEWAYS_SHEET_EDGES = { top: UNDER_TOP_CARDS, bottom: 'max(0.5rem, env(safe-area-inset-bottom))' };
 /** A sheet that leaves the header and the tab row in sight. */
-export const SHEET_MAX_HEIGHT_CLASS = 'max-h-[calc(100dvh-8rem)]';
+export const SHEET_MAX_HEIGHT_CLASS = 'max-h-[calc(100dvh-8.5rem)]';
 /** A floating player just under the header. */
 export const UNDER_HEADER_CLASS = 'top-[66px]';
 /** The atmosphere's video card: beside the rail, on a phone above the dock and the dice. */

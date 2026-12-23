@@ -14,7 +14,7 @@ import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import TopBarMenu, { MenuChoice, MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
 import { MapRail, RailCell, RailHint, RailPopover, RailZoom, useRailHint } from './map/MapRail';
 import { TokenActionBar, type BarAction } from './map/TokenActionBar';
-import { railTwoColumns, railWidth } from './map/railLayout';
+import { railRoom, railTwoColumns, railWidth } from './map/railLayout';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -5434,6 +5434,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // notes at the map's foot, which the rail fits into.
   const railBottom = mapCover.bottom + (compact ? dockHeight ?? 0 : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
+  const railHow = railRoom(mapCover, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight);
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
   const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
@@ -5829,9 +5830,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const viewMenu = (
     <TopBarMenu
       label="View"
-      // From tablet width an eye in a frame, as the bar's other icon buttons (DesktopTable); a phone keeps its own.
+      // A ghost icon button as the bar's others (DesktopTable); a phone's eye stands in a viewfinder.
       icon={compact ? ScanEye : Eye}
-      framed={!compact}
+      framed
       align="right"
       pointer
       tour="as-player"
@@ -6100,8 +6101,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* The rail on the map's right edge, and the map's own rows in the top
           bar: As player ▾ and ⋯'s Mapmaker. On a phone in two columns the
           Spirit Layer goes out with the DM's layers. */}
-      {/* Not while a dock taken up to the top bar leaves no map to work on. */}
-      {!((mapCover.top > 0 || mapCover.bottom > 0) && shownMapHeight < 2 * railCellPx) && <MapRail
+      {/* Not while the panel leaves no map to work on; a phone's, whose sheet at rest leaves a strip, not
+          while even its two columns (the tools | the view and the DM's layers) find no room. */}
+      {railHow !== 'none' && <MapRail scrolls={railHow === 'scroll'}
           view={railView}
           tools={compact && railTwoCol ? railTools.filter((cell) => cell !== railSpirit) : railTools}
           gm={compact && railTwoCol ? [railSpirit, ...railGm] : railGm}

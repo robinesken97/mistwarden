@@ -80,6 +80,8 @@ interface Row {
   head: boolean;
   /** The option's data-action: the last row, which does something else (MenuPanel action). */
   action: boolean;
+  /** The option's data-rule: a hairline over it (MenuPanel rule). */
+  rule: boolean;
   /** The option is chosen (with `multiple`, any number of them). */
   selected: boolean;
 }
@@ -101,6 +103,7 @@ function readRows(select: HTMLSelectElement): Row[] {
     short: o.dataset.short,
     head: o.dataset.head !== undefined,
     action: o.dataset.action !== undefined,
+    rule: o.dataset.rule !== undefined,
     selected: o.selected,
   }));
 }
@@ -372,7 +375,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           ref={panelRef}
           id={listId}
           anchor={buttonRef}
-          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : onPick ? value !== undefined && row.value === String(value) : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, action: row.action, icon: optionIcon?.(row.value), value: optionValue?.(row.value), line: optionLine?.(row.value) }))}
+          items={rows.map((row, i) => ({ label: row.label, selected: multiple ? row.selected : onPick ? value !== undefined && row.value === String(value) : i === chosen.index, disabled: row.disabled, group: row.group, hint: row.hint, color: row.color, match: row.short, head: row.head, action: row.action, rule: row.rule, icon: optionIcon?.(row.value), value: optionValue?.(row.value), line: optionLine?.(row.value) }))}
           aria-multiselectable={multiple || undefined}
           // The focus in the menu's search field: Escape and Tab close the menu and give the focus back to the button, from where Tab goes on.
           onKeyDown={(e) => {

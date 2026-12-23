@@ -7,6 +7,7 @@ import Sheet from '@/components/sheet/Sheet';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import type { TabProps } from '@/components/sheet/types';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
 import { applyThemeColors, getThemeById } from '@/themes';
 import type { Character } from '@/types';
@@ -52,7 +53,7 @@ function sheet(name: string, cls: string, level: number, scores: number[], profi
 
 const paladin = (hp: number, more: object = {}) => sheet('Aldric', 'Paladin', 5, [18, 10, 14, 9, 12, 16], [4, 5], {
   hp: { current: hp, maximum: 44, temporary: hp ? 5 : 0 }, armorClass: 18, conditions: ['Deafened'], concentration: { spell: 'Bless' }, inspiration: true,
-  spellcasting: { ability: 'charisma', spellSlots: { '1': { total: 4, used: 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] }, ...more, ...fromParts('data'),
+  spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] }, ...more, ...fromParts('data'),
 });
 
 const LongList: FC<TabProps> = () => (
@@ -68,7 +69,8 @@ const score = (value: number) => ({ score: value, modifier: Math.floor((value - 
 const BEAR_ABILITIES = { str: score(19), dex: score(10), con: score(16), int: score(9), wis: score(12), cha: score(16) };
 const BEAR = {
   abilities: BEAR_ABILITIES,
-  ac: 11, speeds: { walk: 40 }, attacks: [], keepsProficiencies: true, printed: {},
+  ac: 11, speeds: { walk: 40 },
+  attacks: [{ name: 'Bite', attackBonus: 6, damageRoll: '1d8+4', damageType: 'piercing', range: 5 }, { name: 'Claws', attackBonus: 6, damageRoll: '2d6+4', damageType: 'slashing', range: 5 }], keepsProficiencies: true, printed: {},
   skills: Object.fromEntries(FIFTH_EDITION_SKILLS.map((skill) => [skill.key, { bonus: BEAR_ABILITIES[skill.ability].modifier, proficient: false }])),
   // The paladin keeps his Wisdom and Charisma saves in the bear.
   saves: Object.fromEntries(Object.entries(BEAR_ABILITIES).map(([a, s]) => [a, a === 'wis' || a === 'cha' ? { bonus: s.modifier + 3, proficient: true } : { bonus: s.modifier, proficient: false }])),
@@ -79,6 +81,13 @@ const CASES: DevCase[] = [
   { id: 'fighter', title: 'No spells', character: sheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], { hp: { current: 44, maximum: 44, temporary: 0 }, armorClass: 18 }) },
   { id: 'level1', title: 'Level 1 without spells', character: sheet('Tobin', 'Rogue', 1, [10, 16, 12, 13, 11, 14], [1, 3], { hp: { current: 9, maximum: 9, temporary: 0 }, armorClass: 14 }) },
   { id: 'down', title: 'Down at 0', character: paladin(0) },
+  {
+    id: 'rogue', title: 'A rogue in a fight', fight: true, character: sheet('Vex', 'Rogue', 3, [10, 16, 12, 13, 11, 14], [1, 3], {
+      hp: { current: 21, maximum: 24, temporary: 0 }, armorClass: 15, featuresAndTraits: [{ name: 'Cunning Action', description: '' }],
+      inventory: [{ name: 'Shortsword', quantity: 1, equipped: true }, { name: 'Dagger', quantity: 2, equipped: true }],
+      attacks: [{ name: 'Shortsword of the Northern Watch and the Long Road Home', attackBonus: 6, damageRoll: '1d6+3', damageType: 'piercing', range: 5 }],
+    }),
+  },
   {
     id: 'form', title: 'As a Brown Bear', props: { form: BEAR },
     character: { ...paladin(38, { hp: { current: 38, maximum: 44, temporary: 0, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind: 'own', ability: 'wis' } } }), campaignId: 'k1' },
@@ -94,6 +103,9 @@ const CASES: DevCase[] = [
   ...PARTS.flatMap((part) => part.cases ?? []),
 ];
 
+// The turn's moves read the sheet again as they mount: this page has no server, so its samples answer (a DEV route only).
+api.getCharacter = async (id) => ({ character: CASES.find((c) => c.character.id === id)!.character });
+
 useGameStore.setState({
   effects: [
     // Bless is the one Aldric concentrates on himself.
@@ -102,12 +114,12 @@ useGameStore.setState({
   ],
 });
 
-for (const c of CASES.filter((c) => c.fight)) {
-  useGameStore.getState().setCombatState({
-    active: true, round: 1, currentTokenId: 'token',
-    combatants: [{ tokenId: 'token', mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } }],
-  });
-}
+// One fight with every case that stands in it, so that each has its turn line.
+const fighting = CASES.filter((c) => c.fight);
+useGameStore.getState().setCombatState({
+  active: true, round: 1, currentTokenId: 'Aldric',
+  combatants: fighting.map((c) => ({ tokenId: c.character.id, mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } })),
+});
 
 export default function SheetDev() {
   const [ready, setReady] = useState(false);
