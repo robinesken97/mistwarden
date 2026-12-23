@@ -26,7 +26,7 @@ describe('the sheet menu', () => {
     expect(level).not.toHaveBeenCalled();
   });
 
-  it('gives the DM undo, XP and Inspiration, and a viewer only the notes', () => {
+  it('gives the GM undo, XP and Inspiration, and a viewer only the notes', () => {
     const inspire = vi.fn();
     render(<Sheet content={NONE} character={character({ ...aldric, inspiration: false, experiencePoints: 6500, levelUps: [{}] })} live={lives({ awardXp: vi.fn() })}
       advancement="xp" onUndoLevelUp={() => {}} onAdjustInspiration={inspire} />);

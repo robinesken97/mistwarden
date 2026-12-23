@@ -11,6 +11,8 @@ import RestWindow from '@/components/character/RestWindow';
 import { undoMessage } from '@/components/character/useSheetActions';
 import { aldric } from '@/components/sheet/__tests__/fixtures';
 import { api } from '@/services/api';
+import { CampaignRole } from '@/types';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { takeRest, type RestKind } from '@/utils/featureUses';
 import { restNotes, restRows } from '@/utils/restRows';
@@ -81,11 +83,13 @@ const undo: FC = () => createElement(ConfirmDialog, {
   message: undoMessage({ data: { ...aldric, ...leveled } } as unknown as DevCase['character']), onCancel: () => {}, onConfirm: () => {},
 });
 
+const GM = CAMPAIGN_ROLE_SHORT[CampaignRole.GM];
+
 const part: DevPart = {
   cases: [
-    sample('menu-player', 'Menu: a player, waiting for the DM', {}, { ...rows, onLevelUp: () => {}, levelUpDisabled: true, levelUpHint: 'Waiting for your DM' }),
-    sample('menu-dm', 'Menu: the DM', { levelUps: [{}], inspiration: false }, { ...rows, onLevelUp: () => {}, onUndoLevelUp: () => {}, onAdjustInspiration: () => {}, advancement: 'xp' }),
-    sample('menu-inspired', 'Menu: the DM, Inspiration held', { inspiration: true }, { ...rows, onAdjustInspiration: () => {} }),
+    sample('menu-player', `Menu: a player, waiting for the ${GM}`, {}, { ...rows, onLevelUp: () => {}, levelUpDisabled: true, levelUpHint: `Waiting for your ${GM}` }),
+    sample('menu-dm', `Menu: the ${GM}`, { levelUps: [{}], inspiration: false }, { ...rows, onLevelUp: () => {}, onUndoLevelUp: () => {}, onAdjustInspiration: () => {}, advancement: 'xp' }),
+    sample('menu-inspired', `Menu: the ${GM}, Inspiration held`, { inspiration: true }, { ...rows, onAdjustInspiration: () => {} }),
     { ...sample('undo', 'The question before a level-up is taken back', leveled, rows), content: { sheet: undo } },
     sample('menu-hand', 'Armor Class typed by hand', { armorClass: 19, acMode: 'manual' }, rows),
     resting('short', 'The window of a short rest'),
