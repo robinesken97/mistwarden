@@ -9,7 +9,7 @@
 // strip across the map's foot (RailCard with `strip`).
 // ============================================
 
-import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode } from 'react';
 import { Pipette, User, X, type LucideIcon } from 'lucide-react';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
@@ -17,6 +17,7 @@ import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } f
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
+import { TABLE_CARD } from '@/constants/layout';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
 import { BlockHeader } from '@/components/ui/Block';
@@ -337,10 +338,9 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
  * Where a card or popover beside the rail goes: left of the rail (8 px),
  * aligned with its cell's bottom (`bottom`) or top, moved to stay inside the
  * map shown (the nearest [data-rail-area], less what covers the map where
- * that area is the whole of it), 8 px in from its edges. Placed inside the
- * cell's own box (RailCell), so a press on the cell stays inside.
- * shortcut: the card keeps its own width, so a left cover that left less than
- * that beside the rail would lie over it; narrow it once something covers the left.
+ * that area is the whole of it), 8 px in from its edges and no wider than
+ * what a cover on the left leaves. Placed inside the cell's own box
+ * (RailCell), so a press on the cell stays inside.
  */
 function useBesideRail(align: 'top' | 'bottom') {
   const ref = useRef<HTMLDivElement>(null);
@@ -352,7 +352,8 @@ function useBesideRail(align: 'top' | 'bottom') {
     const rail = el?.closest('nav');
     const area = el?.closest<HTMLElement>('[data-rail-area]');
     if (!el || !cell || !rail || !area) return;
-    // A centred rail's own box already stops short of the cover.
+    // A centred rail's own box already stops short of the cover, bar the left one: that is measured from the map itself.
+    const map = el.closest<HTMLElement>('[data-rail-area=""]') ?? area;
     const over = area.dataset.railArea === 'inset' ? NO_COVER : cover;
     const place = () => {
       const c = cell.getBoundingClientRect();
@@ -362,7 +363,7 @@ function useBesideRail(align: 'top' | 'bottom') {
       const height = Math.max(0, a.bottom - a.top - 16);
       const top = a.top + 8 - c.top;
       setBox({
-        style: { top, right: c.right - r.left + 8, height },
+        style: { top, right: c.right - r.left + 8, height, maxWidth: Math.max(0, r.left - 16 - map.getBoundingClientRect().left - cover.left) },
         // The room before and after the card along the column, which gives way first when the card is taller.
         before: align === 'top' ? Math.max(0, c.top - a.top - 8) : 0,
         after: align === 'bottom' ? Math.max(0, a.bottom - 8 - c.bottom) : 0,
@@ -398,8 +399,8 @@ export interface RailCardProps {
   title: string;
   /** The region's name, where it is not the title ("Drawing tools"). */
   label?: string;
-  /** The title's tile (every card has one, rules §1 Type). */
-  icon?: LucideIcon;
+  /** The title's tile (every card has one, rules §1 Type): a line icon, or a drawn symbol. */
+  icon?: LucideIcon | ReactElement;
   onClose: () => void;
   /** The close button's name. */
   closeLabel?: string;
@@ -424,7 +425,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         'pointer-events-auto flex min-h-0 flex-col text-ink',
         strip
           ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-float-edge bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
-          : 'max-h-full w-[21rem] max-w-[calc(100vw-2rem)] rounded-xl border border-float-edge bg-surface/95 px-4 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
+          : cn(TABLE_CARD, 'max-h-full w-[21rem] max-w-[min(100%,calc(100vw-2rem))] px-4'),
       )}
     >
       <div className="flex shrink-0 flex-col pt-u16">

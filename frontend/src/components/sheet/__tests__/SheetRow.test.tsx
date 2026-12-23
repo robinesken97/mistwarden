@@ -1,0 +1,72 @@
+import { useState } from 'react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import SheetRow, { SheetRowButton } from '../SheetRow';
+
+const fireball = { school: '3rd-level evocation', text: 'A bright streak flashes.', source: 'SRD 5.1' };
+
+function Two({ onUse }: { onUse: () => void }) {
+  const [key, setKey] = useState<string | null>(null);
+  const row = (name: string) => (
+    <SheetRow symbol="*" title={name} details={fireball} open={key === name} onToggle={() => setKey((k) => (k === name ? null : name))}
+      trailing={<SheetRowButton onClick={onUse}>Cast</SheetRowButton>} />
+  );
+  return <>{row('Fireball')}{row('Ice Storm')}</>;
+}
+
+describe('SheetRow', () => {
+  it('opens one row at a time and keeps the control outside the title button', () => {
+    const onUse = vi.fn();
+    render(<Two onUse={onUse} />);
+    const first = screen.getByRole('button', { name: 'Fireball' });
+    fireEvent.click(first);
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Source:')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ice Storm' }));
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getAllByText('Source:')).toHaveLength(1);
+
+    const cast = screen.getAllByRole('button', { name: 'Cast' })[0]!;
+    fireEvent.click(cast);
+    expect(onUse).toHaveBeenCalledTimes(1);
+    expect(cast.parentElement?.closest('button')).toBeNull();
+    expect(first).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('has no title button without details, and marks only a bonus action, a reaction or a longer cast', () => {
+    const { rerender } = render(<SheetRow symbol="*" title="Extra Attack" />);
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
+    rerender(<SheetRow symbol="*" title="Shield" mark="reaction" />);
+    expect(screen.getByRole('img', { name: 'Reaction' })).toBeInTheDocument();
+  });
+
+  it('draws the glyph in a green or red ring in ink, whatever colour it brings', () => {
+    render(<><SheetRow symbol={<i>helps</i>} tone="helps" title="Aid" /><SheetRow symbol={<i>harms</i>} tone="harms" title="Bane" /></>);
+    for (const glyph of ['helps', 'harms']) expect(screen.getByText(glyph).parentElement!.className).toContain('[&>*]:text-ink!');
+  });
+
+  it('leaves a plain or concentration ring its glyph\'s own colour', () => {
+    render(<><SheetRow symbol={<i>plain</i>} title="Mage Armor" /><SheetRow symbol={<i>holds</i>} tone="concentration" title="Bless" /></>);
+    for (const glyph of ['plain', 'holds']) expect(screen.getByText(glyph).parentElement!.className).not.toContain('text-ink!');
+  });
+
+  it('dims the circle of a row out of use, never what holds its badge or mark', () => {
+    render(<><SheetRow symbol={<i>armor</i>} title="Leather armor" warnings={['Not proficient.']} dim /><SheetRow symbol="*" title="Shield" mark="reaction" dim /></>);
+    expect(screen.getByText('armor').parentElement!.className).toContain('opacity-[.42]');
+    for (const name of ['Warning: Not proficient.', 'Reaction']) expect(screen.getByRole('img', { name }).closest('[class~="opacity-[.42]"]')).toBeNull();
+  });
+
+  it('puts its actions in the opened panel above the source, and one warning badge on the ring', () => {
+    render(<SheetRow symbol={<svg />} title="Leather armor" mark="bonus" warnings={['Two suits of armor.', 'Not proficient.']} open onToggle={() => {}}
+      details={{ text: 'Light armor.', actions: <button type="button">Take off</button>, source: 'SRD 5.1' }} />);
+    const action = screen.getByRole('button', { name: 'Take off' });
+    expect(action.compareDocumentPosition(screen.getByText('Source:')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const badge = screen.getByRole('img', { name: 'Warning: Two suits of armor. Not proficient.' });
+    // The badge takes the mark's place.
+    expect(screen.queryByRole('img', { name: 'Bonus action' })).toBeNull();
+    fireEvent.click(badge);
+    expect(screen.getByRole('tooltip').textContent).toBe('Two suits of armor.\nNot proficient.');
+  });
+});

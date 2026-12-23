@@ -1,0 +1,135 @@
+// Added for Mistwarden on 2026-12-23.
+// /dev/sheet: the new sheet (components/sheet) with sample characters. ?only=aldric,fighter,level1,down,long
+// &w=384&h=772&tab=spells&open=Fireball&theme=<id>. Each 5d slice adds its samples in ./sheet (part.ts), not here.
+
+import { useEffect, useState, type FC } from 'react';
+import Sheet from '@/components/sheet/Sheet';
+import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
+import type { TabProps } from '@/components/sheet/types';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
+import { useGameStore } from '@/stores/gameStore';
+import { applyThemeColors, getThemeById } from '@/themes';
+import type { Character } from '@/types';
+import type { EffectView } from '@/types/effects';
+import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
+import effects from './sheet/effects';
+import fight from './sheet/fight';
+import inventory from './sheet/inventory';
+import { DEV_LIVE } from './sheet/live';
+import type { DevCase, DevPart } from './sheet/part';
+import rest from './sheet/rest';
+import Ring from './sheet/ring';
+import spells from './sheet/spells';
+import states from './sheet/states';
+
+const PARTS: DevPart[] = [fight, rest, inventory, spells, effects, states];
+const fromParts = <K extends 'data' | 'live' | 'content'>(key: K) => Object.assign({}, ...PARTS.map((part) => part[key])) as NonNullable<DevPart[K]>;
+const LIVE = { ...DEV_LIVE, ...fromParts('live') };
+
+const Q = new URLSearchParams(window.location.search);
+const WIDTH = Number(Q.get('w')) || 384;
+const HEIGHT = Number(Q.get('h')) || 772;
+const ONLY = Q.get('only')?.split(',');
+const theme = getThemeById(Q.get('theme') ?? '');
+if (theme) applyThemeColors(theme.colors);
+
+// A socket that takes every turn mark, so the turn line stands as a player's in a fight.
+const FAKE_SOCKET = { socket: { on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }) }, status: 'connected' } as unknown as React.ContextType<typeof WebSocketContext>;
+
+const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
+function sheet(name: string, cls: string, level: number, scores: number[], proficient: number[], more: object): Character {
+  const keys = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
+  const prof = 2 + Math.floor((level - 1) / 4);
+  const data = {
+    characterName: name, class: cls, level, race: 'Human', classes: [{ name: cls, level }], proficiencyBonus: prof,
+    stats: Object.fromEntries(keys.map((k, i) => [k, stat(scores[i]!)])),
+    savingThrows: Object.fromEntries(keys.map((k, i) => [k, { proficient: proficient.includes(i), bonus: stat(scores[i]!).modifier + (proficient.includes(i) ? prof : 0) }])),
+    skills: {}, speed: 30, inventory: [], attacks: [], conditions: [], ...more,
+  };
+  return { id: name, name, gameSystem: 'FIFTH_EDITION', campaignId: null, data } as unknown as Character;
+}
+
+const paladin = (hp: number, more: object = {}) => sheet('Aldric', 'Paladin', 5, [18, 10, 14, 9, 12, 16], [4, 5], {
+  hp: { current: hp, maximum: 44, temporary: hp ? 5 : 0 }, armorClass: 18, conditions: ['Deafened'], concentration: { spell: 'Bless' }, inspiration: true,
+  spellcasting: { ability: 'charisma', spellSlots: { '1': { total: 4, used: 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] }, ...more, ...fromParts('data'),
+});
+
+const LongList: FC<TabProps> = () => (
+  <div>
+    {Array.from({ length: 16 }, (_, i) => (
+      <SheetRow key={i} symbol={<Ring name="Fireball" />} tone={i % 3 ? 'plain' : 'harms'} title={i % 2 ? 'Longbow of the Northern Watch' : 'Longsword'} parts={['Melee 5 ft', '1d8 + 3 slashing']} trailing={<SheetRowButton>Attack</SheetRowButton>} />
+    ))}
+  </div>
+);
+
+const score = (value: number) => ({ score: value, modifier: Math.floor((value - 10) / 2) });
+// A Brown Bear's own numbers, as the server would work them out of the sheet's `hp.form`.
+const BEAR_ABILITIES = { str: score(19), dex: score(10), con: score(16), int: score(9), wis: score(12), cha: score(16) };
+const BEAR = {
+  abilities: BEAR_ABILITIES,
+  ac: 11, speeds: { walk: 40 }, attacks: [], keepsProficiencies: true, printed: {},
+  skills: Object.fromEntries(FIFTH_EDITION_SKILLS.map((skill) => [skill.key, { bonus: BEAR_ABILITIES[skill.ability].modifier, proficient: false }])),
+  // The paladin keeps his Wisdom and Charisma saves in the bear.
+  saves: Object.fromEntries(Object.entries(BEAR_ABILITIES).map(([a, s]) => [a, a === 'wis' || a === 'cha' ? { bonus: s.modifier + 3, proficient: true } : { bonus: s.modifier, proficient: false }])),
+} as unknown as NonNullable<DevCase['props']>['form'];
+
+const CASES: DevCase[] = [
+  { id: 'aldric', title: 'Aldric, a paladin in a fight', character: paladin(38), fight: true, content: fromParts('content') },
+  { id: 'fighter', title: 'No spells', character: sheet('Maren', 'Fighter', 5, [16, 13, 14, 10, 12, 8], [0, 2], { hp: { current: 44, maximum: 44, temporary: 0 }, armorClass: 18 }) },
+  { id: 'level1', title: 'Level 1 without spells', character: sheet('Tobin', 'Rogue', 1, [10, 16, 12, 13, 11, 14], [1, 3], { hp: { current: 9, maximum: 9, temporary: 0 }, armorClass: 14 }) },
+  { id: 'down', title: 'Down at 0', character: paladin(0) },
+  {
+    id: 'form', title: 'As a Brown Bear', props: { form: BEAR },
+    character: { ...paladin(38, { hp: { current: 38, maximum: 44, temporary: 0, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind: 'own', ability: 'wis' } } }), campaignId: 'k1' },
+  },
+  { id: 'view', title: 'As another player sees it', character: paladin(38), props: { onRoll: undefined, live: undefined } },
+  {
+    id: 'long', title: 'A long sheet', content: { sheet: LongList, inventory: LongList }, character: sheet('Seraphina Quillon Vanderbergen', 'Fighter', 5, [16, 14, 14, 12, 10, 13], [0, 2], {
+      race: 'Half-Elf', alignment: 'chaotic good', hp: { current: 41, maximum: 68, temporary: 0 }, armorClass: 17, exhaustionLevel: 1,
+      classes: [{ name: 'Fighter', level: 5, subclass: 'Champion' }, { name: 'Wizard', level: 3, subclass: 'School of Evocation' }, { name: 'Rogue', level: 2 }],
+      conditions: ['Prone', 'Poisoned', 'Frightened', 'Deafened'], concentration: { spell: 'Haste' },
+    }),
+  },
+  ...PARTS.flatMap((part) => part.cases ?? []),
+];
+
+useGameStore.setState({
+  effects: [
+    // Bless is the one Aldric concentrates on himself.
+    ...['Bless', 'Shield of Faith', 'Aid'].map((name) => ({ id: name, targetCharacterId: 'Aldric', pending: false, hidden: false, ...(name === 'Bless' && { concentration: true, sourceCharacterId: 'Aldric' }), effect: { name, source: { kind: 'spell', name }, modifiers: [] } }) as unknown as EffectView),
+    ...PARTS.flatMap((part) => part.effects ?? []),
+  ],
+});
+
+for (const c of CASES.filter((c) => c.fight)) {
+  useGameStore.getState().setCombatState({
+    active: true, round: 1, currentTokenId: 'token',
+    combatants: [{ tokenId: 'token', mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } }],
+  });
+}
+
+export default function SheetDev() {
+  const [ready, setReady] = useState(false);
+  // A tab and an open row from the address, pressed as a hand would.
+  useEffect(() => {
+    const tab = Q.get('tab');
+    if (tab) document.querySelectorAll<HTMLElement>(`[id$="-tab-${tab}"]`).forEach((el) => el.click());
+    const open = Q.get('open');
+    if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }));
+    setReady(true);
+  }, []);
+  return (
+    <WebSocketContext.Provider value={FAKE_SOCKET}>
+    <div className="flex min-h-page flex-wrap items-start gap-6 bg-canvas sm:p-4" data-ready={ready}>
+      {CASES.filter((c) => !ONLY || ONLY.includes(c.id)).map(({ id, title, character, content, props }) => (
+        <section key={id} data-case={id} className="flex max-w-full flex-col gap-2" style={{ width: `${WIDTH / 16}rem` }}>
+          <p className="font-mono text-xs text-accent-ink">{title}</p>
+          <div className="overflow-hidden rounded-2xl shadow-[0_0_0_1px_var(--color-float-edge)]" style={{ height: `${HEIGHT / 16}rem` }}>
+            <Sheet character={character} onRoll={() => {}} live={LIVE} content={content} {...props} />
+          </div>
+        </section>
+      ))}
+    </div>
+    </WebSocketContext.Provider>
+  );
+}
