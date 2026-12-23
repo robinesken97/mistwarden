@@ -218,9 +218,9 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
 
   // One width for the stack, the one Walls and Lights take, so a section's
   // notes wrap instead of widening every panel when it is opened. The card is
-  // the toolbar's (glass-panel p-2 bg-parchment/90 backdrop-blur-xs).
+  // the toolbar's (glass-panel p-2).
   return (
-    <div ref={panelRef} style={style} hidden={hidden || undefined} className="gm-panels glass-panel p-2 bg-parchment/90 backdrop-blur-xs flex flex-col gap-1.5 overflow-y-auto *:shrink-0">
+    <div ref={panelRef} style={style} hidden={hidden || undefined} className="gm-panels glass-panel p-2 flex flex-col gap-1.5 overflow-y-auto *:shrink-0">
       {/* The card's heading, which is its drag handle, kept in view while the
           panels below it scroll. Taller for a finger on a touch screen, and
           it takes the touch itself: left to the browser, a finger's drag

@@ -31,6 +31,7 @@ import FramedPicture from '@/components/assets/FramedPicture';
 import Button from '@/components/ui/Button';
 import { CLOSE_BUTTON, SCROLL_TO_EDGE_CARD } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
+import { TABLE_CARD } from '@/constants/layout';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import ApplyEffectDialog from './ApplyEffectDialog';
 import { BlockStack } from '@/components/ui/Block';
@@ -112,7 +113,7 @@ interface TokenDetailsCardProps {
 }
 
 /** The card's box in the compact layout's dock. */
-const DOCKED_BOX = 'relative glass-panel px-4 py-3 bg-parchment/95 backdrop-blur-xs w-full sm:w-88 shadow-lg';
+const DOCKED_BOX = `relative ${TABLE_CARD} px-4 py-3 w-full sm:w-88`;
 
 /** One labelled row: the label, then its value right after it. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -216,7 +217,7 @@ export default function TokenDetailsCard({ token, square, hp, imageSrc, mayMove,
   // while a held token has moved), and Close; the sections under it.
   if (!docked) {
     return (
-      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs${onClose ? ' pointer-events-none' : ''}`}>
+      <div className={`absolute bottom-2 left-2 z-20 flex w-max max-w-[calc(100%-1rem)] max-h-[calc(100%-1rem)] flex-col p-4 ${TABLE_CARD}${onClose ? ' pointer-events-none' : ''}`}>
         <div className="flex items-center gap-3">
           {symbol('w-11 h-11')}
           <div className="min-w-0 flex-1">
