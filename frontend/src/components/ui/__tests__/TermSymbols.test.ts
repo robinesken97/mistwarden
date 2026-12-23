@@ -84,7 +84,7 @@ describe('every term of a calculation has a symbol', () => {
   });
 
   it('keeps the words of the list free of any element that has a symbol', () => {
-    expect(NO_SYMBOL).toEqual(['Base', 'Other', 'Spellcasting ability']);
+    expect(NO_SYMBOL).toEqual(['Base', 'Other', 'Spellcasting ability', 'Set by hand']);
   });
 
   it('names the feature behind a roll note, with its die', () => {

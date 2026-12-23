@@ -87,6 +87,7 @@ const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/T
 const SheetHeadDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetHeadDev')) : null;
 const SheetDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetDev')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
+const StatSkillsDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/StatSkills')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
 function PageLoader() {
@@ -285,6 +286,7 @@ function App() {
           {SheetHeadDev && <Route path="/dev/sheet-head" element={<SheetHeadDev />} />}
           {SheetDev && <Route path="/dev/sheet" element={<SheetDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
+          {StatSkillsDev && <Route path="/dev/stat-skills" element={<StatSkillsDev />} />}
 
           {/* Catch-all redirect */}
           <Route path="*" element={<Navigate to="/" replace />} />

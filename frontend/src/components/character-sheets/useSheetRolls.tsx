@@ -17,7 +17,7 @@
  * state of its own; this holds the open menu.
  */
 
-import { useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollConditions, type RollMode } from '@/utils/rollModes';
 import { waitsOnContext } from '@/utils/rules/effects/evaluate';
@@ -30,6 +30,7 @@ import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
 import { readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
 import { RollPartsTip } from './RollPartsTip';
+import { useRollPartsTip } from './useRollPartsTip';
 
 /** Roll at the table, a damage roll with its typed parts, `weapon` where Great Weapon Fighting may reroll it; resolves whether the roll was made, when the host can tell. */
 export type SheetRollHandler = (expression: string, purpose: string, damageParts?: DamageRollPart[], weapon?: boolean) => void | Promise<boolean>;
@@ -159,21 +160,8 @@ export function useSheetRolls(
   dice?: { rows: (purpose: string, expression: string) => DieRow[]; use?: (use: DieUse, expression: string, purpose: string) => void; drop?: (die: HeldDie) => void }
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
-  // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip): its element, after a short delay.
-  const [tip, setTip] = useState<{ el: HTMLElement; workings: RollWorkings } | null>(null);
-  const tipEl = useRef<HTMLElement | null>(null);
-  const tipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const hideTip = () => { clearTimeout(tipTimer.current); tipEl.current = null; setTip(null); };
-  const aim = (from: EventTarget | null) => {
-    const el = from instanceof Element ? from.closest<HTMLElement>('[data-roll-parts]') : null;
-    if (el === tipEl.current) return;
-    hideTip();
-    const workings = el && readWorkings(el.dataset.rollParts);
-    if (!el || !workings) return;
-    tipEl.current = el;
-    tipTimer.current = setTimeout(() => setTip({ el, workings }), 400);
-  };
-  useEffect(() => () => clearTimeout(tipTimer.current), []);
+  // The parts of a roll under a resting mouse or a keyboard focus (RollPartsTip).
+  const { tip, hideTip, tipProps } = useRollPartsTip();
 
   const roll = (...given: Parameters<SheetRollHandler>) => {
     setOpen(null);
@@ -199,10 +187,7 @@ export function useSheetRolls(
 
   const rootProps: SheetRollRootProps = onRoll ? {
     onPointerDown: (event) => { hideTip(); press.onPointerDown(event); },
-    onPointerOver: (event) => { if (event.pointerType === 'mouse') aim(event.target); },
-    onPointerOut: (event) => { if (event.relatedTarget instanceof Element ? event.relatedTarget.closest('[data-roll-parts]') !== tipEl.current : true) hideTip(); },
-    onFocus: (event) => { if (event.target instanceof Element && event.target.matches(':focus-visible')) aim(event.target); },
-    onBlur: hideTip,
+    ...tipProps,
     onPointerMove: press.onPointerMove,
     onPointerUp: press.onPointerUp,
     onPointerCancel: press.onPointerCancel,
