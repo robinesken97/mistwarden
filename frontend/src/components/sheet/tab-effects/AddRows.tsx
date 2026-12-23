@@ -2,7 +2,7 @@
 /** The two rows that add something: a condition from the list, and an effect named by hand (F/ActiveEffects AddEffect, copied). */
 
 import { useState, type ReactNode } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, type LucideIcon } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Field from '@/components/ui/Field';
@@ -16,10 +16,10 @@ const UNTIL: ReadonlyArray<readonly [HandEffectUntil, string]> = [['short', 'Sho
 const ADDABLE = FIFTH_EDITION_CONDITIONS.filter((name) => conditionKey(name) !== 'exhausted');
 
 /** A dashed ring with a plus beside the words (bogen-final .addrow). */
-function AddLine({ children }: { children: ReactNode }) {
+export function AddLine({ icon: Icon = Plus, children }: { icon?: LucideIcon; children: ReactNode }) {
   return (
     <span className="flex min-h-10 items-center gap-3 text-sm font-semibold text-ink-secondary">
-      <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-ink/22"><Plus aria-hidden="true" className="size-5" /></span>
+      <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-ink/22"><Icon aria-hidden="true" className="size-5" /></span>
       <span className="[text-box:trim-both_cap_alphabetic]">{children}</span>
     </span>
   );

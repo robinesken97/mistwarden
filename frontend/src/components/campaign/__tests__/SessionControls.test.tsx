@@ -35,7 +35,7 @@ vi.mock('@/services/api', () => {
 import SessionControls from '../SessionControls';
 
 const open = { id: 'session-3', sessionNumber: 3, startedAt: '2026-10-18T18:00:00.000Z' };
-const button = (name: string) => screen.queryByRole('button', { name: new RegExp(name) });
+const button = (name: string) => screen.queryByRole('button', { name });
 
 beforeEach(() => {
   resumeSession.mockReset();
@@ -47,27 +47,27 @@ describe('SessionControls', () => {
   it.each([CampaignStatus.PAUSED, CampaignStatus.ACTIVE])('offers Start when the campaign says %s but no session is open', (status) => {
     context = { status, activeSession: null };
     render(<SessionControls />);
-    expect(button('Start Session')).not.toBeNull();
-    expect(button('Resume Session')).toBeNull();
-    expect(button('Pause Session')).toBeNull();
-    expect(button('End Session')).toBeNull();
+    expect(button('Start session')).not.toBeNull();
+    expect(button('Resume')).toBeNull();
+    expect(button('Pause')).toBeNull();
+    expect(button('End session')).toBeNull();
   });
 
   it('offers Resume and End for a paused session', () => {
     context = { status: CampaignStatus.PAUSED, activeSession: open };
     render(<SessionControls />);
-    expect(button('Resume Session')).not.toBeNull();
-    expect(button('End Session')).not.toBeNull();
-    expect(button('Start Session')).toBeNull();
-    expect(button('Pause Session')).toBeNull();
+    expect(button('Resume')).not.toBeNull();
+    expect(button('End session')).not.toBeNull();
+    expect(button('Start session')).toBeNull();
+    expect(button('Pause')).toBeNull();
   });
 
   it('offers Pause and End for an open session the campaign does not call paused', () => {
     context = { status: CampaignStatus.INACTIVE, activeSession: open };
     render(<SessionControls />);
-    expect(button('Pause Session')).not.toBeNull();
-    expect(button('End Session')).not.toBeNull();
-    expect(button('Start Session')).toBeNull();
+    expect(button('Pause')).not.toBeNull();
+    expect(button('End session')).not.toBeNull();
+    expect(button('Start session')).toBeNull();
   });
 
   it('keeps the session start time on resume', async () => {
@@ -75,9 +75,25 @@ describe('SessionControls', () => {
     resumeSession.mockResolvedValue({ message: 'ok', session: open });
     render(<SessionControls />);
 
-    fireEvent.click(button('Resume Session')!);
+    fireEvent.click(button('Resume')!);
 
     await waitFor(() => expect(setActiveSession).toHaveBeenCalledWith(open));
     expect(updateCampaignStatus).toHaveBeenCalledWith(CampaignStatus.ACTIVE);
+  });
+
+  it('says what a pause does, and only while paused', () => {
+    context = { status: CampaignStatus.PAUSED, activeSession: open };
+    render(<SessionControls />);
+    expect(screen.getByText('Session 3')).toBeInTheDocument();
+    expect(screen.getByText('Paused')).toBeInTheDocument();
+    expect(screen.getByText(/Players can’t move tokens/)).toBeInTheDocument();
+  });
+
+  it('shows a refused request in the panel', async () => {
+    context = { status: CampaignStatus.PAUSED, activeSession: open };
+    resumeSession.mockRejectedValue(new Error('no'));
+    render(<SessionControls />);
+    fireEvent.click(button('Resume')!);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no|Failed to resume session/);
   });
 });

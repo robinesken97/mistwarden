@@ -30,8 +30,8 @@ import HandoutsPanel from './HandoutsPanel';
 import VibeTracker from './VibeTracker';
 import InitiativeTracker from './InitiativeTracker';
 import SessionControls from './SessionControls';
-import SessionHistory from './SessionHistory';
 import PersonalNotes from './PersonalNotes';
+import { useCampaign } from '@/contexts/CampaignContext';
 import type { ChatMessageBroadcast } from '@/types';
 
 /**
@@ -65,6 +65,8 @@ export default function SessionPanels() {
   // And for the refresh button of Notes' Sessions.
   const notesHead = useTableChrome((s) => (s.panelHeader?.tab === 'notes' ? s.panelHeader.el : null));
   useUnreadChatCount();
+  // The Session tab is the DM's (sessionTabs): no panel for anyone else.
+  const isGM = useCampaign().userRole === 'GM';
 
   /** What a panel is: a tab panel named by its tab, in the column, the dock or the top bar. */
   const panel = (tab: SessionTab) => ({ role: 'tabpanel', 'aria-labelledby': `session-tab-${tab}` });
@@ -119,21 +121,18 @@ export default function SessionPanels() {
         <HandoutsPanel headSlot={handoutsHead} />
       </div>
 
-      <div
-        id="session-tabpanel-session"
-        data-tour="panel-session"
-        {...panel('session')}
-        className={cn(
-          'absolute inset-0 p-4 overflow-y-auto scroll-py-u8 space-y-4',
-          activeTab === 'session' ? 'animate-fade-in' : 'invisible'
-        )}
-      >
-        <VibeTracker />
-        {/* SessionControls renders nothing for players */}
-        <SessionControls />
-        {/* Everyone: the notes the GM wrote when each session ended */}
-        <SessionHistory />
-      </div>
+      {isGM && (
+        <div
+          id="session-tabpanel-session"
+          data-tour="panel-session"
+          {...panel('session')}
+          // No top padding: the first group head brings its own air.
+          className={cn('absolute inset-0 px-4 pb-4 overflow-y-auto scroll-py-u8', activeTab === 'session' ? 'animate-fade-in' : 'invisible')}
+        >
+          <SessionControls />
+          <VibeTracker />
+        </div>
+      )}
     </>
   );
 }

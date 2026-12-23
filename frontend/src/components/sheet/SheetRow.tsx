@@ -5,7 +5,7 @@
 // which row is open (TabProps.openRow).
 
 import { Fragment, useId, type ReactNode } from 'react';
-import { Hourglass } from 'lucide-react';
+import { ChevronDown, ChevronRight, Hourglass } from 'lucide-react';
 import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import Tooltip from '@/components/ui/Tooltip';
@@ -32,6 +32,8 @@ export interface SheetDetails {
   /** Buttons and selects (an item's place, a use), above the source. */
   actions?: ReactNode;
   source?: string;
+  /** Fields of the row's own across the full width, in place of everything above (the period editor). */
+  body?: ReactNode;
 }
 
 export interface SheetRowProps {
@@ -58,6 +60,8 @@ export interface SheetRowProps {
   details?: SheetDetails;
   open?: boolean;
   onToggle?: () => void;
+  /** A chevron at the row's end, pointing down while it is open; it opens the row like the rest of it (no `trailing` beside it). */
+  chevron?: boolean;
 }
 
 const TONE: Record<RingKind, string> = {
@@ -84,10 +88,11 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, children }: SheetRowProps) {
+export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle, chevron, children }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
+  const Chevron = shown ? ChevronDown : ChevronRight;
   // The 2 px round a disc on the ring, in the card's colour (sketch .am).
   const discRing = shown ? 'shadow-[0_0_0_2px_var(--color-fill)]' : 'shadow-[0_0_0_2px_var(--color-surface)]';
   return (
@@ -101,7 +106,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
       )}
     >
       <Row
-        className={cn(opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
+        className={cn(opens && 'relative', opens && !chevron && '[&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
           <span className="relative grid size-10">
             <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>
@@ -142,7 +147,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
             {dice && <span className="mt-2.5 block text-ink">{dice}</span>}
           </>
         ) : undefined}
-        trailing={trailing}
+        trailing={chevron ? <Chevron aria-hidden="true" className="size-5 text-ink-secondary" /> : trailing}
       />
       {shown && children ? <div className="pt-3">{children}</div> : children}
       {shown && <Details id={panel} details={details} />}
@@ -151,7 +156,8 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
 }
 
 /** The opened facts in the text column: school, the calm list, text, source. */
-function Details({ id, details: { school, facts, text, higher, actions, source } }: { id: string; details: SheetDetails }) {
+function Details({ id, details: { school, facts, text, higher, actions, source, body } }: { id: string; details: SheetDetails }) {
+  if (body) return <div id={id} className="px-1 pt-4">{body}</div>;
   return (
     <div id={id} className="pt-3 pl-13 text-sm text-ink-secondary">
       {school && <p className={cn(TRIM, 'mb-3 text-ink-muted')}>{school}</p>}
