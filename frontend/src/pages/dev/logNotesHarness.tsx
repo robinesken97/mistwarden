@@ -64,6 +64,8 @@ export const FAKE_SOCKET = (() => {
   return {
     onChatMessage: on('chat.message'),
     onChatSystem: on('chat.system'),
+    onDocumentsChanged: on('documents.changed'),
+    onGalleryChanged: on('gallery.changed'),
     off: (event: string, cb?: Listener) => { if (cb) listeners.get(event)?.delete(cb); else listeners.delete(event); },
     /** Pushes a broadcast to the chat as if the server had sent it. */
     emit: (event: string, data: unknown) => listeners.get(event)?.forEach((cb) => cb(data as never)),

@@ -13,6 +13,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (a higher slot rolls every damage of a spell)
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
 
+### Internal (the Handouts panel)
+- One panel for pictures, documents and lore is built and tested; it is not yet at the table, where the two old panels stay as they are.
+- A lore note opened from that panel names no folder to a player or spectator.
+
+### Changed (documents update by themselves)
+- The Documents tab reads its list again when the DM shows, hides or moves a document, without closing and opening it.
+
 ### Changed (titles)
 - Every dialog, panel, prompt and card title is set in the text face, full ink, 20 px, with a muted second line under it; the small type beside titles, in the chat and in section heads is 14 px.
 

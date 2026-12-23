@@ -18,7 +18,7 @@
  * every one of these again, so nothing here is a lock.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { BookOpen, Check, ChevronDown, ChevronRight, Ellipsis, FileText, Folder, FolderInput, Library, Loader2, Pencil, Plus, ScrollText, Search, Trash2, Unlink, Upload } from 'lucide-react';
 import { Button, Input, Modal } from '@/components/ui';
 import { Hint } from '@/components/ui/Block';
@@ -34,6 +34,7 @@ import DocumentReader, { documentFormat, FORMAT_LABEL } from './DocumentReader';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import { useAuth } from '@/contexts/AuthContext';
 import { useAssetDelete } from '@/hooks/useAssetDelete';
+import { useChangeReload } from '@/hooks/useChangeReload';
 import api from '@/services/api';
 import { listEveryAsset } from '@/services/assetPages';
 import { apiErrorMessage } from '@/utils/errors';
@@ -92,6 +93,9 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
   const [loreFolders, setLoreFolders] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The read's own failure, apart from a refused change, which a read in the background leaves standing. */
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const readNumber = useRef(0);
 
   const [reading, setReading] = useState<CampaignDocument | null>(null);
   const [openNote, setOpenNote] = useState<{ id: string; edit: boolean } | null>(null);
@@ -112,19 +116,26 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
 
   const { user } = useAuth();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  /** `quiet` for a read nobody asked for (documents.changed). A read a later one overtook is dropped. */
+  const load = useCallback(async (quiet = false) => {
+    const number = ++readNumber.current;
+    if (!quiet) {
+      setLoading(true);
+      setError(null);
+      setLoadError(null);
+    }
     try {
       const [{ documents }, { notes, folders }] = await Promise.all([api.listCampaignDocuments(campaignId), api.listNotes(campaignId)]);
+      if (number !== readNumber.current) return;
+      setLoadError(null);
       setDocs(documents);
       // A player's list holds the GM's shared lore (fromGm) and their own notes; only the lore is read here.
       setLore(notes.filter((n) => n.kind === 'lore' && (isGM || n.fromGm)));
       setLoreFolders(folders ?? []);
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not load the documents.');
+      if (number === readNumber.current) setLoadError(apiErrorMessage(err) ?? 'Could not load the documents.');
     } finally {
-      setLoading(false);
+      if (number === readNumber.current) setLoading(false);
     }
   }, [campaignId, isGM]);
 
@@ -134,6 +145,8 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     setMine(null);
     setPickerOpen(false);
   }, [isOpen, load]);
+
+  useChangeReload('documents.changed', isOpen ? campaignId : undefined, () => { void load(true); });
 
   useEffect(() => {
     try {
@@ -433,7 +446,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
               </div>
             </div>
             <LibraryScroll className="scroll-py-u8 px-4 py-2">
-              {error && <p className="pb-2 text-xs text-danger-ink" role="alert">{error}</p>}
+              {(error ?? loadError) && <p className="pb-2 text-xs text-danger-ink" role="alert">{error ?? loadError}</p>}
               {loading && entries.length === 0 ? (
                 <div className="flex items-center gap-2 text-xs text-stone-gray"><Loader2 className="size-4 animate-spin" />Loading</div>
               ) : query ? (
