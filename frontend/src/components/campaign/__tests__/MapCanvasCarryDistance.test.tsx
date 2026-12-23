@@ -201,7 +201,7 @@ afterEach(() => {
 });
 
 /** The wide layout's details card around `el`. */
-const cardOf = (el: HTMLElement) => el.closest<HTMLElement>('.shadow-lg')!;
+const cardOf = (el: HTMLElement) => el.closest<HTMLElement>('.rounded-2xl')!;
 
 describe('with a mouse', () => {
   it('shows how far the carried token has come beside the square under the pointer, and goes as it is put down', () => {

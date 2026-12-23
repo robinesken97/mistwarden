@@ -51,4 +51,17 @@ describe('a card beside the rail', () => {
     useTableChrome.setState({ mapCover: over });
     expect(column(area)).toEqual(placed);
   });
+
+  it.each(['', 'inset'])('is no wider than what a cover on the left leaves beside the rail (area "%s")', (area) => {
+    useTableChrome.setState({ mapCover: { ...NO_COVER, left: 500 } });
+    render(
+      <div data-rail-area="">
+        <div data-rail-area={area}>
+          <nav><div><BesideRail><p>card</p></BesideRail></div></nav>
+        </div>
+      </div>,
+    );
+    // The rail starts 740 px from the map's left, less the cover and 8 px on each side.
+    expect(screen.getByText('card').parentElement!.parentElement!.style.maxWidth).toBe('224px');
+  });
 });

@@ -25,6 +25,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On an upright iPad the sheet opens as tall as it is drawn; a height you set yourself is kept. In a narrow window the campaign name shortens first, so the top cards never run into each other.
 - A token released outside the window or over something lying on the map goes back to its square.
 - The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.
+- Cards, menus and notes over the map are no longer see-through: what lies under them no longer shows through their text. Rolled dice show over the cards.
 
 ### Changed (since when something is shown)
 - The app keeps since when each player sees a picture, a document or a shared lore note, and a player's lists are ordered by it, newest first. A new name, folder or text does not move an entry. What was shown before this update has no date and stands last.
