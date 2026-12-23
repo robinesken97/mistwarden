@@ -377,7 +377,7 @@ describe('adding and removing spells', () => {
     const sheet = caster('sp-paladin').data as FifthEditionCharacterData;
     const at = names(sheet).indexOf('Bless');
     expect(() => removeSpell(sheet, at + 1, 'Bless')).toThrow('changed meanwhile');
-    // The DM added a spell while the player removed one: applied to what is stored now, both count.
+    // Someone else added a spell while the player removed one: applied to what is stored now, both count.
     const stored = addLibrarySpells(sheet, [{ id: 'new', name: 'Guidance', level: 0, school: 'Divination' } as SpellSummary]);
     const after = removeSpell(stored, at, 'Bless');
     expect(names(after)).toContain('Guidance');
