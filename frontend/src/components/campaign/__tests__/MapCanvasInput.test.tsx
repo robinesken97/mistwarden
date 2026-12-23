@@ -443,7 +443,7 @@ describe('the card a hovered token shows', () => {
   });
 
   /** The card over the map, found by the name in it. */
-  const card = (name: string) => screen.getByText(name).closest<HTMLElement>('.shadow-lg')!;
+  const card = (name: string) => screen.getByText(name).closest<HTMLElement>('.rounded-2xl')!;
   const hover = (point: { clientX: number; clientY: number }) => mouse.move(surface(), point);
   const inOrder = (initiative: number | null) => act(() => {
     useGameStore.getState().setCombatState({
