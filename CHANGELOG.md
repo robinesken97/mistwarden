@@ -7,6 +7,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (spells on the new sheet, Metamagic in the cast menu)
 - The new sheet's Spells tab adds and removes spells. The cast menu, on the live sheet too, has Metamagic over its levels instead of a second step, with the same options, costs and limits.
 
+### Changed (the rest window)
+
+- A short or long rest asks in a new window: what comes back and what ends, each with what it was and what it becomes.
+
 ### Changed (row titles)
 - Row titles are semibold everywhere (the dice log keeps bold), the hairline between two parts of a second line is as tall as the capitals with 8 px on each side, and a character without a picture has a player's ring in the party overview.
 

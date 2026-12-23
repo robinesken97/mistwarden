@@ -142,6 +142,8 @@ export interface SheetLive {
   equipFoot?: (changes: readonly EquipChange[]) => string | undefined;
   /** Armor Class or speed follows the sheet again: the typed number is dropped for the one worked out (Mistwarden, 2026-12-12). */
   followSheet: (stat: 'armorClass' | 'speed') => void;
+  /** Armor Class or speed typed by hand (Mistwarden, 2026-12-23). */
+  typeStat?: (stat: 'armorClass' | 'speed', value: number) => void;
   /** A spell prepared or not, by its place in the list and its name (a save applied again after a conflict sets the same state). */
   setPrepared: (index: number, name: string, on: boolean) => void;
   drinkItem: (index: number, name: string) => void;

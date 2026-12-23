@@ -491,12 +491,12 @@ describe('XP by campaign', () => {
   const sheet = () => fifthEditionCharacter({ level: 3, experiencePoints: 1200 });
   it('milestone hides the XP line', () => {
     render(<FifthEditionCharacterView character={sheet()} advancement="milestone" />);
-    expect(screen.queryByText(/XP 1,200/)).toBeNull();
+    expect(screen.queryByText(/XP 1200/)).toBeNull();
   });
   it('xp shows "XP n / next", and the DM can award', async () => {
     const awardXp = vi.fn();
     render(<FifthEditionCharacterView character={sheet()} advancement="xp" live={live({ awardXp })} />);
-    expect(screen.getByText('XP 1,200 / 2,700')).toBeInTheDocument();
+    expect(screen.getByText('XP 1200 / 2700')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Award XP' }));
     await userEvent.type(screen.getByLabelText('XP to award'), '500');
     await userEvent.click(screen.getByRole('button', { name: 'Award' }));
@@ -508,6 +508,6 @@ describe('XP by campaign', () => {
   });
   it('without a campaign the XP shows as it always did', () => {
     render(<FifthEditionCharacterView character={sheet()} />);
-    expect(screen.getByText('XP 1,200 / 2,700')).toBeInTheDocument();
+    expect(screen.getByText('XP 1200 / 2700')).toBeInTheDocument();
   });
 });

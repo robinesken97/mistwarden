@@ -76,14 +76,14 @@ describe('a long rest', () => {
   it('rolls the new d20s, stores them in place of the old ones and tells the table how many, not which', async () => {
     const { srv, logLine, rollForetoldDice } = setup();
     act(() => actions.sheetProps.onRest!('long'));
-    const dialog = screen.getByRole('dialog', { name: 'Take a long rest?' });
+    const dialog = screen.getByRole('dialog', { name: 'Long rest' });
     expect(within(dialog).getByText('Foretold rolls: 2 new d20s')).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('button', { name: 'Long rest' }));
     await waitFor(() => expect(srv.data().foretoldRolls).toEqual([14, 6]));
     expect(rollForetoldDice).toHaveBeenCalledWith(2);
     expect(rollForetoldDice).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(logLine.mock.calls).toEqual([['rolls 2 foretold d20']]));
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Take a long rest?' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Long rest' })).toBeNull());
   });
 
   it('rolls once even when the save is tried again after a 409', async () => {

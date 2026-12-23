@@ -48,7 +48,7 @@ export const DEV_LIVE: Required<SheetLive> = {
   equipSlots: 'auto',
   equipNote: null,
   equipFoot: () => undefined,
-  followSheet: log('followSheet'),
+  followSheet: log('followSheet'), typeStat: log('typeStat'),
   setPrepared: log('setPrepared'),
   drinkItem: log('drinkItem'),
   useUpItem: log('useUpItem'),
