@@ -13,6 +13,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { CampaignStatus } from '@/types';
 
+const startSession = vi.fn();
 const resumeSession = vi.fn();
 const endSession = vi.fn();
 const setActiveSession = vi.fn();
@@ -29,7 +30,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
   }),
 }));
 vi.mock('@/services/api', () => {
-  const client = { resumeSession: (...args: unknown[]) => resumeSession(...args), endSession: (...args: unknown[]) => endSession(...args) };
+  const client = { startSession: (...args: unknown[]) => startSession(...args), resumeSession: (...args: unknown[]) => resumeSession(...args), endSession: (...args: unknown[]) => endSession(...args) };
   return { api: client, default: client };
 });
 
@@ -39,6 +40,7 @@ const open = { id: 'session-3', sessionNumber: 3, startedAt: '2026-10-18T18:00:0
 const button = (name: string) => screen.queryByRole('button', { name });
 
 beforeEach(() => {
+  startSession.mockReset();
   resumeSession.mockReset();
   endSession.mockReset();
   setActiveSession.mockReset();
@@ -119,5 +121,16 @@ describe('SessionControls', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(endSession).toHaveBeenLastCalledWith('campaign-1', 'session-3', true, 'The ford held.');
     expect(screen.queryByText(said)).toBeNull();
+  });
+
+  it('shows a refused Start after the session ended elsewhere with the End dialog open', async () => {
+    context = { status: CampaignStatus.ACTIVE, activeSession: open };
+    const { rerender } = render(<SessionControls />);
+    fireEvent.click(button('End session')!);
+    context = { status: CampaignStatus.INACTIVE, activeSession: null };
+    rerender(<SessionControls />);
+    startSession.mockRejectedValue(new Error('no'));
+    fireEvent.click(button('Start session')!);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 });

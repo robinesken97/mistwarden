@@ -174,7 +174,7 @@ export default function SessionControls() {
   return (
     <>
       {/* While the End dialog is open the refusal stands in it. */}
-      {error && !isEndModalOpen && <p role="alert" className="mt-6 text-sm leading-5 text-danger-ink text-balance [text-box:trim-both_cap_alphabetic]">{error}</p>}
+      {error && !(isEndModalOpen && activeSession) && <p role="alert" className="mt-6 text-sm leading-5 text-danger-ink text-balance [text-box:trim-both_cap_alphabetic]">{error}</p>}
       <RowGroup title="Session">
         {activeSession ? (
           <Row

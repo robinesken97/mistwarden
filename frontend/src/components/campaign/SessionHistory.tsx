@@ -36,6 +36,8 @@ import { LibraryScroll } from './LibraryScroll';
 import { CAP, LIST_SCROLL, MORE, NONE } from './panelList';
 import type { SessionSummary } from '@/types';
 
+/** A button on the opened row's lighter surface is lighter than it: the usual fill is darker there (sketch leiste-neu, .opn .btn). */
+const ON_OPEN = 'bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))]! hover:bg-[color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]!';
 /** Matches the server's cap on a session recap. */
 const MAX_SESSION_NOTES = 2000;
 
@@ -152,13 +154,13 @@ export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLEl
                   {draft.trim() ? `${groupThousands(draft.length)} / ${groupThousands(MAX_SESSION_NOTES)}` : 'Saving empty will clear these notes.'}
                 </p>
                 <div className="mt-1 grid grid-cols-2 gap-2">
-                  <Button variant="soft" aria-label="Cancel editing" onClick={() => dropDraft(session.id)} disabled={savingId === session.id}>Cancel</Button>
+                  <Button variant="soft" className={ON_OPEN} aria-label="Cancel editing" onClick={() => dropDraft(session.id)} disabled={savingId === session.id}>Cancel</Button>
                   <Button variant="soft-accent" aria-label="Save notes" onClick={() => { void saveNotes(session.id); }} loading={savingId === session.id}>Save</Button>
                 </div>
               </div>
             ) : isGM ? (
               <div className="mr-1 -ml-12 grid pt-[5px]">
-                <Button variant="soft" aria-label={`Edit notes for session ${n}`} onClick={() => setDrafts((all) => ({ ...all, [session.id]: session.notes ?? '' }))}>Edit</Button>
+                <Button variant="soft" className={ON_OPEN} aria-label={`Edit notes for session ${n}`} onClick={() => setDrafts((all) => ({ ...all, [session.id]: session.notes ?? '' }))}>Edit</Button>
               </div>
             ) : undefined,
           }}
