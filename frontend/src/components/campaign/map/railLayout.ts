@@ -29,6 +29,11 @@ export function railTwoColumns(groups: readonly number[], cell: number, mapHeigh
   return mapHeight > 0 && railColumnHeight(groups, cell) + RAIL_MARGIN > mapHeight;
 }
 
+/** Whether columns of so many cells each find room on a map `mapHeight` tall; a phone's rail that does not is left off. */
+export function railFits(columns: readonly number[], cell: number, mapHeight: number): boolean {
+  return columns.every((cells) => railColumnHeight([cells], cell) <= mapHeight);
+}
+
 /** The rail's width with `columns` columns, its 1 px border included. */
 export function railWidth(columns: 1 | 2, cell: number): number {
   return columns * cell + (columns - 1) * RAIL_GAP + 2 * RAIL_PADDING + 2;

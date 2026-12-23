@@ -130,7 +130,7 @@ function StatusChip({ status, dot = false, plain = false }: { status: CampaignSt
   const label = SESSION_STATUS_LABELS[status];
   if (!label) return null;
   if (dot) {
-    const fill = status === CampaignStatus.ACTIVE ? 'bg-success' : status === CampaignStatus.PAUSED ? 'bg-warm-amber' : 'bg-stone-gray/50';
+    const fill = status === CampaignStatus.ACTIVE ? 'bg-success-ink' : status === CampaignStatus.PAUSED ? 'bg-warm-amber' : 'bg-stone-gray/50';
     return <span role="img" aria-label={label} title={label} className={cn('size-2 shrink-0 rounded-full', fill)} />;
   }
   const [ink, wash] = status === CampaignStatus.ACTIVE
@@ -540,7 +540,7 @@ export default function DesktopTable({
       className="ml-1 inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       {/* A phone's sheet and a tablet's go down; a phone's head has the sketch's X. */}
-      {layout === 'phone' ? <X className="size-[18px]" aria-hidden="true" />
+      {layout === 'phone' ? <X className="size-4" aria-hidden="true" />
         : docked ? <ChevronDown className="size-[18px]" aria-hidden="true" />
           : <PanelLeftClose className="size-[18px]" aria-hidden="true" />}
     </button>
@@ -781,7 +781,8 @@ export default function DesktopTable({
           TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
           layout === 'wide' && 'w-[29.375rem]',
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
-          layout === 'phone' && 'flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
+          // Where a second button narrows it, the time of day is its sun alone, then nothing, so the name keeps its room.
+          layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
         )}
       >
         <button
@@ -804,10 +805,10 @@ export default function DesktopTable({
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
           <StatusChip status={campaign.status} plain dot={layout === 'phone'} />
           {campaign.currentVibe && (
-            <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary" title={`Time of Day: ${campaign.currentVibe}`}>
+            <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary @max-[15.5rem]:hidden" title={`Time of Day: ${campaign.currentVibe}`}>
               <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span className="sr-only">Time of Day: </span>
-              <span className="capitalize [text-box:trim-both_cap_alphabetic]">{campaign.currentVibe}</span>
+              <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
             </span>
           )}
         </span>
