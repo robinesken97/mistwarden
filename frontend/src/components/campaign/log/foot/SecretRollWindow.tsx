@@ -42,22 +42,24 @@ export default function SecretRollWindow({ socket, userId, gm }: Props) {
       footer={<Button type="button" variant="soft-accent" className="w-full text-sm!" onClick={close}>Close</Button>}
     >
       {line && (
-        <div className="-mx-u16 -mt-u8 flex flex-col items-center gap-4 border-t border-hairline px-u16 pt-u24">
-          {line.terms.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-3 text-xl font-bold text-ink">
-              {line.terms.map((term, i) => (
-                <span key={i} className="contents">
-                  {i > 0 && <span className={CAP}>{term.negative ? '−' : '+'}</span>}
-                  {term.dice.map((die, j) => <RolledDie key={j} faces={die.faces} value={die.value} state={die.state} size={44} />)}
-                  {term.bonus !== null && <span className={CAP}>{term.bonus < 0 ? `−${-term.bonus}` : `+${term.bonus}`}</span>}
-                </span>
-              ))}
-            </div>
-          )}
-          <p className={`text-[2.5rem] font-bold text-ink ${CAP}`}>{line.total}</p>
-          <p className={`text-center text-sm text-ink ${CAP}`}>
-            {gm ? 'Hidden from the players.' : 'Hidden from other players. Your DM can still see it.'}
-          </p>
+        <div className="-mx-u16 -mt-u8 border-t border-hairline px-u16 pt-u24">
+          <div className="flex flex-col items-center gap-4">
+            {line.terms.length > 0 && (
+              <div className="flex flex-wrap items-center justify-center gap-3 text-xl font-bold text-ink">
+                {line.terms.map((term, i) => (
+                  <span key={i} className="contents">
+                    {i > 0 && <span className={CAP}>{term.negative ? '−' : '+'}</span>}
+                    {term.dice.map((die, j) => <RolledDie key={j} faces={die.faces} value={die.value} state={die.state} size={44} />)}
+                    {term.bonus !== null && <span className={CAP}>{term.bonus < 0 ? `−${-term.bonus}` : `+${term.bonus}`}</span>}
+                  </span>
+                ))}
+              </div>
+            )}
+            <p className={`text-[2.5rem] font-bold text-ink ${CAP}`}>{line.total}</p>
+            <p className={`text-center text-sm text-ink ${CAP}`}>
+              {gm ? 'Hidden from the players.' : 'Hidden from other players. Your DM can still see it.'}
+            </p>
+          </div>
         </div>
       )}
     </Modal>
