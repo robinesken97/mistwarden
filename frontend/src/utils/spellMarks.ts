@@ -23,7 +23,6 @@ export const SRD_SPELL_MARKS: Record<string, SpellMark> = {
   'arcane lock': 'lucide:Lock',
   'banishment': 'lucide:UserX',
   'beacon of hope': 'lucide:Sunrise',
-  'death ward': 'lucide:ShieldPlus',
   'dispel magic': 'lucide:Eraser',
   'freedom of movement': 'lucide:Unlink',
   'glyph of warding': 'state:glyph',

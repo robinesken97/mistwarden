@@ -219,8 +219,8 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     };
     abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(rolls && { check }) });
 
+    // A sheet that stores no save for an ability is not proficient in it: the figure still stands.
     const save = data.savingThrows?.[key];
-    if (!save) continue;
     const saveOn = { kind: 'save' as const, ability: abilityKey };
     const worked = fifthEditionSaveBreakdown(data, key, mods.rolled);
     const spec: RollSpec = {
@@ -233,7 +233,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     saves.push({
       ability: key,
       bonus: shown(worked.total),
-      proficient: form ? formView?.saves[abilityKey]?.proficient : save.proficient,
+      proficient: form ? formView?.saves[abilityKey]?.proficient : save?.proficient ?? false,
       ...(told && down !== 'Dead' && rollModeFor({ kind: 'save', ability: key, conditions: mods.conditions }).autoFail && { fail: true }),
       ...(down === 'Dead' && { dim: true }),
       ...(rolls && { save: spec }),

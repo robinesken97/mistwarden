@@ -129,14 +129,14 @@ function UsesPill({ name, uses, onSet, unit = 'use' }: { name: string; uses: Fea
 }
 
 /** A pool spent in any amount (Lay on Hands, Preserve Life: five per level); the others (ki, sorcery points) go one at a time. */
-const spentByAmount = ({ name, pool }: FeatureEntry) => baseFeatureName(name) === 'lay on hands'
+export const spentByAmount = ({ name, pool }: FeatureEntry) => baseFeatureName(name) === 'lay on hands'
   || (typeof pool?.max === 'object' && 'times' in pool.max && (pool.max.times ?? 1) > 1);
 
 const SORCERY = SORCERY_POINTS.map(baseFeatureName);
-const isSorcery = (name: string) => SORCERY.includes(baseFeatureName(name));
+export const isSorcery = (name: string) => SORCERY.includes(baseFeatureName(name));
 
 /** The amount field of a pool spent in any amount, in the opened row: the hit point editor's field and buttons. */
-function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolActions }) {
+export function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolActions }) {
   const [amount, setAmount] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -164,7 +164,7 @@ function PoolAmount({ view, actions }: { view: PoolView; actions: FeaturePoolAct
 type Slots = FifthEditionCharacterData['spellcasting'];
 
 /** Font of Magic at the row of the sorcery points: what they buy, and what a slot gives back. A menu of things to do. */
-function SlotMenu({ view, spellcasting, actions }: { view: PoolView; spellcasting: Slots; actions: FeaturePoolActions }) {
+export function SlotMenu({ view, spellcasting, actions }: { view: PoolView; spellcasting: Slots; actions: FeaturePoolActions }) {
   const sheet = { spellcasting };
   const spent = view.max - view.remaining;
   const points = (n: number) => (n === 1 ? '1 point' : `${n} points`);

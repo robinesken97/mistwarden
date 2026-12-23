@@ -27,6 +27,13 @@ describe('the sheet model', () => {
     expect(head.turn).toBeUndefined();
   });
 
+  it('head: a saving throw the sheet does not store counts as not proficient', () => {
+    const head = headModel(core({ ...aldric, savingThrows: {} }), input());
+    expect(head.saves).toHaveLength(6);
+    expect(head.saves[0]).toMatchObject({ ability: 'strength', bonus: '+4', save: { expression: '1d20+4' } });
+    expect(head.saves.some((s) => s.proficient)).toBe(false);
+  });
+
   it('head: what an effect adds goes into the roll, a hidden one only into what the sheet shows on a secret roll', () => {
     expect(headModel(core(aldric, [bless]), input()).saves[0]!.save!.expression).toBe('1d20+1d4+4');
     const hidden = { ...bless, hidden: true } as typeof bless;
@@ -123,7 +130,7 @@ describe('the sheet model', () => {
     expect(tabModel(core(fighter), [], 'c1')[2]!.badge).toBeUndefined();
   });
 
-  it('tabs: the Effects count takes your own concentration once, hand effects too, and drops it with inspiration while down', () => {
+  it('tabs: the Effects count takes your own concentration once and hand effects too, down or not', () => {
     const own = effect('Bless', { concentration: true, sourceCharacterId: 'c1' });
     const others = effect('Haste', { concentration: true, sourceCharacterId: 'c2' });
     const data = { ...aldric, conditions: [], inspiration: false, activeEffects: [{ id: 'h', name: 'Torch' }] };
@@ -132,8 +139,8 @@ describe('the sheet model', () => {
     expect(badge(data)).toBe('3');
     expect(badge({ ...data, concentration: undefined })).toBe('3');
     expect(badge({ ...data, concentration: undefined }, [others])).toBe('2');
-    // Dead: no concentration and no inspiration of its own, what the list holds is still counted.
-    expect(badge({ ...data, inspiration: true, hp: { current: 0, maximum: 44 }, deathSaves: { successes: 0, failures: 3 } })).toBe('3');
+    // Down the tab still lists concentration and inspiration, so both count, and Unconscious joins them.
+    expect(badge({ ...data, inspiration: true, hp: { current: 0, maximum: 44 } })).toBe('5');
   });
 
   it('casting in a form: refused on the own page, unless the rule or Beast Spells lets it through', () => {
