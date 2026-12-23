@@ -34,6 +34,7 @@ import { shiftInto, useStatBlockCards } from './statCardSlots';
 import { useCreatureParts } from './creatureParts';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 
@@ -173,6 +174,7 @@ function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
   onPin: () => void; onClose: () => void; children: ReactNode;
 }) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const { ref: scroller, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const ref = useRef<HTMLElement>(null);
   // A dragged card comes back inside as the room shrinks: the notices grow or the window changes.
   useLayoutEffect(() => {
@@ -257,7 +259,7 @@ function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
         />
       </div>
       {/* 16 px under the header as above the name, the line where the text scrolls under it midway. */}
-      <div className="min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4">{children}</div>
+      <div ref={scroller} className={cn('min-h-0 overflow-y-auto overscroll-contain border-t border-hairline px-4 pt-2 pb-4', scrollFade(more, { axis: 'y' }))}>{children}</div>
     </section>
   );
 }

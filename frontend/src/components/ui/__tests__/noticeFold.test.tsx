@@ -5,13 +5,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { Zap } from 'lucide-react';
 import PromptCard from '../PromptCard';
-import { InTableNotice } from '../noticeFold';
+import { TableNotice, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { shiftInto } from '@/components/campaign/map/statCardSlots';
 
 const card = (title: string, extra?: React.ReactNode) => (
   <PromptCard key={title} title={title} icon={Zap} lead={`${title} waits.`} primary={{ label: `Use ${title}`, onClick: vi.fn() }}>{extra}</PromptCard>
 );
-const stack = (...cards: React.ReactNode[]) => <InTableNotice.Provider value>{cards}</InTableNotice.Provider>;
+// Through the real host, which is what says a card is a table notice.
+const stack = (...cards: React.ReactElement[]) => <><TableNoticeHost />{cards.map((c) => <TableNotice key={c.key}>{c}</TableNotice>)}</>;
 const hidden = (title: string) => screen.getByText(`Use ${title}`).closest('[hidden]') !== null;
 
 describe('the table notices', () => {

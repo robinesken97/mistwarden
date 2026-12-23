@@ -11,7 +11,8 @@
 //
 // The Admin Panel's tabs below 1024 px, the compact Draw strip's tools and
 // the compact Dice panel's quick rolls carry it. A list that scrolls up and
-// down (axis 'y', the rail's popovers) fades at its top and foot the same way.
+// down (axis 'y', the rail's popovers) fades at its top and foot the same way;
+// 'y-reverse' for one that stacks from its foot (column-reverse).
 // ============================================
 
 import { useCallback, useEffect, useState, type RefCallback, type RefObject } from 'react';
@@ -22,11 +23,13 @@ import { cn } from '@/utils/cn';
 export type ScrollMore = 'none' | 'start' | 'end' | 'both';
 
 /** A row scrolls sideways ('x') or a list up and down ('y'). */
-export type ScrollAxis = 'x' | 'y';
+export type ScrollAxis = 'x' | 'y' | 'y-reverse';
 
 /** Which ends of `row` have more beyond them, as it is scrolled now. */
 export function scrollMore(row: HTMLElement, axis: ScrollAxis = 'x'): ScrollMore {
-  const [at, shown, all] = axis === 'y' ? [row.scrollTop, row.clientHeight, row.scrollHeight] : [row.scrollLeft, row.clientWidth, row.scrollWidth];
+  // A column-reverse scroller rests at its foot with scrollTop 0 and counts below 0 towards its top.
+  const [at, shown, all] = axis === 'x' ? [row.scrollLeft, row.clientWidth, row.scrollWidth]
+    : [axis === 'y' ? row.scrollTop : row.scrollHeight - row.clientHeight + row.scrollTop, row.clientHeight, row.scrollHeight];
   const start = at > 1;
   const end = at + shown < all - 1;
   return start && end ? 'both' : start ? 'start' : end ? 'end' : 'none';
@@ -56,7 +59,7 @@ const FADE_Y: Record<Exclude<ScrollMore, 'none'>, string> = {
 /** The row's fade for `more`, if it has more past an end; `belowLg` draws it below 1024 px only; `axis` 'y' fades a list's top and foot. */
 export function scrollFade(more: ScrollMore, { belowLg = false, axis = 'x' }: { belowLg?: boolean; axis?: ScrollAxis } = {}): string | undefined {
   if (more === 'none') return undefined;
-  if (axis === 'y') return FADE_Y[more];
+  if (axis !== 'x') return FADE_Y[more];
   return (belowLg ? FADE_BELOW_LG : FADE)[more];
 }
 

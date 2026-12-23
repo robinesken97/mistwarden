@@ -6140,7 +6140,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* The selected token's bar, over or under it, while nothing else has the map;
           for several, over the box round them all, with what makes sense for many. */}
       {(() => {
-        if (!currentMap || !selectedToken || draggedToken || pressOwner || contextMenu || previewing || showRuler || showAoE || pingArmed) return null;
+        // A tool card beside the rail (Grid, Spirit, Effects) is what is being worked in: the bar would lie over it.
+        if (!currentMap || !selectedToken || draggedToken || pressOwner || contextMenu || previewing || showRuler || showAoE || pingArmed || railCard) return null;
         const shown = selectedShownAll();
         const many = shown.length > 1;
         const actions = many ? groupBarActions(shown) : tokenBarActions(selectedToken);
@@ -6165,9 +6166,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             actions={actions}
             // Clear of the rings round it (a fixed gap on screen) and its line.
             anchor={{ x, top: top - TOKEN_RINGS_CLEARANCE - 4, bottom: bottom + TOKEN_RINGS_CLEARANCE + 4 }}
-            // Left of the rail and of the open stat blocks' column (22.5rem each, StatBlockCards), so no button of the bar lies under a card.
+            // Left of the rail and of the column the stat cards and the prompts stand in (an upright phone's prompts lie
+            // across its foot), so no button of the bar lies under a card.
             // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
-            bounds={{ left: openArea.x, top: openArea.y, width: openArea.x + openArea.width - railPx - BAND_GAP - (compact ? 0 : statCards * (22.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: openArea.y + openArea.height }}
+            bounds={{ left: openArea.x, top: openArea.y, width: openArea.x + openArea.width - railPx - BAND_GAP - (tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices ? 1 : 0) * (22.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: openArea.y + openArea.height - underNotices }}
           />
         );
       })()}

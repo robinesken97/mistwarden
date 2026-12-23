@@ -30,6 +30,19 @@ describe('the table notice stack', () => {
     expect(host).toHaveStyle({ marginLeft: '80px', marginRight: '320px' });
     act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
   });
+
+  it('says how far up it reaches, and nothing once it is gone', () => {
+    useTableChrome.setState({ mapCover: { ...NO_COVER, top: 60 } });
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ top: window.innerHeight - 208 } as DOMRect);
+    const { unmount } = render(<><TableNoticeHost /><TableNotice><p>first</p></TableNotice></>);
+    expect(useTableChrome.getState().notices).toBe(208);
+    unmount();
+    expect(useTableChrome.getState()).toMatchObject({ notices: 0, waiting: 0 });
+    height.mockRestore();
+    box.mockRestore();
+    useTableChrome.setState({ mapCover: NO_COVER });
+  });
 });
 
 describe('a press meant for one card never hits another', () => {
@@ -105,6 +118,15 @@ describe('the cards as a panel opens', () => {
     expect(screen.getByLabelText('d20')).toHaveValue('14');
     expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeVisible();
     expect([...slot.children].map((c) => c.textContent!.includes('Use Reaction'))).toEqual([false, true]);
+  });
+
+  it('opens the older one as the newest is answered elsewhere', () => {
+    const { rerender } = render(<><TableNoticeHost />{[card('Save'), card('Reaction')]}</>);
+    expect(screen.queryByRole('button', { name: 'Use Save' })).toBeNull();
+    rerender(<><TableNoticeHost />{[card('Save')]}</>);
+    expect(screen.getByRole('button', { name: 'Use Save' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Use Reaction' })).toBeNull();
+    expect(useTableChrome.getState().waiting).toBe(1);
   });
 
   it('folds a prompt that is no PromptCard, with its countdown kept on a folded PromptCard', () => {

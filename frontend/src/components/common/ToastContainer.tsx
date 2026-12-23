@@ -60,7 +60,7 @@ export default function ToastContainer() {
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   // The width an open stat block takes on the right: the toasts stand in the middle of what is left, clear of its head.
   // shortcut: an upright phone's block is a sheet from below, whose head a toast can cover for its few seconds.
-  const taken = !table || !block || phone ? '0px' : sideways ? '22rem' : `(${coverRight + rail + 24}px + 22.5rem)`;
+  const taken = !table || !block || phone ? '0px' : `(${coverRight + rail + 24}px + 22.5rem)`;
   // As the prompts: beside a sideways sheet there is room only over an open panel.
   const coverLeft = block && sideways ? 0 : left;
   // In the top cards' row where they leave room, else under them.

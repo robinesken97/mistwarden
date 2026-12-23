@@ -210,7 +210,9 @@ function Inner() {
     if (CROWD && campaign) campaign.automation = { ...campaign.automation, reactionTimeout: '30s' };
     // The stat block opens once the map has said how many it has room for, the second prompt after the first.
     const crowd = CROWD ? window.setTimeout(() => {
-      useStatBlockCards.getState().open('ogre'); showToast('Someone is already standing there.', 'warning', 0);
+      useStatBlockCards.getState().open('ogre');
+      // ?toast=0 leaves the permanent message out.
+      if (Q.get('toast') !== '0') showToast('Someone is already standing there.', 'warning', 0);
       useCombatEvents.setState((s) => ({ offers: { ...s.offers, r3: SECOND() } }));
     }, 1200) : 0;
     // The sample rolls (as RailDice plays them) and the areas, once the panels listen.

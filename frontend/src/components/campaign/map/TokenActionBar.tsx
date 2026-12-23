@@ -32,9 +32,15 @@ export function barPlace(
 ): { left: number; top: number } {
   const left = Math.max((bounds.left ?? 0) + GAP, Math.min(bounds.width - bar.width - GAP, anchor.x - bar.width / 2));
   const above = anchor.top - GAP - bar.height;
-  const top = above >= (bounds.top ?? 0) + GAP ? above : Math.min(anchor.bottom + GAP, bounds.height - bar.height - GAP);
+  const roof = (bounds.top ?? 0) + GAP;
+  const floor = bounds.height - bar.height - GAP;
+  // Over a token below the free map (under the prompts at its foot) the bar stands at the free map's foot.
+  const top = above >= roof ? Math.max(roof, Math.min(above, floor)) : Math.min(anchor.bottom + GAP, floor);
   return { left, top };
 }
+
+/** Whether the free map is wide enough for the bar at all: a narrower one would lay it over what stands beside it. */
+export const barFits = (width: number, bounds: BarBounds) => width + 2 * GAP <= bounds.width - (bounds.left ?? 0);
 
 /** The bar beside the token at `anchor` (the token's centre x and its top and bottom edges on the map). */
 export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
@@ -61,7 +67,7 @@ export function TokenActionBar({ actions, anchor, bounds, label, caption }: {
       data-token-bar=""
       className={`absolute z-30 flex gap-1 p-1 ${TABLE_CARD}`}
       // Faded in once measured, so it never shows first at the wrong place.
-      style={{ left: place.left, top: place.top, opacity: size.width ? 1 : 0 }}
+      style={{ left: place.left, top: place.top, opacity: size.width ? 1 : 0, visibility: size.width && !barFits(size.width, bounds) ? 'hidden' : undefined }}
       // The map under it takes no press from the bar.
       onPointerDown={(e) => e.stopPropagation()}
     >

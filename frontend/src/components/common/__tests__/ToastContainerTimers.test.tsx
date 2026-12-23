@@ -14,6 +14,7 @@ import { render, screen, act } from '@testing-library/react';
 import { ToastProvider, useToast } from '@/contexts/ToastContext';
 import ToastContainer from '../ToastContainer';
 import { useTableChrome } from '@/stores/tableChromeStore';
+import Toast from '@/components/Toast';
 
 vi.mock('framer-motion', () => {
   const MotionDiv = (props: Record<string, unknown>) => {
@@ -89,4 +90,11 @@ it('stands in the top cards\' row where they leave room, else under them', () =>
   act(() => { useTableChrome.setState({ headerRoom: null }); });
   expect(stack.style.top).toBe('68px');
   useTableChrome.setState({ mapCover: { top: 0, right: 0, bottom: 0, left: 0 } });
+});
+
+it('takes a page\'s own toast into the same box, so two never lie on each other', () => {
+  render(<ToastProvider><Trigger /><ToastContainer /><Toast show message="Saved here" onClose={() => {}} /></ToastProvider>);
+  act(() => show('Saved there', 'success', 0));
+  const box = screen.getByLabelText('Notifications');
+  expect(screen.getAllByRole('alert').every((a) => box.contains(a))).toBe(true);
 });

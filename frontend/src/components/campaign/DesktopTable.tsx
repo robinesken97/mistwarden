@@ -62,6 +62,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome, NO_COVER, floatingBanner } from '@/stores/tableChromeStore';
 import { TOAST_MIN_REM } from '@/components/Toast';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { setDeathSaveNoticeSlot } from '@/components/campaign/DeathSaveTurnNotice';
 import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { sheetOpened, UNDER_EVERY_SHEET } from '@/components/campaign/compact/sheetHistory';
@@ -227,6 +228,7 @@ export default function DesktopTable({
   /** The waiting cards' place in the dock's panel. */
   const noticeBox = useRef<HTMLDivElement>(null);
   const [cramped, setCramped] = useState(false);
+  const { ref: noticeCue, more: noticeMore } = useScrollMore<HTMLDivElement>(noticeBox, 'y');
   // A Library panel (Scenes, Tokens, ...) shows in the panel slot, or a sheet
   // on the dock, without choosing a tab: closing it shows what was there.
   const library = useTableChrome((s) => s.library);
@@ -667,8 +669,8 @@ export default function DesktopTable({
           A phone's sheet at rest is short: the card leaves the panel 16 rem there, so its message or formula field stays in sight. */}
       {/* A phone's takes all but the panel's foot: what waits comes before the log. */}
       <div
-        ref={noticeBox}
-        className={cn(layout !== 'phone' && 'max-h-[80%]', 'flex min-h-0 flex-col overflow-y-auto overscroll-contain has-[>div:empty]:hidden')}
+        ref={noticeCue}
+        className={cn(layout !== 'phone' && 'max-h-[80%]', 'flex min-h-0 flex-col overflow-y-auto overscroll-contain has-[>div:empty]:hidden', scrollFade(noticeMore, { axis: 'y' }))}
       >
         <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className="flex min-h-0 flex-col" />
       </div>

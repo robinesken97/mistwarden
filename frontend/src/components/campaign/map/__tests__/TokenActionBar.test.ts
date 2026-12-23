@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { barPlace } from '../TokenActionBar';
+import { barFits, barPlace } from '../TokenActionBar';
 
 describe('where the token bar stands', () => {
   const bar = { width: 200, height: 44 };
@@ -22,5 +22,14 @@ describe('where the token bar stands', () => {
     const open = { left: 100, top: 60, width: 600, height: 500 };
     expect(barPlace({ x: 120, top: 300, bottom: 340 }, bar, open).left).toBe(108);
     expect(barPlace({ x: 400, top: 100, bottom: 140 }, bar, open).top).toBe(148);
+  });
+
+  it('stands over what covers the foot of the map, the token under it or not', () => {
+    expect(barPlace({ x: 400, top: 500, bottom: 540 }, bar, { width: 800, height: 260 }).top).toBe(208);
+  });
+
+  it('does not stand at all where the free map is narrower than the bar', () => {
+    expect(barFits(200, { left: 100, width: 320, height: 500 })).toBe(true);
+    expect(barFits(200, { left: 400, width: 392, height: 500 })).toBe(false);
   });
 });

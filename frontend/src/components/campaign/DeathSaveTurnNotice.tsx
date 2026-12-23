@@ -23,6 +23,7 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { FoldingNotice } from '@/components/ui/PromptCard';
 import StateIcon from '@/components/ui/StateIcon';
 import { Heart } from 'lucide-react';
@@ -131,6 +132,7 @@ export function TableNoticeHost() {
   const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
   // Wide and on a tablet an open stat block's head stays in its place above the stack.
   const top = block && !isPhoneLayout(layout) && cover.top ? `calc(${clear(cover.top)} + 4.25rem)` : clear(cover.top);
+  const { ref: scroller, more } = useScrollMore<HTMLDivElement>(undefined, 'y-reverse');
   const headSlot = useCallback((el: HTMLDivElement | null) => useTableChrome.setState({ noticeHeadSlot: el }), []);
   return (
     <FloatingLayer>
@@ -156,7 +158,7 @@ export function TableNoticeHost() {
           )}
         >
           <div ref={headSlot} className="shrink-0 pb-2 empty:hidden" />
-          <div className="-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2">
+          <div ref={scroller} className={cn('-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2', scrollFade(more, { axis: 'y-reverse' }))}>
             <div ref={setFloatSlot} className="flex flex-col gap-2 has-[>:only-child]:min-h-0" />
           </div>
         </div>
