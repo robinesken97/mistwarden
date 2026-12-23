@@ -37,7 +37,7 @@ describe('SheetRow', () => {
   // jsdom has no text-box: the class is what keeps a name over two lines from growing up into the row above.
   it('trims the title button itself, as a block', () => {
     render(<Two onUse={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Fireball' })).toHaveClass('block', '[text-box:trim-both_cap_alphabetic]');
+    expect(screen.getByRole('button', { name: 'Fireball' })).toHaveClass('block', 'min-h-0!', '[text-box:trim-both_cap_alphabetic]');
   });
 
   it('has no title button without details, and marks only a bonus action, a reaction or a longer cast', () => {
