@@ -30,6 +30,8 @@ import { prepareCampaignExport } from '../../services/campaignExporter';
 import { importCampaign } from '../../services/campaignImporter';
 import { toJson } from '../../utils/prisma-json';
 import { spellEffectFor } from '../../utils/rules/effects/srdSpells';
+import * as areaZones from '../../services/areaZones';
+import { emitCharacterUpdated } from '../../websocket/utils';
 
 jest.setTimeout(60000);
 
@@ -153,10 +155,28 @@ describe('a spell cast again from the sheet', () => {
     await sheetIs('Wall of Fire', '2026-12-18T10:00:00.000Z');
     const mine = await wall();
     const other = await prisma.mapArea.create({ data: { ...{ mapId, authorId: gmId, shape: 'line', anchorX: 300, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true }, label: 'Wall of Fire', concentrationOf: 'someone-else' } });
-    const lagging = await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'line', anchorX: 500, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: 'Darkness', concentrationOf: caster } });
+    // Of a spell the sheet does not concentrate on: not the recast's to end.
+    await prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'line', anchorX: 500, anchorY: 100, angle: 0, sizeFt: 50, widthFt: 5, exact: true, label: 'Darkness', concentrationOf: caster } });
+    const ended = jest.spyOn(areaZones, 'endAreas');
     expect((await put(concentrating('Wall of Fire', '2026-12-18T10:05:00.000Z'))).status).toBe(200);
-    expect((await prisma.mapArea.findMany({ where: { mapId }, select: { id: true } })).map((a) => a.id).sort()).toEqual([other.id, lagging.id].sort());
-    expect(mine.id).toBeTruthy();
+    const byRecast = ended.mock.calls.flatMap(([, , rows]) => rows.map((r) => r.id));
+    ended.mockRestore();
+    expect(byRecast).toEqual([mine.id]);
+    // The saved sheet then lets go, in the background, of the area whose spell it does not name (the Darkness).
+    expect(await until(areaCount, 1)).toBe(1);
+    expect((await prisma.mapArea.findMany({ where: { mapId }, select: { id: true } })).map((a) => a.id)).toEqual([other.id]);
+  });
+
+  it('a sheet sent late, older than the stored one, ends no area placed since', async () => {
+    await sheetIs('Darkness', '2026-12-18T10:05:00.000Z');
+    const area = (label: string) => prisma.mapArea.create({ data: { mapId, authorId: gmId, shape: 'circle', anchorX: 100, anchorY: 100, angle: 0, sizeFt: 15, label, concentrationOf: caster } });
+    const darkness = await area('Darkness');
+    // Held by neither sheet: its end shows the background step has run.
+    await area('Fog Cloud');
+    const stored = await prisma.character.findUniqueOrThrow({ where: { id: caster } });
+    await emitCharacterUpdated(campaignId, { ...stored, data: toJson(concentrating('Wall of Fire', '2026-12-18T10:00:00.000Z')) as typeof stored.data }, { characterId: caster, tokensChanged: false });
+    expect(await until(areaCount, 1)).toBe(1);
+    expect((await prisma.mapArea.findMany({ where: { mapId }, select: { id: true } })).map((a) => a.id)).toEqual([darkness.id]);
   });
 
   it('an older startedAt is a stale save: the areas stay', async () => {
