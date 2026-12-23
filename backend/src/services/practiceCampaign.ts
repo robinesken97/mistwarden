@@ -81,6 +81,7 @@ import { generateThumbnail } from '../utils/thumbnails';
 import logger from '../utils/logger';
 import type { Server } from 'socket.io';
 import { readTokens } from '../utils/prisma-json';
+import { shownAtAfter } from '../utils/shownAt';
 import { ChatMessageSchema } from '../validators/chat';
 import type { DiceRollInput } from '../validators/dice';
 import { sendChatMessage } from './chat';
@@ -751,7 +752,7 @@ async function writeContent(tx: Prisma.TransactionClient, campaignId: string, gm
   // Shown to the campaign's first player, when it has one, to see what a picture shown to one player looks like.
   const shown = UpdateGalleryPictureSchema.parse({ shownTo: player ? [player.userId] : [] });
   for (const [picture, shownTo] of [[notice, []], [sketch, shown.shownTo ?? []]] as const) {
-    await tx.galleryPicture.create({ data: { campaignId, assetId: picture.assetId, name: picture.name, folder: picture.folder ?? '', shownTo: [...shownTo] } });
+    await tx.galleryPicture.create({ data: { campaignId, assetId: picture.assetId, name: picture.name, folder: picture.folder ?? '', shownTo: [...shownTo], shownAt: shownAtAfter(null, [], shownTo, new Date()) } });
   }
 
   const note = CreatePersonalNoteSchema.parse({ title: PRACTICE_NOTE_TITLE, content: NOTE_TEXT, folder: PRACTICE_NOTE_FOLDER });

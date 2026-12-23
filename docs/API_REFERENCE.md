@@ -494,7 +494,8 @@ campaign membership; `POST` requires the GM role.**
 `GET` returns every document the campaign can see: those uploaded or written
 with `CAMPAIGN` scope inside it, and those a GM has shared from elsewhere. Each
 item carries the asset fields plus `linkedAt`, `linkedBy` and a `shared`
-boolean, which is what tells the two apart, so the client knows whether
+boolean (a player's has `shownAt` in place of `linkedAt` and `createdAt`: since
+when they see it, newest first, `null` for what was shown before this was kept), which is what tells the two apart, so the client knows whether
 "unshare" is a thing it can offer. A `canEdit` boolean says whether the
 caller passes the rule for deleting the document, which is the rule
 `PUT /api/assets/documents/:id/content` applies, so the client offers Edit only

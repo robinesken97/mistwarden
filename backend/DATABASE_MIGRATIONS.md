@@ -306,6 +306,14 @@ about; the list is not exhaustive.
   release reads `hidden` alone, so it shows a document with a list to no player.
   After a rollback, showing and hiding such a document there leaves its old list
   in place, and the members on it see it again once this release is back.
+- `20261223093000_shown_at` - Adds since when each reader sees what the GM
+  shows: `GalleryPicture.shownAt` and `CampaignDocument.shownAt` (a date per
+  reader, `src/utils/shownAt.ts`) and `PersonalNote.sharedAt`. It only adds
+  nullable columns: no row is rewritten, and what was shown before has no date,
+  which the player's list says as "Earlier"
+  (`src/__tests__/shownAtMigration.test.ts`). An earlier release leaves the
+  columns alone, so what is shown there after a rollback keeps the date it had,
+  or none.
 
 ## Data migrations (one-off scripts)
 

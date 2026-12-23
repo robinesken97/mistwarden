@@ -886,6 +886,59 @@ describe('a document shown to one player by name', () => {
 });
 
 /**
+ * A gallery picture shown to Alice, then to Bob beside her, then to all. Each is told since when they see it, in the list
+ * and in `gallery.shown`, and nothing of the others: no list, no map of dates, no other member's id.
+ */
+describe('a gallery picture shown to one player, then to more', () => {
+  const NAME = `Sealed Vault ${runId}`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  let assetId: string, url: string;
+  /** Changes who sees it, and answers what each heard. */
+  const show = async (body: object) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await agents.gm.patch(url).send(body)).status).toBe(200);
+    await barrier();
+    return Object.fromEntries(WHO.map((who) => [who, heard[who].filter(([event]) => event === 'gallery.shown').map(([, payload]) => payload)])) as Record<Who, unknown[]>;
+  };
+  const list = async (who: Who) => (await agents[who].get(`/api/campaigns/${campaignId}/gallery`)).body.pictures;
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    assetId = (await prisma.asset.create({ data: {
+      type: 'MAP', scope: 'CAMPAIGN', campaignId, uploadedById: ids.gm, filename: 'vault.png', originalName: 'vault.png',
+      mimeType: 'image/png', fileSize: 1, filePath: '/nonexistent/vault.png', name: NAME,
+    } })).id;
+    const filed = await agents.gm.post(`/api/campaigns/${campaignId}/gallery`).send({ assetId, name: NAME });
+    url = `/api/campaigns/${campaignId}/gallery/${filed.body.picture.id}`;
+  });
+  afterAll(async () => { await prisma.asset.deleteMany({ where: { id: assetId } }); });
+
+  it('tells each their own date alone', async () => {
+    for (const [body, newTo] of [
+      [{ shownTo: [ids.alice] }, ['alice']], [{ shownTo: [ids.alice, ids.bob] }, ['bob']], [{ shownToAll: true }, ['carl', 'spec']],
+    ] as const) {
+      const before = await list('alice');
+      const told = await show(body);
+      if (before.length > 0) expect(await list('alice')).toEqual(before);
+      for (const who of MEMBERS) {
+        const pictures = await list(who);
+        expect({ who, told: told[who] }).toEqual({ who, told: (newTo as readonly string[]).includes(who) ? [{ campaignId, picture: pictures[0] }] : [] });
+        for (const picture of pictures) expect(Object.keys(picture).sort()).toEqual(['assetId', 'id', 'name', 'shownAt', 'thumbnailUrl', 'url']);
+        expect(JSON.stringify([pictures, told[who]])).not.toMatch(new RegExp(WHO.map((other) => ids[other]).join('|')));
+      }
+      expect(told.gm).toEqual([]);
+    }
+    const [alice, bob, carl] = await Promise.all((['alice', 'bob', 'carl'] as const).map(async (who) => (await list(who))[0].shownAt));
+    expect(alice < bob && bob < carl).toBe(true);
+    expect(JSON.stringify(await list('gm'))).not.toContain('shownAt');
+  });
+});
+
+/**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. Only the
  * owner and the GM may revert it (`canRevert`); a member who sees only the NPC's token learns nothing of its form.

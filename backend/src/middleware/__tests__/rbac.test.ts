@@ -53,7 +53,7 @@ async function run(
   return { ...answer, req: request };
 }
 
-const membership = (role: CampaignRole): AuthenticatedRequest['campaignMembership'] => ({ role, characterIds: [], campaignId: 'c1' });
+const membership = (role: CampaignRole): AuthenticatedRequest['campaignMembership'] => ({ role, characterIds: [], campaignId: 'c1', joinedAt: new Date(0) });
 
 beforeEach(() => mockFindUnique.mockReset());
 
