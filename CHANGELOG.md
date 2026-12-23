@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (saves and skills in the stat block editor)
+- Saves and skills have a new look: six saves with their number under each, the skills alphabetical in one or two columns, one press on the dot for none, proficient and expertise. Point at a number, or hold it, to see what it is made of and which ability it uses. A typed number is bold with a pencil, one far from what the challenge rating supports says what emptying it gives.
+
 ### Added (spells on the new sheet, Metamagic in the cast menu)
 - The new sheet's Spells tab adds and removes spells. The cast menu, on the live sheet too, has Metamagic over its levels instead of a second step, also with a single level, with the same options, costs and limits. It is a compact menu on every screen; adding a spell is a sheet from below on a phone, as is every library picker.
 
