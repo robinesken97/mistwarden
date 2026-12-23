@@ -1,0 +1,154 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import Sheet from '../Sheet';
+import type { TabProps } from '../types';
+import { aldric, bear, character, inForm } from './fixtures';
+
+// The stub draws nothing; these two buttons are what it will have.
+vi.mock('../states/FormSwitch', () => ({
+  default: ({ onPage }: { onPage: (own: boolean) => void }) => (
+    <>
+      <button type="button" onClick={() => onPage(true)}>own page</button>
+      <button type="button" onClick={() => onPage(false)}>form page</button>
+    </>
+  ),
+}));
+
+// What the other stubs are handed, and where they stand.
+const roll = vi.hoisted(() => ({ seen: {} as Record<string, unknown> }));
+vi.mock('../states/HeadDown', () => ({ default: (p: { roll: unknown }) => { roll.seen.down = p.roll; return <i data-stub="down" />; } }));
+vi.mock('../states/FootStrips', () => ({ default: (p: { roll: unknown }) => { roll.seen.foot = p.roll; return <i data-stub="foot" />; } }));
+vi.mock('../HitPointPanel', () => ({ default: () => <i data-stub="hp" /> }));
+vi.mock('../SheetMenu', () => ({ default: (p: { core: unknown }) => { roll.seen.menu = p.core; return null; } }));
+
+const opens = (key: string) => ({ openRow }: TabProps) => <button type="button" onClick={() => openRow.toggle(key)}>{openRow.key ?? 'none'}</button>;
+const size = (el: Element, sizes: Record<string, number>) => Object.entries(sizes).forEach(([name, value]) => Object.defineProperty(el, name, { configurable: true, writable: true, value }));
+
+describe('Sheet', () => {
+  it('moves between the tabs by keyboard and keeps each tab\'s open row', () => {
+    render(<Sheet character={character()} content={{ sheet: opens('a'), inventory: opens('b') }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'none' }));
+    const first = screen.getByRole('tab', { name: 'Sheet' });
+    fireEvent.keyDown(first, { key: 'ArrowRight' });
+    expect(screen.getByRole('tab', { name: 'Inventory' }).getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Inventory' }));
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(screen.getByRole('tab', { name: 'Inventory' }).id);
+    fireEvent.click(screen.getByRole('button', { name: 'none' }));
+    expect(screen.getByRole('button', { name: 'b' })).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Inventory' }), { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: 'a' })).toBeTruthy();
+  });
+
+  it('rolls a save on a press and counts the rings past three', () => {
+    const onRoll = vi.fn();
+    const many = { ...aldric, conditions: ['Deafened', 'Prone', 'Poisoned'] };
+    render(<Sheet character={character(many)} onRoll={onRoll} />);
+    expect(screen.getByRole('button', { name: '2 more effects' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Charisma saving throw/ }));
+    expect(onRoll).toHaveBeenCalledWith('1d20+6', 'Charisma Save');
+  });
+
+  it('shrinks the head only where the body still scrolls, keeps each tab its scroll, and opens into the head', () => {
+    const view = render(<Sheet character={character()} />);
+    const shrunk = () => screen.queryByRole('button', { name: 'Show the whole head of Aldric' });
+    const panel = screen.getByRole('tabpanel');
+    size(view.container.querySelector('[data-sheet-head]')!, { offsetHeight: 200 });
+    const scroll = (top: number, height: number) => {
+      size(panel, { scrollTop: top, scrollHeight: height, clientHeight: 400 });
+      fireEvent.scroll(panel);
+    };
+    // The body gains 140 px when the head shrinks: with less than that left to scroll it would jump straight back.
+    scroll(50, 500);
+    expect(shrunk()).toBeNull();
+    scroll(50, 700);
+    expect(shrunk()).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    expect(panel.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole('tab', { name: 'Sheet' }));
+    expect(panel.scrollTop).toBe(50);
+    fireEvent.click(shrunk()!);
+    expect(document.activeElement).toBe(view.container.querySelector('[data-sheet-head]'));
+    scroll(50, 700);
+    scroll(0, 700);
+    expect(shrunk()).toBeNull();
+  });
+
+  it('keeps the head whole on every tab while down or in a form, and with the hit point panel open', () => {
+    const shrunk = () => screen.queryByRole('button', { name: /^Show the whole head/ });
+    // A sheet lower than 800 px, where the other tabs start shrunk.
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+    const show = (node: React.ReactElement) => {
+      const view = render(node);
+      fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+      return view;
+    };
+    show(<Sheet character={character()} />).unmount();
+    show(<Sheet character={character()} />);
+    expect(shrunk()).toBeTruthy();
+    cleanup();
+    for (const held of [<Sheet key="down" character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} />, <Sheet key="form" character={inForm()} form={bear} />]) {
+      const view = show(held);
+      expect(shrunk()).toBeNull();
+      const panel = screen.getByRole('tabpanel');
+      size(view.container.querySelector('[data-sheet-head]')!, { offsetHeight: 200 });
+      size(panel, { scrollTop: 50, scrollHeight: 2000 });
+      fireEvent.scroll(panel);
+      expect(shrunk()).toBeNull();
+      cleanup();
+    }
+    // The panel opened from the hit points stands in the head: scrolling must not take it away.
+    render(<Sheet character={character()} live={{} as never} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Hit points/ }));
+    const panel = screen.getByRole('tabpanel');
+    size(panel, { scrollTop: 50, scrollHeight: 2000 });
+    fireEvent.scroll(panel);
+    expect(shrunk()).toBeNull();
+    height.mockRestore();
+  });
+
+  it('is view only without a roller or live controls, and takes hit points only with them', () => {
+    const view = render(<Sheet character={character()} />);
+    expect(screen.getByText('View only')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Hit points/ })).toBeNull();
+    view.rerender(<Sheet character={character()} live={{} as never} />);
+    expect(screen.queryByText('View only')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Hit points/ })).toBeTruthy();
+  });
+
+  it('hands the stubs what they need, the hit point panel directly under the hit points', () => {
+    const view = render(<Sheet character={character()} />);
+    const head = view.container.querySelector('[data-sheet-head]')!;
+    const at = [...head.children].findIndex((el) => el.matches('[data-stub="hp"]'));
+    expect(head.children[at - 1]!.textContent).toContain('38');
+    expect(head.children[at + 1]!.matches('[data-stub="down"]')).toBe(true);
+    expect(roll.seen.down).toHaveProperty('rollTest');
+    expect(roll.seen.foot).toHaveProperty('rollTest');
+    expect(roll.seen.menu).toHaveProperty('mods');
+  });
+
+  it('carries the character\'s colour, and scrolls whole when the head cannot shrink', () => {
+    const view = render(<Sheet character={character({ ...aldric, themeColor: '#336699' })} />);
+    const root = view.container.querySelector<HTMLElement>('[data-sheet]')!;
+    expect(root.style.getPropertyValue('--sheet-accent')).not.toBe('');
+    expect(root.className).not.toContain('overflow-y-auto');
+    view.rerender(<Sheet character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} />);
+    expect(root.className).toContain('overflow-y-auto');
+    expect(screen.getByRole('tabpanel').className).toContain('min-h-48');
+  });
+
+  it('switches between the form and the own sheet, for that form only', () => {
+    const sheet = (effectId?: string) => <Sheet character={inForm(effectId)} form={bear} live={{} as never} />;
+    const view = render(sheet());
+    const name = () => screen.getByRole('heading', { level: 2 }).textContent;
+    expect(name()).toBe('Brown Bear');
+    fireEvent.click(screen.getByRole('button', { name: 'own page' }));
+    expect(name()).toBe('Aldric');
+    // The own hit points wait while the form stands.
+    expect(screen.queryByRole('button', { name: /^Hit points/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'form page' }));
+    expect(name()).toBe('Brown Bear');
+    fireEvent.click(screen.getByRole('button', { name: 'own page' }));
+    view.rerender(sheet('e2'));
+    expect(name()).toBe('Brown Bear');
+  });
+});
