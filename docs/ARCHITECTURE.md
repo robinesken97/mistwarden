@@ -1213,7 +1213,7 @@ A request sent with an acknowledgement is answered through it, once, with
 sends no `error` event: `chat.message`, `dice.roll`, `dice.clearHistory`,
 `wall:add`, `walls:replace`, `light:add`, `drawing:add`, `drawing:remove`,
 `drawing:clear_mine` and `drawing:clear` take one, and the web client shows the answer where the request was made
-(the chat row's **Not sent**, the Dice panel's banner, `hooks/useTableRoll.ts`
+(the chat row's **Not sent**, the line over the log's dice keys, `hooks/useTableRoll.ts`
 for rolls from a sheet or a menu, which sends none the shared dice parser
 refuses and gives its reason in the same message, the draw tool, which takes back a
 refused stroke, erase or clear and shows the reason, and the wall and light tools, which take back a wall or light the server refused, `map/wallLightCaps.ts`). Every other refusal is an `error` event,

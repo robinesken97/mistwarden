@@ -27,7 +27,7 @@ The table shots show the built-in practice campaign, whose maps and pictures are
 | ![The 5E character sheet, Overview tab](docs/screenshots/character-sheet-5e.png) | ![A tablet in landscape: tab column, Initiative panel and the map](docs/screenshots/tablet-layout.png) |
 | Character sheet | Tablet in landscape, by touch |
 
-<p align="center"><img src="docs/screenshots/dashboard.png" alt="The Dashboard: characters, library, documents, templates, campaigns and the user's own playlists" width="520" /> <img src="docs/screenshots/phone-layout.png" alt="A phone: the map with the tool rail and the Dice panel docked above the tab bar" width="260" /><br /><em>Dashboard with your own playlists · Phone</em></p>
+<p align="center"><img src="docs/screenshots/dashboard.png" alt="The Dashboard: characters, library, documents, templates, campaigns and the user's own playlists" width="520" /> <img src="docs/screenshots/phone-layout.png" alt="A phone: the map with the tool rail and a panel docked above the tab bar" width="260" /><br /><em>Dashboard with your own playlists · Phone</em></p>
 
 ## Features
 
