@@ -97,9 +97,11 @@ export interface ModalProps {
  * the DOM, so it is rightmost and last in the focus order. Nothing is cut short.
  */
 export const DIALOG_ACTIONS = cn(
+  // The sketches' dialog buttons, the older variants too: 44 px, radius 10, 14 semibold with a mouse and 16 on touch.
+  '[&>button]:h-11 [&>button]:rounded-[10px] [&>button]:text-sm [&>button]:font-semibold pointer-coarse:[&>button]:text-base',
   // A label stays on one line, so one too long for half a row wraps the row, not the label;
   // min-w-fit, as touch-target's 44-px min-width would let the label run out of its button.
-  'flex flex-wrap gap-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] has-[>:nth-child(3)]:flex-col',
+  'flex flex-wrap gap-u8 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.25rem)] has-[>:nth-child(3)]:flex-col',
   'max-sm:*:px-u8 in-data-[narrow]:*:px-u8',
   'sm:not-in-data-[narrow]:justify-end sm:not-in-data-[narrow]:*:grow-0 sm:not-in-data-[narrow]:*:basis-auto sm:not-in-data-[narrow]:*:min-w-24 sm:not-in-data-[narrow]:has-[>:nth-child(3)]:flex-row'
 );
@@ -110,7 +112,7 @@ export const DIALOG_ACTIONS = cn(
  * as under the buttons to the next row's hairline (a row's air, not a dialog's). Buttons as siblings, the primary last.
  */
 export const WINDOW_ACTIONS = cn(
-  'flex flex-wrap gap-u12 pt-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.375rem)] *:px-u8 has-[>:nth-child(3)]:flex-col has-[>:nth-child(3)]:*:basis-auto',
+  'flex flex-wrap gap-u8 pt-u12 *:justify-center *:whitespace-nowrap *:min-w-fit *:grow *:basis-[calc(50%-0.25rem)] *:px-u8 has-[>:nth-child(3)]:flex-col has-[>:nth-child(3)]:*:basis-auto',
   '@lg:justify-end @lg:*:grow-0 @lg:*:basis-auto @lg:*:min-w-24 @lg:has-[>:nth-child(3)]:flex-row',
 );
 
@@ -158,7 +160,7 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
 }
 
 /**
- * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink. The 44 px box is the hit area and keeps
+ * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, secondary ink as the sketches. The 44 px box is the hit area and keeps
  * the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing scrolls sideways), and
  * the 20 px icon's box ends on the right head line, where the footer's buttons end (the approved head sketch, 22.12.). The hover fill and the
  * keyboard ring (focus-visible only) belong to the icon, not to the box (Robin 19.12., "Delete this scene": the fill ran to the card's edge):
@@ -166,7 +168,7 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
  * stand centred on the glyph, 11 px from a dialog's edge (400 wide) and more than 8 px from a side panel's (the owner chose that from a picture), whatever the box's own position.
  */
 const CLOSE_BASE = cn(
-  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-muted transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
+  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
   '[&>svg]:box-content [&>svg]:size-5 [&>svg]:[stroke-width:1.92] [&>svg]:p-[0.375rem] [&>svg]:mr-0.5 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
@@ -179,23 +181,34 @@ export const CLOSE_BUTTON = cn('relative left-4', CLOSE_BASE);
 export const CLOSE_BUTTON_IN_ROW = cn('-mr-4', CLOSE_BASE);
 
 /**
- * The air over a dialog's footer buttons equals the card's padding under them (16 px, 24 from sm; Robin 20.12.): the footer's own top padding. A custom
- * panel (panelClassName) pads 16 on every side. A line that stands directly over the buttons (a refusal, what a pick did) is closer: 12 px of ink, so it
+ * A dialog's head (Modal's, and one a dialog draws itself in a card that pads 16): a hairline over the card's full width, 16 px of
+ * ink above it, as the pixel-checked windows draw it. The caller adds the gap under it: mb-u16 to text or a box (index.css makes it
+ * 24 to a first row and 28 to a group head).
+ */
+export const DIALOG_HEAD_LINE = '-mx-u16 border-b border-hairline px-u16 pb-u16';
+
+/**
+ * The air over a dialog's footer buttons equals the card's padding under them (16 px; Robin 20.12.): the footer's own top padding. A line that stands directly over the buttons (a refusal, what a pick did) is closer: 12 px of ink, so it
  * takes that much back from the footer's air with this negative margin.
  */
 export const OVER_FOOTER = 'mb-[calc(var(--spacing-u12)-var(--foot-air))] empty:mb-0';
-/** The footer's top air as a variable on the panel: the footer's padding and OVER_FOOTER both read it, so they cannot drift apart. A custom panel pads 16 at every width. */
+/** The footer's top air as a variable on the panel: the footer's padding and OVER_FOOTER both read it, so they cannot drift apart. */
 const FOOT_AIR = '[--foot-air:var(--spacing-u16)]';
-const FOOT_AIR_SM = 'sm:[--foot-air:var(--spacing-u24)]';
 
 /**
  * A scroll area that reaches the card's right edge while its content stays where it is: the bar stands in the card's free margin, never on the
- * trailing controls (Robin 20.12.: it lay on the Choose buttons). The margin and the padding are the card's own (16 px, 24 from sm); a hairline
+ * trailing controls (Robin 20.12.: it lay on the Choose buttons). The margin and the padding are the card's own (16 px); a hairline
  * that must stay on the text line belongs to the area's parent.
  */
-export const SCROLL_TO_EDGE = '-mr-u16 pr-u16 sm:-mr-u24 sm:pr-u24';
+export const SCROLL_TO_EDGE = '-mr-u16 pr-u16';
 /** The same for a card that pads 16 px at every width (a prompt card, a token card, the area card). */
-export const SCROLL_TO_EDGE_CARD = '-mr-u16 pr-u16';
+export const SCROLL_TO_EDGE_CARD = SCROLL_TO_EDGE;
+
+/**
+ * A dialog card's radius and edge. The hairline is a ring outside the card, as the sketches draw it (a border would take 1 px of the 16
+ * on every side); forced colours drop the ring's shadow, so there the edge is a border.
+ */
+export const DIALOG_CARD = 'rounded-2xl ring-1 ring-float-edge shadow-2xl forced-colors:border';
 
 const SIZE_CLASSES: Record<ModalSize, string> = {
   sm: 'max-w-sm',
@@ -326,11 +339,12 @@ export default function Modal({
               exit={dialogExit}
               transition={{ duration: 0.2 }}
               className={cn(
-                'w-full relative rounded-ui-lg border shadow-2xl',
-                panelClassName ?? cn('p-u16 sm:p-u24 border-float-edge bg-surface', SIZE_CLASSES[size]),
-                FOOT_AIR, !panelClassName && FOOT_AIR_SM,
+                'w-full relative',
+                DIALOG_CARD,
+                panelClassName ?? cn('p-u16 border-float-edge bg-surface', SIZE_CLASSES[size]),
+                FOOT_AIR,
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
-                phoneSheet && 'max-sm:rounded-b-none max-sm:border-b-0'
+                phoneSheet && 'max-sm:rounded-b-none'
               )}
               onClick={(e) => e.stopPropagation()}
             >
@@ -346,7 +360,7 @@ export default function Modal({
                 // One centred row: a spacer as wide as the X keeps the title on the dialog's middle. A head with a line below and no grab handle
                 // (the Party overview) drops spacer and gap: title and line stand in the middle of the space between the left padding edge and the X.
                 // With a tile and a line below, the X stays on the title's row (the tile's middle, as in the plain head), not on the middle of both lines.
-                <div data-modal-head-box="" className={cn('flex mb-u24 shrink-0', Icon && titleBelow != null ? 'items-start' : 'items-center', !between && 'gap-u8 sm:gap-u12')}>
+                <div data-modal-head-box="" className={cn('mb-u16 flex shrink-0', DIALOG_HEAD_LINE, Icon && titleBelow != null ? 'items-start' : 'items-center', !between && 'gap-u8 sm:gap-u12')}>
                   {!between && <span className="w-11 shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-w-0 flex flex-col items-center">
                     <div className={cn('inline-flex items-center gap-u8 sm:gap-[0.625rem] min-w-0', between ? 'max-w-[calc(100%-0.5rem)]' : 'max-w-full')}>
@@ -368,21 +382,20 @@ export default function Modal({
                   </button>
                 </div>
               ) : (
-              // The head's 24 px stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
-              <div data-modal-head-box="" className="mb-u24 shrink-0">
+              // The head's 16 px over its line stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
+              <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'mb-u16 shrink-0')}>
               <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
                     sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
                 <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
-                {/* 44 px for every pointer, its middle on the title's first line: with a tile on the tile's middle (with a second line 2 px over it, as the approved head sketch draws it, 22.12.), else below sm a 28 px line
-                    8 px down and from sm up the 32 px line 6 px down (spacing rules: the head's control sits P from the top and the side, Mistwarden, 2026-12-14, Blocks-2: the shared picker's head). */}
+                {/* 44 px for every pointer, its middle on the title's first line: with a tile on the tile's middle, as the pixel-checked windows draw it. */}
                 <button
                   data-modal-x=""
                   type="button"
                   onClick={handleClose}
                   disabled={closeDisabled}
-                  className={cn(CLOSE_BUTTON, Icon && (subtitle ? '-mt-1' : '-my-0.5'))}
+                  className={cn(CLOSE_BUTTON, Icon && '-my-0.5')}
                   aria-label="Close dialog"
                 >
                   <X className="size-[1.125rem]" aria-hidden="true" />
@@ -395,7 +408,7 @@ export default function Modal({
               {fitViewport || fitContent ? <div className="flex-1 min-h-0 flex flex-col">{children}</div> : children}
 
               {/* Footer */}
-              {footer && <div className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0')}>{footer}</div>}
+              {footer && <div data-modal-foot="" className={cn(DIALOG_ACTIONS, 'pt-(--foot-air) shrink-0')}>{footer}</div>}
             </motion.div>
           </div>
         </>

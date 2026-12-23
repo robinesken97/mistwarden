@@ -283,7 +283,8 @@ export function SettingsSegRow({ label, hint, tag, children }: { label: React.Re
 }
 
 /**
- * An on/off switch: a 44 x 26 track, a 20 px knob, the accent fill while on. A real switch for the keyboard and
+ * An on/off switch: a 44 x 26 track, a 20 px knob. The pixel-checked sketches' colours: off, secondary ink on the step over the
+ * fill; on, the card's colour on the accent fill. A real switch for the keyboard and
  * screen readers; the button is 44 px high around the track (the padding), so a finger finds it, and the row does not grow.
  */
 export function OnOff({ label, checked, onChange, disabled, describedBy, title, hit44 = false }: {
@@ -301,10 +302,10 @@ export function OnOff({ label, checked, onChange, disabled, describedBy, title, 
       aria-checked={checked}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={cn('group -my-2.5 shrink-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40', hit44 ? 'flex h-11 items-center' : 'py-2.5')}
+      className={cn('group -my-2.5 shrink-0 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-42', hit44 ? 'flex h-11 items-center' : 'py-2.5')}
     >
-      <span className="relative block h-6.5 w-11 rounded-full bg-ink/25 transition-colors group-hover:bg-ink/35 group-aria-checked:bg-brand group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand">
-        <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-white shadow-sm transition-transform group-aria-checked:translate-x-4.5" />
+      <span className="relative block h-6.5 w-11 rounded-full bg-fill-on transition-[background-color,filter] group-enabled:group-hover:brightness-110 group-aria-checked:bg-brand group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-brand">
+        <span className="absolute left-0.75 top-0.75 size-5 rounded-full bg-ink-secondary transition-transform group-aria-checked:translate-x-4.5 group-aria-checked:bg-surface" />
       </span>
     </button>
   );

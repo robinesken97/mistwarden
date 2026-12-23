@@ -329,7 +329,7 @@ export default function GmCharacterOverviewModal({
       phoneSheetHandle={false}
       fitContent
       // The card surface (ui-design-rules §1), so its title tile reads as on every other dialog (was surface-light at 95 %).
-      panelClassName="max-w-6xl p-u16 sm:p-u24 border-float-edge bg-surface"
+      panelClassName="max-w-6xl p-u16 border-float-edge bg-surface"
     >
       <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
         {loading && characters.length === 0 ? (

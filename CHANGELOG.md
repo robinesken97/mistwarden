@@ -4,6 +4,17 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (spell areas)
+- A concentration area placed just as an older save of the caster's sheet was still being sent out is no longer removed from the map.
+
+### Changed (the sketches' lilac, dialog heads, switches)
+- The default theme's lilac fill is a shade lighter (186 175 230) with night-blue words on it. Other themes and saved colours are unchanged.
+- Dialogs: a line under the head, 16 px of padding at every width, buttons with 14 px words with a mouse and 16 on touch.
+- Panel heads: the line under the title wraps instead of being cut, and the buttons at the right are 44 px, 4 px apart.
+- A group head whose name wraps has its hairlines on the middle of the whole head.
+- A dialog opened with a mouse or finger shows no focus ring on its close button; with the keyboard it does.
+- The letter discs of members are plain, the four revival spells have their own symbols, and the "Copy scene" window has the same corners and edge as the others, also with forced colours.
+
 ### Internal (the base of the new character sheet)
 - The model and the row of the new sheet are built and tested; nothing in the app shows them yet.
 

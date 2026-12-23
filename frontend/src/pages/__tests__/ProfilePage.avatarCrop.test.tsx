@@ -209,14 +209,14 @@ describe('the Crop Avatar window on a small screen', () => {
     const { dialog, header, close, picture, buttons } = await parts();
 
     expect(dialog).toContain('max-h-[90dvh]');
-    expect(dialog).toContain('sm:p-u24');
+    expect(dialog).toContain('p-u16');
     expect(dialog).toContain('max-w-2xl');
-    expect(header).toContain('mb-u24');
+    expect(header).toContain('mb-u16');
     // Drawn 44 px for every pointer, at the padding edge: the header row is 44 px (Mistwarden, 2026-12-14).
     expect(close).toContain('size-11');
     expect(close).not.toContain('-my-1.5');
-    // 90% of 360 is 324; less 138 for the padding, border and header (its tile and the 24 px under it) leaves
-    // 186, and the picture takes 184.
+    // 90% of 360 is 324; less 105 for the padding and head (its tile, 16 px, the line, 16 px) leaves 219,
+    // and the picture takes 184.
     expect(picture).toContain('w-[min(300px,calc(90dvh-8.75rem))]');
     // The buttons share one row, so the controls (44 + 12 + the hint + 12 +
     // 44) stay shorter than the picture.
@@ -229,7 +229,7 @@ describe('the Crop Avatar window on a small screen', () => {
     const { dialog, picture } = await parts();
 
     expect(dialog).toContain('max-w-sm');
-    // The padding, border and header take 122 on a phone this narrow, the
+    // The padding and head take 105 on a phone this narrow, the
     // controls and the gap above them at most 176: 18.75rem is 300.
     expect(picture).toContain('w-[min(300px,100%,calc(90dvh-18.75rem))]');
   });
