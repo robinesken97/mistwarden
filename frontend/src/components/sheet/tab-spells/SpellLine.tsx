@@ -36,6 +36,7 @@ import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { spellKind } from '@/utils/spellKinds';
 import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { markOf, type SpellsRow } from './model';
+import '@/styles/note-markdown.css';
 
 const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
@@ -185,7 +186,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
           {kindWord(part.type) ?? <DamageTypeName type={part.type} />}
         </RollEntry>
       ))}
-      {end && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
+      {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {live && spell.concentration && (running
