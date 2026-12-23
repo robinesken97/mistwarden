@@ -24,10 +24,10 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
   const wild = held.source.name === 'Wild Shape';
   const parts = [...(left ? [left] : []), ...(wild ? [] : [held.source.name])];
   return (
-    <div data-form-switch="">
+    <div data-form-switch="" className="@container">
       {/* Without the form's numbers there is no second page to show. */}
       {props.form && (
-        <div role="group" aria-label="Which sheet" className="mt-[0.5875rem] grid h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5">
+        <div role="group" aria-label="Which sheet" className="mt-[0.5875rem] grid h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5 @max-[21rem]:grid-cols-[minmax(0,auto)_minmax(0,auto)]">
           <Page on={!onOwnPage} onClick={() => onPage(false)} name={held.name} hp={`${held.current} / ${held.maximum}`}>
             <PawPrint aria-hidden="true" className={cn('size-4 shrink-0', !onOwnPage && 'text-brand-ink')} />
           </Page>

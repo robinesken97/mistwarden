@@ -73,16 +73,13 @@ function Ask({ ring, symbol, title, parts, line, onClose, children }: {
         <span className={cn('grid size-10 shrink-0 place-items-center rounded-full border-[1.5px]', ring)}>{symbol}</span>
         {/* Two lines 12 px of ink apart, a little taller than the ring, as drawn: the margins keep the row at 40. */}
         <div className="-mt-[1.5px] -mb-1.5 min-w-0 flex-1 self-start">
-          {/* The X shares the title's line only, so the line under it has the whole width. */}
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-base leading-5 font-semibold text-ink">{title}</p>
-            {/* The wrapper takes the margins: the button's tooltip wraps it. */}
-            {onClose && <span className="-my-1.5 -mr-3 flex"><IconButton icon={X} label="Dismiss" size="hit" ghost onClick={onClose} /></span>}
-          </div>
+          <p className="text-base leading-5 font-semibold text-ink">{title}</p>
           {/* 12 px from the title's ink to the line's; the margin is on a wrapper, the parts line sets its own. */}
           {parts && <div className="mt-2"><PartsLine spoken parts={parts} className="text-ink-muted" /></div>}
-          {line && <p className="mt-1 text-sm text-ink-muted">{line}</p>}
+          {line && <p className="mt-0.5 text-sm text-ink-muted">{line}</p>}
         </div>
+        {/* Beside the whole text, so its hover fill lies on no line. The wrapper takes the margins: the button's tooltip wraps it. */}
+        {onClose && <span className="-mt-[7.5px] -mr-3 flex self-start"><IconButton icon={X} label="Dismiss" size="hit" ghost onClick={onClose} /></span>}
       </div>
       <div className="grid grid-flow-col gap-2 [grid-auto-columns:minmax(0,1fr)] empty:hidden">{children}</div>
     </div>
