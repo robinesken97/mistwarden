@@ -8,6 +8,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Notices, stat blocks and area cards no longer lie over each other: the newest prompt is open, older ones take one line, toasts stand at the top centre of the table, and a tablet's map tools stay in one column beside an open sheet.
 - A press right after a prompt card arrives, leaves or unfolds counts for nothing, so a tap meant for one card never answers another.
 - Every prompt folds to one line while a newer one waits (death save, concentration and contest too), Skip stands left of the answer, the countdown reads in seconds, and a folded line names who and what to a screen reader.
+- While a prompt waits, an open stat block is its one-line head (on a phone over the cards); a press opens it over them, and the map's token bar stays left of the stat blocks.
 
 ### Changed (row titles)
 - Row titles are semibold everywhere (the dice log keeps bold), the hairline between two parts of a second line is as tall as the capitals with 8 px on each side, and a character without a picture has a player's ring in the party overview.

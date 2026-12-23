@@ -33,6 +33,10 @@ interface TableChromeState {
   banner: number;
   /** How far up from the window's foot the floating notices reach (TableNoticeHost); 0: none. */
   notices: number;
+  /** How many prompt cards are up (TableNotice): while any waits, a stat block is its head alone. */
+  waiting: number;
+  /** A phone's place for that head, over the cards in the stack. */
+  noticeHeadSlot: HTMLElement | null;
   /** A phone's or tablet's dock panel is open: its sheet lies over the map from below, the map tools too. */
   sheetUp: boolean;
   /** An open sheet that leaves the map tools' strip free: the cover from below in that strip (the tabs); else null. */
@@ -78,6 +82,8 @@ export const useTableChrome = create<TableChromeState>(() => ({
   mapCover: NO_COVER,
   banner: 0,
   notices: 0,
+  waiting: 0,
+  noticeHeadSlot: null,
   sheetUp: false,
   toolbarFoot: null,
   rail: 0,

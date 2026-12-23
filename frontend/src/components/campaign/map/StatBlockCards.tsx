@@ -6,6 +6,8 @@
 // names the token and its square, the only place the map gives grid
 // coordinates, with Pin (where two cards fit) and Close. On a phone the one
 // block is a half-height sheet on the dock that its handle takes to full.
+// While a prompt card waits, a block is its head alone (on a phone over the
+// cards in the stack); a press opens it over them until closed.
 //
 // The 5E block's saves, skills and actions roll through `onRoll`, the token
 // menu's own roll path (MapCanvas), and it carries the controls for what the
@@ -14,6 +16,7 @@
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { GripVertical, Pin, X } from 'lucide-react';
 import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -30,6 +33,9 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { shiftInto, useStatBlockCards } from './statCardSlots';
 import { useCreatureParts } from './creatureParts';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import FloatingLayer from '@/components/ui/FloatingLayer';
+import HeadShrunk from '@/components/sheet-head/HeadShrunk';
+import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 
 interface StatBlockCardsProps {
   /** A phone: one sheet on the dock. */
@@ -49,8 +55,20 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   const tokens = useGameStore((s) => s.tokens);
   const [height, setHeight] = useState<SheetHeight>('half');
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
-  // The notices stand below: the blocks end above them (TableNoticeHost).
-  const notices = useTableChrome((s) => s.notices);
+  const waiting = useTableChrome((s) => s.waiting);
+  const headSlot = useTableChrome((s) => s.noticeHeadSlot);
+  // The one block opened over the waiting prompts.
+  const [opened, setOpened] = useState<string | null>(null);
+  useEffect(() => { if (!waiting) setOpened(null); }, [waiting]);
+  // A block somebody types in as a prompt arrives stays open: folding it would lose the figure.
+  useEffect(() => useTableChrome.subscribe((s, before) => {
+    if (before.waiting || !s.waiting) return;
+    const typing = document.activeElement?.closest('input, textarea, select')?.closest<HTMLElement>('[data-stat-id]');
+    if (typing?.dataset.statId) setOpened(typing.dataset.statId);
+  }), []);
+  const folded = (tokenId: string) => waiting > 0 && opened !== tokenId;
+  const unfold = (tokenId: string) => { stackMoved(); setOpened(tokenId); };
+  const fold = () => { stackMoved(); setOpened(null); };
 
   // A token taken off the map, or its block, takes its card with it.
   useEffect(() => {
@@ -68,6 +86,12 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   if (phone) {
     const first = open[0];
     if (!first) return null;
+    if (folded(first.token.id)) {
+      return headSlot && createPortal(
+        <BlockHead className="w-full" token={first.token} ac={first.statBlock.ac} onOpen={() => unfold(first.token.id)} onClose={() => close(first.token.id)} />,
+        headSlot,
+      );
+    }
     return (
       <BottomSheet
         open
@@ -75,36 +99,63 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         subtitle={squareOf(first.token)}
         height={height}
         onHeightChange={setHeight}
-        onClose={() => { close(first.token.id); setHeight('half'); }}
-        edges={sideways ? SIDEWAYS_SHEET_EDGES : notices ? { ...PHONE_SHEET_EDGES, bottom: `${notices + 8}px` } : PHONE_SHEET_EDGES}
+        onClose={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }}
+        edges={sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES}
       >
-        <Block className="px-4 pb-4">
-          {body(first.token, first.statBlock)}
-        </Block>
+        <div data-stat-id={first.token.id} onClickCapture={holdPressAfterMove}>
+          <Block className="px-4 pb-4">
+            {body(first.token, first.statBlock)}
+          </Block>
+        </div>
       </BottomSheet>
     );
   }
 
   if (open.length === 0) return null;
-  return (
+  // Opened over the waiting prompts, the cards go on the body after the stack.
+  const over = waiting > 0 && open.some(({ token }) => token.id === opened);
+  const cardsBox = (
     <div
       data-stat-cards=""
-      className="pointer-events-none absolute z-30 flex items-start gap-2"
-      style={{ ...place, bottom: Math.max(Number(place.bottom ?? 0), notices ? notices + 8 : 0) }}
+      className={cn('pointer-events-none flex items-start gap-2', over ? 'fixed z-50' : 'absolute z-30')}
+      style={place}
     >
-      {open.map(({ card, token, statBlock }) => (
+      {open.map(({ card, token, statBlock }) => folded(token.id) ? (
+        <BlockHead key={card.tokenId} token={token} ac={statBlock.ac} onOpen={() => unfold(token.id)} onClose={() => close(token.id)} />
+      ) : (
         <StatCard
           key={card.tokenId}
+          id={token.id}
           name={tokenDisplayName(token)}
           square={squareOf(token)}
           pinned={slots > 1 ? card.pinned : null}
           onPin={() => togglePin(token.id)}
-          onClose={() => close(token.id)}
+          onClose={() => { if (waiting) fold(); else close(token.id); }}
         >
           {body(token, statBlock)}
         </StatCard>
       ))}
     </div>
+  );
+  return over ? <FloatingLayer>{cardsBox}</FloatingLayer> : cardsBox;
+}
+
+const CARD_WIDTH = 'w-[22.5rem] max-w-[calc(100vw-2rem)]';
+
+/** A stat block while a prompt waits: its name, hit points, AC and X in one line. */
+function BlockHead({ token, ac, onOpen, onClose, className = CARD_WIDTH }: { token: Token; ac: number; onOpen: () => void; onClose: () => void; className?: string }) {
+  const name = tokenDisplayName(token);
+  return (
+    <section data-table-card="" data-stat-id={token.id} aria-label={`${name} stat block`} onClickCapture={holdPressAfterMove} className={cn('pointer-events-auto text-ink', className, TABLE_CARD)}>
+      <HeadShrunk
+        creature
+        name={name}
+        hp={token.hp ?? undefined}
+        ac={ac}
+        onOpen={onOpen}
+        end={<button type="button" onClick={onClose} aria-label="Close" title="Close" className="inline-flex h-11 w-8 items-center justify-center rounded-[10px] text-ink-muted hover:bg-ink/5 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand"><X className="size-5" aria-hidden="true" /></button>}
+      />
+    </section>
   );
 }
 
@@ -115,8 +166,8 @@ function CardBody({ token, statBlock, gameSystem, onRoll }: {
   return <StatBlockViewer statBlock={statBlock} tokenName={tokenDisplayName(token)} gameSystem={gameSystem} headless onRoll={(expression, purpose) => onRoll(token, expression, purpose)} creature={creature} />;
 }
 
-function StatCard({ name, square, pinned, onPin, onClose, children }: {
-  name: string; square: string;
+function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
+  id: string; name: string; square: string;
   /** Null where one card fits, which has no Pin. */
   pinned: boolean | null;
   onPin: () => void; onClose: () => void; children: ReactNode;
@@ -173,8 +224,10 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
       ref={ref}
       // A token a finger lifts over the card goes back (MapCanvas).
       data-table-card=""
+      data-stat-id={id}
       aria-label={`${name} stat block`}
-      className={cn('pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col text-ink', TABLE_CARD)}
+      onClickCapture={holdPressAfterMove}
+      className={cn('pointer-events-auto flex max-h-full min-h-0 flex-col text-ink', CARD_WIDTH, TABLE_CARD)}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
       <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-4 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">

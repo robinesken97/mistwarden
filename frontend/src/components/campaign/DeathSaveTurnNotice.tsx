@@ -11,7 +11,7 @@
  * host over the map.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/services/api';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -29,7 +29,7 @@ import { Heart } from 'lucide-react';
 import { InTableNotice } from '@/components/ui/noticeFold';
 import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
-import { useTableLayout } from '@/contexts/LayoutContext';
+import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -81,7 +81,8 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
     slot.insertBefore(box, [...slot.children].find((c) => Number((c as HTMLElement).dataset.arrived) > Number(box.dataset.arrived)) ?? null);
     // A card that comes or goes moves the others (stackSettle); noticeFold says when one unfolds.
     stackMoved();
-    return () => { box.remove(); stackMoved(); };
+    useTableChrome.setState((st) => ({ waiting: st.waiting + 1 }));
+    return () => { box.remove(); stackMoved(); useTableChrome.setState((st) => ({ waiting: st.waiting - 1 })); };
   }, [slot, box]);
   if (!slot) return null;
   return createPortal(
@@ -99,7 +100,8 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
  * open panel, so it is in front of it; a dialog opened later is in front of
  * it. Over the table's floating frame: above the bottom bar, the full width
  * on a phone and elsewhere a column of a stat block's width beside the rail,
- * the newest at the foot; it says how far up it reaches (`notices`), which a
+ * the newest at the foot (on a phone an open stat block's head over them,
+ * `noticeHeadSlot`); it says how far up it reaches (`notices`), which a
  * stat block and the area card keep clear of. Off the table: under the header,
  * and at the foot from 1024 px. Once it does not fit it scrolls, held at the
  * newest (column-reverse). The scroller is 12 px wider than the cards: its bar
@@ -127,10 +129,9 @@ export function TableNoticeHost() {
     };
   }, [table, cover]);
   const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
-  // On a phone on its side a stat block's sheet stands on the right: the stack goes left of it, over an open panel there.
-  const besideSheet = block && layout === 'phone-landscape';
-  // Elsewhere an open stat block keeps its head above the stack.
-  const top = block && !besideSheet && cover.top ? `calc(${clear(cover.top)} + 6.5rem)` : clear(cover.top);
+  // Wide and on a tablet an open stat block's head stays in its place above the stack.
+  const top = block && !isPhoneLayout(layout) && cover.top ? `calc(${clear(cover.top)} + 4.25rem)` : clear(cover.top);
+  const headSlot = useCallback((el: HTMLDivElement | null) => useTableChrome.setState({ noticeHeadSlot: el }), []);
   return (
     <FloatingLayer>
       <div
@@ -142,10 +143,9 @@ export function TableNoticeHost() {
             : cn(NOTICE_EDGES_CLASS, 'items-start px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]'),
         )}
         style={{
-          marginTop: top, marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: (!besideSheet && cover.left) || undefined,
-          // Left of the rail, 8 px between them as between the other cards; on a phone on its side left of a stat block's sheet (22 rem).
-          paddingRight: !table || layout === 'phone' ? undefined
-            : besideSheet ? 'calc(22rem + 8px)' : rail ? rail + 16 : undefined,
+          marginTop: top, marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: cover.left || undefined,
+          // Left of the rail, 8 px between them as between the other cards.
+          paddingRight: table && layout !== 'phone' && rail ? rail + 16 : undefined,
         }}
       >
         <div
@@ -155,6 +155,7 @@ export function TableNoticeHost() {
             table ? 'sm:max-w-[22.5rem]' : 'max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]',
           )}
         >
+          <div ref={headSlot} className="shrink-0 pb-2 empty:hidden" />
           <div className="-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2">
             <div ref={setFloatSlot} className="flex flex-col gap-2 has-[>:only-child]:min-h-0" />
           </div>

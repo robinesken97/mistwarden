@@ -328,7 +328,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const selectedTokenIds = useSelectedTokenIds();
   const selectedIdSet = useMemo(() => new Set(selectedTokenIds), [selectedTokenIds]);
   // Open stat block cards keep the rail's hint away (map/StatBlockCards.tsx).
-  const statCardsOpen = useStatBlockCards((s) => s.cards.length > 0);
+  const statCards = useStatBlockCards((s) => s.cards.length);
+  const statCardsOpen = statCards > 0;
   const prefersReducedMotion = useReducedMotion();
   // joinedEpoch is 0 until this connection has authenticated into the campaign,
   // and a new number after each rejoin. Anything that asks the server for map
@@ -6164,7 +6165,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             actions={actions}
             // Clear of the rings round it (a fixed gap on screen) and its line.
             anchor={{ x, top: top - TOKEN_RINGS_CLEARANCE - 4, bottom: bottom + TOKEN_RINGS_CLEARANCE + 4 }}
-            bounds={{ left: openArea.x, top: openArea.y, width: openArea.x + openArea.width - railPx - BAND_GAP, height: openArea.y + openArea.height }}
+            // Left of the rail and of the open stat blocks' column (22.5rem each, StatBlockCards), so no button of the bar lies under a card.
+            // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
+            bounds={{ left: openArea.x, top: openArea.y, width: openArea.x + openArea.width - railPx - BAND_GAP - (compact ? 0 : statCards * (22.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: openArea.y + openArea.height }}
           />
         );
       })()}
