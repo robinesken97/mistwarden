@@ -162,12 +162,12 @@ describe('CombatEventSchema', () => {
       spell: { id: 's-fireball', name: 'Fireball', slotLevel: 3 }, onSuccess: { damage: 'half', from: 'spell' },
       damage: { rollId: 'r3', parts: [{ amount: 28, type: 'fire' }], total: 28 },
       targets: [
-        { creature: goblin, roll: { rollId: 'r4', total: 17, face: 15 }, outcome: 'success', damage: { amount: 7, applied: true, half: true, defenses: ['resistance'] } },
+        { creature: goblin, roll: { rollId: 'r4', total: 17, face: 15 }, outcome: 'success', damage: { amount: 7, told: 3, applied: true, half: true, defenses: ['resistance'] } },
         { creature: fighter, roll: { rollId: 'r5', total: 6, face: 4 }, outcome: 'fail', damage: { amount: 28, applied: false, defenses: [] }, consequences: [{ kind: 'condition', condition: 'prone', status: 'proposed' }] },
       ],
     };
     const parsed = CombatEventSchema.parse(event);
-    expect(parsed.targets[0].damage).toMatchObject({ amount: 7, half: true, defenses: ['resistance'] });
+    expect(parsed.targets[0].damage).toMatchObject({ amount: 7, told: 3, half: true, defenses: ['resistance'] });
     expect(parsed.targets[1].consequences).toEqual([{ kind: 'condition', condition: 'prone', status: 'proposed' }]);
   });
 

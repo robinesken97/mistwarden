@@ -363,13 +363,16 @@ export function withCurrentHp<T>(data: T, current: number | null): T {
 }
 
 /**
- * withConcentrationSave for a change a player typed: the damage is what they see lost, counted from the current hit points
- * they were `shown` (cappedForPlayers). Null, or no lower than the stored ones, is the plain rule. `next` itself where no save is owed.
+ * withConcentrationSave where the players are `shown` lower current hit points than the stored ones (cappedForPlayers; null,
+ * or no lower, is the plain rule). A change a player typed, and any that leaves 0, counts what they see lost. Any other
+ * (`byTable`: the GM's or the app's) counts what was lost, and its save is hidden from the players where that is not what
+ * they see. `next` itself where no save is owed.
  */
-export function withConcentrationSaveAsShown<T>(stored: unknown, next: T, shown: number | null): T {
+export function withConcentrationSaveAsShown<T>(stored: unknown, next: T, shown: number | null, byTable: boolean): T {
   const current = (sheet: unknown) => (sheet as { hp?: { current?: unknown } } | null)?.hp?.current;
   const [was, now] = [current(stored), current(next)];
   if (shown === null || typeof was !== 'number' || typeof now !== 'number' || shown >= was) return withConcentrationSave(stored, next);
+  if (byTable && now > 0) return withConcentrationSave(stored, next, now !== was);
   const seen = withCurrentHp(next, Math.min(now, shown));
   const owing = withConcentrationSave(withCurrentHp(stored, shown), seen);
   return owing === seen ? next : withCurrentHp(owing, now);

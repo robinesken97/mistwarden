@@ -54,10 +54,10 @@ export interface PendingHeal {
   amount: number;
 }
 
-/** After damage while concentrating: the save that keeps it, and how it went once rolled. */
+/** After damage while concentrating: the save that keeps it, and how it went once rolled. A hidden save's numbers are the GM's. */
 export interface ConcentrationCheck {
-  dc: number;
-  damage: number;
+  dc?: number;
+  damage?: number;
   spell: string;
   result?: { total: number; passed: boolean };
 }

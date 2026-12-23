@@ -8,7 +8,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import GalleryPanel, { galleryFoldedKey, galleryFolders, nameList, swapFolder } from '../GalleryPanel';
+import GalleryPanel, { galleryFoldedKey, nameList } from '../GalleryPanel';
+import { galleryFolders, swapFolder } from '@/utils/handouts';
 import type { GalleryPicture } from '@/types';
 import { waitForDialogFocus } from '@/test/dialogFocus';
 
