@@ -108,6 +108,8 @@ export interface MenuLook {
   align?: 'end';
   /** The log's Saved menu (sketch leiste-neu): 240 px wide, 4 px inside, the hints 14 px, a rule 4 px from the rows. */
   tight?: boolean;
+  /** The log's Send to menu (same sketch): 232 px wide, 4 px inside, each group's name in 14 px muted words under such a rule. */
+  captions?: boolean;
 }
 
 /** The search field's air from the frame (the panel's 6 px padding pulled back). */
@@ -272,7 +274,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
           'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-base text-ink',
-          tight ? 'w-60 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
+          look?.captions ? 'w-58 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : tight ? 'w-60 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
           // Clear of the 48 px fade a floating menu draws at an end with more past it.
           inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',
           !inline && scrollFade(more, { axis: 'y' })
@@ -295,7 +297,12 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           const lone = dots && !it.hint && !it.icon;
           return (
             <Fragment key={i}>
-              {heading !== undefined && (compact ? (
+              {heading !== undefined && (look?.captions ? (
+                <div aria-hidden="true" className="col-span-full">
+                  {i !== firstShown && <div className="my-1 border-t border-(--row-rule)" />}
+                  <p className="px-3 pt-1.5 pb-0.5 text-sm leading-5 text-ink-muted">{heading}</p>
+                </div>
+              ) : compact ? (
                 // The group break (GROUP_HEAD).
                 <div aria-hidden="true" className={cn(GROUP_HEAD, SUB_TO_ROW[look?.subGap ?? 12], i === firstShown ? (search ? cn(GROUP_LINE, 'mt-4') : 'pt-1.5') : cn(GROUP_LINE, AFTER_ROW))}>
                   <BlockHeader as="div" tone="menu" size={16}>{heading}</BlockHeader>
@@ -318,7 +325,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 className={cn(
                   'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   // Two lines (both trimmed to their ink) keep the air a one-line row has over and under its words, which a break counts on.
-                  it.line ? 'py-3 pointer-coarse:py-4' : 'py-1.5',
+                  // In the captioned list 8 px hold a name that wraps inside the fill; one line stays 32 (44) px.
+                  it.line ? 'py-3 pointer-coarse:py-4' : look?.captions ? 'py-2' : 'py-1.5',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
                   grouped && UNDER_HEADS,

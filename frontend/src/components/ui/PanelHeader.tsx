@@ -60,7 +60,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
   if (Icon) {
     return (
       // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
-      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4', rule && 'border-b border-hairline', className)}>
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4 max-[350px]:has-[[data-head-actions]>:nth-child(3)]:gap-2', rule && 'border-b border-hairline', className)}>
         {/* 44 px, as the approved frame sketch draws a panel's head (app-rahmen, 22.12.); a dialog's and a prompt's tile is 40. */}
         <TitleTile icon={Icon} className="size-11!" />
         {/* The approved frame sketches draw this head with the platform's own font smoothing, which is heavier than the body's on a Mac. */}
@@ -74,8 +74,10 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
           {subtitle != null && <p className={cn('break-words text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
         </div>
         {/* 44 px boxes 4 px apart, as the frame sketch, also where the caller's button is 40. They take 40 px of height (-my-0.5), so they
-            never decide the head's height: that is the tile, 16 px from the top and from the line under it. */}
-        {actions != null && <div className="-my-0.5 flex shrink-0 items-center gap-u4 [&>button]:size-11">{actions}</div>}
+            never decide the head's height: that is the tile, 16 px from the top and from the line under it.
+            On the narrowest phones three of them close up, so that the line under the title stays one line; the tile's
+            12 px to the title stay longer, as long as that line fits with them (the log's down to 346 px). */}
+        {actions != null && <div data-head-actions="" className="-my-0.5 flex shrink-0 items-center gap-u4 [&>button]:size-11 max-[374px]:has-[>:nth-child(3)]:-mx-2 max-[374px]:has-[>:nth-child(3)]:gap-0">{actions}</div>}
       </div>
     );
   }
