@@ -69,13 +69,19 @@ async function titleOf(id: string): Promise<string> {
 async function openNote(id: string) {
   const title = await titleOf(id);
   // The row is there once the list has been read.
-  const row = await screen.findByRole('button', { name: (name) => name.startsWith(title) });
+  const row = await screen.findByRole('button', { name: `Open ${title}` });
   fireEvent.click(row);
   await waitFor(() => expect(getNote).toHaveBeenCalledWith('camp-1', id));
   // openNote clears its loading flag on a zero-delay timer.
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });
+}
+
+/** A choice of the "+" menu. */
+async function add(what: 'New note' | 'New session note') {
+  fireEvent.click(await screen.findByRole('button', { name: 'Add' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: what }));
 }
 
 /** A note opens rendered when it has text; the pencil puts it in the editor. */
@@ -189,7 +195,8 @@ describe('PersonalNotes autosave', () => {
       await vi.advanceTimersByTimeAsync(200);
     });
 
-    fireEvent.click(screen.getByLabelText('Delete note'));
+    fireEvent.click(screen.getByRole('button', { name: 'More for First' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(deleteNote).toHaveBeenCalledWith('camp-1', 'n1'));
 
@@ -235,7 +242,7 @@ describe('PersonalNotes autosave', () => {
 
       rename('Renamed');
       fireEvent.click(screen.getByRole('button', { name: 'All notes' }));
-      expect(screen.getByRole('button', { name: (name) => name.startsWith('Renamed') })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Open Renamed' })).toBeInTheDocument();
     });
 
     it('keeps a rename that has not been saved yet when the panel closes', async () => {
@@ -295,8 +302,8 @@ describe('in the compact layout', () => {
   it('sizes its icon buttons for a finger', async () => {
     listNotes.mockResolvedValue({ notes: [] });
     const { unmount } = render(<LayoutProvider compact><PersonalNotes /></LayoutProvider>);
-    const compactButton = await screen.findByRole('button', { name: 'New note' });
-    expect(compactButton.className.split(/\s+/)).toEqual(expect.arrayContaining(['touch-hit', 'pointer-coarse:size-9']));
+    // 44 px drawn, whatever the pointer.
+    expect((await screen.findByRole('button', { name: 'Add' })).className.split(/\s+/)).toContain('size-11');
     unmount();
   });
 });
@@ -365,7 +372,7 @@ describe('AI writing help', () => {
 });
 
 /** The names of the note rows on screen, top to bottom. */
-const titles = () => Array.from(document.querySelectorAll('li > button > span:nth-child(2) > span:first-child')).map((e) => e.textContent);
+const titles = () => Array.from(document.querySelectorAll('.row-title')).map((e) => e.textContent);
 
 // Mistwarden, 2026-12-05: notes in folders.
 describe('PersonalNotes folders', () => {
@@ -379,22 +386,19 @@ describe('PersonalNotes folders', () => {
     getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, id === 'n2' ? 'Second' : 'Third', ''), folder: 'Act I' } }));
   });
 
-  it('lists each folder with its notes in the order sent, then the notes in no folder, and moves the open one down', async () => {
+  it('lists the notes in no folder first, then each folder with its notes in the order sent, and moves one down', async () => {
     render(<PersonalNotes />);
     await screen.findByText('First');
-    // No folder comes last, under its heading.
-    expect(titles()).toEqual(['Second', 'Third', 'First']);
-    const heading = screen.getByRole('heading', { name: 'No folder' });
-    expect(heading.compareDocumentPosition(screen.getByText('Third')) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(titles()).toEqual(['First', 'Second', 'Third']);
+    const heading = screen.getByRole('button', { name: 'No folder, 1 note' });
     expect(heading.compareDocumentPosition(screen.getByText('First')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     // Only folders with a note in them, each with its count.
     expect(screen.getByRole('button', { name: 'Act I, 2 notes' })).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.queryByRole('button', { name: /^Arc C/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Act I \/ Arc C/ })).toBeNull();
 
-    await openNote('n2');
     fireEvent.click(screen.getByRole('button', { name: 'More for Second' }));
     const menu = screen.getByRole('menu', { name: 'More for Second' });
-    expect(within(menu).getByRole('menuitem', { name: 'Move up (already first)' })).toBeDisabled();
+    expect(within(menu).getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));
     await waitFor(() => expect(updateNote).toHaveBeenCalledWith('camp-1', 'n2', { position: 1 }));
   });
@@ -413,19 +417,16 @@ describe('PersonalNotes folders', () => {
     expect(titles()).toEqual(['First']);
   });
 
-  it('shows nested folders as nested groups', async () => {
+  it('names a nested folder by its path, and a folded folder hides the ones in it', async () => {
     listNotes.mockResolvedValue({
       notes: [filed('n1', 'Deep', 'Act I/Arc C/Scenes'), filed('n2', 'Mid', 'Act I')],
       folders: ['Act I', 'Act I/Arc C', 'Act I/Arc C/Scenes'],
     });
     render(<PersonalNotes />);
-    const scenes = await screen.findByRole('button', { name: 'Scenes, 1 note' });
+    await screen.findByRole('button', { name: 'Act I / Arc C / Scenes, 1 note' });
     expect(screen.getByRole('button', { name: 'Act I, 2 notes' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Arc C, 1 note' })).toBeInTheDocument();
-    // Scenes sits inside the groups of Arc C and Act I, which fold it away with them.
-    expect(scenes.closest('div.border-l')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Arc C, 1 note' }));
-    expect(screen.queryByRole('button', { name: 'Scenes, 1 note' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Act I / Arc C, 1 note' }));
+    expect(screen.queryByRole('button', { name: 'Act I / Arc C / Scenes, 1 note' })).toBeNull();
     expect(titles()).toEqual(['Mid']);
   });
 
@@ -433,14 +434,14 @@ describe('PersonalNotes folders', () => {
     const createNote = api.createNote as ReturnType<typeof vi.fn>;
     createNote.mockResolvedValue({ note: { ...full('n4', 'Untitled note', ''), folder: 'Act I' } });
     render(<PersonalNotes />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More for folder Act I' }));
-    fireEvent.click(within(screen.getByRole('menu', { name: 'More for folder Act I' })).getByRole('menuitem', { name: 'New note here' }));
+    fireEvent.contextMenu(await screen.findByRole('button', { name: 'Act I, 2 notes' }));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'More for Act I' })).getByRole('menuitem', { name: 'New note here' }));
     await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I', 'note'));
     // A new note starts in the editor.
     expect(await screen.findByLabelText('Note content')).toHaveValue('');
 
     fireEvent.click(screen.getByRole('button', { name: 'All notes' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'New note' }));
+    await add('New note');
     await waitFor(() => expect(createNote).toHaveBeenLastCalledWith('camp-1', 'Untitled note', '', 'Act I', 'note'));
   });
 
@@ -450,13 +451,15 @@ describe('PersonalNotes folders', () => {
     listNotes.mockResolvedValue({ notes: [filed('n2', 'Second', 'Act I'), filed('n3', 'Third', 'Act II')], folders: ['Act I', 'Act II'] });
     getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, 'Third', 'text'), folder: 'Act II' } }));
     render(<PersonalNotes />);
-    // Nothing opened or used yet: the first folder, named on the button.
-    expect(await screen.findByRole('button', { name: 'New note' })).toHaveAttribute('title', 'New note in Act I');
+    // Nothing opened or used yet: the first folder.
+    await screen.findByText('Third');
+    await add('New note');
+    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act I', 'note'));
+    fireEvent.click(await screen.findByRole('button', { name: 'All notes' }));
     await openNote('n3');
     fireEvent.click(screen.getByRole('button', { name: 'All notes' }));
-    expect(screen.getByRole('button', { name: 'New note' })).toHaveAttribute('title', 'New note in Act II');
-    fireEvent.click(screen.getByRole('button', { name: 'New note' }));
-    await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', 'Act II', 'note'));
+    await add('New note');
+    await waitFor(() => expect(createNote).toHaveBeenLastCalledWith('camp-1', 'Untitled note', '', 'Act II', 'note'));
   });
 
   it('puts a new note at the root only where there are no folders', async () => {
@@ -464,24 +467,24 @@ describe('PersonalNotes folders', () => {
     createNote.mockResolvedValue({ note: { ...full('n4', 'Untitled note', ''), folder: null } });
     listNotes.mockResolvedValue({ notes: [filed('n1', 'First', null)], folders: [] });
     render(<PersonalNotes />);
-    fireEvent.click(await screen.findByRole('button', { name: 'New note' }));
+    await screen.findByText('First');
+    await add('New note');
     await waitFor(() => expect(createNote).toHaveBeenCalledWith('camp-1', 'Untitled note', '', null, 'note'));
-    // The notes in no folder have no heading where there is no folder beside them.
-    expect(screen.queryByRole('heading', { name: 'No folder' })).toBeNull();
   });
 
-  it('shows No folder only when it holds notes, in any tab, and never says Top level', async () => {
+  it('shows No folder only when it holds notes, under every filter, and never says Top level', async () => {
     listNotes.mockResolvedValue({
       notes: [filed('n1', 'Filed', 'Act I'), { ...filed('s1', 'Session filed', 'Places'), kind: 'session' }, { ...filed('s2', 'Session loose', null), kind: 'session' }],
       folders: ['Act I', 'Places'],
     });
     render(<PersonalNotes />);
     await screen.findByText('Filed');
-    expect(screen.queryByRole('heading', { name: 'No folder' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: 'Notes' }));
+    expect(screen.queryByRole('button', { name: /^No folder/ })).toBeNull();
     expect(screen.queryByText(/top level/i)).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: 'Sessions' }));
-    expect(screen.getByRole('heading', { name: 'No folder' })).toBeInTheDocument();
-    expect(titles()).toEqual(['Session filed', 'Session loose']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Session notes' }));
+    expect(screen.getByRole('button', { name: 'No folder, 1 note' })).toBeInTheDocument();
+    expect(titles()).toEqual(['Session loose', 'Session filed']);
     expect(screen.queryByText(/top level/i)).toBeNull();
   });
 
@@ -490,9 +493,8 @@ describe('PersonalNotes folders', () => {
     getNote.mockResolvedValue({ note: { ...full('n1', 'First', 'text'), folder: null } });
     render(<PersonalNotes />);
     await screen.findByText('First');
-    await openNote('n1');
     fireEvent.click(screen.getByRole('button', { name: 'More for First' }));
-    fireEvent.click(within(screen.getByRole('menu', { name: 'More for First' })).getByRole('menuitem', { name: 'Move to folder…' }));
+    fireEvent.click(within(screen.getByRole('menu', { name: 'More for First' })).getByRole('menuitem', { name: 'Move to folder' }));
     const dialog = await screen.findByRole('dialog');
     const none = within(dialog).getByRole('button', { name: 'No folder' });
     expect(none).toHaveAttribute('aria-pressed', 'false');
@@ -510,9 +512,9 @@ describe('PersonalNotes folders', () => {
     orderNoteFolders.mockResolvedValue({ folders: ['Act II', 'Act I'] });
     listNotes.mockResolvedValue({ notes: [filed('n2', 'Second', 'Act I'), filed('n3', 'Third', 'Act II')], folders: ['Act I', 'Act II'] });
     render(<PersonalNotes />);
-    fireEvent.click(await screen.findByRole('button', { name: 'More for folder Act I' }));
-    const menu = screen.getByRole('menu', { name: 'More for folder Act I' });
-    expect(within(menu).getByRole('menuitem', { name: 'Move up (already first)' })).toBeDisabled();
+    fireEvent.contextMenu(await screen.findByRole('button', { name: 'Act I, 1 note' }));
+    const menu = screen.getByRole('menu', { name: 'More for Act I' });
+    expect(within(menu).getByRole('menuitem', { name: 'Move up' })).toBeDisabled();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move down' }));
     await waitFor(() => expect(orderNoteFolders).toHaveBeenCalledWith('camp-1', ['Act II', 'Act I']));
   });
@@ -522,7 +524,7 @@ describe('PersonalNotes folders', () => {
     await screen.findByText('First');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search notes' }), { target: { value: 'thi' } });
     expect(titles()).toEqual(['Third']);
-    expect(screen.getByRole('list', { name: 'Search results' })).toHaveTextContent('Act I');
+    expect(screen.getByRole('button', { name: 'Open Third' }).closest('.row')).toHaveTextContent('Act I');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search notes' }), { target: { value: 'zzz' } });
     expect(screen.getByText('No note is named like that.')).toBeInTheDocument();
   });
@@ -557,91 +559,101 @@ describe('PersonalNotes reads rendered', () => {
   });
 });
 
-// Mistwarden, 2026-12-12: Notes and Sessions, both private. The GM's lore is on the Documents tab.
+// Mistwarden, 2026-12-23: My notes holds the private notes and session notes, filtered by kind.
 describe('PersonalNotes kinds', () => {
   const of = (id: string, title: string, kind: 'note' | 'lore' | 'session', extra: Partial<PersonalNoteSummary> = {}): PersonalNoteSummary =>
     ({ ...summary(id, title), kind, folder: null, sortIndex: null, ...extra });
   const createNote = api.createNote as ReturnType<typeof vi.fn>;
-  const tab = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+  const show = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
 
   beforeEach(() => {
     listNotes.mockResolvedValue({
-      notes: [of('n1', 'A note', 'note'), of('l1', 'The Mist', 'lore'), of('s1', 'Session 1 — 4 Dec 2026', 'session'), of('s2', 'Session 2 — 11 Dec 2026', 'session')],
+      notes: [of('n1', 'A note', 'note'), of('l1', 'The Mist', 'lore'), of('s1', 'Session 1, 4 Dec 2026', 'session'), of('s2', 'Session 2, 11 Dec 2026', 'session')],
       folders: [],
     });
     getNote.mockImplementation((_c: string, id: string) => Promise.resolve({ note: { ...full(id, id, `body of ${id}`), kind: 'lore' } }));
   });
 
-  it('has two tabs, shows only the notes of the chosen kind, and remembers the choice per campaign', async () => {
+  it('has the tabs My notes and Sessions, and Drafts for the DM alone', async () => {
     const { unmount } = render(<PersonalNotes />);
-    await waitFor(() => expect(titles()).toEqual(['A note', 'The Mist']));
-    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Notes', 'Sessions']);
-    tab('Sessions');
-    expect(titles()).toEqual(['Session 1 — 4 Dec 2026', 'Session 2 — 11 Dec 2026']);
+    await screen.findByText('A note');
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['My notes', 'Sessions']);
+    unmount();
+    me.role = 'GM';
+    render(<PersonalNotes />);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['My notes', 'Sessions', 'Drafts']);
+  });
+
+  it('filters by kind and remembers the choice per campaign', async () => {
+    const { unmount } = render(<PersonalNotes />);
+    await waitFor(() => expect(titles()).toHaveLength(4));
+    expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['All', 'Notes', 'Session notes']);
+    show('Session notes');
+    expect(titles()).toEqual(['Session 1, 4 Dec 2026', 'Session 2, 11 Dec 2026']);
     expect(window.localStorage.getItem('mistwarden.notes.kind.camp-1')).toBe('session');
 
     unmount();
     render(<PersonalNotes />);
     await waitFor(() => expect(titles()).toHaveLength(2));
-    expect(screen.getByRole('radio', { name: 'Sessions' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Session notes' })).toBeChecked();
+    show('Notes');
+    expect(titles()).toEqual(['A note', 'The Mist']);
+    expect(window.localStorage.getItem('mistwarden.notes.kind.camp-1')).toBe('notes');
   });
 
-  it('lists a lore note a player wrote with their notes, private as before', async () => {
-    render(<PersonalNotes />);
-    await waitFor(() => expect(titles()).toEqual(['A note', 'The Mist']));
-  });
-
-  it("leaves the DM's lore to the Documents tab, and lists no shared lore of the DM's to a player", async () => {
+  it("leaves the DM's lore to Handouts, and lists what the DM shares with a player, read-only", async () => {
     me.role = 'GM';
     const { unmount } = render(<PersonalNotes />);
-    await waitFor(() => expect(titles()).toEqual(['A note']));
+    await waitFor(() => expect(titles()).toEqual(['A note', 'Session 1, 4 Dec 2026', 'Session 2, 11 Dec 2026']));
     unmount();
     me.role = null;
-    listNotes.mockResolvedValue({ notes: [of('n1', 'A note', 'note'), of('g1', 'Mist history', 'lore', { shared: true, fromGm: true })], folders: [] });
+    listNotes.mockResolvedValue({ notes: [of('n1', 'A note', 'note'), of('g1', 'Mist history', 'lore', { shared: true, fromGm: true, folder: 'DM only' })], folders: [] });
     render(<PersonalNotes />);
-    await waitFor(() => expect(titles()).toEqual(['A note']));
+    await waitFor(() => expect(titles()).toEqual(['A note', 'Mist history']));
+    expect(screen.getByRole('button', { name: 'Open Mist history' }).closest('.row')).toHaveTextContent('From the DM');
+    expect(screen.queryByRole('button', { name: 'More for Mist history' })).toBeNull();
+    expect(screen.queryByText('DM only')).toBeNull();
   });
 
-  it('a stored Lore tab opens on Notes', async () => {
+  it('a stored Lore tab opens on All', async () => {
     window.localStorage.setItem('mistwarden.notes.kind.camp-1', 'lore');
     render(<PersonalNotes />);
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'Notes' })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'All' })).toBeChecked());
   });
 
   it('treats a note with no kind as a note', async () => {
     listNotes.mockResolvedValue({ notes: [summary('n1', 'Old answer')], folders: [] });
     render(<PersonalNotes />);
-    await waitFor(() => expect(titles()).toEqual(['Old answer']));
+    await screen.findByText('Old answer');
+    show('Notes');
+    expect(titles()).toEqual(['Old answer']);
   });
 
   it('numbers a new session note and starts it from the template', async () => {
     createNote.mockResolvedValue({ note: { ...full('s3', 'x', ''), kind: 'session' } });
     render(<PersonalNotes />);
-    await waitFor(() => expect(titles()).toHaveLength(2));
-    tab('Sessions');
-    fireEvent.click(screen.getByRole('button', { name: 'New note' }));
+    await waitFor(() => expect(titles()).toHaveLength(4));
+    await add('New session note');
     await waitFor(() => expect(createNote).toHaveBeenCalled());
     const [, title, content, folder, kind] = createNote.mock.calls[0];
-    expect(title).toMatch(/^Session 3 — \d{1,2} [A-Z][a-z]{2} \d{4}$/);
+    expect(title).toMatch(/^Session 3, \d{1,2} [A-Z][a-z]{2} \d{4}$/);
     expect(content).toBe(SESSION_TEMPLATE);
     expect([folder, kind]).toEqual([null, 'session']);
     expect(await screen.findByLabelText('Note content')).toHaveValue('## Recap\n\n## Happened\n\n## Loose ends\n');
   });
 
   it('writes the date as the local day', () => {
-    expect(sessionTitle(0, new Date(2026, 11, 11))).toBe('Session 1 — 11 Dec 2026');
-    expect(sessionTitle(9, new Date(2026, 8, 3))).toBe('Session 10 — 3 Sep 2026');
+    expect(sessionTitle(0, new Date(2026, 11, 11))).toBe('Session 1, 11 Dec 2026');
+    expect(sessionTitle(9, new Date(2026, 8, 3))).toBe('Session 10, 3 Sep 2026');
   });
 
-  it('moves a note to Sessions from its menu, and offers no Lore', async () => {
+  it('changes a note to a session note from its menu, and offers no Lore', async () => {
     updateNote.mockResolvedValue({ note: full('n1', 'A note', '') });
     render(<PersonalNotes />);
-    await openNote('n1');
-    fireEvent.click(screen.getByRole('button', { name: 'More for n1' }));
-    const menu = screen.getByRole('menu', { name: 'More for n1' });
-    expect(within(menu).queryByRole('menuitem', { name: 'Move to Lore' })).toBeNull();
-    expect(within(menu).queryByRole('menuitem', { name: 'Move to Notes' })).toBeNull();
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Move to Sessions' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More for A note' }));
+    const menu = screen.getByRole('menu', { name: 'More for A note' });
+    expect(within(menu).queryByRole('menuitem', { name: /Lore/ })).toBeNull();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Change to session note' }));
     await waitFor(() => expect(updateNote).toHaveBeenCalledWith('camp-1', 'n1', { kind: 'session' }));
   });
 
@@ -651,11 +663,13 @@ describe('PersonalNotes kinds', () => {
       folders: ['Places', 'Places/Mist'],
     });
     render(<PersonalNotes />);
-    await waitFor(() => expect(titles()).toEqual(['A note']));
+    await screen.findByText('A note');
+    show('Notes');
+    expect(titles()).toEqual(['A note']);
     expect(screen.queryByRole('button', { name: /^Places/ })).toBeNull();
-    tab('Sessions');
+    show('Session notes');
     expect(screen.getByRole('button', { name: 'Places, 1 note' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Mist, 1 note' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Places / Mist, 1 note' })).toBeInTheDocument();
     expect(titles()).toEqual(['Session']);
   });
 });
@@ -673,23 +687,24 @@ describe('PersonalNotes only', () => {
     render(<PersonalNotes only={{ noteId: 'l1', edit: true, onClose }} />);
     const editor = await screen.findByLabelText('Note content');
     expect(editor).toHaveValue('text of l1');
-    expect(screen.queryByRole('radio')).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull();
     expect(screen.queryByRole('button', { name: 'More for The Mist' })).toBeNull();
     fireEvent.change(editor, { target: { value: 'new text' } });
     await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
     await waitFor(() => expect(updateNote).toHaveBeenCalledWith('camp-1', 'l1', expect.objectContaining({ content: 'new text' })));
-    fireEvent.click(screen.getByRole('button', { name: 'Back to documents' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onClose).toHaveBeenCalled();
   });
 
-  it.each([['its date', '2026-12-14T12:00:00.000Z', /^From the DM · 14 Dec/], ['no date where none is known', null, /^From the DM$/]])(
-    "says under a lore note of the DM's %s", async (_what, updatedAt, line) => {
-      const shared = lore('g1', { fromGm: true, shared: true, updatedAt });
+  it.each([['its date', '2026-12-14T12:00:00.000Z', true], ['no date where none is known', null, false]])(
+    "says under a lore note of the DM's %s", async (_what, updatedAt, dated) => {
+      const shared = lore('g1', { fromGm: true, shared: true, updatedAt: updatedAt as string });
       getNote.mockResolvedValue({ note: shared });
       listNotes.mockResolvedValue({ notes: [shared], folders: [] });
       render(<PersonalNotes only={{ noteId: 'g1', onClose: vi.fn() }} />);
       expect(await screen.findByText('text of g1')).toBeInTheDocument();
-      expect(screen.getByText(line)).toBeInTheDocument();
+      expect(screen.getByText('From the DM')).toBeInTheDocument();
+      expect(screen.queryByText(/^14 Dec/) !== null).toBe(dated);
     });
 
   it("reads a lore note of the DM's to a player, marked from the DM, and never writes it back", async () => {
@@ -697,10 +712,36 @@ describe('PersonalNotes only', () => {
     listNotes.mockResolvedValue({ notes: [], folders: [] });
     render(<PersonalNotes only={{ noteId: 'g1', onClose: vi.fn() }} />);
     expect(await screen.findByText('text of g1')).toBeInTheDocument();
-    expect(screen.getByText('from the DM')).toBeInTheDocument();
+    expect(screen.getByText('From the DM')).toBeInTheDocument();
     expect(screen.queryByLabelText('Note content')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Delete note' })).toBeNull();
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
     expect(updateNote).not.toHaveBeenCalled();
+  });
+
+  it('reads the open note again when its row changes, and never over text being typed', async () => {
+    getNote.mockResolvedValue({ note: lore('g1', { fromGm: true, shared: true }) });
+    listNotes.mockResolvedValue({ notes: [], folders: [] });
+    const onClose = vi.fn();
+    const { rerender } = render(<PersonalNotes only={{ noteId: 'g1', stamp: 'a', onClose }} />);
+    expect(await screen.findByText('text of g1')).toBeInTheDocument();
+    getNote.mockResolvedValue({ note: lore('g1', { fromGm: true, shared: true, content: 'new words' }) });
+    rerender(<PersonalNotes only={{ noteId: 'g1', stamp: 'b', onClose }} />);
+    expect(await screen.findByText('new words')).toBeInTheDocument();
+  });
+
+  it('leaves the DM\'s editor alone when the row changes', async () => {
+    me.role = 'GM';
+    listNotes.mockResolvedValue({ notes: [{ ...summary('l1', 'The Mist'), kind: 'lore' }], folders: [] });
+    getNote.mockResolvedValue({ note: lore('l1') });
+    const onClose = vi.fn();
+    const { rerender } = render(<PersonalNotes only={{ noteId: 'l1', edit: true, stamp: 'a', onClose }} />);
+    const editor = await screen.findByLabelText('Note content');
+    fireEvent.change(editor, { target: { value: 'half typed' } });
+    getNote.mockClear();
+    rerender(<PersonalNotes only={{ noteId: 'l1', edit: true, stamp: 'b', onClose }} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(getNote).not.toHaveBeenCalled();
+    expect(editor).toHaveValue('half typed');
   });
 });

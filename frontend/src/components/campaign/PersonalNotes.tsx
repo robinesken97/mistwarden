@@ -38,34 +38,47 @@
  * come last, under "No folder", and only when there are any.
  *
  * Mistwarden, 2026-12-12: Notes is what you write yourself, so the Lore tab
- * is gone: the GM's lore is read and edited on the Documents tab, which opens
- * it here with `only` (the one note, in the editor or read-only, and "back" to
- * the list it came from). A lore note a player wrote stays theirs and is listed
- * with their notes, as it is private; the data is not changed.
+ * is gone: the GM's lore is read and edited from Handouts, which opens it here
+ * with `only` (the one note, in the editor or read-only, and "back" to the list
+ * it came from). A lore note a player wrote stays theirs and is listed with
+ * their notes, as it is private; the data is not changed.
+ *
+ * Mistwarden, 2026-12-23: tabs My notes, Sessions (the past sessions, for every
+ * role) and, for the DM, Drafts. My notes filters All, Notes, Session notes, and
+ * draws flat folder groups and rows as Handouts does (panelList). The DM's lore
+ * shared with a player is listed among their notes, read-only and in no folder.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from '@/components/common/Markdown';
-import { NotebookPen, Plus, Trash2, Eye, Pencil, Loader2, Folder, FolderInput, FilePlus, ArrowUp, ArrowDown, ArrowLeft, Ellipsis, BookOpen, ScrollText, ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { CalendarDays, ChevronLeft, Ellipsis, Eye, Loader2, NotebookPen, Pencil, Plus, ScrollText, Sparkles } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import { IconButton, Input, StatusPill, Textarea } from '@/components/ui';
+import Button from '@/components/ui/Button';
+import { Input, Textarea } from '@/components/ui';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { Row, RowGroup } from '@/components/ui/Row';
+import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { useOpenNote } from './AiWriteCard';
 import AiDraftsList from '@/components/ai/AiDraftsList';
 import SessionSummaryHelp from '@/components/ai/SessionSummaryHelp';
 import ScenesMenu from './ScenesMenu';
 import MoveToFolderDialog from './MoveToFolderDialog';
+import SessionHistory, { type RecapDrafts } from './SessionHistory';
+import { HandoutRing } from './HandoutsDialogs';
+import { LibraryScroll } from './LibraryScroll';
+import { CAP, CHOSEN, FolderHead, LIST_SCROLL, ListSearch, MORE, NONE, PLUS_BUTTON, RowMore, SEGMENTS, useRowMenu } from './panelList';
 import type { MenuItem } from '@/components/ui/menu';
-import { folderName, folderOrderAfterMove, matchesSearch, positionAfterMove } from '@/utils/folders';
+import { folderOrderAfterMove, matchesSearch, positionAfterMove } from '@/utils/folders';
+import { handoutDate, timeGroups } from '@/utils/handouts';
+import { groupThousands } from '@/utils/itemCost';
 import { cn } from '@/utils/cn';
-import type { NoteKind, PersonalNoteSummary } from '@/types';
+import type { PersonalNoteSummary } from '@/types';
 import '@/styles/note-markdown.css';
-import { TITLE_FACE } from '@/components/ui/PanelHeader';
 
 /** Matches the server's cap; the counter turns amber as it is approached. */
 const MAX_CONTENT = 100_000;
@@ -73,48 +86,34 @@ const MAX_CONTENT = 100_000;
 /** How long to wait after the last keystroke before saving. */
 const SAVE_DEBOUNCE_MS = 1200;
 
-const KINDS: readonly (readonly [NoteKind, string])[] = [['note', 'Notes'], ['session', 'Sessions']];
-const KIND_ICON = { note: NotebookPen, lore: ScrollText, session: ScrollText } as const;
-const NEW_TITLE: Record<NoteKind, string> = { note: 'Untitled note', lore: 'Untitled lore', session: '' };
+/** What the list shows: everything, the notes, or the session notes. */
+type Filter = 'all' | 'note' | 'session';
+const FILTERS = [['all', 'All'], ['note', 'Notes'], ['session', 'Session notes']] as const;
+type Tab = 'mine' | 'sessions' | 'drafts';
+const TABS: HeadTab<Tab>[] = [{ id: 'mine', label: 'My notes', icon: NotebookPen }, { id: 'sessions', label: 'Sessions', icon: CalendarDays }];
+const DM_TABS: HeadTab<Tab>[] = [...TABS, { id: 'drafts', label: 'Drafts', icon: Sparkles }];
 
 /** What a new session note starts with. */
 export const SESSION_TEMPLATE = '## Recap\n\n## Happened\n\n## Loose ends\n';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "Session 3 — 11 Dec 2026", for the third session note, on the day's local date. */
+/** "Session 3, 11 Dec 2026", for the third session note, on the day's local date. */
 export const sessionTitle = (existing: number, now = new Date()): string =>
-  `Session ${existing + 1} — ${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
+  `Session ${existing + 1}, ${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`;
 
-const kindKey = (campaignId: string) => `mistwarden.notes.kind.${campaignId}`;
-const storedKind = (campaignId: string | undefined): NoteKind => {
-  const stored = campaignId ? optionalStorage.getItem(kindKey(campaignId)) : null;
-  return stored === 'session' ? stored : 'note';
+/** The filter is kept per campaign under the key of the old tabs: their 'session' still opens the session notes. */
+const filterKey = (campaignId: string) => `mistwarden.notes.kind.${campaignId}`;
+const storedFilter = (campaignId: string | undefined): Filter => {
+  const stored = campaignId ? optionalStorage.getItem(filterKey(campaignId)) : null;
+  return stored === 'session' ? 'session' : stored === 'notes' ? 'note' : 'all';
 };
 
-/** The note folders folded in a campaign's tab, kept per device. */
-const foldedKey = (campaignId: string, kind: NoteKind) => `mistwarden.noteFolders.${campaignId}.${kind}`;
+/** The note folders folded in a campaign, kept per device. */
+const foldedKey = (campaignId: string) => `mistwarden.noteFolders.${campaignId}.note`;
 
-/** The folder a new note goes into, in a campaign's tab, kept per device. */
-const lastFolderKey = (campaignId: string, kind: NoteKind) => `mistwarden.noteFolderLast.${campaignId}.${kind}`;
-
-/** "11 Dec", with the year when it is not this one. */
-const shortDate = (iso: string, now = new Date()): string => {
-  const d = new Date(iso);
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`;
-};
-
-/** A ⋯ button's look, the size of the row's other icon buttons. */
-const MORE_BUTTON =
-  // The New note button's box (IconButton), its 44-px hit area on touch too, so the rows end flush.
-  'touch-hit inline-flex size-8 pointer-coarse:size-9 shrink-0 items-center justify-center rounded-[10px] border border-transparent text-ink-muted hover:bg-ink/5 hover:text-ink ' +
-  'focus-visible:outline-2 focus-visible:outline-brand aria-expanded:border-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink';
-
-/** Move up and Move down, each disabled at its end. */
-const moveRows = (up: (() => void) | null, down: (() => void) | null): MenuItem[] => [
-  { kind: 'command', id: 'move-up', label: 'Move up', icon: ArrowUp, run: () => up?.(), busy: { active: !up, label: 'Move up (already first)' } },
-  { kind: 'command', id: 'move-down', label: 'Move down', icon: ArrowDown, run: () => down?.(), busy: { active: !down, label: 'Move down (already last)' } },
-];
+/** The folder a new note goes into, kept per device. */
+const lastFolderKey = (campaignId: string) => `mistwarden.noteFolderLast.${campaignId}.note`;
 
 /** A note at a point in time, tagged with which note it is. */
 interface NoteSnapshot {
@@ -133,31 +132,33 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
   );
 }
 
-/** Opens one note and nothing else, as the Documents tab does: `edit` starts in the editor, `onClose` is "back". */
-export interface OnlyNote { noteId: string; edit?: boolean; back?: string; onClose: () => void }
+/**
+ * Opens one note and nothing else, as Handouts does: `edit` starts in the editor, `onClose` is "back", and a change of
+ * `stamp` (the row's date) reads the open note again.
+ */
+export interface OnlyNote { noteId: string; edit?: boolean; back?: string; stamp?: string | null; onClose: () => void }
 
-export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
+export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; headSlot?: HTMLElement | null } = {}) {
   const { campaign, userRole } = useCampaign();
   const campaignId = campaign?.id;
   const isGm = userRole === 'GM';
   const inOnly = only !== undefined;
   const onlyEdit = only?.edit === true;
-  const [kind, setKind] = useState<NoteKind>(() => storedKind(campaignId));
-  /** The DM's list of what the AI wrote for players, in place of a tab's notes. */
-  const [showDrafts, setShowDrafts] = useState(false);
-  useEffect(() => { setKind(storedKind(campaignId)); }, [campaignId]);
+  const [tab, setTab] = useState<Tab>('mine');
+  const [filter, setFilter] = useState<Filter>(() => storedFilter(campaignId));
+  useEffect(() => { setFilter(storedFilter(campaignId)); }, [campaignId]);
 
   const [notes, setNotes] = useState<PersonalNoteSummary[]>([]);
   /** The writer's folders in order. */
   const [folders, setFolders] = useState<string[]>([]);
   const [search, setSearch] = useState('');
-  /** The folders folded in this tab, kept per device. */
+  /** The folders folded, kept per device; '' is "No folder". */
   const [folded, setFolded] = useState<Set<string>>(new Set());
   /** The folder a new note goes into: the last one opened, folded or made a note in, kept per device. */
   const [lastFolder, setLastFolder] = useState<string | null>(null);
   /** The note being fetched, which its row shows. */
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [movingNote, setMovingNote] = useState(false);
+  const [movingId, setMovingId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [content, setContent] = useState('');
   const [title, setTitle] = useState('');
@@ -166,10 +167,13 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState<{ id: string; title: string } | null>(null);
   /** The GM's shared lore is read-only for the players it is shared with. */
   const [openFromGm, setOpenFromGm] = useState(false);
   const readOnly = openFromGm || notes.find((n) => n.id === selectedId)?.fromGm === true;
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
+  // Held here: the Sessions tab goes away when another is chosen.
+  const recapDrafts: RecapDrafts = useState<Record<string, string>>({});
 
   /** A note's text at a moment in time — what is in the editor, or what the server has. */
   const [savedSnapshot, setSavedSnapshot] = useState<NoteSnapshot | null>(null);
@@ -206,13 +210,13 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   useEffect(() => {
     if (!campaignId) return;
     try {
-      const stored: unknown = JSON.parse(optionalStorage.getItem(foldedKey(campaignId, kind)) ?? '[]');
+      const stored: unknown = JSON.parse(optionalStorage.getItem(foldedKey(campaignId)) ?? '[]');
       setFolded(new Set(Array.isArray(stored) ? stored.filter((f): f is string => typeof f === 'string') : []));
     } catch {
       setFolded(new Set());
     }
-    setLastFolder(optionalStorage.getItem(lastFolderKey(campaignId, kind)) || null);
-  }, [campaignId, kind]);
+    setLastFolder(optionalStorage.getItem(lastFolderKey(campaignId)) || null);
+  }, [campaignId]);
 
   // The panel stays mounted while another tab is shown, so read the list again
   // each time it comes back: the GM may have shared or unshared lore meanwhile,
@@ -223,11 +227,11 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) { firstRun.current = false; return; }
-    if (!onScreen) return;
+    if (!onScreen || inOnly) return;
     void loadList().then((fetched) => {
       if (openRef.current && fetched && !fetched.some((n) => n.id === openRef.current)) deselect();
     });
-  }, [onScreen, loadList]);
+  }, [onScreen, loadList, inOnly]);
 
   /**
    * Write one note's text to the server.
@@ -286,8 +290,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   /** Remembers the folder a new note goes into next. */
   const rememberFolder = useCallback((path: string | null) => {
     setLastFolder(path);
-    if (campaignId) optionalStorage.setItem(lastFolderKey(campaignId, kind), path ?? '');
-  }, [campaignId, kind]);
+    if (campaignId) optionalStorage.setItem(lastFolderKey(campaignId), path ?? '');
+  }, [campaignId]);
 
   /** Open a note, fetching its body. */
   const openNote = useCallback(
@@ -329,7 +333,30 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     [campaignId, flush, rememberFolder, inOnly, onlyEdit]
   );
 
-  // On the Documents tab one note is opened at once, and nothing else is listed.
+  // The open note changed elsewhere (the DM's lore, or a note Handouts shows): read it again, never over text being typed.
+  const stamp = only ? only.stamp : readOnly ? notes.find((n) => n.id === selectedId)?.updatedAt : undefined;
+  const seenStamp = useRef<{ id: string | null; stamp: string | null | undefined }>({ id: null, stamp: undefined });
+  const openIdRef = useRef<string | null>(null);
+  openIdRef.current = selectedId;
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  useEffect(() => {
+    const was = seenStamp.current;
+    seenStamp.current = { id: selectedId, stamp };
+    if (!campaignId || !selectedId || was.id !== selectedId || !was.stamp || !stamp || was.stamp === stamp) return;
+    const before = draftRef.current;
+    if (editingRef.current || isUnsaved(before, savedRef.current)) return;
+    api.getNote(campaignId, selectedId).then(({ note }) => {
+      // Typed or left meanwhile: what is on screen stays.
+      if (openIdRef.current !== note.id || editingRef.current || draftRef.current !== before) return;
+      draftRef.current = before && { noteId: note.id, title: note.title, content: note.content };
+      setTitle(note.title);
+      setContent(note.content);
+      setSavedSnapshot({ noteId: note.id, title: note.title, content: note.content });
+    }, () => undefined);
+  }, [campaignId, selectedId, stamp]);
+
+  // From Handouts one note is opened at once, and nothing else is listed.
   const onlyId = only?.noteId;
   useEffect(() => {
     if (onlyId) void openNote(onlyId);
@@ -397,8 +424,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     return () => useOpenNote.setState({ note: null });
   }, [selectedId, title]);
 
-  /** Makes a note in a folder (the one last open or used unless one is given) and opens it in the editor. */
-  const handleCreate = async (inFolder: string | null = newNoteFolder) => {
+  /** Makes a note or a session note in a folder and opens it in the editor. */
+  const handleCreate = async (kind: 'note' | 'session', inFolder: string | null) => {
     if (!campaignId) return;
     // Same reason as openNote: this replaces the draft.
     flush();
@@ -409,14 +436,17 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       const start = isSession ? SESSION_TEMPLATE : '';
       const { note } = await api.createNote(
         campaignId,
-        isSession ? sessionTitle(notes.filter((n) => n.kind === 'session' && !n.fromGm).length) : NEW_TITLE[kind],
+        isSession ? sessionTitle(notes.filter((n) => n.kind === 'session' && !n.fromGm).length) : 'Untitled note',
         start,
         inFolder,
         kind,
       );
       await loadList();
+      // A filter that would hide the new note on the way back gives way.
+      if (filter !== 'all' && filter !== kind) chooseFilter('all');
       rememberFolder(inFolder);
       setSelectedId(note.id);
+      setOpenFromGm(false);
       setTitle(note.title);
       setContent(start);
       draftRef.current = { noteId: note.id, title: note.title, content: start };
@@ -453,24 +483,26 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     setContent('');
   };
 
+  const chooseFilter = (next: Filter) => {
+    setFilter(next);
+    if (campaignId) optionalStorage.setItem(filterKey(campaignId), next === 'note' ? 'notes' : next);
+  };
+
   /** Shows another tab: the open note is saved and closed, and the list read again (the GM may have shared more). */
-  const chooseKind = (next: NoteKind) => {
-    if (next === kind || !campaignId) return;
+  const chooseTab = (next: Tab) => {
     flush();
     deselect();
     setSearch('');
-    setKind(next);
-    optionalStorage.setItem(kindKey(campaignId), next);
-    void loadList();
+    setTab(next);
+    if (next === 'mine') void loadList();
   };
 
-  /** Moves the open note to another tab. */
-  const moveToKind = async (to: NoteKind) => {
-    if (!campaignId || !selectedId) return;
-    flush();
+  /** Turns a note into a session note or back. */
+  const changeKind = async (id: string, to: 'note' | 'session') => {
+    if (!campaignId) return;
+    if (id === selectedId) flush();
     try {
-      await api.updateNote(campaignId, selectedId, { kind: to });
-      deselect();
+      await api.updateNote(campaignId, id, { kind: to });
       await loadList();
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not move that note.');
@@ -478,22 +510,23 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   };
 
   const handleDelete = async () => {
-    if (!campaignId || !selectedId) return;
-    setConfirmDelete(false);
+    if (!campaignId || !deleting) return;
+    const { id } = deleting;
+    setDeleting(null);
     try {
-      await api.deleteNote(campaignId, selectedId);
-      deselect();
+      await api.deleteNote(campaignId, id);
+      if (id === selectedId) deselect();
       await loadList();
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not delete that note.');
     }
   };
 
-  /** Moves the open note to a folder or a place in its folder; answers a refusal's message. */
-  const placeNote = async (place: { folder?: string | null; position?: number }): Promise<string | null> => {
-    if (!campaignId || !selectedId) return null;
+  /** Moves a note to a folder or a place in its folder; answers a refusal's message. */
+  const placeNote = async (id: string, place: { folder?: string | null; position?: number }): Promise<string | null> => {
+    if (!campaignId) return null;
     try {
-      await api.updateNote(campaignId, selectedId, place);
+      await api.updateNote(campaignId, id, place);
       await loadList();
       return null;
     } catch (err) {
@@ -502,11 +535,11 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   };
 
   const moveFolder = async (path: string, dir: -1 | 1) => {
-    // Among this tab's folders; the other tabs' keep their places after them.
-    const moved = folderOrderAfterMove(kindFolders, path, dir);
+    // Among the folders on screen; the others keep their places after them.
+    const moved = folderOrderAfterMove(shownFolders, path, dir);
     if (!campaignId || !moved) return;
     try {
-      setFolders((await api.orderNoteFolders(campaignId, [...moved, ...folders.filter((f) => !kindFolders.includes(f))])).folders);
+      setFolders((await api.orderNoteFolders(campaignId, [...moved, ...folders.filter((f) => !shownFolders.includes(f))])).folders);
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not move that folder.');
     }
@@ -514,25 +547,44 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
 
   if (!campaignId) return null;
 
-  // The GM's lore is on the Documents tab; a player's own lore note is theirs, so it is listed with their notes.
-  const inKind = notes.filter((n) => !n.fromGm && (kind === 'session' ? n.kind === 'session' : (n.kind ?? 'note') === 'note' || (n.kind === 'lore' && !isGm)));
-  const kindFolders = folders.filter((path) => inKind.some((n) => n.folder === path || n.folder?.startsWith(`${path}/`)));
+  // The GM's lore is in Handouts; a player also reads what is shared with them here, in no folder (the DM's folders are
+  // not theirs). A player's own lore note is theirs, so it is listed with their notes.
+  const listed = notes
+    .filter((n) => (isGm ? !n.fromGm && n.kind !== 'lore' : true))
+    .filter((n) => filter === 'all' || (filter === 'session') === (n.kind === 'session'))
+    .map((n) => (n.fromGm ? { ...n, folder: null } : n));
+  const shownFolders = folders.filter((path) => listed.some((n) => n.folder === path || n.folder?.startsWith(`${path}/`)));
   // Where "+" puts a note: the folder last open or used while it holds a note, else the first one; no folder only where there are none.
-  const newNoteFolder = lastFolder !== null && kindFolders.includes(lastFolder) ? lastFolder : (kindFolders.find((f) => !f.includes('/')) ?? null);
-  const kindLabel = KINDS.find(([k]) => k === kind)?.[1] ?? 'Notes';
+  const newNoteFolder = lastFolder !== null && shownFolders.includes(lastFolder) ? lastFolder : (shownFolders.find((f) => !f.includes('/')) ?? null);
   const openSummary = notes.find((n) => n.id === selectedId);
-  const noteMove = (dir: -1 | 1) => {
-    // Places are among your own notes of this tab; the GM's lore is not yours to place.
-    const position = openSummary ? positionAfterMove(inKind.filter((n) => !n.fromGm), openSummary, dir) : null;
-    return position === null ? null : () => { void placeNote({ position }).then((refused) => refused && setError(refused)); };
+
+  /** A note's place is among your own notes of its kind, as the server counts. */
+  const noteMove = (note: PersonalNoteSummary, dir: -1 | 1) => {
+    const position = positionAfterMove(notes.filter((n) => !n.fromGm && (n.kind ?? 'note') === (note.kind ?? 'note')), note, dir);
+    return position === null ? null : () => { void placeNote(note.id, { position }).then((refused) => refused && setError(refused)); };
   };
-  const noteMenu: MenuItem[] = [
-    { kind: 'command', id: 'move-to-folder', label: 'Move to folder…', icon: FolderInput, run: () => setMovingNote(true) },
-    ...moveRows(noteMove(-1), noteMove(1)),
-    ...KINDS.filter(([k]) => k !== kind).map(([k, label]): MenuItem => ({
-      kind: 'command', id: `kind-${k}`, label: `Move to ${label}`, icon: KIND_ICON[k], run: () => { void moveToKind(k); },
-    })),
-  ];
+  const noteItems = (note: PersonalNoteSummary): MenuItem[] => {
+    const up = noteMove(note, -1);
+    const down = noteMove(note, 1);
+    const to = note.kind === 'session' ? 'note' : 'session';
+    return [
+      { kind: 'command', id: 'move', label: 'Move to folder', run: () => setMovingId(note.id) },
+      { kind: 'command', id: 'up', label: 'Move up', disabled: !up, run: () => up?.() },
+      { kind: 'command', id: 'down', label: 'Move down', disabled: !down, run: () => down?.() },
+      { kind: 'command', id: 'kind', label: to === 'note' ? 'Change to note' : 'Change to session note', run: () => { void changeKind(note.id, to); } },
+      { kind: 'separator', id: 'end' },
+      { kind: 'command', id: 'delete', label: 'Delete', tone: 'danger', run: () => setDeleting({ id: note.id, title: note.title }) },
+    ];
+  };
+  const folderItems = (path: string): MenuItem[] => {
+    const can = (dir: -1 | 1) => folderOrderAfterMove(shownFolders, path, dir) !== null;
+    return [
+      { kind: 'command', id: 'new', label: 'New note here', run: () => { void handleCreate(filter === 'session' ? 'session' : 'note', path); } },
+      { kind: 'separator', id: 'order' },
+      { kind: 'command', id: 'up', label: 'Move up', disabled: !can(-1), run: () => { void moveFolder(path, -1); } },
+      { kind: 'command', id: 'down', label: 'Move down', disabled: !can(1), run: () => { void moveFolder(path, 1); } },
+    ];
+  };
 
   /** Back to the list: the draft is written first, as on a tab change. */
   const closeNote = () => { flush(); deselect(); only?.onClose(); };
@@ -541,309 +593,260 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
     const next = new Set(folded);
     if (!next.delete(path)) next.add(path);
     setFolded(next);
-    optionalStorage.setItem(foldedKey(campaignId, kind), JSON.stringify([...next]));
-    rememberFolder(path);
+    optionalStorage.setItem(foldedKey(campaignId), JSON.stringify([...next]));
+    if (path) rememberFolder(path);
   };
 
   // Derived from state rather than the refs, so the label re-renders with it.
   const unsaved =
     selectedId !== null && isUnsaved({ noteId: selectedId, title, content }, savedSnapshot);
   const nearLimit = content.length > MAX_CONTENT * 0.9;
+  const spinner = <Loader2 className="size-5 animate-spin" aria-hidden="true" />;
 
   // ---- The list ----
-  const Icon = KIND_ICON[kind];
+  const now = new Date();
   const query = search.trim();
-  const countIn = (path: string) => inKind.filter((n) => n.folder === path || n.folder?.startsWith(`${path}/`)).length;
-  /** The notes of one folder ('' none): yours in their order, then the GM's. */
-  const notesIn = (path: string) => {
-    const here = inKind.filter((n) => (n.folder ?? '') === path);
-    return [...here.filter((n) => !n.fromGm), ...here.filter((n) => n.fromGm)];
-  };
-  /** The notes in no folder come last, and under a heading only where folders stand beside them. */
-  const looseNotes = notesIn('');
 
-  /** A note's row: the ring icon, its name in bold, and under it what is worth knowing. A search hit also names its folder. */
-  const noteRow = (note: PersonalNoteSummary, showFolder = false) => {
-    const meta = [
-      note.fromGm ? 'From the DM' : isGm && note.shared ? 'Shared' : null,
-      note.updatedAt && shortDate(note.updatedAt),
-    ].filter(Boolean).join(' · ');
+  /** A note's row: its ring, its name, and under it who it is from and when; a search hit names its folder. */
+  const noteRow = (note: PersonalNoteSummary, inSearch = false, underToday = false) => {
+    const parts = [
+      note.fromGm && 'From the DM',
+      inSearch && note.folder,
+      // A session note's name holds its date.
+      note.kind !== 'session' && note.updatedAt && handoutDate(note.updatedAt, now, underToday),
+    ].filter((p): p is string => typeof p === 'string' && p !== '');
+    const own = !note.fromGm;
     return (
-      <li key={note.id} className="border-t border-hairline first:border-t-0">
-        <button
-          type="button"
-          onClick={() => { void openNote(note.id); }}
-          disabled={openingId !== null}
-          className="grid w-full min-h-11 grid-cols-[2.5rem_minmax(0,1fr)_1rem] items-center gap-x-3 rounded-xl px-1 py-2.5 text-left hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-progress"
-        >
-          <span aria-hidden="true" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-brand/40 bg-brand/10 text-brand-ink">
-            <Icon className="size-5" strokeWidth={1.8} />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm leading-5 font-semibold text-ink [overflow-wrap:anywhere]">{note.title}</span>
-            <span className="mt-1.5 block text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">
-              {showFolder && note.folder && <><span className="sr-only">In folder </span>{note.folder} · </>}
-              {meta}
-            </span>
-          </span>
-          {openingId === note.id
-            ? <Loader2 className="size-4 shrink-0 animate-spin text-stone-gray" aria-label="Opening" />
-            : <ChevronRight className="size-4 shrink-0 text-stone-gray" aria-hidden="true" />}
-        </button>
-      </li>
+      <Row
+        key={note.id}
+        data-menu={own ? note.id : undefined}
+        lead={<HandoutRing icon={note.kind === 'note' || !note.kind ? NotebookPen : ScrollText} />}
+        title={note.title}
+        line={parts.length ? <span className="library-row-parts text-sm">{parts.map((p, i) => <span key={i}>{p}</span>)}</span> : undefined}
+        fill="hover:before:bg-ink/[.06]"
+        trailing={openingId === note.id
+          ? <span role="status" aria-label="Opening" className="-my-0.5 -mr-3 grid size-11 place-items-center text-ink-secondary">{spinner}</span>
+          : own ? <span className="relative z-10 -my-0.5 -mr-3 flex"><RowMore name={note.title} menuKey={note.id} open={menu?.key === note.id} onPress={toggleMenu} /></span> : undefined}
+      >
+        <button type="button" aria-label={`Open ${note.title}`} disabled={openingId !== null} onClick={() => { void openNote(note.id); }} className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand disabled:cursor-progress" />
+      </Row>
     );
   };
 
-  /** A folder's row: it folds and unfolds, and its ⋯ makes a note in it and moves it among its siblings. */
-  const folderRow = (path: string) => {
-    const open = !folded.has(path);
-    const name = folderName(path);
-    const count = countIn(path);
-    const at = (dir: -1 | 1) => (folderOrderAfterMove(kindFolders, path, dir) ? () => { void moveFolder(path, dir); } : null);
-    return (
-      <div key={`folder:${path}`} className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1">
-        <button
-          type="button"
-          onClick={() => toggleFolder(path)}
-          aria-expanded={open}
-          aria-label={`${name}, ${count} note${count === 1 ? '' : 's'}`}
-          title={open ? `Fold ${name}` : `Show ${name}`}
-          className={cn('flex min-h-10 pointer-coarse:min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl border border-transparent px-1 text-left text-sm font-medium hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', path === newNoteFolder ? 'text-brand-ink' : 'text-ink')}
-        >
-          {open ? <ChevronDown className="w-4 h-4 shrink-0 translate-y-[0.1rem] text-stone-gray" aria-hidden="true" /> : <ChevronRight className="w-4 h-4 shrink-0 translate-y-[0.1rem] text-stone-gray" aria-hidden="true" />}
-          <Folder className="w-[18px] h-[18px] shrink-0 text-brand-ink" strokeWidth={1.8} aria-hidden="true" />
-          <span className="min-w-0 [overflow-wrap:anywhere]">{name}</span>
-          <span className="inline-flex h-5 shrink-0 items-center justify-center rounded-full bg-ink/10 px-u8 text-xs font-medium tabular-nums text-warm-gray"><span className="translate-y-[0.05rem] [text-box:trim-both_cap_alphabetic]">{count}</span></span>
-        </button>
-        <ScenesMenu
-          label={`More for folder ${name}`}
-          sheetTitle={name}
-          title={`More for folder ${name}`}
-          items={[
-            { kind: 'command', id: 'new-here', label: 'New note here', icon: FilePlus, run: () => { void handleCreate(path); } },
-            ...moveRows(at(-1), at(1)),
-          ]}
-          buttonClassName={cn(
-            'inline-flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-xl border border-transparent text-stone-gray hover:bg-ink/5 hover:text-ink',
-            'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand aria-expanded:bg-brand/20 aria-expanded:text-brand-ink aria-expanded:border-brand',
-          )}
-        >
-          <Ellipsis className="w-5 h-5" aria-hidden="true" />
-        </ScenesMenu>
-      </div>
-    );
-  };
-
-  /** A folder's row, then one block under its line with its notes and its subfolders, as the Scenes. */
-  const folderTree = (parent: string | null): ReactNode[] =>
-    kindFolders
+  /** Top folders in the writer's order, each followed by the folders in it; a folded one hides them. */
+  const tree = (parent: string | null): string[] =>
+    shownFolders
       .filter((path) => (parent === null ? !path.includes('/') : path.startsWith(`${parent}/`) && !path.slice(parent.length + 1).includes('/')))
-      .flatMap((path) => {
-        if (folded.has(path)) return [folderRow(path)];
-        const inside = notesIn(path);
-        const sub = folderTree(path);
-        if (inside.length === 0 && sub.length === 0) return [folderRow(path)];
-        return [
-          folderRow(path),
-          <div key={`in:${path}`} className="ml-[7px] flex shrink-0 flex-col gap-2 border-l border-hairline pl-2">
-            {inside.length > 0 && <ul>{inside.map((n) => noteRow(n))}</ul>}
-            {sub}
-          </div>,
-        ];
-      });
+      .flatMap((path) => [path, ...(folded.has(path) ? [] : tree(path))]);
 
-  const hits = query ? inKind.filter((n) => matchesSearch(n.title, query)) : [];
+  const folderGroup = (path: string) => {
+    const open = !folded.has(path);
+    const here = listed.filter((n) => (n.folder ?? '') === path);
+    // The head counts what is inside it, its folders included; "No folder" its own.
+    const count = path ? listed.filter((n) => n.folder === path || n.folder?.startsWith(`${path}/`)).length : here.length;
+    return (
+      <RowGroup as="div" key={path || 'none'}>
+        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} onToggle={() => toggleFolder(path)} />
+        {open && <div className="row-list">{here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm)).map((n) => noteRow(n))}</div>}
+      </RowGroup>
+    );
+  };
+
+  const hits = query
+    ? listed
+      .filter((n) => matchesSearch(n.title, query))
+      .map((n) => ({ ...n, date: n.updatedAt }))
+      .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''))
+    : [];
+  const empty = query
+    ? (hits.length === 0 ? 'No note is named like that.' : null)
+    : listed.length > 0 ? null
+      : filter === 'session'
+        ? 'One note per session: what happened and what is still open. Only you can read them.'
+        : 'Notes only you can read. Write in Markdown and read it laid out, with headings, lists and links.';
+
+  const addItems: MenuItem[] = [
+    { kind: 'command', id: 'note', label: 'New note', run: () => { void handleCreate('note', newNoteFolder); } },
+    { kind: 'command', id: 'session', label: 'New session note', run: () => { void handleCreate('session', newNoteFolder); } },
+  ];
+
+  const menuNote = menu && notes.find((n) => n.id === menu.key);
+  const menuFolder = menu?.key.startsWith('f:') ? menu.key.slice(2) : null;
+  const menuName = menuFolder ?? menuNote?.title ?? '';
+  const menuItems = !menu ? [] : menuFolder !== null ? folderItems(menuFolder) : menuNote ? [{ kind: 'command', id: 'open', label: 'Open', run: () => { void openNote(menuNote.id); } } as MenuItem, ...noteItems(menuNote)] : [];
 
   const listView = (
     <>
-      <div className="flex items-center gap-u8">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-stone-gray" aria-hidden="true" />
-          <Input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes" aria-label={`Search ${kindLabel.toLowerCase()}`} className="h-10 pl-10 text-sm" />
-        </div>
-        <IconButton icon={Plus} label="New note" title={newNoteFolder ? `New note in ${folderName(newNoteFolder)}` : 'New note'} onClick={() => { void handleCreate(); }} className="size-10! pointer-coarse:size-11!" />
-      </div>
-
-      {error && <p className="text-xs text-danger-ink">{error}</p>}
-
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto overscroll-contain pb-4">
-        {query ? (
-          hits.length === 0
-            ? <p className="px-1 pt-4 text-center text-sm text-stone-gray">No note is named like that.</p>
-            : <ul aria-label="Search results">{hits.map((n) => noteRow(n, true))}</ul>
-        ) : inKind.length === 0 ? (
-          <div className="flex flex-col items-center px-4 pt-6 text-center">
-            <Icon className="w-9 h-9 text-warm-gray/40 mb-2" aria-hidden="true" />
-            <p className="text-xs text-warm-gray">
-              {kind === 'session' && 'One note per session: what happened and what is still open. Only you can read them.'}
-              {kind === 'note' && 'Notes only you can read. Write in Markdown — headings, lists, links — and read them laid out.'}
-            </p>
-          </div>
-        ) : (
-          <>
-            {folderTree(null)}
-            {looseNotes.length > 0 && kindFolders.length > 0 && <h3 className="px-1 pt-1 font-body text-xs font-medium text-stone-gray">No folder</h3>}
-            {looseNotes.length > 0 && <ul>{looseNotes.map((n) => noteRow(n))}</ul>}
-          </>
+      <ListSearch
+        label="Search notes"
+        value={search}
+        onChange={setSearch}
+        buttons={(
+          <ScenesMenu label="Add" title="Add." items={addItems} buttonClassName={PLUS_BUTTON}>
+            <Plus className="size-5" aria-hidden="true" />
+          </ScenesMenu>
         )}
-      </div>
+      >
+        <ChoiceSegments label="Show" hideLabel value={filter} options={FILTERS} onChange={chooseFilter} chosenClass={{ all: CHOSEN, note: CHOSEN, session: CHOSEN }} className={SEGMENTS} />
+      </ListSearch>
+      {error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{error}</p>}
+      <LibraryScroll className={LIST_SCROLL}>
+        <div {...menuHandlers}>
+          {empty ? <p className={cn(NONE, CAP)}>{empty}</p> : query ? (
+            timeGroups(hits, now).map((period) => (
+              <RowGroup as="div" key={period.key} title={period.title} count={period.rows.length}>
+                <div className="row-list">{period.rows.map((n) => noteRow(n, true, period.key === 'today'))}</div>
+              </RowGroup>
+            ))
+          ) : (
+            <>
+              {listed.some((n) => !n.folder) && folderGroup('')}
+              {tree(null).map(folderGroup)}
+            </>
+          )}
+        </div>
+      </LibraryScroll>
+      {menu && menuItems.length > 0 && (
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+      )}
     </>
   );
 
   // ---- One note ----
+  const fieldLabel = 'mt-6 flex flex-col gap-3 text-sm font-semibold text-ink';
+  const status = saving ? 'Saving' : unsaved ? 'Unsaved changes' : 'Saved';
   const noteView = (
     <>
-      <div className="flex items-center gap-u8">
+      <div className="flex shrink-0 items-center gap-1 border-b border-hairline px-2 py-[3px]">
         <button
           type="button"
           onClick={closeNote}
-          className="touch-hit inline-flex min-h-10 pointer-coarse:min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-1 text-left text-sm font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
+          className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-sm font-semibold text-ink-secondary hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
-          <ArrowLeft className="size-4 shrink-0 text-stone-gray" aria-hidden="true" />
-          {only ? only.back ?? 'Back to documents' : `All ${kindLabel.toLowerCase()}`}
+          <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+          {only ? only.back ?? 'Back' : 'All notes'}
         </button>
-        {readOnly ? (
-          <StatusPill tone="brand" icon={BookOpen}>from the DM</StatusPill>
-        ) : (
-          <>
-            <IconButton
-              icon={editing ? Eye : Pencil}
-              label={editing ? 'Preview' : 'Edit'}
-              title={editing ? 'Preview' : 'Edit'}
-              onClick={() => setEditing((on) => !on)}
-            />
-            {!only && (
-              <>
-                <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More for this note" items={noteMenu} buttonClassName={MORE_BUTTON}>
-                  <Ellipsis className="size-4 shrink-0 pointer-coarse:size-[18px]" aria-hidden="true" />
-                </ScenesMenu>
-                <IconButton icon={Trash2} label="Delete note" title="Delete note" tone="danger" onClick={() => setConfirmDelete(true)} />
-              </>
-            )}
-          </>
+        <span className="min-h-11 flex-1" />
+        {!readOnly && !loading && selectedId && (
+          <Button
+            variant="soft-ghost"
+            iconOnly
+            icon={editing ? Eye : Pencil}
+            className="[&>svg]:size-5 [&>svg]:[stroke-width:1.6]"
+            aria-label={editing ? 'Preview' : 'Edit'}
+            title={editing ? 'Preview.' : 'Edit.'}
+            onClick={() => setEditing((on) => !on)}
+          />
+        )}
+        {!readOnly && !only && openSummary && (
+          <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More." items={noteItems(openSummary)} buttonClassName={MORE}>
+            <Ellipsis className="size-5" aria-hidden="true" />
+          </ScenesMenu>
         )}
       </div>
 
-      {error && <p className="text-xs text-danger-ink">{error}</p>}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+        {error && <p role="alert" className="mt-4 text-sm leading-5 text-danger-ink">{error}</p>}
+        {loading ? (
+          <div className="flex justify-center pt-6 text-ink-muted">{spinner}</div>
+        ) : editing && !readOnly ? (
+          <>
+            <label className={fieldLabel}>
+              <span className={CAP}>Title</span>
+              <Input value={title} onChange={(e) => handleRename(e.target.value)} maxLength={120} aria-label="Note title" className="h-11 text-base font-normal" />
+            </label>
+            <label className={fieldLabel}>
+              <span className={CAP}>Note</span>
+              <Textarea
+                onSelect={(e) => { cursorRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder={'# Heading\n\n- a list\n- of things\n\n[a link](https://example.com)'}
+                aria-label="Note content"
+                // Matches the server's cap, so the editor cannot get into a
+                // state where every autosave is refused.
+                maxLength={MAX_CONTENT}
+                className="h-80 text-base leading-6 font-normal"
+              />
+            </label>
+          </>
+        ) : (
+          <>
+            <h3 className={cn('mt-6 text-xl leading-6 font-bold text-ink [overflow-wrap:anywhere]', CAP)}>{title}</h3>
+            {(() => {
+              const parts = [
+                // A reader is told whose it is, and no folder of the DM's.
+                readOnly ? 'From the DM' : openSummary?.folder,
+                openSummary?.kind !== 'session' && openSummary?.updatedAt && handoutDate(openSummary.updatedAt, now),
+              ].filter((p): p is string => typeof p === 'string' && p !== '');
+              return parts.length > 0 && <p className="library-row-parts mt-3 text-sm text-ink-muted">{parts.map((p, i) => <span key={i}>{p}</span>)}</p>;
+            })()}
+            {/* Raw HTML off, unsafe links stripped, tables and single-newline breaks on: the app's one Markdown component. */}
+            <div className="prose-notes mt-5 text-base! leading-6! text-ink-secondary! [&_:is(h1,h2,h3,h4)]:text-ink [overflow-wrap:anywhere]">
+              {content.trim() ? <Markdown>{content}</Markdown> : <p className="text-sm text-ink-muted">Nothing written yet.</p>}
+            </div>
+          </>
+        )}
 
-      {/* Reading: the title is a heading, which wraps, and a line says where the note is filed. Editing: the title is a field. */}
-      {editing && !readOnly ? (
-        <Input
-          value={title}
-          onChange={(e) => handleRename(e.target.value)}
-          maxLength={120}
-          aria-label="Note title"
-          className="text-sm font-semibold"
-        />
-      ) : (
-        <div className="flex flex-col gap-1.5 px-1">
-          <h3 className={`text-base leading-6 [overflow-wrap:anywhere] ${TITLE_FACE}`}>{title}</h3>
-          {openSummary && (readOnly || openSummary.folder || openSummary.updatedAt) && (
-            <p className="text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">
-              {/* Opened from a panel of handouts, a reader is told no folder of the DM's. */}
-              {openSummary.folder && !(only && readOnly) && <><Folder className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><span className="sr-only">In folder </span>{openSummary.folder} · </>}
-              {[readOnly && 'From the DM', openSummary.updatedAt && shortDate(openSummary.updatedAt)].filter(Boolean).join(' · ')}
-            </p>
-          )}
-        </div>
-      )}
-      {loading ? (
-        <div className="flex-1 flex items-center justify-center text-warm-gray">
-          <Loader2 className="w-5 h-5 animate-spin" />
-        </div>
-      ) : editing && !readOnly ? (
-        <Textarea
-          onSelect={(e) => { cursorRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
-          value={content}
-          onChange={(e) => setContent(e.target.value)}
-          placeholder={'# Heading\n\n- a list\n- of things\n\n[a link](https://example.com)'}
-          aria-label="Note content"
-          // Matches the server's cap, so the editor cannot get into a
-          // state where every autosave is refused.
-          maxLength={MAX_CONTENT}
-          className="flex-1 min-h-48 text-sm font-mono"
-        />
-      ) : (
-        /* Rendered preview, through the app's one Markdown component:
-           raw HTML off, unsafe links stripped, tables and single-newline
-           breaks on. */
-        <div className="flex-1 min-h-48 overflow-y-auto px-3 py-2 border border-warm-amber/30 rounded-ui bg-parchment/60 prose-notes">
-          {content.trim() ? (
-            <Markdown>{content}</Markdown>
-          ) : (
-            <p className="text-xs text-warm-gray italic">Nothing written yet.</p>
-          )}
-        </div>
-      )}
+        {!readOnly && !loading && selectedId && openSummary?.kind === 'session' && (
+          <div className="mt-4">
+            <SessionSummaryHelp
+              key={selectedId}
+              campaignId={campaignId}
+              noteId={selectedId}
+              beforeWrite={async () => {
+                if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
+                const draft = draftRef.current;
+                if (draft && isUnsaved(draft, savedRef.current)) await save(draft);
+              }}
+              onAdd={(text) => setContent((prev) => `${prev.trimEnd()}${prev.trim() ? '\n\n' : ''}## AI summary\n\n${text.trim()}\n`)}
+            />
+          </div>
+        )}
 
-      {!readOnly && !loading && selectedId && campaignId && openSummary?.kind === 'session' && (
-        <SessionSummaryHelp
-          key={selectedId}
-          campaignId={campaignId}
-          noteId={selectedId}
-          beforeWrite={async () => {
-            if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
-            const draft = draftRef.current;
-            if (draft && isUnsaved(draft, savedRef.current)) await save(draft);
-          }}
-          onAdd={(text) => setContent((prev) => `${prev.trimEnd()}${prev.trim() ? '\n\n' : ''}## AI summary\n\n${text.trim()}\n`)}
-        />
-      )}
-
-      {!readOnly && (
-        <div className="flex items-center justify-between text-xs text-warm-gray">
-          <span aria-live="polite">
-            {saving ? 'Saving' : unsaved ? 'Unsaved changes' : 'Saved'}
-          </span>
-          <span className={nearLimit ? 'text-danger-ink font-semibold' : ''}>
-            {content.length.toLocaleString()} / {MAX_CONTENT.toLocaleString()}
-          </span>
-        </div>
-      )}
+        {/* Reading, the line appears only while something is still on its way. */}
+        {!readOnly && !loading && (editing || saving || unsaved) && (
+          <p className="library-row-parts mt-3 text-sm text-ink-muted">
+            <span aria-live="polite">{status}</span>
+            <span className={nearLimit ? 'font-semibold text-danger-ink' : ''}>{groupThousands(content.length)} / {groupThousands(MAX_CONTENT)}</span>
+          </p>
+        )}
+      </div>
     </>
   );
 
+  const movingNote = notes.find((n) => n.id === movingId);
   return (
     <>
       <ConfirmDialog
-        isOpen={confirmDelete}
+        isOpen={deleting !== null}
         title="Delete note"
-        message={`Delete "${title}"? This cannot be undone.`}
+        message={`Delete "${deleting?.title ?? ''}"? This cannot be undone.`}
         confirmLabel="Delete"
         variant="danger"
         onConfirm={handleDelete}
-        onCancel={() => setConfirmDelete(false)}
+        onCancel={() => setDeleting(null)}
       />
 
-      {movingNote && openSummary && (
+      {movingNote && (
         <MoveToFolderDialog
-          itemName={openSummary.title}
-          current={openSummary.folder ?? null}
-          folders={kindFolders}
+          itemName={movingNote.title}
+          current={movingNote.folder ?? null}
+          folders={folders.filter((path) => notes.some((n) => !n.fromGm && (n.folder === path || n.folder?.startsWith(`${path}/`))))}
           onSubmit={async (to) => {
-            const refused = await placeNote({ folder: to });
-            if (!refused) setMovingNote(false);
+            const refused = await placeNote(movingNote.id, { folder: to });
+            if (!refused) setMovingId(null);
             return refused;
           }}
-          onClose={() => setMovingNote(false)}
+          onClose={() => setMovingId(null)}
         />
       )}
 
-      <div className="h-full flex flex-col gap-u8 overflow-y-auto">
-        {!selectedId && !only && (
-          <ChoiceSegments
-            label="Kind of note"
-            hideLabel
-            value={showDrafts ? 'drafts' : kind}
-            options={isGm ? [...KINDS, ['drafts', 'Drafts'] as const] : KINDS}
-            onChange={(next) => {
-              if (next === 'drafts') { setShowDrafts(true); return; }
-              setShowDrafts(false);
-              chooseKind(next);
-            }}
-          />
-        )}
-        {showDrafts && !selectedId && !only && campaignId ? <AiDraftsList campaignId={campaignId} /> : selectedId || only ? noteView : listView}
+      <div className="flex h-full min-h-0 flex-col">
+        {!only && <HeadTabs id="notes" flush label="Notes" tabs={isGm ? DM_TABS : TABS} active={tab} onSelect={chooseTab} />}
+        <div className="flex min-h-0 flex-1 flex-col" {...(only ? {} : { id: 'notes-panel', role: 'tabpanel', 'aria-labelledby': `notes-tab-${tab}` })}>
+          {only ? noteView : tab === 'sessions' ? <SessionHistory headSlot={headSlot} drafts={recapDrafts} /> : tab === 'drafts' && isGm ? <AiDraftsList campaignId={campaignId} /> : selectedId ? noteView : listView}
+        </div>
       </div>
     </>
   );

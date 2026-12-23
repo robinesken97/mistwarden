@@ -13,58 +13,57 @@
  * ended with notes for as long as the box has existed, and showing them all at
  * once makes public something a GM may have treated as a private scratchpad.
  * Editing is the way to take that back.
+ *
+ * Mistwarden, 2026-12-23: the "Sessions" tab of Notes: one group per month, a
+ * row per session that opens in place (SheetRow), and the DM edits in it.
  */
 
-import { useCallback, useEffect, useState } from 'react';
-import { ScrollText, ChevronDown, ChevronRight, RefreshCw, Pencil, Check, X } from 'lucide-react';
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
+import { createPortal } from 'react-dom';
+import { CalendarDays, Loader2, RefreshCw } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import { Row } from '@/components/ui/Row';
-import { BlockHeader, Hint } from '@/components/ui/Block';
-import IconButton from '@/components/ui/IconButton';
+import { RowGroup } from '@/components/ui/Row';
+import Button from '@/components/ui/Button';
 import { Textarea } from '@/components/ui/Input';
-import { CAP } from '@/components/ui/SettingsBlocks';
+import SheetRow from '@/components/sheet/SheetRow';
 import { formatDuration } from '@/utils/format';
+import { dayText, timeGroups } from '@/utils/handouts';
+import { groupThousands } from '@/utils/itemCost';
+import { LibraryScroll } from './LibraryScroll';
+import { CAP, LIST_SCROLL, MORE, NONE } from './panelList';
 import type { SessionSummary } from '@/types';
 
 /** Matches the server's cap on a session recap. */
 const MAX_SESSION_NOTES = 2000;
 
-/** "8 Jan 2026" — short enough for a side panel, unambiguous about the month. */
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
 /**
- * "3h 30m", or null when a session has no end recorded.
+ * "3 h 40 min", or undefined when a session has no end recorded.
  *
- * Anything under a minute reads "<1m" rather than "0m" — a session ended by
- * accident right after starting is a real thing, and "0m" looks like a bug.
+ * Anything under a minute reads "<1 min" rather than "0 min": a session ended by
+ * accident right after starting is a real thing, and "0 min" looks like a bug.
  */
-function sessionLength(startedAt: string, endedAt: string | null): string | null {
-  if (!endedAt) return null;
+function sessionLength(startedAt: string, endedAt: string | null): string | undefined {
+  if (!endedAt) return undefined;
   const ms = new Date(endedAt).getTime() - new Date(startedAt).getTime();
-  if (!Number.isFinite(ms) || ms <= 0) return null;
-  return formatDuration(ms, 'hoursMinutes');
+  if (!Number.isFinite(ms) || ms <= 0) return undefined;
+  return formatDuration(ms, 'words');
 }
 
-export default function SessionHistory() {
+/** The recaps being written, by session, so that a closed row or another tab loses none. */
+export type RecapDrafts = [Record<string, string>, Dispatch<SetStateAction<Record<string, string>>>];
+
+export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLElement | null; drafts?: RecapDrafts } = {}) {
   const { campaign, activeSession, userRole } = useCampaign();
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [expanded, setExpanded] = useState(true);
-
-  /** The session whose notes are open for editing, and the text being typed. */
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
-  const [savingNotes, setSavingNotes] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const own = useState<Record<string, string>>({});
+  const [draftById, setDrafts] = drafts ?? own;
+  const [savingId, setSavingId] = useState<string | null>(null);
 
   const campaignId = campaign?.id;
   const isGM = userRole === 'GM';
@@ -83,26 +82,27 @@ export default function SessionHistory() {
     }
   }, [campaignId]);
 
-  // Reload when the campaign changes, and whenever a session starts or ends —
+  // Reload when the campaign changes, and whenever a session starts or ends:
   // ending one is what adds the notes this panel exists to show.
   useEffect(() => {
     void load();
   }, [load, activeSession?.id]);
 
+  const dropDraft = (sessionId: string) => setDrafts((all) => Object.fromEntries(Object.entries(all).filter(([id]) => id !== sessionId)));
+
   /** Save the open draft, replacing the row in place rather than refetching. */
   const saveNotes = async (sessionId: string) => {
     if (!campaignId) return;
-    setSavingNotes(true);
+    setSavingId(sessionId);
     setError(null);
     try {
-      const { session } = await api.updateSessionNotes(campaignId, sessionId, draft);
+      const { session } = await api.updateSessionNotes(campaignId, sessionId, draftById[sessionId] ?? '');
       setSessions((prev) => prev.map((s) => (s.id === sessionId ? session : s)));
-      setEditingId(null);
-      setDraft('');
+      dropDraft(sessionId);
     } catch (err) {
       setError(apiErrorMessage(err) ?? 'Could not save those notes.');
     } finally {
-      setSavingNotes(false);
+      setSavingId(null);
     }
   };
 
@@ -110,121 +110,78 @@ export default function SessionHistory() {
 
   // Only sessions that have finished. The one in progress has nothing written
   // about it yet, and listing it would read as an empty entry.
-  const past = sessions.filter((session) => session.endedAt !== null);
+  const past = sessions.filter((session) => session.endedAt !== null).map((session) => ({ ...session, date: session.startedAt }));
+
+  const refresh = (
+    <button type="button" aria-label="Refresh past sessions" title="Refresh." disabled={loading} onClick={() => { void load(); }} className={MORE}>
+      <RefreshCw className={cn('size-5', loading && 'animate-spin')} aria-hidden="true" />
+    </button>
+  );
+
+  const row = (session: (typeof past)[number]) => {
+    const n = session.sessionNumber;
+    const draft = draftById[session.id];
+    const duration = sessionLength(session.startedAt, session.endedAt);
+    const editing = draft !== undefined;
+    return (
+      <article key={session.id} data-row-item="" aria-label={`Session ${n}`}>
+        <SheetRow
+          symbol={<CalendarDays aria-hidden="true" />}
+          title={`Session ${n}`}
+          parts={[dayText(session.startedAt), ...(duration ? [duration] : [])]}
+          open={openId === session.id}
+          onToggle={() => setOpenId(openId === session.id ? null : session.id)}
+          details={{
+            // The GM's own line breaks survive: these are usually written as a short list of what happened.
+            text: editing ? undefined : session.notes
+              ? <span className="block leading-5 whitespace-pre-wrap text-ink wrap-break-word">{session.notes}</span>
+              : <span className="block text-ink-muted">No notes were written.</span>,
+            // The buttons and the field take the opened box's width, not the text column's.
+            actions: editing ? (
+              <div className="-ml-13 flex flex-col gap-3">
+                <Textarea
+                  value={draft}
+                  onChange={(e) => { const { value } = e.target; setDrafts((all) => ({ ...all, [session.id]: value })); }}
+                  maxLength={MAX_SESSION_NOTES}
+                  rows={5}
+                  aria-label={`Notes for session ${n}`}
+                  placeholder="What happened this session? Leave empty to clear these notes."
+                  className="resize-y text-base"
+                />
+                <p className={cn('text-sm text-ink-muted', CAP)}>
+                  {draft.trim() ? `${groupThousands(draft.length)} / ${groupThousands(MAX_SESSION_NOTES)}` : 'Saving empty will clear these notes.'}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="soft" aria-label="Cancel editing" onClick={() => dropDraft(session.id)} disabled={savingId === session.id}>Cancel</Button>
+                  <Button variant="soft-accent" aria-label="Save notes" onClick={() => { void saveNotes(session.id); }} loading={savingId === session.id}>Save</Button>
+                </div>
+              </div>
+            ) : isGM ? (
+              <div className="-ml-13 grid">
+                <Button variant="soft" aria-label={`Edit notes for session ${n}`} onClick={() => setDrafts((all) => ({ ...all, [session.id]: session.notes ?? '' }))}>Edit</Button>
+              </div>
+            ) : undefined,
+          }}
+        />
+      </article>
+    );
+  };
 
   return (
-    <div>
-      {/* The head is the title line: its two buttons stand 44 px high around it and add nothing to it (hit-44). */}
-      <div className="flex items-center justify-between gap-3">
-        <button
-          onClick={() => setExpanded((open) => !open)}
-          className="hit-44 flex min-w-0 items-center gap-2 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand"
-          aria-expanded={expanded}
-        >
-          {expanded ? <ChevronDown className="-my-0.5 size-4 shrink-0 text-ink-muted" /> : <ChevronRight className="-my-0.5 size-4 shrink-0 text-ink-muted" />}
-          <BlockHeader size={16} bold icon={ScrollText} count={past.length > 0 ? past.length : undefined}>Past sessions</BlockHeader>
-        </button>
-
-        <div className="flex h-0 items-center">
-          <IconButton
-            ghost
-            size="hit"
-            icon={RefreshCw}
-            label="Refresh past sessions"
-            title="Refresh"
-            onClick={() => void load()}
-            disabled={loading}
-            className={loading ? '[&_svg]:animate-spin' : undefined}
-          />
-        </div>
-      </div>
-
-      {expanded && (
-        <div className="card-body">
-          {error && <Hint className="text-danger-ink">{error}</Hint>}
-
-          {!error && past.length === 0 && !loading && (
-            <Hint>No finished sessions yet. When the DM ends a session, whatever they write about it appears here.</Hint>
-          )}
-
-          {past.map((session) => {
-            const duration = sessionLength(session.startedAt, session.endedAt);
-            return (
-              <article key={session.id} data-row-item="" aria-label={`Session ${session.sessionNumber}`}>
-                <Row
-                  title={<h4 className="inline font-body">Session {session.sessionNumber}</h4>}
-                  line={(
-                    <span className="library-row-parts text-sm">
-                      <span>{formatDate(session.startedAt)}</span>
-                      {duration && <span>{duration}</span>}
-                    </span>
-                  )}
-                  trailing={isGM && editingId !== session.id && (
-                    <IconButton
-                      ghost
-                      size="hit"
-                      icon={Pencil}
-                      label={`Edit notes for session ${session.sessionNumber}`}
-                      title="Edit these notes"
-                      onClick={() => {
-                        setEditingId(session.id);
-                        setDraft(session.notes ?? '');
-                      }}
-                    />
-                  )}
-                />
-
-                {editingId === session.id ? (
-                  <div className="flex flex-col gap-3 pb-(--row-air)">
-                    <Textarea
-                      value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
-                      maxLength={MAX_SESSION_NOTES}
-                      rows={5}
-                      aria-label={`Notes for session ${session.sessionNumber}`}
-                      placeholder="What happened this session? Leave empty to clear these notes."
-                      className="resize-y text-base"
-                    />
-                    <div className="flex items-center justify-between gap-3">
-                      <Hint>
-                        {draft.trim()
-                          ? `${draft.length.toLocaleString()} / ${MAX_SESSION_NOTES.toLocaleString()}`
-                          : 'Saving empty will clear these notes.'}
-                      </Hint>
-                      <div className="flex shrink-0 items-center gap-3">
-                        <IconButton
-                          size="hit"
-                          icon={X}
-                          label="Cancel editing"
-                          title="Cancel"
-                          onClick={() => { setEditingId(null); setDraft(''); }}
-                          disabled={savingNotes}
-                        />
-                        {/* active: IconButton's brand tint, the one that tells Save from Cancel (its aria is the label). */}
-                        <IconButton
-                          size="hit"
-                          active
-                          icon={Check}
-                          label="Save notes"
-                          title="Save"
-                          onClick={() => void saveNotes(session.id)}
-                          disabled={savingNotes}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  // `whitespace-pre-wrap` so the GM's own line breaks survive —
-                  // these are usually written as a short list of what happened.
-                  <p className={cn('pb-(--row-air) text-sm leading-5 whitespace-pre-wrap wrap-break-word', CAP, session.notes ? 'text-ink' : 'text-ink-muted')}>
-                    {session.notes || 'No notes were written.'}
-                  </p>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      )}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {headSlot ? createPortal(refresh, headSlot) : <div className="flex justify-end px-4 pt-2">{refresh}</div>}
+      {error && <p role="alert" className={cn('mx-4 mt-6 text-center text-sm leading-5 text-danger-ink text-balance', CAP)}>{error}</p>}
+      <LibraryScroll className={LIST_SCROLL}>
+        {past.length === 0 ? (
+          loading ? (
+            <p role="status" className={cn(NONE, 'flex items-center justify-center gap-2')}><Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading</p>
+          ) : !error && <p className={NONE}>No finished sessions yet. When the DM ends a session, whatever they write about it appears here.</p>
+        ) : timeGroups(past, new Date(), { today: false }).map((month) => (
+          <RowGroup as="div" key={month.key} title={month.title} count={month.rows.length}>
+            <div className="row-list">{month.rows.map(row)}</div>
+          </RowGroup>
+        ))}
+      </LibraryScroll>
     </div>
   );
 }

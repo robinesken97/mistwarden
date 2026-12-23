@@ -28,7 +28,7 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-11 items-center">
+      <div className="grid min-h-11 items-center">
         <AiTrigger label="Summarize session" status={status} open={open} onToggle={() => setOpen((o) => !o)} describedBy={offId} />
       </div>
       <AiOffNotice status={status} id={offId} />

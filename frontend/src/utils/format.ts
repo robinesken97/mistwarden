@@ -52,8 +52,9 @@ export function formatRelativeTime(date: string | Date, options: RelativeTimeOpt
  * How a length of time is written:
  * - `largest`: its largest whole unit, "45s", "5m", "3h", "2d".
  * - `hoursMinutes`: to the nearest minute, "3h 30m", "3h" on the hour, "45m", or "<1m" under half a minute.
+ * - `words`: the same, spaced: "3 h 30 min", "3 h", "45 min", "<1 min".
  */
-export type DurationStyle = 'largest' | 'hoursMinutes';
+export type DurationStyle = 'largest' | 'hoursMinutes' | 'words';
 
 export function formatDuration(ms: number, style: DurationStyle): string {
   if (style === 'largest') {
@@ -65,11 +66,12 @@ export function formatDuration(ms: number, style: DurationStyle): string {
     if (hours < 24) return `${hours}h`;
     return `${Math.floor(hours / 24)}d`;
   }
+  const [h, m] = style === 'words' ? [' h', ' min'] : ['h', 'm'];
   const minutes = Math.round(ms / 60000);
-  if (minutes < 1) return '<1m';
+  if (minutes < 1) return `<1${m}`;
   const hours = Math.floor(minutes / 60);
-  if (hours === 0) return `${minutes}m`;
-  return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
+  if (hours === 0) return `${minutes}${m}`;
+  return minutes % 60 === 0 ? `${hours}${h}` : `${hours}${h} ${minutes % 60}${m}`;
 }
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;

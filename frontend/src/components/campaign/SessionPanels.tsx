@@ -22,7 +22,6 @@ import { useEffect } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
-import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
 import { type SessionTab } from './sessionTabs';
@@ -61,16 +60,15 @@ function useUnreadChatCount() {
 
 export default function SessionPanels() {
   const activeTab = useGameStore((s) => s.sessionTab);
-  const compact = useCompactLayout();
   // The panel head's place for Handouts' list toggle, while its tab is the one shown.
   const handoutsHead = useTableChrome((s) => (s.panelHeader?.tab === 'handouts' ? s.panelHeader.el : null));
+  // And for the refresh button of Notes' Sessions.
+  const notesHead = useTableChrome((s) => (s.panelHeader?.tab === 'notes' ? s.panelHeader.el : null));
   useUnreadChatCount();
 
   /** What a panel is: a tab panel named by its tab, in the column, the dock or the top bar. */
   const panel = (tab: SessionTab) => ({ role: 'tabpanel', 'aria-labelledby': `session-tab-${tab}` });
 
-  // Content starts under the panel's 16 px title on every layout; narrow ones keep a little less room above and below.
-  const pad = compact ? 'px-4 py-2' : 'p-4';
   // A panel that scrolls inside itself clips what is taller than it: the
   // four not shown stay in the page, only invisible, and one taller than the
   // sheet made the sheet itself scroll on past its content, whichever tab was
@@ -105,12 +103,10 @@ export default function SessionPanels() {
       <div
         id="session-tabpanel-notes"
         {...panel('notes')}
-        className={cn(
-          'absolute inset-0', pad, clipped,
-          activeTab === 'notes' ? 'animate-fade-in' : 'invisible'
-        )}
+        // No padding of its own: the tabs' band runs from edge to edge, and each tab brings its own.
+        className={cn('absolute inset-0', clipped, activeTab === 'notes' ? 'animate-fade-in' : 'invisible')}
       >
-        <PersonalNotes />
+        <PersonalNotes headSlot={notesHead} />
       </div>
 
       <div
