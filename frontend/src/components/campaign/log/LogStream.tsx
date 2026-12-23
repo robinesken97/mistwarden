@@ -50,6 +50,8 @@ function Sum({ sum }: { sum: LogSum }) {
   );
 }
 
+const hiddenWord = ({ own }: { own?: true }) => (own ? 'Secret' : 'DM only');
+
 function TurnHead({ head }: { head: LogTurnHead }) {
   useMinuteClock(); // "just now" moves on while nothing else happens
   return (
@@ -60,7 +62,7 @@ function TurnHead({ head }: { head: LogTurnHead }) {
       {head.dmOnly && (
         <span className="ml-1 flex items-center gap-[0.3125rem] text-sm whitespace-nowrap text-ink-muted">
           <Cut size={16} mode="name" flat><EyeOff aria-hidden="true" size={16} strokeWidth={1.6} /></Cut>
-          <span className={CAP}>DM only</span>
+          <span className={CAP}>{hiddenWord(head)}</span>
         </span>
       )}
       <time dateTime={head.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{logTime(head.at)}</time>
@@ -101,7 +103,7 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
             onToggle={onToggle}
             ruled={i > 0 && !isOpen(i) && !isOpen(i - 1)}
             // The head over the box says it where all of it is the DM's; else the box's first row does.
-            dmNote={i === 0 && entry.dmOnly && !headSaysDm}
+            dmNote={i === 0 && entry.dmOnly && !headSaysDm ? hiddenWord(entry) : undefined}
             // An open row is rounded all round, a closed one only where it meets the box's corners.
             className={isOpen(i)
               ? cn('rounded-xl', isOpen(i - 1) && 'mt-1')

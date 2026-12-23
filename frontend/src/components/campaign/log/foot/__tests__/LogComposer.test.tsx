@@ -45,6 +45,17 @@ it('sends on Enter and empties the box, but not on Shift+Enter or while a word i
   expect(box().value).toBe('');
 });
 
+it('sends nothing without a connection and keeps the draft', () => {
+  const { rerender } = render(composer());
+  type('Hello');
+  rerender(<LogComposer campaign={campaign()} user={{ id: 'me' }} onSend={onSend} offline />);
+  enter();
+  expect(onSend).not.toHaveBeenCalled();
+  expect(box()).toHaveAttribute('readonly');
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
+  expect(box().value).toBe('Hello');
+});
+
 it('keeps the draft when nothing was sent', () => {
   onSend.mockReturnValue(false);
   render(composer({ chatCooldownEnabled: true }));

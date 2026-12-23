@@ -4,7 +4,7 @@
 // Joins useLogStream with the log's parts; the head's eye and "..." go into the panel's header slot.
 // ============================================
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -29,7 +29,8 @@ export default function LogPanel() {
   const saved = useDiceMacros(campaign?.id);
   // A paused table's players roll in this tab only, and a spectator not at all: neither rerolls.
   const off = userRole === CampaignRole.SPECTATOR || (campaign?.status === CampaignStatus.PAUSED && userRole !== CampaignRole.GM);
-  const under = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off });
+  const [flood, setFlood] = useState(false);
+  const under = useLogReroll({ rolls: stream.rolls, user, campaign, socket, off, waiting: flood });
   const panelHeader = useTableChrome((st) => st.panelHeader);
   const head = panelHeader?.tab === 'log' ? panelHeader.el : null;
   const compact = useCompactLayout();
@@ -60,8 +61,9 @@ export default function LogPanel() {
           connected={status === 'connected'}
           addLocalRoll={stream.addLocalRoll}
           saved={saved}
+          onFlood={setFlood}
         >
-          {(roll) => <LogComposer ref={composer} campaign={campaign} user={user} onSend={stream.send} roll={roll} />}
+          {(roll) => <LogComposer ref={composer} campaign={campaign} user={user} onSend={stream.send} roll={roll} offline={status !== 'connected'} />}
         </LogFoot>
       </div>
     </div>

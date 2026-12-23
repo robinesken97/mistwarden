@@ -461,6 +461,14 @@ describe('the list', () => {
     expect(hidden.head).toMatchObject({ dmOnly: true, sum: { damage: { total: 13 } } });
   });
 
+  it('words a hidden roll as the player\'s own secret, never for the DM', () => {
+    const secret = items([roll('s', '1d20', [[9, 20]], { userId: 'u', secret: true })]);
+    const [mine] = groups(logBlocks(secret, PLAYER));
+    expect([mine.head?.own, mine.entries[0].own]).toEqual([true, true]);
+    const [seen] = groups(logBlocks(secret, DM));
+    expect([seen.head?.dmOnly, seen.head?.own, seen.entries[0].own]).toEqual([true, undefined, undefined]);
+  });
+
   it('counts a spell\'s own roll not twice, and healing apart', () => {
     const fire = sampleEvents('gm')['ev-fire'];
     const heal = event({ id: 'h', kind: 'heal', against: null, actor: fire.actor, turn: fire.turn, heal: { rollId: null, total: 7 }, targets: [target('odo', { heal: { amount: 7, applied: true } })] });

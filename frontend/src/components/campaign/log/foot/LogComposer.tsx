@@ -34,12 +34,14 @@ interface LogComposerProps {
   onSend: (content: string, to: string | null) => boolean;
   /** LogFoot's roll, for "Roll it" beside a typed formula. */
   roll?: ComposerRoll;
+  /** No connection: nothing is sent, and the box keeps its text. */
+  offline?: boolean;
   ref?: Ref<LogComposerHandle>;
 }
 
 const NOTE = 'order-first m-0 pb-1 text-sm leading-5';
 
-export default function LogComposer({ campaign, user, onSend, roll, ref }: LogComposerProps) {
+export default function LogComposer({ campaign, user, onSend, roll, offline = false, ref }: LogComposerProps) {
   const compact = useCompactLayout();
   const online = useOnlineUserIds();
   const targets = useMemo(() => whisperTargets(campaign?.memberships ?? [], campaign?.characters ?? []), [campaign?.memberships, campaign?.characters]);
@@ -73,7 +75,7 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
   }), [targets, user?.id, roll]);
 
   const { slashInBox, countedLength, typingRefusal, goesTo } = draftWhisper(text, others, targets, recipient);
-  const ready = !!text.trim() && canSend && !goesTo?.gone;
+  const ready = !!text.trim() && canSend && !offline && !goesTo?.gone;
 
   const send = () => {
     // Enter comes here too, past the disabled button: with the recipient gone nothing goes out and the text stays.
@@ -141,6 +143,7 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
           className={cn(
             'input-field flex min-h-11 min-w-0 flex-1 cursor-text rounded-xl! px-3! py-[11px]! focus-within:border-accent-ink!',
             goesTo ? 'border-dashed border-ink/45!' : 'border-ink/20!',
+            offline && 'opacity-[.42]',
           )}
         >
           <textarea
@@ -154,9 +157,9 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
             title={CHAT_KEYS_HINT}
             aria-description={CHAT_KEYS_HINT}
             maxLength={slashInBox ? MAX_CHAT_MESSAGE_LENGTH + WHISPER_PREFIX_ROOM : MAX_CHAT_MESSAGE_LENGTH}
-            // Read-only, not disabled, through the cooldown: disabling threw keyboard focus to the page.
-            readOnly={!canSend}
-            aria-disabled={!canSend}
+            // Read-only, not disabled, through the cooldown and offline: disabling threw keyboard focus to the page.
+            readOnly={!canSend || offline}
+            aria-disabled={!canSend || offline}
             className="m-0 block w-full min-w-0 resize-none border-0 bg-transparent p-0 text-base leading-5 text-ink outline-hidden placeholder:text-ink-muted"
           />
         </label>

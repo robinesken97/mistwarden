@@ -125,6 +125,18 @@ describe('the log rows', () => {
     expect(row(container, 'stealth')).toHaveTextContent('DM only');
   });
 
+  it('says "Secret" where it is the player\'s own roll, in the head and in the row', () => {
+    const own = EVENING.map((block) => (block.kind === 'group' ? {
+      ...block,
+      head: block.head && { ...block.head, ...(block.head.dmOnly && { own: true as const }) },
+      entries: block.entries.map((e) => ({ ...e, ...(e.dmOnly && { own: true as const }) })),
+    } : block));
+    const { container } = render(<LogStream blocks={own} />);
+    expect(container.querySelector('[data-log-group="skarn"] header')).toHaveTextContent('Secret');
+    expect(row(container, 'stealth')).toHaveTextContent('Secret');
+    expect(container).not.toHaveTextContent('DM only');
+  });
+
   it('heads what happened outside a fight', () => {
     render(<LogStream blocks={EVENING} />);
     expect(screen.getAllByRole('heading', { name: 'Outside a fight' })).toHaveLength(2);
@@ -248,5 +260,15 @@ describe('the log rows', () => {
     rerender(cut(12, 'M4 2v20'));
     expect(measure).toHaveBeenCalledTimes(3);
     delete svgs.getBBox;
+  });
+
+  it('says a message\'s full date in a tooltip on its time', () => {
+    vi.useFakeTimers();
+    const block: LogBlock = { kind: 'message', key: 'm', at: '2026-12-23T19:00:00Z', name: 'Mira', dm: false, own: false, text: 'Hello', whisper: null, state: { kind: 'sent' }, message: {} as never };
+    const { container } = render(<LogStream blocks={[block]} />);
+    fireEvent.mouseEnter(container.querySelector('time')!.parentElement!);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(screen.getByRole('tooltip')).toHaveTextContent(String(new Date(block.at).getFullYear()));
+    vi.useRealTimers();
   });
 });

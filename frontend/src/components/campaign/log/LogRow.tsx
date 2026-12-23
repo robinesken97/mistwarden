@@ -186,11 +186,11 @@ function Part({ part }: { part: LogPart }) {
  * The second line: whole parts, a short hairline between them. On a narrow log a part wraps whole; every part carries its
  * hairline before it, and the one at a line's start falls outside the clipped box.
  */
-function Second({ parts, states, dmNote }: { parts: readonly LogPart[]; states: ReactNode[]; dmNote: boolean }) {
+function Second({ parts, states, dmNote }: { parts: readonly LogPart[]; states: ReactNode[]; dmNote?: string }) {
   const all = [
     ...parts.map((part, i) => <Part key={i} part={part} />),
     ...states,
-    ...(dmNote ? [<Fragment key="dm"><LineSymbol><EyeOff {...STROKE} /></LineSymbol><span className={CAP}>DM only</span></Fragment>] : []),
+    ...(dmNote ? [<Fragment key="dm"><LineSymbol><EyeOff {...STROKE} /></LineSymbol><span className={CAP}>{dmNote}</span></Fragment>] : []),
   ];
   return (
     <span className="mt-3 block overflow-x-clip">
@@ -314,8 +314,8 @@ interface LogRowProps {
   onToggle: (key: string) => void;
   /** A hairline over it: every row but a box's first, and none beside an open one. */
   ruled?: boolean;
-  /** Say "DM only" in the second line. */
-  dmNote?: boolean;
+  /** Said in the second line: who else reads it ("DM only", "Secret"). */
+  dmNote?: string;
   /** What a single roll in its details is called, where the box says it ("DEX save"). */
   label?: string;
   /** A third line under the second: the ring, die and result stand on the middle of all three. */
@@ -323,7 +323,7 @@ interface LogRowProps {
   className?: string;
 }
 
-function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, status, className }: LogRowProps) {
+function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, className }: LogRowProps) {
   const detailsId = useId();
   const { ring, name, states, second, middle, result, tint, details } = row;
   const opens = details !== null;

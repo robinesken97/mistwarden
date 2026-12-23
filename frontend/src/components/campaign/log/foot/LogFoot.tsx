@@ -47,11 +47,13 @@ interface LogFootProps {
   /** A paused table's roll: it stays in this tab. */
   addLocalRoll: (roll: DiceRolledEvent) => void;
   saved: ReturnType<typeof useDiceMacros>;
+  /** The server's flood cooldown began or ended: the log's reroll is dimmed with the keys. */
+  onFlood?: (flooded: boolean) => void;
   /** The message composer (LogComposer); as a function it is handed the roll its "Roll it" makes, none for a spectator. */
   children?: ReactNode | ((roll: ComposerRoll | undefined) => ReactNode);
 }
 
-export default function LogFoot({ campaign, role, user, socket, connected, addLocalRoll, saved, children }: LogFootProps) {
+export default function LogFoot({ campaign, role, user, socket, connected, addLocalRoll, saved, onFlood, children }: LogFootProps) {
   const spectator = role === CampaignRole.SPECTATOR;
   const gm = role === CampaignRole.GM;
   const paused = campaign?.status === CampaignStatus.PAUSED && !gm;
@@ -65,8 +67,14 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   const [managing, setManaging] = useState(false);
   const open = calculator && !spectator;
 
+  // With no connection nothing can be rolled or sent; the composer is told the same (LogPanel).
+  const offline = !connected;
+  const off = spectator || offline;
+
   const { load } = saved;
   useEffect(() => { void load(); }, [load]);
+  const flood = rateLimitCooldown > 0;
+  useEffect(() => { onFlood?.(flood); }, [flood, onFlood]);
 
   /** Every roll from here carries the calculator's secret switch, character and purpose, the dice keys' too. */
   /** Resolves false where the server refused: the secret switch then stays on. */
@@ -79,7 +87,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
     // Enter while an input method is composing confirms the candidate.
     if (e.nativeEvent.isComposing || e.key !== 'Enter') return;
     e.preventDefault();
-    void roll(expression);
+    if (!offline) void roll(expression);
   };
   const clear = () => { setExpression(''); setCharacterName(''); setPurpose(''); setError(null); };
   const pick = (value: string) => {
@@ -96,7 +104,8 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   const added = [hidden && 'secret roll on', fields > 0 && `${fields} ${fields === 1 ? 'thing' : 'things'} set`].filter(Boolean).join(', ');
   const calculatorName = added ? `Calculator: ${added}.` : 'Write a roll';
   const KeyIcon = hidden ? EyeOff : Calculator;
-  const note = spectator ? 'You are watching this campaign: the dice are the players’ to roll.' : paused ? 'Session paused: rolls from this tab stay on your own screen.' : null;
+  // A pause is said by the page's banner, so not again here.
+  const note = offline ? 'Not connected to server.' : spectator ? 'You are watching this campaign.' : null;
 
   return (
     <div className="flex flex-col gap-2 border-t border-hairline px-4 pb-4 pt-3 text-sm">
@@ -112,7 +121,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
       <div role="group" aria-label="Dice" className="grid grid-cols-8 gap-1.5">
         {QUICK_ROLLS.map((die) => (
           <Tooltip key={die.label} content={die.label} className="grid">
-            <button type="button" aria-label={die.label} onClick={() => roll(die.expression)} disabled={spectator || isRolling} className={cn(KEY, 'bg-fill text-xs font-bold leading-5 text-ink')}>
+            <button type="button" aria-label={die.label} onClick={() => roll(die.expression)} disabled={off || isRolling} className={cn(KEY, 'bg-fill text-xs font-bold leading-5 text-ink')}>
               {die.label === 'd100'
                 ? <span className={CAP}>100</span>
                 : <DieIcon face={dieForExpression(die.expression)!} size={24} className="text-ink!" />}
@@ -124,7 +133,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
             type="button"
             aria-label={calculatorName}
             aria-pressed={open}
-            disabled={spectator}
+            disabled={off}
             onClick={() => setCalculator((v) => !v)}
             className={cn(KEY, 'text-accent-ink', open || fields > 0 ? 'bg-accent-ink/20 ring-1 ring-inset ring-accent-ink' : 'bg-fill')}
           >
@@ -138,7 +147,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
           {typeof children === 'function' ? children(spectator ? undefined : {
             // A paused table's roll is made in this tab and "send" says false: it is done all the same, as the dice keys do it.
             run: (expr) => roll(expr).then((accepted) => accepted || paused),
-            disabled: isRolling || rateLimitCooldown > 0,
+            disabled: offline || isRolling || rateLimitCooldown > 0,
             closeCalculator: () => setCalculator(false),
           }) : children}
         </div>
@@ -148,7 +157,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
         <form onSubmit={submit} aria-label="Write a roll" className="flex flex-col gap-2">
           <div className="flex gap-2">
             <Input value={expression} onChange={(e) => setExpression(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Dice expression" placeholder="2d6+3" autoComplete="off" autoCapitalize="off" spellCheck={false} className={cn(FIELD, 'flex-1 font-mono')} />
-            <Button type="submit" variant="soft-accent" disabled={isRolling || !expression.trim() || rateLimitCooldown > 0} className={cn(SMALL, 'gap-2! px-3!')}>
+            <Button type="submit" variant="soft-accent" disabled={offline || isRolling || !expression.trim() || rateLimitCooldown > 0} className={cn(SMALL, 'gap-2! px-3!')}>
               {secret && <EyeOff className="size-4.5 shrink-0" aria-hidden="true" />}
               <span className={CAP}>{secret ? 'Roll secretly' : 'Roll'}</span>
             </Button>
@@ -160,7 +169,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
           </div>
           <div className="flex gap-2">
             {([[ADVANTAGE, 'Advantage', ArrowBigUp], [DISADVANTAGE, 'Disadvantage', ArrowBigDown]] as const).map(([preset, word, Arrow]) => (
-              <Button key={word} type="button" variant="soft" onClick={() => roll(preset.expression)} disabled={isRolling} className={cn(SMALL, 'min-w-0 flex-auto gap-1! px-2.5!')}>
+              <Button key={word} type="button" variant="soft" onClick={() => roll(preset.expression)} disabled={offline || isRolling} className={cn(SMALL, 'min-w-0 flex-auto gap-1! px-2.5!')}>
                 <Arrow viewBox={ARROW_INK} className="h-4 w-[0.767rem] shrink-0 max-[374px]:hidden" aria-hidden="true" />
                 <span className={CAP}>{word}</span>
               </Button>
@@ -170,8 +179,9 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
               aria-label="Saved rolls"
               value=""
               onPick={pick}
-              disabled={isRolling}
+              disabled={offline || isRolling}
               menuLook={{ align: 'end', tight: true }}
+              optionLine={(value) => { const m = saved.macros.find((x) => x.id === value); return m?.purpose || m?.characterName || undefined; }}
               className={cn(SMALL, 'flex-none px-2.5!')}
               display={(
                 <span className="flex items-center gap-2.5">

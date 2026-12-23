@@ -35,15 +35,16 @@ const saved = {
 };
 const addLocalRoll = vi.fn();
 
-const foot = (over: { role?: CampaignRole; status?: CampaignStatus; children?: React.ReactNode } = {}) => render(
+const foot = (over: { role?: CampaignRole; status?: CampaignStatus; connected?: boolean; onFlood?: (flooded: boolean) => void; children?: React.ReactNode } = {}) => render(
   <LogFoot
     campaign={{ status: over.status ?? CampaignStatus.ACTIVE }}
     role={over.role ?? CampaignRole.PLAYER}
     user={{ id: 'me', displayName: 'Me' }}
     socket={socket}
-    connected
+    connected={over.connected ?? true}
     addLocalRoll={addLocalRoll}
     saved={saved}
+    onFlood={over.onFlood}
   >{over.children}</LogFoot>
 );
 
@@ -122,7 +123,7 @@ it('rolls on Enter and Advantage, not on an Enter that only ends input composing
 
 it('gives a spectator nothing to roll with', () => {
   foot({ role: CampaignRole.SPECTATOR });
-  expect(screen.getByText(/You are watching this campaign/)).toBeInTheDocument();
+  expect(screen.getByText('You are watching this campaign.')).toBeInTheDocument();
   for (const name of ['d20', 'd100', 'Write a roll']) expect(key(name)).toBeDisabled();
   fireEvent.click(key('d20'));
   expect(rollDice).not.toHaveBeenCalled();
@@ -130,14 +131,23 @@ it('gives a spectator nothing to roll with', () => {
 
 it('keeps a player\'s roll on their own screen while the session is paused', () => {
   foot({ status: CampaignStatus.PAUSED });
+  // The page's banner says the pause.
+  expect(screen.queryByText(/paused/i)).toBeNull();
   fireEvent.click(key('d6'));
   expect(rollDice).not.toHaveBeenCalled();
   expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d6', userId: 'me' }));
 });
 
+it('is off without a connection, and says so', () => {
+  foot({ connected: false });
+  expect(screen.getByText('Not connected to server.')).toBeInTheDocument();
+  for (const name of ['d20', 'd100', 'Write a roll']) expect(key(name)).toBeDisabled();
+});
+
 it('waits out the server\'s rate limit', async () => {
   rollDice.mockResolvedValue({ ok: false, error: 'Rate limit exceeded.' });
-  foot();
+  const onFlood = vi.fn();
+  foot({ onFlood });
   calculator();
   type('Dice expression', '1d20');
   fireEvent.click(key('Roll'));
@@ -145,6 +155,14 @@ it('waits out the server\'s rate limit', async () => {
   expect(await screen.findByText('Wait 20 s to roll again.')).toBeInTheDocument();
   expect(screen.queryByText('Rate limit exceeded.')).not.toBeInTheDocument();
   expect(key('Roll')).toBeDisabled();
+  expect(onFlood).toHaveBeenLastCalledWith(true);
+});
+
+it('names a saved roll\'s purpose in the menu\'s second line', () => {
+  foot();
+  calculator();
+  fireEvent.click(screen.getByRole('combobox', { name: 'Saved rolls' }));
+  expect(screen.getByRole('option', { name: /Weather/ })).toHaveTextContent('Sky');
 });
 
 it('opens the result window for your own secret roll only, until the foot goes', () => {
