@@ -19,6 +19,8 @@ describe('spellKind', () => {
     of('helps', ['Bless', 'Aid', 'Haste', 'Shield', 'Mage Armor', 'Lesser Restoration', 'Cure Wounds']);
     of('harms', ['Bane', 'Hold Person', 'Slow', 'Entangle', 'Web', 'Charm Person', 'Fireball']);
     of('plain', ['Misty Step', 'Detect Magic', 'Light', 'Teleport', 'Darkness', 'Enlarge/Reduce']);
+    // Moving, seeing or evading better is help, on whoever it is cast.
+    of('helps', ['Expeditious Retreat', 'Longstrider', 'Darkvision', 'See Invisibility', 'True Seeing', 'Gaseous Form', 'Wind Walk', 'Mislead', 'Blink']);
   });
 
   it('reads the name however it is typed, ahead of the rules', () => {
