@@ -60,7 +60,7 @@ export default function DialogAir() {
   if (WHICH === 'panel') {
     const icon = 'touch-hit inline-flex shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5';
     return (
-      <div className="min-h-screen bg-canvas p-2">
+      <div className="min-h-page bg-canvas p-2">
         <section aria-label="Handouts" className="w-96 max-w-full rounded-2xl border border-float-edge bg-surface">
           <PanelHeader icon={Images} title="Handouts" subtitle="What you show your players" actions={<>
             <button type="button" aria-label="Contents" className={`${icon} size-11`}><List className="size-5" aria-hidden="true" /></button>

@@ -219,15 +219,15 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
   };
 
   // The window fits a phone 360 px tall on its side, with a finger as the
-  // pointer. Modal is at most 90dvh (324 px there); its padding (24 px from
-  // 640 px wide), border and header (the 44 px close button and 16 px below
-  // it) take 110, leaving 214 for the picture beside its controls. The
-  // picture takes 90dvh less 7.5rem, 204; the controls are the 44 px slider,
-  // the hint and the buttons in one 44 px row, 12 px apart, so they stay
-  // shorter. Held upright the controls go under the picture: the padding,
-  // border and header take 94 on a phone, and the controls with the gap
-  // above them at most 176, so the picture takes 90dvh less 18rem (288), and
-  // at most the width there is. The test of this window holds the classes.
+  // pointer. Modal is at most 90dvh (324 px there); its padding (16 px) and
+  // head (the 40 px tile, 16 px, the line, 16 px) take 105, leaving 219 for
+  // the picture beside its controls. The picture takes 90dvh less 8.75rem,
+  // 184; the controls are the 44 px slider, the hint and the buttons in one
+  // 44 px row, 12 px apart, so they stay shorter. Held upright the controls go
+  // under the picture: padding and head take 105, and the controls with the
+  // gap above them at most 176, so the picture takes 90dvh less 18.75rem
+  // (300), and at most the width there is. The test of this window holds the
+  // classes.
   return (
     <Modal icon={Crop} open onClose={onClose} title="Crop Avatar" size={sideways ? 'lg' : 'sm'}>
       <div className={sideways ? 'flex items-center gap-4' : 'space-y-4'}>
