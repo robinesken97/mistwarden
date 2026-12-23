@@ -117,7 +117,7 @@ export function FactTile({ icon: Icon, label, value }: { icon: LucideIcon; label
       <Icon className="size-5 shrink-0 text-brand-ink" aria-hidden="true" />
       <div className="min-w-0">
         <Hint>{label}</Hint>
-        <p className="row-title mt-3 text-base font-bold text-ink">{value}</p>
+        <p className="row-title mt-3 text-base font-bold! text-ink">{value}</p>
       </div>
     </div>
   );

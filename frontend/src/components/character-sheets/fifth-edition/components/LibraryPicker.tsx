@@ -475,7 +475,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
                     <div className={cn('grid items-center gap-x-3 rounded-lg py-(--row-air)', filled && 'bg-fill')} style={{ gridTemplateColumns: columns }}>
                       {symbols && (r.symbol ? <SymbolDisc {...r.symbol} className="size-10" /> : <span />)}
                       <span className="library-picker-text min-w-0">
-                        <span className={cn('row-title block text-base font-bold', (r.disabled && !chosen) || r.struck ? 'text-ink-muted' : 'text-ink', r.struck && 'line-through')}>{r.name}</span>
+                        <span className={cn('row-title block text-base', (r.disabled && !chosen) || r.struck ? 'text-ink-muted' : 'text-ink', r.struck && 'line-through')}>{r.name}</span>
                         {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, n) => <span key={n}>{part}</span>)}</span>}
                       </span>
                       {details && (r.details ? (

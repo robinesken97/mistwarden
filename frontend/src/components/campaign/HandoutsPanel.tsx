@@ -209,8 +209,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
   };
 
   const line = (row: HandoutRow, underToday: boolean) => (
-    // The sketch's separator is as tall as the capitals and stands 8 px from both parts, one more than the shared line's.
-    <span className="library-row-parts text-sm [&>*+*]:pl-[1.0625rem]! [&>*+*]:before:left-2! [&>*+*]:before:top-0! [&>*+*]:before:h-[1cap]!">
+    <span className="library-row-parts text-sm">
       <span>{handoutLead(row, h.isGM, nameOf)}</span>
       {h.isGM && !inFolders && row.folder && <span>{row.folder}</span>}
       {row.date && <span>{handoutDate(row.date, now, underToday)}</span>}
@@ -227,7 +226,6 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
           title={row.name}
           line={line(row, underToday)}
           fill="hover:before:bg-ink/[.06]"
-          className="[&_.row-title]:font-semibold!"
           trailing={h.isGM ? (
             <span className="relative z-10 -my-0.5 -mr-3 flex items-center gap-1">
               {row.mine && whoSelect(row)}

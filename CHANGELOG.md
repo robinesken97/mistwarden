@@ -10,6 +10,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (menus)
 - A menu row that deletes something is red with a mouse too, as it is on touch.
 
+### Changed (row titles)
+- Row titles are semibold everywhere (the dice log keeps bold), the hairline between two parts of a second line is as tall as the capitals with 8 px on each side, and a character without a picture has a player's ring in the party overview.
+
 ### Fixed (secret rolls)
 
 - A roll the server refuses (too many in a row, a mistyped formula) no longer switches "Secret Roll" off, so the next one does not go out open.

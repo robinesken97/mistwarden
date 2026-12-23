@@ -60,7 +60,7 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoo
           return (
           <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
             onClick={() => onChoose(row.choice)}
-            className="col-span-full grid min-h-11 cursor-pointer select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) [[data-side=top]_&]:[order:var(--flipped)]">
+            className="relative col-span-full grid min-h-11 cursor-pointer before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-hairline first:before:hidden [[data-side=top]_&]:first:before:block [[data-side=top]_&]:last:before:hidden select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) [[data-side=top]_&]:[order:var(--flipped)]">
             {/* The slot is as wide as "2nd", the widest ordinal in every theme font (the hidden line over it), so "level" starts on one x. */}
             <span className={cn('col-start-2 mx-1.5 text-start whitespace-nowrap lining-nums tabular-nums', CAP)}>{word ? <><span className="inline-block before:invisible before:block before:h-0 before:content-['2nd']">{ordinal}</span> {word}</> : row.label}</span>
             {symbols && <span className="col-start-4 flex justify-center text-ink-secondary">{row.what?.symbol}</span>}
