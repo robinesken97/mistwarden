@@ -138,6 +138,7 @@ const part: DevPart = {
       character: caster('Vex', 'Warlock', 5, 10, 16, warlock, { race: 'Tiefling', featuresAndTraits: [{ name: 'Infernal Legacy' }], concentration: { spell: 'Fly', duration: 'Concentration, up to 10 minutes' } }),
     },
     { id: 'sp-view', title: 'View only', character: aldric(), props: { onRoll: undefined, live: undefined } },
+    { id: 'sp-armor', title: 'A wizard in armour without proficiency', character: caster('Tamsin', 'Wizard', 17, 16, 10, wizard, { proficiencies: { armor: 'Light armor' }, inventory: [{ id: 'mail', name: 'Chain Mail', type: 'armor', quantity: 1, equipped: true }] }) },
     { id: 'sp-empty', title: 'A caster with nothing recorded', character: caster('Ode', 'Wizard', 1, 16, 10, { ability: 'intelligence' }) },
   ],
 };

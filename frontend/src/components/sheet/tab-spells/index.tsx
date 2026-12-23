@@ -42,8 +42,8 @@ function Figure({ label, icon, value, onClick, parts }: { label: string; icon: R
       <span className="flex h-5 items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5">{icon}<span className={TRIM}>{label}</span></span>
     </Tag>
   );
-  // A press or the pointer shows what the figure is made of, as the old block's tiles spelled out.
-  return parts ? <Tooltip content={parts} tap className="flex justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">{figure}</Tooltip> : figure;
+  // A press or the pointer shows what the figure is made of, as the old block's tiles spelled out. Below: above is the tab bar.
+  return parts ? <Tooltip content={parts} tap side="bottom" className="flex justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">{figure}</Tooltip> : figure;
 }
 
 /** A head's slots: a dot each (pressed, it spends or frees one by hand), then how many are left. */
@@ -144,7 +144,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const picked = recover.reduce<number>((sum, pool) => sum + pick(pool), 0);
 
   return (
-    <div ref={setRoot} data-spells-tab="" className="[&_.group-head+[data-open]]:mt-4">
+    <div ref={setRoot} data-spells-tab="" className="[&_.group-head+[data-open]]:mt-4 [&_.row-group:has(>[data-open]:last-child)]:pb-1">
       {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
 
@@ -174,12 +174,13 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       )}
 
       {(hasCosts || extras.length > 0) && !preparing && (
-        <div className="mt-4 flex items-center gap-2">
+        <div className="@container mt-4 flex items-center gap-2">
+          {/* A 360 px phone has 16 px type and no room for the segment symbols beside the "...": the words stay. */}
           <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
             {FILTERS.map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
-                className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5', filter === value ? cn(SEGMENT_ON, 'bg-brand-ink/22 [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
-                {value !== 'all' && <TurnSymbol slot={value} size={16} />}
+                className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5 px-1!', value === 'all' && 'min-w-10!', filter === value ? cn(SEGMENT_ON, 'bg-brand-ink/22! [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
+                {value !== 'all' && <TurnSymbol slot={value} size={16} className="@max-[21.5rem]:hidden" />}
                 <span className={SEGMENT_LABEL}>{label}</span>
               </button>
             ))}
