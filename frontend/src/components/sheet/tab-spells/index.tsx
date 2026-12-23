@@ -1,9 +1,240 @@
 // Added for Mistwarden on 2026-12-23.
-/** The Spells tab (5d S3). */
+/** The Spells tab: the figures, the action filter, a group per level with its slots, and what the old spell block could do. */
 
-import type { FC } from 'react';
-import type { TabProps } from '../types';
+import { useId, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { BookOpen, ShieldCheck } from 'lucide-react';
+import { useLinkedSpells } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import { ArmorNoCasting, castBlockOf, castingTimeOf, spellCost } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
+import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
+import type { TabProps } from '@/components/sheet/types';
+import TurnSymbol from '@/components/sheet-head/TurnSymbol';
+import { BlockHeader, Button, DieIcon } from '@/components/ui';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { RowGroup } from '@/components/ui/Row';
+import StateIcon from '@/components/ui/StateIcon';
+import type { Ability } from '@/utils/levelUp';
+import { abilityCode } from '@/utils/libraryRowMeta';
+import { cn } from '@/utils/cn';
+import { sheetModifiers } from '@/utils/rules/effects';
+import {
+  fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting, spellcastingAbilityKey,
+} from '@/utils/rules/fifthEdition';
+import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
+import { classSymbol } from '@/utils/libraryRowContent';
+import SpellLine from './SpellLine';
+import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
-const SpellsTab: FC<TabProps> = () => null;
+const FILTERS = [['all', 'All'], ['action', 'Action'], ['bonus', 'Bonus'], ['reaction', 'Reaction']] as const;
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
-export default SpellsTab;
+function Figure({ label, icon, value, onClick }: { label: string; icon: React.ReactNode; value: React.ReactNode; onClick?: () => void }) {
+  const Tag = onClick ? 'button' : 'div';
+  return (
+    <Tag {...(onClick && { type: 'button' as const, onClick })} data-figure={label}
+      className={cn('flex min-w-0 flex-col items-center gap-2', onClick && 'min-h-11 rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand')}>
+      <span className="flex h-5 items-center gap-1.5 text-2xl font-bold whitespace-nowrap text-ink">{value}</span>
+      <span className="flex h-5 items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5">{icon}<span className={TRIM}>{label}</span></span>
+    </Tag>
+  );
+}
+
+/** A head's slots: a dot each (pressed, it spends or frees one by hand), then how many are left. */
+function Slots({ level, pools, onMark }: { level: number; pools: SlotPoolCount[]; onMark?: (pool: SlotPool, spend: boolean) => void }) {
+  return (
+    <>
+      {pools.map(({ pool, total, left }) => {
+        const name = pool === 'pact' ? 'Pact' : `${levelName(level)}`;
+        return (
+          <span key={pool} data-slots={pool} className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-1.5">
+              {Array.from({ length: total }, (_, i) => {
+                const full = i < left;
+                const dot = cn('block size-2.5 rounded-full', full ? 'bg-brand' : 'shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--color-ink)_30%,transparent)]');
+                return onMark ? (
+                  <button key={i} type="button" onClick={() => onMark(pool, full)}
+                    aria-label={`${name} slot ${i + 1} of ${total}, ${full ? 'left: mark it used' : 'used: free it'}`}
+                    className={cn(dot, 'relative after:absolute after:-inset-x-[3px] after:-inset-y-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand')} />
+                ) : <span key={i} aria-hidden="true" className={dot} />;
+              })}
+            </span>
+            <span className="text-base font-normal whitespace-nowrap text-ink-muted tabular-nums">{left} of {total}{pool === 'pact' ? ' pact' : ''}</span>
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
+export default function SpellsTab({ data, live, core, roll, openRow, props }: TabProps) {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const [filter, setFilter] = useState<SpellFilter>('all');
+  /** Prepare mode's choices by the spell's place on the sheet; null outside it. Nothing is saved before Done. */
+  const [draft, setDraft] = useState<ReadonlyMap<number, boolean> | null>(null);
+  const [recover, setRecover] = useState<SlotPool[]>([]);
+  const castBlockId = useId();
+  const formNoteId = useId();
+  const campaignId = props.character.campaignId ?? null;
+  const { linked } = useLinkedSpells(campaignId, linkRows(data));
+  const edition = props.rollRules?.edition;
+
+  const rows = spellsRows(data, linked);
+  const casts = hasSpellcasting(data);
+  const limit = fifthEditionPreparedMax(data, edition);
+  const prepares = casts && limit.prepares;
+  const preparable = prepares ? rows.filter((row) => isPreparable(data, row, edition)) : [];
+  const state = prepareState(data.spellcasting?.spells ?? [], preparable, draft ?? new Map(), limit.max);
+  const preparing = !!draft && !!live && prepares;
+  const filtered = preparing ? 'all' : filter;
+  const groups = preparing
+    ? levelGroups(undefined, preparable, 'all')
+    : levelGroups(data.spellcasting, rows, filtered);
+  const hasCosts = rows.some((row) => spellCost(castingTimeOf(row)));
+  const castBlock = castBlockOf(data, live, castBlockId, core.castOutOfUse?.off ? { id: formNoteId } : undefined);
+  const mods = sheetModifiers(data);
+  const saveDC = fifthEditionSpellSaveDC(data);
+  const attackBonus = fifthEditionSpellAttackBonus(data);
+  const ability = spellcastingAbilityKey(data.spellcasting?.ability) as Ability | null | undefined;
+  const recovery = arcaneRecovery(data);
+  const held = data.concentration ?? null;
+  const heldElsewhere = held && !rows.some((row) => row.spell.name === held.spell) ? held : null;
+  const over = prepares && limit.max !== undefined && state.count > limit.max;
+
+  // The closing buttons stand under the scrolling list, not in it (and not under its fade).
+  const foot = root?.closest('[role=tabpanel]')?.parentElement;
+
+  const close = (save: boolean) => {
+    if (save) for (const { index, name, on } of state.changes) live?.setPrepared(index, name, on);
+    setDraft(null);
+  };
+
+  const line = (row: SpellsRow) => {
+    const key = row.innate ? `${row.spell.name} (${row.innate.source})` : row.spell.name;
+    return (
+      <SpellLine key={key} row={row} sheet={data} live={live} mods={mods} castBlock={castBlock} campaignId={campaignId} saveDC={saveDC} attackBonus={attackBonus}
+        unprepared={!row.innate && isUnprepared(data, row, prepares, edition)} open={openRow.key === key} onToggle={() => openRow.toggle(key)}
+        onRollAttack={props.onRoll ? roll.rollSpellAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
+        prepare={preparing ? {
+          on: !!row.spell.alwaysPrepared || (draft.get(row.index) ?? !!row.spell.prepared),
+          locked: !!row.spell.alwaysPrepared,
+          full: limit.max !== undefined && state.count >= limit.max,
+          set: (on) => setDraft(new Map(draft).set(row.index, on)),
+        } : undefined} />
+    );
+  };
+
+  const pick = (pool: SlotPool) => recovery?.spent.find((s) => s.pool === pool)?.level ?? 0;
+  const picked = recover.reduce<number>((sum, pool) => sum + pick(pool), 0);
+
+  return (
+    // SheetRow's title button is an inline block, so a long name grows upward out of its row: as a trimmed block it grows down.
+    <div ref={setRoot} data-spells-tab="" className="[&_.row-title>button]:block [&_.row-title>button]:[text-box:trim-both_cap_alphabetic]">
+      {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
+      {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
+
+      {casts && !preparing && (
+        <div className="mt-4 grid auto-cols-fr grid-flow-col">
+          <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} />
+          <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} />
+          {ability && (
+            <Figure label="Ability" value={<><AbilityIcon ability={ability} size={18} /><span className={TRIM}>{abilityCode(ability)}</span></>}
+              icon={<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>} />
+          )}
+          {prepares && (
+            <Figure label="Prepared" icon={<BookOpen aria-hidden="true" />} onClick={live ? () => setDraft(new Map()) : undefined}
+              value={<span className={cn(TRIM, over && 'text-warning-ink')}>{limit.max === undefined ? state.count : `${state.count}/${limit.max}`}</span>} />
+          )}
+        </div>
+      )}
+      {over && !preparing && <p data-over-max="" role="status" className="mt-4 text-sm text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
+
+      {preparing && (
+        <p className="mt-4 text-sm text-ink-muted">
+          {limit.max === undefined ? 'Choose your prepared spells.' : `Choose ${limit.max} spells.`}
+          {preparable.some((row) => row.spell.alwaysPrepared) && ' Always prepared spells are locked.'}
+        </p>
+      )}
+
+      {hasCosts && !preparing && (
+        <div role="group" aria-label="Show spells" className="mt-4 flex gap-0.5 rounded-[10px] bg-fill p-0.5">
+          {FILTERS.map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
+              className={cn('flex h-10 flex-auto items-center justify-center gap-1.5 rounded-lg text-sm font-semibold focus-visible:outline-2 focus-visible:outline-brand',
+                filter === value ? 'bg-brand/22 text-ink [&_svg]:text-brand-ink' : 'text-ink-secondary hover:text-ink')}>
+              {value !== 'all' && <TurnSymbol slot={value} size={16} />}
+              <span className={TRIM}>{label}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {groups.map((group) => (
+        <RowGroup key={group.level} as="div">
+          <BlockHeader tone="sub" end={!preparing && group.pools.length ? <Slots level={group.level} pools={group.pools} onMark={live?.markSlot} /> : undefined}>
+            {group.title}
+          </BlockHeader>
+          {group.rows.map(line)}
+        </RowGroup>
+      ))}
+      {!preparing && groups.length === 0 && !heldElsewhere && (
+        <p className="mt-7 text-center text-sm text-ink-muted">{rows.length ? 'No spell matches.' : 'No spells recorded.'}</p>
+      )}
+
+      {!preparing && heldElsewhere && (
+        <RowGroup as="div">
+          <BlockHeader tone="sub">Concentration</BlockHeader>
+          <SheetRow symbol={<StateIcon name="concentrating" size={20} />} tone="concentration" title={heldElsewhere.spell}
+            parts={heldElsewhere.duration ? [heldElsewhere.duration] : undefined}
+            trailing={live && <SheetRowButton aria-label={`End concentration on ${heldElsewhere.spell}`} onClick={live.endConcentration}>End</SheetRowButton>} />
+        </RowGroup>
+      )}
+
+      {!preparing && recovery && filtered === 'all' && (
+        <RowGroup as="div">
+          <BlockHeader tone="sub">Recovery</BlockHeader>
+          <SheetRow symbol={<span aria-hidden="true" className="size-5 bg-current [mask-size:contain]" style={{ maskImage: `url("${classSymbol({ name: recovery.name === 'Natural Recovery' ? 'Druid' : 'Wizard' }).src}")` }} />} title={recovery.name}
+            parts={[`Up to ${recovery.budget} slot levels`, ...(recovery.used ? ['Used until a long rest'] : [])]} dim={recovery.used}
+            open={openRow.key === recovery.name} onToggle={() => openRow.toggle(recovery.name)}
+            details={live && !recovery.used && recovery.spent.length > 0 ? {
+              actions: (
+                <div data-recover-picker="" className="flex flex-col gap-3">
+                  <p className="text-ink-muted tabular-nums">{picked} of {recovery.budget} slot levels chosen.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {recovery.spent.map(({ pool, level, expended }) => {
+                      const count = recover.filter((p) => p === pool).length;
+                      return (
+                        <SheetRowButton key={pool} className="w-auto! px-3!" disabled={count >= expended || picked + level > recovery.budget}
+                          aria-label={`Recover a ${pool === 'pact' ? `pact slot (level ${level})` : `level ${level} slot`}, ${count} of ${expended} spent chosen`}
+                          onClick={() => setRecover([...recover, pool])}>
+                          {pool === 'pact' ? 'Pact' : levelName(level)} {count}/{expended}
+                        </SheetRowButton>
+                      );
+                    })}
+                  </div>
+                  <div className="flex gap-2">
+                    <SheetRowButton className="w-auto! flex-1" disabled={!recover.length} onClick={() => setRecover([])}>Clear</SheetRowButton>
+                    <SheetRowButton className="w-auto! flex-1" disabled={!recover.length} onClick={() => { live.recoverSlots(recover); setRecover([]); openRow.toggle(recovery.name); }}>Recover</SheetRowButton>
+                  </div>
+                </div>
+              ),
+            } : undefined} />
+        </RowGroup>
+      )}
+
+      {preparing && (() => {
+        const bar = (
+          <div data-prepare-bar="" className="sticky bottom-0 z-20 flex-none border-t border-hairline bg-fill p-4">
+            {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">Over your maximum. Fine if your DM allows it.</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <Button type="button" variant="soft" className="bg-fill-on!" onClick={() => close(false)}>Cancel</Button>
+              <Button type="button" variant={state.complete ? 'primary' : 'soft'} className={state.complete ? undefined : 'bg-fill-on!'} disabled={!state.complete} onClick={() => close(true)}>
+                {state.complete ? 'Done' : `${state.count} of ${limit.max} chosen`}
+              </Button>
+            </div>
+          </div>
+        );
+        return foot ? createPortal(bar, foot) : bar;
+      })()}
+    </div>
+  );
+}
