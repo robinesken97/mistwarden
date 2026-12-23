@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import Sheet from '../Sheet';
@@ -60,6 +61,42 @@ describe('the sheet menu', () => {
     menu(); press(/Armor Class/);
     fireEvent.click(screen.getByRole('button', { name: /^Use computed/ }));
     expect(live.followSheet).toHaveBeenCalledWith('armorClass');
+  });
+
+  it('takes what is typed on Enter, not the computed value beside it', async () => {
+    const live = lives();
+    render(<Sheet content={NONE} character={character({ ...aldric, armorClass: 19, acMode: 'manual' })} live={live} />);
+    menu(); press(/Armor Class/);
+    const field = screen.getByRole('textbox', { name: 'Armor Class' });
+    await userEvent.clear(field);
+    await userEvent.type(field, '21{Enter}');
+    expect(live.typeStat).toHaveBeenCalledWith('armorClass', 21);
+    expect(live.followSheet).not.toHaveBeenCalled();
+  });
+
+  it('keeps Award off until a number stands in the field', () => {
+    const award = vi.fn();
+    render(<Sheet content={NONE} character={character({ ...aldric, experiencePoints: 14000, level: 6 })} live={lives({ awardXp: award })} advancement="xp" />);
+    menu();
+    expect(entries()).toContain('Add XP14.000');
+    press(/Add XP/);
+    const button = screen.getByRole('button', { name: 'Award' });
+    const field = screen.getByRole('textbox', { name: 'XP to award' });
+    expect(button).toBeDisabled();
+    for (const no of ['x', '0']) {
+      fireEvent.change(field, { target: { value: no } });
+      expect(button).toBeDisabled();
+    }
+    fireEvent.change(field, { target: { value: '500' } });
+    fireEvent.click(button);
+    expect(award).toHaveBeenCalledWith(500);
+  });
+
+  it('says in the Speed window that the load is taken off a typed speed', () => {
+    render(<Sheet content={NONE} character={character({ ...aldric, inventory: [{ name: 'Anvil', quantity: 1, weight: 500 }] })} live={lives()}
+      rollRules={{ rules: { encumbrance: 'variant' } } as never} />);
+    menu(); press(/Speed/);
+    expect(screen.getByRole('dialog').textContent).toContain('The load takes 20 ft off a typed speed.');
   });
 
   it('opens by a right click on the head, but not on a value that rolls', () => {

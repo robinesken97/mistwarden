@@ -1,12 +1,14 @@
 // Added for Mistwarden on 2026-12-23.
 /**
- * Sample data of the sheet menu and its windows for /dev/sheet (./part.ts): ?only=menu-player,menu-dm,menu-hand,rest-long,rest-short.
+ * Sample data of the sheet menu and its windows for /dev/sheet (./part.ts): ?only=menu-player,menu-dm,menu-inspired,menu-hand,undo,rest-long,rest-short.
  * `?press=Sheet menu,Notes` presses those in turn (the compare tool cannot press).
  */
 
 import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios';
 import { createElement, type FC } from 'react';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 import RestWindow from '@/components/character/RestWindow';
+import { undoMessage } from '@/components/character/useSheetActions';
 import { aldric } from '@/components/sheet/__tests__/fixtures';
 import { api } from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
@@ -22,7 +24,7 @@ const adapter: AxiosAdapter = (config) => {
 };
 (api as unknown as { client: AxiosInstance }).client.defaults.adapter = adapter;
 
-const PORTRAIT = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 120"><rect width="96" height="120" fill="#20201e"/><g fill="none" stroke="#b1afa7" stroke-width="1.2" transform="translate(28 40) scale(1.67)"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></svg>')}`;
+const PORTRAIT = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 120"><rect width="96" height="120" fill="#20201e"/><g fill="none" stroke="#b1afa7" stroke-width="0.96" transform="translate(28 40) scale(1.67)"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></g></svg>')}`;
 
 const notes = {
   experiencePoints: 6500, alignment: 'Lawful good', acMode: 'computed', speedMode: 'computed', baseSpeed: 30, portraitUrl: PORTRAIT,
@@ -72,10 +74,19 @@ const rest = (kind: RestKind): FC => () => {
 
 const resting = (kind: RestKind, title: string): DevCase => ({ ...sample(`rest-${kind}`, title, spent, rows), content: { sheet: rest(kind) } });
 
+/** The undo question as useSheetActions asks it, over the sheet. */
+const leveled = { levelUps: [{ level: 5, className: 'Paladin', classLevel: 5, changes: [] }] };
+const undo: FC = () => createElement(ConfirmDialog, {
+  isOpen: true, title: 'Undo level-up?', confirmLabel: 'Undo level-up', variant: 'warning',
+  message: undoMessage({ data: { ...aldric, ...leveled } } as unknown as DevCase['character']), onCancel: () => {}, onConfirm: () => {},
+});
+
 const part: DevPart = {
   cases: [
     sample('menu-player', 'Menu: a player, waiting for the DM', {}, { ...rows, onLevelUp: () => {}, levelUpDisabled: true, levelUpHint: 'Waiting for your DM' }),
     sample('menu-dm', 'Menu: the DM', { levelUps: [{}], inspiration: false }, { ...rows, onLevelUp: () => {}, onUndoLevelUp: () => {}, onAdjustInspiration: () => {}, advancement: 'xp' }),
+    sample('menu-inspired', 'Menu: the DM, Inspiration held', { inspiration: true }, { ...rows, onAdjustInspiration: () => {} }),
+    { ...sample('undo', 'The question before a level-up is taken back', leveled, rows), content: { sheet: undo } },
     sample('menu-hand', 'Armor Class typed by hand', { armorClass: 19, acMode: 'manual' }, rows),
     resting('short', 'The window of a short rest'),
     resting('long', 'The window of a long rest'),

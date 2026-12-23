@@ -17,6 +17,7 @@ import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
 import type { SheetProps } from './types';
 import type { SheetWindow } from './SheetWindows';
+import { xpText } from '@/utils/sheetMechanics';
 
 interface Entry {
   label: string;
@@ -59,7 +60,7 @@ function groups({ props, core, head, onWindow, onOpenLarge }: Props): Entry[][] 
   const changes: Entry[] = !own ? [] : [
     ...(onLevelUp ? [{ label: 'Level up', disabled: levelUpDisabled, sub: levelUpDisabled && levelUpHint ? `${levelUpHint.replace(/\.$/, '')}.` : undefined, run: onLevelUp }] : []),
     ...(onUndoLevelUp && data.levelUps?.length ? [{ label: 'Undo level-up', run: onUndoLevelUp }] : []),
-    ...(live?.awardXp && advancement === 'xp' ? [{ label: 'Add XP', value: data.experiencePoints ?? 0, run: () => onWindow('xp') }] : []),
+    ...(live?.awardXp && advancement === 'xp' ? [{ label: 'Add XP', value: xpText(data.experiencePoints ?? 0), run: () => onWindow('xp') }] : []),
     ...give,
   ];
   const fact = (id: 'ac' | 'speed') => head.facts.find((f) => f.id === id)?.figure;

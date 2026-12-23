@@ -39,6 +39,7 @@ import { spellKey } from '@/utils/rules/effects/srdSpells';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
+  xpText,
   equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { SheetRollHandler } from '../character-sheets/useSheetRolls';
@@ -729,7 +730,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     // The level-up assistant reads the campaign's class library: for the owner and the GM of a character in a campaign.
     onLevelUp: canEdit && character.campaignId ? () => setShowLevelUp(true) : undefined,
     levelUpDisabled: levelUpWaitingForGm || levelUpWaitingForXp,
-    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp?.toLocaleString('en-US') ?? 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
+    levelUpHint: levelUpWaitingForXp ? `Needs ${nextXp ? xpText(nextXp) : 'more'} XP` : levelUpWaitingForGm ? 'Waiting for your DM' : undefined,
     onUndoLevelUp: canEdit ? () => { setUndoProblem(null); setUndoOpen(true); } : undefined,
     onSetFeatureUses: canEdit ? setFeatureUses : undefined,
     onChoicesChanged: canEdit ? (saved) => { keepOwner(saved); onCharacterChanged?.(saved); } : undefined,
@@ -855,7 +856,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
 }
 
 /** What undoing the last level-up will do, said before it is done: fields changed by hand since stay. */
-function undoMessage(character: Character): string {
+export function undoMessage(character: Character): string {
   const data = character.data as FifthEditionCharacterData;
   const last = data.levelUps?.[data.levelUps.length - 1];
   const undone = undoLastLevelUp(data);

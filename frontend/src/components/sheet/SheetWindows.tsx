@@ -10,7 +10,7 @@ import { Button, Input, Modal } from '@/components/ui';
 import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
-import { nextLevelXp } from '@/utils/sheetMechanics';
+import { nextLevelXp, xpText } from '@/utils/sheetMechanics';
 import { fifthEditionArmorClass, fifthEditionSpeed, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
@@ -28,8 +28,6 @@ interface Props {
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 const HINT = cn(TRIM, 'text-sm leading-5 text-ink-muted');
-/** Four digits stand together, from five a point between the thousands. */
-const amount = (n: number) => (n >= 10000 ? n.toLocaleString('de-DE') : String(n));
 /** A whole number typed, or null. */
 const whole = (text: string) => (/^\s*\d+\s*$/.test(text) ? Number(text) : null);
 /** "Chain mail 16, Shield +2": the first number stands as it is, the ones added to it with their sign. */
@@ -46,14 +44,17 @@ export default function SheetWindows({ window, ...rest }: Props) {
 type WindowProps = Omit<Props, 'window'>;
 
 /** One field over its hint, with Cancel and the button that takes what is typed. */
-function FieldWindow({ title, icon, label, done = 'Done', start, placeholder, hint, extra, onDone, onClose }: {
+function FieldWindow({ title, icon, label, done = 'Done', ready, start, placeholder, hint, extra, onDone, onClose }: {
   title: string; icon: ComponentProps<typeof Modal>['icon']; label: string; done?: string; start: string; placeholder?: string; hint?: ReactNode; extra?: ReactNode;
+  /** The closing button is off until the text passes (the picker's off look); left out, it is always on. */
+  ready?: (text: string) => boolean;
   /** What is wrong with it, or nothing once it is taken. */
   onDone: (text: string) => string | undefined;
   onClose: () => void;
 }) {
   const [text, setText] = useState(start);
   const [problem, setProblem] = useState<string | null>(null);
+  const off = !!ready && !ready(text);
   const submit = () => {
     const wrong = onDone(text);
     if (wrong) setProblem(wrong);
@@ -61,7 +62,7 @@ function FieldWindow({ title, icon, label, done = 'Done', start, placeholder, hi
   };
   return (
     <Modal open onClose={onClose} title={title} icon={icon} size="sm" phoneSheet
-      footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="soft-accent" onClick={submit}>{done}</Button></>}>
+      footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant={off ? 'soft' : 'soft-accent'} disabled={off} className={off ? 'disabled:opacity-100 disabled:bg-fill/50 disabled:text-ink-muted' : undefined} onClick={submit}>{done}</Button></>}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {/* The sketch's box: 88 by 44 on the darker well, the figure in the middle. */}
         <Input aria-label={label} inputMode="numeric" autoComplete="off" data-autofocus="" value={text} placeholder={placeholder}
@@ -87,11 +88,16 @@ function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armo
   return (
     <FieldWindow title={stat === 'armorClass' ? 'Armor Class' : 'Speed'} icon={stat === 'armorClass' ? <ItemKindIcon kind="shield" size={22} /> : Footprints} label={stat === 'armorClass' ? 'Armor Class' : 'Speed'}
       start={typed && stored !== undefined ? String(stored) : ''} placeholder={worked === undefined ? undefined : String(worked)} onClose={onClose}
-      hint={incomplete ? 'Armor data is missing, so it cannot be worked out.'
-        : worked === undefined ? undefined
-          : typed ? `Typed by hand. The sheet works out ${worked}.` : `${said(computed!.terms)}. Leave empty to use this.`}
+      hint={[
+        incomplete ? 'Armor data is missing, so it cannot be worked out.'
+          : worked === undefined ? undefined
+            : typed ? `Typed by hand. The sheet works out ${worked}.` : `${said(computed!.terms)}. Leave empty to use this.`,
+        // The head takes the load off a typed speed again (sheet/model/head.ts).
+        stat === 'speed' && loadFeet > 0 ? `The load takes ${loadFeet} ft off a typed speed.` : undefined,
+      ].filter(Boolean).join(' ') || undefined}
       extra={typed && worked !== undefined && (
-        <Button variant="soft" className="w-full" onClick={() => { live.followSheet(stat); onClose(); }}>Use computed {worked}</Button>
+        // Not a submit button, or Enter in the field would press it before the typed value is taken.
+        <Button type="button" variant="soft" className="w-full" onClick={() => { live.followSheet(stat); onClose(); }}>Use computed {worked}</Button>
       )}
       onDone={(text) => {
         // Left empty, the sheet's own number counts again.
@@ -130,8 +136,8 @@ function XpWindow({ props, core, head, onClose }: WindowProps) {
   const xp = core.data.experiencePoints ?? 0;
   const next = nextLevelXp(core.data.level);
   return (
-    <FieldWindow title="Add XP" icon={Sparkles} label="XP to award" done="Award" start="" onClose={onClose}
-      hint={`${head.name} has ${amount(xp)}${next === null ? '' : ` of ${amount(next)}`} XP.`}
+    <FieldWindow title="Add XP" icon={Sparkles} label="XP to award" done="Award" ready={(text) => (whole(text) ?? 0) >= 1} start="" onClose={onClose}
+      hint={`${head.name} has ${xpText(xp)}${next === null ? '' : ` of ${xpText(next)}`} XP.`}
       onDone={(text) => {
         const value = whole(text);
         if (value === null || value < 1) return 'Enter a whole number, 1 or more.';
@@ -159,7 +165,7 @@ function NotesWindow({ props, core, onClose }: WindowProps) {
     ['Alignment', data.alignment ?? ''],
     ['Background', data.background ?? ''],
     ['Player', data.playerName ?? ''],
-    ['XP', showXp ? `${amount(xp)}${next === null ? '' : ` / ${amount(next)}`}` : ''],
+    ['XP', showXp ? `${xpText(xp)}${next === null ? '' : ` / ${xpText(next)}`}` : ''],
   ].filter(([, value]) => !!value) as Array<[string, string]>;
   const personality = (['traits', 'ideals', 'bonds', 'flaws'] as const).flatMap((key) => {
     const text = data.personality?.[key]?.trim();
@@ -184,7 +190,7 @@ function NotesWindow({ props, core, onClose }: WindowProps) {
               <img src={portrait} alt="" className="size-full object-cover" />
             </button>
           ) : (
-            <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" aria-hidden="true" /></div>
+            <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" strokeWidth={0.96} aria-hidden="true" /></div>
           )}
           <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5 [&>:last-child>*]:[text-box:trim-end_cap_alphabetic]">
             {facts.map(([label, value]) => (

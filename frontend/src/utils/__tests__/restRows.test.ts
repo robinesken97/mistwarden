@@ -37,6 +37,14 @@ describe('the rows of a rest', () => {
     expect(rest('short')).toEqual({ back: [['Channel Divinity', 0, 1]], ends: [], notes: [] });
   });
 
+  it('gives a feature with a pool and spent uses a row for each, and old Ki uses one', () => {
+    const sheet = { featuresAndTraits: [
+      { name: 'Both', description: '', pool: { max: 10, used: 4, recharge: 'long' }, uses: { max: 2, used: 1, recharge: 'long' } },
+      { name: 'Ki', description: '', pool: { max: 5, used: 0, recharge: 'short' }, uses: { max: 5, used: 2, recharge: 'short' } },
+    ] } as unknown as Sheet;
+    expect(said(restRows(sheet, takeRest(sheet, 'long').sheet, 'long').back)).toEqual([['Both', 6, 10], ['Ki', 3, 5], ['Both', 1, 2]]);
+  });
+
   it('a form heals in its own row, and a sheet with nothing spent has none', () => {
     const fresh = { hp: { current: 10, maximum: 10, temporary: 0 } } as unknown as Sheet;
     expect(restRows(fresh, takeRest(fresh, 'long').sheet, 'long')).toEqual({ back: [], ends: [] });

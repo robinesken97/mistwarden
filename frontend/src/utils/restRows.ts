@@ -74,8 +74,8 @@ export function restRows(before: Sheet, after: Sheet, kind: RestKind, form?: Res
     }
     const spent = readFeatureUses(feature.uses);
     const now = readFeatureUses(rested[i]?.uses);
-    // A pool's feature keeps no second row for uses the pool took over (old Ki uses, settleKi).
-    if (spent && now && !pool) uses.push({ ...row, id: `uses-${i}`, from: spent.max - spent.used, to: now.max - now.used });
+    // Uses the pool took over (old Ki uses) stand at nothing spent after settleKi, so `up` drops them.
+    if (spent && now) uses.push({ ...row, id: `uses-${i}`, from: spent.max - spent.used, to: now.max - now.used });
   });
   pools.forEach(up);
   uses.forEach(up);

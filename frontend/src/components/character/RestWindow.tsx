@@ -43,7 +43,7 @@ function symbolOf(row: RestRow, sheet: FifthEditionCharacterData): ReactNode {
     case 'pactSlots': return <Sparkles aria-hidden="true" />;
     case 'hitDice': {
       const face = Number(/d(\d+)/.exec(String(row.symbol))?.[1] ?? 8) as DieFace;
-      return <DieIcon face={face} className="text-ink!" />;
+      return <DieIcon face={face} className="text-inherit!" />;
     }
     case 'feature': return row.symbol ? <SymbolGlyph src={classSymbol({ name: String(row.symbol) }).src} /> : <Feather aria-hidden="true" />;
     case 'item': {
@@ -54,8 +54,7 @@ function symbolOf(row: RestRow, sheet: FifthEditionCharacterData): ReactNode {
     case 'temporary': return <HeartPlus aria-hidden="true" />;
     case 'die': return <DieIcon face={Number(row.symbol) as DieFace} className="text-ink!" />;
     case 'exhaustion': return <StateIcon name="exhausted" />;
-    case 'concentration': return <StateIcon name="concentrating" />;
-    default: return <DiscContent {...spellSymbol(String(row.symbol))} />;
+    default: return <DiscContent {...spellSymbol({ name: String(row.symbol) })} />;
   }
 }
 
@@ -80,7 +79,7 @@ export default function RestWindow({ kind, lead, rows, notes, sheet, problem, bu
           // The item draws the hairline over the row (index.css ROWS, data-row-item).
           <li key={row.id} data-row-item="">
             <SheetRow
-              symbol={symbolOf(row, sheet)} tone={row.tone} title={row.title} parts={row.sub ? [row.sub] : undefined}
+              symbol={symbolOf(row, sheet)} tone={row.tone === 'plain' ? undefined : row.tone} title={row.title} parts={row.sub ? [row.sub] : undefined}
               trailing={row.from !== undefined && row.to !== undefined ? <Change from={row.from} to={row.to} /> : undefined}
             />
           </li>

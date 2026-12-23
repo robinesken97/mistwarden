@@ -12,6 +12,7 @@ import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useGameStore } from '@/stores/gameStore';
 import { useSheetActions, type SheetActions } from '../useSheetActions';
+import { spellSymbol } from '@/utils/libraryRowContent';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
 vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
@@ -71,6 +72,33 @@ beforeEach(() => {
   mocks.updateCharacter.mockReset();
   rolled.mockReset();
   useGameStore.setState({ effects: [] });
+});
+
+describe('the rest window\'s words', () => {
+  it('heads what comes back and what ends', () => {
+    const t = setup({ data: sheet(30, { hp: { maximum: 40, current: 30, temporary: 5 } }) });
+    const dialog = t.open();
+    expect(within(dialog).getByText('Comes back')).toBeTruthy();
+    expect(within(dialog).getByText('Ends')).toBeTruthy();
+    expect(dialog.textContent).not.toContain('Nothing on the sheet changes.');
+  });
+
+  it('says so when nothing on the sheet changes', () => {
+    const t = setup({ data: sheet(40) });
+    const dialog = t.open();
+    expect(dialog.textContent).toContain('Nothing on the sheet changes.');
+    expect(within(dialog).queryByText('Comes back')).toBeNull();
+    expect(within(dialog).queryByText('Ends')).toBeNull();
+  });
+});
+
+describe('the rest window\'s symbols', () => {
+  it('draws the spell\'s own symbol for a spell that ends', () => {
+    const t = setup({ data: sheet(40, { concentration: { spell: 'Bless', level: 1 } }) });
+    const symbol = t.open().querySelector('[data-symbol]')?.getAttribute('data-symbol');
+    expect(symbol).toBe(spellSymbol({ name: 'Bless' }).src);
+    expect(symbol).not.toBe(spellSymbol(null).src);
+  });
 });
 
 describe('a long rest at the table', () => {
