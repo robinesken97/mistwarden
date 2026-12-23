@@ -2,8 +2,8 @@
 // ============================================
 // Dev page /dev/log/foot: the log's head and foot in their states, at the side panel's 384 px, the phone's 390 and 360.
 // `?state=calm|calculator|secret|spectator|paused|error|menu|saved|result`, for the message box
-// `write|rollit|whisper|sendto|gone|limit|cooldown`, for the head `more|clear|joins` (with `as=dm`). The dev page presses
-// the controls itself. `?as=dm`, `?w=384|390|360`, `?theme=<id>`.
+// `write|rollit|whisper|sendto|sendleft|gone|limit|cooldown`, for the head `more|clear|joins` (with `as=dm`). The dev page
+// presses the controls itself. `?as=dm`, `?w=384|390|360`, `?theme=<id>`, `?peer=<name>` renames the fourth member.
 // Nothing in the app mounts the log yet; the socket, the members and the saved rolls here are samples.
 // ============================================
 
@@ -37,7 +37,7 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
 }
 
 /** The states behind a press: the page presses for itself, so a picture or a comparison only needs the address. */
-async function press(state: string, leave: () => void) {
+async function press(state: string, leave: () => void, peer: string) {
   const step = () => new Promise((done) => window.setTimeout(done, 150));
   const click = async (selector: string, text?: string) => {
     [...document.querySelectorAll<HTMLElement>(selector)].find((el) => !text || el.textContent?.includes(text))?.click();
@@ -48,16 +48,25 @@ async function press(state: string, leave: () => void) {
   document.dispatchEvent(new PointerEvent('pointerdown'));
   if (state === 'more' || state === 'clear' || state === 'joins') {
     await click('button[title="More"]');
-    if (state !== 'more') await click('[role="menuitem"], [data-action-sheet-page] button', state === 'clear' ? 'Clear history' : 'join and leave');
+    if (state !== 'more') await click('[role="menuitem"], [data-action-sheet-page] button', state === 'clear' ? 'roll history' : 'join and leave');
     return;
   }
   const box = document.querySelector<HTMLTextAreaElement>('[aria-label="Chat message"]');
-  if (state in TYPED || state === 'sendto') {
+  if (state in TYPED || state === 'sendto' || state === 'sendleft') {
     if (!box) return;
+    if (state === 'sendleft') {
+      // Somebody chosen, then gone, and the list opened again: they stay in it, marked.
+      await click('[aria-label="Send to"]');
+      await click('[role="option"]', 'Mira');
+      leave();
+      await step();
+      await click('[aria-label="Send to"]');
+      return;
+    }
     if (state === 'sendto' || state === 'whisper' || state === 'gone') {
       await click('[aria-label="Send to"]');
       if (state === 'sendto') return;
-      await click('[role="option"]', state === 'gone' ? 'Mira' : 'Nora');
+      await click('[role="option"]', state === 'gone' ? 'Mira' : peer);
     }
     box.focus();
     type(box, TYPED[state]);
@@ -91,6 +100,8 @@ const member = (userId: string, displayName: string, role: CampaignRole) =>
 const MEMBERS = [member('nora', 'Nora', CampaignRole.GM), member('mira', 'Mira', CampaignRole.PLAYER), member('lukas', 'Lukas', CampaignRole.PLAYER),
   member('tomasz', 'Tomasz', CampaignRole.PLAYER), member('odo', 'Odo', CampaignRole.PLAYER)];
 const ONLINE = new Set(['nora', 'mira', 'lukas', 'odo']);
+/** A name far too long for the list's row (`?state=sendleft`). */
+const LONG_NAME = 'Tamsin Underbough-Thistlewood, Keeper of the Third Lantern';
 
 const WIDTHS = { '384': 'w-96', '390': 'w-[24.375rem]', '360': 'w-[22.5rem]' };
 const macro = (id: string, name: string, expression: string, purpose: string | null, characterName: string | null = null): DiceMacro =>
@@ -110,14 +121,15 @@ export default function LogFootDev() {
     return () => window.clearTimeout(timer);
   }, [theme]);
 
-  const [members, setMembers] = useState(MEMBERS);
+  const peer = query.get('peer') ?? (state === 'sendleft' ? LONG_NAME : null);
+  const [members, setMembers] = useState(() => MEMBERS.map((m) => (m.userId === 'tomasz' && peer ? member('tomasz', peer, m.role) : m)));
   const [showSecret, setShowSecret] = useState(true);
   useState(() => useGameStore.setState({ onlineUserIds: ONLINE }));
   const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
   useEffect(() => {
-    const timer = window.setTimeout(() => void press(state, () => setMembers((cur) => cur.filter((m) => m.userId !== 'mira'))), 200);
+    const timer = window.setTimeout(() => void press(state, () => setMembers((cur) => cur.filter((m) => m.userId !== 'mira')), peer ?? 'Nora'), 200);
     return () => window.clearTimeout(timer);
-  }, [state]);
+  }, [state, peer]);
 
   const [macros, setMacros] = useState(SAMPLES);
   const saved = useMemo<ReturnType<typeof useDiceMacros>>(() => ({
@@ -154,11 +166,11 @@ export default function LogFootDev() {
         {/* The panel card's 1 px edge: what is inside is 2 px narrower than the panel. The list between is /dev/log/stream. */}
         <section className={`${width} border border-float-edge bg-surface`}>
           <PanelHeader
-            icon={WIDE_TAB_LOOKS.chat.icon}
+            icon={WIDE_TAB_LOOKS.dice.icon}
             title="Log"
             subtitle="Rolls and messages"
             actions={<>
-              <LogHeadActions role={role} hasSecret showSecret={showSecret} onShowSecret={setShowSecret} socket={socket} hasRolls onRemoveJoinLeave={async () => {}} />
+              <LogHeadActions role={role} hasSecret showSecret={showSecret} onShowSecret={setShowSecret} socket={socket} hasRolls onRemoveJoinLeave={async () => true} />
               <IconButton ghost icon={PanelLeftClose} label="Collapse" />
             </>}
           />

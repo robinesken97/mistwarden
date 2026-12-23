@@ -208,7 +208,8 @@ function WithCharacters({ children }: { children: React.ReactNode }) {
 
 export default function LogStreamDev() {
   const sketch = QUERY.get('sketch');
-  const look = WIDE_TAB_LOOKS.chat;
+  // The Log's symbol is the two dice (the sketch's rail).
+  const look = WIDE_TAB_LOOKS.dice;
   return (
     <Harness tab="chat">
       <WithCharacters>

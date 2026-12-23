@@ -196,7 +196,8 @@ export function addressed(text: string, to: string | null, others: readonly Whis
  * message will reach (whoever a typed `/w` names, whatever was chosen, or else the choice).
  */
 export function draftWhisper(input: string, others: readonly WhisperTarget[], targets: ReadonlyMap<string, WhisperTarget>, recipient: { id: string; name: string } | null) {
-  const slashInBox = isSlashWhisper(input);
+  // Trimmed at the start as sending trims it, so a line break before "/w" cannot hide the whisper.
+  const slashInBox = isSlashWhisper(input.trimStart());
   const typed = slashInBox ? readSlashWhisper(input.trim(), others) : null;
   const typedTarget = typed?.kind === 'to' ? targets.get(typed.userId) : undefined;
   const typingRefusal = typed && (typed.kind === 'several' || typed.kind === 'nobody') ? slashWhisperRefusal(typed) : null;

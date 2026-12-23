@@ -4,6 +4,7 @@
 
 import { useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { Lock, Send, Users } from 'lucide-react';
 import RecipientOptions from '@/components/campaign/RecipientOptions';
 import Button from '@/components/ui/Button';
@@ -63,11 +64,13 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
       const peer = message.userId === user?.id ? message.recipientId : message.userId;
       const target = peer ? targets.get(peer) : undefined;
       if (!target) return;
+      // Closed first: a hidden field takes no focus, and the recipient would go unseen.
+      flushSync(() => roll?.closeCalculator());
       setRecipient({ id: target.userId, name: target.label });
       setRefusal(null);
       box.current?.focus();
     },
-  }), [targets, user?.id]);
+  }), [targets, user?.id, roll]);
 
   const send = () => {
     const content = text.trim();
@@ -90,6 +93,7 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
   const theGm = `the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`;
   // A die term the parser rolls. Never beside a whisper: a roll is seen by the table.
   const formula = !recipient && !slashInBox && /\d*d[\d%]/i.test(text) && diceExpressionProblem(text.trim()) === null;
+  const ready = !!text.trim() && canSend && !goesTo?.gone;
   const rollIt = () => {
     const typed = text;
     void roll?.run(typed.trim()).then((accepted) => { if (accepted) setText((now) => (now === typed ? '' : now)); });
@@ -131,25 +135,30 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
         >
           <RecipientOptions others={others} gmUserId={gmUserId} online={online} gone={recipient && !targets.has(recipient.id) ? recipient : null} />
         </Select>
-        <textarea
-          ref={box}
-          value={text}
-          onChange={(e) => { setText(e.target.value); setRefusal(null); }}
-          onKeyDown={onKeyDown}
-          rows={1}
-          placeholder="Message"
-          aria-label="Chat message"
-          title={CHAT_KEYS_HINT}
-          aria-description={CHAT_KEYS_HINT}
-          maxLength={slashInBox ? MAX_CHAT_MESSAGE_LENGTH + WHISPER_PREFIX_ROOM : MAX_CHAT_MESSAGE_LENGTH}
-          // Read-only, not disabled, through the cooldown: disabling threw keyboard focus to the page.
-          readOnly={!canSend}
-          aria-disabled={!canSend}
+        {/* The box's look on a label round the field: the field then scrolls in whole lines, none half seen in its padding. */}
+        <label
           className={cn(
-            'input-field min-h-11 min-w-0 flex-1 resize-none rounded-xl! px-3! py-[11px]! text-base leading-5 focus:border-accent-ink! focus:ring-0!',
+            'input-field flex min-h-11 min-w-0 flex-1 cursor-text rounded-xl! px-3! py-[11px]! focus-within:border-accent-ink!',
             goesTo ? 'border-dashed border-ink/45!' : 'border-ink/20!',
           )}
-        />
+        >
+          <textarea
+            ref={box}
+            value={text}
+            onChange={(e) => { setText(e.target.value); setRefusal(null); }}
+            onKeyDown={onKeyDown}
+            rows={1}
+            placeholder="Message"
+            aria-label="Chat message"
+            title={CHAT_KEYS_HINT}
+            aria-description={CHAT_KEYS_HINT}
+            maxLength={slashInBox ? MAX_CHAT_MESSAGE_LENGTH + WHISPER_PREFIX_ROOM : MAX_CHAT_MESSAGE_LENGTH}
+            // Read-only, not disabled, through the cooldown: disabling threw keyboard focus to the page.
+            readOnly={!canSend}
+            aria-disabled={!canSend}
+            className="m-0 block w-full min-w-0 resize-none border-0 bg-transparent p-0 text-base leading-5 text-ink outline-hidden placeholder:text-ink-muted"
+          />
+        </label>
         {formula && roll && (
           <Button type="button" variant="soft" onClick={rollIt} disabled={roll.disabled} className={cn(SMALL, 'h-11 shrink-0 px-3!')}>
             <span className={CAP}>Roll it</span>
@@ -157,12 +166,13 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
         )}
         <Button
           type="submit"
-          variant={text.trim() && canSend ? 'soft-accent' : 'soft'}
+          variant={ready ? 'soft-accent' : 'soft'}
           iconOnly
           aria-label={canSend ? 'Send message' : `Wait ${cooldownSeconds} seconds`}
-          disabled={!text.trim() || !canSend}
+          // Off while the recipient is gone: the line above says so, and nothing may go to anyone else in their place.
+          disabled={!ready}
           // Empty, it looks as the sketch's: the arrow is grey, not faded.
-          className={cn(SMALL, 'grid size-11 shrink-0 place-items-center p-0!', !(text.trim() && canSend) && 'text-ink-secondary!', !text.trim() && canSend && 'disabled:opacity-100!', !canSend && 'disabled:opacity-[.42]!')}
+          className={cn(SMALL, 'grid size-11 shrink-0 place-items-center p-0!', !ready && 'text-ink-secondary!', !ready && canSend && 'disabled:opacity-100!', !canSend && 'disabled:opacity-[.42]!')}
         >
           <Send className="size-[18px]" aria-hidden="true" />
         </Button>

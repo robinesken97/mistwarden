@@ -34,6 +34,8 @@ const [ADVANTAGE, DISADVANTAGE, ABILITY] = SPECIAL_ROLLS;
 export interface ComposerRoll {
   run: (expression: string) => Promise<boolean>;
   disabled: boolean;
+  /** Back to the message box, which stands hidden under the open calculator. */
+  closeCalculator: () => void;
 }
 
 interface LogFootProps {
@@ -133,7 +135,12 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
 
       {children && (
         <div className={open ? 'hidden' : 'contents'}>
-          {typeof children === 'function' ? children(spectator ? undefined : { run: roll, disabled: isRolling || rateLimitCooldown > 0 }) : children}
+          {typeof children === 'function' ? children(spectator ? undefined : {
+            // A paused table's roll is made in this tab and "send" says false: it is done all the same, as the dice keys do it.
+            run: (expr) => roll(expr).then((accepted) => accepted || paused),
+            disabled: isRolling || rateLimitCooldown > 0,
+            closeCalculator: () => setCalculator(false),
+          }) : children}
         </div>
       )}
 

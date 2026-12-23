@@ -335,17 +335,19 @@ export function useLogStream(campaignId: string | undefined) {
   }, [change]);
 
   /** Delete the lines older versions wrote each time someone connected or dropped, for the whole campaign. The DM's alone. */
-  const removeJoinLeave = useCallback(async () => {
-    if (!campaignId) return;
+  const removeJoinLeave = useCallback(async (): Promise<boolean> => {
+    if (!campaignId) return false;
     const begunIn = log.current.scope;
     try {
       await api.clearJoinLeaveMessages(campaignId);
       const { scope, held } = log.current;
       // Another campaign's log by now: not this removal's to touch.
-      if (scope !== begunIn) return;
+      if (scope !== begunIn) return true;
       change({ held: { ...held, messages: held.messages.filter((m) => !isJoinLeave(m)) } });
+      return true;
     } catch (err) {
       console.error('[Log] Failed to clear join/leave messages:', errorSummary(err));
+      return false;
     }
   }, [campaignId, change]);
 

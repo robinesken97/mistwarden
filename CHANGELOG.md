@@ -7,6 +7,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Internal (the new log's message box)
 - The message box, the head's buttons and the reroll with inspiration of the new log are built and tested; nothing in the app shows them yet.
 
+### Fixed (chat and doors)
+- A whisper typed with `/w` after a line break shows who will get it before it is sent.
+- "Lock Door" is no longer red: it deletes nothing.
+
 ### Fixed (menus)
 - A menu row that deletes something is red with a mouse too, as it is on touch.
 

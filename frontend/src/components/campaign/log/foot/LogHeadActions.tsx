@@ -21,8 +21,8 @@ interface LogHeadActionsProps {
   socket: Pick<typeof socketClient, 'clearDiceHistory'> | null;
   /** No "Clear history" with nothing to clear. */
   hasRolls: boolean;
-  /** useLogStream's `removeJoinLeave`. */
-  onRemoveJoinLeave: () => Promise<void>;
+  /** useLogStream's `removeJoinLeave`: false where nothing was removed. */
+  onRemoveJoinLeave: () => Promise<boolean>;
 }
 
 export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecret, socket, hasRolls, onRemoveJoinLeave }: LogHeadActionsProps) {
@@ -33,17 +33,25 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
 
   const clearHistory = async () => {
     setBusy(true);
-    const answer = await socket?.clearDiceHistory();
+    // No socket is no connection: nothing was cleared, so the question stays.
+    const answer = socket ? await socket.clearDiceHistory() : { ok: false as const, error: 'Not connected to server' };
     setBusy(false);
-    if (answer && !answer.ok) setError(answer.error);
-    else close();
+    if (answer.ok) close();
+    else setError(`Not cleared: ${answer.error.replace(/\.$/, '')}.`);
   };
-  const clearJoins = () => { close(); void onRemoveJoinLeave(); };
+  const clearJoins = async () => {
+    setBusy(true);
+    const removed = await onRemoveJoinLeave();
+    setBusy(false);
+    if (removed) close();
+    else setError('Not cleared. Check your connection and try again.');
+  };
 
   const items: MenuItem[] = [
-    ...(hasRolls ? [{ kind: 'command' as const, id: 'history', label: 'Clear history', tone: 'danger' as const, run: () => setAsked('history') }] : []),
-    { kind: 'command', id: 'joins', label: 'Clear join and leave messages', run: () => setAsked('joins') },
+    { kind: 'command', id: 'joins', label: 'Clear join and leave messages', tone: 'danger', run: () => setAsked('joins') },
+    ...(hasRolls ? [{ kind: 'command' as const, id: 'history', label: 'Clear roll history', tone: 'danger' as const, run: () => setAsked('history') }] : []),
   ];
+  const refusal = error && <p role="alert" className="text-sm leading-5 text-danger-ink">{error}</p>;
 
   return (
     <>
@@ -60,32 +68,34 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
         />
       )}
       {role === CampaignRole.GM && (
-        <ScenesMenu label="More" title="More" sheetTitle="Log" items={items} buttonClassName={cn(MORE_BUTTON, 'my-0 text-ink-secondary')}>
+        <ScenesMenu label="More" title="More" sheetTitle="Log" asPanel items={items} buttonClassName={cn(MORE_BUTTON, 'my-0 text-ink-secondary')}>
           <Ellipsis className="size-[18px]" aria-hidden="true" />
         </ScenesMenu>
       )}
       <ConfirmDialog
         isOpen={asked === 'history'}
-        title="Clear history"
+        title="Clear roll history?"
         message="Clear all roll history for everyone? This cannot be undone."
         confirmLabel="Clear history"
-        variant="danger"
+        variant="quiet"
         isLoading={busy}
         onConfirm={() => void clearHistory()}
         onCancel={close}
       >
-        {error && <p role="alert" className="text-sm leading-5 text-danger-ink">{error}</p>}
+        {refusal}
       </ConfirmDialog>
       <ConfirmDialog
         isOpen={asked === 'joins'}
         title="Clear join and leave messages?"
-        message="Removes the old “has joined” and “has left” notices from this campaign's chat for everyone. The rest of the conversation is untouched, and no new ones are created."
+        message="Removes the old “has joined” and “has left” notices from this campaign’s chat for everyone. The rest of the conversation is untouched, and no new ones are created."
         confirmLabel="Clear"
-        cancelLabel="Keep"
-        variant="warning"
-        onConfirm={clearJoins}
+        variant="quiet"
+        isLoading={busy}
+        onConfirm={() => void clearJoins()}
         onCancel={close}
-      />
+      >
+        {refusal}
+      </ConfirmDialog>
     </>
   );
 }

@@ -32,7 +32,7 @@ export function doorMenuItems(door: WallSegment, ctx: DoorMenuContext): MenuItem
 
   if (door.type === 'door-closed') items.push({ kind: 'command', id: 'open', label: 'Open Door', tone: 'brand', run: set('door-open') });
   if (door.type === 'door-open') items.push({ kind: 'command', id: 'close', label: 'Close Door', tone: 'brand', run: set('door-closed') });
-  if (isGM && door.type !== 'door-locked') items.push({ kind: 'command', id: 'lock', label: 'Lock Door', tone: 'danger', run: set('door-locked') });
+  if (isGM && door.type !== 'door-locked') items.push({ kind: 'command', id: 'lock', label: 'Lock Door', run: set('door-locked') });
   if (isGM && door.type === 'door-locked') items.push({ kind: 'command', id: 'unlock', label: 'Unlock Door', tone: 'brand', run: set('door-closed') });
   // Knock cast by hand: on a door that is locked, or shut and held by an Arcane Lock that is not suppressed (backend doorLocks.ts).
   if (isGM && (door.type === 'door-locked' || (door.type === 'door-closed' && door.arcaneLock && !door.lockSuppressedRounds))) {

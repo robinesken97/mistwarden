@@ -627,9 +627,9 @@ describe('messages', () => {
     stored = [messageItem(1, { type: 'SYSTEM', userId: null, content: 'Dana joined', metadata: { action: 'user.joined' } } as Partial<Message>), messageItem(2)];
     const log = await open();
     clearJoinLeaveMessages.mockRejectedValueOnce(new Error('offline'));
-    await act(() => log.now().removeJoinLeave());
+    await act(async () => { expect(await log.now().removeJoinLeave()).toBe(false); });
     expect(keys(log.now())).toEqual(['m-0001', 'm-0002']);
-    await act(() => log.now().removeJoinLeave());
+    await act(async () => { expect(await log.now().removeJoinLeave()).toBe(true); });
     expect(keys(log.now())).toEqual(['m-0002']);
   });
 
@@ -638,7 +638,7 @@ describe('messages', () => {
     const log = await open();
     let answer: (a: unknown) => void = () => undefined;
     clearJoinLeaveMessages.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
-    let removal: Promise<void> | undefined;
+    let removal: Promise<boolean> | undefined;
     await act(async () => { removal = log.now().removeJoinLeave(); });
     stored = [messageItem(1, { type: 'SYSTEM', userId: null, content: 'Dana joined', metadata: { action: 'user.joined' } } as Partial<Message>)];
     table.campaign = 'c-2';

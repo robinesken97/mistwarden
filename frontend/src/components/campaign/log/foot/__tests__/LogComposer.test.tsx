@@ -14,7 +14,7 @@ const campaign = (over: Record<string, unknown> = {}) => ({ memberships: PARTY, 
 const onSend = vi.fn<(content: string, to: string | null) => boolean>();
 const run = vi.fn<(expression: string) => Promise<boolean>>();
 const composer = (over: Record<string, unknown> = {}, ref?: Ref<LogComposerHandle>) => (
-  <LogComposer ref={ref} campaign={campaign(over)} user={{ id: 'me' }} onSend={onSend} roll={{ run, disabled: false }} />
+  <LogComposer ref={ref} campaign={campaign(over)} user={{ id: 'me' }} onSend={onSend} roll={{ run, disabled: false, closeCalculator: () => {} }} />
 );
 const box = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Chat message' });
 const type = (value: string) => fireEvent.change(box(), { target: { value } });
@@ -83,8 +83,22 @@ it('keeps a member who left chosen and marked, never sending to everyone in thei
   expect(screen.getByText('Mira is no longer in the campaign.')).toBeTruthy();
   expect(screen.getByRole('combobox', { name: 'Send to' }).textContent).toBe('Mira');
   type('still there?');
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled();
   enter();
   expect(onSend).toHaveBeenCalledWith('still there?', 'mira');
+});
+
+it('keeps the whisper where the one chosen leaves while the list is open', () => {
+  const view = render(composer());
+  choose(/^Mira/);
+  fireEvent.click(screen.getByRole('combobox', { name: 'Send to' }));
+  view.rerender(composer({ memberships: PARTY.filter((m) => m.userId !== 'mira') }));
+  expect(screen.getByRole('option', { name: /Mira \(no longer in the campaign\)/ })).toBeTruthy();
+  expect(screen.getByRole('combobox', { name: 'Send to', hidden: true }).textContent).toBe('Mira');
+  type('psst');
+  enter();
+  expect(onSend).toHaveBeenCalledWith('psst', 'mira');
+  expect(onSend).not.toHaveBeenCalledWith(expect.anything(), null);
 });
 
 it('takes the other person of a whisper pressed in the log', () => {
@@ -122,13 +136,13 @@ it('offers "Roll it" for a typed formula only, never beside a whisper', async ()
   expect(screen.queryByRole('button', { name: 'Roll it' })).toBeNull();
 });
 
-const foot = (role: CampaignRole) => render(
+const foot = (role: CampaignRole, status = CampaignStatus.ACTIVE, ref?: Ref<LogComposerHandle>) => render(
   <LogFoot
-    campaign={{ status: CampaignStatus.ACTIVE }} role={role} user={{ id: 'me', displayName: 'Me' }}
+    campaign={{ status }} role={role} user={{ id: 'me', displayName: 'Me' }}
     socket={{ isConnected: () => true, rollDice: vi.fn(), onDiceRolled: () => {}, off: () => {} }} connected addLocalRoll={vi.fn()}
     saved={{ macros: [], loading: false, error: null, setError: vi.fn(), saving: false, deletingId: null, load: vi.fn(async () => {}), add: vi.fn(), update: vi.fn(), remove: vi.fn() }}
   >
-    {(roll) => <LogComposer campaign={campaign()} user={{ id: 'me' }} onSend={onSend} roll={roll} />}
+    {(roll) => <LogComposer ref={ref} campaign={campaign()} user={{ id: 'me' }} onSend={onSend} roll={roll} />}
   </LogFoot>
 );
 
@@ -147,4 +161,23 @@ it('lets a spectator talk, with no "Roll it"', () => {
   expect(screen.queryByRole('button', { name: 'Roll it' })).toBeNull();
   enter();
   expect(onSend).toHaveBeenCalledWith('2d6', null);
+});
+
+it('empties the box after "Roll it" on a paused table, so a second press cannot roll it again', async () => {
+  foot(CampaignRole.PLAYER, CampaignStatus.PAUSED);
+  type('2d6 + 3');
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Roll it' })); });
+  expect(box().value).toBe('');
+  expect(screen.queryByRole('button', { name: 'Roll it' })).toBeNull();
+  expect(onSend).not.toHaveBeenCalled();
+});
+
+it('closes the calculator for a whisper pressed in the log, so that the box and the recipient are seen', () => {
+  const ref = createRef<LogComposerHandle>();
+  foot(CampaignRole.PLAYER, CampaignStatus.ACTIVE, ref);
+  fireEvent.click(screen.getByRole('button', { name: /^(Write a roll|Calculator)/ }));
+  expect(screen.queryByRole('textbox', { name: 'Dice expression' })).not.toBeNull();
+  act(() => ref.current!.whisperBack({ userId: 'mira', recipientId: 'me' } as Message));
+  expect(screen.queryByRole('textbox', { name: 'Dice expression' })).toBeNull();
+  expect(document.activeElement).toBe(box());
 });
