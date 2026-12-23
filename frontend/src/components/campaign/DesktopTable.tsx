@@ -243,12 +243,6 @@ export default function DesktopTable({
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
   const sideShown = panel.open || library !== null;
 
-  // The chat counts as read only while its panel shows; folded or on Party,
-  // what arrives counts on the Log tab's badge.
-  useEffect(() => {
-    setSessionShown(panel.open && !panel.party && library === null);
-    useTableChrome.setState({ partyShown: panel.open && panel.party && library === null });
-  }, [panel.open, panel.party, library, setSessionShown]);
   // Another page shows the panels again; set directly, so a switch to the
   // compact layout, which sets its own value, does not read the chat as seen.
   // A Library panel left open is not open on the next table; a reload,
@@ -366,7 +360,15 @@ export default function DesktopTable({
   /** The card column would lie on a tablet's open sheet: the screen is too narrow for both side by side. */
   const [lies, setLies] = useState(false);
   const cardsLie = layout === 'phone' || (layout === 'tablet' && lies);
-  const peek = cardsLie && waiting > 0 && held !== 'sheet' && dragHeight === null;
+  const peek = cardsLie && panel.open && waiting > 0 && held !== 'sheet' && dragHeight === null;
+  // Folded, it stands in front of nothing: the next card opens again.
+  useEffect(() => { if (!panel.open && held === 'sheet') holdNotices(null); }, [panel.open, held]);
+  // The chat counts as read only while its panel shows; folded, on Party or
+  // its head alone, what arrives counts on the Log tab's badge.
+  useEffect(() => {
+    setSessionShown(panel.open && !panel.party && library === null && !peek);
+    useTableChrome.setState({ partyShown: panel.open && panel.party && library === null });
+  }, [panel.open, panel.party, library, peek, setSessionShown]);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */

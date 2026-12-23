@@ -10,6 +10,7 @@ import { ArrowDown } from 'lucide-react';
 import type { useLogStream } from '@/hooks/useLogStream';
 import type { Message } from '@/types';
 import { cn } from '@/utils/cn';
+import { useDiceLogOnScreen } from '@/utils/diceLogOnScreen';
 import LogStream from './LogStream';
 import { LOG_BUTTON } from './Said';
 import type { LogBlock } from './model';
@@ -69,6 +70,8 @@ function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
 
 export default function LogList({ blocks, loading, error, reload, hasOlder, loadOlder, loadingOlder, olderCount, quiet, latest, onAtNewest, showSecret, hasSecret, retry, discard, onWhisperBack, under, defaultOpen, className }: LogListProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  // The list itself: a panel whose foot leaves the list no height shows no roll.
+  useDiceLogOnScreen(scroller);
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   /** The distance from the content's end to the reader's top edge: what stays when older entries come in above. */
@@ -85,6 +88,12 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
   const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
+    // Hidden with no height (a sheet that is its head alone): it comes back at its newest entry.
+    if (!el.clientHeight) {
+      atEnd.current = true;
+      onAtNewest(true);
+      return;
+    }
     const below = el.scrollHeight - el.scrollTop - el.clientHeight;
     atEnd.current = below < AT_END;
     fromEnd.current = el.scrollHeight - el.scrollTop;

@@ -6,9 +6,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
-import { holdNotices } from '@/components/ui/noticeFold';
+import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
@@ -310,6 +310,33 @@ describe('a phone’s open panel while prompts wait', () => {
     // The tab pressed again folds it, as ever.
     fireEvent.click(tab('Log'));
     expect(panel()).toHaveAttribute('inert');
+  });
+
+  it('counts nothing as read while the log is hidden behind its head', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Log'));
+    expect(useGameStore.getState().sessionShown).toBe(true);
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    expect(useGameStore.getState().sessionShown).toBe(false);
+    act(() => useGameStore.getState().countUnreadChat());
+    expect(useGameStore.getState().unreadChat).toBe(1);
+    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
+    expect(useGameStore.getState().sessionShown).toBe(true);
+    expect(useGameStore.getState().unreadChat).toBe(0);
+  });
+
+  it('opens from the tab of a folded panel, and folded again leaves the cards open', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Log'));
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    fireEvent.click(tab('Log'));
+    expect(folded()).toBe(false);
+    expect(panel()).not.toHaveAttribute('inert');
+    fireEvent.click(tab('Log'));
+    expect(panel()).toHaveAttribute('inert');
+    // Nothing stands in front of the cards any more: the newest one opens again.
+    expect(renderHook(() => useHeld()).result.current).toBeNull();
   });
 });
 

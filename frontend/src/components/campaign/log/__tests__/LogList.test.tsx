@@ -140,6 +140,21 @@ describe('the log list', () => {
     expect(el.scrollTop).toBe(130 + 80);
   });
 
+  it('stands at its newest entry when it comes back from having no height', () => {
+    const onAtNewest = vi.fn();
+    const { el, scrollTo, update } = list({ blocks: blocks('abcde'), onAtNewest });
+    scrollTo(20);
+    let shown = 0;
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => shown });
+    act(() => resized([{ target: el }]));
+    expect(onAtNewest).toHaveBeenLastCalledWith(true);
+    update({ blocks: blocks('abcdex'), latest: arrival('x') });
+    shown = VIEW;
+    act(() => resized([{ target: el }]));
+    expect(el.scrollTop).toBe(830 - VIEW);
+    expect(screen.queryByRole('button', { name: 'Newest' })).toBeNull();
+  });
+
   it('does not touch the place while the reader scrolls and nothing over it moved, nor undo a scroll not yet told', () => {
     const { el, scrollTo } = list({ blocks: blocks('abcde') });
     scrollTo(130);

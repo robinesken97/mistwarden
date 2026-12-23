@@ -4,9 +4,10 @@
 // phone, where the sheet covers the table, or on a computer with the Log
 // tab closed or the side column folded away. A log counts while the Log tab
 // is the one open, the session panels are shown (the compact layout says
-// whether its sheet is open), and any part of the log is in the viewport. The
-// viewport alone is not enough: a closed tab is only invisible, and a closed
-// sheet with reduced motion fades where it stands.
+// whether its sheet is open), and any part of the log's list is in the viewport
+// with a height left to show a roll in. The viewport alone is not enough: a
+// closed tab is only invisible, and a closed sheet with reduced motion fades
+// where it stands.
 // ============================================
 
 import { useEffect, type RefObject } from 'react';
@@ -17,7 +18,8 @@ const onScreen = new Set<Element>();
 /** Whether any Dice log is on the screen now. */
 export function diceLogOnScreen(): boolean {
   const { sessionTab, sessionShown } = useGameStore.getState();
-  return sessionShown && sessionTab === 'log' && onScreen.size > 0;
+  // The height is read now: an observer says nothing when an element shrinks to none where it stands.
+  return sessionShown && sessionTab === 'log' && [...onScreen].some((log) => log.clientHeight > 0);
 }
 
 /** Counts `ref`'s element as a Dice log while it is on the screen. */

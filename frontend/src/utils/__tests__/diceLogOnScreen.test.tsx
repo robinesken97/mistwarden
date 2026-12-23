@@ -12,9 +12,13 @@ import { diceLogOnScreen, useDiceLogOnScreen } from '../diceLogOnScreen';
 import { useGameStore } from '@/stores/gameStore';
 
 const observers: Array<{ report: (isIntersecting: boolean) => void }> = [];
+/** jsdom lays nothing out: the list's height as the test says it. */
+let height = 200;
 
 beforeEach(() => {
   observers.length = 0;
+  height = 200;
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => height);
   useGameStore.getState().setSessionTab('log');
   useGameStore.getState().setSessionShown(true);
   vi.stubGlobal('IntersectionObserver', class {
@@ -31,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function Log() {
@@ -47,6 +52,15 @@ describe('diceLogOnScreen', () => {
     expect(diceLogOnScreen()).toBe(true);
     act(() => observers[0].report(false));
     expect(diceLogOnScreen()).toBe(false);
+  });
+
+  it('does not count a log that has no height left, in the viewport or not', () => {
+    render(<Log />);
+    act(() => observers[0].report(true));
+    height = 0;
+    expect(diceLogOnScreen()).toBe(false);
+    height = 200;
+    expect(diceLogOnScreen()).toBe(true);
   });
 
   it('stops counting a log taken down while on the screen', () => {

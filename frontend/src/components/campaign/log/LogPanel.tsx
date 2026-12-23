@@ -15,7 +15,6 @@ import { useLogStream } from '@/hooks/useLogStream';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { CampaignRole, CampaignStatus } from '@/types';
 import { cn } from '@/utils/cn';
-import { useDiceLogOnScreen } from '@/utils/diceLogOnScreen';
 import LogList from './LogList';
 import { useLogReroll } from './useLogReroll';
 import LogComposer, { type LogComposerHandle } from './foot/LogComposer';
@@ -34,12 +33,10 @@ export default function LogPanel() {
   const panelHeader = useTableChrome((st) => st.panelHeader);
   const head = panelHeader?.tab === 'log' ? panelHeader.el : null;
   const compact = useCompactLayout();
-  const root = useRef<HTMLDivElement>(null);
-  useDiceLogOnScreen(root);
   const composer = useRef<LogComposerHandle>(null);
 
   return (
-    <div ref={root} className="flex h-full flex-col">
+    <div className="flex h-full flex-col">
       {head && createPortal(
         <LogHeadActions
           role={userRole}
