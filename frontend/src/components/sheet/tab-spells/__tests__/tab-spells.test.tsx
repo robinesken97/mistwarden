@@ -80,9 +80,12 @@ describe('the second line and the figures', () => {
     await open(caster('sp-paladin'), { live: live() });
     expect(row('Aid').getByText('+5 hit points')).toBeInTheDocument();
     expect(row('Shield of Faith').getByText(/\+2 AC/)).toBeInTheDocument();
-    expect(row('Aid').queryByText('30 ft', { exact: false })).not.toBeNull();
-    await userEvent.click(button('Aid'));
-    expect(row('Aid').queryByText('30 ft', { exact: true })).toBeNull();
+    // The number is the key fact: how long stands beside it, the distance does not.
+    expect(row('Aid').getByText('8 hours')).toBeInTheDocument();
+    expect(row('Aid').queryByText('30 ft')).toBeNull();
+    expect(row('Sanctuary').getByText('30 ft')).toBeInTheDocument();
+    await userEvent.click(button('Sanctuary'));
+    expect(row('Sanctuary').queryByText('30 ft')).toBeNull();
   });
 
   it('spells out the save DC and the attack on a press', async () => {

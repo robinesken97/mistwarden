@@ -2,7 +2,9 @@
 /** Sample data of 5d S4 for /dev/sheet (./part.ts): the sketches' casters, their library spells primed into the cache. */
 
 import { queryKeys } from '@/hooks/queries';
+import axios, { type AxiosAdapter } from 'axios';
 import { queryClient } from '@/lib/queryClient';
+import { api } from '@/services/api';
 import type { Character } from '@/types';
 import type { SpellSummary } from '@/types/spells';
 import type { DevPart } from './part';
@@ -98,15 +100,29 @@ for (const lib of library) {
 }
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
+const SAVES: Record<string, string[]> = { Paladin: ['wisdom', 'charisma'], Wizard: ['intelligence', 'wisdom'], Warlock: ['wisdom', 'charisma'] };
 function caster(id: string, cls: string, level: number, int: number, cha: number, spellcasting: object, more: object = {}): Character {
   const data = {
     characterName: id, class: cls, level, race: 'Human', classes: [{ name: cls, level }], proficiencyBonus: 2 + Math.floor((level - 1) / 4),
     stats: { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(int), wisdom: score(10), charisma: score(cha) },
-    savingThrows: {}, skills: {}, speed: 30, inventory: [], attacks: [], conditions: [], hp: { current: 30, maximum: 40, temporary: 0 }, armorClass: 15, spellcasting, ...more,
+    savingThrows: Object.fromEntries((SAVES[cls] ?? []).map((key) => [key, { proficient: true, bonus: score(key === 'charisma' ? cha : key === 'intelligence' ? int : 10).modifier + 2 + Math.floor((level - 1) / 4) }])),
+    skills: {}, speed: 30, inventory: [], attacks: [], conditions: [], hp: { current: 30, maximum: 40, temporary: 0 }, armorClass: 15, spellcasting, ...more,
   };
   return { id, name: id, gameSystem: 'FIFTH_EDITION', campaignId: CAMPAIGN, data } as unknown as Character;
 }
 const aldric = () => caster('Aldric', 'Paladin', 5, 9, 16, paladin, { concentration: { spell: 'Bless' } });
+
+// The dev page has no server: what the tab and the sheet round it ask for is answered here.
+const client = (api as unknown as { client: { defaults: { adapter: AxiosAdapter } } }).client;
+const network = axios.getAdapter(client.defaults.adapter);
+client.defaults.adapter = (config) => {
+  const url = (config.url ?? '').replace(/\?.*$/, '');
+  const data = url === '/api/auth/me' ? { user: { id: 'dev', username: 'dev' } }
+    : url === '/api/auth/appearance' ? { themeId: 'mistwarden', fontId: 'mistwarden', customThemeColors: null, customLogoUrl: null, customMascotUrl: null, customFaviconUrl: null, instanceName: 'Mistwarden' }
+      : url.startsWith('/api/characters/') ? { character: part.cases!.find((c) => url.endsWith(`/${c.character.id}`))?.character }
+        : null;
+  return data ? Promise.resolve({ data, status: 200, statusText: '', headers: {}, config }) : network(config);
+};
 
 const part: DevPart = {
   data: { spellcasting: paladin },

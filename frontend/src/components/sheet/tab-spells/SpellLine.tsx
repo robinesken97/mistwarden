@@ -112,17 +112,19 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   // Opened, the facts below say casting time, range and duration.
   const length = spellCost(time);
   if (length && !length.cost && !open) parts.push(`${length.label} to cast`);
-  // Only what the effect's own data says in a flat number.
+  // Only what the effect's own data says in a flat number. It is the key fact, so the distance stays in the opened row.
+  const before = parts.length;
   for (const mod of srdSpellEffect(spell.name)?.modifiers ?? []) {
     if (mod.kind !== 'bonus' || typeof mod.amount !== 'number') continue;
     if (mod.target === 'ac') parts.push(<><Shield className={PART} aria-hidden="true" />+{mod.amount} AC</>);
     if (mod.target === 'hpMax') parts.push(`+${mod.amount} hit points`);
   }
+  const numbered = parts.length > before;
   if (dice) {
     // Darts and rays are each their own dice.
     const each = !cast.heal && (linked?.projectiles ?? 1) > 1 ? `${linked!.projectiles} \u00d7 ` : '';
     parts.push(cast.heal
-      ? <><DiceTerm groups={dice} size={18} tap={false} /><Heart role="img" aria-label="Healing" className={cn(PART, 'mr-0 ml-1 text-success-ink')} /></>
+      ? <><DiceTerm groups={dice} size={18} tap={false} /><Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></>
       : <>{each}<DiceTerm groups={dice} size={18} tap={false} /></>);
   }
   if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />{dc !== undefined && `DC ${dc}`}<AbilityIcon ability={save} size={18} className={cn(PART, dc !== undefined && 'ml-1.5')} />{abilityCode(save)}</>);
@@ -136,7 +138,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const more = () => !open && !running && !(sourced && parts.length > 1);
   // The sketch: how long stands before Touch and Self, after a distance.
   if (lasts && touch && more()) parts.push(lasts);
-  if (reach && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
+  if (reach && !numbered && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
   if (lasts && !touch && more()) parts.push(lasts);
   if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : 'At will');
   if (unprepared) parts.push('Not prepared');

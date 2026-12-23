@@ -144,15 +144,14 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const picked = recover.reduce<number>((sum, pool) => sum + pick(pool), 0);
 
   return (
-    // SheetRow's title button is an inline block, so a long name grows upward out of its row: as a trimmed block it grows down.
-    <div ref={setRoot} data-spells-tab="" className="[&_.row-title>button]:block [&_.row-title>button]:[text-box:trim-both_cap_alphabetic]">
+    <div ref={setRoot} data-spells-tab="" className="[&_.group-head+[data-open]]:mt-4">
       {core.castOutOfUse && <div id={formNoteId} className="mt-4">{core.castOutOfUse.note}</div>}
       {castBlock && castBlock.id !== formNoteId && <div className="mt-4"><ArmorNoCasting block={castBlock} /></div>}
 
       {/* 26 px: the figures' own line box then puts 28 px of ink under the tabs, as drawn. */}
       {casts && !preparing && (
         // Three figures: the middle one on the row's middle, the other two flush.
-        <div className={cn('mt-[1.625rem] grid auto-cols-fr grid-flow-col', !(ability && prepares) && ability && '[&>:first-child]:justify-start [&>:first-child>*]:items-start [&>:last-child]:justify-end [&>:last-child>*]:items-end')}>
+        <div className={cn('mt-[1.625rem] grid auto-cols-fr grid-flow-col', !(ability && prepares) && ability && '[&>:first-child]:justify-start [&>:first-child>*]:items-start [&>:last-child]:items-end')}>
           <Figure label="Save DC" icon={<ShieldCheck aria-hidden="true" />} value={saveDC ?? '-'} parts={breakdownText(fifthEditionSpellSaveDCBreakdown(data), 'score')} />
           <Figure label="Attack" icon={<DieIcon face={20} size={14} className="text-ink-muted" />} value={attackBonus >= 0 ? `+${attackBonus}` : attackBonus} parts={breakdownText(fifthEditionSpellAttackBreakdown(data))} />
           {ability && (
@@ -187,7 +186,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           </div>
           {/* Ritual and Concentration have no segment: the "..." holds them, and picking the chosen one again clears it. */}
           {extras.length > 0 && (
-            <Select asButton aria-label="More spell filters" value={extras.some(([v]) => v === filter) ? filter : ''} onPick={(v) => setFilter(filter === v ? 'all' : v as SpellFilter)}
+            <Select asButton aria-label="More spell filters" value={extras.some(([v]) => v === filter) ? filter : ''} onPick={(v) => setFilter(filter === v ? 'all' : v as SpellFilter)} onChange={() => undefined}
               display={<MoreHorizontal aria-hidden="true" className={cn('size-5', extras.some(([v]) => v === filter) && 'text-brand-ink')} />}
               className="w-11! flex-none px-0!">
               {extras.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -212,7 +211,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
         <RowGroup as="div">
           <BlockHeader tone="sub">Concentration</BlockHeader>
           <SheetRow symbol={<SpellSymbol row={{ spell: { name: heldElsewhere.spell, level: 0, prepared: true, ritual: false, concentration: true }, linked: null, index: -1 }} />} tone={ringOf({ name: heldElsewhere.spell })} title={heldElsewhere.spell}
-            parts={[<><StateIcon name="concentrating" size={18} className="mr-1.5 inline text-spirit-ink" />Concentration</>, ...(heldElsewhere.duration ? [heldElsewhere.duration.replace(/^concentration,?\s*/i, '')] : [])]}
+            parts={[<><StateIcon name="concentrating" size={18} className="mr-1.5 inline text-spirit-ink" />Concentration</>, ...(heldElsewhere.duration ? [heldElsewhere.duration.replace(/^concentration,?\s*/i, '').replace(/^u/, 'U')] : [])]}
             trailing={live && <SheetRowButton aria-label={`End concentration on ${heldElsewhere.spell}`} onClick={live.endConcentration}>End</SheetRowButton>} />
         </RowGroup>
       )}
