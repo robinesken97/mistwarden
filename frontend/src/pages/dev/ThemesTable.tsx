@@ -9,15 +9,18 @@
 //   ?tab=party|dice  which tab is open on the left (default party)
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
+//   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
 // ============================================
 
-import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
-import { useEffect, useMemo, useState } from 'react';
+import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
+import { useContext, useEffect, useMemo, useState } from 'react';
 import { CampaignRole, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { MapArea } from '@/types/areas';
-import { LayoutProvider } from '@/contexts/LayoutContext';
+import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { SpellAreaCampaign } from '@/utils/spells';
 import type { ReactionOffer } from '@/types/economy';
@@ -118,7 +121,7 @@ client.defaults.adapter = (config) => {
   const url = (config.url ?? '').replace(/\?.*$/, '');
   const answer = (data: unknown) => Promise.resolve({ data, status: 200, statusText: '', headers: {}, config });
   if ((config.method ?? 'get') === 'get') {
-    if (url === '/api/config') return answer({ uploadLimits: {}, maxUploadBytes: 10485760, smtp: { configured: false }, ai: { enabled: false } });
+    if (url === '/api/config') return answer({ uploadLimits: {}, maxUploadBytes: 10485760, smtp: { configured: false }, ai: { enabled: Q.has('ai') } });
     if (url.endsWith('/notes')) return answer({ notes: [], folders: [] });
     if (url.endsWith('/gallery')) return answer({ pictures: [], folders: [] });
     if (url === `/api/campaigns/${CAMPAIGN_ID}/characters`) return answer({ roster: [{ userId: 'dm', userName: 'Arlo', userAvatar: null, role: CampaignRole.GM, joinedAt: '2026-12-01T00:00:00.000Z', characters: [] }, ...ROSTER] });
@@ -161,6 +164,8 @@ const OFFER: ReactionOffer = {
 } as ReactionOffer;
 
 const seed = () => {
+  // ?track=name plays a track, for the top bar's widest look.
+  if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   useGameStore.getState().setTokens(TOKENS, 'keep');
   useGameStore.setState({
     selectedTokenId: 'aria', selectedTokenIds: ['aria'],
@@ -177,6 +182,8 @@ const seed = () => {
 
 function Inner() {
   const { campaign } = useCampaign();
+  const bus = useContext(WebSocketContext);
+  const layout = useTableLayout();
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
@@ -214,7 +221,10 @@ function Inner() {
     <div data-table-page="" className="flex h-dvh min-h-0 flex-col bg-canvas">
       <SpellAreaCampaign.Provider value={CAMPAIGN_ID}>
         <TableHosts parts={parts}>
-          <DesktopTable layout="wide" campaign={campaign} isOwner onOpenTool={noop} onOpenShortcuts={noop} onLeft={noop} />
+          {/* ?offline=1 shows the top bar without its connection. */}
+          <WebSocketContext.Provider value={(Q.has('offline') ? { ...bus, status: 'disconnected', connected: false, reconnect: noop } : bus) as never}>
+          <DesktopTable layout={layout} campaign={{ ...campaign, name: Q.get('name') ?? campaign.name, currentVibe: (Q.get('vibe') as typeof campaign.currentVibe) ?? campaign.currentVibe }} isOwner onOpenTool={noop} onOpenShortcuts={noop} onLeft={noop} />
+          </WebSocketContext.Provider>
         </TableHosts>
       </SpellAreaCampaign.Provider>
       <TableNoticeHost />
@@ -223,11 +233,17 @@ function Inner() {
   );
 }
 
+const LAYOUTS: TableLayout[] = ['wide', 'tablet', 'phone', 'phone-landscape'];
+const pageLayout = (): TableLayout => {
+  const is = (query: string) => window.matchMedia(query).matches;
+  return !is(COMPACT_LAYOUT_QUERY) ? 'wide' : is(SIDEWAYS_QUERY) ? 'phone-landscape' : is(PHONE_QUERY) ? 'phone' : 'tablet';
+};
+
 export default function ThemesTable() {
-  const wide = !window.matchMedia(COMPACT_LAYOUT_QUERY).matches;
+  const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? pageLayout();
   return (
     <Table tokens={TOKENS} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
-      <LayoutProvider compact={!wide} layout={wide ? 'wide' : 'tablet'}>
+      <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>
     </Table>

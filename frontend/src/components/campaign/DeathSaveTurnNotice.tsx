@@ -27,6 +27,7 @@ import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { NOTICE_EDGES_CLASS } from '@/constants/layout';
+import { cn } from '@/utils/cn';
 
 // ── The open dock panel's slot (DesktopTable): on a phone or a tablet the prompt goes in the panel, under its header ──
 
@@ -74,12 +75,15 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
  */
 export function TableNoticeHost() {
   const cover = useTableChrome((st) => st.mapCover);
-  // shortcut: added to the box's own distance from the header and the tabs, which stand beside the map; drop that once they float over it.
+  // Where the frame floats over the map (a top cover), the cover already holds the header's and the tabs' room;
+  // on a phone and off the table the box keeps its own distance from them.
+  const edges = !cover.top ? NOTICE_EDGES_CLASS
+    : cn('top-[calc(0.5rem+env(safe-area-inset-top))]', cover.bottom ? 'bottom-2' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]');
   const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
   return (
     <FloatingLayer>
       <div
-        className={`pointer-events-none fixed inset-x-0 ${NOTICE_EDGES_CLASS} z-50 flex items-start justify-center px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]`}
+        className={`pointer-events-none fixed inset-x-0 ${edges} z-50 flex items-start justify-center px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]`}
         style={{ marginTop: clear(cover.top), marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: cover.left || undefined }}
       >
         <div className="pointer-events-auto flex max-h-full w-full max-w-[48rem] flex-col has-[>div>:empty]:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">

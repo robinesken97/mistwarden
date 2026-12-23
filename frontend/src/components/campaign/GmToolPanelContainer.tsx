@@ -130,11 +130,14 @@ export default function GmToolPanelContainer({ children, containerRef, band = nu
     // for the map's next size.
     if (map.width === 0 || map.height === 0) return { x, y };
     const stack = panel.getBoundingClientRect();
+    // scrollHeight leaves out the panel's borders.
+    const full = panel.scrollHeight + panel.offsetHeight - panel.clientHeight;
     return {
       x: Math.max(cover.left, Math.min(x, map.width - cover.right - stack.width)),
-      y: Math.max(topLimit, cover.top, Math.min(y, map.height - cover.bottom - Math.min(panel.scrollHeight, tallest))),
+      // The room kept below is the one maxHeight keeps, so a stack pushed up stays whole.
+      y: Math.max(topLimit, cover.top, Math.min(y, map.height - (roomBelow ?? cover.bottom) - Math.min(full, tallest))),
     };
-  }, [containerRef, topLimit, cover]);
+  }, [containerRef, topLimit, cover, roomBelow]);
 
   const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();

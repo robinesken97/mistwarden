@@ -131,7 +131,7 @@
   --text-4xl--line-height: 2.5rem;
 
   --radius-ui: 12px;
-  --radius-ui-lg: 20px;
+  --radius-ui-lg: 16px;
 
   /* Mistwarden, 2026-12-04: the panel spacing scale, 4 / 8 / 12 / 16 / 24 px,
      named for its pixels (p-u16, gap-u8, gap-x-u12). The only paddings and

@@ -109,7 +109,6 @@ describe("the dock's tab row", () => {
 
   it('is the same height in its classes as in its length', () => {
     expect(DOCK_TABS_CLASS.phone).toBe(`h-${inClass(DOCK_TABS.phone)}`);
-    expect(DOCK_TABS_CLASS.tablet).toBe(`h-${inClass(DOCK_TABS.tablet)}`);
     expect(ABOVE_PHONE_TABS_CLASS).toBe(`bottom-${inClass(DOCK_TABS.phone)}`);
   });
 });

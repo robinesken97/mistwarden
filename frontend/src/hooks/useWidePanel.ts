@@ -55,12 +55,12 @@ export function useWidePanel() {
 // ============================================
 // useDockPanel: the dock's panel on a tablet or a phone held upright, kept
 // per browser: whether it is open, on Party or a session panel, and how
-// tall. Folded by default, to its tab row.
+// tall. Folded by default, to its tab row; opened the first time, tall.
 // ============================================
 
 export const DOCK_PANEL_KEY = 'mistwarden.tableDock';
 
-/** How tall the open dock is: 40 % of the screen, or tall (60 % on a tablet, up to the top bar on a phone). */
+/** How tall the open dock is: 40 % of the screen, or tall (the sketch's 662 px on a tablet, up to the top bar on a phone). */
 export type DockSize = 'mid' | 'tall';
 
 interface SavedDock extends SavedPanel {
@@ -73,7 +73,7 @@ export function loadDockPanel(): SavedDock | null {
     const saved: unknown = JSON.parse(optionalStorage.getItem(DOCK_PANEL_KEY) ?? 'null');
     if (typeof saved !== 'object' || saved === null) return null;
     const { open, party, size } = saved as Record<string, unknown>;
-    return typeof open === 'boolean' ? { open, party: party === true, size: size === 'tall' ? 'tall' : 'mid' } : null;
+    return typeof open === 'boolean' ? { open, party: party === true, size: size === 'mid' ? 'mid' : 'tall' } : null;
   } catch {
     return null;
   }
@@ -86,7 +86,7 @@ export function nearestDockSnap(height: number, mid: number, tall: number): 'fol
 }
 
 export function useDockPanel() {
-  const [dock, setDock] = useState<SavedDock>(() => loadDockPanel() ?? { open: false, party: false, size: 'mid' });
+  const [dock, setDock] = useState<SavedDock>(() => loadDockPanel() ?? { open: false, party: false, size: 'tall' });
 
   /** The user's choice, saved for the next visit; a size left out stays as it was. */
   const choose = useCallback((next: SavedPanel & { size?: DockSize }) => {

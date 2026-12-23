@@ -51,7 +51,7 @@ function stubWidth(wide: boolean) {
   }));
 }
 
-function renderTable({ isOwner = false, layout }: { isOwner?: boolean; layout?: 'phone' | 'tablet' } = {}) {
+function renderTable({ isOwner = false, layout, status }: { isOwner?: boolean; layout?: 'phone' | 'tablet'; status?: string } = {}) {
   const props = {
     onOpenTool: vi.fn(),
     onOpenShortcuts: vi.fn(),
@@ -59,7 +59,7 @@ function renderTable({ isOwner = false, layout }: { isOwner?: boolean; layout?: 
   };
   render(
     <TableHosts parts={{ map: <div>Map part</div>, session: <div>Session part</div>, party: <div>Party part</div> }}>
-      <DesktopTable layout={layout} campaign={campaign} isOwner={isOwner} {...props} />
+      <DesktopTable layout={layout} campaign={status ? ({ ...campaign, status } as Campaign) : campaign} isOwner={isOwner} {...props} />
     </TableHosts>,
   );
   return props;
@@ -206,19 +206,28 @@ describe('the dock', () => {
     expect(panel()).toHaveClass('fixed');
   });
 
-  it('opens at 40 % on a tablet, as before', () => {
+  it('opens the tall sheet on a tablet without a saved size, 662 px', () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Gallery'));
+    expect(dockSize()).toBe('tall');
+    expect(panel().style.height).toBe('41.375rem');
+  });
+
+  it('keeps the size the user saved when a tablet opens a tab', () => {
+    localStorage.setItem('mistwarden.tableDock', JSON.stringify({ open: false, party: false, size: 'mid' }));
     renderTable({ layout: 'tablet' });
     fireEvent.click(tab('Gallery'));
     expect(dockSize()).toBe('mid');
+    localStorage.removeItem('mistwarden.tableDock');
   });
 
   it("gives a tablet's Library sheet the dock's grip and size, and a phone's none", () => {
     renderTable({ layout: 'tablet' });
     fireEvent.click(tab('Documents'));
     const sheet = screen.getByRole('dialog', { name: 'Documents' });
-    expect(sheet.dataset.dockSize).toBe('mid');
-    fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
     expect(sheet.dataset.dockSize).toBe('tall');
+    fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    expect(sheet.dataset.dockSize).toBe('mid');
     cleanup();
     renderTable({ layout: 'phone' });
     act(() => openLibrary('documents'));
@@ -226,19 +235,62 @@ describe('the dock', () => {
   });
 });
 
-describe('what the dock covers of the map', () => {
-  it('is its height at the foot while open, and nothing while folded', () => {
-    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(338);
+describe('what lies over the map', () => {
+  const cover = () => useTableChrome.getState().mapCover;
+  // jsdom lays nothing out: the boxes of an iPad, the sheet from 400 and the tab card from 700 in a room 1000 high.
+  const layOut = () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dock-size') ? 400 : this.getAttribute('role') === 'tablist' ? 700 : 8;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(52);
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? 8 : 94;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute('role') === 'tablist' ? 78 : 384;
+    });
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(1000);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('is the sheet’s height at a phone’s foot while open, and nothing while folded', () => {
+    layOut();
+    renderTable({ layout: 'phone' });
+    expect(cover()).toEqual(NO_COVER);
+    fireEvent.click(tab('Gallery'));
+    expect(cover()).toEqual({ ...NO_COVER, bottom: 52 });
+    fireEvent.click(tab('Gallery'));
+    expect(cover()).toEqual(NO_COVER);
+  });
+
+  it('is the cards on the iPad: the top cards, and the sheet or the tab card from the foot', () => {
+    layOut();
     renderTable({ layout: 'tablet' });
-    const cover = () => useTableChrome.getState().mapCover;
-    expect(cover()).toEqual(NO_COVER);
-
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
     fireEvent.click(tab('Gallery'));
-    expect(cover()).toEqual({ ...NO_COVER, bottom: 338 });
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
+  });
 
+  it('takes a player’s paused banner under the top cards, and gives the room back with it', () => {
+    layOut();
+    state.role = 'PLAYER';
+    renderTable({ status: 'PAUSED' });
+    // The cards end at 60; the banner is 52 tall and stands 8 under them.
+    expect(cover().top).toBe(120);
+    cleanup();
+    expect(useTableChrome.getState().banner).toBe(0);
+  });
+
+  it('leaves the map’s box as it is when a panel opens on the wide layout', () => {
+    layOut();
+    renderTable();
+    const map = () => document.querySelector('main')!;
+    const before = { parent: map().parentElement, look: map().className };
+    expect(before.look.split(' ')).toEqual(expect.arrayContaining(['absolute', 'inset-0']));
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 86 });
     fireEvent.click(tab('Gallery'));
-    expect(cover()).toEqual(NO_COVER);
-    height.mockRestore();
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 478 });
+    expect({ parent: map().parentElement, look: map().className }).toEqual(before);
   });
 });
 
