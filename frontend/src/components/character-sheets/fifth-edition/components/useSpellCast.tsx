@@ -599,8 +599,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
         head={offered.length > 0 && (
           <ChoiceSegments<Metamagic | 'none'> label="Metamagic" hideLabel fit value={pick ?? 'none'} onChange={(o) => setMetamagic(o === 'none' ? [] : [o])}
             chosenClass={Object.fromEntries(['none', ...offered].map((o) => [o, 'bg-brand-ink/22 font-semibold text-ink']))}
-            // 288 px of menu at the button (sketch bogen-offen 4-zauber A), the segments 44 high.
-            className="mb-1 sm:min-w-[17.375rem] [&_[role=radio]]:h-10! [&_[role=radio]]:px-2! [&_[role=radio]]:font-semibold"
+            // 288 px of menu at the button (sketch bogen-offen 4-zauber A), the track 44 high; the segments of 40 are pressed on all of it.
+            className="mb-1 sm:min-w-[17.375rem] [&_[role=radio]]:relative [&_[role=radio]]:after:absolute [&_[role=radio]]:after:inset-x-0 [&_[role=radio]]:after:-inset-y-0.5 [&_[role=radio]]:h-10! [&_[role=radio]]:px-2! [&_[role=radio]]:font-semibold"
             options={[['none', 'None'], ...offered.map((o) => [o, <>{o.replace(' Spell', '')} <span className="text-ink-muted">{metamagicCost(o, spell.level)}</span></>] as const)]} />
         )}
         foot={offered.length > 0 && (

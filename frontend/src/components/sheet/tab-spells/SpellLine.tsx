@@ -200,7 +200,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
         : <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>)}
       <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
       {live?.changeSpells && !innate && (
-        <SheetRowButton className="w-auto! self-start px-4! text-danger-ink!" onBlur={remove.reset}
+        <SheetRowButton className="mt-1 w-auto! self-start px-4! text-danger-ink!" onBlur={remove.reset}
           onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>
           {remove.asking ? 'Confirm?' : 'Remove'}
         </SheetRowButton>
