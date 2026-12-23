@@ -51,6 +51,8 @@ export interface MenuItem {
   head?: boolean;
   /** The menu's last row when it does something instead of being a choice ("Add or edit rolls"): under a hairline, and kept whatever is searched. */
   action?: boolean;
+  /** A hairline over this row: it starts another kind of choice (the saved rolls after the fixed one). */
+  rule?: boolean;
 }
 
 export interface MenuPanelProps {
@@ -301,7 +303,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <BlockHeader as="div" tone="menu">{heading}</BlockHeader>
                 </div>
               ))}
-              {(it.head ? search || i !== firstShown : it.action && i !== firstShown) && <div aria-hidden="true" className={cn(ROW_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
+              {(it.head ? search || i !== firstShown : (it.action || it.rule) && i !== firstShown) && <div aria-hidden="true" className={cn(ROW_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
               <div
                 id={`${id}-${i}`}
                 role="option"

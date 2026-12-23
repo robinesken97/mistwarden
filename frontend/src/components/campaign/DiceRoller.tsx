@@ -1,4 +1,4 @@
-import { Fragment, type CSSProperties, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
+import { Fragment, type CSSProperties, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useMemo, FormEvent, KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -14,8 +14,8 @@ import type { Character, DiceRolledEvent, DiceRolledSecretEvent, DiceMacro } fro
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { canEditCharacterIn } from '@/services/permissions';
 import { adjustInspiration, inspirationCount, inspirationRerollFields, inspirationRerollPick } from '@/utils/inspiration';
-import { rollDice as rollExpression } from '@/utils/dice-parser';
-import { diceExpressionProblem } from '@/utils/diceExpression';
+import { useDiceSend } from '@/hooks/useDiceSend';
+import { QUICK_ROLLS, SPECIAL_ROLLS } from '@/utils/quickRolls';
 import { CampaignStatus } from '@/types';
 import DiceResult, { LOG_AIR, rollColumns } from './DiceResult';
 import EventEntry, { resultWidth } from './combat/EventLog';
@@ -53,54 +53,11 @@ function rollKey(roll: DiceRolledEvent): string {
   return roll.id ?? `${roll.userId}-${roll.timestamp}`;
 }
 
-/**
- * A roll worked out in the browser, for a paused table: no server, no
- * database, no GM visibility. It uses the server's own parser (the same
- * file, byte for byte), so it reads every expression as a running table
- * would. Call it with an expression `diceExpressionProblem` has passed.
- */
-function rollLocally(
-  expression: string,
-  user: { id: string; displayName: string },
-  characterName?: string,
-  purpose?: string,
-): DiceRolledEvent {
-  const breakdown = rollExpression(expression);
-  return {
-    userId: user.id,
-    userName: user.displayName,
-    characterName: characterName?.trim() || null,
-    expression,
-    result: breakdown.total,
-    breakdown,
-    purpose: purpose?.trim() || null,
-    timestamp: new Date().toISOString(),
-    secret: false,
-  };
-}
-
 /** Rolls kept in the list; the oldest go first. */
 const KEPT_ROLLS = 50;
 
-/** The dice, d20 first: the die rolled most. */
-const QUICK_ROLLS = [
-  { label: 'd20', expression: '1d20' },
-  { label: 'd4', expression: '1d4' },
-  { label: 'd6', expression: '1d6' },
-  { label: 'd8', expression: '1d8' },
-  { label: 'd10', expression: '1d10' },
-  { label: 'd12', expression: '1d12' },
-  { label: 'd100', expression: '1d100' },
-];
-
 /** Words centred on their cap height (text-box; Safari 17 centres the line box). */
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-
-const SPECIAL_ROLLS = [
-  { label: 'Adv', expression: '2d20kh1' },
-  { label: 'Dis', expression: '2d20kl1' },
-  { label: '4d6kh3', expression: '4d6kh3' },
-];
 
 /**
  * Dice roller component with carousel navigation and secret rolls
@@ -131,7 +88,15 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   const [characterName, setCharacterName] = useState('');
   const [purpose, setPurpose] = useState('');
   const [isSecret, setIsSecret] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Sending, the wait for the answer and the cooldown (useDiceSend); a paused table's roll goes into this list.
+  const { error, setError, isRolling, setIsRolling, clearPendingRoll, rateLimitCooldown, send } = useDiceSend({
+    socket,
+    connected: status === 'connected',
+    spectator: isSpectator,
+    paused: isPaused,
+    user,
+    addLocalRoll: (roll) => setRolls((prev) => [roll, ...prev]),
+  });
 
   /**
    * The compact layout's footer: Roll beside the expression, and the rest,
@@ -150,8 +115,6 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   const events = useCombatEvents((s) => s.events);
   /** The events kept when the history was cleared: they go with their rolls. */
   const [clearedEvents, setClearedEvents] = useState<ReadonlySet<string>>(() => new Set());
-  const [isRolling, setIsRolling] = useState(false);
-
   /**
    * Whether this viewer wants their own secret rolls in the list.
    *
@@ -175,21 +138,6 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   /** A roll arrived below while the reader was scrolled up. */
   const [newBelow, setNewBelow] = useState(false);
 
-  /**
-   * End the "Rolling…" state. The roll coming back as `dice.rolled` ends it,
-   * and so does the server's answer to the roll, which also comes when the
-   * roll was refused or never answered (see `rollDice` in the socket client),
-   * so the button cannot stay disabled.
-   */
-  const clearPendingRoll = useCallback(() => {
-    setIsRolling(false);
-  }, []);
-
-  // A pending roll cannot be answered while the socket is down.
-  useEffect(() => {
-    if (status !== 'connected') clearPendingRoll();
-  }, [status, clearPendingRoll]);
-
   // Confirm clear history
   const [confirmClear, setConfirmClear] = useState(false);
 
@@ -209,10 +157,6 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
   // The roll list announces new rolls only once the history is in: it
   // arrives as up to 50 rolls at once, which a live region would read out.
   const [historyIn, setHistoryIn] = useState(false);
-
-  // Rate limit state
-  const [rateLimitCooldown, setRateLimitCooldown] = useState(0);
-  const isInCooldown = useRef(false);
 
   // ============================================
   // WebSocket Event Handlers
@@ -374,27 +318,6 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
     };
   }, [socket, userRole]);
 
-  // Countdown timer for rate limit cooldown
-  useEffect(() => {
-    if (rateLimitCooldown <= 0) {
-      isInCooldown.current = false;
-      return;
-    }
-
-    const timer = setInterval(() => {
-      setRateLimitCooldown((prev) => {
-        if (prev <= 1) {
-          setError(null);
-          isInCooldown.current = false;
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timer);
-  }, [rateLimitCooldown]);
-
   // Listen for dice history cleared event
   useEffect(() => {
     if (!socket) return;
@@ -418,68 +341,8 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
 
   /** `saved` is the saved roll whose button was pressed; see rollLabels for what it changes. */
   const rollDice = (expr: string, saved?: DiceMacro) => {
-    const { characterName: rollCharacter, purpose: rollPurpose } = rollLabels({ characterName, purpose }, saved);
-    if (isSpectator) {
-      setError('Spectators watch the dice; they cannot roll.');
-      return;
-    }
-    // When session is paused, roll entirely client-side — no server, no DB, no GM visibility
-    if (isPaused) {
-      if (!user) return;
-      const validationError = diceExpressionProblem(expr);
-      if (validationError) { setError(validationError); return; }
-      setError(null);
-      setIsRolling(true);
-      const localResult = rollLocally(expr, user, rollCharacter, rollPurpose);
-      setRolls((prev) => [localResult, ...prev]);
-      clearPendingRoll();
-      return;
-    }
-
-    // Normal online roll via WebSocket
-    if (rateLimitCooldown > 0) {
-      return;
-    }
-
-    if (!socket?.isConnected()) {
-      setError('Not connected to server');
-      return;
-    }
-
-    const validationError = diceExpressionProblem(expr);
-    if (validationError) {
-      setError(validationError);
-      return;
-    }
-
-    setError(null);
-    setIsRolling(true);
-
-    console.log('[DiceRoller] Rolling dice:', expr, 'secret:', isSecret);
-
-    // Only the answer to this roll is this panel's to show: it used to take
-    // every `error` on the socket as a refused roll, chat and token refusals
-    // included.
-    void socket
-      .rollDice({
-        expression: expr.trim(),
-        characterName: rollCharacter || undefined,
-        purpose: rollPurpose || undefined,
-        secret: isSecret,
-      })
-      .then((answer) => {
-        clearPendingRoll();
-        if (answer.ok) return;
-        setError(answer.error);
-        // The server's flood ceiling: wait it out before rolling again.
-        if (answer.error.startsWith('Rate limit exceeded') && !isInCooldown.current) {
-          isInCooldown.current = true;
-          setRateLimitCooldown(20);
-        }
-      });
-
     // Reset secret roll checkbox after rolling
-    if (isSecret) {
+    if (send(expr, { ...rollLabels({ characterName, purpose }, saved), secret: isSecret }) && isSecret) {
       setIsSecret(false);
     }
   };
