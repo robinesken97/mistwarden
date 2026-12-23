@@ -1,0 +1,170 @@
+// Added for Mistwarden on 2026-12-23.
+// SheetRow: ui/Row (ring, title, second line, trailing) with what the sheet's tabs add and the log's opened row
+// does not share: a mark for the action type on the ring, a dice line, and an opened state (lighter surface, lilac
+// edge, facts, text, source). Values: nacht/skizzen/bogen-zustaende (.row, .opn, .det). Controlled: the tab holds
+// which row is open (TabProps.openRow).
+
+import { Fragment, useId, type ReactNode } from 'react';
+import { Hourglass } from 'lucide-react';
+import Button, { type ButtonProps } from '@/components/ui/Button';
+import { Row } from '@/components/ui/Row';
+import Tooltip from '@/components/ui/Tooltip';
+import TurnSymbol from '@/components/sheet-head/TurnSymbol';
+import type { RingKind } from '@/utils/spellKinds';
+import { cn } from '@/utils/cn';
+
+export type ActionMark = 'bonus' | 'reaction' | 'long';
+
+export interface SheetFact {
+  icon?: ReactNode;
+  label: string;
+  value: ReactNode;
+}
+
+export interface SheetDetails {
+  /** "3rd-level evocation". */
+  school?: ReactNode;
+  facts?: SheetFact[];
+  text?: ReactNode;
+  /** "At Higher Levels". */
+  higher?: ReactNode;
+  /** Buttons and selects (an item's place, a use), above the source. */
+  actions?: ReactNode;
+  source?: string;
+}
+
+export interface SheetRowProps {
+  /** The 40 px ring's symbol. */
+  symbol: ReactNode;
+  /** What the ring says: helps, harms or neutral, concentration lilac; none, a plain line. */
+  tone?: RingKind;
+  /** The mark at the ring's lower right: a bonus action, a reaction or a longer casting time, never a plain action. */
+  mark?: ActionMark;
+  title: string;
+  /** What is wrong with it (an item's): one badge on the ring, its tooltip lists them. It takes the mark's place. */
+  warnings?: string[];
+  /** The second line's parts, split by short hairlines. */
+  parts?: ReactNode[];
+  /** The line of dice under it. */
+  dice?: ReactNode;
+  /** A button (SheetRowButton), a switch or a value, never inside the title's button. */
+  trailing?: ReactNode;
+  /** Spent or out of reach: ring and trailing control at .42. */
+  dim?: boolean;
+  /** With details and `onToggle` the whole row opens. */
+  details?: SheetDetails;
+  open?: boolean;
+  onToggle?: () => void;
+}
+
+const TONE: Record<RingKind, string> = {
+  // Green and red say it: the glyph is ink, a damage type's own colour included.
+  helps: 'border-ring-help text-ink [&>*]:text-ink!',
+  harms: 'border-ring-harm text-ink [&>*]:text-ink!',
+  plain: 'border-ring-plain text-ink',
+  concentration: 'border-spirit-ink text-spirit-ink',
+};
+
+const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };
+
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+// The bogen sketches' second line: 8 px on each side of a hairline as tall as the capitals (the app's shared parts line has 8 and 7, 14 px).
+const PARTS = 'library-row-parts -ml-[1.0625rem]! [&>*]:pl-[1.0625rem]! [&>*]:before:left-u8! [&>*]:before:top-0! [&>*]:before:h-full!';
+// A fact's symbol is 1.6 px of line at any size; the sketches draw the casting time's clock thinner, 1.75 units scaled with it.
+const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5 [&>svg]:[stroke-width:1.6] [&>svg>*]:[vector-effect:non-scaling-stroke] [&>svg.lucide-clock]:[stroke-width:1.75] [&>svg.lucide-clock>*]:[vector-effect:none]';
+// The plus between two dice groups is bold ink here, 4 px after the symbol and a plain space before its dice (sketch `also`);
+// DiceTerm's muted one with more air belongs to the roll rows.
+const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[data-plus-in]]:font-bold [&_[data-plus-in]]:text-ink [&_[data-plus-in]]:[word-spacing:normal]';
+// The value's capitals stand where the label's do, which is trimmed and centred on 20 px.
+const VALUE = cn(TRIM, 'block supports-[text-box:trim-both_cap_alphabetic]:py-[calc((1.25rem-1cap)/2)]');
+
+/** The row's one button: 72 px wide, 44 high (sketch .btn.w). */
+export function SheetRowButton({ className, ...rest }: ButtonProps) {
+  return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
+}
+
+export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle }: SheetRowProps) {
+  const panel = useId();
+  const opens = !!details && !!onToggle;
+  const shown = opens && !!open;
+  // The 2 px round a disc on the ring, in the card's colour (sketch .am).
+  const discRing = shown ? 'shadow-[0_0_0_2px_var(--color-fill)]' : 'shadow-[0_0_0_2px_var(--color-surface)]';
+  return (
+    <div
+      data-row-item=""
+      data-open={shown || undefined}
+      className={cn(
+        PLUS,
+        // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
+        shown && 'mx-[-0.5rem] mt-1 mb-2 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
+      )}
+    >
+      <Row
+        className={cn('[&_.row-title]:font-semibold!', opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42]')}
+        lead={
+          <span className="relative grid size-10">
+            <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>
+            {!!warnings?.length && (
+              <span className="absolute -right-[2.5px] -bottom-[2.5px] z-10 flex">
+                <Tooltip content={warnings.join('\n')} tap>
+                  <span role="img" aria-label={`Warning: ${warnings.join(' ')}`}
+                    className={cn('grid size-4.5 place-items-center rounded-full bg-warning-ink text-xs font-bold text-[rgb(40_24_0)] light:text-surface', discRing)}>
+                    !
+                  </span>
+                </Tooltip>
+              </span>
+            )}
+            {mark && !warnings?.length && (
+              <span className="absolute -right-[4.5px] -bottom-[4.5px] z-10 flex">
+                <Tooltip content={`${MARK_LABEL[mark]}.`}>
+                  <span role="img" aria-label={MARK_LABEL[mark]}
+                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill' : 'bg-surface', discRing)}>
+                    {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
+                  </span>
+                </Tooltip>
+              </span>
+            )}
+          </span>
+        }
+        title={opens ? (
+          // Its ::after covers the row, so a press anywhere but on the trailing control opens it.
+          <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle}
+            className="text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand">
+            {title}
+          </button>
+        ) : title}
+        line={parts?.length || dice ? (
+          <>
+            {!!parts?.length && <span className={PARTS}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
+            {dice && <span className="mt-2.5 block text-ink">{dice}</span>}
+          </>
+        ) : undefined}
+        trailing={trailing}
+      />
+      {shown && <Details id={panel} details={details} />}
+    </div>
+  );
+}
+
+/** The opened facts in the text column: school, the calm list, text, source. */
+function Details({ id, details: { school, facts, text, higher, actions, source } }: { id: string; details: SheetDetails }) {
+  return (
+    <div id={id} className="pt-3 pl-13 text-sm text-ink-secondary">
+      {school && <p className={cn(TRIM, 'mb-3 text-ink-muted')}>{school}</p>}
+      {!!facts?.length && (
+        <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          {facts.map((fact) => (
+            <Fragment key={fact.label}>
+              <dt className={FACT}>{fact.icon}<span className={TRIM}>{fact.label}</span></dt>
+              <dd className="text-ink"><span className={VALUE}>{fact.value}</span></dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+      {text && <p>{text}</p>}
+      {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
+      {actions && <div className="mt-3">{actions}</div>}
+      {source && <p className={cn(TRIM, 'mt-3 text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
+    </div>
+  );
+}

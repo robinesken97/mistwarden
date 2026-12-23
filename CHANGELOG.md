@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Internal (the base of the new character sheet)
+- The model and the row of the new sheet are built and tested; nothing in the app shows them yet.
+
 ### Changed (rings and discs)
 - Creatures show a lighter ring on a near black disc, on the map, in rows, cards and dialogs. Spells, items and features stand on a clear disc with a thin ring; the violet gradient is gone.
 
