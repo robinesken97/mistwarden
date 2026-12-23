@@ -23,6 +23,7 @@ import { CampaignContext, useCampaign } from '@/contexts/CampaignContext';
 import { useLogStream } from '@/hooks/useLogStream';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { MessageType, type CampaignLogItem, type Message, type Token } from '@/types';
 import { sampleEvents, sampleRolls } from './eventSample';
 import { CAMPAIGN_ID, FAKE_SOCKET, Harness, PLAYER, QUERY, ago, has } from './logNotesHarness';
@@ -134,12 +135,12 @@ const wrote = (key: string, name: string, time: string, text: string, more: Part
   const at = new Date();
   const [h, m] = time.split(':').map(Number);
   at.setHours(h, m, 0, 0);
-  return { kind: 'message', key, at: at.toISOString(), name, dm: name === 'DM', own: false, text, whisper: null, state: { kind: 'sent' }, message: { id: key } as Message, ...more };
+  return { kind: 'message', key, at: at.toISOString(), name, dm: name === CAMPAIGN_ROLE_SHORT.GM, own: false, text, whisper: null, state: { kind: 'sent' }, message: { id: key } as Message, ...more };
 };
-const TALK = [wrote('s1', 'Brann', '20:41', 'Stay close. I take the bridge.'), wrote('s2', 'DM', '20:41', 'Something moves under the planks.')];
+const TALK = [wrote('s1', 'Brann', '20:41', 'Stay close. I take the bridge.'), wrote('s2', CAMPAIGN_ROLE_SHORT.GM, '20:41', 'Something moves under the planks.')];
 const WHISPERS = [
-  wrote('s3', 'Odo', '20:42', 'Can I slip past the Captain unseen?', { whisper: { mine: true, peer: 'DM', canReply: true } }),
-  wrote('s4', 'DM', '20:42', 'Roll Stealth. He is watching the door.', { whisper: { mine: false, peer: 'DM', canReply: true } }),
+  wrote('s3', 'Odo', '20:42', 'Can I slip past the Captain unseen?', { whisper: { mine: true, peer: CAMPAIGN_ROLE_SHORT.GM, canReply: true } }),
+  wrote('s4', CAMPAIGN_ROLE_SHORT.GM, '20:42', 'Roll Stealth. He is watching the door.', { whisper: { mine: false, peer: CAMPAIGN_ROLE_SHORT.GM, canReply: true } }),
 ];
 
 /** The sample rows' clock times on the day the page is looked at. */
