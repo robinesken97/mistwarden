@@ -406,6 +406,12 @@ describe('the list', () => {
   const hit = (id: string, t: Partial<CombatTargetSent>, more: Partial<CombatEventSent> = {}) => ({ ...attack(t, { damage: { rollId: null, total: 8, parts: [{ amount: 8, type: 'slashing' }] }, ...more }), id });
   const took = (amount: number): Partial<CombatTargetSent> => ({ outcome: 'hit', damage: { amount, applied: true } });
 
+  it('rings a player\'s own roll outside a fight as over their messages', () => {
+    const ring = (viewer: LogViewer) => groups(logBlocks(items([roll('p', '1d20', [[9, 20]], { userId: 'u' })]), viewer))[0].head?.ring;
+    expect(ring({ ...DM, players: new Set(['u']) })).toMatchObject({ kind: 'creature', token: null, player: true });
+    expect(ring({ ...DM, players: new Set(['other']) })).not.toHaveProperty('player');
+  });
+
   it('groups by turn, with a round head and the turn\'s sum, its attacks in one box', () => {
     const blocks = logBlocks(items([hit('a', took(8)), hit('b', took(5)), hit('c', { outcome: 'miss' })]), DM);
     expect(blocks.map((b) => b.kind)).toEqual(['round', 'group']);
