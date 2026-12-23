@@ -290,6 +290,50 @@ The options of a class feature's choice (Fighting Style, Eldritch Invocations, P
 | `frontend/src/assets/library-icons/glyph-bird-cage.svg` | bird-cage | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-three-burning-balls.svg` | three-burning-balls | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-aura.svg` | aura | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-fire-wave.svg` | fire-wave | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-time-bomb.svg` | time-bomb | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-fire-shield.svg` | fire-shield | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-wildfires.svg` | wildfires | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
+| `frontend/src/assets/library-icons/glyph-energy-sword.svg` | energy-sword | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-fire-zone.svg` | fire-zone | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-anvil-impact.svg` | anvil-impact | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
+| `frontend/src/assets/library-icons/glyph-devil-mask.svg` | devil-mask | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-smoking-volcano.svg` | smoking-volcano | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-fragmented-meteor.svg` | fragmented-meteor | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-firewall.svg` | firewall | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-winged-sword.svg` | winged-sword | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-falling-star.svg` | falling-star | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-candle-light.svg` | candle-light | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-spectre.svg` | spectre | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-sun-spear.svg` | sun-spear | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-heraldic-sun.svg` | heraldic-sun | Icons by Caro Asercion from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-ice-spell-cast.svg` | ice-spell-cast | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-frozen-ring.svg` | frozen-ring | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-frozen-block.svg` | frozen-block | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-lightning-trio.svg` | lightning-trio | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-bolt-spell-cast.svg` | bolt-spell-cast | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-voodoo-doll.svg` | voodoo-doll | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-dead-wood.svg` | dead-wood | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-skeletal-hand.svg` | skeletal-hand | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-death-zone.svg` | death-zone | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-pointing.svg` | pointing | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
+| `frontend/src/assets/library-icons/glyph-broken-heart.svg` | broken-heart | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-ragged-wound.svg` | ragged-wound | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-heart-drop.svg` | heart-drop | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-dunce-cap.svg` | dunce-cap | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-grim-reaper.svg` | grim-reaper | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-jester-hat.svg` | jester-hat | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-evil-eyes.svg` | evil-eyes | Icons by Skoll from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-supersonic-arrow.svg` | supersonic-arrow | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-water-splash.svg` | water-splash | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-gas-mask.svg` | gas-mask | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-snake-tongue.svg` | snake-tongue | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-shattered-glass.svg` | shattered-glass | Icons by Lorc from game-icons.net, CC BY 3.0, re-centred |
+| `frontend/src/assets/library-icons/glyph-spiky-pit.svg` | spiky-pit | Icons by Delapouite from game-icons.net, CC BY 3.0, re-centred |
+| `frontend/src/assets/library-icons/glyph-crown-of-thorns.svg` | crown-of-thorns | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-circular-sawblade.svg` | circular-sawblade | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-curled-tentacle.svg` | curled-tentacle | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-earth-crack.svg` | earth-crack | Icons by Lorc from game-icons.net, CC BY 3.0 |
 
 ## Campaign Export/Import Libraries
 
