@@ -553,15 +553,36 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
 /** Whether a member is sent a target's save roll, live and in the history: they are sent the target, and its roll (`readsSave`). */
 const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.tokenIds.has(tokenId) === true && viewer.readsSave(tokenId);
 
-/** Send `event` to each socket of the campaign as it may see it; nothing to a socket it projects to nothing. */
+/**
+ * Send `event` to each socket of the campaign as its member may see it, nothing to one it projects to nothing, and keep
+ * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
+ */
 export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  const sockets = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
-  const fields = sockets.map((s) => s as unknown as AuthenticatedFields);
-  const viewerOf = await viewersFor(campaignId, event, fields);
-  for (const s of sockets) {
-    const sent = projectCombatEvent(event, viewerOf(s as unknown as AuthenticatedFields));
-    if (sent) s.emit('combat.event', sent);
+  const members = await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } });
+  const viewerOf = await viewersFor(campaignId, event, members);
+  const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
+  const copies = new Map(members.map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
+  // A copy that could not be kept is no reason to tell the table nothing.
+  await keepTold(event.id, [...copies].filter(([userId]) => !gms.has(userId)))
+    .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
+  for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+    const { userId = '', role } = s as unknown as AuthenticatedFields;
+    const sent = copies.get(userId);
+    // A GM made a player since the memberships were read is not sent the GM's copy.
+    if (sent && (role === 'GM' || !gms.has(userId))) s.emit('combat.event', sent);
   }
+}
+
+/**
+ * Write what these members were just sent into the event's row (CombatEvent.told). The last copy counts; "nothing" is
+ * kept for who was never sent any, and never takes an earlier copy back. Raw, so `updatedAt`, which decides what outlives
+ * "Clear history", stays the time of the event's own last change.
+ */
+async function keepTold(eventId: string, sent: ReadonlyArray<readonly [userId: string, copy: CombatEventSent | null]>): Promise<void> {
+  const json = (list: typeof sent) => JSON.stringify(Object.fromEntries(list));
+  const nothing = json(sent.filter(([, copy]) => !copy));
+  const copies = json(sent.filter(([, copy]) => copy));
+  await prisma.$executeRaw`UPDATE "CombatEvent" SET "told" = ${nothing}::jsonb || COALESCE("told", '{}'::jsonb) || ${copies}::jsonb WHERE id = ${eventId}`;
 }
 
 /** Who reads a target's save roll, and whether all of them are sent the event's actor: its label names the spell only then. */
