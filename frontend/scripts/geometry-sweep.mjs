@@ -6,7 +6,7 @@
  *   node scripts/geometry-sweep.mjs --base http://localhost:3160 \
  *     --creds creds.json --campaign <id> \
  *     [--viewports 1440,1024t,390t] [--roles gm,ana] \
- *     [--panels Log,Initiative,Party,Notes,Gallery,Table,Scenes] \
+ *     [--panels Log,Initiative,Party,Notes,Handouts,Session,Scenes] \
  *     [--out geometry-sweep] [--browser chromium|webkit]
  *   node scripts/geometry-sweep.mjs --selftest
  *
@@ -21,7 +21,7 @@
  * --panels also takes surfaces that are not a tab's panel (SURFACES below):
  * Tokens (the Token Manager), NoteOpen (the Notes tab with a note open), SceneList (Scenes with its Templates shown, a
  * sheet on a phone too), Creatures, TokenTemplates and Spells (the Library
- * tab's other panels), Documents (its tab, a tile in ⋯ on a phone), Mapmaker (on the scene seed-ui-fixtures.mjs draws, opened to
+ * tab's other panels), Mapmaker (on the scene seed-ui-fixtures.mjs draws, opened to
  * prepare), SpellArea, SpellAreaPlace and Measure (the map rail's cards),
  * Shortcuts (a Modal), Confirm (a ConfirmDialog), Invite, About and
  * CropAvatar (dialogs with a footer). Each is opened in a browser context of
@@ -69,7 +69,7 @@ const { values: args } = parseArgs({
     campaign: { type: 'string' },
     viewports: { type: 'string', default: '1440,1024t,390t' },
     roles: { type: 'string' },
-    panels: { type: 'string', default: 'Log,Initiative,Party,Notes,Gallery,Table,Scenes' },
+    panels: { type: 'string', default: 'Log,Initiative,Party,Notes,Handouts,Session,Scenes' },
     out: { type: 'string', default: 'geometry-sweep' },
     browser: { type: 'string', default: 'chromium' },
     selftest: { type: 'boolean', default: false },
@@ -408,12 +408,12 @@ const openTab = async (page, name) => {
   const tab = page.getByRole('tab', { name: new RegExp(`^${name}`) }).first();
   if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
 };
-// A Library panel, by its tab (Scenes, Library and its sub-tab, Documents) or, on a
+// A Library panel, by its tab (Scenes, Library and its sub-tab) or, on a
 // phone, the tiles at the top of ⋯ (Token Templates through Tokens). Measured is the
 // panel's own region, the innermost of that name: the side panel and the dock's sheet
 // carry the tab's name too.
 const libraryPanel = async (page, tour, name) => {
-  const tabName = tour === 'tool-maps' ? 'Scenes' : tour === 'documents' ? 'Documents' : 'Library';
+  const tabName = tour === 'tool-maps' ? 'Scenes' : 'Library';
   const tab = page.getByRole('tab', { name: new RegExp(`^${tabName}`) }).first();
   if (await tab.isVisible()) {
     if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
@@ -491,8 +491,6 @@ const SURFACES = {
   Creatures: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-creatures', 'Library') },
   TokenTemplates: { roles: ['gm'], open: (page) => libraryPanel(page, 'tool-templates', 'Library') },
   Spells: { open: (page) => libraryPanel(page, 'spells', 'Library') },
-  // The Documents tab (a tile in ⋯ on a phone), every member's.
-  Documents: { open: (page) => libraryPanel(page, 'documents', 'Documents') },
   // Mapmaker on the fixture's blank scene, opened to prepare (the table stays where it is):
   // the GM tool stack it heads with a mouse and on a tablet, the strip at the map's foot on a phone.
   Mapmaker: {

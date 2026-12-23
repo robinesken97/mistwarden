@@ -174,7 +174,6 @@ vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/CreatureLibrary', nothing);
 vi.mock('@/components/campaign/TokenTemplateLibrary', nothing);
 vi.mock('@/components/campaign/CampaignSettingsLayer', nothing);
-vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);
 vi.mock('@/components/campaign/LeaveCampaign', nothing);
 
@@ -299,7 +298,7 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
     expect(page.className.split(/\s+/)).not.toContain('h-dvh');
   });
 
-  // The Scenes tab is the GM's; Library and Documents are everyone's. The
+  // The Scenes tab is the GM's; Library and Handouts are everyone's. The
   // page decides by the stored role, whatever the label says.
   it.each([
     ['GM', 1],
@@ -312,7 +311,7 @@ describe('the desktop arrangement, from 1,024 px wide', () => {
       await openPage();
       expect(screen.queryAllByRole('tab', { name: /^Scenes/ })).toHaveLength(count);
       expect(screen.getByRole('tab', { name: /^Library/ })).toBeTruthy();
-      expect(screen.getByRole('tab', { name: /^Documents/ })).toBeTruthy();
+      expect(screen.getByRole('tab', { name: /^Handouts/ })).toBeTruthy();
     } finally {
       page.campaign.userRole = before;
     }

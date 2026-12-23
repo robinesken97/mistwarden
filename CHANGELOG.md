@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Handouts, and the table's tabs)
+- The Gallery and Documents tabs are one **Handouts** tab: pictures, documents and lore in one list, the DM's in folders, a player's by the day they were shown. The tabs are Party | Initiative, Log | Notes, Handouts | Scenes, Library | Session ("Table" is now "Session"), and a player's phone has the Library in the dock.
+
 ### Changed (the DM's folders)
 - The names and the order of the DM's folders for documents, pictures and shared lore are sent to the DM alone. Players get what is shown to them, newest first, and nothing tells them that something was moved to another folder
 

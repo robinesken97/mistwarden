@@ -174,7 +174,7 @@ function Docs() {
     <PanelFrame tab="notes" library>
       <InPanelContext.Provider value={true}>
         <PanelCloseContext.Provider value="fold">
-          <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('documents', !player), icon: BookOpen, tabs: null }}>
+          <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('handouts', !player), icon: BookOpen, tabs: null }}>
             <CampaignDocumentsPanel isOpen onClose={() => {}} campaignId={CAMPAIGN_ID} isGM={!player} />
           </PanelTabsContext.Provider>
         </PanelCloseContext.Provider>

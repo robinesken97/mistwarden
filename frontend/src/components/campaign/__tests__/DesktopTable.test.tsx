@@ -102,23 +102,23 @@ describe('the tabs and their panel', () => {
   it('starts folded below 1,280 px wide, with no tab selected', () => {
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Gallery', 'Scenes', 'Library', 'Documents', 'Table']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Scenes', 'Library', 'Session']);
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
   });
 
-  it('draws a line between the groups: play, reading, prep, reference, the table', () => {
+  it('draws a line between the groups: party, play, reading, prep, the session', () => {
     renderTable();
     const before = (name: string) => tab(name).previousElementSibling?.getAttribute('role');
-    expect(['Notes', 'Scenes', 'Documents', 'Table'].map(before)).toEqual([null, null, null, null]);
-    expect(['Initiative', 'Log', 'Gallery', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab', 'tab']);
+    expect(['Initiative', 'Notes', 'Scenes', 'Session'].map(before)).toEqual([null, null, null, null]);
+    expect(['Log', 'Handouts', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab']);
   });
 
   it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the DM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Gallery', 'Library', 'Documents', 'Table']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library', 'Session']);
   });
 
   it('opens the Scenes panel from its tab, shows it selected, and closes it on a second press', () => {
@@ -197,15 +197,15 @@ describe('the dock', () => {
   it('opens at rest on a phone when a tab is tapped, and folds on a second tap', () => {
     renderTable({ layout: 'phone' });
     expect(dockSize()).toBe('folded');
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(dockSize()).toBe('mid');
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(dockSize()).toBe('folded');
   });
 
   it('is a sheet with a grip on a phone, pulled up by key, and its X closes it', () => {
     renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     fireEvent.keyDown(screen.getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
     expect(dockSize()).toBe('tall');
     fireEvent.click(screen.getByRole('button', { name: 'Fold panel' }));
@@ -217,7 +217,7 @@ describe('the dock', () => {
     await act(() => new Promise((done) => setTimeout(done, 50)));
     window.history.pushState(null, '');
     renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     act(() => { window.history.back(); });
     await waitFor(() => expect(dockSize()).toBe('folded'));
   });
@@ -237,21 +237,21 @@ describe('the dock', () => {
   it('stands a phone’s sheet on the keyboard', () => {
     state.keyboard = 300;
     renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(panel().style.bottom).toContain('300px');
     state.keyboard = 0;
   });
 
   it('opens the tall sheet on a tablet without a saved size, 662 px', () => {
     renderTable({ layout: 'tablet' });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(dockSize()).toBe('tall');
     expect(panel().style.height).toBe('41.375rem');
   });
 
   it("keeps a tablet's sheet clear of the two columns of tools, on both sides so it stays centred", () => {
     renderTable({ layout: 'tablet' });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     const beside = (2 * (8 + railWidth(2, 44) + 8)) / 16;
     expect(panel()).toHaveClass(`max-w-[min(30rem,calc(100%-${beside}rem))]`);
   });
@@ -267,21 +267,21 @@ describe('the dock', () => {
   it('keeps the size the user saved when a tablet opens a tab', () => {
     localStorage.setItem('mistwarden.tableDock', JSON.stringify({ open: false, party: false, size: 'mid' }));
     renderTable({ layout: 'tablet' });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(dockSize()).toBe('mid');
     localStorage.removeItem('mistwarden.tableDock');
   });
 
   it("gives the Library sheet the dock's grip and size, a phone's too", () => {
     renderTable({ layout: 'tablet' });
-    fireEvent.click(tab('Documents'));
-    const sheet = screen.getByRole('dialog', { name: 'Documents' });
+    fireEvent.click(tab('Library'));
+    const sheet = screen.getByRole('dialog', { name: 'Library' });
     expect(sheet.dataset.dockSize).toBe('tall');
     fireEvent.keyDown(within(sheet).getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
     expect(sheet.dataset.dockSize).toBe('mid');
     cleanup();
     renderTable({ layout: 'phone' });
-    act(() => openLibrary('documents'));
+    act(() => openLibrary('spells'));
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Panel height' })).toBeInTheDocument();
   });
 });
@@ -362,7 +362,7 @@ describe('what lies over the map', () => {
     layOut();
     renderTable({ layout: 'phone' });
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
   });
 
@@ -370,7 +370,7 @@ describe('what lies over the map', () => {
     layOut();
     renderTable({ layout: 'tablet' });
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
   });
 
@@ -400,7 +400,7 @@ describe('what lies over the map', () => {
     const before = { parent: map().parentElement, look: map().className };
     expect(before.look.split(' ')).toEqual(expect.arrayContaining(['absolute', 'inset-0']));
     expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 86 });
-    fireEvent.click(tab('Gallery'));
+    fireEvent.click(tab('Handouts'));
     expect(cover()).toEqual({ ...NO_COVER, top: 60, left: 478 });
     expect({ parent: map().parentElement, look: map().className }).toEqual(before);
   });
@@ -414,21 +414,21 @@ describe('the panel header', () => {
     return { title: heading.textContent, subtitle: row.querySelector('p')?.textContent, icon: row.querySelector('[aria-hidden="true"] > svg') };
   };
 
-  it('gives Gallery and Log the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
+  it('gives Handouts and Log the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
     renderTable();
-    fireEvent.click(tab('Gallery'));
-    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures to show the table' });
+    fireEvent.click(tab('Handouts'));
+    expect(header()).toMatchObject({ title: 'Handouts', subtitle: 'What you show your players' });
     expect(header().icon).toHaveClass('lucide-images');
     fireEvent.click(tab('Log'));
     expect(header()).toMatchObject({ title: 'Log', subtitle: 'Rolls and messages' });
     expect(header().icon).toHaveClass('lucide-dices');
   });
 
-  it("words a player's Gallery from their side", () => {
+  it("words a player's Handouts from their side", () => {
     state.role = 'PLAYER';
     renderTable();
-    fireEvent.click(tab('Gallery'));
-    expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures the DM shows you' });
+    fireEvent.click(tab('Handouts'));
+    expect(header()).toMatchObject({ title: 'Handouts', subtitle: 'What the DM shows you' });
   });
 });
 
@@ -466,13 +466,11 @@ describe('the Library tabs', () => {
     expect(tab('Library')).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('opens Documents for everyone, and a session tab shows its own panel in its place', () => {
+  it('takes a Library tab back out of the way when a session tab is pressed', () => {
     state.role = 'PLAYER';
     renderTable();
-    fireEvent.click(tab('Documents'));
-    expect(useTableChrome.getState().library).toBe('documents');
-    expect(selectedTabs()).toEqual([tab('Documents')]);
-    expect(panel()).toHaveAccessibleName('Documents');
+    fireEvent.click(tab('Library'));
+    expect(selectedTabs()).toEqual([tab('Library')]);
     // Not stored as the open tab: a reload opens the session panel that was.
     expect(useGameStore.getState().sessionTab).toBe('log');
 
@@ -481,10 +479,31 @@ describe('the Library tabs', () => {
     expect(selectedTabs()).toEqual([tab('Log')]);
   });
 
+  // The Documents panel of an earlier visit is Handouts now, for both roles, with the panel folded or not.
+  it.each([['GM', true], ['GM', false], ['PLAYER', true], ['PLAYER', false]] as const)('opens Handouts for a %s whose device last showed Documents (panel folded: %s)', (role, isFolded) => {
+    state.role = role;
+    window.localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: !isFolded, party: false }));
+    window.localStorage.setItem(LIBRARY_KEY, JSON.stringify({ library: 'documents', libraryTab: null }));
+    useTableChrome.setState(storedLibrary());
+    renderTable();
+    expect(useTableChrome.getState().library).toBeNull();
+    expect(useGameStore.getState().sessionTab).toBe('handouts');
+    expect(selectedTabs()).toEqual([tab('Handouts')]);
+    expect(folded()).toBe(false);
+  });
+
+  it("gives a player on a phone the Library as a tab, and no tiles in ⋯", () => {
+    state.role = 'PLAYER';
+    renderTable({ layout: 'phone' });
+    expect(screen.getAllByRole('tab').map((t) => t.textContent))
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library', 'Session']);
+    expect(within(openList('More')).queryByRole('button', { name: 'Spells' })).toBeNull();
+  });
+
   it('moves along the column with the arrows, opening a Library tab as it reaches it', () => {
     renderTable();
-    fireEvent.click(tab('Gallery'));
-    fireEvent.keyDown(tab('Gallery'), { key: 'ArrowDown' });
+    fireEvent.click(tab('Handouts'));
+    fireEvent.keyDown(tab('Handouts'), { key: 'ArrowDown' });
     expect(useTableChrome.getState().library).toBe('scenes');
     expect(document.activeElement).toBe(tab('Scenes'));
   });

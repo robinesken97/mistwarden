@@ -156,7 +156,10 @@ describe('the campaign gallery', () => {
 
   it('hides the picture again when it leaves the gallery', async () => {
     expect((await change({ shownToAll: true })).status).toBe(200);
+    jest.mocked(broadcastToUser).mockClear();
     expect((await agents.gm.delete(`/api/campaigns/${campaignId}/gallery/${pictureId}`)).status).toBe(200);
+    // Their list lost it, so they are told too.
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual(expect.arrayContaining([ids.gm, ids.a, ids.b]));
     expect(await opens('a')).toEqual({ file: 404, thumbnail: 404 });
   });
 });
@@ -191,7 +194,10 @@ describe('when a picture was shown to them', () => {
     expect((await change({ shownTo: [ids.a, ids.b] })).status).toBe(200);
     expect(await answer('a')).toEqual(before);
     isNew(await dateOf('b'));
+    jest.mocked(broadcastToUser).mockClear();
     expect((await change({ name: 'The vault' })).status).toBe(200);
+    // The name is in their list, so those who see it are told.
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual([ids.gm, ids.a, ids.b].sort());
     expect(await dateOf('a')).toBe(EARLIER);
   });
 

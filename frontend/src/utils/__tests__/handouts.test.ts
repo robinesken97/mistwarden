@@ -89,7 +89,7 @@ describe('folders', () => {
     expect(groupHandouts(rows({ documents: [doc('a', { folder: 'Rules' })] }), []).map((f) => f.name)).toEqual(['Rules']);
   });
 
-  it('gives a player no folder of any kind, though the server sends them with documents and lore', () => {
+  it('gives a player no folder of any kind, even from data that names one', () => {
     const list = rows({
       pictures: [picture('p', { folder: 'Secret' })],
       documents: [doc('d', { folder: 'Handouts/Secret' })],

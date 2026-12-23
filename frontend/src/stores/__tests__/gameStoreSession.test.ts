@@ -43,7 +43,7 @@ describe('the open session tab', () => {
     expect((await freshStore()).getState().sessionTab).toBe('log');
   });
 
-  // Library, Documents and Scenes show a Library panel and are never stored;
+  // Library and Scenes show a Library panel and are never stored;
   // Party is the panel's own flag. A value an older menu or a removed tab left
   // behind opens the Log.
   it.each(['library', 'documents', 'scenes', 'party', 'templates', 'tokens', 'spells', 'items', ''])(
@@ -53,6 +53,11 @@ describe('the open session tab', () => {
       expect((await freshStore()).getState().sessionTab).toBe('log');
     },
   );
+
+  it("opens Handouts for the Gallery it was, stored under the old id", async () => {
+    window.localStorage.setItem(KEY, 'gallery');
+    expect((await freshStore()).getState().sessionTab).toBe('handouts');
+  });
 
   it('is remembered under the same key when another is opened', async () => {
     const store = await freshStore();

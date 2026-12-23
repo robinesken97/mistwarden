@@ -186,7 +186,7 @@ function Frame() {
           {OLD === 'pictures' ? <GalleryPanel /> : OLD === 'documents' ? (
             <InPanelContext.Provider value={true}>
               <PanelCloseContext.Provider value="fold">
-                <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('documents', !PLAYER), icon: BookOpen, tabs: null }}>
+                <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('handouts', !PLAYER), icon: BookOpen, tabs: null }}>
                   <CampaignDocumentsPanel isOpen onClose={() => {}} campaignId={CAMPAIGN_ID} isGM={!PLAYER} />
                 </PanelTabsContext.Provider>
               </PanelCloseContext.Provider>

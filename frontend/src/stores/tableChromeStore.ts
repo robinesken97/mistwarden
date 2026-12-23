@@ -10,7 +10,10 @@
 import { create } from 'zustand';
 import { optionalStorage } from '@/utils/optionalStorage';
 
-/** A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five and Options, or Documents. */
+/**
+ * A Library panel, shown in the panel slot (wide) or a sheet (compact): Scenes, the Library tab's five and Options.
+ * 'documents' is only read from an earlier visit's storage: DesktopTable shows the Handouts tab for it.
+ */
 export type LibraryPanel = 'scenes' | 'tokens' | 'creatures' | 'templates' | 'spells' | 'items' | 'options' | 'documents';
 
 /** The Library tab's panels; Token Templates sits under Tokens. */

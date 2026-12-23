@@ -157,7 +157,8 @@ A tabbed panel — click a tab to switch between:
 - **Log** — Talk to everyone and roll your dice (an unread badge shows on the tab when messages arrive while you're on another tab)
 - **Initiative** — See the turn order during combat
 - **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes))
-- **Table** — The time of day and past sessions (the Live / Paused chip is in the top bar)
+- **Handouts** — Pictures, documents and lore your DM shows you (see [Handouts](#handouts))
+- **Session** — The time of day and past sessions (the Live / Paused chip is in the top bar)
 
 ### The Top Bar
 The top bar shows:
@@ -172,7 +173,7 @@ The top bar shows:
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the page has the top bar above, a column of tabs on the left and the map with its rail of tools on the right.
 
-- The tabs are **Party**, **Initiative**, **Log** │ **Notes**, **Gallery** │ **Library** │ **Documents** │ **Table**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Documents** holds the rulebooks and handouts your DM has shared with this campaign.
+- The tabs are **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Library** │ **Session**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Handouts** holds the pictures, documents and lore your DM shows you.
 - Press the open tab again, or the panel's fold button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - The rail on the map's right edge has **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. On a short screen it becomes two columns.
 - **Grid** opens a small panel beside the rail; **Draw** opens its tools in a card left of the rail.
@@ -181,9 +182,9 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 ### On a phone
 
-On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the tabs sit in a dock along the bottom (on a tablet **Party**, **Initiative**, **Log**, **Notes**, **Gallery**, **Library**, **Documents**, **Table**; on a phone those six without **Library** and **Documents**, which stay in **⋯**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Log** counts the messages that came in while it was folded.
+On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the same tabs sit in a dock along the bottom (**Party**, **Initiative**, **Log**, **Notes**, **Handouts**, **Library**, **Session**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Log** counts the messages that came in while it was folded.
 
-On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet with **Spells** and **Documents** at its top. The map's rail on the right keeps eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
+On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet. The map's rail on the right keeps eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
 To open Mistwarden from your phone's home screen like an app, full screen, see [Adding Mistwarden to your home screen](USER_GUIDE.md#adding-mistwarden-to-your-home-screen).
 
@@ -191,9 +192,9 @@ To open Mistwarden from your phone's home screen like an app, full screen, see [
 
 **Tour**, in the **⋯** menu of the top bar, points at what you play with, one step at a time: your token, the log and your character sheet. It starts only when you press it, and opens the tab or panel a step is about. **Next** goes on, **Back** goes back, and **End tour** or **Escape** stops it; the arrow beside **End tour** folds the card out of the way until the next step, and a reload comes back to the step you were on. If no token is yours yet, the token step says so: your DM gives you one. In a practice campaign each step also asks you to try the thing.
 
-### Rulebooks and Handouts
+### Handouts
 
-Open the **Documents** tab (on a phone **⋯ › Documents**) to see what your DM has shared with the campaign, in folders such as **Lore**, **Handouts** and **Rules**: the world's lore as notes, a rulebook, a page of house rules, a handout for the scene. Tap a note to read it (it is read-only and marked "from the DM"), or a document to open it in a full-screen reader over the map; the reader has **Open in a new tab** for keeping the rules up on a second screen while you play. A PDF shows inside the reader in every browser, with **−** and **+** to zoom; if one cannot be shown, the reader offers **Open this PDF in a new tab** instead. The search field finds an item by name in every folder.
+The **Handouts** tab holds what your DM shows you: pictures, documents (a rulebook, a page of house rules, a handout for the scene) and the world's lore as notes. The list goes by the day you were shown each entry, newest first. **All**, **Pictures** and **Documents** narrow it, and the search field finds an entry by name. Tap a picture to see it big, a note to read it (it is read-only), or a document to open it in a full-screen reader over the map; the reader has **Open in a new tab** for keeping the rules up on a second screen while you play. A PDF shows inside the reader in every browser, with **−** and **+** to zoom; if one cannot be shown, the reader offers **Open this PDF in a new tab** instead. A picture your DM shows you while you are at the table also opens on your screen by itself.
 
 You can read everything on that list and nothing that is not on it. Sharing is the DM's to do, so if something you expected is missing, ask them. If your DM edits a shared document, you see the new text the next time you open it. The **Notes** tab is what you write yourself and keep to yourself: **Notes** and **Sessions**.
 
@@ -471,7 +472,7 @@ A single note can hold about fifty pages of text, so a long campaign journal is 
 
 ### Catching up on last time
 
-The **Table** tab has a **Past Sessions** list. When your DM ends a session they can write a few lines about what happened, and those notes appear here — newest first, with the date and how long you played. It's the place to look when you've forgotten whose idea the rope was.
+The **Session** tab has a **Past Sessions** list. When your DM ends a session they can write a few lines about what happened, and those notes appear here — newest first, with the date and how long you played. It's the place to look when you've forgotten whose idea the rope was.
 
 If a session shows no notes, your DM simply didn't write any that night.
 
@@ -608,7 +609,7 @@ Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. 
 
 ## Time of Day
 
-**Time of Day**, in the **Table** tab, shows the time of day your DM has set for the scene: dawn, day, dusk and night unless your DM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the top bar's sun icon shows that one is set. If your DM edits or removes the current period, your view follows at once.
+**Time of Day**, in the **Session** tab, shows the time of day your DM has set for the scene: dawn, day, dusk and night unless your DM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the top bar's sun icon shows that one is set. If your DM edits or removes the current period, your view follows at once.
 
 *Screenshot pending — Time of Day showing the current period.*
 

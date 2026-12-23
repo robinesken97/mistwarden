@@ -37,7 +37,7 @@ vi.mock('../InitiativeTracker', nothing);
 vi.mock('../SessionControls', nothing);
 vi.mock('../SessionHistory', nothing);
 vi.mock('../PersonalNotes', nothing);
-vi.mock('../GalleryPanel', nothing);
+vi.mock('../HandoutsPanel', nothing);
 
 const campaign = { id: 'campaign-1', name: 'Test', status: 'ACTIVE', ownerId: 'dm', memberships: [], characters: [] } as unknown as Campaign;
 

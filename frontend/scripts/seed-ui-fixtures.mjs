@@ -245,7 +245,7 @@ if (!spells.some((s) => s.name === SPELL)) {
   done.push('spell');
 }
 
-// ── Documents: one the campaign owns, with a long name, for the Documents tab ──
+// ── Documents: one the campaign owns, with a long name, for Handouts ──
 const DOCUMENT = 'Fixture: the ferryman\u2019s ledger of every crossing since the spring flood';
 if (!(await gm.call('GET', `${C}/documents`)).documents.some((d) => d.name === DOCUMENT)) {
   await gm.call('POST', '/api/assets/documents', { data: { name: DOCUMENT, format: 'md', content: '# Crossings\n\n- Spring: the bell taken.\n- Summer: the lantern-keeper gone.\n', scope: 'CAMPAIGN', campaignId: args.campaign } });

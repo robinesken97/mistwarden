@@ -15,12 +15,12 @@ vi.mock('../InitiativeTracker', nothing);
 vi.mock('../SessionControls', nothing);
 vi.mock('../SessionHistory', nothing);
 vi.mock('../PersonalNotes', nothing);
-vi.mock('../GalleryPanel', nothing);
+vi.mock('../HandoutsPanel', nothing);
 
 import SessionPanels from '../SessionPanels';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 
-const PANELS = ['log', 'initiative', 'notes', 'gallery', 'session'];
+const PANELS = ['log', 'initiative', 'notes', 'handouts', 'session'];
 
 it('names each panel by its tab on the desktop', () => {
   const { container } = render(<SessionPanels />);
@@ -41,7 +41,7 @@ it('clips each panel to its box, so a panel taller than the compact sheet, shown
   for (const panel of panels) {
     const classes = panel.className.split(/\s+/);
     expect(classes, panel.id).toContain('absolute');
-    // Exactly one: clipped (Log, Notes scroll inside) or scrolling as a whole (Initiative, Gallery, Session).
+    // Exactly one: clipped (Log, Notes scroll inside) or scrolling as a whole (Initiative, Session).
     expect(classes.filter((c) => c === 'overflow-hidden' || c === 'overflow-y-auto'), panel.id).toHaveLength(1);
   }
 });
