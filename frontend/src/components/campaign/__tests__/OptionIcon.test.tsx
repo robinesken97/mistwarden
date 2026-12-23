@@ -33,7 +33,7 @@ describe('OptionIcon', () => {
 
   it('shows a picture instead of the icon where the row has one', () => {
     const { container } = render(<OptionIcon kind="class" name="Wizard" picture="/axe.svg" />);
-    expect(container.querySelector('img')).toHaveAttribute('src', '/axe.svg');
+    expect(container.querySelector('[data-symbol]')).toHaveAttribute('data-symbol', '/axe.svg');
     expect(container.querySelector('svg')).toBeNull();
   });
 });

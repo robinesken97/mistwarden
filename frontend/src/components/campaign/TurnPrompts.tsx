@@ -64,7 +64,7 @@ import { OFF_HAND } from '@/utils/rules/effects';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { levelLabel } from '@/utils/combatEventRows';
 import { spellSymbol } from '@/utils/libraryRowContent';
-import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
+import { CREATURE_DISC, hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -220,12 +220,12 @@ export function MoveRefusedCard({ move, onClose }: { move: TokenMoveRefusedEvent
 
 /** One side of a contest as a library row: the total in its ring (empty until rolled), the skill and bonus, a status pill. */
 function SideRow({ side, token, bonus, status }: { side: ContestSide; token: Token | undefined; bonus: number | null; status: 'Rolled' | 'Wins' | 'Waiting' }) {
-  const ring = hueColour(TOKEN_HUES[tokenKind(token?.type, token?.disposition)]);
+  const ring = hueColour(TOKEN_RING_HUES[tokenKind(token?.type, token?.disposition)]);
   const skill = side.skill ? skillLabel(side.skill) : null;
   return (
     <StaticLibraryRow
       data-contest-side={side.tokenId}
-      symbol={<SymbolDisc ring={ring} className="size-10"><span className={cn('text-base font-bold text-ink tabular-nums lining-nums', CAP)}>{side.total ?? ''}</span></SymbolDisc>}
+      symbol={<SymbolDisc ring={ring} {...CREATURE_DISC} className="size-10"><span className={cn('text-base font-bold text-ink tabular-nums lining-nums', CAP)}>{side.total ?? ''}</span></SymbolDisc>}
       name={side.name}
       parts={[skill ? (bonus !== null ? `${skill} ${formatModifier(bonus)}` : skill) : 'Has not rolled']}
       slots={[{ width: STATUS_SLOT, node: <StatusPill size="md" tone={status === 'Wins' ? 'brand' : 'muted'} className="w-full justify-center">{status}</StatusPill> }]}

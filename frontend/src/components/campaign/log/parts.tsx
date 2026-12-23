@@ -16,7 +16,6 @@ import type { Ability } from '@/utils/levelUp';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { AbilityKey } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
-import { hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
 import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
 import type { LogRing as LogRingSpec } from './model';
@@ -105,14 +104,13 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   const className = head ? HEAD_RING : ROW_RING;
   if (ring.kind === 'creature') {
     const token = ring.token ?? undefined;
-    const hue = hueColour(TOKEN_RING_HUES[tokenKind(token?.type, token?.disposition)]);
-    return <span aria-hidden="true" className="flex"><TokenSymbolAvatar token={token} name={name} type={token?.type} disposition={token?.disposition} className={className} ring={hue} fill={FLAT} glyph={INK} /></span>;
+    return <span aria-hidden="true" className="flex"><TokenSymbolAvatar token={token} name={name} type={token?.type} disposition={token?.disposition} className={className} /></span>;
   }
   const { symbol } = ring;
   const colour = KIND_RING[ring.tone];
   if (symbol.kind === 'spell' || symbol.kind === 'weapon') {
     const spec = symbol.kind === 'spell' ? spellSymbol({ name: symbol.name }) : itemSymbol('weapon');
-    return <span aria-hidden="true" className="flex"><SymbolDisc {...spec} ring={colour} fill="transparent" glyph={INK} className={cn(className, !head && DISC_SVG)}>{glyphOf(spec, head ? 'size-4' : GLYPH_PX)}</SymbolDisc></span>;
+    return <span aria-hidden="true" className="flex"><SymbolDisc {...spec} ring={colour} fill="transparent" glyph={INK} inset className={cn(className, !head && DISC_SVG)}>{glyphOf(spec, head ? 'size-4' : GLYPH_PX)}</SymbolDisc></span>;
   }
   const ability = symbol.kind === 'ability' ? symbol.ability
     : symbol.kind === 'skill' ? FIFTH_EDITION_SKILLS.find((skill) => skill.label === symbol.name)?.ability : undefined;
@@ -122,7 +120,7 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   const iconClass = head ? 'size-3.5' : Icon === Dices ? 'size-[1.375rem] [&_:is(path,rect)]:[vector-effect:non-scaling-stroke] @max-[23.125rem]/log:size-5' : GLYPH_PX;
   return (
     <span aria-hidden="true" className="flex">
-      <SymbolDisc ring={colour} fill={quiet ? FLAT : 'transparent'} glyph={quiet ? SECONDARY : INK} className={className}>
+      <SymbolDisc ring={colour} fill={quiet ? FLAT : 'transparent'} glyph={quiet ? SECONDARY : INK} inset={!quiet} className={className}>
         {ability
           ? <AbilityIcon ability={fullAbility(ability)} size={head ? 14 : 24} className={head ? undefined : '@max-[23.125rem]/log:size-5!'} />
           : symbol.kind === 'damage' && symbol.type
@@ -139,13 +137,13 @@ const LINE_DISC = '-my-1 size-[1.125rem] [box-shadow:inset_0_0_0_1px_var(--disc-
 /** A spell's disc in the second line. */
 export function LineDisc({ spell, tone }: { spell: string; tone: SpellKind }) {
   const spec = spellSymbol({ name: spell });
-  return <SymbolDisc {...spec} ring={KIND_RING[tone]} fill="transparent" glyph={INK} className={LINE_DISC}>{glyphOf(spec, 'size-[0.8125rem]')}</SymbolDisc>;
+  return <SymbolDisc {...spec} ring={KIND_RING[tone]} fill="transparent" glyph={INK} inset className={LINE_DISC}>{glyphOf(spec, 'size-[0.8125rem]')}</SymbolDisc>;
 }
 
 /** Concentration's lilac mark (rules §5), as large as a spell's disc. */
 export function ConcentrationDisc() {
   return (
-    <SymbolDisc ring={KIND_RING.concentration} fill="transparent" glyph={INK} className={LINE_DISC}>
+    <SymbolDisc ring={KIND_RING.concentration} fill="transparent" glyph={INK} inset className={LINE_DISC}>
       <StateIcon name="concentrating" size={13} />
     </SymbolDisc>
   );

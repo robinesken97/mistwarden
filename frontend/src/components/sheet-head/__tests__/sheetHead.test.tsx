@@ -124,6 +124,7 @@ it('is a button for a state ring only with a callback', () => {
   rerender(<HeadState label="Unconscious" tone="harm">Zz</HeadState>);
   expect(screen.queryByRole('button')).toBeNull();
   expect(screen.getByRole('img', { name: 'Unconscious' })).toBeInTheDocument();
+  expect(screen.getByRole('img', { name: 'Unconscious' })).toHaveClass('border-ring-harm', 'text-ring-harm');
 });
 
 it('leaves out the maximum and its bar where it is unknown', () => {
