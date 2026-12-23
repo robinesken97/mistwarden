@@ -1,16 +1,19 @@
 // Added for Mistwarden on 2026-12-19.
 import { describe, it, expect } from 'vitest';
 import { render } from '@testing-library/react';
+import type { ReactElement } from 'react';
 import { CopyPlus } from 'lucide-react';
 import { SymbolDisc, TokenSymbolAvatar } from '../TokenSymbol';
 import { optionSymbol } from '@/utils/optionIcons';
 import { KIND_RING } from '@/utils/spellKinds';
+import { hueColour, TOKEN_RING_HUES } from '@/utils/tokenColours';
 import OptionIcon from '../OptionIcon';
 
 describe('SymbolDisc', () => {
-  it('draws a picture on the dark disc, as before', () => {
+  it('paints a symbol file in the disc’s ink, as a mask', () => {
     const { container } = render(<SymbolDisc src="/x.svg" ring="#5b9be0" />);
-    expect(container.querySelector('img')?.getAttribute('src')).toBe('/x.svg');
+    expect(container.querySelector('[data-symbol]')?.getAttribute('data-symbol')).toBe('/x.svg');
+    expect(container.querySelector('img')).toBeNull();
   });
 
   it('draws a line icon or a damage symbol in the disc’s ink, no picture', () => {
@@ -28,19 +31,61 @@ describe('SymbolDisc', () => {
     const disc = container.firstElementChild as HTMLElement;
     expect(disc.style.color).toBe('rgb(21, 20, 28)');
     expect(disc.style.background).toContain('radial-gradient');
-    expect(disc.style.background).not.toContain('#3b3752');
+    expect(disc).not.toHaveAttribute('data-flat');
   });
 });
 
-describe('a disc with another look (the log)', () => {
-  it('takes a flat fill and its own symbol colour, and keeps today’s look without them', () => {
-    const plain = render(<SymbolDisc ring="#5b9be0" />).container.firstElementChild as HTMLElement;
-    expect(plain.style.background).toContain('radial-gradient');
-    expect(plain).not.toHaveAttribute('data-flat');
-    const flat = render(<SymbolDisc ring="#5b9be0" fill="rgb(9, 9, 8)" glyph="#ebe8ec" />).container.firstElementChild as HTMLElement;
-    expect(flat.style.background).toContain('rgb(9, 9, 8)');
-    expect(flat.style.color).toBe('rgb(235, 232, 236)');
-    expect(flat).toHaveAttribute('data-flat');
+const disc = (node: ReactElement) => render(node).container.firstElementChild as HTMLElement;
+
+describe('the sheet’s disc and a disc with a fill', () => {
+  const ring = (el: HTMLElement) => el.style.getPropertyValue('--ring');
+
+  it('draws a plain ring as a faint 1.5 px line with a secondary symbol of half its width', () => {
+    const plain = disc(<SymbolDisc ring={KIND_RING.plain} src="/x.svg" />);
+    expect(plain.style.background).toBe('none'); // jsdom's spelling of transparent
+    expect(ring(plain)).toBe('rgb(var(--rgb-ink) / 0.22)');
+    expect(plain.style.border).toBe('1.5px solid var(--disc-ring)');
+    expect(plain.style.color).toBe('rgb(var(--rgb-ink-secondary))');
+    expect(plain.querySelector('[data-symbol]')).toHaveClass('size-[calc(50%+1.5px)]');
+  });
+
+  it('rings what helps or harms in its colour, the symbol in the ink; concentration stays lilac throughout', () => {
+    for (const does of [KIND_RING.helps, KIND_RING.harms]) {
+      const el = disc(<SymbolDisc ring={does} />);
+      expect(ring(el)).toBe(does);
+      expect(el.style.color).toBe('rgb(var(--rgb-ink))');
+    }
+    expect(disc(<SymbolDisc ring={KIND_RING.concentration} />).style.color).toBe(KIND_RING.concentration);
+  });
+
+  it('keeps the letter of a creature 16 px in a 40 px ring and takes 0.4 of the token card\'s larger ones', () => {
+    const letter = render(<TokenSymbolAvatar name="Mira" type="npc" disposition="hostile" />).container.querySelector('span')!;
+    expect(letter).toHaveClass('text-sm', '@min-[2.25rem]:text-base', '@min-[2.5rem]:text-lg', '@min-[4.25rem]:text-[1.75rem]');
+  });
+
+  it('keeps a fill’s 2 px ring as given, the grey one too', () => {
+    const el = disc(<SymbolDisc ring={KIND_RING.plain} src="/x.svg" fill="rgb(9, 9, 8)" glyph="#ebe8ec" />);
+    expect(ring(el)).toBe(KIND_RING.plain);
+    expect(el.style.border).toBe('2px solid var(--disc-ring)');
+    expect(el.style.background).toContain('rgb(9, 9, 8)');
+    expect(el.style.color).toBe('rgb(235, 232, 236)');
+    expect(el).toHaveAttribute('data-flat');
+    expect(el.querySelector('[data-symbol]')).toHaveClass('size-2/3');
+  });
+
+  it('draws an inset ring as a shadow, not a border, and a greater spell’s second ring inside either', () => {
+    const inset = disc(<SymbolDisc ring={KIND_RING.harms} fill="transparent" inset />);
+    expect(inset.style.border).toBe('');
+    expect(inset.style.boxShadow).toContain('inset 0 0 0 2px var(--disc-ring)');
+    expect(disc(<SymbolDisc ring={KIND_RING.harms} tier="greater" />).style.boxShadow).toContain('inset 0 0 0 3.5px var(--disc-ring)');
+    expect(disc(<SymbolDisc ring={KIND_RING.harms} fill="transparent" tier="greater" inset />).style.boxShadow).toContain('inset 0 0 0 6px var(--disc-ring)');
+  });
+
+  it('gives a creature the near black fill, the ring of its kind and an ink letter', () => {
+    const el = render(<TokenSymbolAvatar name="Mira" type="npc" disposition="hostile" />).container.firstElementChild as HTMLElement;
+    expect(ring(el)).toBe(hueColour(TOKEN_RING_HUES.hostile));
+    expect(el.style.background).toContain('var(--rgb-bg-base)');
+    expect(el.style.color).toBe('rgb(var(--rgb-ink))');
   });
 });
 
@@ -48,13 +93,13 @@ describe('a kind’s ring on a light theme', () => {
   // index.css leaves a ring undarkened only where the disc's inline style holds "-ring-": a token reference, never a colour worked out here.
   const UNDARKENED = "[data-scheme='light'] .symbol-disc[style*='-ring-']";
 
-  it('keeps every kind’s ring as its token, on a spell’s disc and an option’s', () => {
-    for (const ring of Object.values(KIND_RING)) {
+  it('keeps a coloured kind’s ring as its token, on a spell’s disc and an option’s; a plain ring is a line of the ink', () => {
+    for (const ring of [KIND_RING.helps, KIND_RING.harms, KIND_RING.concentration]) {
       const { container, unmount } = render(<div data-scheme="light"><SymbolDisc ring={ring} /><OptionIcon kind="species" name="Elf" ring={ring} /></div>);
       expect(container.querySelectorAll(UNDARKENED), ring).toHaveLength(2);
       unmount();
     }
-    const { container } = render(<div data-scheme="light"><SymbolDisc ring="#6f9a5a" /></div>);
+    const { container } = render(<div data-scheme="light"><SymbolDisc ring="#6f9a5a" /><SymbolDisc ring={KIND_RING.plain} /></div>);
     expect(container.querySelector(UNDARKENED)).toBeNull();
   });
 });
@@ -65,9 +110,9 @@ describe('TokenSymbolAvatar', () => {
 
   it('shows the letter of a token nothing gives a symbol, "?" for a masked one', () => {
     expect(row({}).textContent).toBe('V');
-    expect(row({}).querySelector('img')).toBeNull();
+    expect(row({}).querySelector('[data-symbol]')).toBeNull();
     expect(row({ name: '', obscured: true, icon: 'dragon' }).textContent).toBe('?');
-    expect(row({ icon: 'dragon' }).querySelector('img')).not.toBeNull();
+    expect(row({ icon: 'dragon' }).querySelector('[data-symbol]')).not.toBeNull();
   });
 
   it('takes the combatant\'s name when the token is on another map', () => {
