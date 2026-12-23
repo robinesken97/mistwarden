@@ -77,6 +77,7 @@ import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
 import { PanelHeader } from '@/components/ui';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
@@ -217,6 +218,7 @@ export default function DesktopTable({
   const sessionSlot = useTableSlot('session');
   const partySlot = useTableSlot('party');
   const librarySlot = useTableSlot('library');
+  const noticeScroll = useScrollMore<HTMLDivElement>(undefined, 'y');
   // A Library panel (Scenes, Tokens, ...) shows in the panel slot, or a sheet
   // on the dock, without choosing a tab: closing it shows what was there.
   const library = useTableChrome((s) => s.library);
@@ -620,9 +622,14 @@ export default function DesktopTable({
     >
       {grip}
       {panelHeader}
-      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing; a card taller than the panel scrolls.
+      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing; a card taller than its share scrolls, faded where more is.
           A phone's sheet at rest is short: the card leaves the panel 16 rem there, so its message or formula field stays in sight. */}
-      <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className={cn(layout === 'phone' ? 'max-h-[max(10rem,calc(100%-16rem))]' : 'max-h-[80%]', 'shrink-0 overflow-y-auto overscroll-contain empty:hidden')} />
+      <div
+        ref={noticeScroll.ref}
+        className={cn(layout === 'phone' ? 'max-h-[max(10rem,calc(100%-16rem))]' : 'max-h-[80%]', 'shrink-0 overflow-y-auto overscroll-contain has-[>div:empty]:hidden', scrollFade(noticeScroll.more, { axis: 'y' }))}
+      >
+        <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} />
+      </div>
       {panelBody}
     </section>
   );
