@@ -268,7 +268,7 @@ const Places = ({ rows: inventory, linked, attacks = [], proficiencies, attuneme
               <span className="flex items-center gap-(--row-lead-gap)">
                 {symbol ?? <span aria-hidden="true" className="size-10 shrink-0 rounded-full border-2 border-dashed border-ink/20" />}
                 <span className="library-picker-text min-w-0 flex-1">
-                  <span className={cn('row-title block text-base font-bold', !item && 'text-ink-muted')}>{name}</span>
+                  <span className={cn('row-title block text-base', !item && 'text-ink-muted')}>{name}</span>
                   {parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
                 </span>
               </span>

@@ -8,6 +8,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 - A short or long rest asks in a new window: what comes back and what ends, each with what it was and what it becomes.
 
+### Changed (row titles)
+- Row titles are semibold everywhere (the dice log keeps bold), the hairline between two parts of a second line is as tall as the capitals with 8 px on each side, and a character without a picture has a player's ring in the party overview.
+
 ### Fixed (secret rolls)
 
 - A roll the server refuses (too many in a row, a mistyped formula) no longer switches "Secret Roll" off, so the next one does not go out open.
