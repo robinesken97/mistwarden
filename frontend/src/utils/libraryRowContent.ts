@@ -348,7 +348,7 @@ export type SpellTier = 'greater' | 'mass';
 
 /**
  * SRD 5.1 spell names (lower case) to the glyph file (assets/library-icons/glyph-<name>.svg) that is theirs. Names only from the SRD; a spell not
- * here is drawn by what it does, then by its school. shortcut: under 40 of the ~320 SRD spells so far, the rest in the same table when the owner approves the look.
+ * here has an existing icon by name (utils/spellMarks.ts), else is drawn by what it does, then by its school. Every SRD spell with a damage type has one here.
  */
 export const SRD_SPELL_GLYPHS: Record<string, string> = {
   'fireball': 'fire-bomb', 'fire bolt': 'fire-ray', 'lightning bolt': 'lightning-branches', 'magic missile': 'arrow-cluster',
@@ -360,6 +360,17 @@ export const SRD_SPELL_GLYPHS: Record<string, string> = {
   'invisibility': 'invisible-face', 'hold person': 'imprisoned',
   'produce flame': 'fire-spell-cast', 'flaming sphere': 'burning-meteor', 'call lightning': 'lightning-storm', 'ray of frost': 'frozen-arrow',
   'disintegrate': 'disintegrate', 'forcecage': 'bird-cage', 'scorching ray': 'three-burning-balls', 'faerie fire': 'aura',
+  'burning hands': 'fire-wave', 'delayed blast fireball': 'time-bomb', 'fire shield': 'fire-shield', 'fire storm': 'wildfires',
+  'flame blade': 'energy-sword', 'flame strike': 'fire-zone', 'heat metal': 'anvil-impact', 'hellish rebuke': 'devil-mask',
+  'incendiary cloud': 'smoking-volcano', 'meteor swarm': 'fragmented-meteor', 'wall of fire': 'firewall', 'divine favor': 'winged-sword',
+  'guiding bolt': 'falling-star', 'sacred flame': 'candle-light', 'spirit guardians': 'spectre', 'sunbeam': 'sun-spear', 'sunburst': 'heraldic-sun',
+  'cone of cold': 'ice-spell-cast', 'freezing sphere': 'frozen-ring', 'wall of ice': 'frozen-block', 'chain lightning': 'lightning-trio',
+  'shocking grasp': 'bolt-spell-cast', 'bestow curse': 'voodoo-doll', 'blight': 'dead-wood', 'chill touch': 'skeletal-hand',
+  'circle of death': 'death-zone', 'finger of death': 'pointing', 'harm': 'broken-heart', 'inflict wounds': 'ragged-wound',
+  'vampiric touch': 'heart-drop', 'feeblemind': 'dunce-cap', 'phantasmal killer': 'grim-reaper', 'vicious mockery': 'jester-hat', 'weird': 'evil-eyes',
+  'acid arrow': 'supersonic-arrow', 'acid splash': 'water-splash', 'cloudkill': 'gas-mask', 'poison spray': 'snake-tongue',
+  'shatter': 'shattered-glass', 'spike growth': 'spiky-pit', 'wall of thorns': 'crown-of-thorns', 'blade barrier': 'circular-sawblade',
+  'black tentacles': 'curled-tentacle', 'earthquake': 'earth-crack',
 };
 /** A family's higher spell whose name has no "Mass" or "Greater" in front: the base spell and its tier. */
 const SPELL_TIERS: Record<string, [base: string, SpellTier]> = { 'hold monster': ['hold person', 'greater'] };
@@ -427,11 +438,8 @@ export type SpellSymbolRule = 'glyph' | 'icon' | 'healing' | 'damage' | 'area' |
 
 const DAMAGE_WORDS: readonly string[] = DAMAGE_TYPES;
 /** The type of a spell's first damage entry ("8d6 fire"), else its area's element; null for neither (a "water" or "none" element has no damage symbol). */
-/** A spell whose damage rides on weapon hits and stands in no damage field: its symbol is that type's by name, also where only the name is known (the log). */
-export const spellNameDamage = (name: string | null | undefined): DamageType | null => (name?.trim().toLowerCase() === 'divine favor' ? 'radiant' : null);
-
 function damageTypeOf(spell: SpellIconInput): { type: DamageType; rule: 'damage' | 'area' } | null {
-  const fromDamage = spellNameDamage(spell.name) ?? damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t));
+  const fromDamage = damageParts(spell.damage).map((p) => p.type.toLowerCase()).find((t) => DAMAGE_WORDS.includes(t));
   const word = fromDamage ?? (spell.element ?? '').toLowerCase();
   return DAMAGE_WORDS.includes(word) ? { type: word as DamageType, rule: fromDamage ? 'damage' : 'area' } : null;
 }
