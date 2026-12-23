@@ -131,7 +131,7 @@ export function setFeatureUsed(sheet: FifthEditionCharacterData, index: number, 
 
 export type RestKind = 'short' | 'long';
 const RESETS: Record<RestKind, readonly FeatureRecharge[]> = { short: ['short'], long: ['short', 'long', 'dawn'] };
-const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
+export const ORDINAL = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th'];
 
 /**
  * Slots created from sorcery points vanish on a long rest (SRD 5.1 and 5.2,

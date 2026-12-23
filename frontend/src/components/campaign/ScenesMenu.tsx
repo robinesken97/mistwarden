@@ -15,7 +15,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ChevronRight } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import type { MenuItem, MenuSubmenu } from '@/components/ui/menu';
+import { moveFocus, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -55,18 +55,6 @@ interface ScenesMenuProps {
   sheetTitle?: string;
   /** The popover as the app's other open menus draw it (MenuPanel): 264 px, rows of 32 with 16 px words. */
   asPanel?: boolean;
-}
-
-/** Moves the focus among a list's enabled rows with the arrows, Home and End. */
-function moveFocus(e: React.KeyboardEvent<HTMLElement>) {
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
-  const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled])'));
-  if (rows.length === 0) return;
-  e.preventDefault();
-  const at = rows.indexOf(document.activeElement as HTMLElement);
-  const next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1
-    : e.key === 'ArrowDown' ? (at + 1) % rows.length : (at - 1 + rows.length) % rows.length;
-  rows[next].focus();
 }
 
 export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, asPanel, opened: given, onClose }: ScenesMenuProps) {

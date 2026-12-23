@@ -131,7 +131,7 @@ export function DialogHeading({ icon: Icon, iconInk, title, subtitle, centred, t
 }) {
   const heading = (
     <h2 ref={titleRef} data-modal-title="" id={titleId} className={cn('relative min-w-0 break-words', CARD_TITLE_CLASS,
-      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : centred ? 'leading-5 [text-box:trim-both_cap_alphabetic]' : cn('leading-7', Icon ? 'py-1.5' : 'mt-2'), titleIcon != null && 'flex items-start gap-u8')}>
+      subtitle ? 'leading-6 [text-box:trim-both_cap_alphabetic]' : centred ? 'leading-5 [text-box:trim-both_cap_alphabetic]' : cn('leading-7', !Icon ? 'mt-2' : titleIcon != null ? 'py-1.5' : 'modal-title-tile'), titleIcon != null && 'flex items-start gap-u8')}>
       {titleIcon ? (<>
         {/* As tall as the title's first line, so the icon sits on its middle. */}
         <span aria-hidden="true" className="flex h-7 shrink-0 items-center">{titleIcon}</span>
