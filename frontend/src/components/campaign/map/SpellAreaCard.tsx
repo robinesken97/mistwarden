@@ -597,7 +597,7 @@ function AreaList({ campaignId, placed, tokens, onEnd }: { campaignId: string | 
           return (
             <EffectRow
               key={area.id}
-              icon={<DiscContent src={symbol.src} icon={symbol.icon} />}
+              icon={<DiscContent src={symbol.src} icon={symbol.icon} half />}
               ring={symbol.ring}
               tier={symbol.tier}
               name={area.label ?? (area.kind === 'trigger' ? 'Trigger' : 'Area')}

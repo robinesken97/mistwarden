@@ -39,9 +39,9 @@ const keep = (e: SyntheticEvent) => e.stopPropagation();
 /** A held Enter presses nothing more: the window moves the focus on to the next control while the key is still down. */
 const once = (e: KeyboardEvent) => { if (e.repeat && e.key === 'Enter') e.preventDefault(); };
 
-/** The row's glyph inside the head's tile, at the tile's 20 px; `symbol-disc` only so a light theme paints a picture dark (index.css). */
+/** The row's glyph inside the head's tile, at the tile's 20 px, in the ink. */
 const headIcon = (symbol: CastPopoverProps['symbol']) => (symbol
-  ? <span className="symbol-disc grid size-7.5 place-items-center"><DiscContent {...symbol} /></span> : WandSparkles);
+  ? <span className="grid size-7.5 place-items-center text-ink"><DiscContent {...symbol} /></span> : WandSparkles);
 
 type WindowProps = Omit<CastPopoverProps, 'shows'>;
 

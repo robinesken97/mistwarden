@@ -12,6 +12,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A dialog opened with a mouse or finger shows no focus ring on its close button; with the keyboard it does.
 - The letter discs of members are plain, the four revival spells have their own symbols, and the "Copy scene" window has the same corners and edge as the others, also with forced colours.
 
+### Changed (rings and discs)
+- Creatures show a lighter ring on a near black disc, on the map, in rows, cards and dialogs. Spells, items and features stand on a clear disc with a thin ring; the violet gradient is gone.
+
 ### Changed (the table's frame on a computer and an iPad)
 - The map runs to every edge of the screen. The title and the buttons sit in two cards at the top; the tabs, the panel, the map's tools and an opened stat block float over the map as cards of one kind, the tabs are only as tall as their entries, and the tools are a little larger for a mouse. On an upright iPad the panel rises from below as a sheet, at most 480 px wide.
 - Opening or closing a panel no longer moves or resizes the map. Fit map, zooming and stepping to a token use the part of the map that is not covered.
