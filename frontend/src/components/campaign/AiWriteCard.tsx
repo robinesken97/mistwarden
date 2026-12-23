@@ -186,7 +186,7 @@ function Card({ open, onClose, children }: { open: boolean; onClose: () => void;
     <section
       aria-label="AI writing help"
       hidden={!open}
-      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-xl border border-float-edge bg-surface/95 px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
+      className="absolute top-full right-0 z-50 mt-2 w-[25rem] max-w-[calc(100vw-1rem)] rounded-xl border border-float-edge bg-surface px-4 text-ink shadow-[0_10px_25px_var(--color-canvas)]"
     >
       <div className="flex min-h-10 items-center gap-u12 pt-u16">
         <TitleTile icon={Wand} />

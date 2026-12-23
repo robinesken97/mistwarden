@@ -43,11 +43,11 @@ const VARIANT_CLASSES: Record<Exclude<ButtonVariant, 'soft' | 'soft-accent' | 's
 };
 
 // Mistwarden (2026-12-14), style B's one button (mock `.btn`): soft filled, no
-// border, one 44 px height whatever the pointer, radius 10, 16 px semibold,
+// border, one 44 px height whatever the pointer, radius 10, 14 px semibold with a mouse and 16 on touch (the sketches),
 // 16 px a side, an icon 8 px before the words, the words on their cap band.
 // soft is every Cancel, Done, Use, End, Move or Give; soft-ghost a Cancel beside a block header; soft-accent the main
 // action of a card or dialog. `size` does not apply to them.
-const SOFT = 'inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-base font-semibold whitespace-nowrap';
+const SOFT = 'inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap';
 const SOFT_VARIANTS: Partial<Record<ButtonVariant, string>> = {
   // The fills of btn-secondary and btn-primary, written out: a custom utility and these would be ordered by the stylesheet.
   soft: `${SOFT} bg-fill text-ink hover:bg-fill-on transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand`,

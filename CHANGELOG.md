@@ -4,6 +4,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the sketches' lilac, dialog heads, switches)
+- The default theme's lilac fill is a shade lighter (186 175 230) with night-blue words on it. Other themes and saved colours are unchanged.
+- Dialogs: a line under the head, 16 px of padding at every width, buttons with 14 px words with a mouse and 16 on touch.
+- Panel heads: the line under the title wraps instead of being cut, and the buttons at the right are 44 px, 4 px apart.
+- A group head whose name wraps has its hairlines on the middle of the whole head.
+- A dialog opened with a mouse or finger shows no focus ring on its close button; with the keyboard it does.
+- The letter discs of members are plain, the four revival spells have their own symbols, and the "Copy scene" window has the same corners and edge as the others, also with forced colours.
+
 ### Internal (the base of the new character sheet)
 - The model and the row of the new sheet are built and tested; nothing in the app shows them yet.
 
@@ -19,6 +27,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The panel is 384 px wide on every screen, and dialogs have the same corners as the cards.
 - Phones too: the same cards, with the tabs in a card at the foot. The panel is a sheet from below that opens with the map still in sight and pulls up to the top cards; the browser's Back closes it. A card that waits for an answer keeps its title and buttons in sight, only its rows scroll.
 - On a narrow iPad the sheet no longer covers the map's tools, and a lost connection leaves the campaign name its room.
+- The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.
+- Cards, menus and notes over the map are no longer see-through: what lies under them no longer shows through their text. Rolled dice show over the cards.
 
 ### Changed (since when something is shown)
 - The app keeps since when each player sees a picture, a document or a shared lore note, and a player's lists are ordered by it, newest first. A new name, folder or text does not move an entry. What was shown before this update has no date and stands last.

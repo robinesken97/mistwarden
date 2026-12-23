@@ -264,7 +264,7 @@ export default function TopBarMenu({
           className={cn(
             sheet
               ? `fixed inset-x-0 top-auto! z-80 ${SHEET_MAX_HEIGHT_CLASS} overflow-y-auto overscroll-contain rounded-t-2xl border-t border-float-edge bg-surface pb-2 shadow-[0_-10px_25px_var(--color-canvas)] [&_[data-menu-row]]:min-h-13`
-              : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-float-edge bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
+              : 'absolute top-[calc(100%+6px)] z-80 max-w-[calc(100vw-1rem)] max-h-[calc(100dvh-4rem)] overflow-y-auto py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]',
             !sheet && (align === 'right' ? 'right-0' : 'left-0'),
             listClassName ?? (sheet ? undefined : 'w-60'),
           )}

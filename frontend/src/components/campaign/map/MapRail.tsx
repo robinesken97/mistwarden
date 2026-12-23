@@ -179,7 +179,7 @@ export function RailPopover({ label, onClose, children, className }: { label: st
       role="group"
       aria-label={label}
       className={cn(
-        'absolute right-[calc(100%+8px)] top-0 z-40 w-60 py-1 rounded-xl border border-float-edge bg-surface/95 shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs',
+        'absolute right-[calc(100%+8px)] top-0 z-40 w-60 py-1 rounded-xl border border-float-edge bg-surface shadow-[0_10px_25px_var(--color-canvas)]',
         className,
         scrollFade(more, { axis: 'y' }),
       )}

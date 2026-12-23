@@ -207,6 +207,8 @@ import { drawBrushSquare, drawDifficult } from './map/layers/drawDifficult';
 import { drawTeleport } from './map/layers/drawTeleport';
 import { useTeleport } from './map/useTeleport';
 import TeleportCard from './map/TeleportCard';
+import { SymbolGlyph } from './OptionIcon';
+import teleportSymbol from '@/assets/library-icons/glyph-teleport.svg?url';
 import { useAreaMove } from './map/useAreaMove';
 import { AreaCardFloat } from './map/AreaCard';
 import { tableRulesOf } from '@/utils/rules/tableRules';
@@ -5397,7 +5399,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // In the compact layout's dock a card of its own; on the wide layout a
   // pill in the token card's line, once the token has moved.
   const heldDistanceCard = heldDistanceText && (compact
-    ? <div className="glass-panel px-3 py-1.5 bg-parchment/90 backdrop-blur-xs">{heldDistanceText}</div>
+    ? <div className="glass-panel px-3 py-1.5">{heldDistanceText}</div>
     : heldDistance.squares > 0 && <span className="rounded-full bg-ink/10 px-2 whitespace-nowrap">{heldDistanceText}</span>);
   const detailsCardShown = (hoverToken !== null && hoverCoords !== null) || selectionDetails !== null;
   const cornerPanelShown = hoverCoordsShown || (heldDistance !== null && !detailsCardShown);
@@ -5672,7 +5674,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     switch (key) {
       case 'teleport':
         return teleportToken && (
-          <RailCard title="Teleport" closeLabel="Close Teleport" onClose={teleport.close} strip={strip}>
+          <RailCard title="Teleport" icon={<SymbolGlyph src={teleportSymbol} />} closeLabel="Close Teleport" onClose={teleport.close} strip={strip}>
             <TeleportCard campaignId={campaign?.id} isGM={isGM} token={teleportToken} tokens={tokens} inFight={teleportInFight} teleport={teleport} />
           </RailCard>
         );
@@ -5755,7 +5757,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
       {railPopover === 'grid' && (
         <BesideRail align={isGM ? 'top' : 'bottom'}>
-          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-h-full overflow-y-auto overscroll-contain py-0">
+          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0">
             {gridPopover}
           </RailPopover>
         </BesideRail>
@@ -6352,7 +6354,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           On a phone not while a strip is up, which leaves little map to draw on. */}
       <div className="pointer-events-none absolute" style={mapCover}>
         {cornerPanelShown && !compact && (
-          <div className="absolute bottom-2 left-2 glass-panel px-3 py-1.5 bg-parchment/90 backdrop-blur-xs flex items-baseline gap-3">
+          <div className="absolute bottom-2 left-2 glass-panel px-3 py-1.5 flex items-baseline gap-3">
             {cornerPanelText}
           </div>
         )}
@@ -6376,7 +6378,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{RULER_NEEDS_TOKEN}</div>}
               {/* The square under the pointer, over the token card's corner. */}
               {cornerPanelShown && (
-                <div className="self-start min-w-0 glass-panel px-3 py-1.5 bg-parchment/90 backdrop-blur-xs flex items-baseline gap-3">
+                <div className="self-start min-w-0 glass-panel px-3 py-1.5 flex items-baseline gap-3">
                   {cornerPanelText}
                 </div>
               )}
@@ -6496,7 +6498,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={contextMenuRef}
-            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-float-edge shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className="fixed z-50 glass-panel border border-float-edge shadow-lg py-1 flex flex-col w-72 max-w-[calc(100vw-1rem)] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
             style={{
               left: `${contextMenuPos ? contextMenuPos.x : contextMenu.x}px`,
               top: `${contextMenuPos ? contextMenuPos.y : contextMenu.y}px`,
@@ -6721,7 +6723,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <FloatingLayer>
           <div
             ref={doorMenuRef}
-            className="fixed z-50 glass-panel bg-parchment/95 backdrop-blur-xs border border-float-edge shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
+            className="fixed z-50 glass-panel border border-float-edge shadow-lg py-1 flex flex-col w-max min-w-[160px] max-w-[18rem] pointer-coarse:max-h-[calc(100dvh-1rem)] pointer-coarse:overflow-y-auto pointer-coarse:overscroll-contain"
             style={{
               left: `${doorMenuPos ? doorMenuPos.x : doorContextMenu.x}px`,
               top: `${doorMenuPos ? doorMenuPos.y : doorContextMenu.y}px`,
