@@ -14,7 +14,7 @@ import { sheetAttackModifiers, sheetRiders } from '@/utils/sheetAttacks';
 import { RECKLESS, recklessEffect } from '@/utils/rules/effects';
 import type { TabProps } from '../types';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
-import { attackGlyph } from './fight/model';
+import { attackGlyph, attackOrder } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
 
 const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
@@ -48,7 +48,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     },
   } : undefined;
   // Every weapon attack carries the same riders (they ride on the character): a stored row takes the sheet's.
-  const riders = derived[0]?.riders ?? [];
+  const riders = sheetRiders(data, { applied, target });
   const heldRiders = heldBack.length ? sheetRiders(data, { applied: heldBack, target }).filter((r) => r.effectId && !riders.some((own) => own.effectId && own.name === r.name)) : [];
   const riderContext: RiderContext = {
     mark: socket && target?.tokenId && !target.masked ? {
@@ -65,10 +65,10 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
     },
   };
   const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
-  const rows = [
+  const rows = attackOrder([
     ...list.map((attack, index) => ({ attack, worked: undefined, key: `own-${index}-${attack.name}`, index: undefined as number | undefined, ringed: riders })),
     ...derived.map((attack) => ({ attack, worked: attack, key: `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`, index: attack.derivedFrom.inventoryIndex, ringed: attack.riders })),
-  ];
+  ], (row) => row.attack.name, list);
   return (
     <RowGroup title="Attacks" data-sheet-attacks="">
       {core.onOwnPage && core.locked && <AutomationHint ruleKey="equipSlots">Your own attacks are out of use until you revert from {core.held!.name}.</AutomationHint>}

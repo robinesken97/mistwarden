@@ -26,7 +26,7 @@ import type { EffectView } from '@/types/effects';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { dieForExpression } from '@/utils/rollFormula';
 import {
-  attackIgnores, attackNotes, attackOptions, attackReach, critDiceOf, critExpression, optionRider, readDamageType, sneakWeaponOf,
+  attackNotes, attackOptions, critDiceOf, critExpression, optionRider, readDamageType,
   type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { attackDamageRoll, attackRollDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
@@ -44,7 +44,7 @@ import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
   PLUS, attackLine, damageLines, diceGroups, firstRollable, lacksMark, optionParts, riderAdds, riderFact, riderSpends, riderState, twoHanded,
-  HELD, type DamageLine,
+  HELD, type DamageLine, weaponRoll,
 } from './model';
 
 export type Pick_ = RiderPicks[0][string][number];
@@ -115,17 +115,17 @@ function RollBlock({ expression, groups, onRoll, attrs, label, symbol, dim, disa
 }
 
 export default function AttackBlock(p: AttackBlockProps) {
-  const { attack, derived, mods, sheet, reckless, riders, heldRiders, riderContext, added, setAdded, live, turnKey, othersTurn, targetType, crit, kill, hit, onRollDamage, onRollAttack, dim, locked, quiet } = p;
+  const { attack, derived, mods, sheet, reckless, riders, heldRiders, riderContext, added, setAdded, live, turnKey, othersTurn, targetType, crit, kill, hit, dim, locked, quiet } = p;
+  // Locked, nothing rolls, a hit that settles afterwards included.
+  const [onRollAttack, onRollDamage] = locked ? [] : [p.onRollAttack, p.onRollDamage];
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = useState<Record<string, boolean>>({});
-  const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
+  const { asOption, attrs: reachAndRange } = weaponRoll(attack, derived, mods);
   const offers = attackOptions(asOption, mods).filter((o) => !o.reckless || reckless);
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);
   const onOffers = offers.filter(isOptionOn);
   const { prose: notes, afterCrit: critNotes } = attackNotes(asOption, mods, crit || kill);
   const critDice = critDiceOf(asOption, mods, sheet).count;
-  const ignores = attackIgnores(asOption, mods).map((i) => i.ignore);
-  const reachAndRange = { ...attackReach(asOption), sneakWeapon: sneakWeaponOf(asOption, !!derived), ...(ignores.length && { ignore: ignores }) };
   const toHit = attack.attackBonus + onOffers.reduce((sum, o) => sum + o.toHit, 0);
   const optionRiders = onOffers.filter((o) => o.damage > 0).map(optionRider);
   // A rider switch by hand holds until the target or the mark says otherwise.
@@ -204,7 +204,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   ];
   const toHitBlock = (
     <RollBlock key="hit" first expression={expression} groups={toHitGroups} label={`${attack.name}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
-      onRoll={onRollAttack && !locked ? () => void onRollAttack(expression, purpose) : undefined}
+      onRoll={onRollAttack ? () => void onRollAttack(expression, purpose) : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
       attrs={onRollAttack ? { className: 'select-none [-webkit-touch-callout:none]', ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
   );
@@ -226,7 +226,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     return (
       <RollBlock key={key} expression={rolled.expression} groups={groups} label={`${attack.name}: ${word}`} dim={dim} disabled={locked}
         symbol={type && <DamageTypeIcon type={type} size={18} />}
-        onRoll={onRollDamage && !locked ? () => void rollDamage(rolled, line.label) : undefined}
+        onRoll={onRollDamage ? () => void rollDamage(rolled, line.label) : undefined}
         attrs={{ title: `Click to roll ${line.label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }} />
     );
   };

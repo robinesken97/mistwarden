@@ -10,7 +10,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import { castLevels, spendsOnCast } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
-import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type DerivedAttack } from '@/utils/rules/effects';
+import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackDamageRoll, attackFacts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -23,6 +23,21 @@ export const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A signed number with a true minus sign, for UI text ("−5 to hit"). */
 const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
+
+const isUnarmed = (name: string) => name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase();
+
+/** The weapons first, Unarmed Strike last; where the player's own rows put it among others, their order stands. */
+export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, stored: ReadonlyArray<{ name: string }>): T[] {
+  if (stored.length > 1 && stored.some((a) => isUnarmed(a.name))) return [...rows];
+  return [...rows].sort((a, b) => Number(isUnarmed(nameOf(a))) - Number(isUnarmed(nameOf(b))));
+}
+
+/** What a weapon's to-hit roll carries besides its dice, for its row and its Opportunity Attack: reach, Sneak Attack, what it ignores. */
+export function weaponRoll(attack: { range?: number | null; properties?: string[] }, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[]) {
+  const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient };
+  const ignore = attackIgnores(asOption, mods).map((i) => i.ignore);
+  return { asOption, attrs: { ...attackReach(asOption), sneakWeapon: sneakWeaponOf(asOption, !!worked), ...(ignore.length && { ignore }) } };
+}
 
 export const isMelee = (attack: { range?: number | null }) => attack.range == null || attack.range <= 10;
 
@@ -45,7 +60,7 @@ export function attackGlyph(name: string, index: number | undefined, inventory: 
   const at = found >= 0 ? found : inventory.findIndex(named);
   // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
   if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]).src!;
-  return name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase() ? classPicture({ name: 'monk' })! : itemSymbol('weapon', { name, properties }).src!;
+  return isUnarmed(name) ? classPicture({ name: 'monk' })! : itemSymbol('weapon', { name, properties }).src!;
 }
 
 export interface DamageLine { roll: string; label?: string; type?: string }
