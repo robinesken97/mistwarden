@@ -497,7 +497,7 @@ describe('personal notes', () => {
       it('two of one name stand in the order they were shown, whichever was edited last', async () => {
         const [first, second] = [await lore('Twin', { shared: true }), await lore('Twin', { shared: true })];
         await dated(second, LATER);
-        await dated(first, EARLIER);
+        await prisma.personalNote.update({ where: { id: first }, data: { sharedAt: new Date(EARLIER), updatedAt: new Date(Date.now() + 60_000) } });
         expect((await player.get(notesUrl())).body.notes.map((n: { id: string }) => n.id)).toEqual([second, first]);
       });
     });
