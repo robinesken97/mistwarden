@@ -68,7 +68,7 @@ export function drawBrushSquare(ctx: CanvasRenderingContext2D, cell: GridCell, v
   const size = viewport.gridSize;
   const line = 2 / viewport.zoom;
   ctx.save();
-  ctx.strokeStyle = 'rgb(169, 155, 224)';
+  ctx.strokeStyle = 'rgb(186, 175, 230)';
   ctx.lineWidth = line;
   ctx.strokeRect(c.x - size / 2 + line / 2, c.y - size / 2 + line / 2, size - line, size - line);
   ctx.restore();

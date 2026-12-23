@@ -21,7 +21,7 @@ import type { RingKind } from '@/utils/spellKinds';
 export function stateTone(ring: RingKind): { fill: string; edge: string; glyph: string } {
   if (ring === 'harms') return { fill: 'rgb(200, 70, 60)', edge: 'rgb(224, 152, 148)', glyph: '#ffffff' };
   if (ring === 'helps') return { fill: 'rgb(34, 139, 68)', edge: 'rgb(50, 203, 100)', glyph: '#ffffff' };
-  if (ring === 'concentration') return { fill: themeRgb('brand', '169 155 224'), edge: themeRgb('brand-ink', '186 175 230'), glyph: themeRgb('brand-text', '59 59 59') };
+  if (ring === 'concentration') return { fill: themeRgb('brand', '186 175 230'), edge: themeRgb('brand-ink', '186 175 230'), glyph: themeRgb('brand-text', '22 18 40') };
   return { fill: themeRgb('bg-surface-light', '32 32 30'), edge: themeRgb('ring-plain', '177 175 167'), glyph: themeRgb('ink', '236 235 232') };
 }
 /** The map's dark background, ringed round a badge so it stands off a token and its neighbours. */

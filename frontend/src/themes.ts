@@ -39,6 +39,8 @@ export interface ThemeColors {
   paper: string;
   danger: string;
   spirit: string;
+  /** Derived tokens a theme writes itself, over what deriveReadableTokens would work out (the sketches' values in the default). */
+  authored?: Record<string, string>;
   /**
    * The surfaces the coloured inks are worked out on, when a theme wants the
    * inks of other surfaces than its own (the default theme keeps the coloured
@@ -81,11 +83,12 @@ export const PRESET_THEMES: ThemeDefinition[] = [
     description: 'Lantern light and lilac mist over a night-dark table',
     category: 'dark',
     colors: {
-      brand: '169 155 224',
-      brandDark: '196 187 236',
-      accent: '169 155 224',
-      accentHover: '188 177 232',
-      accentText: '27 26 29',
+      brand: '186 175 230',
+      brandDark: '208 201 238',
+      accent: '186 175 230',
+      accentHover: '201 193 236',
+      // One night blue on every lilac fill, the sketches' --onbrand (9:1).
+      accentText: '22 18 40',
       // Calm neutral warm greys (style B): page, card, one fill, and a darker well.
       bgBase: '9 9 8',
       bgSurface: '19 19 18',
@@ -100,6 +103,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
       spirit: '160 130 230',
       // The coloured words keep the look they had on the old, lighter ground (20 / 30 / 30).
       inkBasis: { bgBase: '20 20 19', bgSurface: '30 30 29', bgSurfaceLight: '40 40 38', paper: '30 30 29' },
+      // Lilac words are the fill's own lilac, not lifted for the tints; the label on a brand fill is the accent's.
+      authored: { '--rgb-brand-ink': '186 175 230', '--rgb-accent-ink': '186 175 230', '--rgb-brand-text': '22 18 40' },
     },
   },
 
@@ -441,6 +446,7 @@ export function deriveReadableTokens(colors: ThemeColors): Record<string, string
     ...Object.fromEntries(Object.entries(DAMAGE_HUES).map(([type, hue]) => [`--rgb-dt-${type}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(RING_HUES).map(([name, hue]) => [`--rgb-${name}`, ensureReadableOnAll(hue, [...everywhere, ...onFill, basis.bgSurfaceLight], AA_LARGE)])),
     ...Object.fromEntries(Object.entries(COIN_HUES).map(([coin, hue]) => [`--rgb-coin-${coin}`, hue])),
+    ...colors.authored,
   };
 }
 

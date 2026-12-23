@@ -1132,6 +1132,7 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
         onClose={() => setSecretRollResult(null)}
         title="Secret Roll"
         icon={EyeOff}
+        subtitle={userRole === 'GM' ? 'Hidden from the players.' : 'Hidden from other players, your DM can still see it.'}
         size="sm"
         footer={
           <Button type="button" variant="soft-accent" onClick={() => setSecretRollResult(null)}>
@@ -1139,9 +1140,6 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
           </Button>
         }
       >
-        <p className="text-sm leading-5 text-ink-muted -mt-4 mb-4">
-          {userRole === 'GM' ? 'Hidden from the players' : 'Hidden from other players — your DM can still see it.'}
-        </p>
         {secretRollResult && (
           <DiceResult
             roll={secretRollResult}
