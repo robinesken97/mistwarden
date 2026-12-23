@@ -127,9 +127,10 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
           </span>
         }
         title={opens ? (
-          // Its ::after covers the row, so a press anywhere but on the trailing control opens it.
+          // Its ::after covers the row, so a press anywhere but on the trailing control opens it. A button's lines are not trimmed
+          // by the title round it: it trims its own, or a name over two lines grows up into the row above.
           <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle}
-            className="text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand">
+            className={cn(TRIM, 'block text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand')}>
             {title}
           </button>
         ) : title}
