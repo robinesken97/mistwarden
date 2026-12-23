@@ -210,6 +210,24 @@ describe('a save', () => {
     });
   });
 
+  it('names a natural 20 and a natural 1 where the outcome would stand, and tints the row', () => {
+    const save = (face: number, more: Partial<CombatTargetSent> = {}) => one(hold({ roll: { rollId: null, total: face + 2, face }, outcome: face === 20 ? 'success' : 'fail', ...more }), [], PLAYER);
+    expect(save(20)).toMatchObject({ tint: 'critical', middle: { show: { die: { state: 'critical' } }, caption: { text: 'Natural 20', tone: 'critical' } } });
+    expect(save(1)).toMatchObject({ tint: 'fumble', middle: { show: { die: { state: 'fumble' } }, caption: { text: 'Natural 1', tone: 'danger' } } });
+    expect(save(6).tint).toBeNull();
+    // A natural does not decide a save: where the outcome says otherwise, the outcome's word stands alone.
+    for (const [face, outcome, word] of [[20, 'fail', 'Fail'], [1, 'success', 'Success']] as const) {
+      const row = save(face, { outcome });
+      expect(row).toMatchObject({ tint: null, result: { word } });
+      expect(JSON.stringify(row.middle)).not.toMatch(/Natural|critical|fumble/);
+    }
+    // An automatic failure shows no die, so it has no natural.
+    expect(save(20, { outcome: 'fail', automatic: [{ result: 'fail', reason: 'Stunned' }] }).tint).toBeNull();
+    const own = plain(roll('r', '1d20+3', [[20, 20]], { kind: 'save', label: 'Constitution', purpose: 'Constitution Save' }));
+    expect(own).toMatchObject({ tint: 'critical', middle: { caption: { text: 'Natural 20' } } });
+    expect(plain(roll('r', '1d20+3', [[20, 20]], { kind: 'check', label: 'Perception' })).tint).toBeNull();
+  });
+
   it('failed without a roll names the condition where it is told, and says only Fail where it is not', () => {
     const gm = one(hold({ outcome: 'fail', automatic: [{ result: 'fail', reason: 'Stunned', hidden: true }] }));
     expect(gm).toMatchObject({ middle: { show: { kind: 'reason', name: 'Stunned', dmOnly: true } }, result: { word: 'Fail', caption: 'automatic' } });
