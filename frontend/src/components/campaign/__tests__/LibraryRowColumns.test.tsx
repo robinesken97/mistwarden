@@ -36,7 +36,7 @@ describe('useLibraryColumns', () => {
     expect(rows.style.getPropertyValue('--library-l2-2')).toBe('');
   });
 
-  it('carries the 16 px gap of a later fixed column as padding in its basis', () => {
+  it('carries the 17 px gap of a later fixed column as padding in its basis', () => {
     function Two() {
       const ref = useLibraryColumns<HTMLDivElement>({ line2: [['a'], ['b']] });
       return <div ref={ref} data-testid="two" />;
@@ -44,7 +44,7 @@ describe('useLibraryColumns', () => {
     const { getByTestId } = render(<Two />);
     const two = getByTestId('two');
     expect(two.style.getPropertyValue('--library-l2-0')).toBe('0 0 40px');
-    expect(two.style.getPropertyValue('--library-l2-1')).toBe('0 0 56px');
+    expect(two.style.getPropertyValue('--library-l2-1')).toBe('0 0 57px');
     expect(two.style.getPropertyValue('--library-l2-2')).toBe(REST);
   });
 
@@ -110,8 +110,10 @@ describe('a Library row (LibraryRow)', () => {
 describe('the hairline and the pills (index.css)', () => {
   const rule = (selector: string) => css.slice(css.indexOf(selector), css.indexOf('}', css.indexOf(selector)));
 
-  it('draws the hairline 1 px wide and 14 px high', () => {
-    expect(rule('.library-row-l2 > [data-sep]::before')).toMatch(/width: 1px;[^}]*height: 14px|height: 14px;[^}]*width: 1px/);
+  it('draws the hairline 1 px wide and as tall as the capitals, 8 px of air on each side', () => {
+    expect(rule('.library-row-l2 > [data-sep]::before {\n')).toMatch(/left: 8px;[^}]*width: 1px;[^}]*height: \.625rem/);
+    expect(rule('.library-row-l2 > [data-sep]::before { top')).toContain('height: 1cap');
+    expect(rule('.library-row > .library-row-l2 > :not(:first-child)')).toContain('padding-left: 17px');
   });
 
   it('sets line 2 under the name by the row primitive\'s gap (ROWS), grey', () => {

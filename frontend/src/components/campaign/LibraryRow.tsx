@@ -35,7 +35,7 @@ import { cn } from '@/utils/cn';
 
 /** The most cells a line 2 has (index.css sets a flex for each), and the gap between them in px. */
 const MAX_CELLS = 5;
-const CELL_GAP = 16;
+const CELL_GAP = 17;
 const LINE_2 = 'library-row-l2 text-sm';
 const TYPE_PILL = 'library-row-type text-[11px] leading-4 font-semibold tracking-[.02em]';
 
@@ -63,7 +63,7 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
     <li data-row-item="" className={className}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row">
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         <span className="sr-only">{source.label}</span>
@@ -112,7 +112,7 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
     <li data-row-item="">
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         <span className="sr-only">{rarity}</span>
         <span className="library-row-price text-base">{price}</span>
         <span className="library-row-parts text-sm">
@@ -178,7 +178,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
         style={slots?.length ? ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties) : undefined}
       >
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
         {parts
           ? parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>
@@ -390,7 +390,7 @@ export function useLibraryColumns<T extends HTMLElement>(columns: LibraryColumns
     const line2 = columns.line2.map((values, i) => widest(LINE_2, values, i));
     const type = widest(TYPE_PILL, columns.types ?? []);
     probe.remove();
-    // Each cell's flex: the measured ones fixed (a cell after the first carries its 16 px gap as padding, for the hairline), the one after them
+    // Each cell's flex: the measured ones fixed (a cell after the first carries its 17 px gap as padding, for the hairline), the one after them
     // the rest, at least 6em. Cells that do not fit wrap to a clipped second line, so trailing columns drop whole (index.css, .library-row-l2).
     for (let i = 0; i <= MAX_CELLS; i++) {
       const flex = i < line2.length ? `0 0 ${line2[i] + (i > 0 ? CELL_GAP : 0)}px` : i === line2.length ? '1 1 6em' : null;

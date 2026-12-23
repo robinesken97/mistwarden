@@ -22,8 +22,8 @@ export function CastSymbol({ name, className }: { name: string; className: strin
 }
 const SYMBOL_CLASS = cn('mr-1 inline-block size-4', ICON_ON_CAPS_16);
 
-/** The level as a part after the short hairline of .library-row-parts (index.css): 16 px in, the 14 px line 7.5 px in, on the capitals (the dice log's ROLLER). */
-const LEVEL_PART = "relative inline-block pl-4 [text-box:trim-both_cap_alphabetic] before:absolute before:left-[.46875rem] before:top-[.1875rem] before:h-3.5 before:w-px before:bg-hairline before:content-[''] supports-[text-box:trim-both_cap_alphabetic]:before:top-[calc((1cap-.875rem)/2)]";
+/** The level as a part after the short hairline of .library-row-parts (index.css): 17 px in, the line 8 px in and as tall as the capitals (the dice log's ROLLER). */
+const LEVEL_PART = "relative inline-block pl-[calc(1rem+1px)] [text-box:trim-both_cap_alphabetic] before:absolute before:left-u8 before:top-[.3125rem] before:h-2.5 before:w-px before:bg-hairline before:content-[''] supports-[text-box:trim-both_cap_alphabetic]:before:top-0 supports-[text-box:trim-both_cap_alphabetic]:before:h-[1cap]";
 
 /**
  * The event heads' wording: "casts [wand] Meteor Swarm | 9th level": "casts" is glued to the symbol and the name's first word, the level (after the parts' short hairline,
