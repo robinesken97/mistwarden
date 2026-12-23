@@ -12,6 +12,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A dialog opened with a mouse or finger shows no focus ring on its close button; with the keyboard it does.
 - The letter discs of members are plain, the four revival spells have their own symbols, and the "Copy scene" window has the same corners and edge as the others, also with forced colours.
 
+### Changed (since when something is shown)
+- The app keeps since when each player sees a picture, a document or a shared lore note, and a player's lists are ordered by it, newest first. A new name, folder or text does not move an entry. What was shown before this update has no date and stands last.
+
 ### Added (the head of the new sheet and stat block)
 - One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
 
@@ -54,6 +57,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
 - The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.
 - `GET /api/campaigns/:id/log`: rolls, combat events and chat messages in one paged stream, each as the reader may see it, past fights included. A creature shown to a player later stays masked in the dice history of what it did before. Nothing reads the new route yet.
+- A combat event keeps what each member was sent of it. The log, the dice history and a reload read a past event as it was told then, also after a scene change, a deleted or handed on token or a changed role. Events from before are shown as until now.
 
 ### Fixed (long rest and a raised maximum)
 - A long rest at the table fills the hit points to the maximum the server knows: an effect that raises it (Aid), also one the DM hides, no longer leaves the character short.

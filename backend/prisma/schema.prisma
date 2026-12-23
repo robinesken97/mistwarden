@@ -518,6 +518,10 @@ model PersonalNote {
   // read it (read-only). Only the GM can turn it on.
   shared Boolean @default(false)
 
+  /// Mistwarden, 2026-12-23: since when it is shared without a break. Null on
+  /// a note shared before this was kept.
+  sharedAt DateTime?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -595,6 +599,11 @@ model CampaignDocument {
   /// told that it exists. A member who leaves is taken off it.
   shownTo String[] @default([])
 
+  /// Mistwarden, 2026-12-23: since when each reader sees it (utils/shownAt.ts).
+  /// Left out of every read (config/prismaClient.ts); a player is told their
+  /// own date alone.
+  shownAt Json?
+
   createdAt DateTime @default(now())
 
   /// A document is shared with a campaign once or not at all.
@@ -626,6 +635,8 @@ model GalleryPicture {
   shownToAll Boolean  @default(false)
   /// Or to these users only. Ids of members; a user who leaves sees nothing.
   shownTo    String[] @default([])
+  /// Mistwarden, 2026-12-23: as CampaignDocument.shownAt.
+  shownAt    Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1238,6 +1249,8 @@ model CombatEvent {
   campaign   Campaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
   groupId    String?
   data       Json
+  /// The copy each member who is no GM was last sent, by user id (services/combatEvents.ts keepTold): never sent whole to anyone. Null on events from before it.
+  told       Json?
   secret     Boolean    @default(false)
   createdAt  DateTime   @default(now())
   updatedAt  DateTime   @updatedAt

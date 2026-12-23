@@ -1,7 +1,8 @@
 // Added for Mistwarden on 2026-12-22.
 /**
  * GET /api/campaigns/:campaignId/log: rolls, combat events and messages in one stream (services/campaignLog.ts).
- * Events and rolls are stored directly, with what services/dice.ts keeps in a roll's breakdown. What the live game stores
+ * Events and rolls are stored directly, with what services/dice.ts keeps in a roll's breakdown; they read as events from
+ * before `CombatEvent.told`, until `tell` sends one to the table as the live game does. What the live game stores
  * and sends is held against this route in websocket/__tests__/roleLeakSweep.integration.test.ts.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -16,6 +17,10 @@ import { toJson } from '../../utils/prisma-json';
 import { decodeMessageCursor } from '../../utils/messageCursor';
 import { EVENT_BATCH, EVENT_ROUNDS } from '../../services/campaignLog';
 import { visibleLog } from '../../services/playerAi';
+import { openCombatEvents, sendCombatEvent } from '../../services/combatEvents';
+import { clearState, setState } from '../../websocket/initiativeState';
+import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
+import type { Server } from 'socket.io';
 
 type Who = 'gm' | 'alice' | 'bob' | 'spec' | 'outsider';
 const WHO: Who[] = ['gm', 'alice', 'bob', 'spec', 'outsider'];
@@ -44,7 +49,7 @@ const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
 const WEAPON = 'Quorble Blade';
 const token = (id: string, name: string, over: Record<string, unknown> = {}) => ({
   id, name, imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [], showHpBar: false,
-  controlledBy: null, characterId: null, position: { x: 1, y: 1 }, hp: null, type: 'npc', ...over,
+  controlledBy: null as string | null, characterId: null, position: { x: 1, y: 1 }, hp: null, type: 'npc', ...over,
 });
 type Token = ReturnType<typeof token>;
 const TOKENS = (): Token[] => [
@@ -506,6 +511,321 @@ describe('what is gone since', () => {
       expect(items.map(idOf)).toEqual([line.id]);
       expect(JSON.stringify(items)).not.toContain(broken.rolls[0]);
     }
+  });
+});
+
+describe('what a member was sent then', () => {
+  const UNKNOWN = { masked: true, name: 'Unknown creature' };
+  /** Changes the stored event as the game does, without a send. */
+  const change = async (id: string, to: (event: CombatEvent) => void) => {
+    const event = (await prisma.combatEvent.findUniqueOrThrow({ where: { id } })).data as unknown as CombatEvent;
+    to(event);
+    await prisma.combatEvent.update({ where: { id }, data: { data: toJson(event) } });
+  };
+  /** Sends the stored event to the table, `online` being connected; what each of those was sent. */
+  const tell = async (id: string, online: Who[] = []) => {
+    const got: Partial<Record<Who, CombatEventSent>> = {};
+    const sockets = online.map((who) => ({ userId: ids[who], role: who === 'gm' ? 'GM' : who === 'spec' ? 'SPECTATOR' : 'PLAYER', campaignId, emit: (_: string, sent: CombatEventSent) => { got[who] = sent; } }));
+    const io = { in: () => ({ fetchSockets: async () => sockets }) } as unknown as Server;
+    await sendCombatEvent(io, campaignId, (await prisma.combatEvent.findUniqueOrThrow({ where: { id } })).data as unknown as CombatEvent);
+    return got;
+  };
+  const sentTo = async (who: Who, id: string) => (await eventOf(who, id))?.event as unknown as CombatEventSent | undefined;
+  const all = async (id: string, readers: Who[] = PLAYERS) => Object.fromEntries(await Promise.all(readers.map(async (who) => [who, await sentTo(who, id)] as const)));
+  const join = (role: 'PLAYER' | 'SPECTATOR' = 'PLAYER') => prisma.campaignMembership.create({ data: { campaignId, userId: ids.outsider, role, characterIds: [] } });
+  const leave = (who: Who) => prisma.campaignMembership.deleteMany({ where: { campaignId, userId: ids[who] } });
+  const roleOf = (who: Who, role: 'GM' | 'PLAYER') => prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids[who] }, data: { role } });
+  const switchTo = (over: { playersSeeTargetNumbers?: boolean; playersSeeDefenses?: boolean; spiritLayerEnabled?: boolean; currentMapId?: string }) => prisma.campaign.update({ where: { id: campaignId }, data: over });
+
+  afterEach(async () => {
+    clearState(campaignId);
+    await switchTo({ playersSeeTargetNumbers: false, playersSeeDefenses: false, spiritLayerEnabled: false });
+    await leave('outsider');
+    await roleOf('gm', 'GM');
+    await roleOf('alice', 'PLAYER');
+  });
+
+  it('is the copy a connected member was sent, kept for one who was offline as well', async () => {
+    const { id, rolls } = await addAttack();
+    const got = await tell(id, ['gm', 'alice']);
+    expect(got.alice).toMatchObject({ actor: { name: 'Orc' } });
+    expect(got.gm).toMatchObject({ targets: [{ ac: 12 }] });
+    // Nothing is left of what it was judged by.
+    await place([]);
+    const { told } = await prisma.combatEvent.findUniqueOrThrow({ where: { id }, select: { told: true } });
+    expect(Object.keys(told as object)).not.toContain(ids.gm);
+    for (const who of PLAYERS) {
+      expect(await sentTo(who, id)).toEqual(got.alice);
+      expect(await rollIdsOf(who, id)).toEqual(rolls);
+    }
+    expect(await sentTo('gm', id)).toEqual(got.gm);
+  });
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['the table shows another map', () => switchTo({ currentMapId: otherMapId })],
+    ['the map is deleted', () => prisma.map.delete({ where: { id: mapId } })],
+    ['its tokens are deleted', () => place([])],
+    ['the target is hidden', () => placeWith('bob', { visible: false })],
+    ['the attacker is renamed', () => placeWith('orc', { name: 'Vashnar' })],
+    ['the attacker\'s name is hidden', () => placeWith('orc', { nameHidden: true })],
+  ])('stays, by the names of then, after %s', async (_, since) => {
+    const { id, rolls } = await addAttack();
+    await tell(id);
+    const then = await all(id);
+    expect(then.spec).toMatchObject({ actor: { name: 'Orc' }, targets: [{ creature: { name: 'Brannoc' }, outcome: 'hit' }] });
+    await since();
+    expect(await all(id)).toEqual(then);
+    for (const who of MEMBERS) expect(await rollIdsOf(who, id)).toEqual(rolls);
+    expect(await sentTo('gm', id)).toMatchObject({ actor: { name: 'Orc' } });
+  });
+
+  it('holds a secret event the GM rolled for a player\'s creature, or without a roll, for that player alone', async () => {
+    const pc = creature('pc', 'Aldra');
+    const rolledByGm = await addAttack({ secret: true, actor: pc });
+    const noRoll = await addAttack({ second: 10, secret: true, actor: pc });
+    await change(noRoll.id, (e) => { delete e.roll; delete e.damage; });
+    for (const { id } of [rolledByGm, noRoll]) {
+      await tell(id);
+      await placeWith('pc', { controlledBy: ids.bob });
+      expect(await sentTo('alice', id)).toMatchObject({ actor: { name: 'Aldra' }, weapon: { name: WEAPON }, secret: true });
+      for (const who of ['bob', 'spec'] as const) {
+        expect(await sentTo(who, id)).toBeUndefined();
+        expect(await rollIdsOf(who, id)).toEqual([]);
+      }
+      expect(await sentTo('gm', id)).toBeDefined();
+      await place(TOKENS());
+    }
+    // The GM's secret dice stay the GM's, as live.
+    expect(await rollIdsOf('alice', rolledByGm.id)).toEqual([]);
+    expect(await rollIdsOf('gm', rolledByGm.id)).toEqual(rolledByGm.rolls);
+  });
+
+  it('keeps an attack on a hidden target with who made it once their creature is handed on, and from its new player', async () => {
+    await placeWith('ghoul', { visible: false });
+    const { id, rolls } = await addAttack({ actor: creature('pc', 'Aldra'), target: creature('ghoul', 'Ghoul'), userId: ids.alice });
+    await tell(id);
+    await place(TOKENS().map((t) => (t.id === 'pc' ? { ...t, controlledBy: ids.bob } : t)));
+    expect(await sentTo('alice', id)).toMatchObject({ actor: { name: 'Aldra' }, targets: [{ creature: UNKNOWN, outcome: 'hit' }] });
+    expect(await rollIdsOf('alice', id)).toEqual(rolls);
+    // The ghoul stands in the open now.
+    for (const who of ['bob', 'spec'] as const) {
+      expect(await sentTo(who, id)).toBeUndefined();
+      expect(await rollIdsOf(who, id)).toEqual([]);
+    }
+    expect(await sentTo('gm', id)).toMatchObject({ targets: [{ creature: { name: 'Ghoul' } }] });
+  });
+
+  it('leaves the total and the DC of a save with the player who was sent them, and gives a new one neither', async () => {
+    const ghoulOf = (sent?: CombatEventSent) => sent!.targets.find((t) => 'tokenId' in t.creature && t.creature.tokenId === 'ghoul')!;
+    await placeWith('ghoul', { controlledBy: ids.alice });
+    const { id, rolls } = await addSave(0, { bob: {}, ghoul: {} });
+    // Without a roll nothing but the copy says whose it was: the GM decided it, by the ability its player picked.
+    const noRoll = await addSave(10, { ghoul: {} });
+    await change(noRoll.id, (e) => { delete e.targets[0].roll; e.targets[0].ability = 'wis'; e.against = { kind: 'dc', dc: 13, ability: 'dex', abilities: ['dex', 'wis'] }; });
+    await tell(id);
+    await tell(noRoll.id);
+    await placeWith('ghoul', { controlledBy: ids.bob });
+    // Bob rolled his own save in the first event; the ghoul's is not his for that.
+    expect(ghoulOf(await sentTo('alice', id))).toMatchObject({ roll: { total: 15 } });
+    expect((await sentTo('alice', id))!.against).toMatchObject({ dc: 13 });
+    expect(await rollIdsOf('alice', id)).toContain(rolls[2]);
+    expect(await sentTo('alice', noRoll.id)).toMatchObject({ against: { dc: 13 }, targets: [{ ability: 'wis' }] });
+    for (const who of ['bob', 'spec'] as const) {
+      expect(ghoulOf(await sentTo(who, id))).toEqual({ creature: expect.objectContaining({ name: 'Ghoul' }), outcome: 'fail' });
+      expect(await rollIdsOf(who, id)).not.toContain(rolls[2]);
+      const sent = (await sentTo(who, noRoll.id))!;
+      expect(sent.against).not.toHaveProperty('dc');
+      expect(sent.targets[0]).not.toHaveProperty('ability');
+    }
+    expect(await rollIdsOf('gm', id)).toEqual(rolls);
+    expect(await sentTo('gm', noRoll.id)).toMatchObject({ against: { dc: 13 }, targets: [{ ability: 'wis' }] });
+  });
+
+  it('gives the new player of a character neither the DC nor the ability picked for a save before', async () => {
+    const { id } = await addSave(0, { pc: {} });
+    await change(id, (e) => { delete e.targets[0].roll; e.targets[0].ability = 'wis'; });
+    await tell(id);
+    await prisma.character.update({ where: { id: pcId }, data: { userId: ids.bob } });
+    await placeWith('pc', { controlledBy: ids.bob });
+    expect((await sentTo('alice', id))!.against).toMatchObject({ dc: 13 });
+    for (const who of ['bob', 'spec'] as const) expect((await sentTo(who, id))!.against).not.toHaveProperty('dc');
+  });
+
+  it('never tells what was kept: a target or a map shown to the table since', async () => {
+    await placeWith('ghoul', { visible: false });
+    const { id } = await addAttack({ target: creature('ghoul', 'Ghoul') });
+    await tell(id);
+    await place(TOKENS());
+    await switchTo({ currentMapId: otherMapId });
+    const elsewhere = await addAttack({ second: 10 });
+    await tell(elsewhere.id);
+    await switchTo({ currentMapId: mapId });
+    for (const event of [id, elsewhere.id]) {
+      for (const who of PLAYERS) {
+        expect(await sentTo(who, event)).toBeUndefined();
+        expect(await rollIdsOf(who, event)).toEqual([]);
+      }
+      expect(await rollIdsOf('gm', event)).toHaveLength(2);
+    }
+  });
+
+  it('stands as last sent for each reader: hidden before the damage, it goes on for the attacker\'s player', async () => {
+    await placeWith('orc', { controlledBy: ids.bob });
+    const { id, rolls } = await addAttack({ stage: 'rolled' });
+    let damage: CombatEvent['damage'];
+    await change(id, (e) => { damage = e.damage; delete e.damage; e.awaitsDamage = true; });
+    await tell(id);
+    await place(TOKENS().map((t) => (t.id === 'orc' ? { ...t, controlledBy: ids.bob } : t.id === 'bob' ? { ...t, visible: false } : t)));
+    await change(id, (e) => { delete e.awaitsDamage; e.damage = damage; e.stage = 'applied'; e.targets[0].damage = { applied: true, amount: 5, defenses: [] }; });
+    await tell(id);
+    expect(await sentTo('bob', id)).toMatchObject({ stage: 'applied', damage: { total: 5 }, targets: [{ creature: UNKNOWN }] });
+    expect(await rollIdsOf('bob', id)).toEqual(rolls);
+    await place(TOKENS());
+    for (const who of ['alice', 'spec'] as const) {
+      const sent = (await sentTo(who, id))!;
+      expect(sent).toMatchObject({ stage: 'rolled', targets: [{ creature: { name: 'Brannoc' }, outcome: 'hit' }] });
+      // It waits no more, so it does not say so.
+      expect(sent).not.toHaveProperty('awaitsDamage');
+      expect(sent).not.toHaveProperty('damage');
+      expect(await rollIdsOf(who, id)).toEqual([rolls[0]]);
+    }
+    expect(await sentTo('gm', id)).toMatchObject({ stage: 'applied' });
+  });
+
+  it('does not ask a player for damage or a save that is over', async () => {
+    const attack = await addAttack({ stage: 'rolled', actor: creature('pc', 'Aldra'), target: creature('ghoul', 'Ghoul'), userId: ids.alice });
+    await change(attack.id, (e) => { delete e.damage; e.awaitsDamage = true; });
+    const save = await addSave(10, { pc: {}, bob: {} });
+    await change(save.id, (e) => { e.stage = 'rolled'; for (const t of e.targets) { delete t.roll; delete t.outcome; t.pending = true; } });
+    for (const { id } of [attack, save]) await tell(id);
+    expect(await sentTo('alice', attack.id)).toMatchObject({ awaitsDamage: true, damageQuestion: {} });
+    expect((await sentTo('alice', save.id))!.targets).toMatchObject([{ pending: true }, { pending: true }]);
+    await change(attack.id, (e) => { delete e.awaitsDamage; });
+    await change(save.id, (e) => { for (const t of e.targets) delete t.pending; });
+    const over = (await sentTo('alice', attack.id))!;
+    expect(over).not.toHaveProperty('awaitsDamage');
+    expect(over).not.toHaveProperty('damageQuestion');
+    for (const t of (await sentTo('alice', save.id))!.targets) expect(t).not.toHaveProperty('pending');
+  });
+
+  it('is one copy for a player with both the attacker and the target', async () => {
+    await placeWith('bob', { controlledBy: ids.alice });
+    const { id, rolls } = await addAttack({ secret: true, actor: creature('pc', 'Aldra'), userId: ids.alice });
+    await tell(id);
+    await place([]);
+    expect(await sentTo('alice', id)).toMatchObject({ actor: { name: 'Aldra' }, targets: [{ creature: { name: 'Brannoc' } }] });
+    expect(await rollIdsOf('alice', id)).toEqual(rolls);
+    for (const who of ['bob', 'spec'] as const) expect(await sentTo(who, id)).toBeUndefined();
+  });
+
+  it('keeps the damage as told where a hidden loss or the defenses are shown later', async () => {
+    const { id } = await addAttack({ stage: 'applied', target: creature('pc', 'Aldra', { characterId: pcId }) });
+    await change(id, (e) => { Object.assign(e.targets[0], { damage: { applied: true, amount: 2, told: 5, defenses: ['resistance'], secret: true }, automatic: [{ result: 'critical', reason: 'Paralyzed', hidden: true }] }); });
+    await tell(id);
+    const then = await all(id);
+    expect(then.alice).toMatchObject({ targets: [{ damage: { amount: 5 } }] });
+    expect(JSON.stringify(then)).not.toMatch(/resistance|Paralyzed/);
+    await switchTo({ playersSeeDefenses: true, playersSeeTargetNumbers: true });
+    await change(id, (e) => { const { damage, automatic } = e.targets[0]; delete damage!.told; delete damage!.secret; delete automatic![0].hidden; });
+    expect(await all(id)).toEqual(then);
+    expect(await sentTo('gm', id)).toMatchObject({ targets: [{ ac: 12, damage: { amount: 2 } }] });
+  });
+
+  it('gives who joins later what every member was sent, and no more', async () => {
+    const open = await addAttack();
+    const secret = await addAttack({ second: 10, secret: true, actor: creature('pc', 'Aldra'), userId: ids.alice });
+    await placeWith('ghoul', { controlledBy: ids.alice, visible: false });
+    const save = await addSave(20, { bob: {}, ghoul: {} });
+    for (const { id } of [open, secret, save]) await tell(id);
+    await place(TOKENS().map((t) => (t.id === 'orc' || t.id === 'ghoul' ? { ...t, controlledBy: ids.outsider } : t)));
+    for (const role of ['PLAYER', 'SPECTATOR'] as const) {
+      await join(role);
+      expect(await sentTo('outsider', open.id)).toEqual(await sentTo('spec', open.id));
+      expect(await rollIdsOf('outsider', open.id)).toEqual(open.rolls);
+      expect(await sentTo('outsider', secret.id)).toBeUndefined();
+      const sent = (await sentTo('outsider', save.id))!;
+      expect(sent.targets.map((t) => t.creature.name)).toEqual(['Brannoc']);
+      expect(sent.against).not.toHaveProperty('dc');
+      expect(await rollIdsOf('outsider', save.id)).not.toContain(save.rolls[2]);
+      await leave('outsider');
+    }
+  });
+
+  it('judges who joins later by the plane the table was on', async () => {
+    // Every player saw the spirit plane then, and nothing of what the orc did beside it.
+    await switchTo({ spiritLayerEnabled: true });
+    const { id } = await addAttack({ target: creature('ghoul', 'Ghoul') });
+    await tell(id);
+    await switchTo({ spiritLayerEnabled: false });
+    await join();
+    for (const who of ['spec', 'outsider'] as const) expect({ who, sent: await sentTo(who, id) }).toEqual({ who, sent: undefined });
+  });
+
+  it('is nothing for a player whose own token was on the spirit plane, though the table was sent it', async () => {
+    await placeWith('bob', { layer: 'spirit' });
+    const { id } = await addAttack({ target: creature('ghoul', 'Ghoul') });
+    await tell(id);
+    await place(TOKENS());
+    expect(await sentTo('bob', id)).toBeUndefined();
+    expect(await sentTo('alice', id)).toBeDefined();
+  });
+
+  it('holds for a player who left and came back, a player made GM, and a GM made player', async () => {
+    const { id } = await addAttack();
+    const secret = await addAttack({ second: 10, secret: true });
+    const own = await addRoll(20, { secret: true });
+    const pcSecret = await addAttack({ second: 30, secret: true, actor: creature('pc', 'Aldra'), userId: ids.alice });
+    for (const event of [id, secret.id, pcSecret.id]) await tell(event);
+    const then = await sentTo('alice', pcSecret.id);
+    expect(then).toBeDefined();
+    await leave('alice');
+    await prisma.campaignMembership.create({ data: { campaignId, userId: ids.alice, role: 'PLAYER', characterIds: [] } });
+    expect(await sentTo('alice', pcSecret.id)).toEqual(then);
+    expect(await sentTo('alice', secret.id)).toBeUndefined();
+
+    await roleOf('alice', 'GM');
+    expect(await sentTo('alice', secret.id)).toMatchObject({ targets: [{ ac: 12 }] });
+    await roleOf('alice', 'PLAYER');
+    expect(await sentTo('alice', secret.id)).toBeUndefined();
+
+    await roleOf('gm', 'PLAYER');
+    expect(await sentTo('gm', id)).toEqual(await sentTo('spec', id));
+    for (const event of [secret.id, pcSecret.id]) expect(await sentTo('gm', event)).toBeUndefined();
+    // Their own secret roll outside an event stays theirs.
+    expect((await read('gm')).items.map(idOf)).toContain(own.id);
+    expect((await read('alice')).items.map(idOf)).not.toContain(own.id);
+  });
+
+  it('is no change to the event: one cleared from the history stays cleared', async () => {
+    const { id } = await addAttack({ updatedAt: at(3) });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { rollHistoryClearedAt: at(100) } });
+    await tell(id);
+    for (const who of MEMBERS) expect(await sentTo(who, id)).toBeUndefined();
+  });
+
+  it('is what a reload sends of an applied event, while an open one is judged as the reader stands now', async () => {
+    const ghoul = creature('ghoul', 'Ghoul');
+    const second = (Date.now() - BASE) / 1000;
+    const applied = await addAttack({ second, stage: 'applied', target: ghoul, turn: ghoul });
+    const open = await addSave(second, { ghoul: {} });
+    await change(open.id, (e) => { e.stage = 'rolled'; delete e.targets[0].roll; delete e.targets[0].outcome; e.targets[0].pending = true; });
+    for (const { id } of [applied, open]) await tell(id);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'orc', turnId: 't1', combatants: [] });
+    await switchTo({ playersSeeTargetNumbers: true });
+    await placeWith('ghoul', { controlledBy: ids.alice });
+    const sent = new Map((await openCombatEvents(campaignId, 'PLAYER', ids.alice)).map((e) => [e.id, e]));
+    expect(sent.get(applied.id)!.targets[0]).not.toHaveProperty('ac');
+    // The creature's new player can answer.
+    expect(sent.get(open.id)).toMatchObject({ against: { dc: 13 }, targets: [{ pending: true }] });
+    expect((await openCombatEvents(campaignId, 'GM', ids.gm)).find((e) => e.id === applied.id)!.targets[0]).toMatchObject({ ac: 12 });
+  });
+
+  it('costs the reading no query per event', async () => {
+    const queries = async () => { const before = mockQueries; await read('bob'); return mockQueries - before; };
+    await tell((await addAttack()).id);
+    const one = await queries();
+    for (let i = 1; i < 20; i += 1) await tell((await addAttack({ second: i * 10 })).id);
+    expect(await queries()).toBe(one);
   });
 });
 

@@ -269,7 +269,10 @@ describe('who is asked', () => {
     await until(() => offersTo('alice').length === 2 && offersTo('gm').length === 2, 'the open cards again');
     for (const card of offersTo('gm')) expect(card).toMatchObject({ eventId, triggerTokenId: 'orc', triggerName: 'Orc', text: "Orc's Fire Bolt hits you." });
     for (const card of offersTo('alice')) expect(card).toMatchObject({ eventId, triggerTokenId: null, triggerName: 'Unknown creature', text: "Unknown creature's attack hits you." });
-    expect(JSON.stringify(heard.alice)).not.toMatch(/Fire Bolt|"orc"/);
+    // The fight's earlier events name the orc: she was told of them while she saw it, and a reload sends them so.
+    const ofThis = heard.alice.filter(([, p]) => [(p as { id?: string }).id, (p as { eventId?: string }).eventId].includes(eventId));
+    expect(ofThis.length).toBeGreaterThan(2);
+    expect(JSON.stringify(ofThis)).not.toMatch(/Fire Bolt|"orc"/);
   });
 
   it('asks nobody whose reaction is used this round: the event goes on at once', async () => {
