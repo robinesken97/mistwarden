@@ -21,6 +21,8 @@ async function press(state: string) {
     await step();
   };
   if (!['calculator', 'secret', 'error', 'menu', 'saved', 'result'].includes(state)) return;
+  // As a finger or a mouse would open them: a window opened so shows no focus ring on its X.
+  document.dispatchEvent(new PointerEvent('pointerdown'));
   await click('[aria-label^="Write a roll"]');
   if (state === 'menu' || state === 'saved') {
     await click('[aria-label="Saved rolls"]');

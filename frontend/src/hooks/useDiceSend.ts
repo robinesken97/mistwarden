@@ -63,8 +63,8 @@ export function useDiceSend({ socket, connected, spectator, paused, user, addLoc
     return () => clearInterval(timer);
   }, [rateLimitCooldown]);
 
-  /** True once the roll is on its way to the server, which is when a secret switch is spent. */
-  const send = (expr: string, { characterName, purpose, secret }: RollFields): boolean => {
+  /** True once the server has accepted the roll, which is when a secret switch is spent: a refused roll leaves it on. */
+  const send = async (expr: string, { characterName, purpose, secret }: RollFields): Promise<boolean> => {
     if (spectator) {
       setError('Spectators watch the dice; they cannot roll.');
       return false;
@@ -103,7 +103,7 @@ export function useDiceSend({ socket, connected, spectator, paused, user, addLoc
     // Only the answer to this roll is this panel's to show: it used to take
     // every `error` on the socket as a refused roll, chat and token refusals
     // included.
-    void socket
+    return socket
       .rollDice({
         expression: expr.trim(),
         characterName: characterName || undefined,
@@ -112,15 +112,15 @@ export function useDiceSend({ socket, connected, spectator, paused, user, addLoc
       })
       .then((answer) => {
         clearPendingRoll();
-        if (answer.ok) return;
+        if (answer.ok) return true;
         setError(answer.error);
         // The server's flood ceiling: wait it out before rolling again.
         if (answer.error.startsWith('Rate limit exceeded') && !isInCooldown.current) {
           isInCooldown.current = true;
           setRateLimitCooldown(20);
         }
+        return false;
       });
-    return true;
   };
 
   return { error, setError, isRolling, setIsRolling, clearPendingRoll, rateLimitCooldown, send };

@@ -341,10 +341,10 @@ export default function DiceRoller({ lineGrid = false, attackInHead = false }: {
 
   /** `saved` is the saved roll whose button was pressed; see rollLabels for what it changes. */
   const rollDice = (expr: string, saved?: DiceMacro) => {
-    // Reset secret roll checkbox after rolling
-    if (send(expr, { ...rollLabels({ characterName, purpose }, saved), secret: isSecret }) && isSecret) {
-      setIsSecret(false);
-    }
+    // Reset the secret switch once the server has taken the roll.
+    void send(expr, { ...rollLabels({ characterName, purpose }, saved), secret: isSecret }).then((accepted) => {
+      if (accepted && isSecret) setIsSecret(false);
+    });
   };
 
   const handleSubmit = (e: FormEvent) => {

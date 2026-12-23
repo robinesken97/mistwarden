@@ -75,6 +75,20 @@ it('shows why its own roll was refused, and lets the next one go', async () => {
   expect(screen.getByRole('button', { name: /^Roll$/ }).hasAttribute('disabled')).toBe(false);
 });
 
+it('keeps the secret switch on for a refused roll and spends it on an accepted one', async () => {
+  rollDice.mockResolvedValueOnce({ ok: false, error: 'Rate limit hit' }).mockResolvedValueOnce({ ok: true, id: 'x' });
+  render(<DiceRoller />);
+  fireEvent.click(screen.getByRole('switch', { name: 'Secret Roll' }));
+
+  roll('1d20');
+  expect(await screen.findByText('Rate limit hit')).toBeTruthy();
+  expect(screen.getByRole('switch', { name: 'Secret Roll' }).getAttribute('aria-checked')).toBe('true');
+
+  roll('1d20');
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Secret Roll' }).getAttribute('aria-checked')).toBe('false'));
+  expect(rollDice.mock.calls.map(([r]) => r.secret)).toEqual([true, true]);
+});
+
 it('does not take another panel\'s refusal as its own', async () => {
   render(<DiceRoller />);
   await waitFor(() => expect(onRolled).not.toBeNull());

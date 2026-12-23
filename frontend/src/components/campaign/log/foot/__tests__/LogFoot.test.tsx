@@ -48,12 +48,16 @@ const foot = (over: { role?: CampaignRole; status?: CampaignStatus; children?: R
 );
 
 const key = (name: string | RegExp) => screen.getByRole('button', { name });
-const calculator = () => fireEvent.click(key(/^Write a roll/));
+const calculator = () => fireEvent.click(key(/^(Write a roll|Calculator)/));
 const type = (label: string, value: string) => fireEvent.change(screen.getByRole('textbox', { name: label }), { target: { value } });
 const sent = () => rollDice.mock.calls.map(([roll]) => roll);
 const rolled = (over: Partial<DiceRolledEvent>): DiceRolledEvent => ({
-  id: 'r', userId: 'me', displayName: 'Me', expression: '1d20+2', result: 12,
-  breakdown: '1d20[10]+2 = 12', timestamp: '2026-12-23T20:00:00Z', secret: true, ...over,
+  userId: 'me', username: 'Me', displayName: 'Me', expression: '2d6+3', result: 13, purpose: null, characterName: null,
+  breakdown: {
+    expression: '2d6+3', formula: '2d6+3', total: 13,
+    rolls: [{ type: 'dice', notation: '2d6', count: 2, sides: 6, results: [4, 6], total: 10 }, { type: 'modifier', value: 3 }],
+  },
+  timestamp: '2026-12-23T20:00:00Z', secret: true, ...over,
 } as DiceRolledEvent);
 const arrive = (roll: DiceRolledEvent) => act(() => { listeners.forEach((cb) => cb(roll)); });
 
@@ -76,10 +80,20 @@ it('sends a dice key with the calculator\'s secret switch, character and purpose
   fireEvent.click(screen.getByRole('switch', { name: 'Secret roll' }));
   calculator();
   // The closed calculator says what it still adds.
-  expect(key('Write a roll: Secret, Character, Purpose set.')).toBeInTheDocument();
+  expect(key('Calculator: secret roll on, 2 things set.')).toBeInTheDocument();
   fireEvent.click(key('d20'));
   await waitFor(() => expect(sent()).toEqual([{ expression: '1d20', characterName: 'Odo', purpose: 'Perception', secret: true }]));
-  expect(key('Write a roll: Character, Purpose set.')).toBeInTheDocument();
+  await waitFor(() => expect(key('Calculator: 2 things set.')).toBeInTheDocument());
+});
+
+it('keeps the secret switch on when the server refuses the roll', async () => {
+  rollDice.mockResolvedValue({ ok: false, error: 'Invalid dice expression.' });
+  foot();
+  calculator();
+  fireEvent.click(screen.getByRole('switch', { name: 'Secret roll' }));
+  fireEvent.click(key('d20'));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Invalid dice expression.');
+  expect(screen.getByRole('switch', { name: 'Secret roll' })).toBeChecked();
 });
 
 it('keeps the message draft and the fields when the calculator opens and closes', () => {
@@ -127,21 +141,29 @@ it('waits out the server\'s rate limit', async () => {
   calculator();
   type('Dice expression', '1d20');
   fireEvent.click(key('Roll'));
-  expect(await screen.findByText('You may roll again in: 20 seconds.')).toBeInTheDocument();
+  // One line: the countdown in place of the server's words.
+  expect(await screen.findByText('Wait 20 s to roll again.')).toBeInTheDocument();
+  expect(screen.queryByText('Rate limit exceeded.')).not.toBeInTheDocument();
   expect(key('Roll')).toBeDisabled();
 });
 
-it('opens the result window for your own secret roll only', () => {
-  foot();
+it('opens the result window for your own secret roll only, until the foot goes', () => {
+  const { unmount } = foot();
   arrive(rolled({ secret: false }));
   arrive(rolled({ userId: 'gm' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   arrive(rolled({}));
   const window_ = screen.getByRole('dialog', { name: 'Secret roll' });
   expect(within(window_).getByText('Hidden from other players. Your DM can still see it.')).toBeInTheDocument();
-  expect(within(window_).getByText('12')).toBeInTheDocument();
+  expect(within(window_).getByText('13')).toBeInTheDocument();
+  expect(within(window_).getByRole('img', { name: 'd6, rolled 4' })).toBeInTheDocument();
+  expect(within(window_).getByRole('img', { name: 'd6, rolled 6' })).toBeInTheDocument();
+  expect(within(window_).getByText('+3')).toBeInTheDocument();
   fireEvent.click(within(window_).getByRole('button', { name: 'Close' }));
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(listeners.size).toBe(1);
+  unmount();
+  expect(listeners.size).toBe(0);
 });
 
 it('rolls a saved roll under its name, and an ability score as 4d6 drop lowest', async () => {
@@ -173,4 +195,15 @@ it('adds and deletes saved rolls in their window', async () => {
   fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
   fireEvent.click(within(screen.getByRole('dialog', { name: 'Delete saved roll' })).getByRole('button', { name: 'Delete' }));
   expect(saved.remove).toHaveBeenCalledWith(saved.macros[0]);
+});
+
+it('loads the saved rolls again for their window and takes the typed formula along', () => {
+  foot();
+  calculator();
+  type('Dice expression', ' 3d8+1 ');
+  saved.load.mockClear();
+  fireEvent.click(screen.getByRole('combobox', { name: 'Saved rolls' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Manage rolls' }));
+  expect(saved.load).toHaveBeenCalledTimes(1);
+  expect(within(screen.getByRole('dialog', { name: 'Saved rolls' })).getByRole('textbox', { name: 'Formula' })).toHaveValue('3d8+1');
 });

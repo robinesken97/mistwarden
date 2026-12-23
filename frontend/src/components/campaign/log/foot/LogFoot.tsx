@@ -63,7 +63,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   /** Every roll from here carries the calculator's secret switch, character and purpose, the dice keys' too. */
   const roll = (expr: string, macro?: DiceMacro) => {
     setExpression(expr);
-    if (send(expr, { ...rollLabels({ characterName, purpose }, macro), secret }) && secret) setSecret(false);
+    void send(expr, { ...rollLabels({ characterName, purpose }, macro), secret }).then((accepted) => { if (accepted && secret) setSecret(false); });
   };
   const submit = (e: FormEvent) => { e.preventDefault(); roll(expression); };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -74,24 +74,31 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
   };
   const clear = () => { setExpression(''); setCharacterName(''); setPurpose(''); setError(null); };
   const pick = (value: string) => {
-    if (value === 'manage') { setManaging(true); return; }
+    // Loaded again each time: a roll saved in another tab, or a first load that failed.
+    if (value === 'manage') { void saved.load(); setManaging(true); return; }
     if (value === 'ability') { roll(ABILITY.expression); return; }
     const macro = saved.macros.find((m) => m.id === value);
     if (macro) roll(macro.expression, macro);
   };
 
-  // What the closed calculator still adds to a dice key's roll.
-  const set = [secret && 'Secret', characterName.trim() && 'Character', purpose.trim() && 'Purpose'].filter(Boolean).join(', ');
-  const calculatorName = !open && set ? `Write a roll: ${set} set.` : 'Write a roll';
+  // What the closed calculator still adds to a dice key's roll: the key shows it, its name says it.
+  const fields = open ? 0 : [characterName, purpose].filter((v) => v.trim()).length;
+  const hidden = !open && secret;
+  const added = [hidden && 'secret roll on', fields > 0 && `${fields} ${fields === 1 ? 'thing' : 'things'} set`].filter(Boolean).join(', ');
+  const calculatorName = added ? `Calculator: ${added}.` : 'Write a roll';
+  const KeyIcon = hidden ? EyeOff : Calculator;
   const note = spectator ? 'You are watching this campaign: the dice are the players’ to roll.' : paused ? 'Session paused: rolls from this tab stay on your own screen.' : null;
 
   return (
     <div className="flex flex-col gap-2 border-t border-hairline px-4 pb-4 pt-3 text-sm">
       {note && <p className={cn('pb-1 text-sm leading-5 text-ink-muted', CAP)}>{note}</p>}
-      {error && <p role="alert" className="text-sm leading-5 text-danger-ink">{error}</p>}
-      {rateLimitCooldown > 0 && (
-        <p className="text-sm leading-5 text-danger-ink">You may roll again in: {rateLimitCooldown} second{rateLimitCooldown !== 1 ? 's' : ''}.</p>
-      )}
+      {rateLimitCooldown > 0 ? (
+        <>
+          <p className="text-sm leading-5 text-danger-ink">Wait {rateLimitCooldown} s to roll again.</p>
+          {/* Said once, not at every tick. */}
+          <span role="alert" className="sr-only">Too many rolls. Wait before you roll again.</span>
+        </>
+      ) : error && <p role="alert" className="text-sm leading-5 text-danger-ink">{error}</p>}
 
       <div role="group" aria-label="Dice" className="grid grid-cols-8 gap-1.5">
         {QUICK_ROLLS.map((die) => (
@@ -110,10 +117,9 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
             aria-pressed={open}
             disabled={spectator}
             onClick={() => setCalculator((v) => !v)}
-            className={cn(KEY, 'text-accent-ink', open ? 'bg-accent-ink/20 ring-1 ring-inset ring-accent-ink' : 'bg-fill')}
+            className={cn(KEY, 'text-accent-ink', open || fields > 0 ? 'bg-accent-ink/20 ring-1 ring-inset ring-accent-ink' : 'bg-fill')}
           >
-            <Calculator className="size-5" aria-hidden="true" />
-            {!open && set && <span data-set aria-hidden="true" className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-accent-ink" />}
+            <KeyIcon className="size-5" aria-hidden="true" />
           </button>
         </Tooltip>
       </div>
@@ -124,7 +130,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
         <form onSubmit={submit} aria-label="Write a roll" className="flex flex-col gap-2">
           <div className="flex gap-2">
             <Input value={expression} onChange={(e) => setExpression(e.target.value)} onKeyDown={onKeyDown} readOnly={isRolling} aria-label="Dice expression" placeholder="2d6+3" autoComplete="off" autoCapitalize="off" spellCheck={false} className={cn(FIELD, 'flex-1 font-mono')} />
-            <Button type="submit" variant="soft-accent" disabled={isRolling || !expression.trim() || rateLimitCooldown > 0} className={cn(SMALL, 'gap-1.5! px-3!')}>
+            <Button type="submit" variant="soft-accent" disabled={isRolling || !expression.trim() || rateLimitCooldown > 0} className={cn(SMALL, 'gap-2! px-3!')}>
               {secret && <EyeOff className="size-4.5 shrink-0" aria-hidden="true" />}
               <span className={CAP}>{secret ? 'Roll secretly' : 'Roll'}</span>
             </Button>
@@ -147,7 +153,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
               value=""
               onPick={pick}
               disabled={isRolling}
-              menuLook={{ align: 'end' }}
+              menuLook={{ align: 'end', tight: true }}
               className={cn(SMALL, 'flex-none px-2.5!')}
               display={(
                 <span className="flex items-center gap-2.5">
@@ -176,7 +182,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
         </form>
       )}
 
-      <SavedRollsWindow open={managing} onClose={() => setManaging(false)} saved={saved} />
+      <SavedRollsWindow open={managing} onClose={() => setManaging(false)} saved={saved} initialExpression={expression} />
       <SecretRollWindow socket={socket} userId={user?.id} gm={gm} />
     </div>
   );

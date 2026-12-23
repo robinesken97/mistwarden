@@ -1,12 +1,14 @@
 // "Manage rolls" (sketch leiste-neu, board 4d): the saved rolls as rows, and the form that adds one or changes one.
-import { useState, type KeyboardEvent } from 'react';
-import { Ellipsis, List, Pencil, Trash2 } from 'lucide-react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { Ellipsis, List, Loader2, Pencil, Trash2 } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Row } from '@/components/ui/Row';
 import { BlockHeader } from '@/components/ui/Block';
 import { PartsLine } from '@/components/ui/TermParts';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { cn } from '@/utils/cn';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { useDiceMacros } from '@/hooks/useDiceMacros';
@@ -25,13 +27,21 @@ interface Props {
   open: boolean;
   onClose: () => void;
   saved: ReturnType<typeof useDiceMacros>;
+  /** What stands in the dice field, so "Manage rolls" saves it without typing it again. */
+  initialExpression: string;
 }
 
-export default function SavedRollsWindow({ open, onClose, saved }: Props) {
-  const { macros, error, saving, add, update, remove, setError } = saved;
+export default function SavedRollsWindow({ open, onClose, saved, initialExpression }: Props) {
+  const { macros, loading, error, saving, add, update, remove, setError } = saved;
   const [fields, setFields] = useState(EMPTY);
   const [editing, setEditing] = useState<DiceMacro | null>(null);
   const [doomed, setDoomed] = useState<DiceMacro | null>(null);
+
+  const { ref: scrollRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
+
+  useEffect(() => {
+    if (open) setFields({ ...EMPTY, expression: initialExpression.trim() });
+  }, [open, initialExpression]);
 
   const reset = () => { setEditing(null); setFields(EMPTY); setError(null); };
   const close = () => { reset(); onClose(); };
@@ -55,10 +65,29 @@ export default function SavedRollsWindow({ open, onClose, saved }: Props) {
   return (
     <>
       <Modal open={open} onClose={close} title="Saved rolls" icon={List} panelClassName="w-full max-w-sm p-u16 border-float-edge bg-surface"
-        footer={<Button type="button" variant="soft-accent" className="w-full text-sm!" onClick={close}>Done</Button>}>
-        {/* The head keeps its line, 16 px under its words (design rules, groups in dialogs). */}
-        <div className="-mx-u16 -mt-u8 flex flex-col border-t border-hairline px-u16 pt-u24">
-          {error && <p className="mb-u12 text-sm leading-5 text-danger-ink" role="alert">{error}</p>}
+        fitContent
+        footer={(
+          // Add and Done stay in sight; the rolls and the form scroll above them.
+          // px-0!: the footer pads its direct children on a phone, which is meant for buttons, not for this wrapper.
+          <div className="flex w-full flex-col gap-u16 px-0!">
+            <div className="flex gap-u8">
+              {editing && <Button type="button" variant="soft" className="flex-1" onClick={reset}>Cancel</Button>}
+              <Button type="button" variant="soft" className="flex-1 disabled:bg-fill-on disabled:text-ink-muted disabled:opacity-100!" disabled={!ready} loading={saving} onClick={() => void save()}>
+                {editing ? 'Save' : 'Add'}
+              </Button>
+            </div>
+            <Button type="button" variant="soft-accent" className="w-full" onClick={close}>Done</Button>
+          </div>
+        )}>
+        {/* -mt-u16: the head's own gap, so a group head brings its 28 px inside the scroll area. */}
+        <div ref={scrollRef} className={cn('-mx-u16 -mt-u16 flex min-h-0 flex-col overflow-y-auto px-u16', scrollFade(more, { axis: 'y' }))}>
+          {error && <p className="pt-u16 text-sm leading-5 text-danger-ink" role="alert">{error}</p>}
+          {loading && macros.length === 0 && (
+            <p className="flex items-center gap-u8 pt-u16 text-sm leading-5 text-ink-muted" role="status">
+              <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+              Loading your rolls.
+            </p>
+          )}
           {macros.length > 0 && (
             <div className="row-group">
               <BlockHeader as="div" tone="sub" count={macros.length}>Your rolls</BlockHeader>
@@ -106,12 +135,6 @@ export default function SavedRollsWindow({ open, onClose, saved }: Props) {
                   />
                 </label>
               ))}
-              <div className="-mt-2 flex gap-u8">
-                {editing && <Button type="button" variant="soft" className="flex-1 text-sm!" onClick={reset}>Cancel</Button>}
-                <Button type="button" variant="soft" className="flex-1 text-sm!" disabled={!ready} loading={saving} onClick={() => void save()}>
-                  {editing ? 'Save' : 'Add'}
-                </Button>
-              </div>
             </div>
           </div>
         </div>
