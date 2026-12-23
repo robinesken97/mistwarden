@@ -17,7 +17,8 @@ import { Loader2, Wand, X } from 'lucide-react';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
-import { PHONE_SHEET_EDGES, SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
+import { PHONE_SHEET_EDGES, SHEET_MAX_HEIGHT_CLASS, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES } from '@/constants/layout';
+import { useMediaQuery } from '@/hooks/useMediaQuery';
 import Markdown from '@/components/common/Markdown';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
 import { ButtonRow, Seg } from './map/cardParts';
@@ -74,6 +75,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
   const [busy, setBusy] = useState<'write' | 'save' | null>(null);
   const [status, setStatus] = useState<{ error: boolean; text: string } | null>(null);
   const [height, setHeight] = useState<SheetHeight>('half');
+  const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const openNote = useOpenNote((s) => s.note);
   // A phone's sheet closes itself (Escape, its handle, Back).
   useDismiss(open && !phone, root, onClose, button);
@@ -168,7 +170,7 @@ export default function AiWriteCard({ open, onClose, campaignId, phone, root, bu
         height={height}
         onHeightChange={setHeight}
         onClose={onClose}
-        edges={PHONE_SHEET_EDGES}
+        edges={sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES}
       >
         <div className="flex flex-col gap-2 px-4 pb-4">{body}</div>
       </BottomSheet>

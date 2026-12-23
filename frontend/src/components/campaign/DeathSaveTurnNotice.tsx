@@ -59,7 +59,8 @@ export function useNoticeSlot(): HTMLElement | null {
 export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
   const slot = useNoticeSlot();
   if (!slot) return null;
-  return createPortal(<div className={slot === panelSlot ? 'px-3 pt-3' : undefined} style={sheetAccentVariables(themeColor)} {...data}>{children}</div>, slot);
+  // Alone in its slot, a card may be held below its height (its rows scroll); several keep theirs and the stack scrolls.
+  return createPortal(<div className={cn('flex flex-col only:min-h-0', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>{children}</div>, slot);
 }
 
 /**
@@ -83,12 +84,12 @@ export function TableNoticeHost() {
   return (
     <FloatingLayer>
       <div
-        className={`pointer-events-none fixed inset-x-0 ${edges} z-50 flex items-start justify-center px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]`}
+        className={`pointer-events-none fixed inset-x-0 ${edges} z-50 flex items-start justify-center px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem] ${cover.top ? 'max-lg:short:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-lg:short:pl-2 max-lg:short:pr-[max(0.5rem,env(safe-area-inset-right))]' : ''}`}
         style={{ marginTop: clear(cover.top), marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: cover.left || undefined }}
       >
         <div className="pointer-events-auto flex max-h-full w-full max-w-[48rem] flex-col has-[>div>:empty]:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
           <div className="-mx-3 -mb-3 flex min-h-0 flex-col-reverse overflow-y-auto px-3 pb-3">
-            <div ref={setFloatSlot} className="flex shrink-0 flex-col gap-2" />
+            <div ref={setFloatSlot} className="flex flex-col gap-2 has-[>:only-child]:min-h-0" />
           </div>
         </div>
       </div>

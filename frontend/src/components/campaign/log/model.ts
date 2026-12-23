@@ -109,7 +109,8 @@ export interface LogName { text: string; hidden?: true; term?: true }
 
 export type LogRing =
   /** `token` null: not among the tokens this viewer was sent (masked, gone, another map): the neutral ring with the name's letter. */
-  | { kind: 'creature'; token: Token | null }
+  /** `player`: no token, but a player's own roll: their ring, as over their messages. */
+  | { kind: 'creature'; token: Token | null; player?: true }
   /** `tone`: the ring's colour, by what the spell does. */
   | { kind: 'symbol'; symbol: LogSymbol; tone: SpellKind };
 

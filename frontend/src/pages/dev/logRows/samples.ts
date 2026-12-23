@@ -2,7 +2,7 @@
 // Log entries typed by hand from the approved sketch (nacht/skizzen/log-a6), for the dev page and the component tests.
 
 import type { Token } from '@/types';
-import type { LogBlock, LogDetails, LogDie, LogEntry, LogRing, LogRollLine, LogRow, LogTerm } from '@/components/campaign/log/model';
+import type { LogBlock, LogDetails, LogDie, LogEntry, LogNote, LogRing, LogRollLine, LogRow, LogTerm } from '@/components/campaign/log/model';
 import type { DamageType } from '@/utils/rules/effects/model';
 
 const token = (name: string, type: 'player' | 'npc', disposition: 'hostile' | null = null) => ({ name, type, disposition }) as unknown as Token;
@@ -45,10 +45,10 @@ const fireball = (key: string) => row(key, spellRing('Fireball'), 'Fireball', {
   result: damage(28, ['fire']),
   details: check('damage', roll([term(fireDice, null, 'fire')], 28, '8d6'), [{ kind: 'onSuccess', damage: 'half', abilities: ['dex'] }]),
 });
-const saved = (key: string, ring: LogRing, name: string, face: number, bonus: number, passed: boolean, taken: number, rest: Partial<LogRow> = {}, why = '') => row(key, ring, name, {
+const saved = (key: string, ring: LogRing, name: string, face: number, bonus: number, passed: boolean, taken: number, rest: Partial<LogRow> = {}, note: LogNote | null = null) => row(key, ring, name, {
   middle: die(face, face + bonus, passed ? 'Success' : 'Fail', face === 1 ? 'fumble' : face === 20 ? 'critical' : undefined, {}, passed ? 'success' : 'danger'),
   result: damage(taken, ['fire']),
-  details: check('save', roll([term([d(20, face)], bonus)], face + bonus), why ? [{ kind: 'reaction', text: why }] : []),
+  details: check('save', roll([term([d(20, face)], bonus)], face + bonus), note ? [note] : []),
   ...rest,
 });
 
@@ -111,9 +111,9 @@ export const EVENING: LogBlock[] = [
       middle: die(14, '+5', 'bonus'), result: total(19), details: check('roll', roll([term([d(20, 14)], 5)], 19)),
     })], { dmOnly: true }),
     entry('fireball', [
-      saved('skarn-fire', creature('Skarn'), 'Skarn', 9, 2, false, 28, { states: [DOWN] }, 'Takes all 28 and goes down'),
-      saved('imp-fire', creature('Imp'), 'Imp', 15, 3, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }] }, 'Immune to fire, takes 0'),
-      saved('odo-fire', pc('Odo'), 'Odo', 14, 3, true, 7, { second: [{ kind: 'mark', mark: 'resistance' }] }, '28, halved by the save, halved by resistance'),
+      saved('skarn-fire', creature('Skarn'), 'Skarn', 9, 2, false, 28, { states: [DOWN] }, { kind: 'took', amount: 28, rolled: 28, marks: [], type: 'fire', down: 'down' }),
+      saved('imp-fire', creature('Imp'), 'Imp', 15, 3, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }] }, { kind: 'took', amount: 0, rolled: 28, marks: ['immunity'], type: 'fire', down: null }),
+      saved('odo-fire', pc('Odo'), 'Odo', 14, 3, true, 7, { second: [{ kind: 'mark', mark: 'resistance' }] }, { kind: 'took', amount: 7, rolled: 28, marks: ['half', 'resistance'], type: 'fire', down: null }),
     ], { head: fireball('fireball-head') }),
   ], { damage: { total: 35, type: 'fire' }, heal: null }),
   group('tamsin-bolt', 'Tamsin', pc('Tamsin'), '20:19', [entry('guiding', [row('guiding', creature('Bandit Captain'), 'Bandit Captain', {

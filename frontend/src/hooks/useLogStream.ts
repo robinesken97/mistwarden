@@ -363,7 +363,8 @@ export function useLogStream(campaignId: string | undefined) {
   }, [rolls, held.events, since, userId, isGm, showSecret]);
 
   const tokens = useTokenLooks();
-  const viewer = useMemo((): LogViewer => ({ isGm, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, userId, userRole) }), [isGm, tokens, userId, userRole]);
+  const players = useMemo(() => new Set(campaign?.memberships?.filter((m) => m.role === CampaignRole.PLAYER).map((m) => m.userId)), [campaign?.memberships]);
+  const viewer = useMemo((): LogViewer => ({ isGm, players, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, userId, userRole) }), [isGm, players, tokens, userId, userRole]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys kept belong to one scope's log
   const kept = useMemo(() => new Map<string, string>(), [scope]);
   const { notSent, sentAs } = state;

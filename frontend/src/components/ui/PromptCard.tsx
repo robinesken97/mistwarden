@@ -84,9 +84,9 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
   return (
     <section
       aria-label={label ?? title}
-      className={cn('float-edge flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
+      className={cn('float-edge flex min-h-0 flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]', className)}
     >
-      <div className="flex min-h-10 items-center gap-3">
+      <div className="flex min-h-10 shrink-0 items-center gap-3">
         <TitleTile icon={icon} />
         <h2 className={cn('m-0 min-w-0 flex-1 break-words leading-[26px]', CARD_TITLE_CLASS, CAP)}>{title}</h2>
         {countdown && <Countdown {...countdown} />}
@@ -95,16 +95,19 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
           ink from the head's tile to the lead's capitals (Robin 18.12.: more air under the title, one step from the 15 the tile left; the title's
           baseline is 31.5 px above them at 24 px, 33 at 20; it was 24 nominal, 19.5 before that). The lead's own words are semibold full ink (who accent, what bold) over the muted
           14 px regular note: it reads as the card's sub-head (Robin 18.12., 03: "Maren casts ..." did not stand out from the sentence below). */}
-      <div className="mt-2"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
-      {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
-      {row && <ul className={cn(ruled ? '-mt-1 -mb-1 border-b border-hairline' : leadAir ? '-mt-1 -mb-2.5' : '-my-2.5')}>{row}</ul>}
+      {/* A card held to less than its height (a waiting card on a phone) keeps its title and buttons: a list that scrolls in itself (data-scroll) gives way first, then all between them. The margins the rows reach out with stand here, outside the scroll. */}
+      <div className={cn('-mx-2 flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain px-2', !row ? '-mb-1 pb-1' : ruled ? '-mb-1' : '-mb-2.5')}>
+        <div className="mt-2 shrink-0"><RowText title={<span className="font-semibold text-ink">{lead}</span>} line={note} /></div>
+        {/* Ruled: a hairline over the first row and one over the action row at the list's end (ui-design-rules §2), 12 px of air on both sides of it. */}
+        {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
+      </div>
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
-      <div className={cn('grid gap-3', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
+      <div className={cn('grid shrink-0 gap-3', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
         <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
         {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
       </div>
       {/* The notes under the buttons: 12 px of ink from them, not the card's 16, and from each other. */}
-      {children && <div className="-mt-1 flex flex-col gap-3">{children}</div>}
+      {children && <div className="-mt-1 flex shrink-0 flex-col gap-3">{children}</div>}
     </section>
   );
 }
