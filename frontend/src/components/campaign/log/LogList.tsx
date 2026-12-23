@@ -32,6 +32,9 @@ const QUIET_LINE = 'text-center text-sm leading-5 text-balance text-ink-muted';
 /** What the list can hold the reader by, top to bottom. */
 const ANCHORS = '[data-log-row], [data-log-message], [data-log-system], [data-log-turn], [data-log-round]';
 
+/** How far down the content an element stands: scrolling alone does not change it. */
+const offsetOf = (scroller: Element, el: Element) => el.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+
 /** The first of them under the list's top edge and how far under it: what a reader scrolled up looks at. */
 function anchorOf(scroller: Element, content: Element) {
   const edge = scroller.getBoundingClientRect().top;
@@ -44,7 +47,7 @@ function anchorOf(scroller: Element, content: Element) {
     else to = mid;
   }
   const el = all[from];
-  return el ? { el, top: el.getBoundingClientRect().top - edge } : null;
+  return el ? { el, offset: offsetOf(scroller, el) } : null;
 }
 
 /** When the newest entry shown was made. */
@@ -101,7 +104,14 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
     const el = scroller.current;
     const held = anchor.current;
     if (atEnd.current) toEnd();
-    else if (el && held?.el.isConnected) el.scrollTop += held.el.getBoundingClientRect().top - el.getBoundingClientRect().top - held.top;
+    else if (el && held?.el.isConnected) {
+      const offset = offsetOf(el, held.el);
+      const moved = offset - held.offset;
+      // Only when something moved: writing the place stops a finger's momentum on an iPad.
+      if (Math.abs(moved) < 0.5) return;
+      held.offset = offset;
+      el.scrollTop += moved;
+    }
   }, [toEnd]);
 
   useLayoutEffect(() => {

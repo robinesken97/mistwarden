@@ -137,6 +137,18 @@ describe('the log list', () => {
     expect(el.scrollTop).toBe(130 + 80);
   });
 
+  it('does not touch the place while the reader scrolls and nothing over it moved, nor undo a scroll not yet told', () => {
+    const { el, scrollTo } = list({ blocks: blocks('abcde') });
+    scrollTo(130);
+    const write = vi.spyOn(el, 'scrollTop', 'set');
+    grow(el, 'e', 60);
+    expect(write).not.toHaveBeenCalled();
+    write.mockRestore();
+    el.scrollTop = 160; // the finger, before its scroll event
+    grow(el, 'a', 80);
+    expect(el.scrollTop).toBe(160 + 80);
+  });
+
   it('leaves a row the reader just opened where they pressed it', () => {
     const { el } = list({ blocks: [...EVENING, ...blocks('abcd')] });
     const before = el.scrollTop;
