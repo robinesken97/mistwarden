@@ -75,7 +75,10 @@ function Figure({ name, value, min = MIN_BONUS_OVERRIDE, max = MAX_BONUS_OVERRID
     if (!editing && refocus.current) {
       refocus.current = false;
       button.current?.focus();
+      // The number was just typed: its breakdown would only cover the row above.
+      onPress?.();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the field closes
   }, [editing]);
 
   // Only a changed number is written: opening and leaving a field would mark the row as typed.
@@ -294,7 +297,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
           );
         })}
       </div>
-      {warnings('saves', saves)}
+      {saves.some((row) => row.implausible) && <div className="mt-2">{warnings('saves', saves)}</div>}
 
       <BlockHeader tone="sub" className="[--sub-gap:.11rem] @min-[30rem]:[--sub-gap:.155rem]">Skills</BlockHeader>
       {/* One list; where two columns fit, its 18 skills run down nine rows each, so the lines cross both. */}

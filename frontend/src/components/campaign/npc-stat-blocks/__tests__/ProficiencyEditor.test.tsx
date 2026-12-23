@@ -206,6 +206,18 @@ describe('ProficiencyEditor', () => {
     expect(screen.getByRole('tooltip')).toHaveTextContent('INT');
   });
 
+  it('shows no parts over a number that was just typed', () => {
+    vi.useFakeTimers();
+    setup();
+    press(/^Stealth bonus/);
+    const input = screen.getByRole('spinbutton');
+    fireEvent.change(input, { target: { value: '9' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    wait(1000);
+    expect(screen.getByRole('button', { name: /^Stealth bonus/ })).toHaveFocus();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('shows no parts while a number is being typed, by focus or by hover', () => {
     vi.useFakeTimers();
     setup();
