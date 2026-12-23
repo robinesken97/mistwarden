@@ -43,7 +43,7 @@ import { cn } from '@/utils/cn';
 import SheetRow, { SheetRowButton, type SheetDetails } from '../../SheetRow';
 import type { OpenRow } from '../../types';
 import {
-  PLUS, attackLine, damageLines, diceGroups, firstRollable, lacksMark, optionParts, riderAdds, riderFact, riderSpends, riderState, twoHanded,
+  PLUS, attackLine, damageLines, firstRollable, lacksMark, optionParts, riderAdds, riderFact, riderSpends, riderState, twoHanded,
   HELD, type DamageLine, weaponRoll,
 } from './model';
 
@@ -96,20 +96,24 @@ const DIM = 'opacity-[.42]';
 const formatBonus = (bonus: number): string => (bonus >= 0 ? `+${bonus}` : `${bonus}`);
 
 /** One die and its dice, in a line of two or three. Without a handler (view only) the die is a muted drawing, no button. */
-function RollBlock({ expression, groups, onRoll, attrs, label, symbol, dim, disabled, first }: {
-  expression: string; groups: DiceGroup[]; onRoll?: () => void; attrs?: object; label: string; symbol?: ReactNode; dim: boolean; disabled: boolean; first?: boolean;
+function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, dim, disabled, first, lit }: {
+  expression: string; groups: DiceGroup[]; /** A named line's name, a critical hit's word. */ caption?: string; onRoll?: () => void; attrs?: object; label: string; symbol?: ReactNode; dim: boolean; disabled: boolean; first?: boolean; /** On the opened attack's lighter surface. */ lit: boolean;
 }) {
   const face = dieForExpression(expression);
   return (
     <div className={cn('flex min-h-10 min-w-0 items-center', first ? 'gap-3' : 'gap-2')}>
       {onRoll || disabled ? (
-        <DieButton expression={expression} symbol={symbol} aria-label={`Roll ${label}`} {...attrs} disabled={disabled} onClick={onRoll} className={cn(DIE, dim && DIM)} />
+        <DieButton expression={expression} symbol={symbol} aria-label={`Roll ${label}`} {...attrs} disabled={disabled} onClick={onRoll} className={cn(DIE, lit && 'bg-hover!', dim && DIM)} />
       ) : (
         <span className={cn('grid size-10 shrink-0 place-items-center text-ink-muted', dim && DIM)}>
           {face === null ? symbol : <DieIcon face={face} size={24} className="text-ink-muted!" />}
         </span>
       )}
-      <DiceTerm groups={groups} size={16} tap={false} className={cn('min-w-0 text-base', PLUS, dim && '[&_*]:text-ink-muted!')} />
+      {/* The caption stands under the line, not as a group's source: the line stays one run of dice. */}
+      <span className="flex min-w-0 flex-col gap-3">
+        <DiceTerm groups={groups} size={16} tap={false} className={cn('min-w-0 text-base [text-box:trim-both_cap_alphabetic]', PLUS, dim && '[&_*]:text-ink-muted!')} />
+        {caption && <span className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{caption}</span>}
+      </span>
     </div>
   );
 }
@@ -187,6 +191,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     return answer.then((ok) => { if (ok) made(); return ok; });
   };
 
+  const open = p.openRow.key === p.rowKey;
   const lines = damageLines(attack);
   const firstLine = firstRollable(lines);
   // Auto, a hit: the damage is rolled once for each attack roll, with the riders that are on.
@@ -203,7 +208,7 @@ export default function AttackBlock(p: AttackBlockProps) {
     ...toHitDice.filter((d) => !d.dice.startsWith('-')).map((d) => ({ expression: d.dice, symbol: <span className="text-brand-ink"><SpellMark name={d.label} sheet={sheet} /></span> })),
   ];
   const toHitBlock = (
-    <RollBlock key="hit" first expression={expression} groups={toHitGroups} label={`${attack.name}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
+    <RollBlock key="hit" first lit={open} expression={expression} groups={toHitGroups} label={`${attack.name}: to hit ${formatBonus(toHit)}`} dim={dim} disabled={locked}
       onRoll={onRollAttack ? () => void onRollAttack(expression, purpose) : undefined}
       // The press-and-hold roll menu reads the roll's attributes; no callout or text selection under the finger.
       attrs={onRollAttack ? { className: 'select-none [-webkit-touch-callout:none]', ...rollTarget(expression, purpose, 'FIFTH_EDITION', undefined, reachAndRange, p.hints?.length ? { terms: [], notes: [], hints: p.hints } : undefined) } : undefined} />
@@ -220,11 +225,14 @@ export default function AttackBlock(p: AttackBlockProps) {
       );
     }
     const rolled = rolledLine(line);
-    const groups = diceGroups(rolled, attack.name, line.label, crit);
+    // A fixed figure's damage symbol is the square's: not said twice (sketch: the fist's "5").
+    const fixed = dieForExpression(rolled.expression) === null;
+    const groups = fixed ? rolled.damageParts.map((g) => ({ ...g, type: undefined })) : rolled.damageParts;
+    const caption = [line.label, crit ? CRIT_WORD : undefined].filter(Boolean).join(', ') || undefined;
     const word = `${crit ? `${CRIT_WORD} ` : ''}${line.label ?? 'damage'} ${rolled.expression}`;
     const type = readDamageType(rolled.damageParts[0]?.type ?? undefined);
     return (
-      <RollBlock key={key} expression={rolled.expression} groups={groups} label={`${attack.name}: ${word}`} dim={dim} disabled={locked}
+      <RollBlock key={key} lit={open} expression={rolled.expression} groups={groups} caption={caption} label={`${attack.name}: ${word}`} dim={dim} disabled={locked}
         symbol={type && <DamageTypeIcon type={type} size={18} />}
         onRoll={onRollDamage ? () => void rollDamage(rolled, line.label) : undefined}
         attrs={{ title: `Click to roll ${line.label ?? 'damage'}: ${rolled.expression}`, ...sheetRoll }} />
@@ -234,7 +242,6 @@ export default function AttackBlock(p: AttackBlockProps) {
 
   const facts = attackLine(attack);
   const parts: ReactNode[] = [...facts, ...(p.reason ? [<span key="reason" className="text-warning-ink">{p.reason}</span>] : [])];
-  const open = p.openRow.key === p.rowKey;
   const prose = [attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ');
   const active = [...shown.filter(isOn), ...optionRiders];
   const details: SheetDetails = {
@@ -245,22 +252,27 @@ export default function AttackBlock(p: AttackBlockProps) {
     text: prose || undefined,
     // Parts is its own paragraph, so it cannot stand in `text`'s.
     actions: derived && first && diceExpressionProblem(first.roll) === null ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-3">
             <Parts group={{ terms: toHitTerms(derived, onOffers.filter((o) => o.toHit !== 0).map((o) => optionTerm(o.name, o.toHit))), dice: derived.toHitDice.map((d) => ({ label: d.label, dice: d.dice.startsWith('-') ? d.dice : `+${d.dice}` })) }} lead="To hit" />
             <Parts group={{ terms: damageTerms(crit ? critExpression(first.roll, critDice) : first.roll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), 'weapon'), dice: [...riderDiceOf(active.filter((r) => r.effectId), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, first.roll) }} lead="Damage" />
           </div>
     ) : undefined,
   };
 
+  const switches = offers.length + (quiet ? 0 : menu.length) + shown.length + held.length > 0;
   return (
-    <div data-attack-entry={attack.name} className="border-hairline pb-3 last:pb-0 has-[[role=switch]]:pb-1! [[data-attack-entry]+&]:border-t">
-      <SheetRow symbol={<SymbolGlyph src={p.glyph} />} tone="plain" title={itemDisplayName(attack.name)} parts={parts} dim={dim}
-        details={details} open={open} onToggle={() => p.openRow.toggle(p.rowKey)} />
+    // Opened, the whole attack stands on the lighter surface: it brings its own space, and no hairline runs beside it.
+    <div data-attack-entry={attack.name} data-attack-open={open || undefined}
+      className={cn('border-hairline pb-3 [[data-attack-entry]+&]:border-t', open && 'flow-root border-t-0! pb-0! last:pb-1! [&+[data-attack-entry]]:border-t-transparent')}>
+      <SheetRow symbol={<SymbolGlyph src={p.glyph} />} title={itemDisplayName(attack.name)} parts={parts} dim={dim} mark={attack.properties?.includes('bonus action') ? 'bonus' : undefined}
+        details={details} open={open} onToggle={() => p.openRow.toggle(p.rowKey)}>
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}
-      <div className="flex flex-wrap items-start gap-2 [&>*+*]:border-l [&>*+*]:border-hairline [&>*+*]:pl-2 max-[374px]:flex-col max-[374px]:gap-1 max-[374px]:[&>*+*]:border-l-0 max-[374px]:[&>*+*]:pl-0">
+      {/* The hairline sits in the 17 px before the damage column: where the column wraps, it falls outside the clip and no line starts a row. */}
+      <div className="flex flex-wrap items-start gap-x-[1.0625rem] gap-y-2 [clip-path:inset(-0.25rem)]">
         {toHitBlock}
-        {/* Dice with sources under them need the whole width: the column then stands under to hit. */}
-        {lines.length > 0 && <div className={cn('flex min-w-0 flex-col gap-2', addedDamage.length || active.length ? 'basis-full border-l-0! pl-0!' : 'flex-[1_1_11rem]')}>{lines.map((line, i) => damageBlock(line, i))}</div>}
+        {lines.length > 0 && (
+          <div className="relative flex min-w-0 flex-[1_1_auto] flex-col gap-2 before:absolute before:inset-y-0 before:-left-[0.5625rem] before:w-px before:bg-hairline">{lines.map((line, i) => damageBlock(line, i))}</div>
+        )}
       </div>
       {critNotes.map((line) => <p key={line} className="mt-2 text-sm text-ink-muted">{line}</p>)}
       {hit && firstLine && onRollDamage && (
@@ -268,6 +280,8 @@ export default function AttackBlock(p: AttackBlockProps) {
           <AutomationHint ruleKey="attackDamage">{hit.then === 'offer' ? 'Roll the damage if it hits.' : 'A hit: the app rolled the damage.'}</AutomationHint>
         </div>
       )}
+      {switches && (
+      <div className="mt-2 -mb-2 flex flex-col gap-1">
       {offers.map((o) => (
         <Switch key={o.name} name={o.name} quiet={quiet} symbol={<StateIcon name={o.reckless ? 'raging' : 'target'} size={20} />}
           line={[...optionParts(o), ...(o.reckless && (reckless!.held ? HELD : reckless!.refused) ? [<span key="off" className="text-warning-ink">{reckless!.held ? HELD : reckless!.refused}</span>] : [])]}>
@@ -275,7 +289,8 @@ export default function AttackBlock(p: AttackBlockProps) {
             onChange={(next) => (o.reckless ? reckless!.set(next) : setOptionOn({ ...optionOn, [o.name]: next }))} />
         </Switch>
       ))}
-      {menu.map((o) => (
+      {/* Who only looks sees no row for what could be added (a smite). */}
+      {!quiet && menu.map((o) => (
         <Addable key={o.name} quiet={quiet} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
           pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
           used={usedUp(o.name, o.rider.oncePer) ? (turnKey === null ? 'Used' : 'Used this turn') : notNow(o.name) ? 'Not your turn' : null}
@@ -301,6 +316,9 @@ export default function AttackBlock(p: AttackBlockProps) {
           </Switch>
         );
       })}
+      </div>
+      )}
+      </SheetRow>
     </div>
   );
 }
@@ -323,8 +341,8 @@ function SpellMark({ name, sheet, size = 'inline-block size-4' }: { name: string
 /** One switch under an attack (sketch `.opt`): ring, name, its facts, the control at the end. */
 function Switch({ name, symbol, line, quiet, children }: { name: string; symbol: ReactNode; line?: ReactNode[]; quiet: boolean; children: ReactNode }) {
   return (
-    <Row data-attack-switch={name} title={name} className="[&_.row-title]:text-sm! [&_.row-title]:font-semibold! [--row-air:0.5rem] first:mt-2"
-      lead={<span className="grid size-10 place-items-center rounded-full border-[1.5px] border-ring-plain text-ink [&>*]:max-size-5">{symbol}</span>}
+    <Row data-attack-switch={name} title={name} className="min-h-11! py-0! [&_.row-title]:text-sm! [&_.row-title]:font-semibold!"
+      lead={<span className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary [&>*]:max-size-5">{symbol}</span>}
       line={line?.length ? <span className="library-row-parts">{line.map((part, i) => <span key={i}>{part}</span>)}</span> : undefined}
       trailing={quiet ? undefined : children} />
   );

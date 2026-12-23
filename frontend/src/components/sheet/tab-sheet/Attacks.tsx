@@ -72,7 +72,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   return (
     <RowGroup title="Attacks" data-sheet-attacks="">
       {core.onOwnPage && core.locked && <AutomationHint ruleKey="equipSlots">Your own attacks are out of use until you revert from {core.held!.name}.</AutomationHint>}
-      {rows.length === 0 && <p className="text-sm text-ink-muted">No attacks recorded.</p>}
+      {rows.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
       {rows.map(({ attack, worked, key, index, ringed }) => {
         const pickKey = `${characterId}:${key}`;
         return (

@@ -130,6 +130,19 @@ describe('Attacks', () => {
     expect(screen.getByText('Greatsword')).toBeTruthy();
     expect(screen.getByText('Longbow')).toBeTruthy();
   });
+
+  it('marks an off-hand attack on its ring and keeps the words off its line', () => {
+    draw({ start: sheetOf({ classes: [{ name: 'Rogue', level: 3 }], inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }] }) });
+    expect(screen.getByText('Dagger (Off-hand)')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Bonus action' })).toBeTruthy();
+    expect(screen.queryByText('Bonus action')).toBeNull();
+  });
+
+  it('shows no row for a smite to someone who only looks', () => {
+    draw({ start: paladin, view: true });
+    expect(screen.getByText('Longsword')).toBeTruthy();
+    expect(screen.queryByText('Divine Smite')).toBeNull();
+  });
 });
 
 const fight = (economy: Partial<TurnEconomy> = {}) => act(() => useGameStore.setState({

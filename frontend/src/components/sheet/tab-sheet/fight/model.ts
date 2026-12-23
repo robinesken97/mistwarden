@@ -1,7 +1,9 @@
 // Added for Mistwarden on 2026-12-23.
 /** What the sheet tab's attacks derive, copied from AttacksList's private AttackEntry, OptionRow, RiderRow and AddRow. */
 
-import { carriedSymbol, classPicture, itemDisplayName, itemSymbol } from '@/utils/libraryRowContent';
+import sword from './sword.svg?url';
+import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
+import { carriedSymbol, classPicture, itemSymbol } from '@/utils/libraryRowContent';
 import type { ItemSummary } from '@/types/items';
 import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
@@ -11,7 +13,7 @@ import type { RiderOption } from '@/utils/featureBlocks';
 import { castLevels, spendsOnCast } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
 import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
-import { attackDamageRoll, attackFacts } from '@/utils/sheetAttacks';
+import { attackFacts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 
@@ -33,7 +35,7 @@ export function attackOrder<T>(rows: readonly T[], nameOf: (row: T) => string, s
 }
 
 /** What a weapon's to-hit roll carries besides its dice, for its row and its Opportunity Attack: reach, Sneak Attack, what it ignores. */
-export function weaponRoll(attack: { range?: number | null; properties?: string[] }, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[]) {
+export function weaponRoll(attack: Pick<FifthEditionAttack, 'range' | 'properties'>, worked: DerivedAttack | undefined, mods: readonly SourcedModifier[]) {
   const asOption = { range: attack.range, properties: attack.properties, ability: worked?.ability, proficient: worked?.proficient };
   const ignore = attackIgnores(asOption, mods).map((i) => i.ignore);
   return { asOption, attrs: { ...attackReach(asOption), sneakWeapon: sneakWeaponOf(asOption, !!worked), ...(ignore.length && { ignore }) } };
@@ -46,18 +48,21 @@ export const isMelee = (attack: { range?: number | null }) => attack.range == nu
  * draws the javelin: its reach stands in the opened row.
  */
 export function attackLine(attack: { range?: number | null; properties?: readonly string[] }): string[] {
-  const { distance, properties } = attackFacts(attack.range, attack.properties);
+  // "Bonus action" is the mark on the row's ring, not a word of its line.
+  const { distance, properties } = attackFacts(attack.range, (attack.properties ?? []).filter((p) => p !== 'bonus action'));
   const rest = properties.map(capital);
   const thrown = rest.findIndex((p) => /^thrown \d/i.test(p));
   if (thrown >= 0 && isMelee(attack)) return [rest[thrown], ...rest.filter((_, i) => i !== thrown)];
   return [...(distance ? [`${isMelee(attack) ? 'Melee' : 'Ranged'} ${distance}`] : []), ...rest];
 }
 
-/** The attack's glyph: its item's, else a weapon's by name; an unarmed strike the monk's fist. */
+/** The attack's glyph: a sword or a spear by name as the sheet's sketch draws them, else its item's, else a weapon's by name; an unarmed strike the monk's fist. */
 export function attackGlyph(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: ReadonlyArray<ItemSummary | null> | undefined, properties?: readonly string[]): string {
   const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
   const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
   const at = found >= 0 ? found : inventory.findIndex(named);
+  if (/sword\b|scimitar|rapier/i.test(name)) return sword;
+  if (/javelin|spear\b/i.test(name)) return spear;
   // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
   if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]).src!;
   return isUnarmed(name) ? classPicture({ name: 'monk' })! : itemSymbol('weapon', { name, properties }).src!;
@@ -75,18 +80,6 @@ export function damageLines(attack: Pick<FifthEditionAttack, 'damageRoll' | 'dam
 
 /** The line the Attack and damage rule rolls after a hit: the first the dice can roll. */
 export const firstRollable = (lines: readonly DamageLine[]): DamageLine | undefined => lines.find((l) => diceExpressionProblem(l.roll) === null);
-
-/**
- * The dice groups of one damage roll. Two or more say under each where its dice come from, the first the weapon's own; a
- * named line says its name, a critical one that it is. On a copy: the sent parts stay bare.
- */
-export function diceGroups(rolled: Pick<ReturnType<typeof attackDamageRoll>, 'damageParts' | 'sources'>, attackName: string, label?: string, critical?: boolean) {
-  const named = [label, critical ? 'Critical' : undefined].filter(Boolean).join(', ');
-  return rolled.damageParts.map((part, i) => ({
-    ...part,
-    source: rolled.damageParts.length > 1 ? (i ? rolled.sources[i] : named || itemDisplayName(attackName)) : named || undefined,
-  }));
-}
 
 /** Great Weapon Fighting: a two-handed weapon, a versatile one's Two-handed line, or its main line where it is held in both hands. */
 export function twoHanded(attack: { range?: number | null; properties?: string[] }, worked: Pick<DerivedAttack, 'oneHandedDamageRoll'> | undefined, label: string | undefined): boolean {

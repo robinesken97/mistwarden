@@ -6,7 +6,7 @@
  */
 
 import { useState, type FC, type ReactNode } from 'react';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, LogOut, ShieldHalf } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -39,7 +39,9 @@ const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
 
 const face = (key: TurnRowKey, name: string) => (
   <span className="flex items-center gap-2">
-    <ActionIcon name={key as ActionIconName} size={20} className="text-ink-secondary" />
+    {key === 'disengage' ? <LogOut aria-hidden="true" className="size-5 text-ink-secondary" />
+      : key === 'dodge' ? <ShieldHalf aria-hidden="true" className="size-5 text-ink-secondary" />
+      : <ActionIcon name={key as ActionIconName} size={20} className="text-ink-secondary" />}
     <span className="[text-box:trim-both_cap_alphabetic]">{name}</span>
   </span>
 );
@@ -59,7 +61,7 @@ const Actions: FC<TabProps> = ({ core, props, openRow }) => {
       {own.map((action) => {
         const key = `action:${action.name}`;
         return (
-          <SheetRow key={key} symbol={<SymbolGlyph src={attackGlyph(action.name, undefined, [], [], [])} />} tone="plain" title={action.name}
+          <SheetRow key={key} symbol={<SymbolGlyph src={attackGlyph(action.name, undefined, [], [], [])} />} title={action.name}
             details={{ text: action.description }} open={openRow.key === key} onToggle={() => openRow.toggle(key)} />
         );
       })}
@@ -146,15 +148,17 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
           const name = TURN_ROWS.find((row) => row.key === key)!.name;
           return <div key={key} data-turn-action={key}>{button(key, name, face(key, name))}</div>;
         })}
-        <Button variant="soft" aria-expanded={open} onClick={() => setMore(!open)} className={BUTTON}>
+        {/* Open, it wears the opened row's lighter surface and lilac edge. */}
+        <Button variant="soft" aria-expanded={open} onClick={() => setMore(!open)} className={cn(BUTTON, open && 'bg-hover! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
           <span className="flex items-center gap-2"><Ellipsis aria-hidden="true" className="size-5 text-ink-secondary" /><span className="[text-box:trim-both_cap_alphabetic]">More</span></span>
         </Button>
       </div>
       {open && rest.map(({ key, name, meta }) => {
         const until = activeUntil(key, economy, false);
         return (
-          <div key={key} data-turn-action={key} className="border-hairline last:[&>.row]:pb-0 [[data-turn-action]+&]:border-t [div:not([data-turn-action])+&]:mt-1">
-            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} tone="plain" title={name}
+          // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
+          <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0! [div:not([data-turn-action])+&]:mt-3">
+            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name}
               parts={[until ? <span className="text-brand-ink">{until}</span> : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
               <form className="flex gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim() }); }}>
