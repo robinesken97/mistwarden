@@ -297,7 +297,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
           the second line, then the tags, each 12 px of ink under the line before (ui/Row). */}
       {/* A flex column, as the row's text block is: block margins would collapse and leave 16 of ink where 12 are meant. */}
       <div className="flex flex-col p-4">
-        <h3 className={cn(ROW_TITLE, '-my-1 truncate py-1 font-body font-bold text-ink')} title={asset.name}>
+        <h3 className={cn(ROW_TITLE, '-my-1 truncate py-1 font-body text-ink')} title={asset.name}>
           {asset.name}
         </h3>
         <p className={ROW_LINE}>

@@ -374,7 +374,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
           {/* Under the text column, no frame (ui rules: opened row details start right of the symbol column). */}
           {/* Under a right-column name the first line trims itself: WebKit drops the next gap when a block and its first child both trim the start. */}
           <div className={cn('mb-3 ml-13 space-y-3 pt-1 text-sm text-ink empty:hidden [text-box:trim-both_cap_alphabetic]', names && '@min-[64.5rem]:[text-box:trim-end_cap_alphabetic]')}>
-            {names && <p data-opened-name className="hidden text-base font-bold [text-box:trim-both_cap_alphabetic] @min-[64.5rem]:block">{spell.name}</p>}
+            {names && <p data-opened-name className="hidden text-base font-semibold [text-box:trim-both_cap_alphabetic] @min-[64.5rem]:block">{spell.name}</p>}
             {kind && <p className={cn('text-ink-secondary', names && '@min-[64.5rem]:text-ink-muted @min-[64.5rem]:[text-box:trim-start_cap_alphabetic]')}>{kind}</p>}
             {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
             {innate?.uses && (

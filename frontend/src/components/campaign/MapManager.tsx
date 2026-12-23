@@ -185,7 +185,7 @@ function SceneCard({ map, state, menu, tap, busy, children, showFolder }: SceneC
           {/* A card with a picture: the row's bold title over its second line, 12 px of ink apart; a pill or spinner overhangs the capitals as in a row's title (ui/Row). */}
           <div className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-3">
             {/* Wrapped, never cut short: the card grows with a long name. */}
-            <h3 id={headingId} className={cn(ROW_TITLE, 'min-w-0 font-body font-bold text-ink [overflow-wrap:anywhere]')}>{map.name}</h3>
+            <h3 id={headingId} className={cn(ROW_TITLE, 'min-w-0 font-body text-ink [overflow-wrap:anywhere]')}>{map.name}</h3>
             {state === 'active' && <span className="-my-1 flex shrink-0"><StatusPill tone="accent">Active</StatusPill></span>}
             {state === 'preparing' && <span className="-my-1 flex shrink-0"><StatusPill tone="info">Preparing</StatusPill></span>}
             {busy && <Loader2 className="-my-1 w-4 h-4 animate-spin text-stone-gray" aria-label="Opening" />}

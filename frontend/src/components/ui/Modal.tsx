@@ -116,8 +116,8 @@ export const WINDOW_ACTIONS = cn(
   '@lg:justify-end @lg:*:grow-0 @lg:*:basis-auto @lg:*:min-w-24 @lg:has-[>:nth-child(3)]:flex-row',
 );
 
-/** The head sketch's second line: 8 px on each side of the hairline between two parts (the shared row line has 8 and 7). */
-const HEAD_PARTS = '[&_.library-row-parts>*+*]:pl-[1.0625rem]! [&_.library-row-parts>*+*]:before:left-u8!';
+/** The head sketch's hairline between two parts of the second line is 14 px tall (a row's is as tall as its capitals). */
+const HEAD_PARTS = '[&_.library-row-parts>*]:before:top-[calc((1cap-.875rem)/2)]! [&_.library-row-parts>*]:before:h-3.5!';
 
 /**
  * A plain head's title: the icon tile, the title, and under it a line about it (`subtitle`, the cast window's level: title and line

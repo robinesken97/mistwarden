@@ -331,7 +331,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
               <Icon className="size-[18px]" strokeWidth={1.8} />
             </span>
             <span className="min-w-0">
-              <span className="block text-base leading-5 font-bold text-ink [overflow-wrap:anywhere]">{entry.name}</span>
+              <span className="block text-base leading-5 font-semibold text-ink [overflow-wrap:anywhere]">{entry.name}</span>
               <span className="mt-1.5 block text-[0.8125rem] leading-4 text-stone-gray [overflow-wrap:anywhere]">
                 {showFolder && <><span className="sr-only">In folder </span>{entry.folder} · </>}{entry.meta}
               </span>
