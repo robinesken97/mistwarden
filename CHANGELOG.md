@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the rest window)
+
+- A short or long rest asks in a new window: what comes back and what ends, each with what it was and what it becomes.
+
 ### Fixed (secret rolls)
 
 - A roll the server refuses (too many in a row, a mistyped formula) no longer switches "Secret Roll" off, so the next one does not go out open.

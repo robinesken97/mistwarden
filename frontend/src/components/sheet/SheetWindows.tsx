@@ -186,7 +186,7 @@ function NotesWindow({ props, core, onClose }: WindowProps) {
           ) : (
             <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" aria-hidden="true" /></div>
           )}
-          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5">
+          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5 [&>:last-child>*]:[text-box:trim-end_cap_alphabetic]">
             {facts.map(([label, value]) => (
               <div key={label} className="contents">
                 <dt className="text-ink-muted">{label}</dt>

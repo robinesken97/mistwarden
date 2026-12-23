@@ -62,10 +62,10 @@ function symbolOf(row: RestRow, sheet: FifthEditionCharacterData): ReactNode {
 function Change({ from, to }: { from: number; to: number }) {
   return (
     <span className="grid grid-cols-[minmax(1.5rem,auto)_.875rem_minmax(1.5rem,auto)] items-center justify-items-center gap-1.5 text-sm font-bold whitespace-nowrap text-ink tabular-nums lining-nums">
-      <span className="font-normal text-ink-muted">{from}</span>
+      <span className="font-normal text-ink-muted [text-box:trim-both_cap_alphabetic]">{from}</span>
       <ArrowRight aria-hidden="true" className="size-3.5 text-ink-muted" />
       <span className="sr-only"> to </span>
-      <span>{to}</span>
+      <span className="[text-box:trim-both_cap_alphabetic]">{to}</span>
     </span>
   );
 }
