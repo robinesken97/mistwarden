@@ -188,21 +188,48 @@ describe('a form and a revival, second round', () => {
     expect(screen.queryByRole('group', { name: 'Revival spells' })).toBeNull();
   });
 
-  it('keeps a sent d20 and the roll button while it waits for Accept, and forgets it with the turn', () => {
-    const fight = (turnId: string) => act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: true, turnId, combatants: [{ id: 'c1', characterId: aldricId }] as never } })));
-    const state = (pending: Live['deathSave']) => live({ deathSave: pending, death: { stabilize: vi.fn(), revive: vi.fn() } });
-    const due = { due: true, roll: vi.fn(), rollByHand: vi.fn(), pending: null, dismiss: vi.fn() };
+  const fight = (turnId: string) => act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: true, turnId, combatants: [{ id: 'c1', characterId: aldricId }] as never } })));
+  const noFight = () => act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: false, turnId: undefined as never, combatants: [] } })));
+  const state = (deathSave: Live['deathSave']) => live({ deathSave, death: { stabilize: vi.fn(), revive: vi.fn() } });
+  const rolled = { text: 'Rolled 14: 1 success. Apply it?', title: '14 is a success', line: 'Death save, rolled by hand.', accept: vi.fn() };
+  const due = { due: true, own: true, roll: vi.fn(), rollByHand: vi.fn(), pending: null, dismiss: vi.fn() };
+  const d20 = () => screen.getByLabelText('Rolled d20') as HTMLInputElement;
+
+  it('keeps the owner\'s roll controls in place and off while a rolled d20 waits, in the turn and after it', () => {
     fight('t1');
     const view = render(<Sheet character={down()} live={state(due)} />);
-    fireEvent.change(screen.getByLabelText('Rolled d20'), { target: { value: '14' } });
+    fireEvent.change(d20(), { target: { value: '14' } });
     fireEvent.click(button('I rolled it'));
-    view.rerender(<Sheet character={down()} live={state({ ...due, due: false, pending: { text: 'Rolled 14: 1 success. Apply it?', title: '14 is a success', line: 'Death save, rolled by hand.', accept: vi.fn() } })} />);
-    expect((screen.getByLabelText('Rolled d20') as HTMLInputElement).value).toBe('14');
-    expect(button('Death save')).toBeTruthy();
+    view.rerender(<Sheet character={down()} live={state({ ...due, due: false, pending: rolled })} />);
+    expect(d20().value).toBe('14');
     expect(screen.getByText('14 is a success')).toBeTruthy();
+    const off = () => [button('Death save'), button('I rolled it'), d20()].map((el) => (el as HTMLButtonElement).disabled);
+    expect(off()).toEqual([true, true, true]);
+    fireEvent.click(button('Death save'));
+    expect(due.roll).not.toHaveBeenCalled();
+    expect((button('Stabilize') as HTMLButtonElement).disabled).toBe(false);
     fight('t2');
-    expect((screen.getByLabelText('Rolled d20') as HTMLInputElement).value).toBe('');
-    act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: false, turnId: undefined as never, combatants: [] } })));
+    expect(d20().value).toBe('');
+    expect(off()).toEqual([true, true, true]);
+    // The character's next turn, the proposal still open: still off.
+    view.rerender(<Sheet character={down()} live={state({ ...due, pending: rolled })} />);
+    expect(off()).toEqual([true, true, true]);
+    noFight();
+  });
+
+  it('gives the DM no roll controls while a rolled d20 waits, in the turn and after it', () => {
+    fight('t1');
+    const gm = state({ ...due, due: false, own: false, pending: rolled });
+    render(<Sheet character={down()} live={gm} />);
+    for (const turnId of ['t1', 't2']) {
+      fight(turnId);
+      none('Death save');
+      none('I rolled it');
+      expect(screen.queryByLabelText('Rolled d20')).toBeNull();
+      expect(button('Accept')).toBeTruthy();
+      expect(button('Dismiss')).toBeTruthy();
+    }
+    noFight();
   });
 });
 

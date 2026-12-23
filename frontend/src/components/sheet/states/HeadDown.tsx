@@ -39,20 +39,22 @@ const HeadDown: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll; hpOpen
   const name = data.characterName || props.character.name;
   const saves = data.deathSaves;
   const dying = down === 'Dying';
-  // The roll is refused off turn in a fight, so the button is there only while due (the owner's own turn). It and the
-  // hand row stay while a rolled d20 waits for Accept, so that nothing jumps (a second roll is refused by the server).
-  const due = dying && !!(live?.deathSave?.due || live?.deathSave?.pending?.title);
+  // A rolled d20 that waits for Accept: nobody rolls again (the server takes a second one from the DM off turn, and from
+  // anyone outside a fight). The owner's controls stay where they are, off, so that nothing jumps; the DM has none.
+  const waiting = dying && !!live?.deathSave?.pending?.title;
+  // The roll is refused off turn in a fight, so the button is there only while due (the owner's own turn).
+  const due = dying && (waiting ? !!live?.deathSave?.own : !!live?.deathSave?.due);
   return (
     <div data-head-down="" className="mt-3 flex flex-col gap-3" onClickCapture={holdEarlyPress}>
       {!dying && <p className={cn('text-sm text-ink-muted', INK)}>{down === 'Stable' ? 'Unconscious. 1 HP returns in 1d4 hours.' : `Only magic brings ${name} back.`}</p>}
       {due && live?.deathSave?.roll && (
-        <Button variant="soft-accent" title="Roll a death saving throw against DC 10." onClick={live.deathSave.roll}>
+        <Button variant="soft-accent" title="Roll a death saving throw against DC 10." disabled={waiting} onClick={live.deathSave.roll}>
           <DieIcon face={20} size={22} className="text-accent-text" /><span className={INK}>Death save</span>
         </Button>
       )}
       {dying && <DeathMarks saves={saves} {...(live && { onToggle: live.toggleDeathSave })} />}
       {/* Keyed by the turn: a d20 typed, sent or not, stays for that turn. */}
-      {dying && live && !hpOpen && <HandRow key={turn ?? ''} {...(due && live.deathSave?.rollByHand && { rollByHand: live.deathSave.rollByHand })} {...(live.death && { death: live.death })} />}
+      {dying && live && !hpOpen && <HandRow key={turn ?? ''} off={waiting} {...(due && live.deathSave?.rollByHand && { rollByHand: live.deathSave.rollByHand })} {...(live.death && { death: live.death })} />}
       {down === 'Dead' && live?.death && <Button variant="soft" onClick={() => setReviving(true)}>Revive</Button>}
       {down === 'Dead' && live?.death && <Revival name={name} open={reviving} onClose={() => setReviving(false)} death={live.death} />}
     </div>
@@ -101,23 +103,23 @@ function Marks({ kind, count, onToggle }: { kind: 'successes' | 'failures'; coun
   );
 }
 
-function HandRow({ rollByHand, death }: { rollByHand?: (d20: number) => void; death?: DeathActions }) {
+function HandRow({ off, rollByHand, death }: { off: boolean; rollByHand?: (d20: number) => void; death?: DeathActions }) {
   const [text, setText] = useState('');
   const d20 = Number(text);
   const valid = Number.isInteger(d20) && d20 >= 1 && d20 <= 20;
   if (!rollByHand && !death) return null;
   const send = () => {
-    if (!valid || !rollByHand) return;
+    if (off || !valid || !rollByHand) return;
     rollByHand(d20);
   };
   return (
     <div className={cn('grid gap-2', rollByHand && (death ? 'grid-cols-[5.5rem_1fr_1fr]' : 'grid-cols-[5.5rem_1fr]'))}>
       {rollByHand && (
         <>
-          <input inputMode="numeric" aria-label="Rolled d20" placeholder="d20" value={text} onChange={(e) => setText(e.target.value)}
+          <input inputMode="numeric" aria-label="Rolled d20" placeholder="d20" value={text} disabled={off} onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') send(); }}
-            className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink placeholder:font-normal placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-brand" />
-          <Button variant="soft" disabled={!valid} onClick={send}>I rolled it</Button>
+            className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink placeholder:font-normal placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-50" />
+          <Button variant="soft" disabled={off || !valid} onClick={send}>I rolled it</Button>
         </>
       )}
       {death && <Button variant="soft" onClick={death.stabilize}>Stabilize</Button>}

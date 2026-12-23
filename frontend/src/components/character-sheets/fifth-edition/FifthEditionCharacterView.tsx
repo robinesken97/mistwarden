@@ -563,7 +563,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                     {form?.name || data.characterName || 'Unnamed Character'}
                   </h2>
                   {held && <p data-form-state className={cn('mt-3 text-[1rem] leading-6 text-ink-secondary', CAP)}>
-                    {[held.source.name, formView?.timeLeft ?? (held.permanent && 'Permanent')].filter(Boolean).map((part, i) => (
+                    {[held.source?.name ?? 'Wild Shape', formView?.timeLeft ?? (held.permanent && 'Permanent')].filter(Boolean).map((part, i) => (
                       <React.Fragment key={i}>{i > 0 && <span aria-hidden="true" className={PROSE_HAIRLINE} />}<span className="whitespace-nowrap">{part}</span></React.Fragment>
                     ))}
                   </p>}

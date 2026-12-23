@@ -26,8 +26,10 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
   const left = props.form?.timeLeft ?? (held.permanent ? 'Permanent' : undefined);
   // Wild Shape is left as a bonus action (SRD 5.1); another form says what it comes from.
   // The ring's mark says the bonus action; the line under the title does not repeat it.
-  const wild = held.source.name === 'Wild Shape';
-  const parts = [...(left ? [left] : []), ...(wild ? [] : [held.source.name])];
+  // A form from a sheet without its source is a Wild Shape, as the Effects tab reads it.
+  const source = held.source?.name ?? 'Wild Shape';
+  const wild = source === 'Wild Shape';
+  const parts = [...(left ? [left] : []), ...(wild ? [] : [source])];
   return (
     <div data-form-switch="" className="@container">
       {/* Without the form's numbers there is no second page to show. */}

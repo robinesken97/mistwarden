@@ -66,6 +66,8 @@ export interface ConcentrationCheck {
 export interface DeathSaveLive {
   /** This character's turn at 0 hit points, for its owner: Roll death save, or a d20 rolled by hand. */
   due: boolean;
+  /** The viewer is the character's owner, not the DM looking on. */
+  own?: boolean;
   roll?: () => void;
   rollByHand?: (d20: number) => void;
   /** A proposal to accept (suggest), what to mark (manual) or what was applied (auto). */

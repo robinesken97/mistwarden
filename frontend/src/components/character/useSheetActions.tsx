@@ -705,6 +705,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     deathSave: socket ? {
       // The prompt is the owner's; the GM rolls for an absent player from the roster or by hand.
       due: deathSaves.due && ownsCharacter,
+      own: ownsCharacter,
       roll: deathSaves.roll,
       rollByHand: deathSaves.rollByHand,
       pending: deathSaves.pending,

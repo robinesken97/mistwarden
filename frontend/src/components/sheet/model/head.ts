@@ -144,7 +144,7 @@ function stateRings({ data, mods, down, held }: SheetCore): HeadRing[] {
   const spell = down ? undefined : data.concentration?.spell;
   if (spell) rings.push({ key: 'concentration', label: `Concentrating on ${spell}`, tone: 'concentration', state: conditionState('Concentrating') });
   // The form's ring stands on both pages; it has no pictogram of a state (the head draws its paw).
-  if (held) rings.push({ key: 'form', label: `${held.source.name}: ${held.name}`, tone: 'plain' });
+  if (held) rings.push({ key: 'form', label: `${held.source?.name ?? 'Wild Shape'}: ${held.name}`, tone: 'plain' });
   for (const condition of mods.conditions) {
     const state = conditionState(condition);
     rings.push({ key: `condition:${condition}`, label: condition, tone: stateRingKind(state), state });
