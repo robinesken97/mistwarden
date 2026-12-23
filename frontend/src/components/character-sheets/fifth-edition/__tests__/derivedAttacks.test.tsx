@@ -222,7 +222,7 @@ describe('a library weapon with a +1 bonus reads the same on the sheet, the prin
 describe('the symbol before an attack', () => {
   it('is the weapon\'s, never the bag, for an inventory row without a kind, and the bow\'s for a Dart', () => {
     render(<FifthEditionCharacterView character={fighter({ inventory: [{ name: 'Longsword', equipped: true }, { name: 'Dart', equipped: true }] })} />);
-    const pictures = [...actions().querySelectorAll('.symbol-disc img')].map((img) => img.getAttribute('src'));
+    const pictures = [...actions().querySelectorAll('.symbol-disc [data-symbol]')].map((symbol) => symbol.getAttribute('data-symbol'));
     expect(pictures).toEqual(expect.arrayContaining([itemSymbol('weapon').src, itemSymbol('bow').src]));
     expect(pictures).not.toContain(itemSymbol('').src);
   });

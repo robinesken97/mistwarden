@@ -19,7 +19,7 @@ export const TOKEN_HUES = {
 
 /**
  * The same kinds as the ring of a disc in the approved sketches: lighter than the fills above, the token text
- * colours (rules §1). `TOKEN_HUES` stays: themes.ts derives fills from it. Used by the log; map and rows follow.
+ * colours (rules §1). `TOKEN_HUES` stays: themes.ts derives fills from it. The log, the rows and the map use these.
  */
 export const TOKEN_RING_HUES: Record<keyof typeof TOKEN_HUES, string> = {
   player: '119 167 250',
@@ -28,6 +28,9 @@ export const TOKEN_RING_HUES: Record<keyof typeof TOKEN_HUES, string> = {
   neutral: '251 191 36',
   object: '163 161 155',
 };
+
+/** A creature's disc in a row or a card (SymbolDisc `fill`, `glyph`): the page's near black, the letter or symbol in the ink. */
+export const CREATURE_DISC = { fill: 'rgb(var(--rgb-bg-base))', glyph: 'rgb(var(--rgb-ink))' } as const;
 
 /** The HP bar's colour, by how much is left. */
 export const HP_HUES = {

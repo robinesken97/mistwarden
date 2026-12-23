@@ -8,7 +8,7 @@
  */
 
 import { hitDieSpendAtTable } from '@/utils/hitDice';
-import { HP_HUES, TOKEN_HUES, hpTier, hueColour } from '@/utils/tokenColours';
+import { CREATURE_DISC, HP_HUES, TOKEN_RING_HUES, hpTier, hueColour } from '@/utils/tokenColours';
 import { flushSync } from 'react-dom';
 import { useState, useEffect, useLayoutEffect, useEffectEvent, useRef, type ReactNode, type SyntheticEvent } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -553,7 +553,7 @@ function PresenceLine({ userName, online, children }: { userName: string; online
 /** A member's ring when there is no character picture: the symbol of their seat, as a creature without a picture has its own. */
 const SEAT: Record<CampaignRole, { icon: LucideIcon; ring: string }> = {
   [CampaignRole.GM]: { icon: Crown, ring: 'var(--color-brand)' },
-  [CampaignRole.PLAYER]: { icon: Gamepad2, ring: hueColour(TOKEN_HUES.player) },
+  [CampaignRole.PLAYER]: { icon: Gamepad2, ring: hueColour(TOKEN_RING_HUES.player) },
   [CampaignRole.SPECTATOR]: { icon: Eye, ring: 'rgb(var(--rgb-ink) / 0.4)' },
 };
 
@@ -589,7 +589,7 @@ function MemberRows({ member, env, isOnline }: { member: RosterMember; env: Rows
       {own && (
         <div data-row-item="">
           <Row
-            lead={<SymbolDisc ring={seat.ring} icon={seat.icon} className="size-10" />}
+            lead={<SymbolDisc ring={seat.ring} {...CREATURE_DISC} icon={seat.icon} className="size-10" />}
             title={member.userName}
             // A player with no character says so, muted; the DM and a spectator say whether they are here.
             line={(
