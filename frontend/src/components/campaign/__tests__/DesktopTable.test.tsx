@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
-import { TableNotice } from '../DeathSaveTurnNotice';
+import { holdNotices } from '@/components/ui/noticeFold';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
@@ -256,10 +256,11 @@ describe('the dock', () => {
     expect(panel()).toHaveClass(`max-w-[min(30rem,calc(100%-${beside}rem))]`);
   });
 
-  it('makes the session status a dot on a tablet while the connection is lost', () => {
+  it('shows no session status while the connection is lost', () => {
     state.status = 'disconnected';
     renderTable({ layout: 'tablet' });
-    expect(screen.getByRole('img', { name: 'Live' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Live' })).toBeNull();
+    expect(screen.queryByText('Live')).toBeNull();
     state.status = 'connected';
   });
 
@@ -285,36 +286,30 @@ describe('the dock', () => {
   });
 });
 
-describe('a waiting card in a phone’s sheet', () => {
-  // jsdom lays nothing out: the sheet ends `foot` px down a screen 1000 high, and the card's box starts 8 px into it.
-  const layOut = (foot: number) => {
-    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.hasAttribute('data-dock-size') ? foot - 52 : 8;
-    });
-    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(52);
-    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(1000);
-  };
-  afterEach(() => { vi.restoreAllMocks(); });
-  const size = () => panel().getAttribute('data-dock-size');
+describe('a phone’s open panel while prompts wait', () => {
+  afterEach(() => { act(() => { holdNotices(null); useTableChrome.setState({ waiting: 0 }); }); });
+  const folded = () => screen.getByText('Session part').closest('[inert]') !== null;
 
-  it('pulls the sheet up where its rest leaves no room for the card, and back once it is gone', async () => {
-    layOut(452);
+  it('is its head alone, and a press on the head opens it again, still mounted', () => {
     renderTable({ layout: 'phone' });
     fireEvent.click(tab('Log'));
-    expect(size()).toBe('mid');
-    const card = render(<TableNotice><p>Saving throw</p></TableNotice>);
-    await waitFor(() => expect(size()).toBe('tall'));
-    card.unmount();
-    await waitFor(() => expect(size()).toBe('mid'));
+    const body = screen.getByText('Session part');
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    expect(folded()).toBe(true);
+    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
+    expect(folded()).toBe(false);
+    expect(screen.getByText('Session part')).toBe(body);
   });
 
-  it('leaves a sheet with room at its size', async () => {
-    layOut(900);
+  it('opens whole from its tab, and is marked so that typing in it keeps it open', () => {
     renderTable({ layout: 'phone' });
+    act(() => useTableChrome.setState({ waiting: 1 }));
     fireEvent.click(tab('Log'));
-    render(<TableNotice><p>Saving throw</p></TableNotice>);
-    expect(await screen.findByText('Saving throw')).toBeInTheDocument();
-    expect(size()).toBe('mid');
+    expect(folded()).toBe(false);
+    expect(panel()).toHaveAttribute('data-holds', 'sheet');
+    // The tab pressed again folds it, as ever.
+    fireEvent.click(tab('Log'));
+    expect(panel()).toHaveAttribute('inert');
   });
 });
 

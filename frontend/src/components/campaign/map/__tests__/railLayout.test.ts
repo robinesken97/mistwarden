@@ -47,6 +47,8 @@ it('keeps the tools of a phone on its side, scrolling where they do not fit', ()
   expect(railRoom(sideways, true, columns, 44, height - 1)).toBe('scroll');
   // A sheet on an upright phone or a tablet leaves it off, as before.
   expect(railRoom({ top: 60, bottom: 300 }, true, columns, 44, height - 1)).toBe('none');
+  // The tab card alone is no sheet: the rail scrolls above it.
+  expect(railRoom({ top: 60, bottom: 60 }, true, columns, 44, height - 1, false)).toBe('scroll');
   expect(railRoom({ top: 0, bottom: 0 }, false, columns, 44, 10)).toBe('whole');
   expect(railRoom(sideways, false, columns, 44, 87)).toBe('none');
 });

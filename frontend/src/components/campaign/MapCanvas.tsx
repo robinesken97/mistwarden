@@ -232,7 +232,7 @@ import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { openRect } from './map/mapCover';
-import { ABOVE_PHONE_TABS_CLASS } from '@/constants/layout';
+import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
 
@@ -328,7 +328,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const selectedTokenIds = useSelectedTokenIds();
   const selectedIdSet = useMemo(() => new Set(selectedTokenIds), [selectedTokenIds]);
   // Open stat block cards keep the rail's hint away (map/StatBlockCards.tsx).
-  const statCardsOpen = useStatBlockCards((s) => s.cards.length > 0);
+  const statCards = useStatBlockCards((s) => s.cards.length);
+  const statCardsOpen = statCards > 0;
   const prefersReducedMotion = useReducedMotion();
   // joinedEpoch is 0 until this connection has authenticated into the campaign,
   // and a new number after each rejoin. Anything that asks the server for map
@@ -367,6 +368,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // strips stand clear of it, and the view is fitted and followed in the rest
   // (`openArea`). The canvas keeps its size, and is drawn all over.
   const mapCover = useTableChrome((st) => st.mapCover);
+  const notices = useTableChrome((st) => st.notices);
+  // The cards while they stand at the top (a panel held in front of them), and a notice on top of the card column.
+  const stackFoot = useTableChrome((st) => st.stackFoot);
+  const videoRoom = useTableChrome((st) => st.videoRoom);
+  const sheetHeadRoom = useTableChrome((st) => st.sheetHead?.height ?? 0);
+  const toastRoom = useTableChrome((st) => st.toastRoom);
+  const sheetUp = useTableChrome((st) => st.sheetUp);
+  const toolbarFoot = useTableChrome((st) => st.toolbarFoot);
   // Three stacked canvases. `canvasRef` is the TOP canvas — it
   // receives all pointer input and holds the overlay draw layer; terrain and
   // tokens sit beneath it. All three are the same size and share one world
@@ -5440,11 +5449,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railGroups = compact ? [railViewCount + railToolCount + railGmCount] : [railViewCount, railToolCount, railGmCount];
   // The map shown between what lies over it, and on a phone above the strip and
   // notes at the map's foot, which the rail fits into.
-  const railBottom = mapCover.bottom + (compact ? dockHeight ?? 0 : 0);
+  // An upright phone's notices lie across its foot, the rail's too.
+  const underNotices = tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0;
+  // A tablet's sheet stands clear of the rail, which then reaches down to the tabs, while nothing but the dock's padding is at the map's foot.
+  const railCover = toolbarFoot !== null && (dockHeight ?? 0) <= 16 * rootScale ? toolbarFoot : mapCover.bottom;
+  const railBottom = railCover + underNotices + (compact ? dockHeight ?? 0 : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
-  const railHow = railRoom(mapCover, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight);
+  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
   const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
+  // The notices' column stands beside the rail (TableNoticeHost).
+  const railTaken = railHow === 'none' ? 0 : railPx;
+  useLayoutEffect(() => { useTableChrome.setState({ rail: railTaken }); }, [railTaken]);
+  useLayoutEffect(() => () => { useTableChrome.setState({ rail: 0 }); }, []);
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
   const statSlots = !compact && openArea.width >= 800 ? 2 : 1;
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
@@ -5582,6 +5599,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     );
   };
   const closeRailPopover = () => setRailPopover(null);
+  // A prompt that arrives takes the place beside the rail: the rail's window gives way.
+  useEffect(() => useTableChrome.subscribe((now, was) => { if (now.waiting > was.waiting) setRailPopover(null); }), []);
   // ── The scene's grid look and snapping, for everyone (the map's fields):
   // shown at once, saved, put back with a reason if refused. The opacity
   // slider is saved once it rests, not at every step of a drag.
@@ -6136,7 +6155,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* The selected token's bar, over or under it, while nothing else has the map;
           for several, over the box round them all, with what makes sense for many. */}
       {(() => {
-        if (!currentMap || !selectedToken || draggedToken || pressOwner || contextMenu || previewing || showRuler || showAoE || pingArmed) return null;
+        // A tool card beside the rail (Grid, Spirit, Effects) is what is being worked in: the bar would lie over it.
+        if (!currentMap || !selectedToken || draggedToken || pressOwner || contextMenu || previewing || showRuler || showAoE || pingArmed || railCard) return null;
         const shown = selectedShownAll();
         const many = shown.length > 1;
         const actions = many ? groupBarActions(shown) : tokenBarActions(selectedToken);
@@ -6161,7 +6181,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             actions={actions}
             // Clear of the rings round it (a fixed gap on screen) and its line.
             anchor={{ x, top: top - TOKEN_RINGS_CLEARANCE - 4, bottom: bottom + TOKEN_RINGS_CLEARANCE + 4 }}
-            bounds={{ left: openArea.x, top: openArea.y, width: openArea.x + openArea.width - railPx - BAND_GAP, height: openArea.y + openArea.height }}
+            // Left of the rail and of the column the stat cards and the prompts stand in (an upright phone's prompts lie
+            // across its foot), so no button of the bar lies under a card. By the covers themselves, not the open area,
+            // which is the whole map again where they leave too little of it: then the bar has no room and hides.
+            // An upright phone's video stands on the cards, and the bar above it.
+            // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
+            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - railPx - BAND_GAP - (tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0) * (CARD_COLUMN.rem * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
           />
         );
       })()}
@@ -6317,7 +6342,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }}
             // The rail stands over the map's right edge: the card keeps to the room beside it, with the stat block cards' gap.
             bounds={{ width: Math.max(0, canvasSize.width - railPx - BAND_GAP), height: canvasSize.height }}
-            cover={mapCover}
+            cover={{ ...mapCover, bottom: Math.max(mapCover.bottom, notices) }}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
             setOff={selectedArea.kind === 'trigger' && isGM && !previewing ? { who: setOffAt?.name ?? null, run: () => void setOffTrigger(selectedArea.id) } : undefined}

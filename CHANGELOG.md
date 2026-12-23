@@ -7,6 +7,16 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (one log for messages and dice)
 - The Dice and Chat tabs are one **Log** tab: rolls and messages in one list, the dice and the message box under it. The dice keys, the calculator (advantage, saved rolls, secret roll), whispers and, for the DM, the two clearings are there. A tab remembered as Dice or Chat opens the Log.
 
+### Changed (what lies over the map)
+- Notices, stat blocks and area cards no longer lie over each other: the newest prompt is open, older ones take one line, a toast stands in the top cards' row when it fits there on one line and else on top of the card column, and a tablet's map tools stay in one column beside an open sheet.
+- A press right after a prompt card arrives, leaves or unfolds counts for nothing, so a tap meant for one card never answers another.
+- Every prompt folds to one line while a newer one waits (death save, concentration and contest too), Skip stands left of the answer, the countdown reads in seconds, and a folded line names who and what to a screen reader.
+- While a prompt waits, an open stat block is its one-line head (on a phone over the cards); a press opens it over them, and the map's token bar stays left of the stat blocks.
+- A message is a card like the others, only its symbol in the kind's colour, and stands in the top cards' row where they leave room for it.
+- Scrolled prompts end in a hard edge, an open one keeps its title and countdown in view, and the token bar hides while a tool card is open or the map has no room for it.
+- The column of prompts and stat blocks is 384 px wide from the tablet on. A new prompt folds an opened stat block, closes the map's tool popovers, and on a phone (and an upright tablet where the cards would lie on it) shrinks the open panel to its head; a press on that head opens it again.
+- An upright phone keeps the video player whole above the cards, however many wait.
+
 ### Added (spells on the new sheet, Metamagic in the cast menu)
 - The new sheet's Spells tab adds and removes spells. The cast menu, on the live sheet too, has Metamagic over its levels instead of a second step, also with a single level, with the same options, costs and limits. It is a compact menu on every screen; adding a spell is a sheet from below on a phone, as is every library picker.
 

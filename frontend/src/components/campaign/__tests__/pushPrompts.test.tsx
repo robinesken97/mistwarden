@@ -10,7 +10,10 @@ import { TokenLayer, TokenType, type Token } from '@/types';
 import type { ForcedMoveAck, ForcedMoveRequest } from '@/types/movement';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { useGameStore } from '@/stores/gameStore';
-import { PushCard, pushCandidates, type PushCandidate } from '../PushPrompts';
+import { PushCard, pushCandidates, TablePushPrompts, type PushCandidate } from '../PushPrompts';
+import { TableNoticeHost } from '../DeathSaveTurnNotice';
+import { useCombatEvents } from '@/stores/combatEventsStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import PushDialog from '../map/PushDialog';
 
 const token = (id: string, name: string, extra: Partial<Token> = {}): Token => ({
@@ -115,6 +118,22 @@ describe('PushCard', () => {
     render(<PushCard candidate={GRANT} push={vi.fn(async () => walked(10))} onDone={onDone} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Skip' }));
     expect(onDone).toHaveBeenCalled();
+  });
+});
+
+describe('TablePushPrompts', () => {
+  it('counts no waiting card until the server has granted it', async () => {
+    useGameStore.setState({ tokens: TOKENS });
+    useCombatEvents.setState({ events: { ev1: thunderwave({ round: null }) } });
+    let grant = (_: ForcedMoveAck) => {};
+    const socket = { pushToken: vi.fn(() => new Promise<ForcedMoveAck>((done) => { grant = done; })) };
+    render(<><TableNoticeHost /><TablePushPrompts userId="u-dm" isGm socket={socket} /></>);
+    expect(socket.pushToken).toHaveBeenCalled();
+    expect(useTableChrome.getState().waiting).toBe(0);
+    await act(async () => { grant(walked(10)); });
+    expect(useTableChrome.getState().waiting).toBe(1);
+    expect(document.querySelector('[data-push-card]')?.textContent).toContain('Push it up to 10 ft');
+    useCombatEvents.setState({ events: {} });
   });
 });
 

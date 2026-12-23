@@ -16,9 +16,13 @@
 // Safari wants a gesture before a video plays with sound.
 // ============================================
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
-import { VIDEO_CARD_CLASS } from '@/constants/layout';
+import { VIDEO_CARD_CLASS, CARD_COLUMN } from '@/constants/layout';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { useTableLayout } from '@/contexts/LayoutContext';
+import { useStatBlockCards } from './map/statCardSlots';
+import { cn } from '@/utils/cn';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { YOUTUBE_HOST, YouTubeSync, YT_STATE, loadYouTubeApi } from './youtubePlayer';
 
@@ -34,6 +38,29 @@ export default function AtmosphereYouTube({ fromGM }: { fromGM: boolean }) {
   const [failure, setFailure] = useState<string | null>(null);
   const videoId = nowPlaying?.source === 'youtube' ? nowPlaying.videoId : null;
   const shown = videoId !== null;
+  const notices = useTableChrome((s) => s.notices);
+  const rail = useTableChrome((s) => s.rail);
+  const coverRight = useTableChrome((s) => s.mapCover.right);
+  const block = useStatBlockCards((s) => s.cards.length > 0);
+  const layout = useTableLayout();
+  const sheetHead = useTableChrome((s) => s.sheetHead);
+  const card = useRef<HTMLElement>(null);
+  // With cards over the map the player takes its small form, the frame alone,
+  // and leaves their place: above a phone's notices, else left of their column.
+  // YouTube's terms keep it 200 px and uncovered.
+  // An upright phone keeps the player's height free of cards (videoRoom), so it is whole on screen however many wait.
+  // shortcut: beside a column, a second pinned stat block still reaches under it.
+  const crowded = notices > 0 || (block && layout !== 'phone');
+  const place = !crowded ? undefined : layout === 'phone'
+    ? { bottom: `max(calc(118px + env(safe-area-inset-bottom)), ${notices + 8 + (sheetHead?.height ?? 0)}px)` }
+    : { right: `calc(${coverRight + rail + 16}px + ${CARD_COLUMN.rem}rem + 0.5rem)` };
+
+  // Its height, the line under it included when that shows.
+  useLayoutEffect(() => {
+    if (!shown || layout !== 'phone' || !card.current) return;
+    useTableChrome.setState({ videoRoom: card.current.offsetHeight + 8 });
+    return () => useTableChrome.setState({ videoRoom: 0 });
+  }, [shown, layout, crowded, failure, blocked]);
 
   // The player, once the first video arrives; kept while the card is shown.
   useEffect(() => {
@@ -99,12 +126,14 @@ export default function AtmosphereYouTube({ fromGM }: { fromGM: boolean }) {
 
   return (
     <aside
+      ref={card}
       aria-label="YouTube player"
       className={`fixed z-35 w-[216px] rounded-2xl border border-float-edge bg-paper/95 p-2 shadow-lg ${VIDEO_CARD_CLASS}`}
+      style={place}
     >
       {/* YouTube's API replaces a child of this box with its frame. */}
       <div ref={host} className="size-[200px] overflow-hidden rounded-xl bg-charcoal" />
-      <div className="px-1.5 pt-2 pb-1">
+      <div className={cn('px-1.5 pt-2 pb-1', crowded && !failure && !blocked && 'hidden')}>
         <p className="truncate text-sm font-semibold text-ink">{nowPlaying?.title ?? 'YouTube video'}</p>
         <p className="truncate text-xs text-ink-secondary">
           {failure ?? (blocked ? 'Tap Sound on to play.' : fromGM ? 'YouTube · for everyone' : 'YouTube · from the DM')}

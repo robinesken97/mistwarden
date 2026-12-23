@@ -163,8 +163,7 @@ export default function PreparingBanner() {
     </Modal>
   );
 
-  // One strip under the top bar, over the map only (a floating card where the
-  // table's frame floats): the words, What reaches the table?, then the two
+  // A floating card under the top cards, over the map only: the words, What reaches the table?, then the two
   // ways out. On a phone upright the two ways out
   // are a row of their own, two equal buttons; on its side they are short.
   const bar = 'min-h-10 pointer-coarse:min-h-11 px-4! py-0! rounded-xl! text-sm';
@@ -174,14 +173,13 @@ export default function PreparingBanner() {
       <div
         role="region"
         aria-label="Preparing a map"
-        ref={phone ? undefined : floatingBanner}
-        data-table-card={phone ? undefined : ''}
-        style={phone ? undefined : { left: coverLeft + 8 }}
+        ref={floatingBanner}
+        data-table-card=""
+        style={{ left: coverLeft + 8 }}
         // 60 px tall on touch, 56 with a mouse: 8 + the buttons + 8, its 1 px border inside.
         className={cn(
           'flex flex-wrap items-center text-sm text-ink',
-          !phone && cn(TABLE_CARD, 'absolute right-[max(0.5rem,env(safe-area-inset-right))] top-17 z-[31]'),
-          phone && 'border-b',
+          TABLE_CARD, 'absolute right-[max(0.5rem,env(safe-area-inset-right))] top-17 z-[31]',
           'border-[color-mix(in_srgb,var(--color-warning)_45%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,var(--color-surface))]',
           // 8 + a row of 44 (+ 8 + the buttons' 44 on a phone upright) + 8, its 1 px border inside.
           'gap-x-2 px-4 pt-2 pb-2', phone && !short ? 'gap-y-2' : 'gap-y-1',

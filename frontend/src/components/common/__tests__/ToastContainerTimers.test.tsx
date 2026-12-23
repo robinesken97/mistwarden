@@ -13,6 +13,8 @@ import { it, expect, vi, afterEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { ToastProvider, useToast } from '@/contexts/ToastContext';
 import ToastContainer from '../ToastContainer';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import Toast from '@/components/Toast';
 
 vi.mock('framer-motion', () => {
   const MotionDiv = (props: Record<string, unknown>) => {
@@ -74,6 +76,25 @@ it('draws a message on the solid colour of its kind, as the single toast does', 
   render(<ToastProvider><Trigger /><ToastContainer /></ToastProvider>);
   act(() => show('The wall was not added', 'error', 0));
   const card = screen.getByRole('alert');
-  expect(card.className).toContain('toast-danger');
+  expect(card.querySelector('[data-tone="error"]')).not.toBeNull();
+  expect(card.className).toContain('bg-surface');
   expect(card.className).not.toMatch(/glass-panel|bg-[a-z]+\/\d+/);
+});
+
+it('stands in the top cards\' row where they leave room, else under them', () => {
+  useTableChrome.setState({ mapCover: { top: 60, right: 0, bottom: 0, left: 0 }, headerRoom: { top: 8, left: 400, right: 900 } });
+  render(<ToastProvider><Trigger /><ToastContainer /></ToastProvider>);
+  act(() => show('Saved the map', 'success', 0));
+  const stack = screen.getByLabelText('Notifications');
+  expect([stack.style.top, stack.style.left, stack.style.maxWidth]).toEqual(['8px', '650px', '484px']);
+  act(() => { useTableChrome.setState({ headerRoom: null }); });
+  expect(stack.style.top).toBe('68px');
+  useTableChrome.setState({ mapCover: { top: 0, right: 0, bottom: 0, left: 0 } });
+});
+
+it('takes a page\'s own toast into the same box, so two never lie on each other', () => {
+  render(<ToastProvider><Trigger /><ToastContainer /><Toast show message="Saved here" onClose={() => {}} /></ToastProvider>);
+  act(() => show('Saved there', 'success', 0));
+  const box = screen.getByLabelText('Notifications');
+  expect(screen.getAllByRole('alert').every((a) => box.contains(a))).toBe(true);
 });
