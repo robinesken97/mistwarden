@@ -27,7 +27,7 @@ const tipInk = (): string => themeRgb('ink', '236 235 232');
 /** The border per state: ink at 20 %, the accent, success, danger (the theme's readable inks). */
 const tipEdge = (tone: MapTipTone): string => {
   switch (tone) {
-    case 'accent': return themeRgb('brand-ink', '169 155 224');
+    case 'accent': return themeRgb('brand-ink', '186 175 230');
     case 'ok': return themeRgb('success-ink', '50 203 100');
     case 'danger': return themeRgb('danger-ink', '224 152 148');
     default: return themeRgb('ink', '236 235 232', 0.2);
