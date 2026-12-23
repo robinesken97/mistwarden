@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
+import { TableNotice } from '../DeathSaveTurnNotice';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
@@ -221,6 +222,18 @@ describe('the dock', () => {
     await waitFor(() => expect(dockSize()).toBe('folded'));
   });
 
+  // The shell has padded the notch already (index.css); a second time put the cards a notch too low.
+  it('leaves the notch to the shell: the top cards and the paused banner add none of their own', () => {
+    state.role = 'PLAYER';
+    renderTable({ layout: 'phone', status: 'PAUSED' });
+    const header = document.querySelector('header')!;
+    const banner = document.querySelector('[data-table-card].absolute.top-17')!;
+    expect(header).toHaveClass('top-2');
+    expect(banner).not.toBeNull();
+    for (const el of [header, banner]) expect(`${el.className} ${el.getAttribute('style') ?? ''}`).not.toContain('safe-area-inset-top');
+    state.role = 'GM';
+  });
+
   it('stands a phone’s sheet on the keyboard', () => {
     state.keyboard = 300;
     renderTable({ layout: 'phone' });
@@ -269,6 +282,39 @@ describe('the dock', () => {
     renderTable({ layout: 'phone' });
     act(() => openLibrary('documents'));
     expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Panel height' })).toBeInTheDocument();
+  });
+});
+
+describe('a waiting card in a phone’s sheet', () => {
+  // jsdom lays nothing out: the sheet ends `foot` px down a screen 1000 high, and the card's box starts 8 px into it.
+  const layOut = (foot: number) => {
+    vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute('data-dock-size') ? foot - 52 : 8;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(52);
+    vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(1000);
+  };
+  afterEach(() => { vi.restoreAllMocks(); });
+  const size = () => panel().getAttribute('data-dock-size');
+
+  it('pulls the sheet up where its rest leaves no room for the card, and back once it is gone', async () => {
+    layOut(452);
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Dice'));
+    expect(size()).toBe('mid');
+    const card = render(<TableNotice><p>Saving throw</p></TableNotice>);
+    await waitFor(() => expect(size()).toBe('tall'));
+    card.unmount();
+    await waitFor(() => expect(size()).toBe('mid'));
+  });
+
+  it('leaves a sheet with room at its size', async () => {
+    layOut(900);
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Dice'));
+    render(<TableNotice><p>Saving throw</p></TableNotice>);
+    expect(await screen.findByText('Saving throw')).toBeInTheDocument();
+    expect(size()).toBe('mid');
   });
 });
 

@@ -67,13 +67,15 @@ export const TABLE_CARD = 'rounded-2xl border border-float-edge bg-surface shado
 /**
  * What stands clear of the frame's cards on a phone and a tablet, written
  * once: the tab card floats 8 px above the home indicator, 58 tall, and the
- * top cards end 60 below the notch; what stands by either keeps 8 px more.
+ * top cards end 60 below the table's top, which the shell has put under the
+ * notch; what stands by either keeps 8 px more.
  * Tailwind reads class names whole from the source, so the class form stands
  * beside the length; `constants/__tests__/layout.test.ts` holds the two to
  * one another.
  */
 export const DOCK_FOOT = 'calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.125rem)';
-export const UNDER_TOP_CARDS = 'calc(max(0.5rem, env(safe-area-inset-top)) + 3.75rem)';
+// For what is fixed to the screen only: inside the table the shell has already cleared the notch.
+export const UNDER_TOP_CARDS = 'calc(env(safe-area-inset-top) + 4.25rem)';
 /** A phone's menu sheet that stands on the tab card. */
 export const ABOVE_PHONE_TABS_CLASS = 'bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)]';
 /** A phone's bottom sheet: under the top cards, on the tab card. */

@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 import tailwindTheme from 'tailwindcss/theme.css?raw';
 import {
-  ABOVE_PHONE_TABS_CLASS, COMPACT_LAYOUT_QUERY, DOCK_FOOT, SHORT_SCREEN_QUERY,
+  ABOVE_PHONE_TABS_CLASS, COMPACT_LAYOUT_QUERY, DOCK_FOOT, SHORT_SCREEN_QUERY, UNDER_TOP_CARDS,
 } from '../layout';
 
 // Every source and stylesheet of the app, tests aside.
@@ -104,6 +104,13 @@ describe('the short screen query', () => {
 });
 
 // Tailwind reads class names whole, so the dock's foot stands written both as a length and in a class.
+// Fixed to the screen, a sheet clears the notch itself, then the top cards (8 + 52) and 8 more.
+describe('under the top cards', () => {
+  it('is the notch and 68 px', () => {
+    expect(UNDER_TOP_CARDS).toBe('calc(env(safe-area-inset-top) + 4.25rem)');
+  });
+});
+
 describe("the dock's foot", () => {
   it('is the same height in its class as in its length', () => {
     expect(ABOVE_PHONE_TABS_CLASS).toBe(`bottom-[${DOCK_FOOT.replace(/ /g, '')}]`);

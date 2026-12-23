@@ -3,7 +3,7 @@
  * 16 px to spare, else two (layout spec, frames w1, m1, p5).
  */
 import { it, expect } from 'vitest';
-import { railColumnHeight, railFits, railTwoColumns, railWidth } from '../railLayout';
+import { railColumnHeight, railFits, railRoom, railTwoColumns, railWidth } from '../railLayout';
 
 // The GM's rail: view 5 (zoom out, zoom %, zoom in, fit, grid), tools 5, GM tools 1.
 const DM = [5, 5, 1];
@@ -36,4 +36,17 @@ it("leaves a phone's rail off where its taller column does not fit", () => {
   const height = railColumnHeight([8], 40);
   expect(railFits([8, 4], 40, height)).toBe(true);
   expect(railFits([4, 8], 40, height - 1)).toBe(false);
+});
+
+it('keeps the tools of a phone on its side, scrolling where they do not fit', () => {
+  const columns = [6, 4];
+  const height = railColumnHeight([6], 44);
+  const sideways = { top: 60, bottom: 0 };
+  expect(railRoom(sideways, true, columns, 44, height)).toBe('whole');
+  // Draw's strip takes the map's foot: no sheet covers it, so the rail stays.
+  expect(railRoom(sideways, true, columns, 44, height - 1)).toBe('scroll');
+  // A sheet on an upright phone or a tablet leaves it off, as before.
+  expect(railRoom({ top: 60, bottom: 300 }, true, columns, 44, height - 1)).toBe('none');
+  expect(railRoom({ top: 0, bottom: 0 }, false, columns, 44, 10)).toBe('whole');
+  expect(railRoom(sideways, false, columns, 44, 87)).toBe('none');
 });

@@ -220,6 +220,8 @@ export interface MapRailProps {
   slim?: boolean;
   /** Centred on the map's right edge (tablet, phone) rather than at its top. */
   centred?: boolean;
+  /** A centred rail taller than its room scrolls in it. */
+  scrolls?: boolean;
   /** How much of the map is covered at its top and its right edge; the rail stands clear of it. */
   top?: number;
   right?: number;
@@ -233,7 +235,7 @@ export interface MapRailProps {
  * two read as its one column does: down the left one, then down the right. A
  * phone's have the tools inside, the view and the GM's layers outside.
  */
-export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
+export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, scrolls = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
   const groups = [view, tools, gm].map((g) => g.filter(Boolean));
   const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0', slim ? '-my-[2.5px] bg-hairline' : 'bg-ink/20')} aria-hidden="true" />;
   const column = (parts: ReactNode[][], key: string) => (
@@ -262,6 +264,8 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
           ? 'rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs'
           : cn(TABLE_CARD, FLOATING_CELLS, '[&_[data-on]]:bg-fill-on [&_[data-on]]:text-brand-ink [&_[data-on]]:shadow-none'),
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
+        // Not for a rail that fits: its hint stands outside it, which a scrolling box would cut off.
+        scrolls && 'max-h-full overflow-y-auto overscroll-contain',
       )}
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
     >
@@ -272,7 +276,7 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
   if (!centred) return rail;
   // A box as tall as the map shown (`inset`: already clear of what covers it), clear of a phone's notch on the right, the rail centred in it.
   return (
-    <div data-rail-area="inset" className="pointer-events-none absolute top-0 right-[max(0.5rem,env(safe-area-inset-right))] z-30 flex items-center" style={{ top: top || undefined, bottom, right: right ? `calc(${right}px + 0.5rem)` : undefined }}>
+    <div data-rail-area="inset" className={cn('pointer-events-none absolute top-0 right-[max(0.5rem,env(safe-area-inset-right))] z-30 flex items-center', scrolls && 'py-2')} style={{ top: top || undefined, bottom, right: right ? `calc(${right}px + 0.5rem)` : undefined }}>
       {rail}
     </div>
   );

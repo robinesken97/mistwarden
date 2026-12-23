@@ -34,6 +34,20 @@ export function railFits(columns: readonly number[], cell: number, mapHeight: nu
   return columns.every((cells) => railColumnHeight([cells], cell) <= mapHeight);
 }
 
+/**
+ * How the rail stands on the map: whole, left off, or scrolling in the room
+ * there is. A phone or tablet drops it only under a sheet that leaves no room
+ * for it; a phone on its side has top cards but no sheet, and there the tools
+ * stay, since nothing else offers them: under Draw's strip they scroll.
+ */
+export function railRoom(cover: { top: number; bottom: number }, compact: boolean, columns: readonly number[], cell: number, mapHeight: number): 'whole' | 'scroll' | 'none' {
+  if (!compact) return (cover.top > 0 || cover.bottom > 0) && mapHeight < 2 * cell ? 'none' : 'whole';
+  if (railFits(columns, cell, mapHeight)) return 'whole';
+  if (cover.bottom > 0) return 'none';
+  // A height of 0 or less is a map not yet measured.
+  return mapHeight > 0 ? 'scroll' : 'whole';
+}
+
 /** The rail's width with `columns` columns, its 1 px border included. */
 export function railWidth(columns: 1 | 2, cell: number): number {
   return columns * cell + (columns - 1) * RAIL_GAP + 2 * RAIL_PADDING + 2;

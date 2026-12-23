@@ -14,7 +14,7 @@ import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import TopBarMenu, { MenuChoice, MenuHeading, MenuRow, MenuSeparator } from './TopBarMenu';
 import { MapRail, RailCell, RailHint, RailPopover, RailZoom, useRailHint } from './map/MapRail';
 import { TokenActionBar, type BarAction } from './map/TokenActionBar';
-import { railFits, railTwoColumns, railWidth } from './map/railLayout';
+import { railRoom, railTwoColumns, railWidth } from './map/railLayout';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -5432,6 +5432,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // notes at the map's foot, which the rail fits into.
   const railBottom = mapCover.bottom + (compact ? dockHeight ?? 0 : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
+  const railHow = railRoom(mapCover, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight);
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
   const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
@@ -6100,9 +6101,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           Spirit Layer goes out with the DM's layers. */}
       {/* Not while the panel leaves no map to work on; a phone's, whose sheet at rest leaves a strip, not
           while even its two columns (the tools | the view and the DM's layers) find no room. */}
-      {!((mapCover.top > 0 || mapCover.bottom > 0) && (compact
-        ? !railFits([railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight)
-        : shownMapHeight < 2 * railCellPx)) && <MapRail
+      {railHow !== 'none' && <MapRail scrolls={railHow === 'scroll'}
           view={railView}
           tools={compact && railTwoCol ? railTools.filter((cell) => cell !== railSpirit) : railTools}
           gm={compact && railTwoCol ? [railSpirit, ...railGm] : railGm}

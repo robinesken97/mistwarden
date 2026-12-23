@@ -209,7 +209,8 @@ function TargetList({ children }: { children: ReactNode }) {
       const el = own.current;
       if (!el || el.scrollTop > 0) return;
       el.style.maxHeight = '';
-      if (el.scrollHeight <= el.clientHeight + 1) return;
+      // Held below its own max height by the card (a phone's): the card's size says where it ends, and a fixed cut would outlast that size.
+      if (el.scrollHeight <= el.clientHeight + 1 || el.clientHeight < parseFloat(getComputedStyle(el).maxHeight) - 1) return;
       const top = el.getBoundingClientRect().top;
       const rows = [...el.querySelectorAll('[data-log-entry]')].map((r) => r.getBoundingClientRect());
       const cut = rows.findIndex((r) => r.bottom - top > el.clientHeight);
@@ -219,7 +220,7 @@ function TargetList({ children }: { children: ReactNode }) {
     window.addEventListener('resize', fit);
     return () => window.removeEventListener('resize', fit);
   });
-  return <li ref={ref} className={cn('-ml-2 -mt-1 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain pl-2 max-sm:max-h-[38dvh]', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
+  return <li ref={ref} className={cn('-ml-2 -mt-1 min-h-0 max-h-[min(26rem,45dvh)] list-none overflow-y-auto overscroll-contain pl-2 max-sm:max-h-[38dvh]', SCROLL_TO_EDGE_CARD, scrollFade(more, { axis: 'y' }))} data-scroll="targets">{children}</li>;
 }
 
 /** The list's own outer air stays (a negative margin would scroll it by itself); 12 px under the last row, as under the hairline after it. */
