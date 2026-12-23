@@ -155,6 +155,17 @@ describe('the log list', () => {
     expect(screen.queryByRole('button', { name: 'Newest' })).toBeNull();
   });
 
+  it('stands at its newest entry when the scroll is told before the new size, as WebKit does', () => {
+    const { el, scrollTo } = list({ blocks: blocks('abcde') });
+    let shown = 0;
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => shown });
+    act(() => resized([{ target: el }]));
+    shown = VIEW;
+    scrollTo(0);
+    act(() => resized([{ target: el }]));
+    expect(el.scrollTop).toBeGreaterThanOrEqual(el.scrollHeight - VIEW);
+  });
+
   it('does not touch the place while the reader scrolls and nothing over it moved, nor undo a scroll not yet told', () => {
     const { el, scrollTo } = list({ blocks: blocks('abcde') });
     scrollTo(130);

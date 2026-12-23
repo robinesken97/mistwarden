@@ -82,6 +82,7 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
   /** The reader just opened or closed a row: the list leaves it where they pressed. */
   const pressed = useRef(false);
   const [fresh, setFresh] = useState(false);
+  const hidden = useRef(false);
   const [fade, setFade] = useState({ top: false, end: false });
 
   /** Where the reader stands now. */
@@ -90,9 +91,15 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
     if (!el) return;
     // Hidden with no height (a sheet that is its head alone): it comes back at its newest entry.
     if (!el.clientHeight) {
+      hidden.current = true;
       atEnd.current = true;
       onAtNewest(true);
       return;
+    }
+    // Back from no height, WebKit tells of a list scrolled to its start before its new size is told: go to the end first.
+    if (hidden.current) {
+      hidden.current = false;
+      el.scrollTop = el.scrollHeight;
     }
     const below = el.scrollHeight - el.scrollTop - el.clientHeight;
     atEnd.current = below < AT_END;

@@ -21,7 +21,8 @@ import SavedRollsWindow from './SavedRollsWindow';
 import SecretRollWindow from './SecretRollWindow';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const KEY = 'relative grid h-11 w-full min-w-0 place-items-center rounded-xl after:absolute after:-inset-x-[3px] after:inset-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-[.42]';
+// `min-w-0!`: finger-controls' 44 px would push each of the eight keys into its neighbour on a phone. `after` fills the 6 px gaps.
+const KEY = 'relative grid h-11 w-full min-w-0! place-items-center rounded-xl after:absolute after:-inset-x-[3px] after:inset-y-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-[.42]';
 export const SMALL = 'rounded-xl! text-sm!';
 const FIELD = 'h-11 min-w-0 rounded-xl! border-ink/20! px-3! py-0! text-base focus:border-accent-ink! focus:ring-0!';
 

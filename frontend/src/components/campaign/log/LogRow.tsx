@@ -265,12 +265,15 @@ function Middle({ middle }: { middle: LogMiddle }) {
 
 const WORD_TONE = { success: 'text-success-ink', danger: 'text-danger-ink', plain: 'text-ink', muted: 'text-ink-muted' } as const;
 
+/** 71 px wide: one line in the column when it takes the padding too, 5 px from the line. */
+const ONE_LINE = "DM's call";
+
 function Result({ result }: { result: LogResult }) {
   if (result.kind === 'word') {
     return (
       <>
         {PAUSE}
-        <span className={cn(CAP, 'text-center text-base leading-5 font-bold', WORD_TONE[result.tone])}>{result.word}</span>
+        <span className={cn(CAP, 'text-center text-base leading-5 font-bold', result.word === ONE_LINE && 'whitespace-nowrap', WORD_TONE[result.tone])}>{result.word}</span>
         {result.caption && <><Hidden> </Hidden><span className={cn(CAP, 'text-sm font-semibold text-ink-muted')}>{result.caption}</span></>}
       </>
     );
@@ -374,7 +377,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, cla
             {/* The second line goes where no result stands beside it (a cast without a roll). */}
           <span aria-hidden="true" className={cn(line, !result && 'invisible')} />
           {/* A word keeps 8 px to the line and to the box's edge; a figure's split types may use the room. */}
-          <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
+          <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
         </>}
       </Tag>
       {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div>}
