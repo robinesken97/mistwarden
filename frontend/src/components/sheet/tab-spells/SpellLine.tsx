@@ -1,0 +1,218 @@
+// Added for Mistwarden on 2026-12-23.
+/** One spell of the Spells tab: its SheetRow, with Cast or End, and in prepare mode a switch. */
+
+import { cloneElement } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
+import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
+import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
+import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
+import {
+  DamageTypeName, castingTimeOf, rollHeadline, spellCost, typedPart, useSpellCast, type CastBlock,
+} from '@/components/character-sheets/fifth-edition/components/useSpellCast';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { sheetRoll, type SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
+import Markdown from '@/components/common/Markdown';
+import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
+import { RollEntry } from '@/components/ui';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
+import DiceTerm from '@/components/ui/DiceTerm';
+import { OnOff } from '@/components/ui/SettingsBlocks';
+import StateIcon from '@/components/ui/StateIcon';
+import api from '@/services/api';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+import { cn } from '@/utils/cn';
+import { rangeInBrief, spellSource, spellSymbol } from '@/utils/libraryRowContent';
+import { libraryChanged } from '@/utils/libraryRows';
+import { formatFormula } from '@/utils/rollFormula';
+import { attackPurpose } from '@/utils/rollPurposes';
+import { readDamageType, type SourcedModifier } from '@/utils/rules/effects';
+import { innateAttack, innateDC } from '@/utils/innateSpells';
+import { abilityCode } from '@/utils/libraryRowMeta';
+import { levelName } from '@/utils/sheetMechanics';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { spellKind } from '@/utils/spellKinds';
+import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
+import { markOf, type SpellsRow } from './model';
+import '@/styles/note-markdown.css';
+
+const PART = cn('mr-1.5 inline size-4.5', ICON_ON_CAPS_18);
+/** The opened spell's two dice as the sheet's attacks draw theirs (tab-sheet/fight): 40 px, soft fill, ink, a step lighter than the opened surface. */
+const ROLL = 'grid-cols-[2.5rem_minmax(0,1fr)] [&>button]:size-10! [&>button]:rounded-lg! [&>button]:bg-hover! [&>button]:text-ink! [&>button]:ring-0! [&>button_svg]:size-6!';
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+const cap = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/** A spell without an effect has the row's own quiet ring. */
+export function ringOf(spell: Parameters<typeof spellKind>[0]) {
+  const kind = spellKind(spell);
+  return kind === 'plain' ? undefined : kind;
+}
+
+/** "Fire damage"; null for a type the app does not know. */
+function kindWord(type: string) {
+  const known = readDamageType(type);
+  if (!known) return null;
+  return `${damageTypeName(known)} damage`;
+}
+
+export function SpellSymbol({ row }: { row: SpellsRow }) {
+  const { icon: Icon, src, damage } = spellSymbol({ ...row.spell, ...row.linked, school: row.linked?.school ?? row.spell.school });
+  if (Icon) return <Icon aria-hidden="true" />;
+  if (damage) return <DamageTypeIcon type={damage} size={20} />;
+  return src ? <span aria-hidden="true" className="size-5 bg-current" style={{ maskImage: `url("${src}")`, WebkitMaskImage: `url("${src}")`, maskSize: 'contain', WebkitMaskSize: 'contain' }} /> : null;
+}
+
+export interface SpellLineProps {
+  row: SpellsRow;
+  sheet: FifthEditionCharacterData;
+  live?: SheetLive;
+  mods: readonly SourcedModifier[];
+  castBlock: CastBlock | null;
+  campaignId: string | null;
+  saveDC: number | undefined;
+  attackBonus: number;
+  unprepared: boolean;
+  open: boolean;
+  onToggle: () => void;
+  onRollAttack?: SheetRollHandler;
+  onRollDamage?: SheetRollHandler;
+  /** Prepare mode: the switch in place of Cast; `locked` is a spell always prepared. */
+  prepare?: { on: boolean; locked: boolean; full: boolean; set: (on: boolean) => void };
+}
+
+export default function SpellLine({ row, sheet, live, mods, castBlock, campaignId, saveDC, attackBonus, unprepared, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+  const { spell, linked, innate } = row;
+  const held = sheet.concentration ?? null;
+  const running = held?.spell === spell.name;
+  const spellcasting = sheet.spellcasting ?? {};
+  const { button, panel, preview, offReason } = useSpellCast({
+    spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel: sheet.level ?? 1, campaignId, open, onRollDamage, unprepared,
+  });
+  const full = useQuery({
+    queryKey: ['campaign-spell', campaignId, linked?.id],
+    queryFn: () => api.getCampaignSpell(campaignId, linked!.id),
+    enabled: open && !!linked,
+  });
+
+  const time = castingTimeOf(row);
+  const range = linked?.range ?? spell.range;
+  const duration = linked?.duration ?? spell.duration;
+  const cast = preview(innate?.level ?? null);
+  const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
+  const dice = cast.heal ? [{ expression: cast.heal.expression }]
+    : cast.damage.length ? cast.damage.map(({ expression, type }) => ({ expression, type }))
+      : fixed ? [{ expression: fixed[1]!, type: fixed[2]! }] : null;
+  const dc = innate ? innateDC(sheet, innate) : saveDC;
+  const save = linked?.saveAbility;
+  const reach = range ? rangeInBrief(range) : null;
+
+  const parts: React.ReactNode[] = [];
+  if (innate) parts.push(innate.source);
+  // The lock and one word: with "Always prepared" spelled out, the line wraps beside Concentration.
+  else if (!prepare && spell.alwaysPrepared && spell.level > 0) parts.push(<><Lock className={PART} aria-hidden="true" />Always</>);
+  // Opened, the facts below say casting time, range and duration.
+  const length = spellCost(time);
+  if (length && !length.cost && !open) parts.push(`${length.label} to cast`);
+  // Only what the effect's own data says in a flat number. It is the key fact, so the distance stays in the opened row.
+  const before = parts.length;
+  for (const mod of srdSpellEffect(spell.name)?.modifiers ?? []) {
+    if (mod.kind !== 'bonus' || typeof mod.amount !== 'number') continue;
+    if (mod.target === 'ac') parts.push(`+${mod.amount} AC`);
+    if (mod.target === 'hpMax') parts.push(`+${mod.amount} hit points`);
+  }
+  const numbered = parts.length > before;
+  if (dice) {
+    // Darts and rays are each their own dice.
+    const each = !cast.heal && (linked?.projectiles ?? 1) > 1 ? `${linked!.projectiles} \u00d7 ` : '';
+    parts.push(cast.heal
+      ? <><DiceTerm groups={dice} size={18} tap={false} /><Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></>
+      : <>{each}<DiceTerm groups={dice} size={18} tap={false} /></>);
+  }
+  if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />{dc !== undefined && `DC ${dc}`}<AbilityIcon ability={save} size={18} className={cn(PART, dc !== undefined && 'ml-1.5')} />{abilityCode(save)}</>);
+  if (spell.concentration) parts.push(<><StateIcon name="concentrating" size={18} className={cn(PART, 'text-spirit-ink')} />Concentration</>);
+  if (running && !prepare) parts.push('Running');
+  const touch = reach === 'Touch' || reach === 'Self';
+  const Reach = touch ? ArrowRightFromLine : Ruler;
+  const lasts = !dice && !save && !spell.concentration && duration && !/instant/i.test(duration) ? duration : null;
+  // Key facts only (the sketch): beside where it is from stands one fact more, and a running spell says no more than that.
+  const sourced = !!innate || (!!spell.alwaysPrepared && spell.level > 0);
+  const more = () => !open && !running && !(sourced && parts.length > 1);
+  // The sketch: how long stands before Touch and Self, after a distance.
+  if (lasts && touch && more()) parts.push(lasts);
+  if (reach && !numbered && !(reach === 'Self' && parts.length) && more()) parts.push(<><Reach className={PART} aria-hidden="true" />{reach}</>);
+  if (lasts && !touch && more()) parts.push(lasts);
+  if (innate) parts.push(innate.uses ? `${innate.uses.max - innate.uses.used} of ${innate.uses.max} left` : 'At will');
+  if (unprepared) parts.push('Not prepared');
+
+  const school = linked?.school ?? spell.school;
+  const level = linked?.level ?? spell.level;
+  const known = level === 0 ? `${cap(school ?? '')} cantrip` : level > 0 ? `${levelName(level).replace(' ', '-')} ${school?.toLowerCase()}` : cap(school ?? '');
+  const kind = school ? `${known}${spell.ritual ? ' (ritual)' : ''}` : spell.ritual ? 'Ritual' : undefined;
+  const facts = ([
+    ['Casting Time', Clock, time], ['Range', Ruler, range], ['Components', Hand, linked?.components], ['Duration', Hourglass, duration],
+  ] as const).flatMap(([label, Icon, value]) => (value ? [{ icon: <Icon aria-hidden="true" />, label, value }] : []));
+
+  const description = linked ? full.data?.description : spell.description;
+  const paragraph = description ? higherLevelsText(description) : null;
+  const higher = paragraph ?? (/\s[a-z]/i.test(linked?.higherLevel ?? '') ? linked!.higherLevel : null);
+  const text = description && paragraph ? withoutHigherLevels(description) : description;
+  const bonus = innate ? innateAttack(sheet, innate) : attackBonus;
+  const d20 = `1d20${bonus >= 0 ? '+' : ''}${bonus}`;
+  const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
+  // While it runs, the same button ends it (so the focus stays on it), and casting again stands in the opened row.
+  const end = running && live && button ? cloneElement(button, {
+    'aria-label': `End concentration on ${spell.name}`, 'aria-haspopup': undefined, 'aria-expanded': undefined, 'aria-describedby': undefined,
+    'aria-disabled': undefined, disabled: false, title: undefined, onClick: live.endConcentration, onKeyDown: undefined, children: <span className={TRIM}>End</span>,
+  }) : null;
+
+  // All of it in the actions slot: SheetRow's text slot is a paragraph, which Markdown's own cannot stand in.
+  const body = (
+    <div className="flex flex-col gap-3">
+      {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
+      {linked && full.isLoading && <p className="text-ink-muted">Loading description...</p>}
+      {text && <div className={prose}><Markdown>{text}</Markdown></div>}
+      {linked && spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
+      {linked && full.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
+      {higher && <div><h4 className="mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></div>}
+      {linked?.attackType && (
+        <RollEntry expression={d20} headline={formatFormula(d20)} label={`Roll spell attack for ${spell.name}, ${d20.slice(4)}`}
+          onRoll={onRollAttack && (() => void onRollAttack(d20, attackPurpose(spell.name)))} dieAttrs={sheetRoll} className={ROLL}>Spell attack</RollEntry>
+      )}
+      {cast.damage.map((part) => (
+        <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)}
+          label={`Roll Damage ${part.expression}${part.type ? ` ${part.type}` : ''} for ${spell.name}`}
+          onRoll={onRollDamage && (() => void onRollDamage(part.expression, part.purpose, typedPart(part)))} dieAttrs={sheetRoll} className={ROLL}>
+          {/* Its purpose under it, as the attack's button has one. A known type's symbol already stands behind the dice. */}
+          {kindWord(part.type) ?? <DamageTypeName type={part.type} />}
+        </RollEntry>
+      ))}
+      {end && !prepare && cloneElement(button!, { ref: null, 'aria-label': `Cast ${spell.name} again`, className: cn(button!.props.className, 'w-auto self-start px-4 text-sm'), children: <span className={TRIM}>Cast again</span> })}
+      {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
+      {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
+      {live && spell.concentration && (running
+        ? <p className="text-ink-muted">Concentrating on this spell.</p>
+        : <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>)}
+      <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
+    </div>
+  );
+
+  const trailing = prepare ? (
+    prepare.locked ? <span className="grid w-12 place-items-center"><Lock role="img" aria-label="Always prepared" className="size-4 text-ink-muted" /></span> : (
+      // At the maximum the rest look off, as sketched; a press still adds one, for a DM who allows it.
+      <span className={cn('grid w-12 place-items-center', prepare.full && !prepare.on && 'opacity-50')}>
+        <OnOff label={`Prepare ${spell.name}`} checked={prepare.on} onChange={prepare.set} hit44 />
+      </span>
+    )
+  ) : button ? <span className="contents [&>button]:w-18! [&>button]:px-0! [&>button]:text-sm!">{end ?? button}</span> : undefined;
+
+  return (
+    <>
+      <SheetRow symbol={<SpellSymbol row={row} />} tone={ringOf({ ...linked, name: spell.name })} mark={markOf(time)} title={spell.name}
+        parts={parts} trailing={trailing} dim={!prepare && !running && !!offReason} open={open} onToggle={onToggle}
+        details={{ school: kind, facts, actions: body, source: linked ? (spellSource(linked).label === 'SRD' ? 'SRD 5.1' : spellSource(linked).label) : undefined }} />
+      {panel}
+    </>
+  );
+}
