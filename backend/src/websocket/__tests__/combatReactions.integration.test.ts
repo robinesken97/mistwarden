@@ -261,6 +261,7 @@ describe('who is asked', () => {
 
   it('names an attacker the player is not sent to the GM alone, on the card and when it is asked for again', async () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'orc' ? { ...t, visible: false } : t))) } });
+    const earlier = new Set((await prisma.combatEvent.findMany({ where: { campaignId }, select: { id: true } })).map((e) => e.id));
     const asked = await ask('gm', 'combat.request', { kind: 'attack', mapId, actorTokenId: 'orc', targetTokenId: 'pc', roll: { expression: `1d1+${AC - 1}` }, spell: { name: 'Fire Bolt' }, secret: false });
     expect(asked).toMatchObject({ ok: true });
     const { eventId } = asked;
@@ -270,9 +271,9 @@ describe('who is asked', () => {
     for (const card of offersTo('gm')) expect(card).toMatchObject({ eventId, triggerTokenId: 'orc', triggerName: 'Orc', text: "Orc's Fire Bolt hits you." });
     for (const card of offersTo('alice')) expect(card).toMatchObject({ eventId, triggerTokenId: null, triggerName: 'Unknown creature', text: "Unknown creature's attack hits you." });
     // The fight's earlier events name the orc: she was told of them while she saw it, and a reload sends them so.
-    const ofThis = heard.alice.filter(([, p]) => [(p as { id?: string }).id, (p as { eventId?: string }).eventId].includes(eventId));
-    expect(ofThis.length).toBeGreaterThan(2);
-    expect(JSON.stringify(ofThis)).not.toMatch(/Fire Bolt|"orc"/);
+    const since = heard.alice.filter(([e, p]) => !(e === 'combat.event' && earlier.has((p as { id: string }).id)));
+    expect(since.filter(([, p]) => [(p as { id?: string }).id, (p as { eventId?: string }).eventId].includes(eventId)).length).toBeGreaterThan(2);
+    expect(JSON.stringify(since)).not.toMatch(/Fire Bolt|"orc"/);
   });
 
   it('asks nobody whose reaction is used this round: the event goes on at once', async () => {

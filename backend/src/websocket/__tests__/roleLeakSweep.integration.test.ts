@@ -305,6 +305,8 @@ async function ask(who: Who, event: string, payload?: unknown): Promise<Reply> {
 }
 const combatEvents = (list: Array<[string, unknown]>, id: string) => list.filter(([e, p]) => e === 'combat.event' && (p as CombatEventSent).id === id).map(([, p]) => p as CombatEventSent);
 const last = (who: Who, id: string) => combatEvents(heard[who], id).at(-1);
+/** The events a list tells the DC of. */
+const dcTold = (list: Array<[string, unknown]>) => [...new Set(list.flatMap(([e, p]) => (e === 'combat.event' && typeof (p as { against?: { dc?: unknown } }).against?.dc === 'number' ? [(p as CombatEventSent).id] : [])))].sort();
 const of = (who: Who, event: string) => heard[who].filter(([e]) => e === event).map(([, p]) => p);
 /** Waits for a condition on what was captured; no step waits a fixed time. */
 async function until(check: () => boolean, what: string, missing?: () => string[]): Promise<void> {
@@ -415,7 +417,10 @@ const attack = (actorTokenId: string, targetTokenId: string, total: number, extr
 const isTriggerSave = ([event, payload]: [string, unknown]) =>
   event === 'dice.rolled' && (payload as { kind?: string }).kind === 'save' && !!(payload as { purpose?: string }).purpose?.includes(TRIGGER_NAME);
 
-const made = { secretEvent: '', openNpcAttack: '', playerAttack: '', fireball: '', shieldAttack: '', gmSecretRoll: '', aliceSecretRoll: '' };
+/** `shownSave`: the save made while players were shown the target numbers. `fear`: Alice's own spell. */
+const made = { secretEvent: '', openNpcAttack: '', playerAttack: '', fireball: '', shieldAttack: '', gmSecretRoll: '', aliceSecretRoll: '', shownSave: '', fear: '' };
+/** The only events a member is told the DC of once the numbers are off again: the one told while they were on, their own save and their own spell. */
+const dcTo = (who: Member) => [made.shownSave, ...(who === 'alice' || who === 'bob' ? [made.fireball] : []), ...(who === 'alice' ? [made.fear] : [])].sort();
 /** Each member's emits up to the end of the switch-off stretch, the reload included. */
 const firstStretch = {} as Record<Who, Array<[string, unknown]>>;
 
@@ -662,6 +667,7 @@ describe('the same table once the GM turns playersSeeTargetNumbers on', () => {
     expect(hit).toMatchObject({ ok: true });
     const save = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['orc', 'warden'], ability: 'dex', dc: DC });
     expect(save).toMatchObject({ ok: true });
+    made.shownSave = save.eventId!;
     const secret = await ask('gm', 'combat.request', attack('orc', 'bob', 2, { secret: true }));
     expect(secret).toMatchObject({ ok: true });
     secretAgain = secret.eventId!;
@@ -1426,7 +1432,7 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
       area: { shape: 'sphere', anchorX: x, anchorY: y, sizeFt: 5 },
     });
     expect(cast).toMatchObject({ ok: true });
-    eventId = cast.eventId!;
+    eventId = made.fear = cast.eventId!;
     await until(() => last('gm', eventId)?.stage === 'resolved' && last('gm', eventId)!.targets.length === 2, 'the resolved Fear', () => [JSON.stringify(last('gm', eventId))]);
     expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
     await until(() => last('gm', eventId)?.stage === 'applied' && of('gm', 'effects.state').some((p) => (p as { effects: unknown[] }).effects.length === 2), 'Fear put on both creatures');
@@ -1450,6 +1456,7 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
     const allowed = ALLOWED(false)[who];
     for (const [event, list] of Object.entries(ALLOWED_EFFECT)) allowed[event] = new Set([...(allowed[event] ?? []), ...list]);
     expect(outsideAllowlist(feared[who], allowed)).toEqual([]);
+    expect(dcTold(feared[who])).toEqual(dcTo(who));
   });
 
   it.each(MEMBERS)('%s is sent one row, on the orc, and an event that names one creature: no masked row of the hidden one', (who) => {
@@ -1532,6 +1539,7 @@ describe('healing, an effect and a cast only told, a hidden creature among them'
     const allowed = ALLOWED(false)[who];
     for (const [event, list] of Object.entries(ALLOWED_PLAIN)) allowed[event] = new Set([...(allowed[event] ?? []), ...list]);
     expect(outsideAllowlist(told[who], allowed)).toEqual([]);
+    expect(dcTold(told[who])).toEqual(dcTo(who));
   });
 
   it.each(MEMBERS)('%s is sent the healing on the two creatures they see, the effect by an unknown creature and nothing of the cast', (who) => {
