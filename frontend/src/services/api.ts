@@ -55,6 +55,7 @@ import type {
   CampaignImportPreview,
   CampaignImportResult,
 
+  CampaignLogPage,
   MessageHistoryPage,
   DiceRolledEvent,
   Session,
@@ -2023,6 +2024,12 @@ class ApiClient {
       `/api/campaigns/${campaignId}/dice-rolls`,
       { params }
     );
+    return response.data;
+  }
+
+  /** The campaign's log, newest first: rolls, combat events with their rolls, and messages, as this member is sent them. */
+  async getCampaignLog(campaignId: string, params?: { limit?: number; cursor?: string }): Promise<CampaignLogPage> {
+    const response = await this.client.get<CampaignLogPage>(`/api/campaigns/${campaignId}/log`, { params });
     return response.data;
   }
 }
