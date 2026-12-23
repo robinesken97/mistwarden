@@ -620,8 +620,9 @@ export default function DesktopTable({
     >
       {grip}
       {panelHeader}
-      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing; a card taller than the panel scrolls. */}
-      <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className="max-h-[80%] shrink-0 overflow-y-auto overscroll-contain empty:hidden" />
+      {/* The death save prompt's place while the panel is open (DeathSaveTurnNotice): in flow, so it covers nothing; a card taller than the panel scrolls.
+          A phone's sheet at rest is short: the card leaves the panel 16 rem there, so its message or formula field stays in sight. */}
+      <div ref={panel.open ? setDeathSaveNoticeSlot : undefined} className={cn(layout === 'phone' ? 'max-h-[max(10rem,calc(100%-16rem))]' : 'max-h-[80%]', 'shrink-0 overflow-y-auto overscroll-contain empty:hidden')} />
       {panelBody}
     </section>
   );
