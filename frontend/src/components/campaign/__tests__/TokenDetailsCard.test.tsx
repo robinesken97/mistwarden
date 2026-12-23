@@ -57,7 +57,7 @@ describe('TokenDetailsCard', () => {
     expect(corner()).toEqual(expect.arrayContaining(['absolute', 'bottom-2', 'left-2', 'w-max', 'max-w-[calc(100%-1rem)]']));
 
     rerender(<TokenDetailsCard token={wolf} square={wolf.position} hp={null} mayMove docked />);
-    const card = screen.getByText('Dire Wolf').closest('.glass-panel')!.className.split(/\s+/);
+    const card = screen.getByText('Dire Wolf').closest('.rounded-2xl')!.className.split(/\s+/);
     expect(card).toEqual(expect.arrayContaining(['relative', 'w-full', 'sm:w-88']));
     expect(card).not.toEqual(expect.arrayContaining(['absolute']));
   });
