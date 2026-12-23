@@ -12,6 +12,7 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import part from '@/pages/dev/sheet/spells';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import api from '@/services/api';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -373,18 +374,49 @@ describe('adding and removing spells', () => {
     expect(names(changed(l, aldric))).toEqual(before.filter((n) => n !== 'Cure Wounds'));
   });
 
+  it('takes a double tap on Remove as one press, and the tap after removing casts nothing', async () => {
+    settle.ms = 350;
+    vi.useFakeTimers({ toFake: ['Date'] });
+    // Past whatever an earlier test's press still holds.
+    vi.setSystemTime(Date.now() + 60_000);
+    try {
+      const l = live({ changeSpells: vi.fn() });
+      await open(caster('sp-paladin'), { live: l });
+      await userEvent.click(button('Cure Wounds'));
+      await userEvent.dblClick(button('Remove Cure Wounds'));
+      expect(l.changeSpells).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + 400);
+      await userEvent.click(button('Confirm removing Cure Wounds'));
+      expect(l.changeSpells).toHaveBeenCalledTimes(1);
+      // The list moves up under the finger: the same double tap's second half lands on another row's Cast.
+      await userEvent.click(button('Cast Shield of Faith'));
+      expect(l.cast).not.toHaveBeenCalled();
+    } finally {
+      settle.ms = 0;
+      vi.useRealTimers();
+    }
+  });
+
+  it('tells two rows of one name apart by their library spell', () => {
+    const sheet = caster('sp-paladin').data as FifthEditionCharacterData;
+    const twins = { ...sheet, spellcasting: { spells: [{ name: 'Mend', level: 0, librarySpellId: 'a' }, { name: 'Mend', level: 0, librarySpellId: 'b' }] } } as FifthEditionCharacterData;
+    expect(removeSpell(twins, 1, 'Mend', 'b').spellcasting!.spells!.map((x) => x.librarySpellId)).toEqual(['a']);
+    expect(() => removeSpell(twins, 0, 'Mend', 'b')).toThrow('changed meanwhile');
+  });
+
   it('refuses a row that moved, keeps what someone else added, and leaves a running concentration', () => {
     const sheet = caster('sp-paladin').data as FifthEditionCharacterData;
     const at = names(sheet).indexOf('Bless');
     expect(() => removeSpell(sheet, at + 1, 'Bless')).toThrow('changed meanwhile');
     // Someone else added a spell while the player removed one: applied to what is stored now, both count.
     const stored = addLibrarySpells(sheet, [{ id: 'new', name: 'Guidance', level: 0, school: 'Divination' } as SpellSummary]);
-    const after = removeSpell(stored, at, 'Bless');
+    const id = (name: string) => sheet.spellcasting!.spells!.find((x) => x.name === name)!.librarySpellId;
+    const after = removeSpell(stored, at, 'Bless', id('Bless'));
     expect(names(after)).toContain('Guidance');
     expect(names(after)).not.toContain('Bless');
     expect(after.concentration).toEqual(sheet.concentration);
     // An always-prepared row goes the same way; a typed cantrip goes by its name.
-    expect(names(removeSpell(sheet, names(sheet).indexOf('Sanctuary'), 'Sanctuary'))).not.toContain('Sanctuary');
+    expect(names(removeSpell(sheet, names(sheet).indexOf('Sanctuary'), 'Sanctuary', id('Sanctuary')))).not.toContain('Sanctuary');
     const typed = { ...sheet, spellcasting: { ...sheet.spellcasting, cantrips: ['Light', 'Mend'] } };
     expect(removeSpell(typed, -1, 'Light').spellcasting!.cantrips).toEqual(['Mend']);
     expect(() => removeSpell(typed, -1, 'Spark')).toThrow('changed meanwhile');

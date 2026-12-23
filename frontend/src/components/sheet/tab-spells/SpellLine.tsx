@@ -93,7 +93,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
     spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel: sheet.level ?? 1, campaignId, open, onRollDamage, unprepared,
   });
   // Asked twice: it is saved at once. A running concentration stays, under its own head (utils/sheetSpells).
-  const remove = useAskTwice(() => live?.changeSpells?.((stored) => removeSpell(stored, row.index, spell.name)));
+  const remove = useAskTwice(() => live?.changeSpells?.((stored) => removeSpell(stored, row.index, spell.name, spell.librarySpellId)));
   const full = useQuery({
     queryKey: ['campaign-spell', campaignId, linked?.id],
     queryFn: () => api.getCampaignSpell(campaignId, linked!.id),
