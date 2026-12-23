@@ -109,7 +109,7 @@ api.getCharacter = async (id) => ({ character: CASES.find((c) => c.character.id 
 useGameStore.setState({
   effects: [
     // Bless is the one Aldric concentrates on himself.
-    ...['Bless', 'Shield of Faith', 'Aid'].map((name) => ({ id: name, targetCharacterId: 'Aldric', pending: false, hidden: false, ...(name === 'Bless' && { concentration: true, sourceCharacterId: 'Aldric' }), effect: { name, source: { kind: 'spell', name }, modifiers: [] } }) as unknown as EffectView),
+    ...['Bless', 'Shield of Faith', 'Aid'].map((name) => ({ id: name, targetCharacterId: 'Aldric', pending: false, hidden: false, remainingRounds: null, ...(name === 'Bless' && { concentration: true, sourceCharacterId: 'Aldric' }), effect: { name, source: { kind: 'spell', name }, modifiers: [] } }) as unknown as EffectView),
     ...PARTS.flatMap((part) => part.effects ?? []),
   ],
 });
