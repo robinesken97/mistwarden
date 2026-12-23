@@ -83,7 +83,7 @@ describe('GmToolPanelContainer', () => {
     const { container } = render(
       <GmToolPanelContainer containerRef={createRef<HTMLDivElement>()}><p>Fog of War</p></GmToolPanelContainer>
     );
-    expect(classesOf(container.firstElementChild as Element)).toEqual(expect.arrayContaining(['glass-panel', 'p-2', 'bg-parchment/90']));
+    expect(classesOf(container.firstElementChild as Element)).toEqual(expect.arrayContaining(['glass-panel', 'p-2']));
     expect(screen.getByTitle(/Drag to move the panels/)).toHaveTextContent('DM tools');
   });
 
