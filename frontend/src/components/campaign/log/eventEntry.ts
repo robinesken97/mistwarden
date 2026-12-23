@@ -11,7 +11,7 @@ import { NOT_CONFIRMED, type CombatConsequence, type CombatEventSent, type Comba
 import type { HitPart } from '@/utils/rules/effects/res';
 import { spellKind } from '@/utils/spellKinds';
 import type { LogCaption, LogDetails, LogEntry, LogMiddle, LogName, LogNote, LogPart, LogResult, LogRing, LogRollLine, LogRow, LogState } from './model';
-import { d20Middle, figureTypes, muted, rolledMiddle, rollLine, slotCaption } from './rollEntry';
+import { d20Middle, figureTypes, muted, naturalSave, rolledMiddle, rollLine, slotCaption } from './rollEntry';
 
 export interface LogViewer {
   isGm: boolean;
@@ -183,14 +183,16 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     const ownRoll = row.roll ? rollOf(rolls, row.roll.rollId) : undefined;
     const face = row.roll?.face;
     const bare = headed ? null : slot;
+    // No die, no natural: an automatic failure, and a roll this viewer was not told the face of.
+    const natural = failedBy || !row.roll ? null : naturalSave(face, row.outcome);
     let middle: LogMiddle | null;
     if (failedBy) middle = { show: { kind: 'reason', name: failedBy.reason, dmOnly: failedBy.hidden === true }, caption: outcome ?? bare, mode: null };
-    else if (row.roll) middle = d20Middle(ownRoll, row.roll, face === 20 ? 'critical' : face === 1 ? 'fumble' : null, outcome ?? bare ?? muted('save'));
+    else if (row.roll) middle = d20Middle(ownRoll, row.roll, natural?.tint ?? null, natural?.caption ?? outcome ?? bare ?? muted('save'));
     else if (healRoll) middle = rolledMiddle(healRoll, bare);
     else middle = outcome ?? bare ? { show: null, caption: outcome ?? bare, mode: null } : null;
     const line = !headed && head.heal ? lineOf(rolls, head.heal) : lineOf(rolls, row.roll);
     const details: LogDetails | null = line || notes.length > 0 ? { kind: 'roll', of: !headed && head.heal ? 'heal' : dc ? 'save' : 'roll', roll: line, notes } : null;
-    return { ...common, middle, tint: null, details };
+    return { ...common, middle, tint: natural?.tint ?? null, details };
   };
 
   const targets = rows.map((row, i) => targetRowOf(row, event.targets[i]));
