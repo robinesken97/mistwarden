@@ -15,7 +15,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, within, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, act, within, cleanup, waitFor } from '@testing-library/react';
 import { CampaignRole, TokenLayer, TokenType, type CampaignMap, type RosterMember, type Token } from '@/types';
 import type { WallSegment } from '@/types/walls';
 import { chooseOption } from '@/test/select';
@@ -53,6 +53,7 @@ const h = vi.hoisted(() => {
       updateToken: vi.fn(),
       addToken: vi.fn(),
       saveTokenAsTemplate: vi.fn(),
+      getCreature: vi.fn(),
       moveTokens: vi.fn(),
       deleteToken: vi.fn(),
       getCampaignCharacters: vi.fn(),
@@ -728,6 +729,15 @@ describe('what each item does', () => {
     const { closed } = await chooseOn(goblin(), 'Roll...');
     expect(screen.getByPlaceholderText('e.g. 2d6+3')).toBeInTheDocument();
     expect(closed).toBe(true);
+  });
+
+  it.each([
+    ['takes the linked creature\'s description along', undefined, 'From the library.'],
+    ['keeps the description typed on the token', 'Typed here.', 'Typed here.'],
+  ])('Save as Template %s', async (_name, own, saved) => {
+    h.api.getCreature.mockReset().mockResolvedValue({ statBlock: { description: 'From the library.' } });
+    await chooseOn(goblin({ creatureTemplateId: 'creature-1', statBlock: { ac: 15, description: own } as Token['statBlock'] }), 'Save as Template');
+    await waitFor(() => expect(h.api.saveTokenAsTemplate).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ statBlock: expect.objectContaining({ ac: 15, description: saved }) })));
   });
 
   it('Size grows the token from its top-left corner and keeps the menu open', () => {
