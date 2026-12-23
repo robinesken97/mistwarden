@@ -10,6 +10,7 @@ import Button, { type ButtonProps } from '@/components/ui/Button';
 import { Row } from '@/components/ui/Row';
 import Tooltip from '@/components/ui/Tooltip';
 import TurnSymbol from '@/components/sheet-head/TurnSymbol';
+import { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import type { RingKind } from '@/utils/spellKinds';
 import { cn } from '@/utils/cn';
 
@@ -100,7 +101,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
       )}
     >
       <Row
-        className={cn(opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42]')}
+        className={cn(opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
         lead={
           <span className="relative grid size-10">
             <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>
@@ -118,7 +119,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
               <span className="absolute -right-[4.5px] -bottom-[4.5px] z-10 flex">
                 <Tooltip content={`${MARK_LABEL[mark]}.`}>
                   <span role="img" aria-label={MARK_LABEL[mark]}
-                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill' : 'bg-surface', discRing)}>
+                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', SKETCH_LINE, dim && '[&_svg]:opacity-[.42]', shown ? 'bg-fill' : 'bg-surface', discRing)}>
                     {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
                   </span>
                 </Tooltip>
@@ -167,7 +168,7 @@ function Details({ id, details: { school, facts, text, higher, actions, source }
       {text && <p>{text}</p>}
       {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
       {actions && <div className="mt-3 first:mt-0">{actions}</div>}
-      {source && <p className={cn(TRIM, 'mt-3 text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
+      {source && <p className={cn(TRIM, actions ? 'mt-4' : 'mt-3', 'text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
     </div>
   );
 }

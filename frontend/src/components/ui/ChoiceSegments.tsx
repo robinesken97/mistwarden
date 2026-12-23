@@ -7,7 +7,7 @@
 // the chosen segment.
 // ============================================
 
-import { useId, useRef } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { FieldLabel } from './SettingsBlocks';
 
@@ -36,7 +36,7 @@ export interface ChoiceSegmentsProps<T extends string> {
   label: string;
   /** Null: nothing chosen yet (Tab reaches the first segment). */
   value: T | null;
-  options: readonly (readonly [T, string])[];
+  options: readonly (readonly [T, ReactNode])[];
   onChange: (value: T) => void;
   disabled?: boolean;
   /** Choices that cannot be picked, such as Custom, which is only what the other settings make. */

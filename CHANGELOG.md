@@ -14,6 +14,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The column of prompts and stat blocks is 384 px wide from the tablet on. A new prompt folds an opened stat block, closes the map's tool popovers, and on a phone (and an upright tablet where the cards would lie on it) shrinks the open panel to its head; a press on that head opens it again.
 - An upright phone keeps the video player whole above the cards, however many wait.
 
+### Added (spells on the new sheet, Metamagic in the cast menu)
+- The new sheet's Spells tab adds and removes spells. The cast menu, on the live sheet too, has Metamagic over its levels instead of a second step, also with a single level, with the same options, costs and limits. It is a compact menu on every screen; adding a spell is a sheet from below on a phone, as is every library picker.
+
 ### Internal (the new log's message box)
 - The message box, the head's buttons and the reroll with inspiration of the new log are built and tested; nothing in the app shows them yet.
 
@@ -51,6 +54,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Internal (the base of the new character sheet)
 - The model and the row of the new sheet are built and tested; nothing in the app shows them yet.
+- The new sheet at 0 hit points and with a long name (dev page `/dev/sheet`): the head shrinks and says Dying, Stable or Dead, a death save that waits for Accept locks a second one, viewers get no menu.
 
 ### Changed (rings and discs)
 - Creatures show a lighter ring on a near black disc, on the map, in rows, cards and dialogs. Spells, items and features stand on a clear disc with a thin ring; the violet gradient is gone.

@@ -237,6 +237,8 @@ describe('Modal title icon', () => {
   it("draws a phone sheet's grab handle unless it is stacked over another sheet", () => {
     const handle = () => screen.getByRole('dialog').querySelector('span.rounded-full.w-10');
     const { rerender } = render(<Modal open onClose={vi.fn()} title="Sheet" phoneSheet><p>Body</p></Modal>);
+    // A sheet reaches both edges of the phone, whatever its size as a dialog.
+    expect(screen.getByRole('dialog').className).toContain('max-sm:max-w-none');
     expect(handle()).not.toBeNull();
     rerender(<Modal open onClose={vi.fn()} title="Sheet" phoneSheet phoneSheetHandle={false}><p>Body</p></Modal>);
     expect(handle()).toBeNull();

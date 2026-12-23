@@ -135,6 +135,12 @@ it('leaves out the maximum and its bar where it is unknown', () => {
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
+it('says the state at 0 hit points where the bar is', () => {
+  render(<HeadShrunk name="Maren of the Marsh" hp={{ current: 0, max: 31, word: 'Dying' }} onOpen={() => {}} />);
+  expect(screen.getByRole('img', { name: 'Hit points 0, of 31, Dying' }).textContent).toBe('0 / 31Dying');
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});
+
 it('leaves out what a viewer has no numbers for', () => {
   const { container } = render(<><HeadName name="Stranger" type={[]} /><HeadAbilities /></>);
   expect(container).toHaveTextContent(/^Stranger$/);
@@ -211,11 +217,12 @@ it('raises the action’s count with its neighbours’, not on its own and not b
   expect(raised({ action: { left: 1, label: '1 attack', extra: 1 }, bonus: two, reaction: one })).toEqual([false, true]);
 });
 
-it('gives the shrunk head the one line’s air once its figures wrap', () => {
+it('gives a name that does not fit beside the figures its own line, the figures under it', () => {
   const head = () => render(<HeadShrunk name="Seraphina" hp={{ current: 7 }} onOpen={() => {}} />).container.querySelector('[data-head-shrunk]')!;
   expect(head()).toHaveClass('py-2');
   // jsdom lays nothing out: the figures report themselves under the name.
-  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return this.tagName === 'DIV' ? 40 : 0; });
-  expect(head()).toHaveClass('pt-6', 'pb-3.5');
+  const top = vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-shrunk-figures') ? 40 : 0; });
+  expect(head()).toHaveClass('pt-4');
+  expect(head().querySelector('[data-shrunk-figures]')).toHaveClass('h-2.5');
   top.mockRestore();
 });

@@ -11,10 +11,11 @@ import type { EffectView } from '@/types/effects';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { CampaignRole } from '@/types';
 import { forgetCasts, noteDispelCast } from '@/utils/spellTurn';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import Sheet from '../Sheet';
 import { effectSummary } from '../tab-effects/model';
 import type { SheetProps } from '../types';
-import { aldric, character } from './fixtures';
+import { aldric, bear, character } from './fixtures';
 
 const socket = { emitEffectEnd: vi.fn(), emitEffectAccept: vi.fn(), emitEffectDispel: vi.fn() };
 let connected = true;
@@ -208,6 +209,15 @@ describe('what the old sheet did', () => {
     await open(panel, "Hunter's Mark");
     expect(within(row(panel, "Hunter's Mark")).getByRole('button', { name: /^Move Hunter's Mark/ })).toBeTruthy();
     expect(panel.getByText('Second Sight')).toBeTruthy();
+  });
+
+  it('has the form row as the head has it: the own hit points with Aid, and no Revert where the form page gives none', () => {
+    useGameStore.setState({ effects: [view('Aid', { effect: srdSpellEffect('Aid')! } as never)] });
+    const own = { ...aldric, hp: { ...aldric.hp, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind: 'own', ability: 'wis' } } };
+    const panel = show(own, { character: character(own, { campaignId: 'k1' }), form: bear, onRevertForm: vi.fn() });
+    const held = row(panel, 'Brown Bear');
+    expect(held.textContent).toContain('Your HP 38 / 49');
+    expect(within(held).queryByRole('button', { name: /^Revert/ })).toBeNull();
   });
 
   it('lets the GM give inspiration at none, and a fourth point', async () => {

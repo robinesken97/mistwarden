@@ -1,10 +1,71 @@
 // Added for Mistwarden on 2026-12-23.
-/** Over the hit points in a changed form (Wild Shape): the switch between the form's sheet and the own one (5d S5). */
-
-import type { FC } from 'react';
+/**
+ * In a form (Wild Shape, Polymorph), under the type line (bogen-zustaende, "Tiergestalt"): the form's page or the
+ * character's own, each with its hit points, and "You are a Brown Bear." with Revert under it on both, so that nothing
+ * jumps. Only the view changes; Revert ends the form.
+ */
+import type { FC, ReactNode } from 'react';
+import { PawPrint } from 'lucide-react';
+import { INK } from '@/components/sheet-head/types';
+import { RowGroup } from '@/components/ui/Row';
+import { cn } from '@/utils/cn';
+import { hpMaxBonus } from '@/utils/rules/effects';
+import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 
-const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean) => void }> = () => null;
+const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean) => void }> = ({ props, core, onPage }) => {
+  const { held, stored, onOwnPage } = core;
+  if (!held) return null;
+  const name = stored.characterName || props.character.name;
+  // With the form's page given, its Revert decides: one without leaves a reader none.
+  const revert = props.form ? props.form.onRevert : props.onRevertForm;
+  // The own maximum as the effects give it (Aid), as on every other line of hit points.
+  const own = stored.hp && `${stored.hp.current} / ${effectiveMaxHitPoints(stored.hp.maximum, hpMaxBonus(stored, core.mods.table))}`;
+  const left = props.form?.timeLeft ?? (held.permanent ? 'Permanent' : undefined);
+  // Wild Shape is left as a bonus action (SRD 5.1); another form says what it comes from.
+  // The ring's mark says the bonus action; the line under the title does not repeat it.
+  // A form from a sheet without its source is a Wild Shape, as the Effects tab reads it.
+  const source = held.source?.name ?? 'Wild Shape';
+  const wild = source === 'Wild Shape';
+  const parts = [...(left ? [left] : []), ...(wild ? [] : [source])];
+  return (
+    <div data-form-switch="" className="@container">
+      {/* Without the form's numbers there is no second page to show. */}
+      {props.form && (
+        <div role="group" aria-label="Which sheet" className="mt-[0.5875rem] grid h-11 grid-cols-2 gap-0.5 rounded-[10px] bg-fill p-0.5 @max-[21rem]:grid-cols-[minmax(0,auto)_minmax(0,auto)]">
+          <Page on={!onOwnPage} onClick={() => onPage(false)} name={held.name} hp={`${held.current} / ${held.maximum}`}>
+            <PawPrint aria-hidden="true" className={cn('size-4 shrink-0', !onOwnPage && 'text-brand-ink')} />
+          </Page>
+          <Page on={onOwnPage} onClick={() => onPage(true)} name={name} hp={own ?? '0 / 0'}>
+            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-token-player-ink text-xs font-bold text-ink">
+              <span className={INK}>{[...name][0]}</span>
+            </span>
+          </Page>
+        </div>
+      )}
+      {/* The row ends with its ring: the hit points keep their own distance. */}
+      <RowGroup as="div" className="mb-0.5 [&_.row]:pb-0!">
+        <SheetRow symbol={<PawPrint aria-hidden="true" />} title={`You are ${/^[aeiou]/i.test(held.name) ? 'an' : 'a'} ${held.name}.`}
+          parts={parts} {...(wild && { mark: 'bonus' as const })}
+          trailing={revert && <SheetRowButton aria-label={`Revert from ${held.name}`} onClick={revert}>Revert</SheetRowButton>} />
+      </RowGroup>
+    </div>
+  );
+};
 
 export default FormSwitch;
+
+function Page({ on, onClick, name, hp, children }: { on: boolean; onClick: () => void; name: string; hp: string; children: ReactNode }) {
+  return (
+    <button type="button" aria-pressed={on} aria-label={`${name}, ${hp} hit points`} onClick={onClick}
+      className={cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
+        on ? 'bg-brand-ink/22 text-ink' : 'text-ink-muted hover:bg-fill-on')}>
+      {children}
+      {/* Clipped sideways only: the dot of an i stands above the trimmed box. */}
+      <span className={cn('min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap', INK)}>{name}</span>
+      <span className={cn('font-normal whitespace-nowrap', INK, !on && 'text-ink-muted')}>{hp}</span>
+    </button>
+  );
+}

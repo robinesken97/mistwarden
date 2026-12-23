@@ -12,7 +12,8 @@ import { settle } from '../components/justShown';
 /** One tap on a level's row in the Cast button's menu. */
 const pick = (choice: number | 'ritual') => userEvent.click(document.querySelector(`[data-cast-row="${choice}"]`) as HTMLElement);
 /** The window's Cast button after a level, where a question stands. */
-const footCast = () => within(document.querySelector('[data-cast-picker]') as HTMLElement).getByRole('button', { name: 'Cast' });
+/** An option of the Metamagic segments over the cast menu, or "None". */
+const meta = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name}`) });
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
   hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
@@ -218,26 +219,67 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={sorcerer} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
-    await pick(4);
-    const picker = document.querySelector('[data-cast-picker]') as HTMLElement;
     // Careful Spell needs a save the sheet cannot read here (no library row): not offered.
-    expect(within(picker).queryByRole('button', { name: 'Careful Spell' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: /^Careful/ })).toBeNull();
     // Twinned Spell fits Fireball as far as the sheet reads it, and is still not offered: without a target pick it would only spend points.
-    expect(within(picker).queryByRole('button', { name: 'Twinned Spell' })).toBeNull();
-    await userEvent.click(within(picker).getByRole('button', { name: 'Subtle Spell' }));
-    await userEvent.click(within(picker).getByRole('button', { name: 'Quickened Spell' }));
-    expect(within(picker).getByRole('button', { name: 'Subtle Spell' })).toHaveAttribute('aria-pressed', 'false');
-    expect(picker).toHaveTextContent('Font of Magic has 1 left, and this costs 2.');
-    await userEvent.click(within(picker).getByRole('button', { name: 'Quickened Spell' }));
-    await userEvent.click(within(picker).getByRole('button', { name: 'Subtle Spell' }));
-    expect(picker).toHaveTextContent('Costs 1 sorcery point.');
-    await userEvent.click(footCast());
-    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fireball', slotLevel: 4, metamagic: ['Subtle Spell'], cost: 'action' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    expect(screen.queryByRole('radio', { name: /^Twinned/ })).toBeNull();
+    const menu = () => screen.getByRole('dialog', { name: 'Cast Fireball' });
+    expect(menu()).toHaveTextContent('One Metamagic option per spell. 1 sorcery point left.');
+    // Too few points: the row is off in auto, and a press casts nothing.
+    await userEvent.click(meta('Quickened'));
+    expect(menu()).toHaveTextContent('Font of Magic has 1 left, and this costs 2.');
+    expect(document.querySelector('[data-cast-row="4"]')).toHaveAttribute('aria-disabled', 'true');
     await pick(4);
-    await userEvent.click(screen.getByRole('button', { name: 'Quickened Spell' }));
-    await userEvent.click(footCast());
-    expect(l.cast).toHaveBeenLastCalledWith(expect.objectContaining({ metamagic: ['Quickened Spell'], cost: 'bonus' }));
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(meta('Subtle'));
+    expect(meta('Quickened')).toHaveAttribute('aria-checked', 'false');
+    expect(menu()).toHaveTextContent('Subtle: no words or gestures. Costs 1 of 1 sorcery point.');
+    await pick(4);
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ name: 'Fireball', slotLevel: 4, metamagic: ['Subtle Spell'], cost: 'action' }));
+    // A press on Cast again starts without a pick.
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    expect(meta('None')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('Quickened Spell from the menu makes the cast a bonus action; kept by hand, too few points do not close the row', async () => {
+    const l = live({ slotsOnCast: 'manual' });
+    const sorcerer = caster({
+      class: 'Sorcerer',
+      choices: [{ feature: 'class:sorcerer:metamagic', option: 'quickened spell' }],
+      featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 4, recharge: 'long' } }],
+      spellcasting: { ability: 'charisma', slots, spells: [{ name: 'Fireball', level: 3, prepared: true, ritual: false, concentration: false, castingTime: '1 action' }] },
+    });
+    render(<FifthEditionCharacterView character={sorcerer} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    await userEvent.click(meta('Quickened'));
+    await pick(4);
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ metamagic: ['Quickened Spell'], cost: 'bonus', spend: false }));
+  });
+
+  it('a menu closed after a pick casts nothing; a question and Back keep the pick', async () => {
+    const l = live({ slotsOnCast: 'suggest' });
+    const sorcerer = caster({
+      class: 'Sorcerer',
+      choices: [{ feature: 'class:sorcerer:metamagic', option: 'subtle spell' }],
+      featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }],
+      spellcasting: { ability: 'charisma', slots, spells: [{ name: 'Fireball', level: 3, prepared: true, ritual: false, concentration: false }] },
+    });
+    render(<FifthEditionCharacterView character={sorcerer} live={l} />);
+    await spellsTab();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    await userEvent.click(meta('Subtle'));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(l.cast).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('button', { name: 'Cast Fireball' }));
+    await userEvent.click(meta('Subtle'));
+    await pick(4);
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(meta('Subtle')).toHaveAttribute('aria-checked', 'true');
+    await pick(4);
+    await userEvent.click(screen.getByRole('button', { name: 'Spend slot' }));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ metamagic: ['Subtle Spell'], spend: true }));
   });
 
   it('Extended Spell doubles the duration the concentration holds', async () => {
@@ -251,9 +293,8 @@ describe('Cast', () => {
     render(<FifthEditionCharacterView character={sorcerer} live={l} />);
     await spellsTab();
     await userEvent.click(screen.getByRole('button', { name: 'Cast Detect Magic' }));
+    await userEvent.click(meta('Extended'));
     await pick(1);
-    await userEvent.click(screen.getByRole('button', { name: 'Extended Spell' }));
-    await userEvent.click(footCast());
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ metamagic: ['Extended Spell'], concentration: { spell: 'Detect Magic', duration: 'Concentration, up to 20 minutes' } }));
   });
 

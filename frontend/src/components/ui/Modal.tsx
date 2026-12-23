@@ -347,7 +347,7 @@ export default function Modal({
                 panelClassName ?? cn('p-u16 border-float-edge bg-surface', SIZE_CLASSES[size]),
                 FOOT_AIR,
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
-                phoneSheet && 'max-sm:rounded-b-none'
+                phoneSheet && 'max-sm:max-w-none max-sm:rounded-b-none'
               )}
               onClick={(e) => e.stopPropagation()}
             >

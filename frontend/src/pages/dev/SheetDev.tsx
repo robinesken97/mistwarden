@@ -2,10 +2,8 @@
 // /dev/sheet: the new sheet (components/sheet) with sample characters. ?only=aldric,fighter,level1,down,long
 // &w=384&h=772&tab=spells&open=Fireball&theme=<id>. Each 5d slice adds its samples in ./sheet (part.ts), not here.
 
-import { useEffect, useState, type FC } from 'react';
+import { useEffect, useState } from 'react';
 import Sheet from '@/components/sheet/Sheet';
-import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
-import type { TabProps } from '@/components/sheet/types';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { useGameStore } from '@/stores/gameStore';
@@ -20,7 +18,6 @@ import menu from './sheet/menu';
 import { DEV_LIVE } from './sheet/live';
 import type { DevCase, DevPart } from './sheet/part';
 import rest from './sheet/rest';
-import Ring from './sheet/ring';
 import spells from './sheet/spells';
 import states from './sheet/states';
 
@@ -56,14 +53,6 @@ const paladin = (hp: number, more: object = {}) => sheet('Aldric', 'Paladin', 5,
   spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [{ name: 'Bless', level: 1, prepared: true }] }, ...more, ...fromParts('data'),
 });
 
-const LongList: FC<TabProps> = () => (
-  <div>
-    {Array.from({ length: 16 }, (_, i) => (
-      <SheetRow key={i} symbol={<Ring name="Fireball" />} tone={i % 3 ? 'plain' : 'harms'} title={i % 2 ? 'Longbow of the Northern Watch' : 'Longsword'} parts={['Melee 5 ft', '1d8 + 3 slashing']} trailing={<SheetRowButton>Attack</SheetRowButton>} />
-    ))}
-  </div>
-);
-
 const score = (value: number) => ({ score: value, modifier: Math.floor((value - 10) / 2) });
 // A Brown Bear's own numbers, as the server would work them out of the sheet's `hp.form`.
 const BEAR_ABILITIES = { str: score(19), dex: score(10), con: score(16), int: score(9), wis: score(12), cha: score(16) };
@@ -94,10 +83,15 @@ const CASES: DevCase[] = [
   },
   { id: 'view', title: 'As another player sees it', character: paladin(38), props: { onRoll: undefined, live: undefined } },
   {
-    id: 'long', title: 'A long sheet', content: { sheet: LongList, inventory: LongList }, character: sheet('Seraphina Quillon Vanderbergen', 'Fighter', 5, [16, 14, 14, 12, 10, 13], [0, 2], {
-      race: 'Half-Elf', alignment: 'chaotic good', hp: { current: 41, maximum: 68, temporary: 0 }, armorClass: 17, exhaustionLevel: 1,
-      classes: [{ name: 'Fighter', level: 5, subclass: 'Champion' }, { name: 'Wizard', level: 3, subclass: 'School of Evocation' }, { name: 'Rogue', level: 2 }],
-      conditions: ['Prone', 'Poisoned', 'Frightened', 'Deafened'], concentration: { spell: 'Haste' },
+    // bogen-zustaende/auswahl no. 5: the long name beside the rings, three classes, a wizard's spells.
+    id: 'long', title: 'A long sheet', character: sheet('Seraphina Quillon Vanderbergen', 'Fighter', 5, [10, 16, 14, 16, 12, 8], [0, 2], {
+      race: 'Half-Elf', level: 10, proficiencyBonus: 4, hp: { current: 76, maximum: 76, temporary: 0 }, armorClass: 15, inspiration: true, concentration: { spell: 'Haste' },
+      classes: [{ name: 'Fighter', level: 5 }, { name: 'Wizard', level: 3 }, { name: 'Rogue', level: 2 }],
+      inventory: [{ name: 'Longsword', quantity: 1, equipped: true }, { name: 'Longbow', quantity: 1, equipped: true }],
+      spellcasting: {
+        ability: 'intelligence', slots: { '1': { total: 4, expended: 1 }, '2': { total: 2, expended: 0 } },
+        spells: [{ name: 'Fire Bolt', level: 0, prepared: true }, { name: 'Mage Hand', level: 0, prepared: true }, { name: 'Shield', level: 1, prepared: true }, { name: 'Misty Step', level: 2, prepared: true }],
+      },
     }),
   },
   ...PARTS.flatMap((part) => part.cases ?? []),
@@ -118,7 +112,7 @@ useGameStore.setState({
 const fighting = CASES.filter((c) => c.fight);
 useGameStore.getState().setCombatState({
   active: true, round: 1, currentTokenId: 'Aldric',
-  combatants: fighting.map((c) => ({ tokenId: c.character.id, mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } })),
+  combatants: fighting.map((c) => ({ tokenId: c.character.id, mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: c.props?.form?.speeds.walk ?? 30 } })),
 });
 
 export default function SheetDev() {
@@ -129,6 +123,10 @@ export default function SheetDev() {
     if (tab) document.querySelectorAll<HTMLElement>(`[id$="-tab-${tab}"]`).forEach((el) => el.click());
     const open = Q.get('open');
     if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }));
+    // The cast menu, open with a Metamagic option picked (?cast=Fireball&pick=Quickened), after the time a new window takes no press.
+    const cast = Q.get('cast'), pick = Q.get('pick');
+    if (cast) setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="Cast ${cast}"]`)?.click());
+    if (pick) setTimeout(() => document.querySelectorAll<HTMLElement>('[role="radio"]').forEach((el) => { if (el.textContent?.startsWith(pick)) el.click(); }), 500);
     setReady(true);
   }, []);
   return (
