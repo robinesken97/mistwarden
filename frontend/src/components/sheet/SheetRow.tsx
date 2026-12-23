@@ -70,8 +70,6 @@ const TONE: Record<RingKind, string> = {
 const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
-// The bogen sketches' second line: 8 px on each side of a hairline as tall as the capitals (the app's shared parts line has 8 and 7, 14 px).
-const PARTS = 'library-row-parts -ml-[1.0625rem]! [&>*]:pl-[1.0625rem]! [&>*]:before:left-u8! [&>*]:before:top-0! [&>*]:before:h-full!';
 // A fact's symbol is 1.6 px of line at any size; the sketches draw the casting time's clock thinner, 1.75 units scaled with it.
 const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5 [&>svg]:[stroke-width:1.6] [&>svg>*]:[vector-effect:non-scaling-stroke] [&>svg.lucide-clock]:[stroke-width:1.75] [&>svg.lucide-clock>*]:[vector-effect:none]';
 // The plus between two dice groups is bold ink here, 4 px after the symbol and a plain space before its dice (sketch `also`);
@@ -102,7 +100,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
       )}
     >
       <Row
-        className={cn('[&_.row-title]:font-semibold!', opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42]')}
+        className={cn(opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42]')}
         lead={
           <span className="relative grid size-10">
             <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>
@@ -139,7 +137,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
         ) : title}
         line={parts?.length || dice ? (
           <>
-            {!!parts?.length && <span className={PARTS}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
+            {!!parts?.length && <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
             {dice && <span className="mt-2.5 block text-ink">{dice}</span>}
           </>
         ) : undefined}

@@ -11,7 +11,7 @@
  *
  * Every card has the same five rows, so cards side by side are equally tall and
  * their rows line up (18.12., style B): the name as the app's row (ui/Row, its
- * initial in the 40 px ring), the sheet's vital tiles (look B, sheetStyle
+ * picture or a player's ring), the sheet's vital tiles (look B, sheetStyle
  * VITAL_*) with each element's symbol on its label, conditions as their symbols
  * and words (no pills), the sheet's slot strip, and the GM's actions as rows
  * with a switch (ui-design-rules §4: on/off is a switch, never a pill).
@@ -30,8 +30,7 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import FramedPicture from '@/components/assets/FramedPicture';
-import { Avatar } from '@/components/campaign/LibraryRow';
-import { SymbolDisc } from '@/components/campaign/TokenSymbol';
+import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
 import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { HitPointsLine } from '@/components/character-sheets/fifth-edition/components/HitPointsLine';
 import { VitalLabel } from '@/components/character-sheets/fifth-edition/components/VitalLabel';
@@ -64,7 +63,7 @@ import { conditionState, type StateKind } from '@/utils/tokenStates';
 import { KIND_RING } from '@/utils/spellKinds';
 import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem } from '@/constants/game-systems';
-import type { Character, GmOverviewCharacter } from '@/types';
+import { TokenType, type Character, type GmOverviewCharacter } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 
 export interface GmCharacterOverviewModalProps {
@@ -403,14 +402,14 @@ export default function GmCharacterOverviewModal({
               const savingInspiration = Boolean(busyInspiration[character.id]);
               const savingApproval = Boolean(busyApproval[character.id]);
 
-              // The app's row (ui/Row): the picture or the initial in the 40 px ring, the name bold over the second line.
+              // The app's row (ui/Row): the picture, or a player token's ring (class symbol or initial), 40 px, the name over the second line.
               const identity = (
                 <>
                   <span className="row-ring">
                     {character.tokenImageUrl ? (
                       <FramedPicture src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
                     ) : (
-                      <Avatar name={displayName} />
+                      <TokenSymbolAvatar name={displayName} type={TokenType.PLAYER} disposition={null} characterId={character.id} className="size-10" />
                     )}
                   </span>
                   <RowText title={displayName} line={subLine} />
