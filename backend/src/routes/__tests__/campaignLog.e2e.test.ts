@@ -761,6 +761,15 @@ describe('what a member was sent then', () => {
     for (const who of ['spec', 'outsider'] as const) expect({ who, sent: await sentTo(who, id) }).toEqual({ who, sent: undefined });
   });
 
+  it('is nothing for a player whose own token was on the spirit plane, though the table was sent it', async () => {
+    await placeWith('bob', { layer: 'spirit' });
+    const { id } = await addAttack({ target: creature('ghoul', 'Ghoul') });
+    await tell(id);
+    await place(TOKENS());
+    expect(await sentTo('bob', id)).toBeUndefined();
+    expect(await sentTo('alice', id)).toBeDefined();
+  });
+
   it('holds for a player who left and came back, a player made GM, and a GM made player', async () => {
     const { id } = await addAttack();
     const secret = await addAttack({ second: 10, secret: true });
