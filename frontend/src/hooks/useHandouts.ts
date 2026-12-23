@@ -28,6 +28,8 @@ interface Lists {
   order?: string[];
   documents: CampaignDocument[];
   notes: PersonalNoteSummary[];
+  /** The order the GM put their note folders in; lore folders are shown in it. */
+  noteFolders?: string[];
 }
 const EMPTY: Lists = { pictures: [], documents: [], notes: [] };
 
@@ -70,6 +72,7 @@ export function useHandouts() {
           order: gallery.status === 'fulfilled' ? gallery.value.folders : was.order,
           documents: documents.status === 'fulfilled' ? documents.value.documents : was.documents,
           notes: notes.status === 'fulfilled' ? notes.value.notes : was.notes,
+          noteFolders: notes.status === 'fulfilled' ? notes.value.folders : was.noteFolders,
         }));
         const failed = [gallery, documents, notes].find((r): r is PromiseRejectedResult => r.status === 'rejected');
         setLoadError(failed ? apiErrorMessage(failed.reason) ?? 'Could not load all handouts.' : null);
@@ -111,7 +114,7 @@ export function useHandouts() {
   const players = useMemo(() => (campaign?.memberships ?? []).filter((m) => m.role !== 'GM'), [campaign?.memberships]);
   const rows = useMemo(() => handoutRows(lists, { isGM, playerIds: players.map((m) => m.userId) }), [lists, isGM, players]);
   const pictureFolders = useMemo(() => galleryFolders(lists.pictures, lists.order), [lists]);
-  const folders = useMemo(() => groupHandouts(rows, pictureFolders), [rows, pictureFolders]);
+  const folders = useMemo(() => groupHandouts(rows, pictureFolders, lists.noteFolders), [rows, pictureFolders, lists.noteFolders]);
 
   // What is open closes once a read no longer lists it.
   const opened = rows.find((r) => r.key === openKey) ?? null;

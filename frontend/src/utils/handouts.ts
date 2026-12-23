@@ -97,15 +97,20 @@ export interface HandoutFolder {
   order: { up: boolean; down: boolean } | null;
 }
 
-/** The GM's folder view: "No folder", the pictures' folders in the server's order, then the others by name. Rows keep their order. */
-export function groupHandouts(rows: readonly HandoutRow[], pictureFolders: readonly string[]): HandoutFolder[] {
+/**
+ * The GM's folder view: "No folder", the pictures' folders in the server's order, then the others: those
+ * the GM's note folder order names, in that order, and the rest by name. Rows keep their order.
+ */
+export function groupHandouts(rows: readonly HandoutRow[], pictureFolders: readonly string[], noteFolders: readonly string[] = []): HandoutFolder[] {
   const inside = new Map<string, HandoutRow[]>();
   for (const row of rows) {
     const list = inside.get(row.folder);
     if (list) list.push(row);
     else inside.set(row.folder, [row]);
   }
-  const others = [...inside.keys()].filter((f) => f && !pictureFolders.includes(f)).sort(naturalCompare);
+  const rank = new Map(noteFolders.map((f, i) => [viewFolder(shownLoreFolder(f)), i]));
+  const others = [...inside.keys()].filter((f) => f && !pictureFolders.includes(f))
+    .sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity) || naturalCompare(a, b));
   return [...(inside.has('') ? [''] : []), ...pictureFolders, ...others].map((name) => ({
     name,
     title: name || 'No folder',

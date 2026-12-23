@@ -83,6 +83,15 @@ describe('folders', () => {
     expect(folders.slice(0, 3).map((f) => f.order)).toEqual([{ up: false, down: true }, { up: true, down: false }, null]);
   });
 
+  it("puts the lore folders in the GM's stored order, the others after them by name", () => {
+    const list = rows({
+      documents: [doc('a', { folder: 'Handouts/Act 1' })],
+      notes: [note('n1', { folder: 'Zealots' }), note('n2', { folder: 'Abbey' })],
+    });
+    expect(groupHandouts(list, [], ['Zealots', 'Abbey']).map((f) => f.name)).toEqual(['Zealots', 'Abbey', 'Act 1']);
+    expect(groupHandouts(list, []).map((f) => f.name)).toEqual(['Abbey', 'Act 1', 'Zealots']);
+  });
+
   it('keeps a real folder called "No folder" apart, and has no such group when everything is filed', () => {
     const named = rows({ documents: [doc('a', { folder: 'Handouts/No folder' }), doc('b')] });
     expect(groupHandouts(named, []).map((f) => [f.name, f.title])).toEqual([['', 'No folder'], ['No folder', 'No folder']]);
