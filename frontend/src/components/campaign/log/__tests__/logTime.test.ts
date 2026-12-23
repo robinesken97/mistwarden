@@ -19,6 +19,10 @@ describe('the time of an entry', () => {
     expect(label(2026, 11, 14, 20, 14)).toBe('14 Dec 20:14');
   });
 
+  it('names the year of an entry from another one', () => {
+    expect(label(2025, 11, 14, 20, 14)).toBe('14 Dec 2025 20:14');
+  });
+
   it('counts minutes over midnight', () => {
     expect(logTime(new Date(2026, 11, 21, 23, 50).toISOString(), new Date(2026, 11, 22, 0, 10))).toBe('20 min ago');
   });
