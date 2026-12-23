@@ -19,6 +19,8 @@ export interface LogViewer {
   lookup: (tokenId: string) => Token | null | undefined;
   /** Whether a token is this player's own (utils/tokenOwnership.ts controlsToken). */
   controls: (token: Token) => boolean;
+  /** The members who play, by user id. */
+  players?: ReadonlySet<string>;
 }
 
 export const nameOf = (c: Pick<RowCreature, 'name' | 'realName'>): LogName => (c.realName ? { text: c.realName, hidden: true } : { text: c.name });

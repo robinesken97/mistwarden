@@ -7,7 +7,7 @@ import { isPending, whisperOf } from '@/utils/chatMessages';
 import type { WhisperTarget } from '@/utils/chatWhisper';
 import type { LogSaid } from './model';
 
-const DM = CAMPAIGN_ROLE_SHORT[CampaignRole.GM];
+export const DM = CAMPAIGN_ROLE_SHORT[CampaignRole.GM];
 const sameAs = (name: string) => name.trim().toLowerCase();
 
 /**
@@ -37,7 +37,10 @@ export interface SaidContext {
 export function saidEntry(key: string, message: Message, { viewerId, dmIds, names, targets, notSent }: SaidContext): LogSaid {
   const { id, userId, createdAt: at, content: text } = message;
   if (message.type === MessageType.SYSTEM) return { kind: 'system', key, at, text };
-  const whisper = whisperOf(message, viewerId, targets);
+  const found = whisperOf(message, viewerId, targets);
+  // The other one, where that is the DM: by the role, never by the account's name.
+  const peerId = userId === viewerId ? message.recipientId : userId;
+  const whisper = found && peerId && dmIds.has(peerId) ? { ...found, peer: DM } : found;
   const dm = whisper ? userId !== null && dmIds.has(userId) : message.type === MessageType.GM;
   return {
     kind: 'message', key, at, text, dm, whisper, message,
