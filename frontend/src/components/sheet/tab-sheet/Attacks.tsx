@@ -1,9 +1,96 @@
 // Added for Mistwarden on 2026-12-23.
-/** The Sheet tab's Attacks group (5d S1). */
+/** The sheet tab's Attacks group: what AttacksList gathers, each attack drawn by fight/AttackBlock. */
 
-import type { FC } from 'react';
+import { useState, type FC } from 'react';
+import { RowGroup } from '@/components/ui/Row';
+import AutomationHint from '@/components/ui/AutomationHint';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { usePending } from '@/hooks/usePending';
+import { useGameStore } from '@/stores/gameStore';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { castTurnKey } from '@/utils/spellTurn';
+import { riderTurn } from '@/utils/sheetMechanics';
+import { sheetAttackModifiers, sheetRiders } from '@/utils/sheetAttacks';
+import { RECKLESS, recklessEffect } from '@/utils/rules/effects';
 import type { TabProps } from '../types';
+import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
+import { attackGlyph, attackOrder } from './fight/model';
+import { useSheetAttacks } from './fight/useSheetAttacks';
 
-const Attacks: FC<TabProps> = () => null;
+const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
+  const { list, derived, inventory, linked, target } = useSheetAttacks({ core, props });
+  const { data } = core;
+  const { applied, heldBack } = core.mods;
+  const characterId = props.character.id;
+  const [picks, setPicks] = roll.riderPicks;
+  const tokens = useGameStore((s) => s.tokens);
+  const combat = useGameStore((s) => s.combat);
+  const turnKey = riderTurn(combat, characterId);
+  const othersTurn = turnKey !== null && castTurnKey(combat, characterId) === null;
+  const socket = useOptionalWebSocket()?.socket;
+  const mods = sheetAttackModifiers(data, applied);
+  // Why the last switch-on was refused (a full effect list), said on the row until the next try.
+  const [recklessRefused, setRecklessRefused] = useState<string | null>(null);
+  const marking = usePending();
+  const [markRefused, setMarkRefused] = useState<string | null>(null);
+  // Reckless Attack is the Reckless effect on the character; a GM-only one is held back from open rolls, so no second one is put beside it.
+  const recklessView = applied.find((v) => v.effect.name === RECKLESS && !v.pending);
+  const reckless = socket ? {
+    on: !!recklessView,
+    held: !recklessView && heldBack.some((v) => v.effect.name === RECKLESS && !v.pending),
+    refused: recklessRefused,
+    set: (on: boolean) => {
+      setRecklessRefused(null);
+      if (!on) { if (recklessView?.canEnd) socket.emitEffectEnd(recklessView.id); return; }
+      const from = mods.find(({ modifier: m }) => m.kind === 'attackOption' && m.reckless)?.source.name ?? 'Reckless Attack';
+      void socket.emitEffectApply({ targets: [{ characterId }], effect: recklessEffect(from), sourceCharacterId: characterId })
+        .then((answer) => { if (!answer.ok) setRecklessRefused(answer.error); });
+    },
+  } : undefined;
+  // Every weapon attack carries the same riders (they ride on the character): a stored row takes the sheet's.
+  const riders = sheetRiders(data, { applied, target });
+  const heldRiders = heldBack.length ? sheetRiders(data, { applied: heldBack, target }).filter((r) => r.effectId && !riders.some((own) => own.effectId && own.name === r.name)) : [];
+  const riderContext: RiderContext = {
+    mark: socket && target?.tokenId && !target.masked ? {
+      name: target.name, busy: marking.pending('mark'), refused: markRefused,
+      put: (id) => void marking.run('mark', async () => {
+        const answer = await socket.emitEffectMark(id, target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! });
+        setMarkRefused(answer.ok ? null : answer.error);
+      }),
+    } : undefined,
+    viewOf: (id) => applied.find((v) => v.id === id) ?? heldBack.find((v) => v.id === id),
+    nameOf: (id) => {
+      const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
+      return token ? tokenDisplayName(token) : undefined;
+    },
+  };
+  const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
+  const rows = attackOrder([
+    ...list.map((attack, index) => ({ attack, worked: undefined, key: `own-${index}-${attack.name}`, index: undefined as number | undefined, ringed: riders })),
+    ...derived.map((attack) => ({ attack, worked: attack, key: `auto-${attack.derivedFrom.inventoryIndex ?? attack.derivedFrom.feature}-${attack.name}`, index: attack.derivedFrom.inventoryIndex, ringed: attack.riders })),
+  ], (row) => row.attack.name, list);
+  return (
+    <RowGroup title="Attacks" data-sheet-attacks="">
+      {core.onOwnPage && core.locked && <AutomationHint ruleKey="equipSlots">Your own attacks are out of use until you revert from {core.held!.name}.</AutomationHint>}
+      {rows.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
+      {rows.map(({ attack, worked, key, index, ringed }) => {
+        const pickKey = `${characterId}:${key}`;
+        return (
+          <AttackBlock key={key} rowKey={`attack:${key}`} openRow={openRow} attack={attack} derived={worked}
+            glyph={attackGlyph(attack.name, index, inventory, linked, attack.properties)}
+            crit={same(roll.critFor, attack.name)} kill={same(roll.killFor, attack.name)} hit={same(roll.hitFor?.name, attack.name) ? roll.hitFor : null}
+            riders={ringed} heldRiders={heldRiders} riderContext={riderContext} mods={mods} reckless={reckless} sheet={data}
+            hints={core.mods.leftOut({ kind: 'attack' })} live={live} turnKey={turnKey} othersTurn={othersTurn}
+            targetType={target?.masked ? undefined : target?.creatureType}
+            added={picks[pickKey] ?? []}
+            setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
+            onRollAttack={props.onRoll ? roll.rollAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
+            dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll}
+            reason={core.onOwnPage && !core.locked ? `Out of use until you revert from ${core.held!.name}.` : undefined} />
+        );
+      })}
+    </RowGroup>
+  );
+};
 
 export default Attacks;

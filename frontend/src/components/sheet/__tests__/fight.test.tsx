@@ -1,0 +1,359 @@
+// Added for Mistwarden on 2026-12-23.
+/**
+ * The new sheet's Attacks, Actions and Reactions (sheet/tab-sheet): what the old sheet's attack list and turn card do
+ * (attackOptions, attackDamageRule, riderSpend, turnCard, bonusMoves tests), held against the new rows.
+ */
+import { useState, type FC } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { turnSheetKey } from '@/hooks/useSheetOf';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
+import { recordRiderUses, type RiderSpend } from '@/utils/sheetMechanics';
+import { srdFeatureBlocks } from '@/utils/rules/fifthEdition';
+import { recklessEffect } from '@/utils/rules/effects';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import type { EffectView } from '@/types/effects';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import type { TurnEconomy } from '@/types/economy';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import Actions from '../tab-sheet/Actions';
+import Attacks from '../tab-sheet/Attacks';
+import Reactions from '../tab-sheet/Reactions';
+import { sheetCore } from '../model/core';
+import type { TabProps } from '../types';
+import { character } from './fixtures';
+
+const socket = vi.hoisted(() => ({
+  takeStandardAction: vi.fn(async () => ({ ok: true })), setEconomy: vi.fn(async () => ({ ok: true })), startContest: vi.fn(async () => ({ ok: true })),
+  emitEffectEnd: vi.fn(), emitEffectApply: vi.fn(async () => ({ ok: true, applied: [], pending: [] })), emitEffectMark: vi.fn(async () => ({ ok: true })), on: vi.fn(), off: vi.fn(),
+}));
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket }) }));
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/ToastContext', async (original) => ({ ...(await original<object>()), useToast: () => ({ showToast }) }));
+
+const stats = { strength: { score: 16 }, dexterity: { score: 12 } };
+const unarmed = [{ name: 'Unarmed Strike', attackBonus: 1, damageRoll: '1', damageType: 'bludgeoning', range: 5 }];
+const heavySwing = {
+  name: 'Heavy Swing',
+  effects: [{ name: 'Heavy Swing', source: { kind: 'feature', name: 'Heavy Swing' }, modifiers: [{ kind: 'attackOption', on: 'heavyMelee', toHit: -5, damage: 10, proficient: true }] }],
+};
+const sheetOf = (more: object) => ({ level: 5, proficiencyBonus: 3, speed: 30, stats, attacks: unarmed, ...more }) as unknown as FifthEditionCharacterData;
+const fighter = sheetOf({ classes: [{ name: 'Fighter', level: 5 }], featuresAndTraits: [heavySwing], inventory: [{ name: 'Greatsword', equipped: true }, { name: 'Longbow', equipped: true }] });
+const paladin = sheetOf({
+  classes: [{ name: 'Paladin', level: 5 }], inventory: [{ name: 'Longsword', equipped: true }], featuresAndTraits: [{ name: 'Divine Smite', description: '', ...srdFeatureBlocks('Divine Smite') }],
+  spellcasting: { ability: 'charisma', slots: { '1': { total: 4, expended: 0 } }, spells: [] },
+});
+
+const roll = { attack: vi.fn(), damage: vi.fn(), record: vi.fn() };
+type Extra = { part?: FC<TabProps>; view?: boolean; refuse?: boolean; rules?: TabProps['props']['rollRules']; hit?: { name: string; then: 'roll' | 'offer'; at: number } | null; crit?: string | null };
+/** A tab as Sheet.tsx draws it, its rolls caught: the save writes the use back as the sheet's own would. */
+function Tab({ start, part: Part = Attacks, view, refuse, rules, hit = null, crit = null }: Extra & { start: FifthEditionCharacterData }) {
+  const [sheet, setSheet] = useState(start);
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  const riderPicks = useState({});
+  const props = { character: character(sheet, { campaignId: 'k1' }), onRoll: view ? undefined : roll.damage, rollRules: rules };
+  const core = sheetCore(props, useEffectsOfCharacter('c1'));
+  const live = { slotsOnCast: 'auto', recordRiders: async (uses: RiderSpend[]) => { roll.record(uses); if (refuse) return false; setSheet((now) => recordRiderUses(now, uses)); return true; } } as unknown as SheetLive;
+  const sheetRoll = { rollAttack: roll.attack, roll: roll.damage, riderPicks, hitFor: hit, critFor: crit, killFor: null } as unknown as TabProps['roll'];
+  return <Part data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={live} props={props} openRow={{ key: openRow, toggle: (key) => setOpenRow((now) => (now === key ? null : key)) }} />;
+}
+const draw = (props: React.ComponentProps<typeof Tab>) => {
+  // The turn's moves read the sheet through the query, as in a session.
+  const client = new QueryClient();
+  client.setQueryData(turnSheetKey('c1'), props.start);
+  return render(<Tab {...props} />, { wrapper: ({ children }) => <QueryClientProvider client={client}><ToastProvider>{children}</ToastProvider></QueryClientProvider> });
+};
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+beforeEach(() => {
+  cleanup();
+  for (const f of [...Object.values(socket), ...Object.values(roll)]) f.mockClear();
+  useGameStore.getState().clearGameState();
+});
+
+describe('Attacks', () => {
+  it('lists the weapons first and Unarmed Strike last, unless the stored rows say their own order', () => {
+    const titles = () => [...document.querySelectorAll('[data-attack-entry]')].map((e) => e.getAttribute('data-attack-entry'));
+    draw({ start: fighter });
+    expect(titles()).toEqual(['Greatsword', 'Longbow', 'Unarmed Strike']);
+    cleanup();
+    draw({ start: sheetOf({ attacks: [...unarmed, { name: 'Claw', attackBonus: 2, damageRoll: '1d4' }] }) });
+    expect(titles()).toEqual(['Unarmed Strike', 'Claw']);
+  });
+
+  it('offers the −5 / +10 option on the heavy weapon only; on, it takes 5 from the roll and adds 10 to the damage', async () => {
+    draw({ start: fighter });
+    const toggle = screen.getByRole('switch', { name: 'Heavy Swing on Greatsword' });
+    expect(screen.queryByRole('switch', { name: 'Heavy Swing on Longbow' })).toBeNull();
+    await userEvent.click(toggle);
+    await userEvent.click(button('Roll Greatsword: to hit +1'));
+    expect(roll.attack).toHaveBeenLastCalledWith('1d20+1', 'Greatsword Attack');
+    await userEvent.click(button('Roll Greatsword: damage 2d6+3+10'));
+    expect(roll.damage.mock.lastCall![0]).toBe('2d6+3+10');
+  });
+
+  it('doubles the dice after a critical hit', async () => {
+    draw({ start: fighter, crit: 'Greatsword' });
+    await userEvent.click(button(/^Roll Greatsword: Crit.* 4d6\+3$/));
+    expect(roll.damage.mock.lastCall![0]).toBe('4d6+3');
+  });
+
+  it('rolls the damage by itself once for a hit the table settles, and not for one it only offers', () => {
+    const view = draw({ start: fighter, hit: { name: 'Greatsword', then: 'offer', at: 1 } });
+    expect(roll.damage).not.toHaveBeenCalled();
+    view.rerender(<Tab start={fighter} hit={{ name: 'Greatsword', then: 'roll', at: 2 }} />);
+    view.rerender(<Tab start={fighter} hit={{ name: 'Greatsword', then: 'roll', at: 2 }} />);
+    expect(roll.damage).toHaveBeenCalledTimes(1);
+    expect(roll.damage.mock.lastCall![0]).toBe('2d6+3');
+  });
+
+  it('spends the smite slot with the damage roll, not with the switch', async () => {
+    draw({ start: paladin });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    expect(roll.record).not.toHaveBeenCalled();
+    await userEvent.click(button('Roll Longsword: damage 1d8+3+2d8'));
+    expect(roll.record).toHaveBeenCalledTimes(1);
+  });
+
+  it('switches the smite off when no slot is left', () => {
+    draw({ start: { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 4 } } as never } } });
+    expect(screen.getByRole('switch', { name: 'Divine Smite on Longsword' })).toBeDisabled();
+  });
+
+  it('is read in view: nothing to roll, no switch, the figures stay', () => {
+    draw({ start: fighter, view: true });
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Roll / })).toBeNull();
+    expect(screen.getByText('Greatsword')).toBeTruthy();
+    expect(screen.getByText('Longbow')).toBeTruthy();
+  });
+
+  it('marks an off-hand attack on its ring and keeps the words off its line', () => {
+    draw({ start: sheetOf({ classes: [{ name: 'Rogue', level: 3 }], inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }] }) });
+    expect(screen.getByText('Dagger (Off-hand)')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Bonus action' })).toBeTruthy();
+    expect(screen.queryByText('Bonus action')).toBeNull();
+  });
+
+  it('shows no row for a smite to someone who only looks', () => {
+    draw({ start: paladin, view: true });
+    expect(screen.getByText('Longsword')).toBeTruthy();
+    expect(screen.queryByText('Divine Smite')).toBeNull();
+  });
+});
+
+const fight = (economy: Partial<TurnEconomy> = {}) => act(() => useGameStore.setState({
+  combat: { active: true, round: 1, currentTokenId: 't', turnId: 'r1-t', combatants: [{ tokenId: 't', mapId: 'm1', name: 'Aldric', characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0, ...economy } }] } as never,
+}));
+
+describe('Actions', () => {
+  it('reads as one line out of a fight', () => {
+    draw({ start: fighter, part: Actions });
+    expect(screen.getByText('Use an Object')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Use Dodge' })).toBeNull();
+  });
+
+  it('takes an action, shows the others behind More, asks Ready its trigger', async () => {
+    fight();
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button('Use Dodge'));
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'dodge' });
+    expect(screen.queryByRole('button', { name: 'Use Help' })).toBeNull();
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Ready'));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
+    expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens' });
+  });
+
+  it('starts no contest without a creature selected', async () => {
+    fight();
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button('More'));
+    await userEvent.click(button('Use Grapple'));
+    expect(socket.startContest).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith('Select the creature on the map first.', 'info');
+  });
+
+  it('takes a readied action back: it stands open with its Active button', async () => {
+    fight({ action: true, readied: { trigger: 'x' } as never });
+    draw({ start: fighter, part: Actions });
+    await userEvent.click(button(/^Ready is active/));
+    expect(socket.setEconomy).toHaveBeenCalledWith({ tokenId: 't', patch: { readied: null } });
+  });
+
+  it('gives a rogue Dash two ways', async () => {
+    fight();
+    draw({ start: sheetOf({ level: 2, classes: [{ name: 'Rogue', level: 2 }], featuresAndTraits: [{ name: 'Cunning Action', description: '', ...srdFeatureBlocks('Cunning Action') }] }), part: Actions });
+    await userEvent.click(screen.getByRole('combobox', { name: 'Use Dash' }));
+    expect(screen.getByRole('option', { name: /^Bonus action/ })).toBeTruthy();
+  });
+});
+
+const running = (name: string, over: Partial<EffectView> = {}): EffectView => ({
+  id: `fx-${name}`, targetCharacterId: 'c1', pending: false, hidden: false, concentration: true, canEnd: true, canAccept: false,
+  remainingRounds: 8, effect: srdSpellEffect(name)!, ...over,
+} as EffectView);
+const effects = (...list: EffectView[]) => act(() => useGameStore.setState({ effects: list }));
+// Two weapons in hand and no stored row for them: the order, the off hand and the sheet's riders all show here.
+const rogue = sheetOf({
+  level: 3, classes: [{ name: 'Rogue', level: 3 }], attacks: unarmed,
+  inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }],
+  featuresAndTraits: [{ name: 'Sneak Attack', description: '', ...srdFeatureBlocks('Sneak Attack') }],
+});
+const stored = sheetOf({ inventory: [] });
+const damageButtons = () => screen.queryAllByRole('button', { name: /^Roll .*: (Crit\w* )?(damage|Two-handed) / });
+
+describe('a running spell on a stored row only', () => {
+  it('keeps its switch and its die: the riders ride on the character, not on a worked-out attack', async () => {
+    effects(running('Divine Favor'));
+    draw({ start: stored });
+    expect(screen.getByRole('switch', { name: 'Divine Favor on Unarmed Strike' })).toBeChecked();
+    await userEvent.click(button('Roll Unarmed Strike: damage 1+1d4'));
+    expect(roll.damage.mock.lastCall![0]).toBe('1+1d4');
+  });
+
+  it('switched off, leaves the die out', async () => {
+    effects(running('Divine Favor'));
+    draw({ start: stored });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Favor on Unarmed Strike' }));
+    expect(button('Roll Unarmed Strike: damage 1')).toBeTruthy();
+  });
+
+  it('marks the creature selected from the row', async () => {
+    act(() => useGameStore.setState({ tokens: { b: { id: 'b', name: 'Bandit', characterId: null } as never }, selectedTokenId: 'b' }));
+    effects(running("Hunter's Mark"));
+    draw({ start: stored });
+    await userEvent.click(button("Mark Bandit with Hunter's Mark"));
+    expect(socket.emitEffectMark).toHaveBeenLastCalledWith("fx-Hunter's Mark", { tokenId: 'b' });
+  });
+
+  it('held back as a GM-only effect, its switch is off and not to press', () => {
+    effects(running('Divine Favor', { hidden: true }));
+    draw({ start: stored });
+    const toggle = screen.getByRole('switch', { name: 'Divine Favor on Unarmed Strike' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toBeDisabled();
+  });
+
+  it('ends a one-hit spell with the damage roll', async () => {
+    effects(running('Branding Smite'));
+    draw({ start: stored });
+    await userEvent.click(damageButtons()[0]);
+    expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-Branding Smite');
+  });
+});
+
+describe('Reckless Attack', () => {
+  const barbarian = sheetOf({ level: 2, classes: [{ name: 'Barbarian', level: 2 }], featuresAndTraits: [{ name: 'Reckless Attack', description: '', ...srdFeatureBlocks('Reckless Attack') }], inventory: [{ name: 'Greatsword', equipped: true }] });
+
+  it('puts Reckless on the character when switched on, and ends it when switched off', async () => {
+    draw({ start: barbarian });
+    await userEvent.click(screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' }));
+    expect(socket.emitEffectApply).toHaveBeenLastCalledWith(expect.objectContaining({ targets: [{ characterId: 'c1' }], effect: recklessEffect('Reckless Attack') }));
+    cleanup();
+    effects({ ...running('Divine Favor'), id: 'fx-reckless', effect: recklessEffect('Reckless Attack') });
+    draw({ start: barbarian });
+    const on = screen.getByRole('switch', { name: 'Reckless Attack on Greatsword' });
+    expect(on).toBeChecked();
+    await userEvent.click(on);
+    expect(socket.emitEffectEnd).toHaveBeenLastCalledWith('fx-reckless');
+  });
+});
+
+describe('a form that locks the own attacks', () => {
+  const formed = sheetOf({ hp: { current: 20, maximum: 20, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId: 'e1', creatureId: 'm1', mind: 'own', ability: 'wis' } }, inventory: [{ name: 'Greatsword', equipped: true }] });
+
+  it('rolls nothing, not even the damage a hit settles afterwards', () => {
+    draw({ start: formed, rules: { automation: { equipSlots: 'auto' } } as never, hit: { name: 'Greatsword', then: 'roll', at: 1 } });
+    expect(roll.damage).not.toHaveBeenCalled();
+    expect(screen.queryByText('A hit: the app rolled the damage.')).toBeNull();
+    for (const b of damageButtons()) expect(b).toBeDisabled();
+  });
+});
+
+describe('uses on a damage roll', () => {
+  it('keeps the pick and rolls nothing when the slot save is refused', async () => {
+    draw({ start: paladin, refuse: true });
+    const toggle = screen.getByRole('switch', { name: 'Divine Smite on Longsword' });
+    await userEvent.click(toggle);
+    await userEvent.click(button('Roll Longsword: damage 1d8+3+2d8'));
+    expect(roll.damage).not.toHaveBeenCalled();
+    expect(toggle).toBeChecked();
+  });
+
+  it('spends the slot of the level picked, not the lowest', async () => {
+    const two = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } } as never } };
+    draw({ start: two });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="2"]') as HTMLElement);
+    await userEvent.click(button('Roll Longsword: damage 1d8+3+3d8'));
+    expect(roll.record.mock.lastCall![0]).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 2 })]);
+  });
+
+  it('spends the only level left', async () => {
+    const second = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 4 }, 2: { total: 2, expended: 0 } } as never } };
+    draw({ start: second });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(button('Roll Longsword: damage 1d8+3+3d8'));
+    expect(roll.record.mock.lastCall![0]).toEqual([expect.objectContaining({ spend: 2 })]);
+  });
+
+  it('takes Sneak Attack back with Undo, and in a fight it is used for the turn once rolled', async () => {
+    fight();
+    draw({ start: rogue });
+    const toggle = () => screen.getByRole('switch', { name: 'Sneak Attack on Shortsword' });
+    await userEvent.click(toggle());
+    await userEvent.click(toggle());
+    await userEvent.click(button('Roll Shortsword: damage 1d6+3'));
+    expect(roll.record).not.toHaveBeenCalled();
+    await userEvent.click(toggle());
+    await userEvent.click(button('Roll Shortsword: damage 1d6+3+2d6'));
+    expect(roll.record.mock.lastCall![0]).toEqual([expect.objectContaining({ name: 'Sneak Attack', turn: expect.any(String) })]);
+    expect(button('Reset Sneak Attack on Shortsword')).toBeTruthy();
+  });
+
+  it('rolls a versatile weapon two-handed from its own line', async () => {
+    draw({ start: sheetOf({ inventory: [{ name: 'Longsword', equipped: true }] }) });
+    await userEvent.click(button('Roll Longsword: damage 1d8+3'));
+    expect(roll.damage.mock.lastCall![3]).toBeUndefined();
+    await userEvent.click(button('Roll Longsword: Two-handed 1d10+3'));
+    expect(roll.damage.mock.lastCall![3]).toBe(true);
+  });
+});
+
+describe('Reactions', () => {
+  it('rolls the first weapon, Unarmed Strike after the weapons; the others stand in the opened row', async () => {
+    draw({ start: fighter, part: Reactions });
+    expect(screen.queryByText(/Unarmed Strike/)).toBeNull();
+    await userEvent.click(screen.getByText('Opportunity Attack'));
+    expect(screen.getByText(/Greatsword or Unarmed Strike/)).toBeTruthy();
+    await userEvent.click(button('Opportunity Attack with Greatsword'));
+    expect(roll.attack).toHaveBeenLastCalledWith('1d20+6', 'Greatsword Attack');
+  });
+
+  it('keeps the off hand out', async () => {
+    draw({ start: rogue, part: Reactions });
+    await userEvent.click(screen.getByText('Opportunity Attack'));
+    expect(screen.queryByText(/Off hand/)).toBeNull();
+    expect(screen.getByText(/Shortsword/)).toBeTruthy();
+  });
+
+  it('hands the roll the reach and the Sneak Attack of the weapon, as its own row does', () => {
+    const data = (el: HTMLElement) => Object.fromEntries([...el.attributes].filter((a) => a.name.startsWith('data-roll')).map((a) => [a.name, a.value]));
+    draw({ start: rogue });
+    const row = data(screen.getByRole('button', { name: /^Roll Shortsword: to hit/ }));
+    cleanup();
+    draw({ start: rogue, part: Reactions });
+    expect(data(button('Opportunity Attack with Shortsword'))).toEqual(row);
+    expect(Object.keys(row).length).toBeGreaterThan(0);
+  });
+
+  it('has nothing to press in view', () => {
+    draw({ start: fighter, part: Reactions, view: true });
+    expect(screen.getByText('Opportunity Attack')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Opportunity Attack with/ })).toBeNull();
+  });
+});

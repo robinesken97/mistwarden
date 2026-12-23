@@ -51,6 +51,8 @@ export interface MenuItem {
   head?: boolean;
   /** The menu's last row when it does something instead of being a choice ("Add or edit rolls"): under a hairline, and kept whatever is searched. */
   action?: boolean;
+  /** A hairline over this row: it starts another kind of choice (the saved rolls after the fixed one). */
+  rule?: boolean;
 }
 
 export interface MenuPanelProps {
@@ -104,6 +106,8 @@ export interface MenuLook {
   inset?: 12;
   /** The menu's right edge on the trigger's (a filter at a row's right end), still kept inside the screen. */
   align?: 'end';
+  /** The log's Saved menu (sketch leiste-neu): 240 px wide, 4 px inside, the hints 14 px, a rule 4 px from the rows. */
+  tight?: boolean;
 }
 
 /** The search field's air from the frame (the panel's 6 px padding pulled back). */
@@ -241,6 +245,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
     if (open.length) onActive(open[to]);
   };
   const inset = look?.inset === 12;
+  const tight = look?.tight === true;
   const grouped = compact && items.some((it) => it.group !== undefined);
   const firstShown = items.findIndex(shown);
   let lastGroup: string | undefined;
@@ -266,8 +271,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
         // One set of columns for every row (subgrid): dot, words, tag, check line up down the menu.
         className={cn(
           inline ? cn('relative', look?.width === 'words' && 'w-max') : 'fixed left-0 top-0 z-100',
-          'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-base text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]',
-          inset ? 'p-3' : 'p-1.5',
+          'grid content-start gap-x-3 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-base text-ink',
+          tight ? 'w-60 p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : cn('shadow-[0_12px_32px_rgba(0,0,0,.45)]', inset ? 'p-3' : 'p-1.5'),
           // Clear of the 48 px fade a floating menu draws at an end with more past it.
           inline ? (inset ? 'scroll-py-3' : 'scroll-py-1.5') : 'scroll-py-12',
           !inline && scrollFade(more, { axis: 'y' })
@@ -301,7 +306,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   <BlockHeader as="div" tone="menu">{heading}</BlockHeader>
                 </div>
               ))}
-              {(it.head ? search || i !== firstShown : it.action && i !== firstShown) && <div aria-hidden="true" className={cn(ROW_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
+              {(it.head ? search || i !== firstShown : (it.action || it.rule) && i !== firstShown) && <div aria-hidden="true" className={tight ? 'col-span-full my-1 border-t border-(--row-rule)' : cn(ROW_BREAK, i === firstShown ? 'mt-4' : AFTER_ROW)} />}
               <div
                 id={`${id}-${i}`}
                 role="option"
@@ -349,7 +354,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                   stays on the first line of a title that wraps.
                 */}
                 {hints && it.value ? <span aria-hidden="true" className="flex items-center justify-center whitespace-nowrap text-ink-muted [font-variant-numeric:lining-nums_tabular-nums]">{it.value}</span> : hints && (
-                  <span className={cn('justify-self-end whitespace-nowrap', !it.icon && 'self-start', CAP)}>
+                  // Tight: the hint is smaller than the words, so the two share the middle of their capitals.
+                  <span className={cn('justify-self-end whitespace-nowrap', tight ? 'text-sm' : !it.icon && 'self-start', CAP)}>
                     {it.hint && <span aria-hidden="true" className="text-ink-muted [font-variant-numeric:lining-nums]">{it.hint}</span>}
                   </span>
                 )}
