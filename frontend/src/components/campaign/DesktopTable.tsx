@@ -263,6 +263,11 @@ export default function DesktopTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The Session tab is the DM's: one remembered, or open as the role changes, is the Log for anyone else.
+  useEffect(() => {
+    if (userRole && userRole !== 'GM' && sessionTab === 'session') setSessionTab('log');
+  }, [userRole, sessionTab, setSessionTab]);
+
   // A Library panel remembered from a GM's visit on this device is fitted to a player's role.
   useEffect(() => {
     if (userRole) fitLibraryToRole(userRole === 'GM');

@@ -114,11 +114,21 @@ describe('the tabs and their panel', () => {
     expect(['Log', 'Handouts', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab']);
   });
 
-  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the DM only, not to %s', (role) => {
+  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes and Session tabs to the DM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library', 'Session']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
+  });
+
+  it('opens the Log for a player whose device remembers the Session tab, and keeps it for the DM', () => {
+    useGameStore.getState().setSessionTab('session');
+    renderTable();
+    expect(useGameStore.getState().sessionTab).toBe('session');
+    cleanup();
+    state.role = 'PLAYER';
+    renderTable();
+    expect(useGameStore.getState().sessionTab).toBe('log');
   });
 
   it('opens the Scenes panel from its tab, shows it selected, and closes it on a second press', () => {
@@ -496,7 +506,7 @@ describe('the Library tabs', () => {
     state.role = 'PLAYER';
     renderTable({ layout: 'phone' });
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library', 'Session']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
     expect(within(openList('More')).queryByRole('button', { name: 'Spells' })).toBeNull();
   });
 
