@@ -536,17 +536,16 @@ const SURFACES = {
       return page.getByRole('dialog', { name: 'Keyboard shortcuts' });
     },
   },
-  // A ConfirmDialog (its footer, the overlay layer): Remove token for the GM, Leave Campaign for a player.
+  // A ConfirmDialog (its footer, the overlay layer): Remove token for the GM, Leave campaign for a player.
   Confirm: {
     open: async (page, role) => {
       if (role === 'gm') {
         await openTab(page, 'Party');
         await page.getByRole('button', { name: /^Remove .+ from map$/ }).first().click();
       } else {
-        // In Campaign info, under ⋯.
+        // The last row of ⋯.
         await page.getByRole('button', { name: 'More', exact: true }).click();
-        await page.getByRole('button', { name: /^Campaign info/ }).click();
-        await page.locator('button:visible', { hasText: /^\s*Leave Campaign\s*$/ }).first().click();
+        await page.getByRole('button', { name: 'Leave campaign', exact: true }).click();
       }
       return page.locator('[role=dialog][aria-modal=true]').last();
     },

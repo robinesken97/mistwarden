@@ -140,7 +140,7 @@ Within a campaign you have one of three roles. Whoever creates a campaign is its
 | Role | What they can do |
 |------|-----------------|
 | **DM** | Everything: maps, tokens, fog and lighting, the initiative order, inviting and removing members |
-| **Player** | Move the tokens they control, roll dice, chat and whisper, draw on the map while the DM allows it, keep notes, and read and edit their own characters. They can leave the campaign with **Leave Campaign**, in the **Campaign Info** panel ([Leaving a campaign](PLAYER_GUIDE.md#leaving-a-campaign)) |
+| **Player** | Move the tokens they control, roll dice, chat and whisper, draw on the map while the DM allows it, keep notes, and read and edit their own characters. They can leave the campaign with **Leave campaign**, in **⋯** or in the **Campaign info** panel ([Leaving a campaign](PLAYER_GUIDE.md#leaving-a-campaign)) |
 | **Spectator** | Watch the map, follow and write in the log, whispers included, and ping the map; they keep private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, draw on the map, or edit a character sheet, even their own, while they are a spectator. They can still add one of their characters to the campaign's roster, take one out of it, or delete one of their own characters, and leave the campaign as a player can. The DM makes someone a spectator, or a player again, on the **Members** tab of **Campaign Settings** ([Changing a member's role](GM_GUIDE.md#changing-a-members-role)) |
 
 ---
@@ -194,7 +194,7 @@ The campaign page is your command center during play. On a computer, or a tablet
 
 - **Left Sidebar** — Campaign info, the campaign roster, and (for DMs) the token roster
 - **Center Canvas** — The battle map where tokens live and adventures happen
-- **Right Sidebar** — a tabbed panel with **Log** (messages and dice rolls), **Initiative**, **Notes** and **Session** (time of day, session controls and past sessions); a badge on the Log tab shows unread messages while you're on another tab. When the panel is too narrow for every name, the tabs other than the open one show only their icon; point at one to see its name
+- **Right Sidebar** — a tabbed panel with **Log** (messages and dice rolls), **Initiative**, **Notes** and, for the DM, **Session** (session controls and time of day); a badge on the Log tab shows unread messages while you're on another tab. When the panel is too narrow for every name, the tabs other than the open one show only their icon; point at one to see its name
 
 You can **drag the dividers** between the columns to resize them, and collapse the side columns entirely to give the map more room. On a touch screen, such as a tablet held sideways, a divider takes your finger anywhere in a strip 44 pixels wide around it, so you need not hit the thin line itself. A menu or a picker open over that strip takes your tap itself. Your layout and last-used tab are remembered per browser. The **header bar** across the top contains navigation, connection status, and DM controls.
 
@@ -212,7 +212,7 @@ On a phone, on a tablet held upright and in a browser window narrower than 1,024
 
 **On a tablet** the top bar is the wide layout's (for the DM the **Atmosphere** pill and **Campaign Settings**, then **AI**, **As player ▾** and **⋯**, all but the pill framed icons; **Keyboard shortcuts** is in **⋯**), the dock's tab row has every tab, the rail has every cell, and a token's menu opens beside it.
 
-**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet; for the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**; templates are under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** (a player: **Music**), **Campaign Settings**, **Shortcuts**, **Tour**, **Display on this device** and **Campaign info**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **DM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
+**On a phone** the top bar is slimmer: the session's state is a dot, **AI** and **As player** are icons, and **⋯** rises as a sheet; for the DM it has the **Scenes** and **Library** tabs at its top as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**; templates are under **Tokens › Templates**), then **Mapmaker** where it is offered, **Atmosphere** (a player: **Music**), **Campaign settings**, **Keyboard shortcuts**, **Tour**, **Display on this device**, **Campaign info** and, for a player or spectator who does not own the campaign, **Leave campaign**. The rail has eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **DM tools**; where the map is too short for one column it splits into two. **Draw** and **Mapmaker** open their tools in a strip above the dock. Menus rise from the bottom of the screen: press and hold a token, a door, a character in the roster or a combatant. The browser's **Back** closes a window opened over the map, and a character editor with changes not yet saved asks **Discard Changes?** first.
 
 **A DM preparing a map** the table is not on sees a banner across the top of the map naming the map on their screen and the one the table is on, with **What reaches the table?**, **Back to the table** and **Bring everyone here** (on a phone upright the two buttons share a row of their own; on its side they read **Back** and **Bring everyone**). The phone's **Back** goes back to the table. Players see nothing of it (see [Preparing a map while the table plays](GM_GUIDE.md#preparing-a-map-while-the-table-plays) in the DM Guide).
 
@@ -757,7 +757,8 @@ rather keep the list to open rolls, which changes nothing for anyone else.
 
 ### Your Own Notes
 
-The **Notes** tab is yours alone. Keep up to 200 for each campaign — a
+The **Notes** tab has **My notes**, which are yours alone, and **Sessions**, the
+[past sessions](#past-sessions). Keep up to 200 notes for each campaign — a
 plan for next session, what the party has worked out about the villain, a
 running list of who owes whom money.
 
@@ -773,9 +774,9 @@ enforced by the server, not just hidden in the page. A single note can run to
 
 ### Past Sessions
 
-The **Session** tab has a **Past Sessions** list: every finished session,
-newest first, with its date, how long you played, and whatever the DM wrote
-about it when they ended it. It is the thing to read before the next game.
+**Notes** has a **Sessions** tab for everyone: every finished session, newest
+first under its month, with its date, how long you played, and, in its opened
+row, whatever the DM wrote about it when they ended it. It is the thing to read before the next game.
 
 Everyone in the campaign sees the same list. A session the DM wrote nothing for
 still appears, marked as having no notes.
@@ -816,7 +817,7 @@ Token movement is broadcast to everyone in real time — your party can watch yo
 
 ### Time of Day
 
-**Time of Day**, in the **Session** tab, shows the time of day the DM has set for the scene: dawn, day, dusk and night by default, or periods the DM has named. Each one tints the whole map with its own colour filter, and the header shows which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
+The DM sets the time of day for the scene in the **Session** tab, which only the DM has: dawn, day, dusk and night by default, or periods the DM has named. Each one tints the whole map with its own colour filter, and the top bar shows everyone which is current. A scene can also have a night picture of its own: at night you then see that picture instead of the day one, without a tint over it.
 
 It's your DM's way of setting the tone without breaking the narrative.
 
@@ -840,7 +841,7 @@ Whoever's turn it is also gets a pulsing gold ring around their token on the map
 
 Mistwarden saves as you play: token positions, fog, walls, lights, drawings, chat and dice history, and the atmosphere are all stored the moment they change, so there is no save button and nothing is lost by closing the page. When you come back, everything is right where you left it. The one exception is an initiative order, which lasts only while the server is running.
 
-Ending a session records it, with the DM's notes, under **Past Sessions**.
+Ending a session records it, with the DM's notes, on the **Sessions** tab of **Notes**.
 
 ### Multi-Map Support
 

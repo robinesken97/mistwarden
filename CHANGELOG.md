@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (Session, Notes and leaving a campaign)
+- **Notes** has two tabs, **My notes** and, for everyone, **Sessions** with the recaps of past sessions. The **Session** tab is the DM's: the session with Start, Pause, Resume and End, and the time of day, which everyone sees in the top bar. **Leave campaign** is in the **⋯** menu and in Campaign info.
+
 ### Changed (Handouts, and the table's tabs)
 - The Gallery and Documents tabs are one **Handouts** tab: pictures, documents and lore in one list, the DM's in folders, a player's by the day they were shown. The tabs are Party | Initiative, Log | Notes, Handouts | Scenes, Library | Session ("Table" is now "Session"), and a player's phone has the Library in the dock.
 
