@@ -75,4 +75,14 @@ describe('SheetRow', () => {
     fireEvent.click(badge);
     expect(screen.getByRole('tooltip').textContent).toBe('Two suits of armor.\nNot proficient.');
   });
+
+  it('keeps what belongs to the row between it and its details, closed or opened', () => {
+    const draw = (open: boolean) => <SheetRow symbol="*" title="Longsword" details={fireball} open={open} onToggle={() => {}}><button type="button">Roll</button></SheetRow>;
+    const { container, rerender } = render(draw(false));
+    expect(container.querySelector('[data-row-item]')).toContainElement(screen.getByRole('button', { name: 'Roll' }));
+    rerender(draw(true));
+    const roll = screen.getByRole('button', { name: 'Roll' });
+    expect(container.querySelector('[data-open]')).toContainElement(roll);
+    expect(roll.compareDocumentPosition(screen.getByText('Source:')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
