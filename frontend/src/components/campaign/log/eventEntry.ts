@@ -184,7 +184,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     const face = row.roll?.face;
     const bare = headed ? null : slot;
     // No die, no natural: an automatic failure, and a roll this viewer was not told the face of.
-    const natural = failedBy || !row.roll ? null : naturalSave(face);
+    const natural = failedBy || !row.roll ? null : naturalSave(face, row.outcome);
     let middle: LogMiddle | null;
     if (failedBy) middle = { show: { kind: 'reason', name: failedBy.reason, dmOnly: failedBy.hidden === true }, caption: outcome ?? bare, mode: null };
     else if (row.roll) middle = d20Middle(ownRoll, row.roll, natural?.tint ?? null, natural?.caption ?? outcome ?? bare ?? muted('save'));

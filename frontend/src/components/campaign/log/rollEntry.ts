@@ -39,10 +39,10 @@ export function d20State(kind: RollKind | null, roll: DiceRolledEvent): D20State
 
 const TERM = /([+-]?)(\d*d\d+(?:(?:k[hl]|d[lh])\d+)?|\d+)/gi;
 
-/** A save's 20 and 1 are named where its outcome would stand, and tint the row (approved log). */
-export const naturalSave = (face: number | null | undefined): { tint: D20State; caption: LogCaption } | null =>
-  face === 20 ? { tint: 'critical', caption: { text: 'Natural 20', tone: 'critical' } }
-    : face === 1 ? { tint: 'fumble', caption: { text: 'Natural 1', tone: 'danger' } } : null;
+/** A save's 20 and 1 are named where its outcome would stand, and tint the row (approved log). Neither decides a save, so an outcome that says otherwise stands alone. */
+export const naturalSave = (face: number | null | undefined, outcome?: string | null): { tint: D20State; caption: LogCaption } | null =>
+  face === 20 && outcome !== 'fail' ? { tint: 'critical', caption: { text: 'Natural 20', tone: 'critical' } }
+    : face === 1 && outcome !== 'success' ? { tint: 'fumble', caption: { text: 'Natural 1', tone: 'danger' } } : null;
 
 /** The dice and flat numbers of a roll by damage type; empty where the formula is no plain sum or does not add up to the total. */
 function termsOf(roll: DiceRolledEvent, state: D20State): LogTerm[] {

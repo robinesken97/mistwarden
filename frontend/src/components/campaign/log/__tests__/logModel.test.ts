@@ -215,6 +215,12 @@ describe('a save', () => {
     expect(save(20)).toMatchObject({ tint: 'critical', middle: { show: { die: { state: 'critical' } }, caption: { text: 'Natural 20', tone: 'critical' } } });
     expect(save(1)).toMatchObject({ tint: 'fumble', middle: { show: { die: { state: 'fumble' } }, caption: { text: 'Natural 1', tone: 'danger' } } });
     expect(save(6).tint).toBeNull();
+    // A natural does not decide a save: where the outcome says otherwise, the outcome's word stands alone.
+    for (const [face, outcome, word] of [[20, 'fail', 'Fail'], [1, 'success', 'Success']] as const) {
+      const row = save(face, { outcome });
+      expect(row).toMatchObject({ tint: null, result: { word } });
+      expect(JSON.stringify(row.middle)).not.toMatch(/Natural|critical|fumble/);
+    }
     // An automatic failure shows no die, so it has no natural.
     expect(save(20, { outcome: 'fail', automatic: [{ result: 'fail', reason: 'Stunned' }] }).tint).toBeNull();
     const own = plain(roll('r', '1d20+3', [[20, 20]], { kind: 'save', label: 'Constitution', purpose: 'Constitution Save' }));
