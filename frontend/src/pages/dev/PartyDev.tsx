@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-20.
 // ============================================
 // /dev/party: the Party tab with sample data, for the pictures and ui-check: a dev-only route (App.tsx, never in a production build).
-// The real CampaignRoster and TokenRoster in the box the campaign page gives them (the wide layout's panel, 384 px, 448 from 1280; the
+// The real CampaignRoster and TokenRoster in the box the campaign page gives them (the wide layout's panel, 384 px; the
 // phone's sheet, full width, finger-controls), with the panel's tall header. The server is answered here (the roster) and by the harness
 // (panelHarness: every other request); the socket applies a hit point change to the store, as the server's echo would, so the stepper works.
 // Names are invented.

@@ -7,6 +7,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (rings and discs)
 - Creatures show a lighter ring on a near black disc, on the map, in rows, cards and dialogs. Spells, items and features stand on a clear disc with a thin ring; the violet gradient is gone.
 
+### Changed (the table's frame on a computer and an iPad)
+- The map runs to every edge of the screen. The title and the buttons sit in two cards at the top; the tabs, the panel, the map's tools and an opened stat block float over the map as cards of one kind, the tabs are only as tall as their entries, and the tools are a little larger for a mouse. On an upright iPad the panel rises from below as a sheet, at most 480 px wide.
+- Opening or closing a panel no longer moves or resizes the map. Fit map, zooming and stepping to a token use the part of the map that is not covered.
+- A token dragged with the mouse across one of these cards stays in your hand; dropped on a card it goes back.
+- On an upright iPad the sheet opens as tall as it is drawn; a height you set yourself is kept. In a narrow window the campaign name shortens first, so the top cards never run into each other.
+- A token released outside the window or over something lying on the map goes back to its square.
+- The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.
+
 ### Changed (since when something is shown)
 - The app keeps since when each player sees a picture, a document or a shared lore note, and a player's lists are ordered by it, newest first. A new name, folder or text does not move an entry. What was shown before this update has no date and stands last.
 

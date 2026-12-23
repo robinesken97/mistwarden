@@ -77,19 +77,17 @@ beforeEach(() => {
 
 const classes = (el: HTMLElement) => el.className.split(/\s+/);
 
-it('gives the tabs 56 pixels and the bar a finger its 44 and a mouse its 40, its icon buttons 38 framed', () => {
+it('gives the tabs 56 pixels and the floating bar 44 px buttons', () => {
   render(<CampaignPage />);
 
   const tabs = within(screen.getByRole('tablist', { name: 'Panels' })).getAllByRole('tab');
   expect(tabs.length).toBeGreaterThan(0);
   for (const tab of tabs) expect(classes(tab)).toContain('h-14');
 
-  expect(classes(screen.getByRole('button', { name: 'Dashboard' }))).toEqual(expect.arrayContaining(['h-10', 'pointer-coarse:h-11']));
-  // Drawn 38 px in a frame; a finger gets 44 (touch-hit).
+  expect(classes(screen.getByRole('button', { name: 'Dashboard' }))).toContain('h-11');
+  // Ghost buttons on the floating cards, 44 px for a mouse too.
   for (const name of ['Keyboard shortcuts', 'More']) {
-    expect(classes(screen.getByRole('button', { name })), name).toEqual(expect.arrayContaining(['size-[38px]', 'touch-hit']));
+    expect(classes(screen.getByRole('button', { name })), name).toContain('size-11');
   }
-  // Drawn 40 px, so its icon sits 16 px from the edge as the title does; a finger gets 44 (touch-hit).
-  expect(classes(screen.getByRole('button', { name: 'Fold panel', hidden: true })))
-    .toEqual(expect.arrayContaining(['size-10', 'touch-hit']));
+  expect(classes(screen.getByRole('button', { name: 'Fold panel', hidden: true }))).toContain('size-11');
 });

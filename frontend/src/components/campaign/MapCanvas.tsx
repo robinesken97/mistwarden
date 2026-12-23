@@ -295,6 +295,8 @@ interface MapCanvasProps {
 
 /** A held arrow moves a group at most once in this many milliseconds per token in it. */
 const GROUP_ARROW_MS_PER_TOKEN = 40;
+/** Whether the pointer is on one of the table's floating cards (`data-table-card`). */
+const onTableCard = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-table-card]');
 
 /** No walls: the Select tool's box is drawn by the wall selection's drawing. */
 const NO_WALL_IDS: ReadonlySet<string> = new Set();
@@ -3554,10 +3556,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         // The carry is still recorded while it is put down, so the hold ends
         // even before a render has caught up with the drag's pick-up.
         const token = useGameStore.getState().tokens[carry.tokenId];
-        // A captured finger or pen lifts on the canvas even with a card over
-        // it: lifted over one (`data-table-card`), the token goes back.
-        const onCard = at && document.elementFromPoint?.(at.e.clientX, at.e.clientY)?.closest('[data-table-card]');
-        if (token && at && currentMap && !onCard) {
+        // A captured finger or pen lifts on the canvas even with something
+        // over it, and the window hears a mouse anywhere: only on the map
+        // itself is the token put down. Under a card, an overlay or outside
+        // the window (null) it goes back.
+        const under = at && document.elementFromPoint?.(at.e.clientX, at.e.clientY);
+        if (token && at && currentMap && (under === undefined || under === canvasRef.current)) {
           const free = freeCarryAt(at.e, at.gridPoint, carry.pointOffset, token.size);
           const square = carriedSquare({ square: at.gridCoords, offset: carry.offset, free }, token.size, currentMap);
           if (carry.group) putDownGroup(token, carry.group, square, carrySnaps(free));
@@ -4199,10 +4203,15 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     const e = fromPointerEvent(event);
     // A mouse leaving puts a held token back and stops a pan, as it always
     // has. A finger leaves after every lift and a pen when it goes out of
-    // range, and a token they picked up with a tap stays held.
+    // range, and a token they picked up with a tap stays held. A mouse drag
+    // only crossing a floating card goes on: dropped there, the token goes
+    // back (releaseButton).
     if (e.kind === 'mouse') {
-      if (draggedToken) cancelHold();
-      mapControls.stopDrag();
+      // The native event's target: React's is `window` for a node it did not draw.
+      if (e.buttons === 0 || !onTableCard(event.nativeEvent.relatedTarget)) {
+        if (draggedToken) cancelHold();
+        mapControls.stopDrag();
+      }
     } else if (e.buttons === 0 && draggedToken && carrierSquare) {
       // A pen that carried a held token as it hovered has gone out of range:
       // the token stays held, drawn on its own square, and the table is
@@ -5399,7 +5408,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     </>
   );
   // ── The wide layout's rail (map/MapRail.tsx), and what it opens ──
-  // One column of 40 px cells (44 on a touch screen), or two where one does
+  // One column of 44 px cells (40 on a phone layout with a mouse), or two where one does
   // not fit the map's height (map/railLayout.ts); its cells are in rem, so
   // a 4K screen's larger text scales them, and the sums with them.
   const rootScale = useMemo(
@@ -5408,7 +5417,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [canvasSize.width],
   );
-  const railCellPx = (coarsePointer ? 44 : 40) * rootScale;
+  // The floating tools card's cells are 44 px for a mouse too.
+  const railCell = compact && !coarsePointer ? 40 : 44;
+  const railCellPx = railCell * rootScale;
   const mapToolsShown = !!currentMap && !paint.on;
   const railToolCount = (mapToolsShown ? 4 + (drawOffered ? 1 : 0) : 0) + (isGM ? 1 : 0);
   const railGmCount = isGM && currentMap ? 2 : 0;
@@ -5422,7 +5433,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railBottom = mapCover.bottom + (compact ? dockHeight ?? 0 : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
-  const railPx = railWidth(railTwoCol ? 2 : 1, coarsePointer ? 44 : 40) * rootScale;
+  const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
   const statSlots = !compact && openArea.width >= 800 ? 2 : 1;
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
@@ -6094,8 +6105,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           gm={compact && railTwoCol ? [railSpirit, ...railGm] : railGm}
           twoColumns={railTwoCol}
           slim={compact}
-          // Centred on the shown map, above an open dock, except on the wide layout.
-          centred={tableLayout !== 'wide'}
+          // A phone's is centred on the shown map, above an open dock; elsewhere it stands at the top right.
+          centred={compact}
           top={mapCover.top}
           right={mapCover.right}
           bottom={railBottom}

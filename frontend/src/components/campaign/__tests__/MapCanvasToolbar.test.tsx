@@ -487,17 +487,18 @@ describe('the rail', () => {
     expect(cells).toEqual(['Zoom out', 'Zoom 100%, click to type a zoom', 'Zoom in', 'Fit map', 'Grid', '---', 'Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer', '---', 'Active effects', 'DM tools']);
   });
 
-  // One column of a mouse's 13 cells is 586 pixels; with 16 to spare it no longer fits a map 594 tall.
-  it('goes to two columns on a short map: the tools inside, the view and the DM’s layers outside', () => {
+  // The floating card's cells are 44 px for a mouse too: one column of 13 is 638 pixels, and
+  // with 16 to spare it no longer fits a map 646 tall.
+  it('goes to two columns on a short map, read down the left one and on down the right', () => {
     render(<MapCanvas />);
-    mapIsTall(594);
+    mapIsTall(646);
 
     expect(rail()).toHaveAttribute('data-rail-columns', '2');
-    const [inner, outer] = Array.from(rail().children) as HTMLElement[];
-    expect(railNames(inner)).toEqual(['Measure', 'Spell area', 'Ping', 'Draw', 'Select tokens', 'Spirit Layer']);
-    expect(railNames(outer)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Active effects', 'DM tools']);
+    const [left, right] = Array.from(rail().children) as HTMLElement[];
+    expect(railNames(left)).toEqual(['Zoom out', 'Zoom in', 'Fit map', 'Grid', 'Measure', 'Spell area']);
+    expect(railNames(right)).toEqual(['Ping', 'Draw', 'Select tokens', 'Spirit Layer', 'Active effects', 'DM tools']);
 
-    mapIsTall(604);
+    mapIsTall(656);
     expect(rail()).toHaveAttribute('data-rail-columns', '1');
   });
 

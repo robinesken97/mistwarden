@@ -586,6 +586,51 @@ describe('a carry let go of before the finger lifts', () => {
     Reflect.deleteProperty(document, 'elementFromPoint');
   });
 
+  it('stays carried while a mouse drag crosses a floating card, and goes back off the map', () => {
+    const card = document.body.appendChild(document.createElement('div'));
+    card.setAttribute('data-table-card', '');
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    mouse.down(surface(), square(0, 19));
+    mouse.move(surface(), square(2, 19), 1);
+
+    fireEvent.pointerOut(surface(), { pointerType: 'mouse', buttons: 1, relatedTarget: card });
+    mouse.move(surface(), square(3, 19), 1);
+    mouse.up(surface(), square(3, 19));
+    expect(sentOf('token.move.end')).toEqual([{ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 }]);
+
+    h.sent.length = 0;
+    mouse.down(surface(), square(3, 19));
+    mouse.move(surface(), square(5, 19), 1);
+    fireEvent.pointerOut(surface(), { pointerType: 'mouse', buttons: 1, relatedTarget: document.body });
+    expect(lastMove()).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 3, y: 19 });
+    card.remove();
+  });
+
+  // Where the release lands decides: the map under it, or nothing to put the token on.
+  it.each([
+    ['outside the window', 0, () => null],
+    ['over an overlay that is no card', 0, () => document.body],
+    ['on the map again', 3, () => surface()],
+  ] as [string, number, () => Element | null][])('after a mouse drag has crossed a floating card, a release %s leaves the token on square %i', (_, x, under) => {
+    const card = document.body.appendChild(document.createElement('div'));
+    card.setAttribute('data-table-card', '');
+    render(<MapCanvas />);
+    show(token('tok-goblin', 'Goblin', 0, 19));
+    document.elementFromPoint = under;
+    mouse.down(surface(), square(0, 19));
+    mouse.move(surface(), square(2, 19), 1);
+    fireEvent.pointerOut(surface(), { pointerType: 'mouse', buttons: 1, relatedTarget: card });
+
+    // Heard by the window, as a release anywhere but the canvas is.
+    mouse.up(x ? surface() : document.body, square(3, 19));
+
+    expect(sentOf('token.move.end')).toEqual(x ? [{ tokenId: 'tok-goblin', mapId: 'map-a', x, y: 19 }] : []);
+    if (!x) expect(lastMove()).toEqual({ tokenId: 'tok-goblin', mapId: 'map-a', x: 0, y: 19 });
+    Reflect.deleteProperty(document, 'elementFromPoint');
+    card.remove();
+  });
+
   it('goes back where it was picked up when the browser takes the pointer', () => {
     render(<MapCanvas />);
     const finger = carry();
