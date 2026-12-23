@@ -10,6 +10,7 @@
 //   c=confirm      A ConfirmDialog with a message and a second line
 //   c=who          Who sees it, with the content of the approved sketch (leiste-neu): a subtitle, switch rows, Cancel and Done
 //   c=revive       Revive, with the content of the approved sketch (bogen-offen, A): a lead, rows with a button, Cancel
+//   c=panel        a side panel's head with the Handouts sketch's content, and a group head whose name wraps
 // Names are invented.
 // ============================================
 
@@ -21,10 +22,12 @@ import NewCharacterTemplateModal from '@/components/character/NewCharacterTempla
 import DiceMacroManager from '@/components/campaign/DiceMacroManager';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { ClassListRow } from '@/types/classes';
-import { Eye, Heart } from 'lucide-react';
+import { Eye, Heart, Images, List, PanelLeftClose } from 'lucide-react';
 import { Avatar, StaticLibraryRow } from '@/components/campaign/LibraryRow';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import Button from '@/components/ui/Button';
+import { BlockHeader } from '@/components/ui/Block';
+import { PanelHeader } from '@/components/ui/PanelHeader';
 import Modal, { ModalLead } from '@/components/ui/Modal';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { spellSymbol } from '@/utils/libraryRowContent';
@@ -49,6 +52,20 @@ export default function DialogAir() {
           ))}
         </ul>
       </Modal>
+    );
+  }
+  if (WHICH === 'panel') {
+    const icon = 'touch-hit inline-flex shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5';
+    return (
+      <div className="min-h-screen bg-canvas p-2">
+        <section aria-label="Handouts" className="w-96 max-w-full rounded-2xl border border-float-edge bg-surface">
+          <PanelHeader icon={Images} title="Handouts" subtitle="What you show your players" actions={<>
+            <button type="button" aria-label="Contents" className={`${icon} size-11`}><List className="size-5" aria-hidden="true" /></button>
+            <button type="button" aria-label="Fold panel" className={`${icon} size-10`}><PanelLeftClose className="size-4" aria-hidden="true" /></button>
+          </>} />
+          <div className="px-4 pb-4"><BlockHeader tone="sub" count={3}>The Winter Court of the Ninth Lantern</BlockHeader></div>
+        </section>
+      </div>
     );
   }
   if (WHICH === 'revive') {

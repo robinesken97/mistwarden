@@ -1159,10 +1159,10 @@ select:not([multiple], [size]) {
 :is(.row, [data-row]) + .row-group.row-group-ruled { margin-top: calc(var(--grp-line) - var(--row-air)); }
 .row-sub { height: var(--row-sub); }
 /* A group head (rules §2, ui/Block BlockHeader tone="sub"): hairline, word, hairline over the full width, 12 px from line
-   to word, the lines on the middle of the word's capitals (a wrapped word keeps them on its first line). 28 px of ink above
+   to word, the lines on the middle of the whole head: of the capitals, or of all its lines where the word wraps. 28 px of ink above
    it: --sub-above and --sub-air are what stands there already (a column's gap, the air of a row before it). */
-.row-sub.group-head { --row-sub: 1cap; display: flex; align-items: flex-start; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
-.group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; margin-top: calc(.5cap - .5px); background: var(--row-rule); }
+.row-sub.group-head { --row-sub: 1cap; display: flex; align-items: center; gap: .75rem; height: auto; min-height: var(--row-sub); margin-top: calc(var(--grp-head) - var(--sub-above, 0rem) - var(--sub-air, 0rem)); margin-bottom: calc(var(--sub-gap) - var(--sub-has, 0rem)); }
+.group-line { flex: 1 1 0; min-width: 1.5rem; height: 1px; background: var(--row-rule); }
 /* A group head with buttons beside it, or one that is pressed: the row takes the head's air. */
 .group-head-row { display: flex; align-items: center; gap: .75rem; margin-top: calc(var(--grp-head) - var(--sub-above, 0rem)); margin-bottom: var(--sub-gap); }
 .group-head-row > .row-sub.group-head { flex: 1; margin: 0; }
