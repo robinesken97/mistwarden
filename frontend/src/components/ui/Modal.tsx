@@ -160,7 +160,7 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
 }
 
 /**
- * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, the soft ghost button's grey ink. The 44 px box is the hit area and keeps
+ * The X: a ghost icon button (rules §3, Robin 15.12.). No fill at rest, secondary ink as the sketches. The 44 px box is the hit area and keeps
  * the head exactly as tall as before; it is moved 16 px right, to the dialog's edge (never past its padding, so nothing scrolls sideways), and
  * the 20 px icon's box ends on the right head line, where the footer's buttons end (the approved head sketch, 22.12.). The hover fill and the
  * keyboard ring (focus-visible only) belong to the icon, not to the box (Robin 19.12., "Delete this scene": the fill ran to the card's edge):
@@ -168,7 +168,7 @@ export function ModalLead({ children, className, id }: { children: React.ReactNo
  * stand centred on the glyph, 11 px from a dialog's edge (400 wide) and more than 8 px from a side panel's (the owner chose that from a picture), whatever the box's own position.
  */
 const CLOSE_BASE = cn(
-  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-muted transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
+  'grid size-11 shrink-0 items-center justify-items-end pr-2 text-ink-secondary transition-colors duration-200 hover:text-ink outline-hidden disabled:opacity-50 disabled:cursor-not-allowed',
   '[&>svg]:box-content [&>svg]:size-5 [&>svg]:[stroke-width:1.92] [&>svg]:p-[0.375rem] [&>svg]:mr-0.5 [&>svg]:rounded-[0.625rem] [&>svg]:transition-colors [&>svg]:duration-200',
   'hover:[&>svg]:bg-fill active:[&>svg]:bg-fill-on focus-visible:[&>svg]:outline-2 focus-visible:[&>svg]:-outline-offset-2 focus-visible:[&>svg]:outline-brand'
 );
@@ -334,7 +334,7 @@ export default function Modal({
               transition={{ duration: 0.2 }}
               className={cn(
                 // The hairline is a ring outside the card, as the sketches draw it: a border would take 1 px of the 16 on every side.
-                'w-full relative rounded-ui-lg ring-1 ring-float-edge shadow-2xl',
+                'w-full relative rounded-2xl ring-1 ring-float-edge shadow-2xl',
                 panelClassName ?? cn('p-u16 border-float-edge bg-surface', SIZE_CLASSES[size]),
                 FOOT_AIR,
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',

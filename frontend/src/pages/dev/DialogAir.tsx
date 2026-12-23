@@ -39,8 +39,11 @@ const macro = (id: string, name: string, expression: string, purpose: string | n
 // The requests the dialogs make, answered with sample data (a dev page has no server).
 (api as unknown as Record<string, unknown>).listDiceMacros = async () => ({ macros: [macro('m1', 'Fireball', '8d6'), macro('m2', 'Wild surge', '1d20+3'), macro('m3', 'Random weather', '1d100'), macro('m4', 'Flat bonus', '+5'), macro('m5', 'Meteor', '8d6+12')] });
 
-const PLAYERS = [['Maren', 'Wizard 5', true], ['Aldric', 'Paladin 4', true], ['Iven', 'Rogue 4', true], ['Sella', 'Cleric 3', false]] as const;
+const PLAYERS = [['Jonas', 'Paladin 5', true], ['Mira', 'Wizard 5', true], ['Tomasz', 'Fighter 5', false], ['Lukas', 'Rogue 5', false]] as const;
 const REVIVALS = [['Revivify', '1 HP', 'No penalty', '1 minute'], ['Raise Dead', '1 HP', '\u22124 penalty', '10 days'], ['Resurrection', 'All HP', '\u22124 penalty', '100 years'], ['True Resurrection', 'All HP', 'No penalty', '200 years']] as const;
+
+// The two sketch samples stand as opened by a click, as the sketches draw them: no focus ring on the X (useFocusTrap).
+if ((WHICH === 'who' || WHICH === 'revive') && typeof document !== 'undefined') document.dispatchEvent(new Event('pointerdown'));
 
 export default function DialogAir() {
   if (WHICH === 'who') {
