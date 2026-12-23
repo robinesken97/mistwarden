@@ -214,10 +214,11 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           {k === groups.length - 1 && add}
         </RowGroup>
       ))}
+      {/* 28 px of ink under the head numbers (their line box has 4 of them), 24 to the add row (its air has 12). */}
       {!preparing && groups.length === 0 && !heldElsewhere && (
-        <p className="mt-7 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.length ? 'No spell matches.' : 'No spells recorded.'}</p>
+        <p className="mt-6 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.length ? 'No spell matches.' : 'No spells recorded.'}</p>
       )}
-      {groups.length === 0 && add && <div className="mt-6">{add}</div>}
+      {groups.length === 0 && add && <div className="mt-3">{add}</div>}
 
       {!preparing && heldElsewhere && (
         <RowGroup as="div">
