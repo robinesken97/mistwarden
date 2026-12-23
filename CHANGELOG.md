@@ -24,6 +24,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (a higher slot rolls every damage of a spell)
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
 
+### Internal (one log for rolls, fights and messages)
+- The new log's rolls, combat events and messages are read, kept and sent in one place, live and from the history. Nothing in the app shows it yet; the Dice and Chat tabs stay as they are.
+
 ### Internal (the Handouts panel)
 - One panel for pictures, documents and lore is built and tested; it is not yet at the table, where the two old panels stay as they are.
 - A lore note opened from that panel names no folder to a player or spectator.
