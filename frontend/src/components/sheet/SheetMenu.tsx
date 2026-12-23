@@ -1,12 +1,137 @@
 // Added for Mistwarden on 2026-12-23.
-/** The head's "..." button; its menu comes with the slice that wires the sheet into the app. */
+/**
+ * The head's "..." and its menu: what the old sheet offered in its head, in four groups. Which entries stand is what
+ * the host passes (a handler or nothing), so the rights are the old sheet's and the server still decides.
+ */
 
-import type { FC } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import FloatingLayer from '@/components/ui/FloatingLayer';
 import IconButton from '@/components/ui/IconButton';
+import { placeByAnchor } from '@/components/ui/anchorPanel';
+import { moveFocus } from '@/components/ui/menu';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
+import { cn } from '@/utils/cn';
+import { INSPIRATION_MAX, inspirationCount } from '@/utils/inspiration';
+import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
 import type { SheetProps } from './types';
+import type { SheetWindow } from './SheetWindows';
 
-const SheetMenu: FC<{ props: SheetProps; core: SheetCore }> = () => <IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />;
+interface Entry {
+  label: string;
+  /** Muted at the row's end. */
+  value?: string | number;
+  /** A second line, where the row says why it is off. */
+  sub?: string;
+  disabled?: boolean;
+  run?: () => void;
+  /** A link in a new tab instead. */
+  href?: string;
+}
 
-export default SheetMenu;
+interface Props {
+  props: SheetProps;
+  core: SheetCore;
+  head: HeadModel;
+  onWindow: (window: SheetWindow) => void;
+  onOpenLarge?: () => void;
+}
+
+const CAP = '[text-box:trim-both_cap_alphabetic]';
+const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-3 text-left text-base text-ink outline-none'
+  + ' hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'
+  + ' disabled:cursor-default disabled:hover:bg-transparent';
+
+/** The menu's groups; an empty one is left out. */
+function groups({ props, core, head, onWindow, onOpenLarge }: Props): Entry[][] {
+  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable } = props;
+  const { data } = core;
+  // In a form only Notes, Edit, Print and Open large: the rest is the own sheet's, which waits.
+  const own = !core.held;
+  const points = inspirationCount(data.inspiration);
+  const give: Entry[] = !own || !onAdjustInspiration ? [] : inspirationAsPoints
+    ? [
+      { label: 'Give Inspiration', value: points, disabled: points >= INSPIRATION_MAX, run: () => onAdjustInspiration(1) },
+      { label: 'Take Inspiration', disabled: points === 0, run: () => onAdjustInspiration(-1) },
+    ]
+    : [{ label: points > 0 ? 'Take Inspiration' : 'Give Inspiration', run: () => onAdjustInspiration(points > 0 ? -1 : 1) }];
+  const changes: Entry[] = !own ? [] : [
+    ...(onLevelUp ? [{ label: 'Level up', disabled: levelUpDisabled, sub: levelUpDisabled && levelUpHint ? `${levelUpHint.replace(/\.$/, '')}.` : undefined, run: onLevelUp }] : []),
+    ...(onUndoLevelUp && data.levelUps?.length ? [{ label: 'Undo level-up', run: onUndoLevelUp }] : []),
+    ...(live?.awardXp && advancement === 'xp' ? [{ label: 'Add XP', value: data.experiencePoints ?? 0, run: () => onWindow('xp') }] : []),
+    ...give,
+  ];
+  const fact = (id: 'ac' | 'speed') => head.facts.find((f) => f.id === id)?.figure;
+  const numbers: Entry[] = !own || !live ? [] : [
+    { label: 'Armor Class', value: fact('ac'), run: () => onWindow('armorClass') },
+    { label: 'Speed', value: fact('speed') && `${fact('speed')} ft`, run: () => onWindow('speed') },
+    ...(data.hp ? [{ label: 'Max hit points', value: head.hp?.max, run: () => onWindow('maximum') }] : []),
+  ];
+  const sheet: Entry[] = [
+    ...(onEdit ? [{ label: 'Edit', run: onEdit }] : []),
+    ...(printable ? [{ label: 'Print', href: `/characters/${character.id}/print` }] : []),
+    ...(onOpenLarge ? [{ label: 'Open large', run: onOpenLarge }] : []),
+  ];
+  return [[{ label: 'Notes', run: () => onWindow('notes') }], changes, numbers, sheet].filter((group) => group.length > 0);
+}
+
+export default function SheetMenu(props: Props) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const close = () => setOpen(false);
+  const panel = useFocusTrap(open, close);
+
+  useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      if (button.current && panel.current) placeByAnchor(button.current, panel.current, { end: true });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, panel]);
+
+  const row = (entry: Entry) => {
+    const words = entry.sub ? (
+      <span className="flex min-w-0 flex-col gap-1.5">
+        <span className={cn(CAP, 'text-ink-muted')}>{entry.label}</span>
+        <span className={cn(CAP, 'text-sm text-ink-muted')}>{entry.sub}</span>
+      </span>
+    ) : (
+      <>
+        <span className={cn(CAP, entry.disabled && 'text-ink-muted')}>{entry.label}</span>
+        {entry.value !== undefined && <span className={cn(CAP, 'ml-auto text-sm text-ink-muted')}>{entry.value}</span>}
+      </>
+    );
+    const className = cn(ROW, entry.sub ? 'min-h-14 py-2' : 'min-h-8 max-sm:min-h-11 pointer-coarse:min-h-11');
+    return entry.href
+      ? <a key={entry.label} role="menuitem" href={entry.href} target="_blank" rel="noopener" onClick={close} className={className}>{words}</a>
+      : (
+        <button key={entry.label} type="button" role="menuitem" disabled={entry.disabled} onClick={() => { close(); entry.run?.(); }} className={className}>
+          {words}
+        </button>
+      );
+  };
+
+  return (
+    <>
+      <IconButton ref={button} ghost size="hit" icon={MoreHorizontal} label="Sheet menu" data-sheet-menu="" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)} />
+      {open && (
+        <FloatingLayer>
+          {/* A press beside the menu closes it and reaches nothing under it. */}
+          <div className="fixed inset-0 z-100" data-menu-backdrop="" onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} />
+          <div ref={panel} role="menu" aria-label="Sheet menu" onKeyDown={moveFocus}
+            className="fixed left-0 top-0 z-100 w-[12.5rem] overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
+            {groups(props).map((group, i) => (
+              <div key={group[0].label}>
+                {i > 0 && <div role="separator" className="my-1 h-px bg-hairline" />}
+                {group.map(row)}
+              </div>
+            ))}
+          </div>
+        </FloatingLayer>
+      )}
+    </>
+  );
+}

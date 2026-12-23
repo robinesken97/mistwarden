@@ -54,7 +54,7 @@ function setup({ data, joined = 'camp', answer = { ok: true, regained: 15 }, rul
   render(<Harness />);
   const open = (kind: 'short' | 'long' = 'long') => {
     act(() => actions.sheetProps.onRest!(kind));
-    return screen.getByRole('dialog', { name: `Take a ${kind} rest?` });
+    return screen.getByRole('dialog', { name: kind === 'long' ? 'Long rest' : 'Short rest' });
   };
   const lines = (dialog: HTMLElement) => within(dialog).queryAllByRole('listitem').map((li) => li.textContent);
   const rest = async (dialog: HTMLElement, kind: 'short' | 'long' = 'long') => {
@@ -76,7 +76,7 @@ beforeEach(() => {
 describe('a long rest at the table', () => {
   // The hidden effect is not in the player's store: the preview names the maximum shown, the server is asked all the same.
   it.each([
-    [30, ['Hit points 30 → 40']],
+    [30, ['Hit points30 to 40']],
     [40, []],
   ])('saves, then asks the server to fill the hit points, from %i', async (current, shown) => {
     const t = setup({ data: sheet(current) });
@@ -94,7 +94,7 @@ describe('a long rest at the table', () => {
     useGameStore.setState({ effects: [{ targetCharacterId: 'c1', pending: false, effect: aid } as unknown as EffectView] });
     const t = setup({ data: sheet(42) });
     const dialog = t.open();
-    expect(t.lines(dialog)).toEqual(['Hit points 42 → 45']);
+    expect(t.lines(dialog)).toEqual(['Hit points42 to 45']);
     await t.rest(dialog);
     expect(t.saved().hp!.current).toBe(42);
     expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
@@ -103,7 +103,7 @@ describe('a long rest at the table', () => {
   it('does not count an effect the rest ends', async () => {
     const t = setup({ data: sheet(30, { activeEffects: [{ ...aid, id: 'e1', until: 'long' }] }) });
     const dialog = t.open();
-    expect(t.lines(dialog)).toEqual(['Effects ended: Aid', 'Hit points 30 → 40']);
+    expect(t.lines(dialog)).toEqual(['Hit points30 to 40', 'Aid']);
     await t.rest(dialog);
     expect(t.changeCharacterHp.mock.calls).toEqual(MAXED);
   });

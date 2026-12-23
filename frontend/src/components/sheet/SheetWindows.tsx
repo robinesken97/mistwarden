@@ -1,0 +1,214 @@
+// Added for Mistwarden on 2026-12-23.
+/**
+ * The windows behind the sheet menu: a number typed by hand (Armor Class, Speed, Max hit points), XP, and the notes
+ * with the portrait. All write through the live actions the old sheet uses.
+ */
+
+import { useState, type ReactNode } from 'react';
+import { Footprints, Heart, Image, NotebookPen, Shield, Sparkles, UserRound } from 'lucide-react';
+import { Button, Input, Modal } from '@/components/ui';
+import { RowGroup } from '@/components/ui/Row';
+import { cn } from '@/utils/cn';
+import { nextLevelXp } from '@/utils/sheetMechanics';
+import { fifthEditionArmorClass, fifthEditionSpeed, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import type { HeadModel } from './model/head';
+import type { SheetCore } from './model/core';
+import type { SheetProps } from './types';
+
+export type SheetWindow = 'armorClass' | 'speed' | 'maximum' | 'xp' | 'notes';
+
+interface Props {
+  window: SheetWindow | null;
+  props: SheetProps;
+  core: SheetCore;
+  head: HeadModel;
+  onClose: () => void;
+}
+
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+const HINT = cn(TRIM, 'text-sm leading-5 text-ink-muted');
+/** Four digits stand together, from five a point between the thousands. */
+const amount = (n: number) => (n >= 10000 ? n.toLocaleString('de-DE') : String(n));
+/** A whole number typed, or null. */
+const whole = (text: string) => (/^\s*\d+\s*$/.test(text) ? Number(text) : null);
+/** "Chain mail 16, Shield +2": the first number stands as it is, the ones added to it with their sign. */
+const said = (terms: BreakdownTerm[]) => terms.map((t, i) => `${t.label} ${i === 0 || t.base ? t.amount : t.amount < 0 ? t.amount : `+${t.amount}`}`).join(', ');
+
+export default function SheetWindows({ window, ...rest }: Props) {
+  if (window === 'armorClass' || window === 'speed') return <ValueWindow stat={window} {...rest} />;
+  if (window === 'maximum') return <MaximumWindow {...rest} />;
+  if (window === 'xp') return <XpWindow {...rest} />;
+  if (window === 'notes') return <NotesWindow {...rest} />;
+  return null;
+}
+
+type WindowProps = Omit<Props, 'window'>;
+
+/** One field over its hint, with Cancel and the button that takes what is typed. */
+function FieldWindow({ title, icon, label, done = 'Done', start, placeholder, hint, extra, onDone, onClose }: {
+  title: string; icon: typeof Shield; label: string; done?: string; start: string; placeholder?: string; hint?: ReactNode; extra?: ReactNode;
+  /** What is wrong with it, or nothing once it is taken. */
+  onDone: (text: string) => string | undefined;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(start);
+  const [problem, setProblem] = useState<string | null>(null);
+  const submit = () => {
+    const wrong = onDone(text);
+    if (wrong) setProblem(wrong);
+    else onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title={title} icon={icon} size="sm" phoneSheet
+      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={submit}>{done}</Button></>}>
+      <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <Input aria-label={label} inputMode="numeric" autoComplete="off" data-autofocus="" value={text} placeholder={placeholder}
+          onChange={(e) => { setText(e.target.value); setProblem(null); }} className="h-11 w-22 text-base font-bold placeholder:font-normal" />
+        {problem && <p role="alert" className="text-sm text-danger-ink">{problem}</p>}
+        {hint && <p className={HINT}>{hint}</p>}
+        {extra}
+      </form>
+    </Modal>
+  );
+}
+
+function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armorClass' | 'speed' }) {
+  const { data, mods, exhaustionRule, loadFeet } = core;
+  const { live } = props;
+  if (!live) return null;
+  const { mode, computed, incomplete } = stat === 'armorClass'
+    ? fifthEditionArmorClass(data, mods.table)
+    : fifthEditionSpeed(data, exhaustionRule, mods.table, loadFeet);
+  const typed = mode === 'manual';
+  const stored = data[stat];
+  const worked = computed && !incomplete ? Math.max(stat === 'speed' ? 0 : 1, computed.total) : undefined;
+  return (
+    <FieldWindow title={stat === 'armorClass' ? 'Armor Class' : 'Speed'} icon={stat === 'armorClass' ? Shield : Footprints} label={stat === 'armorClass' ? 'Armor Class' : 'Speed'}
+      start={typed && stored !== undefined ? String(stored) : ''} placeholder={worked === undefined ? undefined : String(worked)} onClose={onClose}
+      hint={incomplete ? 'Armor data is missing, so it cannot be worked out.'
+        : worked === undefined ? undefined
+          : typed ? `Typed by hand. The sheet works out ${worked}.` : `${said(computed!.terms)}. Leave empty to use this.`}
+      extra={typed && worked !== undefined && (
+        <Button variant="secondary" className="w-full" onClick={() => { live.followSheet(stat); onClose(); }}>Use computed {worked}</Button>
+      )}
+      onDone={(text) => {
+        // Left empty, the sheet's own number counts again.
+        if (!text.trim()) {
+          if (typed && worked !== undefined) live.followSheet(stat);
+          return undefined;
+        }
+        const value = whole(text);
+        const min = stat === 'speed' ? 0 : 1;
+        if (value === null || value < min) return `Enter a whole number, ${min} or more.`;
+        if (!(typed && value === stored)) live.typeStat?.(stat, value);
+        return undefined;
+      }} />
+  );
+}
+
+function MaximumWindow({ props, core, head, onClose }: WindowProps) {
+  const { live } = props;
+  const stored = core.data.hp?.maximum;
+  if (!live || stored === undefined) return null;
+  return (
+    <FieldWindow title="Max hit points" icon={Heart} label="Max hit points" start={String(stored)} onClose={onClose}
+      hint={head.hp && head.hp.max !== stored ? `The sheet shows ${head.hp.max} with what acts on it.` : undefined}
+      onDone={(text) => {
+        const value = whole(text);
+        if (value === null || value < 1) return 'Enter a whole number, 1 or more.';
+        if (value !== stored) live.setMaxHitPoints(value);
+        return undefined;
+      }} />
+  );
+}
+
+function XpWindow({ props, core, head, onClose }: WindowProps) {
+  const { live } = props;
+  if (!live?.awardXp) return null;
+  const xp = core.data.experiencePoints ?? 0;
+  const next = nextLevelXp(core.data.level);
+  return (
+    <FieldWindow title="Add XP" icon={Sparkles} label="XP to award" done="Award" start="" onClose={onClose}
+      hint={`${head.name} has ${amount(xp)}${next === null ? '' : ` of ${amount(next)}`} XP.`}
+      onDone={(text) => {
+        const value = whole(text);
+        if (value === null || value < 1) return 'Enter a whole number, 1 or more.';
+        live.awardXp?.(value);
+        return undefined;
+      }} />
+  );
+}
+
+const LOOKS = ['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const;
+const cap = (word: string) => word[0].toUpperCase() + word.slice(1);
+
+/** Everything about the character that no tab holds, the old sheet's Notes and its head line. */
+function NotesWindow({ props, core, onClose }: WindowProps) {
+  const [large, setLarge] = useState(false);
+  const { character, advancement, onEdit } = props;
+  const data = core.stored;
+  const name = data.characterName || character.name;
+  const portrait = data.portraitUrl || character.tokenImageUrl || undefined;
+  const xp = data.experiencePoints ?? 0;
+  const next = nextLevelXp(data.level);
+  const showXp = advancement === 'xp' || (advancement === undefined && data.experiencePoints !== undefined);
+  const facts: Array<[string, string]> = [
+    ...LOOKS.map((key): [string, string] => [cap(key), `${data.appearance?.[key] ?? ''}`.trim()]),
+    ['Alignment', data.alignment ?? ''],
+    ['Background', data.background ?? ''],
+    ['Player', data.playerName ?? ''],
+    ['XP', showXp ? `${amount(xp)}${next === null ? '' : ` / ${amount(next)}`}` : ''],
+  ].filter(([, value]) => !!value) as Array<[string, string]>;
+  const personality = (['traits', 'ideals', 'bonds', 'flaws'] as const).flatMap((key) => {
+    const text = data.personality?.[key]?.trim();
+    return text ? [{ label: key === 'traits' ? undefined : cap(key), text }] : [];
+  });
+  const allies = [data.alliesAndOrganizations?.name?.trim(), data.alliesAndOrganizations?.description?.trim()].filter(Boolean).join('. ');
+  const parts = ([
+    ['Personality', personality],
+    ['Backstory', [{ text: data.backstory?.trim() }]],
+    ['Allies and organizations', [{ text: allies }]],
+    ['Treasure', [{ text: data.treasure?.trim() }]],
+    ['Additional features and traits', [{ text: data.additionalFeaturesAndTraits?.trim() }]],
+  ] as Array<[string, Array<{ label?: string; text?: string }>]>).filter(([, lines]) => lines.some((l) => l.text));
+  return (
+    <>
+      <Modal open onClose={onClose} title="Notes" icon={NotebookPen} size="sm" phoneSheet
+        footer={onEdit && <Button variant="secondary" onClick={() => { onClose(); onEdit(); }}>Edit</Button>}>
+        <div className="flex gap-4">
+          {portrait ? (
+            <button type="button" aria-label={`Portrait of ${name}`} title="Show the portrait large." onClick={() => setLarge(true)}
+              className="h-30 w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl bg-fill">
+              <img src={portrait} alt="" className="size-full object-cover" />
+            </button>
+          ) : (
+            <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" aria-hidden="true" /></div>
+          )}
+          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 text-sm leading-5">
+            {facts.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-ink-muted">{label}</dt>
+                <dd className="break-words">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+        {parts.map(([title, lines]) => (
+          <RowGroup key={title} title={title}>
+            {lines.filter((l) => l.text).map((l) => (
+              <p key={l.label ?? title} className={cn(TRIM, 'whitespace-pre-wrap text-sm leading-5 text-ink-secondary [&+p]:mt-4')}>
+                {l.label && <span className="font-semibold text-ink">{l.label}: </span>}{l.text}
+              </p>
+            ))}
+          </RowGroup>
+        ))}
+        {parts.length === 0 && <p className={cn(HINT, 'mt-6')}>No biography yet.{onEdit ? ' Use Edit to write one.' : ''}</p>}
+      </Modal>
+      {large && portrait && (
+        <Modal open onClose={() => setLarge(false)} title={name} icon={Image} size="sm" phoneSheet>
+          <img src={portrait} alt={`Portrait of ${name}`} className="max-h-[27.5rem] w-full rounded-xl object-contain" />
+        </Modal>
+      )}
+    </>
+  );
+}

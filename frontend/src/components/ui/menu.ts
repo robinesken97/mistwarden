@@ -1,3 +1,4 @@
+import type { KeyboardEvent } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
 /**
@@ -155,4 +156,16 @@ export function commandLook(item: MenuCommand): { text: string; hover: string; d
     hover,
     dims: (item.busy || item.disabled) && !item.children ? 'disabled:opacity-50' : '',
   };
+}
+
+/** Moves the focus among a list's enabled rows with the arrows, Home and End. */
+export function moveFocus(e: KeyboardEvent<HTMLElement>) {
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return;
+  const rows = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[role="menuitem"]'));
+  if (rows.length === 0) return;
+  e.preventDefault();
+  const at = rows.indexOf(document.activeElement as HTMLElement);
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1
+    : e.key === 'ArrowDown' ? (at + 1) % rows.length : (at - 1 + rows.length) % rows.length;
+  rows[next].focus();
 }

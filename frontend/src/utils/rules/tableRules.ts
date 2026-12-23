@@ -129,8 +129,8 @@ export function durationWords(minutes: number): string {
   return `${n} ${unit}${n === 1 ? '' : 's'}`;
 }
 
-/** "A short rest takes 1 hour." */
-export const restTakes = (variant: RestVariant, kind: RestKind): string => `A ${kind} rest takes ${durationWords(restMinutes(variant, kind))}.`;
+/** "It takes 1 hour.", the rest window's lead. */
+export const restTakes = (variant: RestVariant, kind: RestKind): string => `It takes ${durationWords(restMinutes(variant, kind))}.`;
 
 /** Whether a long rest brings hit points back: only the SRD's does. Slow natural healing leaves them to Hit Dice. */
 export const longRestHeals = (healing: LongRestHealing): boolean => healing === 'full';

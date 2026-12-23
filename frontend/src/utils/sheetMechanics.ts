@@ -193,6 +193,13 @@ export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', 
  */
 export interface DamageAgainst extends HitTraits { type: DamageType | null | undefined; applied?: readonly Effect[] }
 
+/** Armor Class or speed typed by hand: it stays as typed until the sheet is told to follow again (followSheet). */
+export function typeStat(sheet: Sheet, stat: 'armorClass' | 'speed', value: number): Sheet {
+  const { number, mode, min } = DERIVED_STATS.find((d) => d.number === stat)!;
+  if (!Number.isInteger(value) || value < min) throw new Error(`Enter a whole number, ${min} or more.`);
+  return { ...sheet, [mode]: 'manual', [number]: value };
+}
+
 /** `amount` of damage after the sheet's defenses against the hit (rules/effects/res.ts); the amount itself where the hit names no type. */
 export function damageAfterSheetDefenses(sheet: Sheet, amount: number, against: DamageAgainst | undefined): DefenseResult {
   return defendedDamage(sheet, against?.applied, amount, against?.type, against);

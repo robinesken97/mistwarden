@@ -23,6 +23,8 @@ import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEditio
 import type { RollMode } from '@/utils/rollModes';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import RestWindow from './RestWindow';
+import { restNotes, restRows } from '@/utils/restRows';
 import LevelUpWizard from '../character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { undoLastLevelUp } from '@/utils/levelUp';
 import { setFeatureUsed, takeRest, type RestKind } from '@/utils/featureUses';
@@ -37,7 +39,7 @@ import { spellKey } from '@/utils/rules/effects/srdSpells';
 import {
   addEffect, awardXp, castText, changeCoins, changeExhaustion, changeHitPoints, concentrationMode, consumeNamedItem, dropConcentrationSave, endConcentration, endEffect,
   ammoChargesMode, arcaneRecovery, chargedUseRoll, levelName, markSlot, nextLevelXp, recordRiderUses, recoverSlots, resetRiderUse, setMaxHitPoints, sheetAfterCast, sheetAfterMetamagic, slotsOnCastMode, spendHitDieAndHeal, setItemCharges, itemChargesUsed, spendNamedItemCharge, startConcentration,
-  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
+  equipSlotsMode, pickArmor, pickAttuned, pickHand, pickWorn, takeOffHeld, takenOffLine, followSheet, typeStat, setItemQuantity, setPrepared, settleDerivedStats, toggleCondition, toggleDeathSave, xpReachesNextLevel, type HandEffectUntil, type SlotPool,
 } from '@/utils/sheetMechanics';
 import type { SheetRollHandler } from '../character-sheets/useSheetRolls';
 import { pickConflict, type CastRequest, type PendingHeal, type SheetLive } from '../character-sheets/fifth-edition/sheetLive';
@@ -692,6 +694,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     equipSlots,
     equipNote,
     followSheet: (stat) => void move((sheet) => followSheet(sheet, stat), 'The change could not be saved.'),
+    typeStat: (stat, value) => void move((sheet) => typeStat(sheet, stat, value), 'The change could not be saved.'),
     setPrepared: (index, name, on) => void move((sheet) => setPrepared(sheet, index, name, on), 'The prepared spell could not be saved.'),
     drinkItem: (index, name) => itemUsed(index, name, (sheet) => consumeNamedItem(sheet, index, name), 'drinks'),
     items: itemActions.items,
@@ -765,7 +768,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   const restForm = rest && socket?.isAtTable() ? restedForm(character, rest, table) : null;
   // At the table the server fills a long rest's hit points to its own maximum: it alone knows what raises it. A form's are restForm's.
   const restHeals = rest === 'long' && !inForm && longRestHeals(table.longRestHealing) && hpByServer();
-  const restLines = rest ? restChanges(character, rest, restForm, automation, table, restHeals ? knownMaximum : undefined) : [];
+  const preview = rest ? restPreview(character, rest, restForm, automation, table, restHeals ? knownMaximum : undefined) : null;
 
   const dialogs = (
     <>
@@ -813,14 +816,16 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         </ConfirmDialog>
       )}
 
-      {rest && (
-        <ConfirmDialog
-          isOpen
-          title={rest === 'short' ? 'Take a short rest?' : 'Take a long rest?'}
-          message={`${restTakes(table.restVariant, rest)} ${restLines.length ? 'This changes:' : 'Nothing on the sheet changes.'}`}
-          confirmLabel={rest === 'short' ? 'Short rest' : 'Long rest'}
-          variant="info"
-          isLoading={resting}
+      {rest && preview && (
+        <RestWindow
+          kind={rest}
+          // A short rest leaves hit points to the Hit Dice.
+          lead={`${restTakes(table.restVariant, rest)}${rest === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}${preview.lines.length ? '' : ' Nothing on the sheet changes.'}`}
+          rows={restRows(preview.before, preview.after, rest, restForm)}
+          notes={restNotes(preview.lines)}
+          sheet={preview.before}
+          problem={sheetProblem}
+          busy={resting}
           onCancel={() => setRest(null)}
           onConfirm={() => {
             setResting(true);
@@ -841,19 +846,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
               .catch((error: unknown) => setSheetProblem(saveProblem(error, 'The rest could not be saved.')))
               .finally(() => setResting(false));
           }}
-        >
-          {restLines.length > 0 && (
-            <ul className="mt-2 flex flex-col gap-1.5 text-sm text-ink">
-              {restLines.map((line) => (
-                <li key={line} className="grid grid-cols-[0.875rem_minmax(0,1fr)] gap-1.5">
-                  <span className="mt-[0.4375rem] size-2 rounded-full bg-brand" aria-hidden="true" />
-                  <span className="min-w-0">{line}</span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {sheetProblem && <p role="alert" className="mt-2 text-sm text-danger-ink">{sheetProblem}</p>}
-        </ConfirmDialog>
+        />
       )}
     </>
   );
@@ -871,14 +864,15 @@ function undoMessage(character: Character): string {
   return `This takes back level ${last.level} (${last.className} ${last.classLevel}): every field it wrote goes back to what it held before.${kept}`;
 }
 
-/** What a rest will change on the sheet as shown, said before it is taken. */
-function restChanges(character: Character, kind: RestKind, form: ReturnType<typeof restedForm>, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules,
-  /** Given where the server fills the hit points: the maximum the viewer can know of the rested sheet, which the hit point line names. */
-  serverMaximum?: (rested: FifthEditionCharacterData) => number): string[] {
+/** What a rest will change on the sheet as shown, said before it is taken: the sheet before and after it, and takeRest's words. */
+function restPreview(character: Character, kind: RestKind, form: ReturnType<typeof restedForm>, automation?: { effectClock?: 'auto' | 'suggest' | 'manual' } | null, table?: TableRules,
+  /** Given where the server fills the hit points: the maximum the viewer can know of the rested sheet, which the hit point row names. */
+  serverMaximum?: (rested: FifthEditionCharacterData) => number): { before: FifthEditionCharacterData; after: FifthEditionCharacterData; lines: string[] } {
   const data = character.data as FifthEditionCharacterData;
   const take = (sheet: FifthEditionCharacterData) => takeRest(sheet, kind, undefined, undefined, automation, undefined, table);
-  const { changes } = take(data.hp && serverMaximum ? { ...data, hp: { ...data.hp, maximum: serverMaximum(take(data).sheet) } } : data);
-  return form ? [`${form.name} hit points ${form.current} → ${form.maximum}`, ...changes] : changes;
+  const before = data.hp && serverMaximum ? { ...data, hp: { ...data.hp, maximum: serverMaximum(take(data).sheet) } } : data;
+  const { sheet: after, changes } = take(before);
+  return { before, after, lines: form ? [`${form.name} hit points ${form.current} → ${form.maximum}`, ...changes] : changes };
 }
 
 /** The form a rest heals: a long rest that restores hit points restores the form's too (the character's own are takeRest's). */
