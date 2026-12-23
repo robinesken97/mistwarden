@@ -118,6 +118,7 @@ function PeriodEditor({ period, map, canDelete, onChange, onDelete }: PeriodEdit
           maxLength={CAMPAIGN_LIMITS.maxVibePeriodNameLength}
           onChange={(e) => onChange({ ...period, name: e.target.value })}
           placeholder="e.g. midday or twilight"
+          className="h-11 rounded-[10px]! border-ink/20! bg-surface-dark!"
         />
       </Block>
 
@@ -129,12 +130,13 @@ function PeriodEditor({ period, map, canDelete, onChange, onDelete }: PeriodEdit
           options={PICTURE_CHOICES}
           onChange={(picture) => onChange({ ...period, picture })}
           describedBy={pictureHelpId}
+          className="pointer-fine:[&_[role=radio]]:h-10"
         />
-        <Hint id={pictureHelpId}>Night shows a map’s night picture without this tint. A map without one shows its picture under the tint.</Hint>
+        <Hint id={pictureHelpId} className="text-wrap!">Night shows a map’s night picture without this tint. A map without one shows its picture under the tint.</Hint>
       </Block>
 
       {/* Global light off on every scene while it is in force */}
-      <SettingsRow bare label="Lights decide" hint="Global light is off on every scene with dynamic lighting while this period is on. Only lights and darkvision show players the map." hintId={lightsHelpId}>
+      <SettingsRow bare className="gap-x-3!" label="Lights decide" hint={<span className="block text-wrap">Global light is off on every scene with dynamic lighting while this period is on. Only lights and darkvision show players the map.</span>} hintId={lightsHelpId}>
         <OnOff label="Lights decide" checked={period.lightsDecide === true} onChange={(v) => onChange({ ...period, lightsDecide: v })} describedBy={lightsHelpId} />
       </SettingsRow>
 
@@ -157,13 +159,15 @@ function PeriodEditor({ period, map, canDelete, onChange, onDelete }: PeriodEdit
               if (/^#[0-9A-Fa-f]{0,6}$/.test(e.target.value)) onChange({ ...period, hue: e.target.value });
             }}
             placeholder="#FF9966"
+            className="h-11 rounded-[10px]! border-ink/20! bg-surface-dark!"
           />
         </div>
       </Block>
 
       <Block>
         <BlockHeader as="h4" tone="sub" size={16}>Visual filter</BlockHeader>
-        <div className="flex flex-col gap-3">
+        {/* The sketch's pitch (se-edit-end): 32 px from a caption to its track's middle and on to the next caption. */}
+        <div className="-mb-2.5 flex flex-col gap-3.5 [&_.field-label]:-mb-2.5!">
           <Block><Slider label="Brightness" valueText={filterVals.brightness.toFixed(2)} min={0.3} max={1.5} step={0.05} value={filterVals.brightness} onChange={(v) => updateFilterVal('brightness', v)} /></Block>
           <Block><Slider label="Saturation" valueText={filterVals.saturate.toFixed(2)} min={0} max={2} step={0.05} value={filterVals.saturate} onChange={(v) => updateFilterVal('saturate', v)} /></Block>
           <Block><Slider label="Contrast" valueText={filterVals.contrast.toFixed(2)} min={0.5} max={1.5} step={0.05} value={filterVals.contrast} onChange={(v) => updateFilterVal('contrast', v)} /></Block>
@@ -183,7 +187,8 @@ function PeriodEditor({ period, map, canDelete, onChange, onDelete }: PeriodEdit
         </div>
       </Block>
 
-      <Button variant="soft" className="w-full text-danger-ink!" onClick={onDelete} disabled={!canDelete} title={canDelete ? undefined : 'Cannot remove the only period.'}>
+      {/* On the opened row's lighter surface the soft fill would read darker than it: one step lighter (sketch se-edit-end). */}
+      <Button variant="soft" className="w-full text-danger-ink! bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))]! hover:bg-[color-mix(in_srgb,var(--color-ink)_16%,var(--color-fill-on))]!" onClick={onDelete} disabled={!canDelete} title={canDelete ? undefined : 'Cannot remove the only period.'}>
         Delete period
       </Button>
     </BlockStack>
@@ -314,7 +319,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
 
   const addLine = (icon: LucideIcon, label: string, onClick: () => void) => (
     <div data-row-item="">
-      <button type="button" onClick={onClick} className="flex w-full items-center rounded-lg py-3 text-left focus-visible:outline-2 focus-visible:outline-brand">
+      <button type="button" onClick={onClick} className="flex w-full items-center py-[11.5px] text-left focus-visible:outline-2 focus-visible:outline-brand">
         <AddLine icon={icon}>{label}</AddLine>
       </button>
     </div>
@@ -343,8 +348,10 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       >
         {/* The room beside the list is for an opened period's surface and the focus rings, which the scrolling box would cut; it fades where there is more. */}
         <div ref={bodyRef} className={cn('flex-1 min-h-0 scroll-py-12 overflow-y-auto -mx-4 px-4', scrollFade(more, { axis: 'y' }))}>
-          <ModalLead>The periods of a day and how each one looks on the map.</ModalLead>
-          <div className="row-list row-list-ruled">
+          <ModalLead className="text-wrap!">The periods of a day and how each one looks on the map.</ModalLead>
+          {/* No pull under the footer: in this scrolling box it would only leave 12 px to scroll (and fade) past.
+              The last line needs no air below it: the footer has its own. */}
+          <div className="row-list mb-0! [&>[data-row-item]:last-child>button]:pb-0">
             {periods.map((period, index) => {
               const Icon = periodIcon(period.name);
               const name = period.name.trim();

@@ -190,7 +190,7 @@ export default function SessionControls() {
                 <span>Since {since}</span>
               </span>
             )}
-            trailing={elapsed && <b className={cn('text-2xl font-bold tabular-nums whitespace-nowrap', isPaused && 'text-ink-muted')}>{elapsed}</b>}
+            trailing={elapsed && <b className={cn('text-2xl font-bold leading-5 tabular-nums whitespace-nowrap [text-box:trim-both_cap_alphabetic]', isPaused && 'text-ink-muted')}>{elapsed}</b>}
           />
         ) : (
           <Row lead={<HandoutRing icon={Clock} />} title="No session running" />

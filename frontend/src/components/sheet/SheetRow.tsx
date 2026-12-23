@@ -102,7 +102,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
       className={cn(
         PLUS,
         // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
-        shown && 'mx-[-0.5rem] mt-1 mb-2 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
+        shown && '[&_[role=switch][aria-checked=false]>span]:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-fill-on))] mx-[-0.5rem] mt-1 mb-2 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
       )}
     >
       <Row

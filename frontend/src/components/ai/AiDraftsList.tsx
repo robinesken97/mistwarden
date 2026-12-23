@@ -10,7 +10,7 @@ import { timeGroups } from '@/utils/handouts';
 import { RowGroup } from '@/components/ui/Row';
 import SheetRow from '@/components/sheet/SheetRow';
 import { LibraryScroll } from '@/components/campaign/LibraryScroll';
-import { LIST_SCROLL, NONE } from '@/components/campaign/panelList';
+import { CAP, LIST_SCROLL, NONE } from '@/components/campaign/panelList';
 import { cn } from '@/utils/cn';
 import type { AiDraftSummary } from '@/types/aiHelp';
 
@@ -27,19 +27,24 @@ export default function AiDraftsList({ campaignId }: { campaignId: string }) {
     return () => { live = false; };
   }, [campaignId]);
 
-  if (error) return <p role="alert" className={cn(NONE, 'text-danger-ink')}>{error}</p>;
-  if (!drafts) return <p role="status" className={NONE}>Loading</p>;
-  if (drafts.length === 0) return <p className={NONE}>No player has asked for a draft yet. You see every draft the AI writes for a player here.</p>;
+  // On the list's own text lines (sketch 2d).
+  const note = (text: string, role?: 'alert' | 'status') => (
+    <div className="px-4"><p role={role} className={cn(NONE, CAP, role === 'alert' && 'text-danger-ink')}>{text}</p></div>
+  );
+  if (error) return note(error, 'alert');
+  if (!drafts) return note('Loading', 'status');
+  if (drafts.length === 0) return note('No player has asked for a draft yet. You see every draft the AI writes for a player here.');
 
   return (
     <LibraryScroll className={LIST_SCROLL}>
       {timeGroups(drafts.map((d) => ({ ...d, date: d.createdAt })), new Date(), { today: false }).map((month) => (
         <RowGroup as="div" key={month.key} title={month.title} count={month.rows.length}>
-          <div className="row-list">
+          <div className="row-list [&>[data-open]:first-child]:mt-3!">
             {month.rows.map((d) => (
               <SheetRow
                 key={d.id}
-                symbol={<span aria-hidden="true" className="text-base font-semibold">{d.user.displayName.charAt(0).toUpperCase()}</span>}
+                // An account is a plain grey disc with the initial, not a ring.
+                symbol={<span aria-hidden="true" className="absolute inset-0 grid place-items-center rounded-full bg-fill text-base font-bold text-ink">{d.user.displayName.charAt(0).toUpperCase()}</span>}
                 title={d.user.displayName}
                 parts={[KIND_WORD[d.kind], formatRelativeTime(d.createdAt, { words: true, dateAfterDays: 30 })]}
                 open={openId === d.id}
@@ -47,8 +52,8 @@ export default function AiDraftsList({ campaignId }: { campaignId: string }) {
                 details={{
                   text: (
                     <span className="block [overflow-wrap:anywhere]">
-                      {d.label && <span className="mb-1.5 block font-semibold text-ink">{d.label}</span>}
-                      <span className="block leading-5 whitespace-pre-wrap">{d.text}</span>
+                      {d.label && <span className={cn('mt-[5.5px] mb-3 block text-sm leading-5 font-bold text-ink', CAP)}>{d.label}</span>}
+                      <span className={cn('mt-px block leading-5 whitespace-pre-wrap', CAP)}>{d.text}</span>
                     </span>
                   ),
                 }}

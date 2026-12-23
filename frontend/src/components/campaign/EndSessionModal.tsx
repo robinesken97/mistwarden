@@ -84,10 +84,10 @@ export default function EndSessionModal({
     >
       <form id={FORM_ID} onSubmit={handleSubmit}>
         <BlockStack>
-          <ModalLead>The campaign stays inactive until the next session.</ModalLead>
+          <ModalLead className="mb-0!">The campaign stays inactive until the next session.</ModalLead>
 
           {/* Save State Toggle */}
-          <SettingsRow bare label="Save game state" hint="Keeps the tokens of the current map, the time of day and the spirit layer with this session’s record. Play always continues from the live table." hintId="end-session-save-hint">
+          <SettingsRow bare label="Save game state" hint={<span className="block text-balance">Keeps the tokens of the current map, the time of day and the spirit layer with this session’s record. Play always continues from the live table.</span>} hintId="end-session-save-hint">
             <OnOff label="Save game state" checked={saveState} onChange={setSaveState} disabled={isSubmitting} describedBy="end-session-save-hint" />
           </SettingsRow>
 
@@ -104,10 +104,10 @@ export default function EndSessionModal({
               rows={3}
               maxLength={2000}
               placeholder="What happened this session? Any notes for next time."
-              className="text-base"
+              className="h-24 rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6"
             />
             <Hint className="text-right">{notes.length} / 2000</Hint>
-            <Hint>Saved with this session. Everyone in the campaign can read it in Notes → Sessions.</Hint>
+            <Hint className="text-wrap!">Saved with this session. Everyone in the campaign can read it in Notes → Sessions.</Hint>
           </Block>
 
           {error && <Hint role="alert" className="text-danger-ink!">{error}</Hint>}

@@ -46,10 +46,10 @@
 // the page's too, so its buttons only ask the page to open them.
 // ============================================
 
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
+import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
   ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
-  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Wand, X, type LucideIcon,
+  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -82,6 +82,7 @@ import { PanelHeader } from '@/components/ui';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
+import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
@@ -849,7 +850,7 @@ export default function DesktopTable({
           TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
           layout === 'wide' && 'w-[29.375rem]',
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
-          // Where a second button narrows it, the time of day is its sun alone, so the name keeps its room.
+          // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
           // The tabs' card takes a sideways phone's middle.
           layout === 'phone-landscape' && '[&_[role=status]_span]:sr-only',
@@ -879,7 +880,7 @@ export default function DesktopTable({
             <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
               {/* The DM's card is the narrowest: below 15.5rem the symbol would wrap the name, and the DM has the time in Session. */}
               <span className={cn('ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary', isGM && '@max-[15.5rem]:hidden')}>
-                <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                {createElement(periodIcon(campaign.currentVibe), { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
                 <span className="sr-only">Time of day: </span>
                 <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
               </span>

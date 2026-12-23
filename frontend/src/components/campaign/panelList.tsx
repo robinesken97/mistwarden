@@ -18,7 +18,7 @@ export const MORE = 'grid size-11 shrink-0 place-items-center rounded-[10px] tex
 export const PLUS_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[10px] bg-fill text-brand-ink hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 /** The empty list's words. */
 export const NONE = 'mx-6 mt-6 text-center text-sm leading-5 text-ink-muted';
-export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10';
+export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10 pointer-fine:[&_[role=radio]]:min-h-10';
 /** The sketch's scroll fade: over the 24 px under the head and the last 32 px; a row reached by Tab stands clear of it. */
 export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)]';
 
@@ -31,8 +31,8 @@ export function ListSearch({ label, value, onChange, buttons, children }: { labe
           <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
           <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label} className={cn('h-11 border-transparent bg-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', value && 'pr-11')} />
           {value && (
-            <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-muted hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-              <X className="size-[18px]" aria-hidden="true" />
+            <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+              <X className="size-5" aria-hidden="true" />
             </button>
           )}
         </div>
@@ -110,7 +110,7 @@ export function RowMore({ name, menuKey, open, onPress }: { name: string; menuKe
 }
 
 /** A folder's group head: it folds; with a `menuKey` its menu opens by right click or long press. */
-export function FolderHead({ title, count, unit, open, menuKey, onToggle }: { title: string; count: number; unit: string; open: boolean; menuKey?: string; onToggle: () => void }) {
+export function FolderHead({ title, count, unit, open, menuKey, menuOpen, onToggle }: { title: string; count: number; unit: string; open: boolean; menuKey?: string; menuOpen?: boolean; onToggle: () => void }) {
   const Chevron = open ? ChevronDown : ChevronRight;
   const head = (
     <button
@@ -136,7 +136,7 @@ export function FolderHead({ title, count, unit, open, menuKey, onToggle }: { ti
     </button>
   );
   return (
-    <BlockHeader as="h3" tone="sub" size={16} className={cn(!open && 'mb-0!')}>
+    <BlockHeader as="h3" tone="sub" size={16} className={cn(!open && 'mb-0!', menuOpen && 'relative isolate before:absolute before:-inset-x-2 before:top-1/2 before:-z-10 before:-mt-3 before:h-7 before:rounded-lg before:bg-fill')}>
       {menuKey ? <Tooltip className="flex!" side="bottom" content="Right-click for more.">{head}</Tooltip> : head}
     </BlockHeader>
   );

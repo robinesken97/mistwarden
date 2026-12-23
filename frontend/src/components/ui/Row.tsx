@@ -47,7 +47,7 @@ export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
   flush?: boolean;
   /** The muted look of a row that is off (a ring at half strength, the title muted). */
   off?: boolean;
-  as?: 'div' | 'li' | 'label';
+  as?: 'div' | 'li' | 'label' | 'button';
   htmlFor?: string;
 }
 

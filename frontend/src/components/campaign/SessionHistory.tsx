@@ -124,7 +124,8 @@ export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLEl
     const duration = sessionLength(session.startedAt, session.endedAt);
     const editing = draft !== undefined;
     return (
-      <article key={session.id} data-row-item="" aria-label={`Session ${n}`}>
+      // An opened row (sketch 2d): its surface 16 px under a group head too, and no hairline under it.
+      <article key={session.id} data-row-item="" aria-label={`Session ${n}`} className="first:[&>[data-open]]:mt-3! [&:has([data-open])+article>:first-child]:border-t-transparent!">
         <SheetRow
           symbol={<CalendarDays aria-hidden="true" />}
           title={`Session ${n}`}
@@ -134,30 +135,29 @@ export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLEl
           details={{
             // The GM's own line breaks survive: these are usually written as a short list of what happened.
             text: editing ? undefined : session.notes
-              ? <span className="block leading-5 whitespace-pre-wrap text-ink wrap-break-word">{session.notes}</span>
-              : <span className="block text-ink-muted">No notes were written.</span>,
+              ? <span className={cn('mt-px block leading-5 whitespace-pre-wrap wrap-break-word', CAP)}>{session.notes}</span>
+              : <span className={cn('mt-px block text-ink-muted', CAP)}>No notes were written.</span>,
             // The buttons and the field take the opened box's width, not the text column's.
             actions: editing ? (
-              <div className="-ml-13 flex flex-col gap-3">
+              <div className="mr-1 -ml-12 flex flex-col gap-3">
                 <Textarea
                   value={draft}
                   onChange={(e) => { const { value } = e.target; setDrafts((all) => ({ ...all, [session.id]: value })); }}
                   maxLength={MAX_SESSION_NOTES}
-                  rows={5}
                   aria-label={`Notes for session ${n}`}
                   placeholder="What happened this session? Leave empty to clear these notes."
-                  className="resize-y text-base"
+                  className="h-37 resize-none rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6"
                 />
                 <p className={cn('text-sm text-ink-muted', CAP)}>
                   {draft.trim() ? `${groupThousands(draft.length)} / ${groupThousands(MAX_SESSION_NOTES)}` : 'Saving empty will clear these notes.'}
                 </p>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="mt-1 grid grid-cols-2 gap-2">
                   <Button variant="soft" aria-label="Cancel editing" onClick={() => dropDraft(session.id)} disabled={savingId === session.id}>Cancel</Button>
                   <Button variant="soft-accent" aria-label="Save notes" onClick={() => { void saveNotes(session.id); }} loading={savingId === session.id}>Save</Button>
                 </div>
               </div>
             ) : isGM ? (
-              <div className="-ml-13 grid">
+              <div className="mr-1 -ml-12 grid pt-[5px]">
                 <Button variant="soft" aria-label={`Edit notes for session ${n}`} onClick={() => setDrafts((all) => ({ ...all, [session.id]: session.notes ?? '' }))}>Edit</Button>
               </div>
             ) : undefined,
@@ -175,7 +175,7 @@ export default function SessionHistory({ headSlot, drafts }: { headSlot?: HTMLEl
         {past.length === 0 ? (
           loading ? (
             <p role="status" className={cn(NONE, 'flex items-center justify-center gap-2')}><Loader2 className="size-4 animate-spin" aria-hidden="true" />Loading</p>
-          ) : !error && <p className={NONE}>No finished sessions yet. When the DM ends a session, whatever they write about it appears here.</p>
+          ) : !error && <p className={cn(NONE, CAP)}>No finished sessions yet. When the DM ends a session, whatever they write about it appears here.</p>
         ) : timeGroups(past, new Date(), { today: false }).map((month) => (
           <RowGroup as="div" key={month.key} title={month.title} count={month.rows.length}>
             <div className="row-list">{month.rows.map(row)}</div>

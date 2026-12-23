@@ -13,11 +13,15 @@
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
 //   ?video=1         the YouTube player as a member sees it, without YouTube: no script and no video is loaded
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
+//   ?sketch          the Notes, Sessions and time-of-day content of the leiste-neu sketches
+//                    (=many: six periods, =off: time of day off, =error: starting and ending a session fail)
+//   ?session=running|paused   an open session, the sketch's (number 13)
+//   ?press=a,b       presses those buttons, tabs or rows one after another (sessionSample.pressThrough)
 // ============================================
 
 import { COMPACT_LAYOUT_QUERY, PHONE_QUERY, SIDEWAYS_QUERY, type TableLayout } from '@/constants/layout';
 import { useContext, useEffect, useMemo, useState } from 'react';
-import { CampaignRole, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
+import { CampaignRole, CampaignStatus, TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 import type { MapArea } from '@/types/areas';
 import { LayoutProvider, useTableLayout } from '@/contexts/LayoutContext';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -52,6 +56,7 @@ import { closeLibrary, useTableChrome } from '@/stores/tableChromeStore';
 import { sampleEvents, sampleRolls } from './eventSample';
 import { Table, token, noop, CAMPAIGN_ID, PLAYER } from './panelHarness';
 import { listed, PEOPLE } from './handoutsSample';
+import { pressThrough, sketchNote, sketchNotes, sketchSession, SKETCH_SESSIONS, sketchVibe, sketchDrafts } from './sessionSample';
 import { GALLERY_VIEW_KEY, handoutFoldedKey } from '@/utils/handouts';
 import dungeonUrl from './themes/dungeon.svg?url';
 import meadowUrl from './themes/meadow.svg?url';
@@ -63,6 +68,9 @@ const TAB = Q.get('tab') ?? 'party';
 const CROWD = Q.has('crowd');
 const RAIL = CROWD ? 'none' : Q.get('rail') ?? 'effects';
 const CELL = 70;
+const SKETCH = Q.has('sketch');
+const CASE = Q.get('sketch');
+const SESSION = Q.get('session') === 'running' || Q.get('session') === 'paused' ? sketchSession() : null;
 // The wide layout's saved choice: the panel open, on Party or on the session panel the page names.
 localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'log' && Q.get('tab') !== 'initiative' }));
 // Handouts as the sketch opens them: by folder, the last two folded.
@@ -157,8 +165,20 @@ const baseAdapter = client.defaults.adapter;
 client.defaults.adapter = (config) => {
   const url = (config.url ?? '').replace(/\?.*$/, '');
   const answer = (data: unknown) => Promise.resolve({ data, status: 200, statusText: '', headers: {}, config });
+  if (CASE === 'error' && (url.endsWith('/sessions') && config.method === 'post' || url.endsWith('/end'))) return Promise.reject(Object.assign(new Error('failed'), { isAxiosError: true, response: { status: 500, data: {} } }));
+  if (SKETCH && url.endsWith('/ai/session-summary')) return answer({ text: 'The party took the night ferry to the old chapel and found the salt mark on its door. Mayor Marsh pays for every sailor brought home.', left: 5, limit: 5 });
   if ((config.method ?? 'get') === 'get') {
     if (url === '/api/config') return answer({ uploadLimits: {}, maxUploadBytes: 10485760, smtp: { configured: false }, ai: { enabled: Q.has('ai') } });
+    if (SKETCH && Q.has('ai') && url.endsWith('/ai/player-help')) return answer({ serverEnabled: true, allowed: true, limit: 5, used: 0, left: 5 });
+    if (SKETCH && url.endsWith('/ai/drafts')) return answer({ drafts: CASE === 'empty' ? [] : sketchDrafts() });
+    if (SKETCH && url.endsWith('/sessions')) return answer({ sessions: CASE === 'empty' ? [] : SKETCH_SESSIONS });
+    // ?sketch=empty has no note at all, ?sketch=nosession none of the session kind.
+    if (SKETCH && TAB !== 'handouts' && url.endsWith('/notes')) {
+      const { notes, folders } = sketchNotes(!PLAYER);
+      return answer(CASE === 'empty' ? { notes: [], folders: [] } : { notes: CASE === 'nosession' ? notes.filter((n) => n.kind !== 'session') : notes, folders });
+    }
+    const note = SKETCH && url.includes('/notes/') && sketchNote(!PLAYER, url.slice(url.lastIndexOf('/') + 1));
+    if (note) return answer(note);
     const handouts = () => listed(PLAYER, (flag) => Q.has(flag));
     if (url.endsWith('/notes')) return answer({ notes: handouts().notes, folders: [] });
     if (url.endsWith('/gallery')) return answer({ pictures: handouts().pictures, folders: PLAYER ? undefined : ['Village', 'Chapel'] });
@@ -263,6 +283,8 @@ function Inner() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     seed();
+    if (SKETCH && campaign) campaign.vibeSettings = sketchVibe(CASE) as typeof campaign.vibeSettings;
+    const pressed = Q.get('press') ? pressThrough(Q.get('press')!.split(',')) : noop;
     // Handouts names who sees what: the sketch's people, set before the panels mount.
     if (TAB === 'handouts' && campaign) campaign.memberships = [['dm', 'Arlo'], ...PEOPLE].map(([userId, displayName]) => ({ userId, campaignId: CAMPAIGN_ID, role: userId === 'dm' ? CampaignRole.GM : CampaignRole.PLAYER, characterIds: [], user: { id: userId, displayName } })) as unknown as typeof campaign.memberships;
     setReady(true);
@@ -282,7 +304,9 @@ function Inner() {
     }, 600);
     // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
     const press = TAB === 'party' ? 0 : window.setTimeout(() => {
-      const tab = [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label')?.toLowerCase().startsWith(TAB) || b.textContent?.trim().toLowerCase() === TAB);
+      const named = [...document.querySelectorAll<HTMLElement>('button')].filter((b) => b.getAttribute('aria-label')?.toLowerCase().startsWith(TAB) || b.textContent?.trim().toLowerCase() === TAB);
+      // A tab of the bar before any other button of that name (a menu row, hidden).
+      const tab = named.find((b) => b.hasAttribute('aria-selected')) ?? named[0];
       // Pressing the tab already on show would fold the panel away (the Log is the tab a new visit opens).
       if (tab?.getAttribute('aria-selected') !== 'true') tab?.click();
     }, 300);
@@ -292,7 +316,7 @@ function Inner() {
     }, 900);
     // The selected token keeps its ring; its details card would cover the map.
     const close = window.setTimeout(() => document.querySelector<HTMLElement>('button[aria-label="Close details"]')?.click(), 1500);
-    return () => { window.clearTimeout(crowd); window.clearTimeout(id); window.clearTimeout(press); window.clearTimeout(rail); window.clearTimeout(close); };
+    return () => { pressed(); window.clearTimeout(crowd); window.clearTimeout(id); window.clearTimeout(press); window.clearTimeout(rail); window.clearTimeout(close); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the sample table is set up once
   }, []);
   const parts: TableParts = useMemo(() => ({
@@ -334,7 +358,7 @@ const pageLayout = (): TableLayout => {
 export default function ThemesTable() {
   const layout = LAYOUTS.find((l) => l === Q.get('layout')) ?? pageLayout();
   return (
-    <Table tokens={TOKENS} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
+    <Table tokens={TOKENS} {...(SESSION && { activeSession: SESSION, status: Q.get('session') === 'paused' ? CampaignStatus.PAUSED : CampaignStatus.ACTIVE })} mapOverrides={{ id: 'keep', width: 16, height: 12, name: 'Lantern Road', imageUrl: GROUND === 'meadow' ? meadowUrl : dungeonUrl, fogEnabled: true, explorationEnabled: false, lightingEnabled: false }} socket={SOCKET}>
       <LayoutProvider compact={layout !== 'wide'} layout={layout}>
         <Inner />
       </LayoutProvider>

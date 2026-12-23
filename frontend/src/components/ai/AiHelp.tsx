@@ -15,6 +15,8 @@ import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { Textarea } from '@/components/ui/Input';
+import Button from '@/components/ui/Button';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import { CLOSE_BUTTON } from '@/components/ui/Modal';
 import TitleTile from '@/components/ui/TitleTile';
 import { CAP, EX } from '@/components/ui/SettingsBlocks';
@@ -119,10 +121,12 @@ interface PanelProps {
   onClose: () => void;
   /** Exactly what is sent to the provider. */
   privacy: ReactNode;
+  /** In a side panel (the session note): a group head and rows on the panel's own surface, not a card. */
+  inline?: boolean;
 }
 
 /** The panel: inputs, then Write; while writing, dimmed; then the editable draft with Use, Try again and Discard. */
-export function AiHelpPanel({ title, status, used, children, writeLabel, canWrite = true, write, onDrafted, useLabel, useHint, onUse, onClose, privacy }: PanelProps) {
+export function AiHelpPanel({ title, status, used, children, writeLabel, canWrite = true, write, onDrafted, useLabel, useHint, onUse, onClose, privacy, inline }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -143,6 +147,41 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
   };
 
   const quota = <p className="text-sm leading-5 text-ink-muted">{status.left} of {status.limit} left today{error ? '. A failed try is not counted.' : ''}</p>;
+
+  if (inline) {
+    const head = <BlockHeader as="h3" tone="sub" size={16}>{draft !== null ? 'Draft by AI' : title}</BlockHeader>;
+    if (draft !== null) {
+      return (
+        <section aria-label={title}>
+          {head}
+          <Textarea aria-label="Draft" value={draft} onChange={(e) => setDraft(e.target.value)} className="block h-37 resize-none rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6" />
+          <Button variant="soft-accent" className="mt-4 w-full" onClick={() => onUse(draft)} disabled={!draft.trim()}>{useLabel}</Button>
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button variant="soft" onClick={() => { setDraft(null); setError(null); void run(); }} disabled={limitReached || busy}>Try again</Button>
+            <Button variant="soft" onClick={onClose}>Discard</Button>
+          </div>
+          <Hint className={cn('mt-3 text-wrap!', CAP)}>{useHint}</Hint>
+          <div className={cn('mt-3', CAP)}>{quota}</div>
+        </section>
+      );
+    }
+    return (
+      <section aria-label={title} aria-busy={busy}>
+        {head}
+        <fieldset disabled={busy} className={cn('m-0 min-w-0 border-0 p-0', busy && 'opacity-60')}>{children}</fieldset>
+        {error && <div className="mt-3"><Notice icon={TriangleAlert} tone="danger" title={error}>Nothing was changed. Try again in a minute.</Notice></div>}
+        {limitReached && !error && <div className="mt-3"><Notice icon={Clock} title="Daily limit reached">You used {status.used} of {status.limit} drafts today. Try again tomorrow.</Notice></div>}
+        <Hint className={cn('mt-6', CAP)}>Your DM can see this draft.</Hint>
+        <Hint className={cn('mt-4 text-wrap!', CAP)}><b className="font-semibold">Sent to the AI provider:</b> {privacy}</Hint>
+        <div className={cn('mt-3', CAP)}>{quota}</div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="soft" onClick={onClose}>Cancel</Button>
+          <Button variant="soft-accent" loading={busy} disabled={limitReached || !canWrite} onClick={() => void run()}>{busy ? 'Writing' : error ? 'Try again' : writeLabel}</Button>
+        </div>
+        {busy && <Hint className={cn('mt-3', CAP)}>This can take up to a minute. Nothing is changed meanwhile.</Hint>}
+      </section>
+    );
+  }
 
   if (draft !== null) {
     return (

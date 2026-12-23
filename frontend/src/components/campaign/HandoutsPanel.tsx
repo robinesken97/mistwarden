@@ -203,7 +203,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     const isOpen = !h.folded.has(folder.name);
     return (
       <RowGroup as="div" key={folder.name}>
-        <FolderHead title={folder.title} count={rows.length} unit="item" open={isOpen} menuKey={folder.name ? `f:${folder.name}` : undefined} onToggle={() => h.toggleFolder(folder.name)} />
+        <FolderHead title={folder.title} count={rows.length} unit="item" open={isOpen} menuKey={folder.name ? `f:${folder.name}` : undefined} menuOpen={!!folder.name && menu?.key === `f:${folder.name}`} onToggle={() => h.toggleFolder(folder.name)} />
         {isOpen && list(rows)}
       </RowGroup>
     );
@@ -253,7 +253,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
             {h.isGM && (h.uploading ? (
               <span role="status" aria-label="Adding pictures." className="grid size-11 shrink-0 place-items-center rounded-[10px] bg-fill text-brand-ink"><Loader2 className="size-5 animate-spin" aria-hidden="true" /></span>
             ) : (
-              <ScenesMenu label="Add" title="Add." items={addItems} buttonClassName={PLUS_BUTTON}>
+              <ScenesMenu label="Add" title="Add." asPanel items={addItems} buttonClassName={PLUS_BUTTON}>
                 <Plus className="size-5" aria-hidden="true" />
               </ScenesMenu>
             ))}
@@ -272,7 +272,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
       </LibraryScroll>
 
       {menu && menuItems.length > 0 && (
-        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
       )}
       {h.isGM && (
         <>

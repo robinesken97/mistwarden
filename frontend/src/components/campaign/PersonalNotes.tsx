@@ -659,7 +659,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
     const count = path ? listed.filter((n) => n.folder === path || n.folder?.startsWith(`${path}/`)).length : here.length;
     return (
       <RowGroup as="div" key={path || 'none'}>
-        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} onToggle={() => toggleFolder(path)} />
+        <FolderHead title={path ? path.split('/').join(' / ') : 'No folder'} count={count} unit="note" open={open} menuKey={path ? `f:${path}` : undefined} menuOpen={!!path && menuFolder === path} onToggle={() => toggleFolder(path)} />
         {open && <div className="row-list">{here.filter((n) => !n.fromGm).concat(here.filter((n) => n.fromGm)).map((n) => noteRow(n))}</div>}
       </RowGroup>
     );
@@ -695,7 +695,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
         value={search}
         onChange={setSearch}
         buttons={(
-          <ScenesMenu label="Add" title="Add." items={addItems} buttonClassName={PLUS_BUTTON}>
+          <ScenesMenu label="Add" title="Add." asPanel items={addItems} buttonClassName={PLUS_BUTTON}>
             <Plus className="size-5" aria-hidden="true" />
           </ScenesMenu>
         )}
@@ -720,7 +720,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
         </div>
       </LibraryScroll>
       {menu && menuItems.length > 0 && (
-        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
+        <ScenesMenu key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`} label={`More for ${menuName}`} sheetTitle={menuName} asPanel items={menuItems} opened={menu} align={menu.align} onClose={() => setMenu(null)} />
       )}
     </>
   );
@@ -730,13 +730,13 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
   const status = saving ? 'Saving' : unsaved ? 'Unsaved changes' : 'Saved';
   const noteView = (
     <>
-      <div className="flex shrink-0 items-center gap-1 border-b border-hairline px-2 py-[3px]">
+      <div className="flex shrink-0 items-center gap-1 border-b border-hairline px-1 py-[3px]">
         <button
           type="button"
           onClick={closeNote}
           className="inline-flex min-h-11 min-w-0 items-center gap-1.5 rounded-[10px] px-2 text-left text-sm font-semibold text-ink-secondary hover:bg-fill focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
-          <ChevronLeft className="size-4 shrink-0" aria-hidden="true" />
+          <ChevronLeft className="size-3.5 shrink-0" aria-hidden="true" />
           {only ? only.back ?? 'Back' : 'All notes'}
         </button>
         <span className="min-h-11 flex-1" />
@@ -752,7 +752,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
           />
         )}
         {!readOnly && !only && openSummary && (
-          <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More." items={noteItems(openSummary)} buttonClassName={MORE}>
+          <ScenesMenu label={`More for ${title || 'this note'}`} sheetTitle={title || 'Note'} title="More." asPanel items={noteItems(openSummary)} buttonClassName={MORE}>
             <Ellipsis className="size-5" aria-hidden="true" />
           </ScenesMenu>
         )}
@@ -766,7 +766,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
           <>
             <label className={fieldLabel}>
               <span className={CAP}>Title</span>
-              <Input value={title} onChange={(e) => handleRename(e.target.value)} maxLength={120} aria-label="Note title" className="h-11 text-base font-normal" />
+              <Input value={title} onChange={(e) => handleRename(e.target.value)} maxLength={120} aria-label="Note title" className="h-11 rounded-[10px]! border-ink/20! bg-surface-dark! px-3! text-base font-normal" />
             </label>
             <label className={fieldLabel}>
               <span className={CAP}>Note</span>
@@ -779,7 +779,7 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
                 // Matches the server's cap, so the editor cannot get into a
                 // state where every autosave is refused.
                 maxLength={MAX_CONTENT}
-                className="h-80 text-base leading-6 font-normal"
+                className="h-80 rounded-[10px]! border-ink/20! bg-surface-dark! p-3! text-base leading-6 font-normal"
               />
             </label>
           </>
@@ -792,17 +792,18 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
                 readOnly ? 'From the DM' : openSummary?.folder,
                 openSummary?.kind !== 'session' && openSummary?.updatedAt && handoutDate(openSummary.updatedAt, now),
               ].filter((p): p is string => typeof p === 'string' && p !== '');
-              return parts.length > 0 && <p className="library-row-parts mt-3 text-sm text-ink-muted">{parts.map((p, i) => <span key={i}>{p}</span>)}</p>;
+              // .parts-line draws the hairlines between the parts.
+              return parts.length > 0 && <div className="parts-line mt-3 text-sm"><p className="library-row-parts">{parts.map((p, i) => <span key={i}>{p}</span>)}</p></div>;
             })()}
             {/* Raw HTML off, unsafe links stripped, tables and single-newline breaks on: the app's one Markdown component. */}
-            <div className="prose-notes mt-5 text-base! leading-6! text-ink-secondary! [&_:is(h1,h2,h3,h4)]:text-ink [overflow-wrap:anywhere]">
+            <div className="prose-notes note-read mt-[1.375rem] [overflow-wrap:anywhere]">
               {content.trim() ? <Markdown>{content}</Markdown> : <p className="text-sm text-ink-muted">Nothing written yet.</p>}
             </div>
           </>
         )}
 
         {!readOnly && !loading && selectedId && openSummary?.kind === 'session' && (
-          <div className="mt-4">
+          <div>
             <SessionSummaryHelp
               key={selectedId}
               campaignId={campaignId}
@@ -819,10 +820,12 @@ export default function PersonalNotes({ only, headSlot }: { only?: OnlyNote; hea
 
         {/* Reading, the line appears only while something is still on its way. */}
         {!readOnly && !loading && (editing || saving || unsaved) && (
-          <p className="library-row-parts mt-3 text-sm text-ink-muted">
-            <span aria-live="polite">{status}</span>
-            <span className={nearLimit ? 'font-semibold text-danger-ink' : ''}>{groupThousands(content.length)} / {groupThousands(MAX_CONTENT)}</span>
-          </p>
+          <div className="parts-line mt-3 text-sm">
+            <p className="library-row-parts">
+              <span aria-live="polite">{status}</span>
+              <span className={nearLimit ? 'font-semibold text-danger-ink' : ''}>{groupThousands(content.length)} / {groupThousands(MAX_CONTENT)}</span>
+            </p>
+          </div>
         )}
       </div>
     </>

@@ -59,7 +59,7 @@ export default function VibeTracker() {
         {vibeEnabled && periods.length > MAX_SEGMENTS && (
           <Select
             aria-label="Time of day"
-            className="-ml-2 w-max font-semibold"
+            className="-ml-2 min-h-11 w-max gap-1.5! pl-2! text-sm font-semibold [&>svg:first-child]:text-brand-ink [&>svg:last-child]:ml-0"
             value={currentVibe ?? ''}
             optionIcon={(name) => (name ? symbol(name) : null)}
             disabled={isSwitching}
@@ -77,14 +77,15 @@ export default function VibeTracker() {
             className={cn(SEGMENTS, 'mt-0 [&_[aria-checked=true]_svg]:text-brand-ink')}
             value={periods.find((p) => p.name === currentVibe)?.name ?? null}
             // The trim sits on the words: the preflight's block svg would stack over them in the segment's own label.
-            options={periods.map((p) => [p.name, <span className="inline-flex items-center gap-1.5">{symbol(p.name)}<span className={cn('capitalize', CAP)}>{p.name}</span></span>] as const)}
+            options={periods.map((p) => [p.name, <span className="flex items-center justify-center gap-1.5">{symbol(p.name)}<span className={cn('capitalize', CAP)}>{p.name}</span></span>] as const)}
             chosenClass={Object.fromEntries(periods.map((p) => [p.name, CHOSEN]))}
             onChange={change}
             disabled={isSwitching}
           />
         )}
         <button type="button" aria-haspopup="dialog" onClick={() => setIsConfigureOpen(true)}
-          className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-base text-ink focus-visible:outline-2 focus-visible:outline-brand">
+          // Under the note the group's own gap already stands.
+          className={cn('flex min-h-11 w-full items-center justify-between gap-3 rounded-lg text-left text-base text-ink focus-visible:outline-2 focus-visible:outline-brand', vibeEnabled ? 'mt-2' : '-mt-4')}>
           <span className="[text-box:trim-both_cap_alphabetic]">Edit times of day</span>
           <ChevronRight className="size-5 shrink-0 text-ink-secondary" aria-hidden="true" />
         </button>
