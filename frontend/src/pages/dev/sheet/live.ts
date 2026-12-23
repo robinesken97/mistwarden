@@ -1,0 +1,65 @@
+// Added for Mistwarden on 2026-12-23.
+/** Every live control of the sheet, each writing what it was called with to the console. Required: a new one fails here. */
+
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+
+const log = (name: string) => (...args: unknown[]) => {
+  console.log('[sheet live]', name, ...args);
+};
+const logTrue = (name: string) => async (...args: unknown[]) => {
+  log(name)(...args);
+  return true;
+};
+
+export const DEV_LIVE: Required<SheetLive> = {
+  featurePools: {
+    shift: logTrue('featurePools.shift'),
+    convert: log('featurePools.convert'),
+    give: { campaignId: 'dev', selfId: 'Aldric', send: async (...args) => { log('featurePools.give')(...args); return null; } },
+  },
+  death: { stabilize: log('death.stabilize'), revive: log('death.revive') },
+  hitPoints: log('hitPoints'),
+  setMaxHitPoints: log('setMaxHitPoints'),
+  toggleDeathSave: log('toggleDeathSave'),
+  markSlot: log('markSlot'),
+  cast: log('cast'),
+  setInnateUsed: log('setInnateUsed'),
+  slotsOnCast: 'auto',
+  recordRiders: logTrue('recordRiders'),
+  resetRider: log('resetRider'),
+  concentrationMode: 'suggest',
+  effectAsks: () => false,
+  concentrate: log('concentrate'),
+  pendingHeal: null,
+  applyHeal: log('applyHeal'),
+  dismissHeal: log('dismissHeal'),
+  endConcentration: log('endConcentration'),
+  concentrationCheck: null,
+  rollConSave: log('rollConSave'),
+  dismissConcentrationCheck: log('dismissConcentrationCheck'),
+  setCharges: log('setCharges'),
+  useItem: log('useItem'),
+  ammoCharges: 'auto',
+  addEffect: log('addEffect'),
+  endEffect: log('endEffect'),
+  recoverSlots: log('recoverSlots'),
+  pickEquipment: log('pickEquipment'),
+  equipSlots: 'auto',
+  equipNote: null,
+  equipFoot: () => undefined,
+  followSheet: log('followSheet'),
+  setPrepared: log('setPrepared'),
+  drinkItem: log('drinkItem'),
+  useUpItem: log('useUpItem'),
+  items: {
+    busy: null,
+    fire: log('items.fire'),
+    table: { read: log('items.read'), cast: log('items.cast'), recover: log('items.recover'), noSearch: null },
+  },
+  setItemQuantity: log('setItemQuantity'),
+  changeCoins: log('changeCoins'),
+  toggleCondition: log('toggleCondition'),
+  changeExhaustion: log('changeExhaustion'),
+  awardXp: log('awardXp'),
+  deathSave: { due: false, roll: log('deathSave.roll'), rollByHand: log('deathSave.rollByHand'), pending: null, dismiss: log('deathSave.dismiss') },
+};

@@ -21,6 +21,12 @@ describe('DiceTerm', () => {
     expect(container).toHaveTextContent(/^2d6 \+ 3$/);
   });
 
+  it('marks the plus of a line, which a sheet row draws its own way', () => {
+    const { container } = render(<DiceTerm groups={[{ expression: '2d8', type: 'bludgeoning' }, { expression: '4d6', type: 'cold' }]} />);
+    expect(container.querySelector('[data-plus-in]')!.textContent).toBe('+ ');
+    expect(container.querySelector('[data-plus-gap]')).not.toBeNull();
+  });
+
   it('joins several groups with a plus, each with its source', () => {
     const groups = [{ expression: '1d8+3', type: 'slashing', source: 'Longsword' }, { expression: '3d8', type: 'radiant', source: 'Divine Smite, undead' }];
     const { container } = render(<DiceTerm groups={groups} />);

@@ -6,6 +6,7 @@
 
 import type { ReactNode } from 'react';
 import { ShieldCheck } from 'lucide-react';
+import { OUT_OF_USE } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import type { Ability } from '@/utils/levelUp';
@@ -19,6 +20,8 @@ export interface HeadAbility {
   /** "+4" */
   modifier: string;
   score?: number;
+  /** Out of use (the own sheet's while a form is on), still readable. */
+  dim?: boolean;
   buttonProps?: HeadButtonProps;
 }
 
@@ -62,7 +65,7 @@ export default function HeadAbilities({ abilities, saves, creature }: { abilitie
             Abilities
           </LinedHead>
           <div className="mt-2.75 flex justify-between">
-            {abilities.map(({ ability, modifier, score, buttonProps }, index) => {
+            {abilities.map(({ ability, modifier, score, dim, buttonProps }, index) => {
               const last = index === abilities.length - 1;
               const said = `${nameOf(ability)} check ${modifier}${score === undefined ? '' : `, score ${score}`}`;
               const content = (
@@ -76,7 +79,7 @@ export default function HeadAbilities({ abilities, saves, creature }: { abilitie
                   {score !== undefined && <span className={cn('mt-2 text-xs text-ink-muted', INK)}>{score}</span>}
                 </>
               );
-              const column = cn(COLUMN, 'flex flex-col items-center');
+              const column = cn(COLUMN, 'flex flex-col items-center', dim && OUT_OF_USE);
               return buttonProps ? (
                 <button key={ability} type="button" aria-label={said} title={nameOf(ability)} {...buttonProps} className={cn(column, PRESS, '-my-1.5 py-1.5')}>{content}</button>
               ) : (
