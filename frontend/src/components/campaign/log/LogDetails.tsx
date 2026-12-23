@@ -6,8 +6,9 @@
 // ============================================
 
 import { Fragment, type ReactNode } from 'react';
-import { Crosshair, Heart, Swords } from 'lucide-react';
+import { Crosshair, Heart, ShieldHalf, Skull, Swords } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
+import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
@@ -42,6 +43,43 @@ function Condition({ name }: { name: string }) {
   return icon ? <Named icon={<StateIcon name={icon} size={16} />}>{name}</Named> : <>{name}</>;
 }
 
+/** What a target took where the figure alone does not say it: what changed it, and whether it fell (the sketch's sentences). */
+function Took({ note }: { note: Extract<LogNote, { kind: 'took' }> }) {
+  const { amount, rolled, marks, type, down } = note;
+  const fell = down && (
+    <>{down === 'killed' ? '' : 'goes '}<Named icon={<Skull size={16} strokeWidth={1.6} />}>{down === 'killed' ? 'dies' : 'down'}</Named></>
+  );
+  // The rows' symbols: the sketch draws resistance as a halved shield, not as the app's barrier.
+  const defense = (mark: 'resistance' | 'immunity' | 'vulnerability', word: string) => (
+    <Named icon={mark === 'resistance' ? <ShieldHalf size={16} strokeWidth={1.6} /> : <ElementIcon name={CONSEQUENCE_MARKS[mark].icon} size={16} />}>{word}</Named>
+  );
+  // The half of a save, a resistance, a vulnerability: in the order they came.
+  const changes = (marks: typeof note.marks, opens: boolean) => marks.map((mark, i) => {
+    const first = opens && i === 0;
+    return (
+      <Fragment key={mark}>
+        {i > 0 && ', '}
+        {mark === 'half' ? `${first ? 'Halved' : 'halved'} by the save`
+          : <>{mark === 'resistance' ? (first ? 'Halved' : 'halved') : (first ? 'Doubled' : 'doubled')} by {defense(mark as 'resistance' | 'vulnerability', mark)}</>}
+      </Fragment>
+    );
+  });
+  if (marks.includes('immunity')) {
+    // Immune to one of several types: the rest may still be changed, and may still fell.
+    const rest = marks.filter((mark) => mark !== 'immunity');
+    return (
+      <>
+        {defense('immunity', 'Immune')}{type && <> to <Named icon={<DamageTypeIcon type={type} size={16} />}>{type}</Named></>},
+        {rest.length > 0 && <> {changes(rest, false)},</>} takes {amount}{fell && <> and {fell}</>}.
+      </>
+    );
+  }
+  if (marks.length === 0) {
+    return <>{rolled === amount ? `Takes all ${amount}` : rolled === null ? `Takes ${amount}` : `${rolled} rolled, takes ${amount}`}{fell && <> and {fell}</>}.</>;
+  }
+  return <>{rolled !== null && `${rolled}, `}{changes(marks, rolled === null)}{fell && <>, and {fell}</>}.</>;
+}
+
 function noteText(note: LogNote): ReactNode {
   switch (note.kind) {
     case 'onSuccess':
@@ -59,6 +97,8 @@ function noteText(note: LogNote): ReactNode {
         ? <>{article} <Condition name={note.reason} /> creature automatically fails <Ability ability="strength" /> and <Ability ability="dexterity" /> saves.</>
         : <>A hit from within 5 feet of {article.toLowerCase()} <Condition name={note.reason} /> creature is automatically a critical hit.</>;
     }
+    case 'took':
+      return <Took note={note} />;
     case 'notConfirmed':
       return 'No critical hit: the rules found no reason for one.';
     case 'passedBy':

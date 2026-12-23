@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (secret rolls)
+
+- A roll the server refuses (too many in a row, a mistyped formula) no longer switches "Secret Roll" off, so the next one does not go out open.
+
 ### Fixed (spell areas)
 - A concentration area placed just as an older save of the caster's sheet was still being sent out is no longer removed from the map.
 
@@ -27,6 +31,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A token dragged with the mouse across one of these cards stays in your hand; dropped on a card it goes back.
 - On an upright iPad the sheet opens as tall as it is drawn; a height you set yourself is kept. In a narrow window the campaign name shortens first, so the top cards never run into each other.
 - A token released outside the window or over something lying on the map goes back to its square.
+- The panel is 384 px wide on every screen, and dialogs have the same corners as the cards.
+- Phones too: the same cards, with the tabs in a card at the foot. The panel is a sheet from below that opens with the map still in sight and pulls up to the top cards; the browser's Back closes it. A card that waits for an answer keeps its title and buttons in sight, only its rows scroll.
+- On a narrow iPad the sheet no longer covers the map's tools, and a lost connection leaves the campaign name its room.
 - The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.
 - Cards, menus and notes over the map are no longer see-through: what lies under them no longer shows through their text. Rolled dice show over the cards.
 
@@ -41,6 +48,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (a higher slot rolls every damage of a spell)
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.
+
+### Internal (one log for rolls, fights and messages)
+- The new log's rolls, combat events and messages are read, kept and sent in one place, live and from the history. Nothing in the app shows it yet; the Dice and Chat tabs stay as they are.
 
 ### Internal (the Handouts panel)
 - One panel for pictures, documents and lore is built and tested; it is not yet at the table, where the two old panels stay as they are.
@@ -74,6 +84,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
 - The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.
+- The new log's list with messages, whispers, system and round lines, "Load more" and "Newest", on the dev page `/dev/log/stream`. It follows new entries only for a reader at the end and keeps the place of one who scrolled up.
 - `GET /api/campaigns/:id/log`: rolls, combat events and chat messages in one paged stream, each as the reader may see it, past fights included. A creature shown to a player later stays masked in the dice history of what it did before. Nothing reads the new route yet.
 - A combat event keeps what each member was sent of it. The log, the dice history and a reload read a past event as it was told then, also after a scene change, a deleted or handed on token or a changed role. Events from before are shown as until now.
 

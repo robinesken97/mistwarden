@@ -203,7 +203,7 @@ describe('the log rows', () => {
   it('shows the dice a keep rule dropped, dimmed, with the formula', () => {
     let at = 0;
     const breakdown = rollDice('4d6kh2', () => ([6, 5, 2, 1][at++] - 0.5) / 6);
-    const entry = rollEntry('keep', { userId: 'u', userName: 'Robin', characterName: 'Brann', expression: '4d6kh2', result: breakdown.total, breakdown, purpose: null, timestamp: '2026-12-22T20:14:00.000Z' });
+    const entry = rollEntry('keep', { userId: 'u', userName: 'Player One', characterName: 'Brann', expression: '4d6kh2', result: breakdown.total, breakdown, purpose: null, timestamp: '2026-12-22T20:14:00.000Z' });
     const base = EVENING.find((block) => block.kind === 'group')!;
     if (base.kind !== 'group') throw new Error('no group');
     const { container } = render(<LogStream blocks={[{ ...base, entries: [entry] }]} defaultOpen={['keep']} />);

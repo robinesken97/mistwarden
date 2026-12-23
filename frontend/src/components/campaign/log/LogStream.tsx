@@ -1,29 +1,25 @@
 // Added for Mistwarden on 2026-12-22.
 // ============================================
 // The log's list: round heads, turn heads and one box per action (joined entries share it) with its rows ruled by hairlines
-// (rules §6 "THE LOG").
+// (rules §6 "THE LOG"), and between them what was said (Said.tsx).
 // It draws what `model.ts` hands it and decides nothing. Which rows are open is kept here, by their keys.
 // ============================================
 
-import { useCallback, useState } from 'react';
+import { Fragment, memo, useCallback, useState, type ReactNode } from 'react';
 import { EyeOff, Heart } from 'lucide-react';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { useMinuteClock } from '@/hooks/useMinuteClock';
 import { cn } from '@/utils/cn';
 import LogRow, { Name, Status } from './LogRow';
+import { logTime } from './logTime';
 import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model';
 import { CAP, Cut, Hidden, LogRing } from './parts';
-
-/** As the approved log: how long ago within the hour, else the clock. `formatRelativeTime` writes "31m ago" or "31 minutes ago", not the sketch's "31 min ago". */
-function time(iso: string) {
-  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes >= 0 && minutes < 60) return minutes < 1 ? 'just now' : `${minutes} min ago`;
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-}
+import { Said, SystemLine, type SaidActions } from './Said';
+import { sameData } from './sameData';
 
 function RoundHead({ round }: { round: number | null }) {
   return (
-    <h3 data-log-round={round ?? 'none'} className="flex items-center gap-3 pt-6 font-body text-base leading-5 font-semibold tracking-normal text-ink-secondary before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
+    <h3 data-log-round={round ?? 'none'} className="flex items-center gap-3 pt-6 first:pt-0 font-body text-base leading-5 font-semibold tracking-normal text-ink-secondary before:h-px before:flex-1 before:bg-hairline after:h-px after:flex-1 after:bg-hairline">
       <span className={CAP}>{round === null ? 'Outside a fight' : `Round ${round}`}</span>
     </h3>
   );
@@ -67,7 +63,7 @@ function TurnHead({ head }: { head: LogTurnHead }) {
           <span className={CAP}>DM only</span>
         </span>
       )}
-      <time dateTime={head.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{time(head.at)}</time>
+      <time dateTime={head.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{logTime(head.at)}</time>
     </header>
   );
 }
@@ -118,21 +114,43 @@ function EntryBox({ entries, open, onToggle, headSaysDm }: { entries: readonly L
   );
 }
 
-function Group({ group, open, onToggle, afterRound, first }: { group: LogGroup; open: ReadonlySet<string>; onToggle: (key: string) => void; afterRound: boolean; first: boolean }) {
+/** What stands under a box, for each of its entries (a reroll); the same function from one drawing to the next, or every group is drawn again. */
+type Under = (entryKey: string) => ReactNode;
+
+/** The space over a block of its own: none at the top, less under a round head. */
+const spaceOver = (first: boolean, afterRound: boolean) => (first ? '' : afterRound ? 'mt-4' : 'mt-6');
+
+function GroupOf({ group, open, onToggle, className, under }: { group: LogGroup; open: ReadonlySet<string>; onToggle: (key: string) => void; className: string; under?: Under }) {
   const boxes: LogEntry[][] = [];
   for (const entry of group.entries) {
     if (entry.joined && boxes.length > 0) boxes[boxes.length - 1].push(entry);
     else boxes.push([entry]);
   }
   return (
-    <section data-log-group={group.key} className={cn('flex flex-col gap-2', first ? '' : afterRound ? 'mt-4' : 'mt-6')}>
+    <section data-log-group={group.key} className={cn('flex flex-col gap-2', className)}>
       {group.head && <TurnHead head={group.head} />}
-      {boxes.map((entries) => <EntryBox key={entries[0].key} entries={entries} open={open} onToggle={onToggle} headSaysDm={group.head?.dmOnly === true} />)}
+      {boxes.map((entries) => (
+        <Fragment key={entries[0].key}>
+          <EntryBox entries={entries} open={open} onToggle={onToggle} headSaysDm={group.head?.dmOnly === true} />
+          {under && <div className="flex justify-center gap-2 empty:hidden">{entries.map((entry) => <Fragment key={entry.key}>{under(entry.key)}</Fragment>)}</div>}
+        </Fragment>
+      ))}
     </section>
   );
 }
 
-export default function LogStream({ blocks, defaultOpen }: { blocks: readonly LogBlock[]; /** Row keys open at first. */ defaultOpen?: readonly string[] }) {
+const Group = memo(GroupOf, sameData);
+const Message = memo(Said, sameData);
+const System = memo(SystemLine, sameData);
+
+interface LogStreamProps extends SaidActions {
+  blocks: readonly LogBlock[];
+  /** Row keys open at first. */
+  defaultOpen?: readonly string[];
+  under?: Under;
+}
+
+export default function LogStream({ blocks, defaultOpen, under, onWhisperBack, onRetry, onDiscard }: LogStreamProps) {
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(defaultOpen));
   // The same function for good, so a row that did not change is not drawn again.
   const toggle = useCallback((key: string) => setOpen((before) => {
@@ -145,7 +163,10 @@ export default function LogStream({ blocks, defaultOpen }: { blocks: readonly Lo
     <div className="@container/log [-webkit-font-smoothing:auto] [&_[data-dice-term]]:[font-variant-numeric:lining-nums]!">
       {blocks.map((block, i) => {
         if (block.kind === 'round') return <RoundHead key={block.key} round={block.round} />;
-        return <Group key={block.key} group={block} open={open} onToggle={toggle} first={i === 0} afterRound={blocks[i - 1]?.kind === 'round'} />;
+        const className = spaceOver(i === 0, blocks[i - 1]?.kind === 'round');
+        if (block.kind === 'message') return <Message key={block.key} block={block} className={className} onWhisperBack={onWhisperBack} onRetry={onRetry} onDiscard={onDiscard} />;
+        if (block.kind === 'system') return <System key={block.key} block={block} className={className} />;
+        return <Group key={block.key} group={block} open={open} onToggle={toggle} className={className} under={under} />;
       })}
     </div>
   );

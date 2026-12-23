@@ -6,7 +6,7 @@
  */
 
 import type { MarkKind } from '@/components/ui/ConsequenceMark';
-import type { Token } from '@/types';
+import type { Message, Token } from '@/types';
 import type { RollTerm } from '@/utils/rollKinds';
 import type { AbilityKey, DamageType } from '@/utils/rules/effects/model';
 import type { SpellKind } from '@/utils/spellKinds';
@@ -25,7 +25,32 @@ export interface LogGroup {
   entries: LogEntry[];
 }
 
-export type LogBlock = LogRoundHead | LogGroup;
+/** What someone wrote, a block of its own: it ends the group before it, never the round. */
+export interface LogMessage {
+  kind: 'message';
+  key: string;
+  /** ISO time. */
+  at: string;
+  /** The character's name, the role's short label for the DM; a display name where neither tells the writer apart. */
+  name: string;
+  /** The DM wrote it. Read this, never the name: a member writes their own. */
+  dm: boolean;
+  /** This viewer wrote it. */
+  own: boolean;
+  text: string;
+  /** Null: to everyone. `mine`: "Whisper to {peer}", else "Whisper to you". `canReply`: the other one is still a member. */
+  whisper: { mine: boolean; peer: string; canReply: boolean } | null;
+  /** `reason`: why the server did not take it. */
+  state: { kind: 'sent' } | { kind: 'sending' } | { kind: 'notSent'; reason: string };
+  /** For Retry, Discard and whispering back. */
+  message: Message;
+}
+
+/** A line the app wrote ("Session paused", older versions' "joined the campaign"). */
+export interface LogSystemLine { kind: 'system'; key: string; at: string; text: string }
+
+export type LogSaid = LogMessage | LogSystemLine;
+export type LogBlock = LogRoundHead | LogGroup | LogSaid;
 
 export interface LogTurnHead {
   name: LogName;
@@ -52,8 +77,8 @@ export interface LogEntry {
   dmOnly: boolean;
   /** It stands in the box of the entry before it, after a hairline (the attacks of one turn). */
   joined: boolean;
-  /** `notApplied`: "Not applied yet". `cancelled`: a reaction stopped the whole event; `name` is the reaction's. Null: nothing to say. */
-  status: { kind: 'notApplied' } | { kind: 'cancelled'; name: string; by: LogName } | null;
+  /** `notApplied`: "Not applied yet". `cancelled`: a reaction stopped the whole event; `name` is the reaction's, null with `by` where the viewer is not told whose it was: "Cancelled" alone. Null: nothing to say. */
+  status: { kind: 'notApplied' } | { kind: 'cancelled'; name: string; by: LogName } | { kind: 'cancelled'; name: null; by: null } | null;
   /** The spell's own row over several targets or a damage roll. Null: the rows say it all. */
   head: LogRow | null;
   /** A row per target; a plain roll or a cast without targets is one row. */
@@ -84,7 +109,8 @@ export interface LogName { text: string; hidden?: true; term?: true }
 
 export type LogRing =
   /** `token` null: not among the tokens this viewer was sent (masked, gone, another map): the neutral ring with the name's letter. */
-  | { kind: 'creature'; token: Token | null }
+  /** `player`: no token, but a player's own roll: their ring, as over their messages. */
+  | { kind: 'creature'; token: Token | null; player?: true }
   /** `tone`: the ring's colour, by what the spell does. */
   | { kind: 'symbol'; symbol: LogSymbol; tone: SpellKind };
 
@@ -212,6 +238,11 @@ export type LogNote =
   | { kind: 'onSuccess'; damage: 'half' | 'none'; abilities: AbilityKey[] }
   /** A condition or effect decided it without the dice. `dmOnly`: the players are not told. */
   | { kind: 'automatic'; result: 'fail' | 'critical'; reason: string; dmOnly: boolean }
+  /**
+   * What became of the damage for the creature, only where that is more than the dice say: `rolled` 28, `amount` 14, `marks` why. `rolled` null:
+   * none was rolled. `type` null: several, or none told. Its amount is always one this viewer was sent.
+   */
+  | { kind: 'took'; amount: number; rolled: number | null; marks: MarkKind[]; type: DamageType | null; down: 'down' | 'killed' | null }
   /** DM only: a critical hit was asked for and the server found no reason, so it is none. */
   | { kind: 'notConfirmed' }
   /** DM only, but for the reactions of a player's own creature. `option`: a casting option used. `passedBy`: the option that made it pass without a roll. `disadvantage`: what gave its save that. `reaction`: one that changed this result. `cover`: "Half cover +2". */

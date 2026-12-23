@@ -64,6 +64,10 @@ export const FAKE_SOCKET = (() => {
   return {
     onChatMessage: on('chat.message'),
     onChatSystem: on('chat.system'),
+    onDiceRolled: on('dice.rolled'),
+    onDiceRolledSecret: on('dice.rolled.secret'),
+    onCombatEvent: on('combat.event'),
+    onDiceHistoryCleared: on('dice.historyCleared'),
     onDocumentsChanged: on('documents.changed'),
     onGalleryChanged: on('gallery.changed'),
     off: (event: string, cb?: Listener) => { if (cb) listeners.get(event)?.delete(cb); else listeners.delete(event); },

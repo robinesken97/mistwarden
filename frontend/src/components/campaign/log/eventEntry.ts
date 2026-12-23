@@ -19,6 +19,8 @@ export interface LogViewer {
   lookup: (tokenId: string) => Token | null | undefined;
   /** Whether a token is this player's own (utils/tokenOwnership.ts controlsToken). */
   controls: (token: Token) => boolean;
+  /** The members who play, by user id. */
+  players?: ReadonlySet<string>;
 }
 
 export const nameOf = (c: Pick<RowCreature, 'name' | 'realName'>): LogName => (c.realName ? { text: c.realName, hidden: true } : { text: c.name });
@@ -99,6 +101,16 @@ const isOwn = (tokenId: string | null, viewer: LogViewer): boolean => {
   return !!token && viewer.controls(token);
 };
 
+/** The damage it took, where the row's figure needs a word: changed on its way, or it brought the creature down. */
+function tookNote(row: CombatTargetRow, figure: LogResult | null): LogNote | null {
+  if (figure?.kind !== 'figure' || figure.of !== 'damage' || !figure.applied) return null;
+  const { rolled, marks, changed } = row.damage!;
+  const fell = row.consequences.find((c) => c.status === 'applied' && (c.kind === 'killed' || c.kind === 'down'));
+  const down = fell?.kind === 'killed' || fell?.kind === 'down' ? fell.kind : null;
+  if (!changed && marks.length === 0 && !down) return null;
+  return { kind: 'took', amount: figure.value, rolled, marks, type: figure.types.length === 1 ? figure.types[0].type : null, down };
+}
+
 /** What decided or changed this target's result. A player reads of the options, the cover and the reactions no more than the log told before: their own creature's reactions. */
 function notesOf(target: CombatTargetSent, row: CombatTargetRow, viewer: LogViewer): LogNote[] {
   const reactions = (target.reactions ?? []).filter((r) => viewer.isGm || isOwn(rowCreature(r.by).tokenId, viewer));
@@ -109,6 +121,13 @@ function notesOf(target: CombatTargetSent, row: CombatTargetRow, viewer: LogView
     ...(viewer.isGm && row.cover ? [{ kind: 'cover', text: `${row.cover.label} +${row.cover.amount}` } as const] : []),
     ...reactions.map((r) => ({ kind: 'reaction', text: r.name }) as const),
   ];
+}
+
+/** Who stopped it, and with what, is said as a reaction is (notesOf): to the DM, and to a player of their own creature's. */
+function statusOf({ cancelledBy, notApplied }: CombatEventHead, viewer: LogViewer): LogEntry['status'] {
+  if (!cancelledBy) return notApplied ? { kind: 'notApplied' } : null;
+  const told = viewer.isGm || isOwn(cancelledBy.by.tokenId, viewer);
+  return told ? { kind: 'cancelled', name: cancelledBy.name, by: nameOf(cancelledBy.by) } : { kind: 'cancelled', name: null, by: null };
 }
 
 export function eventEntry(key: string, event: CombatEventSent, rolls: readonly DiceRolledEvent[], viewer: LogViewer): LogEntry {
@@ -149,7 +168,8 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     const figure = figureOf(event, target, row);
     const failedBy = row.outcome === 'fail' ? target.automatic?.find((a) => a.result === 'fail') : undefined;
     const outcome: LogCaption | null = figure && dc && row.outcome ? { text: OUTCOME[row.outcome][0], tone: OUTCOME[row.outcome][1] } : null;
-    const notes = [...notesOf(target, row, viewer), ...(headed ? [] : ownNotes)];
+    const took = tookNote(row, figure);
+    const notes = [...notesOf(target, row, viewer), ...(took ? [took] : []), ...(headed ? [] : ownNotes)];
     const common = {
       key: `${key}:${row.key}`,
       ring: ringOf(row.creature.tokenId, viewer),
@@ -202,7 +222,7 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
     who: null,
     dmOnly: head.secret,
     joined: false,
-    status: head.cancelledBy ? { kind: 'cancelled', name: head.cancelledBy.name, by: nameOf(head.cancelledBy.by) } : head.notApplied ? { kind: 'notApplied' } : null,
+    status: statusOf(head, viewer),
     head: headed && !alone ? headRow() : null,
     rows: alone ? [headRow()] : targets,
   };

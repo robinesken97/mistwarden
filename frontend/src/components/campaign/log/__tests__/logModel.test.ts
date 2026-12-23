@@ -13,7 +13,7 @@ import { withDamageParts, type DamageRollPart } from '@/utils/rules/effects/dama
 import { UNKNOWN_CREATURE } from '@/utils/tokenDisplayName';
 import { eventEntry, type LogViewer } from '../eventEntry';
 import { logBlocks } from '../logBlocks';
-import type { LogBlock, LogGroup, LogRow } from '../model';
+import type { LogBlock, LogGroup, LogRow, LogSaid } from '../model';
 import { rollEntry } from '../rollEntry';
 
 const token = (id: string) => ({ id }) as Token;
@@ -32,7 +32,7 @@ const event = (more: Partial<CombatEventSent>): CombatEventSent => ({
 function roll(id: string, expression: string, faces: Array<[number, number]>, more: Partial<DiceRolledEvent> = {}, parts?: DamageRollPart[]): DiceRolledEvent {
   let at = 0;
   const breakdown = withDamageParts(rollDice(expression, () => { const [value, sides] = faces[at++]; return (value - 0.5) / sides; }), parts);
-  return { id, userId: 'u', userName: 'Robin', characterName: 'Brann', expression, result: breakdown.total, breakdown, purpose: null, timestamp: AT, ...more };
+  return { id, userId: 'u', userName: 'Dana', characterName: 'Brann', expression, result: breakdown.total, breakdown, purpose: null, timestamp: AT, ...more };
 }
 const one = (e: CombatEventSent, rolls: DiceRolledEvent[] = [], viewer = DM): LogRow => {
   const entry = eventEntry('k', e, rolls, viewer);
@@ -138,6 +138,36 @@ describe('an attack', () => {
 
   it('says so where the DM decides', () => {
     expect(one(attack({ ac: null, outcome: null, damage: { amount: 14, applied: false, defenses: [] } }), rolls).result).toMatchObject({ word: "DM's call" });
+  });
+});
+
+describe('what became of the damage', () => {
+  const tookOf = (t: Partial<CombatTargetSent>, viewer = DM, more: Partial<CombatEventSent> = {}) => {
+    const { details } = one(attack({ outcome: 'hit', ...t }, more), [], viewer);
+    return details?.notes.filter((n) => n.kind === 'took');
+  };
+
+  it('is told where it changed on its way, with what changed it', () => {
+    const fire = { damage: { rollId: null, total: 28, parts: [{ amount: 28, type: 'fire' as const }] } };
+    expect(tookOf({ damage: { amount: 7, applied: true, half: true, defenses: ['resistance'] } }, DM, fire))
+      .toEqual([{ kind: 'took', amount: 7, rolled: 28, marks: ['half', 'resistance'], type: 'fire', down: null }]);
+    expect(tookOf({ damage: { amount: 0, applied: true, defenses: ['immunity'] } }, PLAYER, fire))
+      .toEqual([{ kind: 'took', amount: 0, rolled: 28, marks: ['immunity'], type: 'fire', down: null }]);
+    // Two types took part: neither is named.
+    expect(tookOf({ damage: { amount: 9, applied: true } })).toEqual([{ kind: 'took', amount: 9, rolled: 14, marks: [], type: null, down: null }]);
+  });
+
+  it('is told where it brought the creature down, and not where the figure says it all', () => {
+    const all = { damage: { amount: 14, applied: true } };
+    expect(tookOf(all)).toEqual([]);
+    expect(tookOf({ ...all, consequences: [{ kind: 'down', status: 'applied' }] })).toMatchObject([{ amount: 14, rolled: 14, down: 'down' }]);
+    expect(tookOf({ ...all, consequences: [{ kind: 'killed', status: 'applied' }] })).toMatchObject([{ down: 'killed' }]);
+    expect(tookOf({ ...all, consequences: [{ kind: 'down', status: 'proposed' }] })).toEqual([]);
+  });
+
+  it('is not told where the amount is not sent or not applied', () => {
+    expect(tookOf({ damage: { applied: true, half: true }, consequences: [{ kind: 'down', status: 'applied' }] }, PLAYER)).toEqual([]);
+    expect(tookOf({ damage: { amount: 7, applied: false, half: true } })).toEqual([]);
   });
 });
 
@@ -296,7 +326,11 @@ describe('healing, effects, casts', () => {
 
   it('says what stopped it and what is not applied yet', () => {
     const cancelled = event({ kind: 'cast', stage: 'resolved', against: null, spell: { id: null, name: 'Misty Step' }, reactions: [{ name: 'Counterspell', by: creature('ilse', 'Ilse'), cancels: true }] });
-    expect(eventEntry('k', cancelled, [], PLAYER).status).toEqual({ kind: 'cancelled', name: 'Counterspell', by: { text: 'Ilse' } });
+    const named = { kind: 'cancelled', name: 'Counterspell', by: { text: 'Ilse' } };
+    expect(eventEntry('k', cancelled, [], DM).status).toEqual(named);
+    // A player reads whose it was of their own creature alone; Ilse's token is sent, and not theirs.
+    expect(eventEntry('k', cancelled, [], PLAYER).status).toEqual({ kind: 'cancelled', name: null, by: null });
+    expect(eventEntry('k', cancelled, [], { ...PLAYER, controls: (t) => t.id === 'ilse' }).status).toEqual(named);
     expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'resolved' }), [], DM).status).toEqual({ kind: 'notApplied' });
     expect(eventEntry('k', attack({ outcome: 'hit' }, { stage: 'awaitingReaction' }), [], DM).status).toBeNull();
   });
@@ -371,6 +405,12 @@ describe('the list', () => {
   const groups = (blocks: LogBlock[]) => blocks.filter((b): b is LogGroup => b.kind === 'group');
   const hit = (id: string, t: Partial<CombatTargetSent>, more: Partial<CombatEventSent> = {}) => ({ ...attack(t, { damage: { rollId: null, total: 8, parts: [{ amount: 8, type: 'slashing' }] }, ...more }), id });
   const took = (amount: number): Partial<CombatTargetSent> => ({ outcome: 'hit', damage: { amount, applied: true } });
+
+  it('rings a player\'s own roll outside a fight as over their messages', () => {
+    const ring = (viewer: LogViewer) => groups(logBlocks(items([roll('p', '1d20', [[9, 20]], { userId: 'u' })]), viewer))[0].head?.ring;
+    expect(ring({ ...DM, players: new Set(['u']) })).toMatchObject({ kind: 'creature', token: null, player: true });
+    expect(ring({ ...DM, players: new Set(['other']) })).not.toHaveProperty('player');
+  });
 
   it('groups by turn, with a round head and the turn\'s sum, its attacks in one box', () => {
     const blocks = logBlocks(items([hit('a', took(8)), hit('b', took(5)), hit('c', { outcome: 'miss' })]), DM);
@@ -454,6 +494,37 @@ describe('the list', () => {
     const all = items([hit('a', took(8)), hit('b', took(5))]);
     const before = logBlocks(all, DM, kept).map((b) => b.key);
     expect(logBlocks(all.slice(1), DM, kept).map((b) => b.key)).toEqual(before);
+  });
+
+  it('keeps a group\'s key, and its round\'s, when older entries join above', () => {
+    const kept = new Map<string, string>();
+    const all = items([hit('a', took(8)), hit('b', took(5)), hit('c', took(2))]);
+    const before = logBlocks(all.slice(2), DM, kept).map((b) => b.key);
+    expect(logBlocks(all, DM, kept).map((b) => b.key)).toEqual(before);
+    expect(logBlocks(all.slice(0, 1), DM, kept).map((b) => b.key)).toEqual(before);
+  });
+
+  describe('with what was said', () => {
+    const at = (minute: number) => `2026-12-22T20:${String(minute).padStart(2, '0')}:00.000Z`;
+    const say = (id: string, minute: number): LogSaid => ({ kind: 'system', key: id, at: at(minute), text: id });
+    const three = items([hit('a', took(8), { createdAt: at(10) }), hit('b', took(5), { createdAt: at(12) }), hit('c', took(5), { round: 3, createdAt: at(14) })]);
+    const shape = (blocks: LogBlock[]) => blocks.map((b) => (b.kind === 'group' ? b.entries.map((e) => e.key).join('') : b.kind === 'round' ? `round ${b.round}` : b.key));
+
+    it('stands where its time puts it and ends the group, not the round', () => {
+      expect(shape(logBlocks(three, DM, new Map(), [say('early', 9), say('mid', 11), say('late', 13), say('end', 15)])))
+        .toEqual(['early', 'round 2', 'a', 'mid', 'b', 'late', 'round 3', 'c', 'end']);
+      expect(shape(logBlocks([], DM, new Map(), [say('alone', 9)]))).toEqual(['alone']);
+    });
+
+    it('that splits a group leaves its first half the key, and the halves two keys', () => {
+      const kept = new Map<string, string>();
+      const keys = (blocks: LogBlock[]) => blocks.filter((b) => b.kind === 'group').map((b) => b.key);
+      const [whole] = keys(logBlocks(three, DM, kept));
+      const split = keys(logBlocks(three, DM, kept, [say('mid', 11)]));
+      expect(split[0]).toBe(whole);
+      expect(new Set(split).size).toBe(3);
+      expect(keys(logBlocks(three, DM, kept, [say('mid', 11)]))).toEqual(split);
+    });
   });
 
   it.each(['gm', 'caster', 'target', 'onlooker'] as const)('reads the merged log of the %s', (viewer) => {

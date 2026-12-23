@@ -20,6 +20,7 @@ import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
 import LogDetails from './LogDetails';
 import type { LogCaption, LogEntry, LogMiddle, LogName, LogPart, LogResult, LogRow as LogRowData, LogState } from './model';
+import { sameData } from './sameData';
 import { CAP, ConcentrationDisc, Cut, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility } from './parts';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -300,7 +301,7 @@ function Result({ result }: { result: LogResult }) {
 
 /** What became of the whole thing, where there is something to say. */
 export function Status({ status }: { status: NonNullable<LogEntry['status']> }) {
-  return <>{status.kind === 'notApplied' ? 'Not applied yet.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}</>;
+  return <>{status.kind === 'notApplied' ? 'Not applied yet.' : status.by === null ? 'Cancelled.' : <>Cancelled by <Name name={status.by} />: {status.name}.</>}</>;
 }
 
 const GRID = 'grid w-full grid-cols-[2.5rem_minmax(0,1fr)_1px_6.25rem_1px_5.125rem] items-center rounded-[inherit] py-3 pl-2 text-left min-h-[4.75rem] @max-[23.125rem]/log:grid-cols-[2rem_minmax(0,1fr)_1px_6.25rem_1px_5rem]';
@@ -336,7 +337,9 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
   const through = open && details?.kind === 'attack';
   // Nothing was rolled and nothing came of it (a cancelled cast): no lines round empty columns, the sentence takes them.
   const bare = !middle && !result;
-  const line = cn(LINE_DOWN, through && 'my-[0.03125rem]');
+  // A row that waits for its roll has a word alone: its lines stay as tall as in a full row (the row's height less its padding).
+  const waits = result?.kind === 'word' && !middle?.show;
+  const line = cn(LINE_DOWN, through && 'my-[0.03125rem]', waits && 'min-h-13');
   return (
     <div
       role="listitem"
@@ -379,4 +382,4 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
   );
 }
 
-export default memo(LogRow);
+export default memo(LogRow, sameData);
