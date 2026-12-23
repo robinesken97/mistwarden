@@ -1,4 +1,174 @@
 // Added for Mistwarden on 2026-12-23.
-/** What Attacks, Actions and Reactions derive from the core (5d S1). */
+/** What the sheet tab's attacks derive, copied from AttacksList's private AttackEntry, OptionRow, RiderRow and AddRow. */
 
-export {};
+import { carriedSymbol, classPicture, itemDisplayName, itemSymbol } from '@/utils/libraryRowContent';
+import type { ItemSummary } from '@/types/items';
+import type { FifthEditionAttack, FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
+import type { EffectView } from '@/types/effects';
+import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
+import { diceExpressionProblem } from '@/utils/diceExpression';
+import type { RiderOption } from '@/utils/featureBlocks';
+import { castLevels, spendsOnCast } from '@/utils/sheetMechanics';
+import { riderDamage } from '@/utils/rules/fifthEdition';
+import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, type AttackOptionOffer, type AttackRider, type DerivedAttack } from '@/utils/rules/effects';
+import { attackDamageRoll, attackFacts } from '@/utils/sheetAttacks';
+import { effectLeft } from '@/utils/effectView';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+
+export const HELD = 'Hidden, not counted in open rolls.';
+
+/** SheetRow's bold plus between two dice groups (SheetRow.tsx PLUS), for the dice lines that stand outside a row. */
+export const PLUS = '[&_[data-plus-gap]]:[word-spacing:calc(.25rem-.276em)] [&_[data-plus-in]]:font-bold [&_[data-plus-in]]:text-ink [&_[data-plus-in]]:[word-spacing:normal]';
+
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** A signed number with a true minus sign, for UI text ("−5 to hit"). */
+const signed = (n: number) => (n < 0 ? `\u2212${-n}` : `+${n}`);
+
+export const isMelee = (attack: { range?: number | null }) => attack.range == null || attack.range <= 10;
+
+/**
+ * The row's second line: reach or range, then the properties. A thrown melee weapon says its throw alone, as the sketch
+ * draws the javelin: its reach stands in the opened row.
+ */
+export function attackLine(attack: { range?: number | null; properties?: readonly string[] }): string[] {
+  const { distance, properties } = attackFacts(attack.range, attack.properties);
+  const rest = properties.map(capital);
+  const thrown = rest.findIndex((p) => /^thrown \d/i.test(p));
+  if (thrown >= 0 && isMelee(attack)) return [rest[thrown], ...rest.filter((_, i) => i !== thrown)];
+  return [...(distance ? [`${isMelee(attack) ? 'Melee' : 'Ranged'} ${distance}`] : []), ...rest];
+}
+
+/** The attack's glyph: its item's, else a weapon's by name; an unarmed strike the monk's fist. */
+export function attackGlyph(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: ReadonlyArray<ItemSummary | null> | undefined, properties?: readonly string[]): string {
+  const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
+  const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
+  const at = found >= 0 ? found : inventory.findIndex(named);
+  // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.
+  if (linked?.[at]?.kind ?? inventory[at]?.kind) return carriedSymbol(inventory[at], linked?.[at]).src!;
+  return name.trim().toLowerCase() === UNARMED_STRIKE.toLowerCase() ? classPicture({ name: 'monk' })! : itemSymbol('weapon', { name, properties }).src!;
+}
+
+export interface DamageLine { roll: string; label?: string; type?: string }
+
+/** The attack's damage lines: its own, then the named ones (two-handed, thrown, extra dice). */
+export function damageLines(attack: Pick<FifthEditionAttack, 'damageRoll' | 'damageType' | 'additionalDamage'>): DamageLine[] {
+  return [
+    ...(attack.damageRoll ? [{ roll: attack.damageRoll, type: attack.damageType }] : []),
+    ...(attack.additionalDamage ?? []).filter((e) => e.damageRoll?.trim()).map((e) => ({ roll: e.damageRoll!.trim(), label: e.label?.trim() || 'Alternate', type: e.damageType })),
+  ];
+}
+
+/** The line the Attack and damage rule rolls after a hit: the first the dice can roll. */
+export const firstRollable = (lines: readonly DamageLine[]): DamageLine | undefined => lines.find((l) => diceExpressionProblem(l.roll) === null);
+
+/**
+ * The dice groups of one damage roll. Two or more say under each where its dice come from, the first the weapon's own; a
+ * named line says its name, a critical one that it is. On a copy: the sent parts stay bare.
+ */
+export function diceGroups(rolled: Pick<ReturnType<typeof attackDamageRoll>, 'damageParts' | 'sources'>, attackName: string, label?: string, critical?: boolean) {
+  const named = [label, critical ? 'Critical' : undefined].filter(Boolean).join(', ');
+  return rolled.damageParts.map((part, i) => ({
+    ...part,
+    source: rolled.damageParts.length > 1 ? (i ? rolled.sources[i] : named || itemDisplayName(attackName)) : named || undefined,
+  }));
+}
+
+/** Great Weapon Fighting: a two-handed weapon, a versatile one's Two-handed line, or its main line where it is held in both hands. */
+export function twoHanded(attack: { range?: number | null; properties?: string[] }, worked: Pick<DerivedAttack, 'oneHandedDamageRoll'> | undefined, label: string | undefined): boolean {
+  const both = (attack.properties ?? []).some((p) => /^two-handed/i.test(p)) || (label ? TWO_HANDED_LINE.test(label) : worked?.oneHandedDamageRoll !== undefined);
+  return twoHandedMelee({ range: attack.range, properties: attack.properties, hands: both ? 2 : 1 }, {});
+}
+
+// --- Riders that Add puts on the next damage roll (Sneak Attack, Divine Smite) ---
+
+/** A rider on the next roll: `id` names the use, so that a save tried again spends nothing twice; `level` and `spend` the slot a smite takes. */
+export interface Pick_ { name: string; id: string; level?: number; spend?: boolean; versus?: boolean; /** Taken back; kept for its id (the slot may be spent already). */ undone?: boolean }
+
+type Live = Pick<SheetLive, 'recordRiders' | 'slotsOnCast'>;
+
+/** What the rider adds to this roll: a smite's dice by its slot's level and the target's type. */
+export const riderAdds = (option: RiderOption, sheet: FifthEditionCharacterData | undefined, level: number | undefined, targetType: string | undefined, versus?: boolean) =>
+  riderDamage(option.name, option.rider, sheet, { slotLevel: level ?? option.slotLevel ?? option.rider.slot?.fromLevel, targetType, versus });
+
+export interface RiderState {
+  /** Off when nothing can be picked: no slot left, used this turn, not the own turn. */
+  on: boolean;
+  noSlot: boolean;
+  /** The slot levels to choose from; null where the sheet cannot say (no live, no slot). */
+  levels: Array<{ level: number; left: number }> | null;
+  /** The level of the pick, else the one Add would take. */
+  level?: number;
+  /** "+2d8" as it goes on the roll, and its type. */
+  dice: string | null;
+  type: DerivedAttack['damageType'] | null;
+  /** Its slot is saved already: the roll was refused, or its answer got lost. */
+  spent: boolean;
+  /** The line under the name, in yellow where it says why the switch is off. */
+  fact?: string;
+  warning?: string;
+}
+
+export function riderState(option: RiderOption, { sheet, live, targetType, pick, spentPick, used }: {
+  sheet?: FifthEditionCharacterData; live?: Live; targetType?: string; pick?: Pick_; spentPick?: Pick_; used: string | null;
+}): RiderState {
+  const { slot } = option.rider;
+  const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
+  // Where the roll spends, the levels with a slot left; by hand every level the sheet has.
+  const levels = slot && sheet && live?.recordRiders ? castLevels(sheet, slot.fromLevel).filter((l) => mode === 'leave' || l.left > 0) : null;
+  const noSlot = !!slot && !spentPick && (levels ? levels.length === 0 : option.slotLevel === undefined);
+  const kept = pick ?? spentPick;
+  const level = kept?.level ?? levels?.[0]?.level ?? option.slotLevel;
+  const adds = riderAdds(option, sheet, level, targetType, kept?.versus);
+  const spent = !!kept?.spend && !!sheet?.riderUses?.some((u) => u.id === kept.id);
+  const warning = used ?? (noSlot && !pick ? 'No slot left' : undefined);
+  const left = !pick && !spentPick && !used && levels?.length ? levels.reduce((sum, l) => sum + l.left, 0) : undefined;
+  return {
+    on: !!pick && !used,
+    noSlot,
+    levels,
+    level,
+    dice: 'expression' in adds ? adds.expression.replace(/^\+/, '') : null,
+    type: 'expression' in adds ? adds.type ?? null : null,
+    spent,
+    warning,
+    fact: warning ?? (spent ? 'Slot already spent' : option.rider.oncePer === 'turn' ? 'Once per turn' : left !== undefined ? `${left} slot${left === 1 ? '' : 's'} left` : undefined),
+  };
+}
+
+/** What a damage roll's picks use of the sheet: once a turn, and the slot a smite spends. */
+export function riderSpends(added: ReadonlyArray<{ option: RiderOption; pick: Pick_ }>, turnKey: string | null) {
+  return added.flatMap(({ option, pick }) => {
+    const spend = pick.spend ? pick.level : undefined;
+    const once = option.rider.oncePer === 'turn';
+    return once || spend !== undefined ? [{ id: pick.id, name: option.name, ...(once && turnKey !== null && { turn: turnKey }), ...(spend !== undefined && { spend }) }] : [];
+  });
+}
+
+// --- A running spell's rider ---
+
+export const lacksMark = (rider: AttackRider, view: EffectView | undefined) => !!rider.reasonOff && !rider.markTargetId && !view?.marked;
+
+/** How long the rider's effect still runs, as the mock says it: "8 rounds", "58 min". */
+function riderTime(view: EffectView | undefined): string | undefined {
+  if (!view) return undefined;
+  const r = view.remainingRounds;
+  if (r === null) return effectLeft(view);
+  return r > 10 ? `${Math.ceil(r / 10)} min` : `${r} ${r === 1 ? 'round' : 'rounds'}`;
+}
+
+/** The running rider's line: in yellow why it is off, else the marked creature or the time left. */
+export function riderFact(rider: AttackRider, view: EffectView | undefined, { on, held, refused, markName }: { on: boolean; held: boolean; refused?: string | null; markName?: string }): { text?: string; warning: boolean } {
+  const off = held ? HELD : refused
+    ?? (lacksMark(rider, view) && rider.reasonOff !== RIDER_OFF_NO_TARGET ? (on ? 'On, no mark yet' : 'No mark yet') : !on && !view?.marked ? rider.reasonOff : undefined);
+  if (off) return { text: off, warning: true };
+  return { text: view?.marked ? 'Marked.' : markName ?? riderTime(view), warning: false };
+}
+
+/** What an option does while on; in yellow, after it, why it is off. */
+export function optionParts(offer: Pick<AttackOptionOffer, 'toHit' | 'damage' | 'reckless'>): string[] {
+  return [
+    ...(offer.toHit ? [`${signed(offer.toHit)} to hit`] : []),
+    ...(offer.damage ? [`${signed(offer.damage)} damage`] : []),
+    ...(offer.reckless ? ['Advantage', 'Attacks on you too', 'Until your next turn'] : []),
+  ];
+}
