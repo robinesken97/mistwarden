@@ -8,7 +8,7 @@
  * cells) without being brittle about styling.
  */
 
-import { TOKEN_HUES, hueColour } from '@/utils/tokenColours';
+import { TOKEN_RING_HUES, hueColour } from '@/utils/tokenColours';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { drawGrid, gridLookOf, gridStroke, GRID_LOOK_DEFAULT } from '../layers/drawGrid';
 import { cellCentre, cellOnMap } from '@/utils/tokenCentre';
@@ -426,15 +426,50 @@ describe('drawTokens', () => {
     drawTokens(ctx, baseTokenState({ tokens: [veiled], tokenImages: new Map([['v', fakeImage]]), isGM: false }), viewport3x3);
     expect(count(ctx, 'drawImage')).toBe(0);
     expect(ctx.calls.filter((c) => c.method === 'fillText' && c.args[0] === '?')).toHaveLength(1);
-    expect(placeholderColor(veiled)).toBe(hueColour(TOKEN_HUES.object));
+    expect(placeholderColor(veiled)).toBe(hueColour(TOKEN_RING_HUES.object));
   });
 
   it('keeps an obscured token\'s own colour for the DM, who sees it as it is', () => {
     // The grey the table sees comes from the mask (no kind, no disposition),
     // not from the flag, so the GM's lettered circle stays blue for a
     // character and red for a hostile.
-    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.PLAYER }))).toBe(hueColour(TOKEN_HUES.player));
-    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.NPC, disposition: TokenDisposition.HOSTILE }))).toBe(hueColour(TOKEN_HUES.hostile));
+    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.PLAYER }))).toBe(hueColour(TOKEN_RING_HUES.player));
+    expect(placeholderColor(makeToken('v', { obscured: true, type: TokenType.NPC, disposition: TokenDisposition.HOSTILE }))).toBe(hueColour(TOKEN_RING_HUES.hostile));
+  });
+
+  it('draws a token without a picture as the sketch: a ring a sixth of the radius, the letter 16 of 18', () => {
+    const ctx = makeMockCtx();
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('v', { name: 'Vex', imageUrl: '' })] }), viewport3x3);
+    const radii = ctx.calls.filter((c) => c.method === 'arc').map((c) => c.args[2] as number);
+    const disc = radii[0];
+    expect(radii).toContain(disc - disc / 12);
+    expect(ctx.font).toBe(`bold ${Math.max(12, disc * (16 / 18))}px 'Inter', system-ui, sans-serif`);
+  });
+
+  it('paints a letter in the ink on the sketch\'s disc', () => {
+    const ctx = makeMockCtx();
+    const letters: string[] = [];
+    ctx.fillText = (text: string) => { letters.push(`${text} ${String(ctx.fillStyle)}`); };
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('v', { name: 'Vex', imageUrl: '' })] }), viewport3x3);
+    expect(ctx.calls.filter((c) => c.method === 'fill').map((c) => c.fillStyle)).toContain('rgb(32, 32, 30)');
+    expect(letters).toContain('V rgb(236, 235, 232)');
+  });
+
+  it('rings a picture token in the lighter hue of its disposition, in every display mode', () => {
+    for (const [disposition, colour] of [
+      [TokenDisposition.HOSTILE, 'rgb(244 129 129)'], [TokenDisposition.FRIENDLY, 'rgb(29 181 85)'], [TokenDisposition.NEUTRAL, 'rgb(251 191 36)'],
+    ] as const) {
+      for (const displayMode of ['pog', 'top-down', 'full-art']) {
+        const ctx = makeMockCtx();
+        const painted: unknown[] = [];
+        ctx.stroke = () => { painted.push(ctx.strokeStyle); };
+        ctx.fillRect = () => { painted.push(ctx.fillStyle); };
+        drawTokens(ctx, baseTokenState({
+          tokens: [makeToken('a', { disposition, displayMode } as Partial<Token>)], tokenImages: new Map([['a', fakeImage]]),
+        }), viewport3x3);
+        expect(painted, `${displayMode} ${disposition}`).toContain(colour);
+      }
+    }
   });
 
   it('draws the drag ghost from cached art only when the token has an address', () => {
