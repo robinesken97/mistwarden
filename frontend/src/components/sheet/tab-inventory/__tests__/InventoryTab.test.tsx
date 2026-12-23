@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { api } from '@/services/api';
 import { aldric, character } from '../../__tests__/fixtures';
 import Sheet from '../../Sheet';
 
@@ -29,10 +30,10 @@ const fake = (over: Partial<SheetLive> = {}) => ({
   ...over,
 } as unknown as SheetLive);
 
-function show({ live, data = gear, track = true, onRoll }: { live?: SheetLive; data?: object; track?: boolean; onRoll?: () => void } = {}) {
+function show({ live, data = gear, track = true, onRoll, campaignId = null }: { live?: SheetLive; data?: object; track?: boolean; onRoll?: () => void; campaignId?: string | null } = {}) {
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <Sheet character={character(data)} live={live} onRoll={onRoll} trackEncumbrance={track} />
+      <Sheet character={character(data, { campaignId })} live={live} onRoll={onRoll} trackEncumbrance={track} />
     </QueryClientProvider>,
   );
   fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
@@ -165,6 +166,17 @@ describe('Inventory tab', () => {
     expect(panel.querySelector('[data-recharge-tag]')).toBeNull();
     open('Greatsword');
     expect(screen.queryByRole('combobox', { name: 'Quantity of Greatsword' })).toBeNull();
+  });
+
+  it('ends a linked SRD item with its text and the SRD\'s short name', async () => {
+    const item = { id: 'i1', name: 'Ring of Jumping', source: 'srd', campaignId: null, kind: 'ring', properties: [], updatedAt: '2026-12-22', description: 'A ring that helps you jump.' };
+    vi.spyOn(api, 'listCampaignItems').mockResolvedValue([item] as never);
+    vi.spyOn(api, 'getCampaignItem').mockResolvedValue(item as never);
+    const panel = show({ campaignId: 'k1', data: { ...gear, inventory: [{ name: 'Ring of Jumping', libraryItemId: 'i1' }] } });
+    open('Ring of Jumping');
+    expect(await within(panel).findByText('A ring that helps you jump.')).toBeInTheDocument();
+    expect(panel.textContent).toContain('Source: SRD 5.1');
+    vi.restoreAllMocks();
   });
 
   it('puts a heart after a healing potion\'s dice', () => {

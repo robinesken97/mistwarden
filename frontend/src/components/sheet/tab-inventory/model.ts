@@ -80,8 +80,8 @@ export function chargesLeft(row: InventoryItem): string | undefined {
 export function rowParts(group: GroupId, inventory: readonly InventoryItem[], index: number, linked: Linked, { showWeight, open }: { showWeight: boolean; open: boolean }): MetaPart[] {
   const row = inventory[index];
   const places = equipPlaces(inventory);
-  // An opened row drops what its facts and its Place repeat.
-  const weight = !open && showWeight && row.weight ? { text: pounds(rowWeight(row)) } : undefined;
+  // An opened row drops what its facts and its Place repeat. A charged item's facts are its charges, so its weight stays here (the sketch's wand).
+  const weight = (!open || row.charges) && showWeight && row.weight ? { text: pounds(rowWeight(row)) } : undefined;
   const fact = placeFact(row, linked, equipSlotUse(row).hands === 2);
   if (group === 'attuned') return [{ text: attunedState(row, linked) }, ...(fact ? [fact] : [])];
   const charges = open ? undefined : chargesLeft(row);

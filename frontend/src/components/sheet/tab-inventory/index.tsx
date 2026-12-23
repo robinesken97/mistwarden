@@ -73,14 +73,14 @@ function partNodes(row: InventoryItem, parts: MetaPart[]): ReactNode[] {
 /** An item's charges as the sketch's dots, the ones left first: pressed, a dot spends it and those after it, or gives it back. */
 function ChargeDots({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet: (used: number) => void }) {
   return (
-    <span role="group" aria-label={`${name} charges`} className="inline-flex flex-wrap items-center gap-1.5">
+    <span role="group" aria-label={`${name} charges`} className="flex flex-wrap items-center gap-1.5">
       {Array.from({ length: uses.max }, (_, i) => {
         const left = i < uses.max - uses.used;
         return (
           <button key={i} type="button" aria-pressed={!left} aria-label={`${name}: charge ${i + 1} of ${uses.max}`}
             onClick={() => onSet(left ? uses.max - i : uses.max - i - 1)}
-            // The finger's target is the dot's share of the row (16 by 34 px), as a slot head's dots are.
-            className={cn('relative block size-2.5 min-h-0! min-w-0! rounded-full after:absolute after:-inset-x-[3px] after:-inset-y-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+            // The finger's target is 44 px high and the dot's share of the row wide: ten columns of 44 px do not fit the panel.
+            className={cn('relative block size-2.5 min-h-0! min-w-0! rounded-full after:absolute after:-inset-x-[3px] after:-inset-y-[17px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
               left ? 'bg-brand' : 'shadow-[inset_0_0_0_1.5px_rgb(var(--rgb-ink)/0.3)]')} />
         );
       })}
@@ -93,7 +93,7 @@ function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemS
   const full = useQuery({ queryKey: ['campaign-item', campaignId, item.id, item.updatedAt], queryFn: () => api.getCampaignItem(campaignId, item.id) });
   if (full.isLoading) return <p className="text-ink-muted">Loading description.</p>;
   if (full.data && full.data.description === null) return <p className="text-ink-muted">Description available to the DM.</p>;
-  return full.data?.description ? <div className="prose-notes"><Markdown>{full.data.description}</Markdown></div> : null;
+  return full.data?.description ? <div className="prose-notes leading-5! text-ink-secondary!"><Markdown>{full.data.description}</Markdown></div> : null;
 }
 
 /** Coins in two steps: press a tile, then add or spend an amount of that coin. */
@@ -119,7 +119,7 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
             <>
               <span aria-hidden="true" className="flex"><UnitCoin coin={id} size={24} /></span>
               {/* From five digits a point between thousands, whatever the locale. */}
-              <span className={cn('text-base font-bold tabular-nums', CAP)}>{amount >= 10_000 ? amount.toLocaleString('de-DE') : amount}</span>
+              <span className={cn('text-base font-bold lining-nums proportional-nums', CAP)}>{amount >= 10_000 ? amount.toLocaleString('de-DE') : amount}</span>
             </>
           );
           return live ? (
@@ -265,7 +265,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     } else if (fact && /^AC | AC$/.test(fact.text)) {
       out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: fact.text.replace(/^AC | AC$/g, '') });
     }
-    if (showWeight && row.weight) out.push({ icon: <Weight aria-hidden="true" />, label: 'Weight', value: pounds(rowWeight(row)) });
+    // A charged item's weight stands on its second line (model.ts rowParts).
+    if (showWeight && row.weight && !row.charges) out.push({ icon: <Weight aria-hidden="true" />, label: 'Weight', value: pounds(rowWeight(row)) });
     const charges = readFeatureUses(row.charges);
     if (charges) {
       out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Charges', value: !live ? chargesLeft(row) : charges.max <= 10
@@ -321,14 +322,14 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       // The text stands here, not in `details.text`: the shared row puts that in a <p>, which the library's Markdown may not be in.
       (notes || link) && <div key="text">{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</div>,
       live && spots.length > 0 && (
-        <div key="place" className="flex items-center justify-between gap-3">
+        <div key="place" className="flex min-h-11 items-center justify-between gap-3">
           <span className={cn(CAP, 'font-semibold')}>Place</span>
           <Select aria-label={`Place of ${name}`} value={current} note={live.equipFoot?.(footKinds(spots, inventory))}
             optionLine={(value) => {
               const spot = spots.find((s) => s.value === value);
               return spot?.pick ? takeOffCost(inventory, pickConflict(inventory, spot.place, spot.from, spot.pick), live.equipFoot) : undefined;
             }}
-            onChange={(e) => choose(e.target.value)} className="-mr-2 w-auto text-sm text-ink-secondary! [&_svg]:size-3.5!">
+            onChange={(e) => choose(e.target.value)} className="-mr-2 w-auto gap-1.5! text-sm text-ink-secondary! [&_svg]:size-3.5!">
             {spots.map((spot) => <option key={spot.value} value={spot.value}>{spot.label}</option>)}
           </Select>
         </div>
@@ -398,7 +399,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         details={open ? {
           facts: facts(index),
           actions: actions(group, index),
-          source: link ? itemSourceTitle(link, sources.titles) : undefined,
+          // The SRD by its short name, as the sketch and the Spells tab write it.
+          source: link ? (link.source === 'srd' && (link.campaignId === null || link.baseItemId) ? 'SRD 5.1' : itemSourceTitle(link, sources.titles)) : undefined,
         } : {}}
       />
     );
@@ -460,7 +462,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
                   <i key={i} className={cn('size-2.5 rounded-full', i < groups.attuned.length ? 'bg-brand' : 'shadow-[inset_0_0_0_1.5px_rgb(var(--rgb-ink)/0.3)]')} />
                 ))}
               </span>
-              <span className={CAP}>{groups.attuned.length} of {attunementMax}</span>
+              <span className={cn(CAP, 'self-baseline')}>{groups.attuned.length} of {attunementMax}</span>
             </span>
           )}
         >
