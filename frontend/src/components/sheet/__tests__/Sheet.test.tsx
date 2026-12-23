@@ -143,16 +143,16 @@ describe('Sheet', () => {
   it('switches between the form and the own sheet, for that form only', () => {
     const sheet = (effectId?: string) => <Sheet character={inForm(effectId)} form={bear} live={{} as never} />;
     const view = render(sheet());
-    const name = () => screen.getByRole('heading', { level: 2 }).textContent;
-    expect(name()).toBe('Brown Bear');
+    const onForm = () => screen.queryByText('Human') === null;
+    expect(onForm()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'own page' }));
-    expect(name()).toBe('Aldric');
+    expect(onForm()).toBe(false);
     // The own hit points wait while the form stands.
     expect(screen.queryByRole('button', { name: /^Hit points/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'form page' }));
-    expect(name()).toBe('Brown Bear');
+    expect(onForm()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'own page' }));
     view.rerender(sheet('e2'));
-    expect(name()).toBe('Brown Bear');
+    expect(onForm()).toBe(true);
   });
 });

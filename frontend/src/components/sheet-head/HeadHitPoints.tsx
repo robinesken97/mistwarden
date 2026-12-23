@@ -42,7 +42,8 @@ export default function HeadHitPoints({ current, max, temp = 0, word, right, onP
     <div data-head-hp className="mt-[0.89375rem]">
       <div className="flex items-baseline gap-2">
         {onPress || buttonProps ? (
-          <button type="button" aria-label={said} {...buttonProps} onClick={onPress ?? buttonProps?.onClick} className={cn(line, PRESS, '-mx-2 -my-1.5 px-2 py-1.5')}>
+          // With its panel open the figures stand plain (the sketch), the pointer still over them.
+          <button type="button" aria-label={said} {...buttonProps} onClick={onPress ?? buttonProps?.onClick} className={cn(line, PRESS, '-mx-2 -my-1.5 px-2 py-1.5 aria-expanded:hover:bg-transparent')}>
             {figures}
           </button>
         ) : (

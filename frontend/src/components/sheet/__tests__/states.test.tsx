@@ -1,16 +1,20 @@
 // Added for Mistwarden on 2026-12-23.
 // The behaviour of the old sheet's death, hit point, form and foot controls, kept by the new one (5d S5b).
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DEV_LIVE } from '@/pages/dev/sheet/live';
+import { useGameStore } from '@/stores/gameStore';
+import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { settle } from '@/components/character-sheets/fifth-edition/components/justShown';
 import Sheet from '../Sheet';
-import { aldric, bear, character, inForm } from './fixtures';
+import { aldric, bear, character, effect, inForm } from './fixtures';
 
 // The Attacks group asks the Item Library for its items: these renders have no query client.
 vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedItems: () => ({ linked: [] }) }));
 
 type Live = typeof DEV_LIVE;
 const live = (over: Partial<Live> = {}): Live => ({ ...DEV_LIVE, ...over });
+const aldricId = character().id;
 const down = (deathSaves = { successes: 1, failures: 2 }) => character({ ...aldric, hp: { current: 0, maximum: 44, temporary: 0 }, deathSaves });
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const none = (name: string | RegExp) => expect(screen.queryByRole('button', { name })).toBeNull();
@@ -86,6 +90,122 @@ describe('the hit point panel', () => {
   });
 });
 
+// 5d S5b, second round: what the readers of the first round found.
+describe('the hit point panel, second round', () => {
+  const open = () => fireEvent.click(button(/^Hit points/));
+  const up = (deathSaves = { successes: 0, failures: 2 }) => character({ ...aldric, deathSaves });
+
+  it('keeps left-over death save marks at hand above 0 hit points and clears them', () => {
+    const toggle = vi.fn(), clear = vi.fn();
+    render(<Sheet character={up()} live={live({ toggleDeathSave: toggle, clearDeathSaves: clear })} />);
+    open();
+    const row = screen.getByRole('group', { name: 'Death saves' });
+    fireEvent.click(within(row).getByRole('button', { name: 'Failures: 2 of 3' }));
+    expect(toggle).toHaveBeenCalledWith('failures', 1);
+    fireEvent.click(within(row).getByRole('button', { name: 'Clear' }));
+    expect(clear).toHaveBeenCalled();
+  });
+
+  it('has no death save row with empty counters, and none twice while dying', () => {
+    const view = render(<Sheet character={up({ successes: 0, failures: 0 })} live={live()} />);
+    open();
+    expect(screen.queryByRole('group', { name: 'Death saves' })).toBeNull();
+    view.unmount();
+    render(<Sheet character={down()} live={live()} />);
+    open();
+    expect(screen.queryByRole('group', { name: 'Death saves' })).toBeNull();
+  });
+
+  it('marks nothing in the head of a stable character, and corrects it in the panel', () => {
+    render(<Sheet character={down({ successes: 3, failures: 0 })} live={live()} />);
+    none(/Successes: /);
+    open();
+    expect(within(screen.getByRole('group', { name: 'Death saves' })).getByRole('button', { name: 'Successes: 3 of 3' })).toBeTruthy();
+  });
+
+  it('holds the press that follows Damage, so Stabilize cannot be hit by the same finger', () => {
+    settle.ms = 350;
+    const stabilize = vi.fn();
+    render(<Sheet character={down()} live={live({ death: { stabilize, revive: vi.fn() } })} />);
+    open();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '3' } });
+    fireEvent.click(button('Damage'));
+    fireEvent.click(button('Stabilize'), { detail: 1 });
+    expect(stabilize).not.toHaveBeenCalled();
+    settle.ms = 0;
+  });
+
+  it('sets the maximum, not in a form', () => {
+    const setMax = vi.fn();
+    const view = render(<Sheet character={character()} live={live({ setMaxHitPoints: setMax })} />);
+    open();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
+    fireEvent.click(button('Set max'));
+    expect(setMax).toHaveBeenCalledWith(50);
+    view.unmount();
+    render(<Sheet character={inForm()} form={bear} live={live()} />);
+    open();
+    none('Set max');
+    expect(screen.getByText('Damage past 0 goes to Aldric, and the form ends.')).toBeTruthy();
+  });
+
+  it('closes when the sheet becomes a form it cannot show', () => {
+    const view = render(<Sheet character={character(aldric, { campaignId: 'k1' })} live={live()} />);
+    open();
+    expect(screen.getByLabelText('Amount')).toBeTruthy();
+    view.rerender(<Sheet character={inForm()} live={live()} />);
+    expect(screen.queryByLabelText('Amount')).toBeNull();
+  });
+});
+
+describe('a form and a revival, second round', () => {
+  it('counts the own hit points against the maximum the effects give', () => {
+    act(() => useGameStore.setState({ effects: [effect('Aid', { effect: srdSpellEffect('Aid')! })] }));
+    render(<Sheet character={inForm()} form={bear} />);
+    expect(screen.getByRole('button', { name: /^Aldric, 38 \/ 49 / })).toBeTruthy();
+    act(() => useGameStore.setState({ effects: [] }));
+  });
+
+  it('offers no Revert where the form page gives none', () => {
+    render(<Sheet character={inForm()} form={bear} onRevertForm={vi.fn()} />);
+    none(/Revert/);
+  });
+
+  it('says where the form\'s hit points are changed, from the own sheet', () => {
+    render(<Sheet character={inForm()} form={bear} live={live()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Aldric, 38 / }));
+    fireEvent.click(screen.getByRole('img', { name: /^Hit points 38/ }));
+    expect(screen.getByRole('tooltip', {}).textContent).toBe('Damage goes to Brown Bear first. Change hit points there.');
+  });
+
+  it('drops the revival window when another device has revived', () => {
+    const death = { stabilize: vi.fn(), revive: vi.fn() };
+    const view = render(<Sheet character={down({ successes: 0, failures: 3 })} live={live({ death })} />);
+    fireEvent.click(button('Revive'));
+    expect(screen.getByRole('group', { name: 'Revival spells' })).toBeTruthy();
+    view.rerender(<Sheet character={character()} live={live({ death })} />);
+    view.rerender(<Sheet character={down({ successes: 0, failures: 3 })} live={live({ death })} />);
+    expect(screen.queryByRole('group', { name: 'Revival spells' })).toBeNull();
+  });
+
+  it('keeps a sent d20 and the roll button while it waits for Accept, and forgets it with the turn', () => {
+    const fight = (turnId: string) => act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: true, turnId, combatants: [{ id: 'c1', characterId: aldricId }] as never } })));
+    const state = (pending: Live['deathSave']) => live({ deathSave: pending, death: { stabilize: vi.fn(), revive: vi.fn() } });
+    const due = { due: true, roll: vi.fn(), rollByHand: vi.fn(), pending: null, dismiss: vi.fn() };
+    fight('t1');
+    const view = render(<Sheet character={down()} live={state(due)} />);
+    fireEvent.change(screen.getByLabelText('Rolled d20'), { target: { value: '14' } });
+    fireEvent.click(button('I rolled it'));
+    view.rerender(<Sheet character={down()} live={state({ ...due, due: false, pending: { text: 'Rolled 14: 1 success. Apply it?', title: '14 is a success', line: 'Death save, rolled by hand.', accept: vi.fn() } })} />);
+    expect((screen.getByLabelText('Rolled d20') as HTMLInputElement).value).toBe('14');
+    expect(button('Death save')).toBeTruthy();
+    expect(screen.getByText('14 is a success')).toBeTruthy();
+    fight('t2');
+    expect((screen.getByLabelText('Rolled d20') as HTMLInputElement).value).toBe('');
+    act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: false, turnId: undefined as never, combatants: [] } })));
+  });
+});
+
 describe('a character in a form', () => {
   it('switches the view between the form and the own sheet, and reverts', () => {
     const onRevert = vi.fn();
@@ -111,10 +231,18 @@ describe('a character in a form', () => {
 describe('the questions at the foot', () => {
   it('rolls the concentration save, lets it end, or closes without one', () => {
     const rollConSave = vi.fn(), endConcentration = vi.fn(), dismissConcentrationCheck = vi.fn();
-    render(<Sheet character={character()} live={live({ concentrationCheck: { dc: 10, damage: 9, spell: 'Bless' }, rollConSave, endConcentration, dismissConcentrationCheck })} />);
+    const ask = (concentrationMode: 'suggest' | 'manual') => <Sheet character={character()} live={live({ concentrationMode, concentrationCheck: { dc: 10, damage: 9, spell: 'Bless' }, rollConSave, endConcentration, dismissConcentrationCheck })} />;
+    const view = render(ask('suggest'));
     expect(screen.getByText(/DC 10 to keep Bless/)).toBeTruthy();
-    fireEvent.click(button('Roll CON save'));
+    // The app's save is rolled by the button: no X beside it.
+    none('Dismiss');
+    // The dice an effect adds are on the button too.
+    act(() => useGameStore.setState({ effects: [effect('Bless', { effect: srdSpellEffect('Bless')! })] }));
+    fireEvent.click(button('Roll +2 + 1d4'));
     expect(rollConSave).toHaveBeenCalled();
+    act(() => useGameStore.setState({ effects: [] }));
+    // A save rolled at the table has nothing to press: the X closes the question.
+    view.rerender(ask('manual'));
     fireEvent.click(button('Dismiss'));
     expect(dismissConcentrationCheck).toHaveBeenCalledTimes(1);
     expect(endConcentration).not.toHaveBeenCalled();
@@ -132,5 +260,71 @@ describe('the questions at the foot', () => {
     fireEvent.click(button('Accept'));
     expect(applyHeal).toHaveBeenCalled();
     expect(accept).toHaveBeenCalled();
+  });
+});
+
+// Ported from the old sheet's tests (formSheet, sheetWithoutHp, deathSaveTurn), and the views they left out.
+describe('the states as the old sheet held them', () => {
+  it('says the form and ends it without its page, and says nothing of a form left on a sheet without a campaign', () => {
+    const revert = vi.fn();
+    const view = render(<Sheet character={inForm()} onRevertForm={revert} />);
+    expect(screen.getByText('You are a Brown Bear.')).toBeTruthy();
+    expect(screen.queryByRole('group', { name: 'Which sheet' })).toBeNull();
+    fireEvent.click(button('Revert from Brown Bear'));
+    expect(revert).toHaveBeenCalled();
+    view.unmount();
+    render(<Sheet character={{ ...inForm(), campaignId: null }} onRevertForm={revert} />);
+    expect(screen.queryByText('You are a Brown Bear.')).toBeNull();
+  });
+
+  it('gives a reader of the form no Revert', () => {
+    render(<Sheet character={inForm()} form={bear} />);
+    none(/Revert/);
+  });
+
+  it('renders a sheet sent without its hit points, without a hit point line and without NaN', () => {
+    const { container } = render(<Sheet character={character({ ...aldric, hp: undefined })} live={live()} />);
+    none(/^Hit points/);
+    expect(container.textContent).not.toContain('NaN');
+  });
+
+  it('gives the game master marks, Stabilize, Revive and a proposal to accept, but not the player\'s roll', () => {
+    const accept = vi.fn(), toggle = vi.fn(), revive = vi.fn(), stabilize = vi.fn();
+    const gm = live({ toggleDeathSave: toggle, death: { stabilize, revive }, deathSave: { due: false, pending: { text: 'Rolled 14: a success.', accept }, dismiss: vi.fn() } });
+    const view = render(<Sheet character={down()} live={gm} />);
+    none('Death save');
+    expect(screen.queryByLabelText('Rolled d20')).toBeNull();
+    fireEvent.click(button('Successes: 2 of 3'));
+    fireEvent.click(button('Stabilize'));
+    fireEvent.click(button('Accept'));
+    expect(toggle).toHaveBeenCalled();
+    expect(stabilize).toHaveBeenCalled();
+    expect(accept).toHaveBeenCalled();
+    view.rerender(<Sheet character={down({ successes: 0, failures: 3 })} live={gm} />);
+    expect(button('Revive')).toBeTruthy();
+  });
+
+  it('says a failed concentration save, with End where the table does not end it itself', () => {
+    const endConcentration = vi.fn(), dismiss = vi.fn();
+    const failed = (mode: 'auto' | 'suggest') => live({ concentrationMode: mode, endConcentration, dismissConcentrationCheck: dismiss, concentrationCheck: { dc: 10, damage: 9, spell: 'Bless', result: { total: 7, passed: false } } });
+    const view = render(<Sheet character={character()} live={failed('suggest')} />);
+    expect(screen.getByText(/7 against DC 10/)).toBeTruthy();
+    fireEvent.click(button('End concentration'));
+    expect(endConcentration).toHaveBeenCalled();
+    view.rerender(<Sheet character={character()} live={failed('auto')} />);
+    expect(screen.getByText(/concentration ended/)).toBeTruthy();
+    none('End concentration');
+    fireEvent.click(button('Dismiss'));
+    expect(dismiss).toHaveBeenCalled();
+  });
+
+  it('follows the sheet while the hit point panel is open', () => {
+    const view = render(<Sheet character={character()} live={live()} />);
+    fireEvent.click(button(/^Hit points/));
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '3' } });
+    expect(screen.queryByRole('switch', { name: 'Critical hit' })).toBeNull();
+    view.rerender(<Sheet character={down()} live={live()} />);
+    expect(screen.getByRole('switch', { name: 'Critical hit' })).toBeTruthy();
+    expect((screen.getByLabelText('Amount') as HTMLInputElement).value).toBe('3');
   });
 });

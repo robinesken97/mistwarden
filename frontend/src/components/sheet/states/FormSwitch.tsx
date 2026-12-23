@@ -9,6 +9,8 @@ import { PawPrint } from 'lucide-react';
 import { INK } from '@/components/sheet-head/types';
 import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
+import { hpMaxBonus } from '@/utils/rules/effects';
+import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
@@ -17,7 +19,10 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
   const { held, stored, onOwnPage } = core;
   if (!held) return null;
   const name = stored.characterName || props.character.name;
-  const revert = props.form?.onRevert ?? props.onRevertForm;
+  // With the form's page given, its Revert decides: one without leaves a reader none.
+  const revert = props.form ? props.form.onRevert : props.onRevertForm;
+  // The own maximum as the effects give it (Aid), as on every other line of hit points.
+  const own = stored.hp && `${stored.hp.current} / ${effectiveMaxHitPoints(stored.hp.maximum, hpMaxBonus(stored, core.mods.table))}`;
   const left = props.form?.timeLeft ?? (held.permanent ? 'Permanent' : undefined);
   // Wild Shape is left as a bonus action (SRD 5.1); another form says what it comes from.
   // The ring's mark says the bonus action; the line under the title does not repeat it.
@@ -31,7 +36,7 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
           <Page on={!onOwnPage} onClick={() => onPage(false)} name={held.name} hp={`${held.current} / ${held.maximum}`}>
             <PawPrint aria-hidden="true" className={cn('size-4 shrink-0', !onOwnPage && 'text-brand-ink')} />
           </Page>
-          <Page on={onOwnPage} onClick={() => onPage(true)} name={name} hp={`${stored.hp?.current ?? 0} / ${stored.hp?.maximum ?? 0}`}>
+          <Page on={onOwnPage} onClick={() => onPage(true)} name={name} hp={own ?? '0 / 0'}>
             <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-token-player-ink text-xs font-bold text-ink">
               <span className={INK}>{[...name][0]}</span>
             </span>
@@ -39,8 +44,8 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
         </div>
       )}
       {/* The row ends with its ring: the hit points keep their own distance. */}
-      <RowGroup as="div" className="-mb-2.5">
-        <SheetRow symbol={<PawPrint aria-hidden="true" />} tone="plain" title={`You are ${/^[aeiou]/i.test(held.name) ? 'an' : 'a'} ${held.name}.`}
+      <RowGroup as="div" className="mb-0.5 [&_.row]:pb-0!">
+        <SheetRow symbol={<PawPrint aria-hidden="true" />} title={`You are ${/^[aeiou]/i.test(held.name) ? 'an' : 'a'} ${held.name}.`}
           parts={parts} {...(wild && { mark: 'bonus' as const })}
           trailing={revert && <SheetRowButton aria-label={`Revert from ${held.name}`} onClick={revert}>Revert</SheetRowButton>} />
       </RowGroup>

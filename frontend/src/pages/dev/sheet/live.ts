@@ -21,6 +21,7 @@ export const DEV_LIVE: Required<SheetLive> = {
   hitPoints: log('hitPoints'),
   setMaxHitPoints: log('setMaxHitPoints'),
   toggleDeathSave: log('toggleDeathSave'),
+  clearDeathSaves: log('clearDeathSaves'),
   markSlot: log('markSlot'),
   cast: log('cast'),
   setInnateUsed: log('setInnateUsed'),

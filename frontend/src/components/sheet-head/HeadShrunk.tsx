@@ -42,6 +42,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
   const [wrapped, setWrapped] = useState(false);
 
   // Once the figures wrap under the name, the padding has to give the air the one line gets from its height.
+  // The viewer's 24 px pill makes that line taller than the name, which stands 16 px under the head's edge.
   useLayoutEffect(() => {
     const root = box.current!;
     const measure = () => {
@@ -57,7 +58,7 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
   }, [name, hp, ac, turn, end]);
 
   return (
-    <div ref={box} data-head-shrunk className={cn('@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-1 px-4', wrapped ? 'pt-6 pb-3.5' : 'py-2')}>
+    <div ref={box} data-head-shrunk className={cn('@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-1 px-4', wrapped ? cn(viewOnly ? 'pt-2.5' : 'pt-6', 'pb-3.5') : 'py-2')}>
       {/* Under everything: the whole row opens the head, and the end slot stays its own button. */}
       <button type="button" aria-label={`Show the whole head of ${name}`} onClick={onOpen} className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
       {/* Wraps in its place, as the sketches draw it; the rest moves down only when not even the longest word fits. */}

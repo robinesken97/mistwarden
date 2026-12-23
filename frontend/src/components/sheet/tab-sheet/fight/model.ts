@@ -1,6 +1,8 @@
 // Added for Mistwarden on 2026-12-23.
 /** What the sheet tab's attacks derive, copied from AttacksList's private AttackEntry, OptionRow, RiderRow and AddRow. */
 
+import clawSlashes from './claw-slashes.svg?url';
+import fangs from './fangs.svg?url';
 import sword from './sword.svg?url';
 import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
 import { carriedSymbol, classPicture, itemSymbol } from '@/utils/libraryRowContent';
@@ -56,11 +58,14 @@ export function attackLine(attack: { range?: number | null; properties?: readonl
   return [...(distance ? [`${isMelee(attack) ? 'Melee' : 'Ranged'} ${distance}`] : []), ...rest];
 }
 
-/** The attack's glyph: a sword or a spear by name as the sheet's sketch draws them, else its item's, else a weapon's by name; an unarmed strike the monk's fist. */
+/** The attack's glyph: a sword or a spear by name as the sheet's sketch draws them, else its item's, else a weapon's by name; an unarmed strike the monk's fist; a creature's bite and claws their own, its Multiattack the crossed swords. */
 export function attackGlyph(name: string, index: number | undefined, inventory: readonly FifthEditionInventoryItem[], linked: ReadonlyArray<ItemSummary | null> | undefined, properties?: readonly string[]): string {
   const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
   const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
   const at = found >= 0 ? found : inventory.findIndex(named);
+  if (/^bite\b/i.test(name)) return fangs;
+  if (/^claws?\b/i.test(name)) return clawSlashes;
+  if (/^multiattack\b/i.test(name)) return classPicture({ name: 'fighter' })!;
   if (/sword\b|scimitar|rapier/i.test(name)) return sword;
   if (/javelin|spear\b/i.test(name)) return spear;
   // A row that says no kind (typed, unlinked) would show the Inventory's bag: before an attack it is a weapon.

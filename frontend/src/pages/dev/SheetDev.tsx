@@ -117,7 +117,7 @@ useGameStore.setState({
 const fighting = CASES.filter((c) => c.fight);
 useGameStore.getState().setCombatState({
   active: true, round: 1, currentTokenId: 'Aldric',
-  combatants: fighting.map((c) => ({ tokenId: c.character.id, mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30 } })),
+  combatants: fighting.map((c) => ({ tokenId: c.character.id, mapId: 'map', name: c.character.name, imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: c.character.id, economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: c.props?.form?.speeds.walk ?? 30 } })),
 });
 
 export default function SheetDev() {

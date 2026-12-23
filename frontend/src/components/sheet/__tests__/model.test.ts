@@ -1,3 +1,4 @@
+import type { NpcStatBlock } from '@/types';
 import { describe, expect, it, vi } from 'vitest';
 import { sheetCore } from '../model/core';
 import { headModel, type HeadInput } from '../model/head';
@@ -81,24 +82,19 @@ describe('the sheet model', () => {
     expect(dead.saves.every((s) => s.dim && !s.fail)).toBe(true);
   });
 
-  it('head: in a form its figures and no class line; the own page keeps both and rests the body\'s saves', () => {
-    const own = { character: inForm(), form: bear };
-    const shape = sheetCore(own, []);
-    expect(headModel(shape, input())).toMatchObject({ name: 'Brown Bear', type: [], hp: { current: 34, max: 34 } });
-    const page = sheetCore(own, [], true);
-    const head = headModel(page, input({ characterName: 'Row name' }));
-    expect(head).toMatchObject({ name: 'Aldric', type: ['Human', 'Paladin 5', 'Lawful Good'], hp: { current: 38, max: 44 } });
-    expect(head.saves.filter((s) => s.dim).map((s) => s.ability)).toEqual(['strength', 'dexterity', 'constitution']);
-    expect(page.onOwnPage).toBe(true);
-  });
-
-  it('head: the own page in a form dims its armour, speed, initiative and the checks the body replaces', () => {
-    const own = sheetCore({ character: inForm(), form: bear }, [], true);
-    const head = headModel(own, input());
-    expect(head.facts.filter((f) => f.dim).map((f) => f.id)).toEqual(['ac', 'speed', 'init']);
-    expect(head.abilities.filter((a) => a.dim).map((a) => a.ability)).toEqual(['strength', 'dexterity', 'constitution']);
-    const inBear = headModel(sheetCore({ character: inForm(), form: bear }, []), input());
-    expect([...inBear.facts, ...inBear.abilities].some((v) => v.dim)).toBe(false);
+  it('head: in a form the name stays and the form is the type line, with its ring and Climb', () => {
+    const printed = { creatureType: 'Large beast', challengeRating: '1' } as NpcStatBlock;
+    const form = { ...bear, printed, speeds: { ...bear.speeds, climb: 30 } };
+    const own = { character: inForm(), form };
+    const head = headModel(sheetCore(own, []), input());
+    expect(head).toMatchObject({ name: 'Aldric', type: ['Brown Bear', 'Large beast', 'CR 1'], hp: { current: 34, max: 34 } });
+    expect(head.facts.map((f) => f.word)).toEqual(['AC', 'Walk', 'Climb', 'Init.', 'Prof.']);
+    expect(head.rings.map((r) => r.label)).toContain('Wild Shape: Brown Bear');
+    const page = headModel(sheetCore(own, [], true), input({ characterName: 'Row name' }));
+    expect(page).toMatchObject({ name: 'Aldric', type: ['Human', 'Paladin 5', 'Lawful Good'], hp: { current: 38, max: 44 } });
+    expect(page.rings.map((r) => r.label)).toContain('Wild Shape: Brown Bear');
+    // Only the attacks are dimmed on the own page; the figures and saves stay.
+    expect([...page.abilities, ...page.saves].some((v) => v.dim)).toBe(false);
   });
 
   it('head: a token\'s "Concentrating" beside the sheet\'s concentration is one ring and one count', () => {

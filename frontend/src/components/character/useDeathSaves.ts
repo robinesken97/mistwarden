@@ -30,6 +30,9 @@ export interface DeathSavePending {
   text: string;
   /** Present for a proposal: applies it. */
   accept?: () => void;
+  /** A proposal for a d20 rolled: what it is ("14 is a success") and what more there is to say, for a sheet's two lines. */
+  title?: string;
+  line?: string;
 }
 
 export interface DeathSaveTurn {
@@ -61,6 +64,13 @@ export function outcomeText(change: Pick<DeathSaveChange, 'reason' | 'dead' | 's
   return `${what}${change.dead ? ', dead' : change.stable ? ', stable (regains 1 hit point after 1d4 hours)' : ''}`;
 }
 
+/** A rolled d20's proposal in two lines; `byHand` as the server's result said it (unknown after a reload, then left out). */
+function rolledWords(d20: number, change: Pick<DeathSaveChange, 'reason' | 'dead' | 'stable'>, byHand: boolean): { title: string; line: string } {
+  const what = change.reason === 'success' || change.reason === 'failure' ? `a ${change.reason}` : change.reason === 'nat20' ? 'a natural 20' : 'two failures';
+  const after = change.reason === 'nat20' ? ' Back up with 1 hit point.' : change.dead ? ' That is death.' : change.stable ? ' That makes you stable.' : '';
+  return { title: `${d20} is ${what}`, line: `Death save${byHand ? ', rolled by hand' : ''}.${after}` };
+}
+
 /** What a hit point change at 0 was: "Critical hit at 0 hit points", "Hit at 0 hit points", "Healed from 0". */
 const hpCause = (reason: DeathSaveChange['reason']) =>
   reason === 'critical' ? 'Critical hit at 0 hit points' : reason === 'healed' ? 'Healed from 0' : 'Hit at 0 hit points';
@@ -77,6 +87,8 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
   const [proposals, setProposals] = useState<DeathSaveProposalsEvent['proposals']>([]);
   // Proposals dismissed here, hidden at once; the server drops them too.
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
+  // The d20 the server last said was rolled by hand.
+  const [byHand, setByHand] = useState<number | null>(null);
   const acting = combat.active ? combat.combatants.find((c) => c.tokenId === combat.currentTokenId) : undefined;
   // Once made this turn (the server marks it in the order), not offered again until the turn moves.
   const owed = combat.active && !!combat.deathSavesOwed?.includes(characterId);
@@ -87,6 +99,7 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
     const onResult = (result: DeathSaveResultEvent) => {
       if (result.characterId !== characterId) return;
       const rolled = `Rolled ${result.d20}${result.byHand ? ' by hand' : ''}`;
+      setByHand(result.byHand ? result.d20 : null);
       // Suggest's proposal comes as `deathSave.proposals`.
       if (result.mode === 'auto') setPending({ text: `${rolled}: ${outcomeText(result)}` });
       else if (result.mode === 'manual') setPending({ text: `${rolled}: mark ${outcomeText(result)} by hand` });
@@ -125,6 +138,7 @@ export function useDeathSaves({ socket, characterId, data, mayRoll }: {
     ? {
       text: `${open.d20 !== undefined ? `Rolled ${open.d20}` : hpCause(open.change.reason)}: ${outcomeText(open.change)}. Apply it?`,
       accept: can ? () => socket!.emitDeathSaveAccept({ characterId, proposalId: open.id }) : undefined,
+      ...(open.d20 !== undefined && rolledWords(open.d20, open.change, byHand === open.d20)),
     }
     : report;
   return {

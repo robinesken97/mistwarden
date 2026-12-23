@@ -80,13 +80,11 @@ export interface AttackBlockProps {
   setAdded: (next: Pick_[] | ((now: Pick_[]) => Pick_[])) => void;
   onRollAttack?: (expression: string, purpose: string) => unknown;
   onRollDamage?: (expression: string, purpose: string, damageParts?: ReturnType<typeof attackDamageRoll>['damageParts'], twoHanded?: true) => void | Promise<boolean>;
-  /** A form or a down character: dimmed, still pressable unless `locked`. */
+  /** A form or a down character: dimmed (symbol, name, die, words), still pressable unless `locked`. */
   dim: boolean;
   locked: boolean;
   /** View only: what a switch says is read, nothing is pressed. */
   quiet: boolean;
-  /** Why this weapon is out of use (a form). */
-  reason?: string;
 }
 
 /** The sketch's 40 px die: the soft fill, a 24 px drawing in ink. */
@@ -240,8 +238,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   };
   const first = lines[0];
 
-  const facts = attackLine(attack);
-  const parts: ReactNode[] = [...facts, ...(p.reason ? [<span key="reason" className="text-warning-ink">{p.reason}</span>] : [])];
+  const parts: ReactNode[] = attackLine(attack);
   const prose = [attack.notes, ...notes.map((line) => `${line}.`)].filter(Boolean).join(' ');
   const active = [...shown.filter(isOn), ...optionRiders];
   const details: SheetDetails = {
