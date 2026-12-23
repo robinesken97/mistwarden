@@ -261,7 +261,7 @@ export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centr
       className={cn(
         'z-30 flex gap-1 p-1',
         slim
-          ? 'rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs'
+          ? cn('rounded-xl border border-float-edge shadow-lg', scrolls ? 'bg-surface' : 'bg-surface/90 backdrop-blur-xs')
           : cn(TABLE_CARD, FLOATING_CELLS, '[&_[data-on]]:bg-fill-on [&_[data-on]]:text-brand-ink [&_[data-on]]:shadow-none'),
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
         // Not for a rail that fits: its hint stands outside it, which a scrolling box would cut off.

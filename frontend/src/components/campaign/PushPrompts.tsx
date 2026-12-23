@@ -13,7 +13,7 @@
 // yet, the creature still on the map). The server checks it all again.
 // ============================================
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MoveRight } from 'lucide-react';
 import { useGameStore } from '@/stores/gameStore';
 import { targetTokenId, useCombatEvents } from '@/stores/combatEventsStore';
@@ -86,7 +86,9 @@ export const grantRequest = (c: PushCandidate, preview: boolean): ForcedMoveRequ
  * One push card. Asks the server first; shows nothing where it refuses (the invocation is not on the sheet, the
  * push is made). `push` is the socket's (services/socket.ts pushToken).
  */
-export function PushCard({ candidate, push, onDone }: {
+export function PushCard({ candidate, push, onDone, frame = (card) => card }: {
+  /** What the card stands in once there is one: a table notice. */
+  frame?: (card: ReactNode) => ReactNode;
   candidate: PushCandidate;
   push: (data: ForcedMoveRequest) => Promise<ForcedMoveAck>;
   onDone: () => void;
@@ -110,7 +112,7 @@ export function PushCard({ candidate, push, onDone }: {
   const verb = candidate.direction === 'away' ? 'Push' : 'Pull';
   return (
     <>
-      <PromptCard
+      {frame(<PromptCard
         title={candidate.source}
         icon={MoveRight}
         aria-label={`${verb} ${name}`}
@@ -122,7 +124,7 @@ export function PushCard({ candidate, push, onDone }: {
         secondary={{ label: 'Skip', onClick: onDone }}
       >
         <Hint>{pushPreview(answer.result, candidate.feet)}</Hint>
-      </PromptCard>
+      </PromptCard>)}
       {open && (
         <PushDialog token={target} mapId={candidate.mapId} origins={[caster]} push={push} grant={candidate} onPushed={onDone} onClose={() => setOpen(false)} />
       )}
@@ -149,9 +151,8 @@ export function TablePushPrompts({ userId, isGm, socket }: {
   return (
     <>
       {cards.map((c) => (
-        <TableNotice key={c.key} data-push-card>
-          <PushCard candidate={c} push={push} onDone={() => setDone((was) => new Set(was).add(c.key))} />
-        </TableNotice>
+        // Framed only once the server has said yes: an empty notice would count as a waiting card.
+        <PushCard key={c.key} candidate={c} push={push} onDone={() => setDone((was) => new Set(was).add(c.key))} frame={(card) => <TableNotice data-push-card>{card}</TableNotice>} />
       ))}
     </>
   );

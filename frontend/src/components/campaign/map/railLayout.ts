@@ -40,10 +40,14 @@ export function railFits(columns: readonly number[], cell: number, mapHeight: nu
  * for it; a phone on its side has top cards but no sheet, and there the tools
  * stay, since nothing else offers them: under Draw's strip they scroll.
  */
-export function railRoom(cover: { top: number; bottom: number }, compact: boolean, columns: readonly number[], cell: number, mapHeight: number): 'whole' | 'scroll' | 'none' {
+export function railRoom(
+  cover: { top: number; bottom: number }, compact: boolean, columns: readonly number[], cell: number, mapHeight: number,
+  /** A sheet or a notice lies over the map from below; the tab card alone does not. */
+  sheet = cover.bottom > 0,
+): 'whole' | 'scroll' | 'none' {
   if (!compact) return (cover.top > 0 || cover.bottom > 0) && mapHeight < 2 * cell ? 'none' : 'whole';
   if (railFits(columns, cell, mapHeight)) return 'whole';
-  if (cover.bottom > 0) return 'none';
+  if (sheet) return 'none';
   // A height of 0 or less is a map not yet measured.
   return mapHeight > 0 ? 'scroll' : 'whole';
 }

@@ -214,10 +214,22 @@ describe('the phone rail', () => {
     expect(rail().parentElement).toHaveStyle({ bottom: '0px' });
     expect(classesOf(rail().parentElement!)).toEqual(expect.arrayContaining(['absolute', 'top-0', 'items-center']));
     // jsdom lays nothing out, so any dock covers the whole of its map.
-    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, bottom: 338 } }); });
+    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, bottom: 338 }, sheetUp: true }); });
     expect(screen.queryByRole('navigation', { name: 'Map tools' })).toBeNull();
-    act(() => { useTableChrome.setState({ mapCover: NO_COVER }); });
+    act(() => { useTableChrome.setState({ mapCover: NO_COVER, sheetUp: false }); });
     expect(rail()).toBeInTheDocument();
+  });
+
+  it('stands in one column down to the tabs beside an open tablet sheet (820 x 1180)', () => {
+    render(<LayoutProvider compact layout="tablet"><MapCanvasOnly /></LayoutProvider>);
+    rail().parentElement!.getBoundingClientRect = () => ({ x: 0, y: 0, left: 0, top: 0, right: 820, bottom: 1180, width: 820, height: 1180, toJSON: () => ({}) });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    // The sheet's top stands 560 px up, the tabs' 74.
+    act(() => { useTableChrome.setState({ mapCover: { ...NO_COVER, top: 60, bottom: 560 } }); });
+    expect(rail()).toHaveAttribute('data-rail-columns', '2');
+    act(() => { useTableChrome.setState({ toolbarFoot: 74 }); });
+    expect(rail()).toHaveAttribute('data-rail-columns', '1');
+    act(() => { useTableChrome.setState({ mapCover: NO_COVER, toolbarFoot: null }); });
   });
 
   it('opens the grid popover beside its cell', () => {

@@ -10,6 +10,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { LayoutProvider } from '@/contexts/LayoutContext';
 import type { NowPlaying } from '@/types';
 
 vi.stubGlobal('Audio', class {
@@ -83,6 +85,17 @@ describe('the YouTube player card', () => {
     expect(card).toHaveTextContent('Night rain');
     expect(card).toHaveTextContent('YouTube · from the DM');
     unmount();
+  });
+
+  it('keeps its height free of cards on an upright phone, and gives it back', () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(218);
+    const { unmount } = render(<LayoutProvider compact layout="phone"><AtmospherePlayer /></LayoutProvider>);
+    expect(useTableChrome.getState().videoRoom).toBe(0);
+    act(() => useAtmosphereStore.getState().setNowPlaying(video, Date.now()));
+    expect(useTableChrome.getState().videoRoom).toBe(226);
+    unmount();
+    expect(useTableChrome.getState().videoRoom).toBe(0);
+    tall.mockRestore();
   });
 
   it('holds YouTube\'s own player from youtube-nocookie.com, 200 by 200, never hidden', async () => {

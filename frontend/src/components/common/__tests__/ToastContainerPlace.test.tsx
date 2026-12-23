@@ -1,0 +1,45 @@
+/** Where a notice stands at the table: in the top cards' row when it fits there on one line, else on top of the card column. */
+
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import ToastContainer from '../ToastContainer';
+import { ToastProvider, useToast } from '@/contexts/ToastContext';
+import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
+
+/** The notice's width on one line, which jsdom does not lay out. */
+const oneLine = (width: number) => vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width);
+
+function Say() {
+  const { showToast } = useToast();
+  return <button type="button" onClick={() => showToast('Someone is already standing there.', 'warning', 0)}>Say</button>;
+}
+
+function show() {
+  useTableChrome.setState({ mapCover: { ...NO_COVER, top: 60 }, headerRoom: { top: 8, left: 300, right: 700 } });
+  render(<ToastProvider><Say /><ToastContainer /></ToastProvider>);
+  act(() => screen.getByRole('button', { name: 'Say' }).click());
+  return screen.getByLabelText('Notifications');
+}
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null });
+});
+
+describe('a notice at the table', () => {
+  it('stands in the middle of the top cards’ row and takes no room in the column', () => {
+    oneLine(320);
+    expect(show().style.left).toBe('500px');
+    expect(useTableChrome.getState().toastRoom).toBe(0);
+  });
+
+  it('stands on top of the card column when one line does not fit the row, and says the room it takes', () => {
+    oneLine(500);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(54);
+    const box = show();
+    expect(box.style.left).toBe('');
+    expect(box.style.right).not.toBe('');
+    expect(useTableChrome.getState().toastRoom).toBe(62);
+  });
+});

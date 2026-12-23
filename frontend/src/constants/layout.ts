@@ -85,9 +85,15 @@ export const SIDEWAYS_SHEET_EDGES = { top: UNDER_TOP_CARDS, bottom: 'max(0.5rem,
 /** A sheet that leaves the header and the tab row in sight. */
 export const SHEET_MAX_HEIGHT_CLASS = 'max-h-[calc(100dvh-8.5rem)]';
 /** A floating player just under the header. */
-export const UNDER_HEADER_CLASS = 'top-[66px]';
+export const UNDER_HEADER_CLASS = 'top-[calc(66px+env(safe-area-inset-top))]';
 /** The atmosphere's video card: beside the rail, on a phone above the dock and the dice. */
 export const VIDEO_CARD_CLASS = `${UNDER_HEADER_CLASS} right-[74px] max-sm:top-auto max-sm:right-auto max-sm:left-2 max-sm:bottom-[calc(118px+env(safe-area-inset-bottom))]`;
+/**
+ * The column beside the rail from the tablet on: stat blocks, the waiting
+ * prompt cards and a notice with no room in the top cards' row (sketch
+ * karte/zeigen-gedraenge).
+ */
+export const CARD_COLUMN = { rem: 24, width: 'w-[24rem]', max: 'sm:max-w-[24rem]' } as const;
 /** The table's notices (death save, concentration, prompts): between the header and the tab row. */
 export const NOTICE_EDGES_CLASS =
   'top-[calc(3.5rem+env(safe-area-inset-top))] bottom-[calc(4.5rem+env(safe-area-inset-bottom))] min-[1024px]:top-[calc(4.5rem+env(safe-area-inset-top))] min-[1024px]:bottom-[max(1rem,env(safe-area-inset-bottom))]';
