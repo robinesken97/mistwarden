@@ -31,8 +31,9 @@ const Rest: FC<TabProps> = ({ data, props }) => {
             : <Dices aria-hidden="true" />}
           title="Hit Dice"
           parts={[...(pools.length > 1 && pool.className ? [<span className="capitalize">{pool.className}</span>] : []), pool.max === null ? `${pool.left} left` : `${pool.left} of ${pool.max}`, pool.die].filter(Boolean)}
-          trailing={onRoll && onSpendHitDie && pool.spendable ? (
-            <SheetRowButton aria-label={`Spend one hit die: roll ${pool.expression}`} disabled={spending.pending('hd')}
+          // A spent pool keeps its button, pale, as a spent feature does; a die the app cannot read has none.
+          trailing={onRoll && onSpendHitDie && pool.expression ? (
+            <SheetRowButton aria-label={`Spend one hit die${pool.className ? ` (${pool.className})` : ''}: roll ${pool.expression}`} disabled={!pool.spendable || spending.pending('hd')}
               onClick={() => void spending.run('hd', () => onSpendHitDie(pool.index, { expression: pool.expression, purpose: pool.purpose }))} {...sheetRoll}>
               Use
             </SheetRowButton>
@@ -40,8 +41,8 @@ const Rest: FC<TabProps> = ({ data, props }) => {
       ))}
       {onRest && (
         <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="soft" onClick={() => onRest('short')}><FlameKindling aria-hidden="true" className="size-5 text-ink-secondary" />Short rest</Button>
-          <Button type="button" variant="soft" onClick={() => onRest('long')}><Moon aria-hidden="true" className="size-5 text-ink-secondary" />Long rest</Button>
+          <Button type="button" variant="soft" onClick={() => onRest('short')}><FlameKindling aria-hidden="true" className="size-5 text-ink-secondary" /><span className="[text-box:trim-both_cap_alphabetic]">Short rest</span></Button>
+          <Button type="button" variant="soft" onClick={() => onRest('long')}><Moon aria-hidden="true" className="size-5 text-ink-secondary" /><span className="[text-box:trim-both_cap_alphabetic]">Long rest</span></Button>
         </div>
       )}
     </RowGroup>

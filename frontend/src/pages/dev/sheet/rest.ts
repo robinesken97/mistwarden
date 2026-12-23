@@ -60,8 +60,10 @@ const part: DevPart = {
       hitDice: [{ class: 'Sorcerer', die: 'd6', remaining: 0, maximum: 3 }, { class: 'Bard', die: 'd8', remaining: 5, maximum: 5 }],
       featuresAndTraits: [
         { name: 'Font of Magic', pool: { max: 3, used: 1, recharge: 'long' }, ...of('Sorcerer', 2) },
-        { name: 'Bardic Inspiration', uses: { max: 3, used: 1, recharge: 'long' }, grant: { die: 'd8' }, ...of('Bard', 1) },
+        { name: 'Bardic Inspiration', uses: { max: 3, used: 1, recharge: 'long' }, grant: { die: 8 }, ...of('Bard', 1) },
         { name: 'Portent', description: 'Roll two d20s and record the numbers.', foretold: { count: 2 }, uses: { max: 2, used: 0, recharge: 'long' }, ...of('Wizard', 2) },
+        // A text the sheet holds back: the opened row ends with its source.
+        { name: 'Draconic Resilience', description: 'See Sorcerer in the class library.', ...of('Sorcerer', 1) },
         { name: 'Stone Cunning', description: 'You know stone.', ...of('Dwarf', 1, 'species') },
         { name: 'A lucky coin', description: 'Typed by the player.', uses: { max: 1, used: 1, recharge: 'none' } },
       ],

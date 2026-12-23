@@ -1,7 +1,10 @@
 // The Sheet tab's Skills, Features, Rest and Senses (5d S2): what the old sheet did there, still done.
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import api from '@/services/api';
+import { CampaignRole, GameSystem } from '@/types';
 import Sheet from '../Sheet';
 import type { SheetProps } from '../types';
 import { aldric, character } from './fixtures';
@@ -28,9 +31,12 @@ const data = {
 };
 
 const props = { onRoll: vi.fn(), onRest: vi.fn(), onSpendHitDie: vi.fn(), onSetFeatureUses: vi.fn(), onChoicesChanged: vi.fn() };
-const show = (over: Partial<SheetProps> = props) => render(
-  <QueryClientProvider client={new QueryClient()}><Sheet character={character(data)} {...over} /></QueryClientProvider>,
+const show = (over: Partial<SheetProps> = props, sheet: object = data) => render(
+  <QueryClientProvider client={new QueryClient()}><Sheet character={character(sheet)} {...over} /></QueryClientProvider>,
 );
+/** The sheet with these features only, and the pool controls a campaign gives. */
+const withPools = (list: object[], featurePools: object, more: object = {}) =>
+  show({ ...props, live: { featurePools } as never }, { ...data, featuresAndTraits: list, ...more });
 const tab = () => within(screen.getByRole('tabpanel'));
 const skillRow = (name: string) => tab().getByText(name, { exact: true }).closest('[data-skill-row]') as HTMLElement;
 
@@ -44,6 +50,8 @@ describe('Skills', () => {
     expect(within(skillRow('Arcana')).getByRole('img', { name: 'Not proficient.' })).toBeTruthy();
     expect(skillRow('Arcana').textContent).toContain('\u22121');
     expect(skillRow('Brewing').textContent).toContain('+4');
+    // A skill of the player's own shows the class's symbol.
+    expect(skillRow('Brewing').querySelector('[data-symbol]')).toBeTruthy();
     fireEvent.click(skillRow('Athletics'));
     expect(props.onRoll).toHaveBeenCalledWith('1d20+7', 'Athletics Check');
   });
@@ -68,14 +76,82 @@ describe('Features', () => {
   });
 });
 
+describe('the controls of a feature', () => {
+  const pools = (more: object = {}) => ({ shift: vi.fn().mockResolvedValue(true), convert: vi.fn(), ...more });
+
+  it('gives a die to another character', async () => {
+    vi.spyOn(api, 'getCampaignCharacters').mockResolvedValue({ roster: [{ userId: 'u2', userName: 'B', userAvatar: null, role: CampaignRole.PLAYER, joinedAt: '', characters: [{ id: 'them', name: 'Brom', tokenImageUrl: null, gameSystem: GameSystem.FIFTH_EDITION, userId: 'u2', hp: null }] }] });
+    const send = vi.fn().mockResolvedValue(null);
+    withPools([{ name: 'Bardic Inspiration', grant: { die: 6 }, uses: { max: 3, used: 1, recharge: 'long' } }], pools({ give: { campaignId: 'c1', selfId: 'me', send } }));
+    await userEvent.click(tab().getByRole('button', { name: 'Give Bardic Inspiration' }));
+    await userEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: /Brom/ }));
+    expect(send).toHaveBeenCalledWith(0, 'Bardic Inspiration', 'them');
+  });
+
+  it('opens the forms for Wild Shape, and says why it is off in one', async () => {
+    const options = vi.fn().mockResolvedValue({ ok: true, limit: { types: ['beast'], maxCr: 0.25, noSpeeds: [] }, options: [] });
+    const shape = { held: false, busy: false, unlimited: false, options, take: vi.fn() };
+    const druid = [{ name: 'Wild Shape', uses: { max: 2, used: 0, recharge: 'short' } }];
+    const view = withPools(druid, pools({ shape }));
+    await userEvent.click(tab().getByRole('button', { name: 'Use Wild Shape' }));
+    expect(screen.getByRole('dialog').textContent).toContain('Wild Shape');
+    expect(options).toHaveBeenCalled();
+    view.unmount();
+    withPools(druid, pools({ shape: { ...shape, held: true } }));
+    expect(tab().getByRole('button', { name: 'Use Wild Shape' })).toHaveProperty('disabled', true);
+    expect(tab().getByText('In a form')).toBeTruthy();
+  });
+
+  it('makes a spell slot from the menu of Font of Magic', async () => {
+    const live = pools();
+    withPools([{ name: 'Font of Magic', pool: { max: 5, used: 2, recharge: 'long' } }], live, { spellcasting: { slots: { 1: { total: 4, expended: 0 } } } });
+    await userEvent.click(tab().getByRole('combobox', { name: 'Sorcery points and spell slots' }));
+    await userEvent.click(screen.getAllByRole('option', { name: 'Level 1 slot' })[0]!);
+    expect(live.convert).toHaveBeenCalledWith(0, 'Font of Magic', 'create', 1);
+  });
+
+  it('opens Lay on Hands on Use and spends the amount typed', async () => {
+    const live = pools();
+    withPools(features, live);
+    await userEvent.click(tab().getByRole('button', { name: 'Use Lay on Hands' }));
+    const amount = within(tab().getByRole('group', { name: 'Points of Lay on Hands' }));
+    await userEvent.type(amount.getByRole('textbox'), '5');
+    await userEvent.click(amount.getByRole('button', { name: 'Spend' }));
+    expect(live.shift).toHaveBeenCalledWith(2, 'Lay on Hands', -5, true);
+  });
+
+  it('spends a foretold roll and takes rolls by hand where nothing can be rolled', async () => {
+    const foretold = { spend: vi.fn(), set: vi.fn() };
+    show({ ...props, onRoll: undefined, foretold }, { ...data, foretoldRolls: [7, 17], featuresAndTraits: [{ name: 'Portent', foretold: { count: 2 } }] });
+    await userEvent.click(tab().getByRole('button', { name: /^Portent/ }));
+    await userEvent.click(tab().getByRole('button', { name: 'Foretold 17' }));
+    await userEvent.click(tab().getByRole('button', { name: "Use foretold 17 on someone else's roll" }));
+    expect(foretold.spend).toHaveBeenCalledWith(17);
+    expect(tab().getByRole('button', { name: 'Enter the foretold d20s by hand' })).toBeTruthy();
+  });
+});
+
 describe('Rest and senses', () => {
   it('spends a hit die and asks for a rest', () => {
     show();
-    fireEvent.click(tab().getByRole('button', { name: 'Spend one hit die: roll 1d10+2' }));
+    fireEvent.click(tab().getByRole('button', { name: 'Spend one hit die (Paladin): roll 1d10+2' }));
     expect(props.onSpendHitDie).toHaveBeenCalledWith(0, { expression: '1d10+2', purpose: 'Spend a Hit Die (Paladin)' });
     fireEvent.click(tab().getByRole('button', { name: 'Short rest' }));
     fireEvent.click(tab().getByRole('button', { name: 'Long rest' }));
     expect(props.onRest.mock.calls).toEqual([['short'], ['long']]);
+  });
+
+  it('adds up the passive scores', () => {
+    // Wisdom 12 and Intelligence 9, proficiency +3.
+    show(props, { ...data, skills: { perception: { proficient: true }, insight: {}, investigation: { proficient: true, expertise: true } } });
+    ['Perception 14', 'Insight 11', 'Investigation 15'].forEach((text) => expect(tab().getByText(text)).toBeTruthy());
+  });
+
+  it('tells two pools of hit dice apart and keeps a spent one\'s button, off', () => {
+    show(props, { ...data, hitDice: [{ class: 'Sorcerer', die: 'd8', total: '3d8', remaining: 0 }, { class: 'Bard', die: 'd8', total: '5d8', remaining: 5 }] });
+    expect(tab().getByRole('button', { name: 'Spend one hit die (Sorcerer): roll d8+2' })).toHaveProperty('disabled', true);
+    fireEvent.click(tab().getByRole('button', { name: 'Spend one hit die (Bard): roll d8+2' }));
+    expect(props.onSpendHitDie).toHaveBeenCalledWith(1, { expression: 'd8+2', purpose: 'Spend a Hit Die (Bard)' });
   });
 
   it('keeps darkvision and the proficiency groups', () => {

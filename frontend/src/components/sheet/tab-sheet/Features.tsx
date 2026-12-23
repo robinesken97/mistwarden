@@ -7,7 +7,7 @@ import Button from '@/components/ui/Button';
 import { BlockHeader } from '@/components/ui/Block';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { RowGroup } from '@/components/ui/Row';
-import { choiceDisc, optionIcon, SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { choiceDisc, optionIcon, OriginGlyph, SymbolGlyph } from '@/components/campaign/OptionIcon';
 import Markdown from '@/components/common/Markdown';
 import type { FeaturePoolActions } from '@/components/character/useFeaturePools';
 import { LearnPicker, ChoicePicker } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
@@ -139,7 +139,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
       {feature.foretold && <ForetoldRolls name={feature.name} values={foretoldValues} actions={foretold} />}
     </div>
   ) : undefined;
-  const details = body || facts.length ? { facts, actions: body, source: pointer?.library } : undefined;
+  const details = body || facts.length ? { facts, actions: body, source: pointer ? pointer.library[0].toUpperCase() + pointer.library.slice(1) : undefined } : undefined;
   const parts = [count.text, count.recharge, control?.part].filter((part): part is string => !!part);
   return (
     <>
@@ -157,12 +157,16 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
   const readable = useLibraryReadable(campaignId);
   const chip = !!group.library && group.kind !== 'Feat' && readable;
   const panel = `origin-${group.key}`;
+  // The symbol inline before the word, cut to its ink as the sketch draws it; a subclass shows its class's.
+  const title = group.kind === 'Other' ? group.name : (
+    <OriginGlyph kind={group.kind === 'Subclass' ? 'class' : HEAD_SYMBOL[group.kind]} name={group.kind === 'Subclass' ? group.ofClass ?? '' : group.name}>{group.name}</OriginGlyph>
+  );
   return (
     <>
-      <BlockHeader tone="sub" size={16} icon={group.kind === 'Other' ? undefined : glyphOf(group)} count={group.level ? `Level ${group.level}` : undefined}
+      <BlockHeader tone="sub" size={16} count={group.level ? `Level ${group.level}` : undefined}
         end={chip ? <OriginLink campaignId={campaignId} library={group.library!} owner={group.name} kind={group.kind} open={open} onToggle={() => setOpen(!open)} panelId={panel} />
           : group.kind === 'Other' ? 'Typed by hand' : group.kind === 'Feat' ? 'Feat' : undefined}>
-        {group.name}
+        {title}
       </BlockHeader>
       {open && chip && <div id={panel} className="mb-3 text-sm leading-5 text-ink"><PointerText campaignId={campaignId} library={group.library!} owner={group.name} sentence={`See ${group.name} in the ${group.library}.`} /></div>}
     </>
@@ -170,7 +174,7 @@ function GroupHead({ group, campaignId }: { group: FeatureGroup; campaignId: str
 }
 
 const Features: FC<TabProps> = ({ data, live, openRow, props }) => {
-  const { character, onSetFeatureUses, onChoicesChanged, foretold, onRoll } = props;
+  const { character, onSetFeatureUses, onChoicesChanged, foretold } = props;
   const campaignId = character.campaignId ?? null;
   const features = collectSheetFeatures(data);
   const origins = originNames(data);
@@ -190,7 +194,7 @@ const Features: FC<TabProps> = ({ data, live, openRow, props }) => {
   const shared: Shared = {
     campaignId, foretoldValues: foretoldRolls(data), openRow, onChoose: choose, spellcasting: data.spellcasting, choices,
     // Someone who only looks at the sheet gets no control at all.
-    foretold: onRoll ? foretold : undefined, onSetUses: onSetFeatureUses, poolActions: live?.featurePools,
+    foretold, onSetUses: onSetFeatureUses, poolActions: live?.featurePools,
   };
   return (
     <>
