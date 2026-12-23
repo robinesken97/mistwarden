@@ -89,7 +89,7 @@ if (ONLY === 'roster' && STATE === 'filled') {
 
 /** The open session began 95 minutes before the page. */
 const STARTED = new Date(Date.now() - 95 * 60_000).toISOString();
-const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End Session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }], skip: [{ name: 'Next Turn' }], start: [{ name: 'Start Combat' }] };
+const SESSION_STEPS: Record<string, Array<{ name: string; row?: string }>> = { end: [{ name: 'End session' }], add: [{ name: 'Add Combatant' }], endCombat: [{ name: 'End combat' }], skip: [{ name: 'Next Turn' }], start: [{ name: 'Start Combat' }] };
 
 function Initiative() {
   usePress(OPEN && SESSION_STEPS[OPEN] ? SESSION_STEPS[OPEN] : null);

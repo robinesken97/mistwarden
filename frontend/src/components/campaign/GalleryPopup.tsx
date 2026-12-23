@@ -2,7 +2,7 @@
 /**
  * Opens a gallery picture on a player's screen the moment the GM shows it to
  * them (`gallery.shown`), and closes it when the GM hides it again. Shown
- * pictures stay in the Gallery panel; this only announces a new one, so a
+ * pictures stay in Handouts; this only announces a new one, so a
  * reload does not open it again.
  */
 

@@ -218,3 +218,19 @@ it('reads the lists again after a reconnect, and a player meets no renamed folde
   await screen.findByRole('button', { name: 'Open Cellar' });
   expect(document.body.innerHTML).not.toMatch(/Renamed|Secret Cult|Ambush/);
 });
+
+// The server dates a shared note for a player by the day it was shown, and an edit leaves that date.
+it('reads the open lore note again after a reconnect, though the date in its row stays', async () => {
+  role = 'PLAYER';
+  const row = { ...LORE, updatedAt: '2026-10-16T12:00:00Z', shownAt: '2026-10-16T12:00:00Z' };
+  m(api.listNotes).mockResolvedValue({ notes: [row], folders: ['Ambush'] });
+  const client = new QueryClient();
+  const panel = () => <QueryClientProvider client={client}><HandoutsPanel /></QueryClientProvider>;
+  const view = render(panel());
+  fireEvent.click(await screen.findByRole('button', { name: 'Open Tale' }));
+  await screen.findByText('Once upon a time.');
+  m(api.getNote).mockResolvedValue({ note: { ...row, content: 'The DM rewrote it.' } });
+  joinedEpoch = 2;
+  view.rerender(panel());
+  expect(await screen.findByText('The DM rewrote it.')).toBeInTheDocument();
+});

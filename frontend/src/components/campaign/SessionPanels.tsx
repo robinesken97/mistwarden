@@ -22,7 +22,6 @@ import { useEffect } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
-import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
 import { type SessionTab } from './sessionTabs';
@@ -31,8 +30,8 @@ import HandoutsPanel from './HandoutsPanel';
 import VibeTracker from './VibeTracker';
 import InitiativeTracker from './InitiativeTracker';
 import SessionControls from './SessionControls';
-import SessionHistory from './SessionHistory';
 import PersonalNotes from './PersonalNotes';
+import { useCampaign } from '@/contexts/CampaignContext';
 import type { ChatMessageBroadcast } from '@/types';
 
 /**
@@ -61,16 +60,17 @@ function useUnreadChatCount() {
 
 export default function SessionPanels() {
   const activeTab = useGameStore((s) => s.sessionTab);
-  const compact = useCompactLayout();
   // The panel head's place for Handouts' list toggle, while its tab is the one shown.
   const handoutsHead = useTableChrome((s) => (s.panelHeader?.tab === 'handouts' ? s.panelHeader.el : null));
+  // And for the refresh button of Notes' Sessions.
+  const notesHead = useTableChrome((s) => (s.panelHeader?.tab === 'notes' ? s.panelHeader.el : null));
   useUnreadChatCount();
+  // The Session tab is the DM's (sessionTabs): no panel for anyone else.
+  const isGM = useCampaign().userRole === 'GM';
 
   /** What a panel is: a tab panel named by its tab, in the column, the dock or the top bar. */
   const panel = (tab: SessionTab) => ({ role: 'tabpanel', 'aria-labelledby': `session-tab-${tab}` });
 
-  // Content starts under the panel's 16 px title on every layout; narrow ones keep a little less room above and below.
-  const pad = compact ? 'px-4 py-2' : 'p-4';
   // A panel that scrolls inside itself clips what is taller than it: the
   // four not shown stay in the page, only invisible, and one taller than the
   // sheet made the sheet itself scroll on past its content, whichever tab was
@@ -105,12 +105,10 @@ export default function SessionPanels() {
       <div
         id="session-tabpanel-notes"
         {...panel('notes')}
-        className={cn(
-          'absolute inset-0', pad, clipped,
-          activeTab === 'notes' ? 'animate-fade-in' : 'invisible'
-        )}
+        // No padding of its own: the tabs' band runs from edge to edge, and each tab brings its own.
+        className={cn('absolute inset-0', clipped, activeTab === 'notes' ? 'animate-fade-in' : 'invisible')}
       >
-        <PersonalNotes />
+        <PersonalNotes headSlot={notesHead} />
       </div>
 
       <div
@@ -123,21 +121,18 @@ export default function SessionPanels() {
         <HandoutsPanel headSlot={handoutsHead} />
       </div>
 
-      <div
-        id="session-tabpanel-session"
-        data-tour="panel-session"
-        {...panel('session')}
-        className={cn(
-          'absolute inset-0 p-4 overflow-y-auto scroll-py-u8 space-y-4',
-          activeTab === 'session' ? 'animate-fade-in' : 'invisible'
-        )}
-      >
-        <VibeTracker />
-        {/* SessionControls renders nothing for players */}
-        <SessionControls />
-        {/* Everyone: the notes the GM wrote when each session ended */}
-        <SessionHistory />
-      </div>
+      {isGM && (
+        <div
+          id="session-tabpanel-session"
+          data-tour="panel-session"
+          {...panel('session')}
+          // No top padding: the first group head brings its own air.
+          className={cn('absolute inset-0 px-4 pb-4 overflow-y-auto scroll-py-u8', activeTab === 'session' ? 'animate-fade-in' : 'invisible')}
+        >
+          <SessionControls />
+          <VibeTracker />
+        </div>
+      )}
     </>
   );
 }

@@ -4,10 +4,11 @@
 // Add to notes. The server reads only what the player could see (routes/campaignAi.ts).
 
 import { useId, useState } from 'react';
-import { FileText, MessagesSquare } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import api from '@/services/api';
-import { OnOff, ROW, RowLabel } from '@/components/ui/SettingsBlocks';
-import { AiHelpPanel, AiOffNotice, AiTrigger, useAiHelpStatus } from './AiHelp';
+import Button from '@/components/ui/Button';
+import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { AiHelpPanel, AiOffNotice, unavailableReason, useAiHelpStatus } from './AiHelp';
 
 interface Props {
   campaignId: string;
@@ -25,15 +26,19 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
   const [useLog, setUseLog] = useState(true);
   const offId = useId();
   if (failed) return null;
+  const off = unavailableReason(status);
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex min-h-11 items-center">
-        <AiTrigger label="Summarize session" status={status} open={open} onToggle={() => setOpen((o) => !o)} describedBy={offId} />
-      </div>
+      {!open && (
+        <Button variant="soft" icon={Sparkles} className="mt-4 w-full [&>svg]:size-[1.125rem] [&>svg]:text-brand-ink" disabled={!status || off !== null} aria-expanded={false} aria-describedby={off ? offId : undefined} onClick={() => setOpen(true)}>
+          Summarize session
+        </Button>
+      )}
       <AiOffNotice status={status} id={offId} />
       {open && status && status.serverEnabled && status.allowed && (
         <AiHelpPanel
+          inline
           title="Summarize session"
           status={status}
           writeLabel="Write summary"
@@ -46,16 +51,13 @@ export default function SessionSummaryHelp({ campaignId, noteId, beforeWrite, on
           onClose={() => setOpen(false)}
           privacy="the text of your notes for this session and the chat and dice log lines you could see, as switched on above. Nothing else."
         >
-          <p className="text-sm text-ink-muted">What goes in</p>
-          <div className="-mt-3">
-            <div className={ROW}>
-              <RowLabel label={<span className="flex items-center gap-2"><FileText className="size-4 text-ink-muted" aria-hidden="true" />Your notes for this session</span>} hint="What you wrote in this note" />
+          <div className="row-list">
+            <SettingsRow label="Your notes for this session" hint="What you wrote in this note.">
               <OnOff label="Your notes for this session" checked={useNotes} onChange={setUseNotes} />
-            </div>
-            <div className={ROW}>
-              <RowLabel label={<span className="flex items-center gap-2"><MessagesSquare className="size-4 text-ink-muted" aria-hidden="true" />Chat and dice log you could see</span>} hint="Only what was visible to you, no DM secrets" />
+            </SettingsRow>
+            <SettingsRow label="Chat and dice log you could see" hint="Only what was visible to you, no DM secrets.">
               <OnOff label="The session's chat and dice log you could see" checked={useLog} onChange={setUseLog} />
-            </div>
+            </SettingsRow>
           </div>
         </AiHelpPanel>
       )}

@@ -64,7 +64,8 @@ export interface MenuRowProps {
   keepOpen?: boolean;
   tour?: string;
   title?: string;
-  tone?: 'plain' | 'brand';
+  /** 'danger': a way out, in red (Leave campaign). */
+  tone?: 'plain' | 'brand' | 'danger';
   expanded?: boolean;
 }
 
@@ -83,11 +84,11 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
       className={cn(
         'flex w-full items-center gap-3 min-h-10 pointer-coarse:min-h-11 px-4 text-left text-sm',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-        tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink',
+        tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink',
         pressed && 'font-semibold',
       )}
     >
-      {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
+      {Icon && <Icon className={cn('w-4 h-4 shrink-0', tone === 'danger' ? 'text-danger-ink' : tone === 'brand' || pressed ? 'text-brand-ink' : 'text-ink-muted')} aria-hidden="true" />}
       <span className="flex-1 truncate">{label}</span>
       {more && <ChevronRight className="w-4 h-4 shrink-0 text-ink-muted" aria-hidden="true" />}
     </button>

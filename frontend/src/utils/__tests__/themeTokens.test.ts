@@ -182,7 +182,6 @@ describe('themed surfaces use semantic tokens', () => {
       '/src/components/assets/AssetUploadModal.tsx': ['text-stone-gray/40'],
       '/src/components/campaign/CampaignImportDialog.tsx': ['text-brand-ink/50'],
       '/src/components/campaign/LibraryControls.tsx': ['text-brand-ink/30'],
-      '/src/components/campaign/GalleryPanel.tsx': ['text-warm-gray/40'],
       '/src/components/campaign/MapCanvas.tsx': ['text-brand-ink/30'],
       '/src/components/campaign/PersonalNotes.tsx': ['text-warm-gray/40'],
       '/src/pages/AssetLibraryPage.tsx': ['text-stone-gray/30'],

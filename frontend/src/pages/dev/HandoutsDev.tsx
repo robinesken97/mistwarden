@@ -14,17 +14,12 @@
 //   ?menu=add|row|folder|who             a menu open
 //   ?dialog=who|rename|move|remove|add|big    a window open
 //   ?theme=cozy-default                  a light theme
-//   ?old=pictures|documents              today's panel, with the same data
 // ============================================
 
 import { useState } from 'react';
-import { BookOpen, ChevronDown, Images, PanelLeftClose } from 'lucide-react';
+import { ChevronDown, Images, PanelLeftClose } from 'lucide-react';
 import { PanelHeader } from '@/components/ui/PanelHeader';
-import { InPanelContext, PanelCloseContext, PanelTabsContext } from '@/components/ui/SlideOver';
-import { wideTabSubtitle } from '@/components/campaign/sessionTabs';
-import GalleryPanel from '@/components/campaign/GalleryPanel';
 import HandoutsPanel from '@/components/campaign/HandoutsPanel';
-import CampaignDocumentsPanel from '@/components/documents/CampaignDocumentsPanel';
 import { SHEET_WIDTH } from '@/components/campaign/compact/BottomSheet';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { CampaignContext } from '@/contexts/CampaignContext';
@@ -70,8 +65,6 @@ const find = (selector: string) => waitFor(() => document.querySelector<HTMLElem
 const press = async (name: string) => { (await waitFor(() => button(name)))?.click(); await wait(250); };
 const contextMenu = (el: Element | null) => el?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
 
-const OLD = QUERY.get('old');
-
 function Frame() {
   const compact = useMediaQuery(COMPACT_LAYOUT_QUERY);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -109,29 +102,20 @@ function Frame() {
         aria-label="Handouts"
         className={cn('flex min-h-0 flex-col overflow-hidden border-float-edge bg-surface', compact ? cn('finger-controls h-[calc(100%-4rem)] rounded-t-2xl border-t', SHEET_WIDTH) : 'h-full w-96 rounded-2xl border')}
       >
-        {/* The Documents tab draws its own head, inside the contexts below. */}
-        {OLD !== 'documents' && <PanelHeader
+        <PanelHeader
           className="border-b border-hairline"
           icon={Images}
-          title={OLD ? 'Gallery' : 'Handouts'}
-          subtitle={OLD ? undefined : PLAYER ? 'What the DM shows you' : 'What you show your players'}
+          title="Handouts"
+          subtitle={PLAYER ? 'What the DM shows you' : 'What you show your players'}
           actions={<>
             <div ref={setSlot} className="flex shrink-0 items-center gap-1" />
             <button type="button" aria-label="Fold panel" title="Fold panel" className="touch-hit inline-flex size-10 shrink-0 items-center justify-center rounded-[12px] text-ink-secondary hover:bg-ink/5 hover:text-ink">
               {compact ? <ChevronDown className="size-4" aria-hidden="true" /> : <PanelLeftClose className="size-4" aria-hidden="true" />}
             </button>
           </>}
-        />}
-        <div className={cn('min-h-0 flex-1', OLD === 'documents' && 'flex flex-col')}>
-          {OLD === 'pictures' ? <GalleryPanel /> : OLD === 'documents' ? (
-            <InPanelContext.Provider value={true}>
-              <PanelCloseContext.Provider value="fold">
-                <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('handouts', !PLAYER), icon: BookOpen, tabs: null }}>
-                  <CampaignDocumentsPanel isOpen onClose={() => {}} campaignId={CAMPAIGN_ID} isGM={!PLAYER} />
-                </PanelTabsContext.Provider>
-              </PanelCloseContext.Provider>
-            </InPanelContext.Provider>
-          ) : <HandoutsPanel headSlot={slot} />}
+        />
+        <div className="min-h-0 flex-1">
+          <HandoutsPanel headSlot={slot} />
         </div>
       </section>
     </div>

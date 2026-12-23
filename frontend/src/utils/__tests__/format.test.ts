@@ -170,4 +170,9 @@ describe('formatDuration', () => {
       ['<1m', '<1m', '1m', '1m', '2m', '1h', '1h 1m', '2h 2m', '24h'],
     );
   });
+
+  it('spaces number and unit in words', () => {
+    expect([10_000, 45 * 60_000, 3 * 3_600_000, 13_200_000].map((ms) => formatDuration(ms, 'words'))).toEqual(
+      ['<1 min', '45 min', '3 h', '3 h 40 min']);
+  });
 });

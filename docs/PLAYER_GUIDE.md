@@ -147,7 +147,7 @@ On a computer, or a tablet held sideways, the page has three main areas, describ
 - A character with hit points on its sheet shows a bar on its card, with the current and maximum beside it. On your own character you can also change them: type the new number into the field (Enter or tapping elsewhere sets it, Escape keeps the old one), or use **−1** and **+1** beside it. Your DM can do this on every character. A typed number is what your hit points are, and your temporary hit points stay as they are. **−1** is damage, so in 5E and Fantasy d20 your temporary hit points go first, and your hit points stop at 0. A Horror d100 character's hit points go below 0 when the damage is more than is left, since its rules keep track of the number
 - Click a character to read its sheet. Right-click one for a menu (on a touch screen, press and hold it): **View Character Sheet** for anyone's character, and for your own **Roll...**, **Temporary HP...** (see [Temporary hit points](#temporary-hit-points)), **Edit Character Sheet** and **Remove from Campaign**, which takes the character out of the campaign and keeps it in your library
 - If you're curious about your fellow adventurers, it's all here
-- **Leave Campaign** at the top of the tab, which takes you out of the campaign after asking (see [Leaving a campaign](#leaving-a-campaign)), and **About Mistwarden**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
+- **About Mistwarden**, which shows the credits for the game rules the sheets use (see [Credits](USER_GUIDE.md#credits))
 
 ### Center — The Map
 This is the battle map. During a session, you'll see your token here and can move it: press the mouse button on it, move it to where it should go and let go ([Moving Your Token](#moving-your-token)); a click only selects it. On a tablet or a phone, see [On a touch screen](#on-a-touch-screen). The rail on its right edge zooms and fits the view, and you move the view by dragging an empty part of the map ([Moving Around the Map](USER_GUIDE.md#moving-around-the-map)). The map may be a picture your DM uploaded or one they drew in Mistwarden; it works the same either way. When the DM saves a change to the map you are on, its picture changes where you are: your view, and a token you are carrying, stay as they were.
@@ -156,16 +156,15 @@ This is the battle map. During a session, you'll see your token here and can mov
 A tabbed panel — click a tab to switch between:
 - **Log** — Talk to everyone and roll your dice (an unread badge shows on the tab when messages arrive while you're on another tab)
 - **Initiative** — See the turn order during combat
-- **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes))
+- **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes)) and, on its **Sessions** tab, the past sessions
 - **Handouts** — Pictures, documents and lore your DM shows you (see [Handouts](#handouts))
-- **Session** — The time of day and past sessions (the Live / Paused chip is in the top bar)
 
 ### The Top Bar
 The top bar shows:
-- **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and a sun icon when a time of day is set
+- **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and, when a time of day is set, a sun icon with its name
 - A connection status, only while the page is connecting or disconnected, with **Retry**
 - **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
-- **⋯**, with **Tour** (a guided tour of your token, the log and your character sheet: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**; on a tablet or phone it also holds **Keyboard shortcuts**
+- **⋯**, with **Tour** (a guided tour of your token, the log and your character sheet: see [The guided tour](#the-guided-tour)), **Display on this device**, **Campaign info** and, unless you own the campaign, **Leave campaign**; on a tablet or phone it also holds **Keyboard shortcuts**
 
 *Screenshot pending — Campaign header with status indicators.*
 
@@ -173,7 +172,7 @@ The top bar shows:
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the page has the top bar above, a column of tabs on the left and the map with its rail of tools on the right.
 
-- The tabs are **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Library** │ **Session**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Handouts** holds the pictures, documents and lore your DM shows you.
+- The tabs are **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Library**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Handouts** holds the pictures, documents and lore your DM shows you.
 - Press the open tab again, or the panel's fold button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - The rail on the map's right edge has **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. On a short screen it becomes two columns.
 - **Grid** opens a small panel beside the rail; **Draw** opens its tools in a card left of the rail.
@@ -182,7 +181,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 ### On a phone
 
-On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the same tabs sit in a dock along the bottom (**Party**, **Initiative**, **Log**, **Notes**, **Handouts**, **Library**, **Session**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Log** counts the messages that came in while it was folded.
+On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the same tabs sit in a dock along the bottom (**Party**, **Initiative**, **Log**, **Notes**, **Handouts**, **Library**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Log** counts the messages that came in while it was folded.
 
 On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet. The map's rail on the right keeps eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
@@ -196,7 +195,7 @@ To open Mistwarden from your phone's home screen like an app, full screen, see [
 
 The **Handouts** tab holds what your DM shows you: pictures, documents (a rulebook, a page of house rules, a handout for the scene) and the world's lore as notes. The list goes by the day you were shown each entry, newest first. **All**, **Pictures** and **Documents** narrow it, and the search field finds an entry by name. Tap a picture to see it big, a note to read it (it is read-only), or a document to open it in a full-screen reader over the map; the reader has **Open in a new tab** for keeping the rules up on a second screen while you play. A PDF shows inside the reader in every browser, with **−** and **+** to zoom; if one cannot be shown, the reader offers **Open this PDF in a new tab** instead. A picture your DM shows you while you are at the table also opens on your screen by itself.
 
-You can read everything on that list and nothing that is not on it. Sharing is the DM's to do, so if something you expected is missing, ask them. If your DM edits a shared document, you see the new text the next time you open it. The **Notes** tab is what you write yourself and keep to yourself: **Notes** and **Sessions**.
+You can read everything on that list and nothing that is not on it. Sharing is the DM's to do, so if something you expected is missing, ask them. If your DM edits a shared document, you see the new text the next time you open it. The **Notes** tab is what you write yourself and keep to yourself, on **My notes**; its **Sessions** tab is the DM's recap of each session.
 
 You can keep documents of your own too, from **Documents** on your dashboard: upload a PDF, or write text or Markdown notes and edit them later. Those are yours alone unless a DM shares one with a campaign.
 
@@ -231,9 +230,9 @@ do not need to ask the DM.
 
 1. Open the campaign and find **Your role** in **⋯ › Campaign info**
    in the top bar.
-2. Click **Leave Campaign** under it. A window asks whether you are sure and
-   says what happens.
-3. Click **Leave Campaign** in that window. You see "You left this campaign."
+2. Click **Leave campaign** under it, or pick **Leave campaign** at the end of
+   **⋯**. A window asks whether you are sure and says what happens.
+3. Click **Leave campaign** in that window. You see "You left this campaign."
    and land on your dashboard, where the campaign's card is gone.
 
 | What | After you leave |
@@ -247,7 +246,7 @@ do not need to ask the DM.
 To come back, ask the DM to invite you again. Your notes and saved rolls are
 then in the campaign again; your characters you assign again yourself.
 
-**If you see no Leave Campaign button,** the panel says why. The DM cannot
+**If you see no Leave campaign button,** **Campaign info** says why. The DM cannot
 leave until they hand the DM seat to another member (**Campaign Settings →
 Members**, then the crown beside that person, see [If your DM hands you the
 game](#if-your-dm-hands-you-the-game)). Whoever owns the campaign cannot leave
@@ -472,7 +471,7 @@ A single note can hold about fifty pages of text, so a long campaign journal is 
 
 ### Catching up on last time
 
-The **Session** tab has a **Past Sessions** list. When your DM ends a session they can write a few lines about what happened, and those notes appear here — newest first, with the date and how long you played. It's the place to look when you've forgotten whose idea the rope was.
+**Notes** has a **Sessions** tab. When your DM ends a session they can write a few lines about what happened, and those notes appear here — newest first, with the date and how long you played. It's the place to look when you've forgotten whose idea the rope was.
 
 If a session shows no notes, your DM simply didn't write any that night.
 
@@ -609,7 +608,7 @@ Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. 
 
 ## Time of Day
 
-**Time of Day**, in the **Session** tab, shows the time of day your DM has set for the scene: dawn, day, dusk and night unless your DM has named their own. When it changes, the whole map shifts colour to match over a few seconds, and the top bar's sun icon shows that one is set. If your DM edits or removes the current period, your view follows at once.
+The top bar shows the time of day your DM has set for the scene, a sun icon with its name (the icon alone where the space is narrow): dawn, day, dusk and night unless your DM has named their own. When it changes, the whole map shifts colour to match over a few seconds. If your DM edits or removes the current period, your view follows at once.
 
 *Screenshot pending — Time of Day showing the current period.*
 
@@ -811,7 +810,7 @@ In the message box:
 
 **Someone edited my character.** Only you and your campaign's DM can edit your characters. If you have concerns, speak with your platform administrator.
 
-**I want to stop playing in a campaign.** Click **Leave Campaign** at the top of the **Party** tab: see [Leaving a campaign](#leaving-a-campaign).
+**I want to stop playing in a campaign.** Pick **Leave campaign** at the end of **⋯** in the top bar: see [Leaving a campaign](#leaving-a-campaign).
 
 **I need to switch characters.** From the Characters page, unassign your current character from the campaign and assign the new one. Let your DM know so they can update the token.
 

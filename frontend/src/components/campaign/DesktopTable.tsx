@@ -46,10 +46,10 @@
 // the page's too, so its buttons only ask the page to open them.
 // ============================================
 
-import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
+import { createElement, Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
-  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Wand, X, type LucideIcon,
+  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
+  PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { nearestDockSnap, useDockPanel, useWidePanel } from '@/hooks/useWidePanel';
@@ -70,9 +70,11 @@ import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
+import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
+import Tooltip from '@/components/ui/Tooltip';
 import ConnectionStatus from '@/components/ConnectionStatus';
 import { SESSION_STATUS_LABELS, SessionPausedBanner } from '@/components/campaign/sessionStatus';
 import Modal from '@/components/ui/Modal';
@@ -80,6 +82,7 @@ import { PanelHeader } from '@/components/ui';
 import { CampaignStatus } from '@/types';
 import type { AccessRevoked, Campaign } from '@/types';
 import { cn } from '@/utils/cn';
+import { periodIcon } from '@/utils/periodPicture';
 
 interface DesktopTableProps {
   /** Which arrangement to draw; the wide one by default. */
@@ -262,6 +265,11 @@ export default function DesktopTable({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The Session tab is the DM's: one remembered, or open as the role changes, is the Log for anyone else.
+  useEffect(() => {
+    if (userRole && userRole !== 'GM' && sessionTab === 'session') setSessionTab('log');
+  }, [userRole, sessionTab, setSessionTab]);
+
   // A Library panel remembered from a GM's visit on this device is fitted to a player's role.
   useEffect(() => {
     if (userRole) fitLibraryToRole(userRole === 'GM');
@@ -340,6 +348,9 @@ export default function DesktopTable({
   // The ⋯ menu shows its rows, or Display on this device in their place.
   const [moreView, setMoreView] = useState<'rows' | 'display'>('rows');
   const [infoOpen, setInfoOpen] = useState(false);
+  // A way out for a player or spectator; the server refuses the DM and the owner.
+  const mayLeave = !!userRole && !isGM && !isOwner;
+  const [leaveAsked, setLeaveAsked] = useState(false);
 
   // ── The dock (tablet, phone upright) ──
   // Its panel stands on the tab row, over the map's foot; while the grip is
@@ -704,7 +715,6 @@ export default function DesktopTable({
   // ── On the GM's phone the Library tabs are tiles at the top of ⋯ ──
   const libraryTiles = (
     <div role="group" aria-label="Library" className="px-4 pt-1 pb-2">
-      <div className="pb-2 text-xs font-medium text-ink-muted">Library</div>
       <div className="grid grid-cols-3 gap-2">
         <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
         <LibraryTile icon={LIBRARY_ICONS.tokens} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
@@ -722,7 +732,7 @@ export default function DesktopTable({
       {isGM && !phone && (
         <>
           <AtmospherePill onOpen={() => onOpenTool('atmosphere')} />
-          <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign Settings" title="Campaign Settings" className={BAR_ICON}>
+          <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign settings" title="Campaign settings" className={BAR_ICON}>
             <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>
         </>
@@ -794,16 +804,22 @@ export default function DesktopTable({
                 {phone && (
                   <>
                     <MenuRow icon={Cloud} label="Atmosphere" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
-                    <MenuRow icon={Settings} label="Campaign Settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
+                    <MenuRow icon={Settings} label="Campaign settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
                   </>
                 )}
               </>
             )}
             {(isOwner && !isGM || phone) && <MenuSeparator />}
-            {layout !== 'wide' && <MenuRow icon={Keyboard} label={phone ? 'Shortcuts' : 'Keyboard shortcuts'} onSelect={onOpenShortcuts} />}
+            {layout !== 'wide' && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
             <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
             <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
             <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />
+            {mayLeave && (
+              <>
+                <MenuSeparator />
+                <MenuRow icon={LogOut} label="Leave campaign" tone="danger" onSelect={() => setLeaveAsked(true)} />
+              </>
+            )}
           </>
         )}
       </TopBarMenu>
@@ -834,7 +850,7 @@ export default function DesktopTable({
           TABLE_CARD, 'pointer-events-auto flex h-13 min-w-min shrink-[1000] items-center gap-2 pl-[0.1875rem] pr-4 max-md:[&_[role=status]_span]:sr-only',
           layout === 'wide' && 'w-[29.375rem]',
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
-          // Where a second button narrows it, the time of day is its sun alone, then nothing, so the name keeps its room.
+          // Where a second button narrows it, the time of day is its symbol alone, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
           // The tabs' card takes a sideways phone's middle.
           layout === 'phone-landscape' && '[&_[role=status]_span]:sr-only',
@@ -861,11 +877,14 @@ export default function DesktopTable({
           {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           {campaign.currentVibe && (
-            <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary @max-[15.5rem]:hidden" title={`Time of Day: ${campaign.currentVibe}`}>
-              <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-              <span className="sr-only">Time of Day: </span>
-              <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
-            </span>
+            <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
+              {/* The DM's card is the narrowest: below 15.5rem the symbol would wrap the name, and the DM has the time in Session. */}
+              <span className={cn('ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary', isGM && '@max-[15.5rem]:hidden')}>
+                {createElement(periodIcon(campaign.currentVibe), { className: 'size-4 shrink-0', strokeWidth: 1.75, 'aria-hidden': true })}
+                <span className="sr-only">Time of day: </span>
+                <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>
+              </span>
+            </Tooltip>
           )}
         </span>
       </div>
@@ -904,6 +923,7 @@ export default function DesktopTable({
       <Modal icon={Info} open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
         <CampaignInfo onLeft={onLeft} />
       </Modal>
+      {leaveAsked && <LeaveCampaignDialog campaign={campaign} onClose={() => setLeaveAsked(false)} onLeft={onLeft} />}
     </>
   );
 }

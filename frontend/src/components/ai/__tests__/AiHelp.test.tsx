@@ -126,7 +126,8 @@ describe('session summary help', () => {
     const log = screen.getByRole('switch', { name: "The session's chat and dice log you could see" });
     expect(notes).toHaveAttribute('aria-checked', 'true');
     expect(log).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByText('Only what was visible to you, no DM secrets')).toBeTruthy();
+    expect(screen.getByText('Only what was visible to you, no DM secrets.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Summarize session' })).toBeNull();
     fireEvent.click(log);
     fireEvent.click(screen.getByRole('button', { name: 'Write summary' }));
     expect(await screen.findByLabelText('Draft')).toHaveValue('The party crossed the bridge.');
@@ -134,6 +135,16 @@ describe('session summary help', () => {
     expect(api.summarizeSession).toHaveBeenCalledWith('c1', { noteId: 'n1', useNotes: true, useLog: false });
     fireEvent.click(screen.getByRole('button', { name: 'Add to notes' }));
     expect(onAdd).toHaveBeenCalledWith('The party crossed the bridge.');
+  });
+
+  it('brings the trigger back on Cancel', async () => {
+    summary();
+    const trigger = await screen.findByRole('button', { name: 'Summarize session' });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.click(trigger);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Summarize session' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Write summary' })).toBeNull();
   });
 
   it('cannot write with both switches off', async () => {

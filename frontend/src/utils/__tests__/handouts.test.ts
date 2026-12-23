@@ -1,7 +1,7 @@
 /** The Handouts list: three sources as one, newest first, folders joined by name. */
 import { describe, it, expect } from 'vitest';
 import {
-  documentAudience, galleryFolders, groupHandouts, handoutDate, handoutLead, handoutRows, pictureAudience, timeGroups, viewFolder,
+  documentAudience, galleryFolders, groupHandouts, handoutDate, handoutLead, handoutRows, pictureAudience, swapFolder, timeGroups, viewFolder,
 } from '../handouts';
 import type { CampaignDocument, GalleryPicture, PersonalNoteSummary } from '@/types';
 
@@ -83,10 +83,27 @@ describe('folders', () => {
     expect(folders.slice(0, 3).map((f) => f.order)).toEqual([{ up: false, down: true }, { up: true, down: false }, null]);
   });
 
+  it("puts the lore folders in the GM's stored order, the others after them by name", () => {
+    const list = rows({
+      documents: [doc('a', { folder: 'Handouts/Act 1' })],
+      notes: [note('n1', { folder: 'Zealots' }), note('n2', { folder: 'Abbey' })],
+    });
+    expect(groupHandouts(list, [], ['Zealots', 'Abbey']).map((f) => f.name)).toEqual(['Zealots', 'Abbey', 'Act 1']);
+    expect(groupHandouts(list, []).map((f) => f.name)).toEqual(['Abbey', 'Act 1', 'Zealots']);
+  });
+
   it('keeps a real folder called "No folder" apart, and has no such group when everything is filed', () => {
     const named = rows({ documents: [doc('a', { folder: 'Handouts/No folder' }), doc('b')] });
     expect(groupHandouts(named, []).map((f) => [f.name, f.title])).toEqual([['', 'No folder'], ['No folder', 'No folder']]);
     expect(groupHandouts(rows({ documents: [doc('a', { folder: 'Rules' })] }), []).map((f) => f.name)).toEqual(['Rules']);
+  });
+
+  it("orders picture folders as the server does, an unknown one last, and swaps neighbours, a \"/\" in a name nesting nothing", () => {
+    const pics = ['B', 'A', 'C', ''].map((folder) => picture(folder || 'loose', { folder }));
+    expect(galleryFolders(pics, ['C', 'A'])).toEqual(['C', 'A', 'B']);
+    expect(galleryFolders(pics, undefined)).toEqual(['A', 'B', 'C']);
+    expect(swapFolder(['A/1', 'B'], 'A/1', 1)).toEqual(['B', 'A/1']);
+    expect(swapFolder(['A', 'B'], 'A', -1)).toBeNull();
   });
 
   it('gives a player no folder of any kind, even from data that names one', () => {

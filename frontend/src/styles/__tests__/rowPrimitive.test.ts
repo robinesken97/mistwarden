@@ -281,8 +281,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     for (const name of ['ConfigureVibeModal.tsx', 'CampaignImportDialog.tsx', 'InvitePlayerModal.tsx']) expect(src(name), `${name}: a scroller without the fade`).toMatch(/scrollFade\(more, \{ axis: 'y' \}\)/);
     expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: the people list is RadioList and RadioRow').toMatch(/<RadioList[^>]*scrolls=[\s\S]*<RadioRow/);
     expect(src('InvitePlayerModal.tsx'), 'InvitePlayerModal: a hand list of rows, max-h or a margin on the note').not.toMatch(/INVITEE_|max-h-64|<Hint className/);
-    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults asks first, with the shared ConfirmDialog').toMatch(/<ConfirmDialog[\s\S]*confirmLabel="Restore Defaults"/);
-    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults a block gap (24 px) under Add Period, not in its block').toMatch(/>\s*Add Period\s*<\/Button>\s*\)\}\s*<Button[^>]*>\s*Restore Defaults/);
+    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore Defaults asks first, with the shared ConfirmDialog').toMatch(/<ConfirmDialog[\s\S]*confirmLabel="Restore"/);
+    expect(src('ConfigureVibeModal.tsx'), 'ConfigureVibeModal: Restore defaults is the list row after Add period (sketch 3b)').toMatch(/addLine\(Plus, 'Add period'[\s\S]*addLine\(RotateCcw, 'Restore defaults', handleRestoreDefaults\)/);
     expect(src('NoticeText.tsx'), 'NoticeText: an address breaks after a slash, never inside a word').toMatch(/<wbr \/>/);
     const creatures = src('CreatureLibrary.tsx');
     expect(creatures, 'CreatureLibrary: the credit and the notes are Hint, not italic or hand-ruled text').not.toMatch(/\bitalic\b|px-4 py-2 border-t|<p className="(mt-[14] )?text-xs text-stone-gray( mt-1)?">/);

@@ -64,7 +64,7 @@ const WIDE_TAB_SUBTITLES: Record<WideTab, string | { gm: string; player: string 
   scenes: 'Maps of this campaign',
   library: "Your campaign's collection",
   // The time of day for everyone, the session controls the GM's alone, the recaps everyone's.
-  session: { gm: 'Time of day, sessions and recaps', player: 'Time of day and session recaps' },
+  session: 'Time of day and sessions',
 };
 
 export function wideTabSubtitle(tab: WideTab, isGM: boolean): string {
@@ -76,11 +76,13 @@ export function wideTabSubtitle(tab: WideTab, isGM: boolean): string {
 export const LIBRARY_TABS: readonly WideTab[] = ['scenes', 'library'];
 
 /**
- * The tabs `layout` shows: Scenes only for the GM; a player's Library holds
- * the Spells and Options. The GM's phone keeps both Library tabs in ⋯.
+ * The tabs `layout` shows: Scenes and Session only for the GM (a player reads
+ * the past sessions in Notes and the time of day in the top bar); a player's
+ * Library holds the Spells and Options. The GM's phone keeps both Library tabs
+ * in ⋯.
  */
 export function wideTabsFor(isGM: boolean, phone: boolean): readonly WideTab[] {
-  return WIDE_TABS.filter((tab) => (isGM ? !phone || !LIBRARY_TABS.includes(tab) : tab !== 'scenes'));
+  return WIDE_TABS.filter((tab) => (isGM ? !phone || !LIBRARY_TABS.includes(tab) : tab !== 'scenes' && tab !== 'session'));
 }
 
 /** The tab that shows `library`: Scenes, or Library for the rest (a template under Tokens). */

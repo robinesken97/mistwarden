@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => state.keyboard }));
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => state.leavePage }));
 vi.mock('@/components/ConnectionStatus', () => ({ default: () => <div>Connection status</div> }));
@@ -114,11 +115,21 @@ describe('the tabs and their panel', () => {
     expect(['Log', 'Handouts', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab']);
   });
 
-  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the DM only, not to %s', (role) => {
+  it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes and Session tabs to the DM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library', 'Session']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
+  });
+
+  it('opens the Log for a player whose device remembers the Session tab, and keeps it for the DM', () => {
+    useGameStore.getState().setSessionTab('session');
+    renderTable();
+    expect(useGameStore.getState().sessionTab).toBe('session');
+    cleanup();
+    state.role = 'PLAYER';
+    renderTable();
+    expect(useGameStore.getState().sessionTab).toBe('log');
   });
 
   it('opens the Scenes panel from its tab, shows it selected, and closes it on a second press', () => {
@@ -496,7 +507,7 @@ describe('the Library tabs', () => {
     state.role = 'PLAYER';
     renderTable({ layout: 'phone' });
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library', 'Session']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Handouts', 'Library']);
     expect(within(openList('More')).queryByRole('button', { name: 'Spells' })).toBeNull();
   });
 
@@ -514,7 +525,7 @@ describe('the top bar buttons', () => {
     const props = renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
-    fireEvent.click(screen.getByRole('button', { name: 'Campaign Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
     expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
@@ -547,7 +558,7 @@ describe('the top bar buttons', () => {
     renderTable();
     expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Atmosphere' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Campaign Settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Campaign settings' })).toBeNull();
   });
 });
 
@@ -560,15 +571,21 @@ describe('the ⋯ list', () => {
     expect(rowNames(openList('More'))).toEqual(everyone);
   });
 
-  it("gives a player only everyone's rows", () => {
-    state.role = 'PLAYER';
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s everyone's rows and Leave campaign after them, which asks first", async (role) => {
+    state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(everyone);
+    expect(rowNames(openList('More'))).toEqual([...everyone, 'Leave campaign']);
+    fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
+    await listClosed('More');
+    // The question outlives the menu that asked it.
+    const ask = screen.getByRole('dialog', { name: 'Leave Test?' });
+    expect(within(ask).getByRole('button', { name: 'Leave campaign' })).toBeTruthy();
   });
 
   it('gives an owner who is not running the table Owner Settings first', () => {
     state.role = 'PLAYER';
     const props = renderTable({ isOwner: true });
+    // Never Leave campaign: the server refuses the owner, as it does the DM.
     expect(rowNames(openList('More'))).toEqual(['Owner Settings', ...everyone]);
     fireEvent.click(screen.getByRole('button', { name: 'Owner Settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
@@ -629,6 +646,17 @@ describe('the top bar', () => {
     state.status = status;
     renderTable();
     expect(screen.queryByText('Connection status') !== null).toBe(shown);
+  });
+
+  it.each([['PLAYER', false], ['GM', true]])('keeps the time of day on the narrowest card for a %s: hidden %s', (role, hidden) => {
+    state.role = role;
+    render(
+      <TableHosts parts={{ map: <div />, session: <div />, party: <div /> }}>
+        <DesktopTable layout="phone" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
+      </TableHosts>,
+    );
+    const time = screen.getByText('Time of day:').parentElement!;
+    expect(time.className.includes('@max-[15.5rem]:hidden')).toBe(hidden);
   });
 
   it('asks the page to leave for the dashboard', () => {

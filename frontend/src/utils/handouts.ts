@@ -97,15 +97,20 @@ export interface HandoutFolder {
   order: { up: boolean; down: boolean } | null;
 }
 
-/** The GM's folder view: "No folder", the pictures' folders in the server's order, then the others by name. Rows keep their order. */
-export function groupHandouts(rows: readonly HandoutRow[], pictureFolders: readonly string[]): HandoutFolder[] {
+/**
+ * The GM's folder view: "No folder", the pictures' folders in the server's order, then the others: those
+ * the GM's note folder order names, in that order, and the rest by name. Rows keep their order.
+ */
+export function groupHandouts(rows: readonly HandoutRow[], pictureFolders: readonly string[], noteFolders: readonly string[] = []): HandoutFolder[] {
   const inside = new Map<string, HandoutRow[]>();
   for (const row of rows) {
     const list = inside.get(row.folder);
     if (list) list.push(row);
     else inside.set(row.folder, [row]);
   }
-  const others = [...inside.keys()].filter((f) => f && !pictureFolders.includes(f)).sort(naturalCompare);
+  const rank = new Map(noteFolders.map((f, i) => [viewFolder(shownLoreFolder(f)), i]));
+  const others = [...inside.keys()].filter((f) => f && !pictureFolders.includes(f))
+    .sort((a, b) => (rank.get(a) ?? Infinity) - (rank.get(b) ?? Infinity) || naturalCompare(a, b));
   return [...(inside.has('') ? [''] : []), ...pictureFolders, ...others].map((name) => ({
     name,
     title: name || 'No folder',
@@ -116,24 +121,24 @@ export function groupHandouts(rows: readonly HandoutRow[], pictureFolders: reado
   }));
 }
 
-export interface HandoutPeriod {
+export interface HandoutPeriod<T = HandoutRow> {
   key: string;
   title: string;
-  rows: HandoutRow[];
+  rows: T[];
 }
 
 /**
  * The player's list, the GM's flat view and search results: "Today", then one group per month, by the viewer's
  * local time, and "Earlier" for the rows without a date. Groups and rows keep the order of `rows`, so give them
- * newest first.
+ * newest first. `today: false` leaves today's rows in their month (past sessions).
  */
-export function timeGroups(rows: readonly HandoutRow[], now = new Date()): HandoutPeriod[] {
+export function timeGroups<T extends { date?: string | null }>(rows: readonly T[], now = new Date(), { today: ownDay = true } = {}): HandoutPeriod<T>[] {
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const groups = new Map<string, HandoutPeriod>();
+  const groups = new Map<string, HandoutPeriod<T>>();
   for (const row of rows) {
     const d = row.date ? new Date(row.date) : null;
     // Everything from midnight on, a server clock running ahead included.
-    const today = d !== null && d.getTime() >= midnight;
+    const today = ownDay && d !== null && d.getTime() >= midnight;
     const key = !d ? 'earlier' : today ? 'today' : `${d.getFullYear()}-${d.getMonth() + 1}`;
     const group = groups.get(key);
     if (group) {
@@ -159,6 +164,12 @@ export function handoutDate(iso: string, now = new Date(), underToday = false): 
     const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     return underToday ? time : `Today ${time}`;
   }
+  return dayText(iso, now);
+}
+
+/** "14 Dec", with the year when it is not this one. */
+export function dayText(iso: string, now = new Date()): string {
+  const d = new Date(iso);
   const day = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
   return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`;
 }

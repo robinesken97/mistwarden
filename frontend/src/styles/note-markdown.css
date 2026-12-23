@@ -121,3 +121,13 @@
   max-width: 100%;
   height: auto;
 }
+
+/* A note read in its panel (sketch leiste-neu 2c): 16/24, the spaces counted in ink, headings in the body face. */
+.prose-notes.note-read { color: var(--color-ink-secondary); font-size: 1rem; line-height: 1.5rem; }
+.prose-notes.note-read :where(p, h1, h2, h3, h4, ul, ol, li, blockquote, pre, table) { margin: 0; }
+.prose-notes.note-read > :not(ul, ol), .prose-notes.note-read li { text-box: trim-both cap alphabetic; }
+.prose-notes.note-read > * + * { margin-top: 1rem; }
+.prose-notes.note-read > * + :is(h1, h2, h3, h4) { margin-top: 1.75rem; }
+.prose-notes.note-read :is(h1, h2, h3, h4) { font: 700 1rem/1.5rem var(--font-body); color: var(--color-ink); }
+.prose-notes.note-read li + li { margin-top: .75rem; }
+.prose-notes.note-read :is(ul, ol) { padding-left: 1.25rem; }

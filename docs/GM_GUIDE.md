@@ -47,7 +47,7 @@ Click **Create Campaign** and you're taken directly to the campaign page.
 
 ### Campaign Settings
 
-Once inside the campaign, choose **Settings** in the top bar (an icon on a tablet; on a phone **⋯ › Campaign Settings**) to open the Campaign Settings panel. It has four tabs:
+Once inside the campaign, choose **Settings** in the top bar (an icon on a tablet; on a phone **⋯ › Campaign settings**) to open the Campaign Settings panel. It has four tabs:
 
 - **General** — the **Campaign Name** and **Description**, saved with **Save Changes**; **Players may draw**, on in every campaign until you turn it off and saved as soon as you switch it (see [Drawing on the map](#drawing-on-the-map)); **Creature size from stat block**, **Off** or **On**, off at first and saved as soon as you switch it (see [Creature size](#creature-size)); **Players may read imported spell texts**, **Off** or **On**, off at first and saved as soon as you switch it; and **Export Campaign** (see [Exporting a Campaign](#exporting-a-campaign))
 - **Chat** — **Enable message cooldown**, off by default, makes everyone, you included, wait between messages, for the **Cooldown duration** you set (1 to 300 seconds). While someone waits, a line above their message box counts down, such as "Wait 5 s before sending another message."
@@ -70,7 +70,7 @@ In a campaign of your own the tour only explains. In your practice campaign each
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the campaign page has three parts. Narrower screens keep the top bar and map and put the tabs in a dock (see [On a phone](#on-a-phone)).
 
-- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and a sun icon when a time of day is set. A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a pill with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then after a thin line framed icon buttons: **Settings** (Campaign Settings, a gear; **Atmosphere** and **Settings** are in **⋯** on a phone), **Keyboard shortcuts** (a keyboard, on a wide screen; in **⋯** on a tablet or phone), **AI** (a wand, when the server has an AI set up), **As player ▾** (an eye, while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign Settings**, **Keyboard shortcuts**).
+- **Top bar:** **Dashboard**, the campaign's title, the **Live**, **Paused** or **Inactive** chip and, when a time of day is set, a sun icon with its name (the icon alone where the space is narrow). A connection status shows only while it connects or is down, with **Retry**. On the right: **Atmosphere**, a pill with a music note that names the track playing, with a small moving level beside it (it reads **Atmosphere** while nothing plays), then after a thin line framed icon buttons: **Settings** (Campaign Settings, a gear; **Atmosphere** and **Settings** are in **⋯** on a phone), **Keyboard shortcuts** (a keyboard, on a wide screen; in **⋯** on a tablet or phone), **AI** (a wand, when the server has an AI set up), **As player ▾** (an eye, while the map has dynamic lighting or fog of war on) and **⋯** (**Mapmaker**, **Tour**, **Display on this device**, **Campaign info**, and where it is not in the bar, **Atmosphere**, **Campaign settings**, **Keyboard shortcuts**).
 - **AI writing help** (the top bar's **AI**): choose **NPC**, **Read-aloud** or **Notes**, say what to write and **Generate**. What is sent to the AI is your request, the campaign's name and its game system. The text shows as a preview, which nothing keeps until you choose **Insert into note**, which puts it at the cursor of the note open in **Notes** (greyed out while none is), or **Save as note**, which keeps it as a new private note. A card under the button; on a phone a sheet.
 - **Left tabs:** **Party** │ **Initiative**, **Log** │ **Notes**, **Handouts** │ **Scenes**, **Library** │ **Session**, in groups with thin lines between; **Library** has the sub-tabs **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells** and **Items**. A tab opens its panel beside the column; press the open tab again, or the panel's fold button, to fold it away. The panel starts folded under 1,280 pixels and open from 1,280; each device remembers your choice.
 - **Map rail**, on the map's right edge: **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping**, **Draw**, **Spirit Layer** and **DM tools**. **Grid** opens a small popover beside it; **Measure**, **Spell area**, **Draw**, **Spirit Layer** and **DM tools** each open a card left of it, one at a time, and **Mapmaker** its panel. On a phone the cards are strips across the foot of the map. On a short screen the rail becomes two columns.
@@ -147,8 +147,8 @@ Mistwarden does yet.
 > ask the new DM, or your instance's administrator can move it for you.
 
 **Leaving a campaign you run.** The DM cannot leave a campaign, so hand the seat
-to another member first; **Leave Campaign** then appears for you at the top of the
-**Party** tab, as it does for every player. Whoever owns the campaign
+to another member first; **Leave campaign** then appears for you in **⋯** and in
+**Campaign info**, as it does for every player. Whoever owns the campaign
 cannot leave it at all, since only the DM could let them back in: if it is
 yours and you no longer want it, delete it from the **Danger Zone** tab of
 **Campaign Settings** (**Owner Settings** once someone else is the DM).
@@ -414,11 +414,11 @@ A scene template is a map you keep to make scenes from: an inn, a crossroads, a 
 
 In the Scenes panel, **Move to folder…** in a scene's or template's **⋯** menu files it in a folder: pick one of the folders shown or type a new one. A `/` puts a folder inside another ("Act I/Arc C"), at most four deep; an empty name is the top level. Folders open and shut with a click on their row, and this device remembers which are shut. **Move up** and **Move down** in a scene's menu, or a folder's own **⋯** menu, change the order; a scene never moved stays where its name falls ("Room 2" before "Room 10"). The search field at the top finds scenes, or templates on the **Templates** tab, by name, inside folders too, and shows each one's folder. Scenes in no folder come first, under **No folder** where folders or pinned scenes stand beside them. The **All scenes** button beside the search (a folder icon, a list icon while on) shows every scene once in one list by name instead, each with its folder, and this device remembers the choice; moving scenes is for the folder view, so their **⋯** menus leave it out there. Players never see your folders.
 
-Your notes have folders of the same kind, listed as in the Scenes: each folder, nested and foldable, then the notes in no folder under **No folder** (only when there are any), with a search field above. Tap a note to open it: it reads laid out, the pencil edits it and the eye reads it again, and **All notes** goes back to the list. The Notes panel has two tabs, **Notes** and **Sessions**, both private. Your lore notes are not there: they are on the **Documents** tab (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** makes a note in the folder you last opened or used; a folder's **⋯** makes one in that folder and moves the folder; a note's **⋯** moves it.
+Your notes have folders of the same kind, listed as in the Scenes: each folder, nested and foldable, then the notes in no folder under **No folder** (only when there are any), with a search field above. Tap a note to open it: it reads laid out, the pencil edits it and the eye reads it again, and **All notes** goes back to the list. The Notes panel has the tabs **My notes**, which are private, and **Sessions**, the recaps everyone reads (plus **Drafts** for the AI's drafts). Your lore notes are not there: they are in **Handouts** (see [Sharing Rulebooks and Handouts](#sharing-handouts)). **+** makes a note in the folder you last opened or used; a folder's **⋯** makes one in that folder and moves the folder; a note's **⋯** moves it.
 
 ### Creature size
 
-**Creature size from stat block** (**Off** or **On**, `useCreatureSize` in the API, off by default) decides how big a token placed from a creature starts: on, as its stat block says (2×2 for a large creature); off, 1×1. It applies to the Creature Library and to the MCP server's `place_creature`; you can resize any token afterwards (see [Token size](#token-size)). Set it on the **General** tab of **Campaign Settings** (**⋯ › Campaign Settings**); it is saved at once. Or use `PUT /api/campaigns/:id` or the MCP server's `update_campaign`.
+**Creature size from stat block** (**Off** or **On**, `useCreatureSize` in the API, off by default) decides how big a token placed from a creature starts: on, as its stat block says (2×2 for a large creature); off, 1×1. It applies to the Creature Library and to the MCP server's `place_creature`; you can resize any token afterwards (see [Token size](#token-size)). Set it on the **General** tab of **Campaign Settings** (**⋯ › Campaign settings**); it is saved at once. Or use `PUT /api/campaigns/:id` or the MCP server's `update_campaign`.
 
 ### Map Best Practices
 
@@ -915,7 +915,7 @@ Export your campaign as a portable `.mistwarden` archive and import it on anothe
 
 ### Exporting a Campaign
 
-1. Open the campaign and choose **Settings** in the top bar (on a phone **⋯ › Campaign Settings**)
+1. Open the campaign and choose **Settings** in the top bar (on a phone **⋯ › Campaign settings**)
 2. In the **General** tab, scroll to the **Export Campaign** section
 3. Optionally toggle **Include audio assets** (off by default to reduce file size). It adds the sound your atmosphere plays: the ambient track and the tracks of your playlists (and any track an older time-of-day period still names, though it is never played)
 4. Click **Export Campaign**
@@ -1006,7 +1006,7 @@ The Campaign Roster in the **Party** tab gives you a real-time view of all playe
 
 ### Changing a member's role
 
-1. Open **Campaign Settings** (**Settings** in the top bar; on a phone **⋯ › Campaign Settings**) and its **Members** tab.
+1. Open **Campaign Settings** (**Settings** in the top bar; on a phone **⋯ › Campaign settings**) and its **Members** tab.
 2. Beside the member, choose **Player** or **Spectator** in the role picker.
 
 The change is saved as soon as you choose, and you are told so, as "Mara is now a spectator". If it is refused, for example because they have just left the campaign, the picker goes back to their role and the message says why.
@@ -1155,20 +1155,20 @@ A map's drawing is shared out: your drawings, and every drawing for you alone, h
 
 ### Starting a Session
 
-When your players are ready, click **Start Session** in the **Session** tab. This:
+When your players are ready, click **Start session** in the **Session** tab, which only you have. This:
 
 - Changes the campaign status to **Live** (the **Live** chip in the top bar)
-- Lets players move their tokens again if the last session had ended (a paused session is continued with **Resume Session**, below)
+- Lets players move their tokens again if the last session had ended (a paused session is continued with **Resume**, below)
 - Logs a system message in chat announcing the session has started
-- Starts the timer beside the session number, which counts from the start, breaks included
+- Starts the timer beside the session number, which counts from the start, breaks included, with **Running** and the time it started under it
 
-**Start Session** is there only while no session is running or paused: a paused session is resumed or ended first, so each session has one start and one end.
+**Start session** is there only while no session is running or paused: a paused session is resumed or ended first, so each session has one start and one end.
 
 *GIF pending — Starting a session and seeing the status change.*
 
 ### Pausing a Session
 
-Need a break? Click **Pause Session**. This:
+Need a break? Click **Pause**. This:
 
 - Changes the campaign status to **Paused**
 - Stops players moving and turning their tokens and drawing on the map; they can still erase their own drawings
@@ -1176,15 +1176,15 @@ Need a break? Click **Pause Session**. This:
 
 *Screenshot pending — Paused session indicator from player view.*
 
-Click **Resume Session** when you're ready to continue. The same session carries on, and its timer still counts from when it started. Anything you change on the map during the break, such as tokens you hide, move or add, or a map you switch to, stays as you left it: the snapshot pausing takes is a record of where the break began, not something the app puts back.
+Click **Resume** when you're ready to continue. The same session carries on, and its timer still counts from when it started. Anything you change on the map during the break, such as tokens you hide, move or add, or a map you switch to, stays as you left it: the snapshot pausing takes is a record of where the break began, not something the app puts back.
 
 ### Ending a Session
 
-Click **End Session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the time of day and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is not part of that; it lasts only while the server is running, so end combat before you finish if you want a clean slate.
+Click **End session** when the adventure is done for the night. The campaign becomes **Inactive**, so players cannot move tokens or draw until you start the next session. Nothing needs saving: token positions, fog, walls, lights, drawings, chat and the dice history are stored as you play, and a snapshot of the current map's tokens, the time of day and the spirit layer is kept with the session record as a note of where the night ended; nothing is ever restored from it. An initiative order is not part of that; it lasts only while the server is running, so end combat before you finish if you want a clean slate.
 
 Untick **Save game state** in the dialog to take no new snapshot. If you paused during the session, the snapshot taken then stays with the record. An ended session cannot be resumed; the next game is a new session.
 
-The dialog also offers a **Session Notes** box. Whatever you write there is kept with that session and shown to **everyone in the campaign** under **Session → Past Sessions**, newest first, with the date and how long you played. It is the recap your players read before the next game, so write it for them rather than as a private reminder — there is nowhere here that hides notes from the table.
+The dialog also offers a **Session notes** box. Whatever you write there is kept with that session and shown to **everyone in the campaign** in **Notes**, on the **Sessions** tab, newest first under its month, with the date and how long you played. It is the recap your players read before the next game, so write it for them rather than as a private reminder — there is nowhere here that hides notes from the table.
 
 Leaving it blank is fine; the session still appears in the list, marked as having no notes.
 
@@ -1192,16 +1192,16 @@ Leaving it blank is fine; the session still appears in the list, marked as havin
 
 ### Editing or clearing a past session's notes
 
-Under **Session → Past Sessions**, each entry has a **pencil** button that only
-you can see. Click it to rewrite that session's notes, then the **tick** to save
-or the **cross** to cancel.
+On the **Sessions** tab of **Notes**, open a session's row. Only you have
+**Edit** there: click it to rewrite that session's notes, then **Save** or
+**Cancel**.
 
 **To delete a recap entirely, clear the box and save.** The entry stays in the
 list — it is a record that the session happened — but it goes back to reading
 "No notes were written."
 
 This exists for a specific reason. Mistwarden saved session notes long before
-anything displayed them, so the first time you open Past Sessions you may find
+anything displayed them, so the first time you open the **Sessions** tab you may find
 recaps going back months that nobody has ever seen — including any you wrote as
 private reminders to yourself, back when nothing showed them to anyone. Read
 through them and clear anything you would rather the table did not see.
@@ -1223,7 +1223,7 @@ This is perfect for behind-the-screen perception checks, wandering monster rolls
 
 ### Time of Day
 
-**Time of Day**, in the **Session** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch. Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows as a sun icon in the top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). The gear beside it opens the period editor, where you can rename periods, add or remove them, and set each one's colour and filter with sliders. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
+**Time of day**, in your **Session** tab, sets the time of day for the scene. A new campaign has four periods, dawn, day, dusk and night; click one to switch (with more than five periods they are a list). Each period tints the whole map for everyone with its own colour filter, fading over a few seconds, and its name shows with a sun icon in everyone's top bar. Time of Day changes only how the map looks: it never starts, stops or changes music, and a mood in force stays in force (see [Moods and the time of day](#moods)). **Edit times of day** under them opens the period editor, where you can rename periods, add or remove them, and set each one's colour and filter with sliders. Saving the period editor updates everyone's view at once. Edit the period in force and its new colour applies straight away. Rename or delete the period in force and the time of day ends for everyone: the tint fades. Pick a period to set it again. Changing only the capitals of a name, such as dawn to Dawn, keeps that period in force. If Time of Day has been switched off for the campaign, the panel says so in place of the periods, and saving the period editor turns it back on.
 
 Periods from older versions may still name an audio track; it is kept but never played, and saving the period editor drops it. Music comes from moods and the **Atmosphere** panel.
 
@@ -1299,7 +1299,7 @@ On a tablet held upright the table keeps the wide layout's top bar and rail, and
 | On a computer or tablet | On a phone |
 |---|---|
 | The **Scenes** and **Library** tabs: **Scenes**, **Tokens** (**Manager**, **Templates**), **Creatures**, **Spells**, **Items** | **⋯**, at the top of its sheet, as tiles (**Scenes**, **Tokens**, **Creatures**, **Spells**, **Items**; templates under **Tokens › Templates**) |
-| The **Atmosphere** pill and **Settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign Settings**, **Shortcuts**) |
+| The **Atmosphere** pill and **Settings** (a gear) in the top bar; **Keyboard shortcuts**, a keyboard icon on a wide screen (in **⋯** on a tablet) | **⋯**, under the tiles (**Atmosphere**, **Campaign settings**, **Keyboard shortcuts**) |
 | **⋯**: **Mapmaker** (where offered), **Tour**, **Display on this device**, **Campaign info**; **Owner Settings** for the owner once someone else is the DM | **⋯**, the same rows under the tiles |
 | **AI**, **As player ▾**, as framed icons | The same, as plain icons |
 | The tabs | The dock along the bottom, or the top bar on a phone on its side |
@@ -1968,7 +1968,7 @@ The one exception is an **initiative order**, which lives only while the server 
 
 ### Resuming a Session
 
-When you're ready to play again, navigate to the campaign and click **Start Session**. Players will see token positions and map exactly as you left them.
+When you're ready to play again, navigate to the campaign and click **Start session** in the **Session** tab. Players will see token positions and map exactly as you left them.
 
 *Screenshot pending — Campaign page loading with preserved state.*
 
