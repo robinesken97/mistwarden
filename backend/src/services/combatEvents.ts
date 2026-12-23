@@ -124,6 +124,7 @@ import {
 import type { AbilityKey, Effect } from '../utils/rules/effects/model';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
+import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
@@ -558,7 +559,7 @@ const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.toke
  * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
  */
 export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  const members = await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } });
+  const members = [...(await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })), PLAIN_PLAYER];
   const viewerOf = await viewersFor(campaignId, event, members);
   const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
   const copies = new Map(members.map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
@@ -593,8 +594,8 @@ async function keepTold(eventId: string, sent: ReadonlyArray<readonly [userId: s
 async function toldOf(campaignId: string, userId: string, events: ReadonlyMap<string, CombatEvent>): Promise<Map<string, CombatEventSent | null>> {
   if (events.size === 0) return new Map();
   const rows = await prisma.$queryRaw<Array<{ id: string; copy: CombatEventSent | null }>>`
-    SELECT id, "told" -> ${userId} AS copy FROM "CombatEvent"
-    WHERE "campaignId" = ${campaignId} AND id = ANY(${[...events.keys()]}) AND "told" ? ${userId}`;
+    SELECT id, COALESCE("told" -> ${userId}, "told" -> ${PLAIN_PLAYER.userId}) AS copy FROM "CombatEvent"
+    WHERE "campaignId" = ${campaignId} AND id = ANY(${[...events.keys()]}) AND "told" IS NOT NULL`;
   return new Map(rows.map(({ id, copy }) => {
     const event = events.get(id)!;
     if (copy && !event.awaitsDamage) { delete copy.awaitsDamage; delete copy.damageQuestion; }
