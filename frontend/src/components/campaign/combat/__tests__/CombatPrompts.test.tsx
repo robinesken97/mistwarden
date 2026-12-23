@@ -173,6 +173,29 @@ describe('the GM\'s cards', () => {
     expect(socket.resolveCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');
   });
 
+  it('a long list is cut inside a row, but not where the card already holds it lower (a phone)', () => {
+    let room = 120;
+    const computed = window.getComputedStyle;
+    const spies = [
+      vi.spyOn(window, 'getComputedStyle').mockImplementation((el) => (el.getAttribute('data-scroll') ? ({ maxHeight: '150px' } as CSSStyleDeclaration) : computed(el))),
+      vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(900),
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => room),
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        // The list starts at 0, its rows are 100 each.
+        const i = this.hasAttribute('data-scroll') ? 0 : [...document.querySelectorAll('[data-scroll] [data-log-entry]')].indexOf(this);
+        return { top: i * 100, bottom: i * 100 + 100, height: 100 } as DOMRect;
+      }),
+    ];
+    store().eventArrived(event());
+    gm();
+    const list = () => document.querySelector<HTMLElement>('[data-scroll="targets"]')!;
+    expect(list().style.maxHeight).toBe('');
+    room = 150;
+    act(() => void window.dispatchEvent(new Event('resize')));
+    expect(list().style.maxHeight).not.toBe('');
+    spies.forEach((s) => s.mockRestore());
+  });
+
   it('the result opens though the waiting card was put away, Apply is sent once, and an applied event has no card', async () => {
     store().eventArrived(event());
     gm();

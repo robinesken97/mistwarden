@@ -11,7 +11,7 @@ import type { BonusMove } from '@/utils/bonusMoves';
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
-export default function MoveButton({ name, move, actionOff, bonusOff, back, onTake, className }: {
+export default function MoveButton({ name, move, actionOff, bonusOff, back, onTake, className, display }: {
   /** "Dash". */
   name: string;
   move: BonusMove;
@@ -22,6 +22,8 @@ export default function MoveButton({ name, move, actionOff, bonusOff, back, onTa
   back?: { word: 'Take back' | 'Undo'; run: () => void };
   onTake: (bonus: boolean) => void;
   className?: string;
+  /** What the button shows in place of "Use" (the new sheet's action buttons: symbol and name). */
+  display?: React.ReactNode;
 }) {
   const word = useRef<HTMLSpanElement>(null);
   // Picking can put another button in this place (Active, Undo): the focus goes there, else it falls to the page.
@@ -34,7 +36,7 @@ export default function MoveButton({ name, move, actionOff, bonusOff, back, onTa
   const cost = bonusOff ?? (move.ki ? `1 ki, ${move.ki.left} left` : '');
   const values: Record<string, string> = { action: actionOff ? 'Used' : '', bonus: cost };
   return (
-    <Select asButton aria-label={`Use ${name}`} display={<span ref={word} className={CAP}>Use</span>} value="" className={className}
+    <Select asButton aria-label={`Use ${name}`} display={<span ref={word} className={display ? undefined : CAP}>{display ?? 'Use'}</span>} value="" className={className}
       disabled={actionOff && bonusOff === 'Used' && !back}
       optionLine={(way) => (way === 'bonus' && move.ki ? 'Jump distance doubled' : undefined)}
       // At a row's right end: the menu's right edge on the button's.

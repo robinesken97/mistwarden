@@ -16,12 +16,13 @@ import type { LogBlock, LogEntry, LogGroup, LogName, LogRoundHead, LogSaid, LogS
 import { eventEntry, nameOf, ringOf, type LogViewer } from './eventEntry';
 import { rollEntry } from './rollEntry';
 
-/** Whose an entry is, or a head: `tokenId` null where the viewer is not told. */
-interface Subject { name: LogName; tokenId: string | null }
+/** Whose an entry is, or a head: `tokenId` null where the viewer is not told. `userId`: who rolled it, where a roll says whose it is. */
+interface Subject { name: LogName; tokenId: string | null; userId?: string | null }
 
 const rollSubject = (roll: DiceRolledEvent): Subject => ({
   name: nameOf({ name: roll.characterName ?? roll.userName ?? 'A deleted account', realName: roll.realName ?? null }),
   tokenId: roll.fight?.tokenId ?? null,
+  userId: roll.userId,
 });
 
 /** By token where both are known, else by name. */
@@ -180,7 +181,10 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
   for (const { group, subject, at, listed: all } of groups) {
     if (!subject) continue;
     const dmOnly = group.entries.every((e) => e.dmOnly);
-    group.head = { name: subject.name, ring: ringOf(subject.tokenId, viewer), at, dmOnly, sum: sumOf(all, dmOnly) };
+    const found = ringOf(subject.tokenId, viewer);
+    // Outside a fight a roll names no token: a player's still wears their ring.
+    const ring = found.kind === 'creature' && !found.token && subject.userId && viewer.players?.has(subject.userId) ? { ...found, player: true as const } : found;
+    group.head = { name: subject.name, ring, at, dmOnly, sum: sumOf(all, dmOnly) };
   }
   return blocks;
 }
