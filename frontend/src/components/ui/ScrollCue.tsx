@@ -86,7 +86,8 @@ export function useScrollMore<T extends HTMLElement>(rowRef?: RefObject<T | null
     const resized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     resized?.observe(row);
     const changed = typeof MutationObserver === 'undefined' ? null : new MutationObserver(measure);
-    changed?.observe(row, { childList: true, subtree: true, characterData: true });
+    // `hidden` too: a tab panel shown in another's place changes what there is to scroll.
+    changed?.observe(row, { childList: true, subtree: true, characterData: true, attributeFilter: ['hidden'] });
     return () => {
       row.removeEventListener('scroll', measure);
       resized?.disconnect();

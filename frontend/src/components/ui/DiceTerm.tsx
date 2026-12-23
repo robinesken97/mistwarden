@@ -90,8 +90,8 @@ export default function DiceTerm({ groups, size, tap = true, after, className, f
                   margin, which would indent the next line; with the symbol's side air it is the same ink as after the plus: 12 px, at 20 px 16. */}
               {i === 0 ? term : (
                 <>
-                  <span className={big ? '[word-spacing:calc(.875rem-.276em)]' : '[word-spacing:calc(.625rem-.276em)]'}> </span>
-                  <span className="whitespace-nowrap"><span className={cn('font-medium text-ink-muted', big ? '[word-spacing:.52em]' : '[word-spacing:.35em]')}>+ </span>{term}</span>
+                  <span data-plus-gap="" className={big ? '[word-spacing:calc(.875rem-.276em)]' : '[word-spacing:calc(.625rem-.276em)]'}> </span>
+                  <span className="whitespace-nowrap"><span data-plus-in="" className={cn('font-medium text-ink-muted', big ? '[word-spacing:.52em]' : '[word-spacing:.35em]')}>+ </span>{term}</span>
                 </>
               )}
             </Fragment>
