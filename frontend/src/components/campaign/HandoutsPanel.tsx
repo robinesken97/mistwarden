@@ -213,8 +213,7 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
     <span className="library-row-parts text-sm [&>*+*]:pl-[1.0625rem]! [&>*+*]:before:left-2! [&>*+*]:before:top-0! [&>*+*]:before:h-[1cap]!">
       <span>{handoutLead(row, h.isGM, nameOf)}</span>
       {h.isGM && !inFolders && row.folder && <span>{row.folder}</span>}
-      {/* A picture's and a lore note's updatedAt moves on a folder rename, too much to tell a player; 5b-2 D brings a real "shown at". */}
-      {(h.isGM || row.kind === 'document') && <span>{handoutDate(row.date, now, underToday)}</span>}
+      {row.date && <span>{handoutDate(row.date, now, underToday)}</span>}
     </span>
   );
 

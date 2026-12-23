@@ -208,6 +208,9 @@ describe('POST /api/campaigns/:campaignId/practice/reset', () => {
     const after = await contentOf(campaignId);
     expect(after.maps).toHaveLength(3);
     expect(courtyardOf(after).id).toBe(res.body.mapId);
+    // The picture shown to the player is dated, as one a DM shows.
+    const sketch = await prisma.galleryPicture.findFirstOrThrow({ where: { campaignId, shownTo: { has: player.id } }, omit: { shownAt: false } });
+    expect(sketch.shownAt).toEqual({ [player.id]: expect.any(String) });
     expect(after.currentMapId).toBe(res.body.mapId);
     // The area added is gone; the practice areas are made again.
     expect(courtyardOf(after).areas.map((a) => a.shape)).toEqual(Array(11).fill('sphere'));

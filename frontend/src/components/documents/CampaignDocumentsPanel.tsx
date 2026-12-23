@@ -165,7 +165,7 @@ export default function CampaignDocumentsPanel({ isOpen, onClose, campaignId, is
     ...lore.map((note): Entry => ({
       key: `n:${note.id}`, kind: 'note', id: note.id, name: note.title, folder: shownLoreFolder(note.folder),
       hidden: !note.fromGm && note.shared !== true, mine: !note.fromGm, note,
-      meta: `Note · ${note.fromGm && !isGM ? 'from the DM' : shortDate(note.updatedAt)}`,
+      meta: `Note · ${(note.fromGm && !isGM) || !note.updatedAt ? 'from the DM' : shortDate(note.updatedAt)}`,
     })),
   ], [docs, lore, isGM]);
 

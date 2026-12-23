@@ -33,7 +33,7 @@ export const queryKeys = {
   campaignSpells: (campaignId: string | null) => (campaignId === null ? ['instance-spells'] as const : ['campaign-spells', campaignId] as const),
   campaignItems: (campaignId: string | null) => (campaignId === null ? ['instance-items'] as const : ['campaign-items', campaignId] as const),
   leftCampaigns: ['left-campaigns'] as const,
-  leftCampaignNote: (campaignId: string, noteId: string, updatedAt: string) =>
+  leftCampaignNote: (campaignId: string, noteId: string, updatedAt: string | null) =>
     ['left-campaign-note', campaignId, noteId, updatedAt] as const,
 };
 
