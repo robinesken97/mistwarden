@@ -325,7 +325,8 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
                 className={cn(
                   'col-span-full grid min-h-8 cursor-pointer select-none grid-cols-subgrid content-center rounded-lg outline-none pointer-coarse:min-h-11 *:first:col-start-2',
                   // Two lines (both trimmed to their ink) keep the air a one-line row has over and under its words, which a break counts on.
-                  it.line ? 'py-3 pointer-coarse:py-4' : look?.captions ? 'py-1' : 'py-1.5',
+                  // In the captioned list 8 px hold a name that wraps inside the fill; one line stays 32 (44) px.
+                  it.line ? 'py-3 pointer-coarse:py-4' : look?.captions ? 'py-2' : 'py-1.5',
                   // shortcut: the group break assumes one line of words in a 32 (44) px row; under a name that wraps, the next hairline sits about 13.6 px from its last line, not 16. Upgrade if a live menu's names wrap.
                   look?.apart && APART,
                   grouped && UNDER_HEADS,

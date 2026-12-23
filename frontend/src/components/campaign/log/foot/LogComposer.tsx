@@ -127,7 +127,7 @@ export default function LogComposer({ campaign, user, onSend, roll, ref }: LogCo
             if (closed) return value ? <Lock className="size-4 shrink-0" aria-hidden="true" /> : null;
             if (!value) return <Users className="size-4 shrink-0 text-ink-secondary" aria-hidden="true" />;
             const name = targets.get(value)?.displayName ?? recipient?.name ?? '';
-            return <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full bg-fill text-base font-bold"><span className={CAP}>{name.charAt(0).toUpperCase()}</span></span>;
+            return <span aria-hidden="true" className="-my-1 grid size-6 shrink-0 place-items-center rounded-full bg-fill text-base font-bold"><span className={CAP}>{name.charAt(0).toUpperCase()}</span></span>;
           }}
           menuLook={{ captions: true }}
           // The sketch's chevron: 16 px in the secondary ink, 4 px after the word.
