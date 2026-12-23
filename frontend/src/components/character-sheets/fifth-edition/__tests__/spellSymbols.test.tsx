@@ -7,8 +7,6 @@ import { ActiveEffects } from '../components/ActiveEffects';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { sheetDerivedAttacks, sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { spellSymbol } from '@/utils/libraryRowContent';
-import { damageDiscIcon } from '@/components/campaign/spellMarkIcons';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import type { EffectView } from '@/types/effects';
@@ -50,11 +48,11 @@ describe('sheetSpellSymbol', () => {
 });
 
 describe('the same symbol everywhere', () => {
-  it("shows Divine Favor as its damage's sun, the log's cast line too, though only the name is known there", () => {
-    expect(spellSymbol({ name: 'Divine Favor', school: 'evocation' }).icon).toBe(damageDiscIcon('radiant'));
-    const sun = render(<DamageTypeIcon type="radiant" size={16} />).container.innerHTML;
-    cleanup();
-    expect(render(<CastSymbol name="Divine Favor" className="size-4" />).container.firstElementChild!.innerHTML).toBe(sun);
+  it("shows Divine Favor's winged sword, the log's cast line too, though only the name is known there", () => {
+    const { src } = spellSymbol({ name: 'Divine Favor', school: 'evocation' });
+    const file = import.meta.glob<string>('../../../../assets/library-icons/glyph-winged-sword.svg', { eager: true, import: 'default' });
+    expect(src).toBe(Object.values(file)[0]);
+    expect((render(<CastSymbol name="Divine Favor" className="size-4" />).container.firstElementChild as HTMLElement).style.maskImage).toBe(`url("${src}")`);
   });
 
   it.each([['Divine Favor', 'evocation'], ['Hunter\u2019s Mark', 'divination']])('under the weapon: %s as on the Spells tab', (name, school) => {
