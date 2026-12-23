@@ -20,6 +20,9 @@ const MARK: Record<SkillMark, { words: string; look: string }> = {
   expertise: { words: 'Expertise.', look: 'bg-brand-ink outline-[1.5px] outline-offset-[1.5px] outline-brand-ink' },
 };
 
+// Hover and focus are 8 shorter than the row at each end: the sketch's 44 would reach up to the group head.
+const FILL = 'before:absolute before:inset-x-0 before:inset-y-2 before:-z-10 before:rounded-lg hover:before:bg-fill focus-visible:before:outline-2 focus-visible:before:outline-brand';
+
 function Row({ skill, onRoll, gameSystem }: { skill: SkillView; onRoll?: (expression: string, purpose: string) => unknown; gameSystem: string | null }) {
   const Icon = SKILL_ICONS[skill.key];
   const rolls = skill.rest === 'off' ? undefined : onRoll;
@@ -41,7 +44,7 @@ function Row({ skill, onRoll, gameSystem }: { skill: SkillView; onRoll?: (expres
       <div className="flex min-h-11 flex-col">
         {rolls ? (
           <button type="button" data-skill-row
-            className={cn(row, '-mx-2 cursor-pointer select-none rounded-lg px-2 [-webkit-touch-callout:none] hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand')}
+            className={cn(row, 'relative isolate -mx-2 cursor-pointer select-none px-2 outline-hidden [-webkit-touch-callout:none]', FILL)}
             onClick={() => void rolls(skill.expression, skill.purpose)}
             {...rollTarget(skill.expression, skill.purpose, gameSystem, skill.breakdown, undefined, skill.workings)}>
             {inside}
