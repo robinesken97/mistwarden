@@ -12,10 +12,14 @@
  * points calls `withConcentrationSave`.
  */
 
-/** A save owed: its DC and the damage it came from. */
+/**
+ * A save owed: its DC and the damage it came from. `hidden`: those two count hit points the players are not shown
+ * (services/sheetHp.ts), so they are the GM's and the server's; everyone else is sent the entry without them.
+ */
 export interface PendingConcentrationSave {
   dc: number;
   damage: number;
+  hidden?: true;
 }
 
 /** The most saves a sheet keeps owed; past it the oldest go. */
@@ -43,9 +47,9 @@ function standing(sheet: SheetHp | null | undefined): { total: number; maximum: 
  * `next` with a save owed added when it concentrates and its hit points
  * (temporary ones included) fell from `stored`'s. A lowered maximum is no
  * damage, and a sheet that only now starts concentrating owes nothing for
- * the change. Anything else comes back as it was.
+ * the change. Anything else comes back as it was. `hidden` marks the save.
  */
-export function withConcentrationSave<T>(stored: unknown, next: T): T {
+export function withConcentrationSave<T>(stored: unknown, next: T, hidden = false): T {
   const before = standing(stored as SheetHp);
   const sheet = next as unknown as SheetHp;
   const after = standing(sheet);
@@ -54,8 +58,33 @@ export function withConcentrationSave<T>(stored: unknown, next: T): T {
   if (!(stored as SheetHp)?.concentration) return next;
   const damage = before.total - after.total;
   if (damage <= 0) return next;
-  const pendingSaves = [...(held.pendingSaves ?? []), { dc: concentrationSaveDc(damage), damage }].slice(-MAX_PENDING_CONCENTRATION_SAVES);
+  const pendingSaves = [...(held.pendingSaves ?? []), { dc: concentrationSaveDc(damage), damage, ...(hidden && { hidden: true as const }) }].slice(-MAX_PENDING_CONCENTRATION_SAVES);
   return { ...sheet, concentration: { ...held, pendingSaves } } as unknown as T;
+}
+
+/** `sheet` with its owed saves as `change` gives them back; as it was where it owes none. */
+function withSaves<T>(sheet: T, change: (saves: Array<Partial<PendingConcentrationSave>>) => unknown[]): T {
+  const held = (sheet as { concentration?: { pendingSaves?: unknown } | null } | null | undefined)?.concentration;
+  return Array.isArray(held?.pendingSaves) ? { ...sheet, concentration: { ...held, pendingSaves: change(held.pendingSaves) } } : sheet;
+}
+
+/** A save as a player holds it: marked hidden, without its numbers. */
+export const isNumberless = (save: Partial<PendingConcentrationSave> | null): boolean => save?.hidden === true && save.dc === undefined;
+
+/** The sheet as anyone but the GM is sent it: a hidden save is owed, without its numbers. */
+export const sheetHidingSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.map((s) => (s?.hidden ? { hidden: true } : s)));
+
+/** The sheet at no table any more (a copy, a character leaving): the hidden saves were that table's GM's. */
+export const sheetWithoutHiddenSaves = <T>(sheet: T): T => withSaves(sheet, (saves) => saves.filter((s) => !s?.hidden));
+
+/** A sheet saved by who was sent it from sheetHidingSaves: its hidden saves with the stored numbers. The oldest are taken off first, so they are matched from the newest. */
+export function sheetKeepingHiddenSaves<T>(incoming: T, stored: unknown): T {
+  const kept: unknown[] = [];
+  withSaves(stored, (saves) => { kept.push(...saves.filter((s) => s?.hidden)); return saves; });
+  return withSaves(incoming, (saves) => {
+    let at = kept.length - saves.filter(isNumberless).length;
+    return saves.flatMap((s) => (isNumberless(s) ? kept[at++] ?? [] : s));
+  });
 }
 
 /** `sheet` with its concentration ended, and the effects that hang on it gone (as the sheet's own End does). */

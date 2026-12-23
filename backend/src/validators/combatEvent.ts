@@ -210,6 +210,7 @@ const target = z.object({
   critical: z.literal(true).optional(),
   damage: z.object({
     amount,
+    told: amount.optional(),
     applied: z.boolean(),
     half: z.literal(true).optional(),
     defenses: z.array(defense).max(4),
