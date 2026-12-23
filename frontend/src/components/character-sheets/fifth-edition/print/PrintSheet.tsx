@@ -35,6 +35,7 @@ import { inspirationCount } from '@/utils/inspiration';
 import { attackFacts, listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
 import type { DerivedAttack } from '@/utils/rules/effects';
+import { xpText } from '@/utils/sheetMechanics';
 
 const ABILITIES = [
   ['STR', 'strength'],
@@ -87,7 +88,7 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
     data.background && `Background: ${data.background}`,
     data.alignment,
     data.playerName && `Player: ${data.playerName}`,
-    data.experiencePoints !== undefined && `XP ${data.experiencePoints.toLocaleString('en-US')}`,
+    data.experiencePoints !== undefined && `XP ${xpText(data.experiencePoints)}`,
   ].filter(Boolean).join(' · ');
 
   return (

@@ -106,7 +106,8 @@ export default function RestWindow({ kind, lead, rows, notes, sheet, problem, bu
         </>
       }
     >
-      <div ref={bodyRef} className={cn('min-h-0 overflow-y-auto', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
+      {/* 4 px that move nothing: a trimmed first line reaches past its box, and the scroll area would cut it. */}
+      <div ref={bodyRef} className={cn('-mt-1 min-h-0 overflow-y-auto pt-1', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
         {/* Trimmed to its capitals, so the 16 px under the head's line and the 28 over the first group are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
         <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]">{lead}</p>
         {group('Comes back', rows.back)}
