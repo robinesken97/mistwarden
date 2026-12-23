@@ -39,6 +39,11 @@ export function d20State(kind: RollKind | null, roll: DiceRolledEvent): D20State
 
 const TERM = /([+-]?)(\d*d\d+(?:(?:k[hl]|d[lh])\d+)?|\d+)/gi;
 
+/** A save's 20 and 1 are named where its outcome would stand, and tint the row (approved log). */
+export const naturalSave = (face: number | null | undefined): { tint: D20State; caption: LogCaption } | null =>
+  face === 20 ? { tint: 'critical', caption: { text: 'Natural 20', tone: 'critical' } }
+    : face === 1 ? { tint: 'fumble', caption: { text: 'Natural 1', tone: 'danger' } } : null;
+
 /** The dice and flat numbers of a roll by damage type; empty where the formula is no plain sum or does not add up to the total. */
 function termsOf(roll: DiceRolledEvent, state: D20State): LogTerm[] {
   const expression = (roll.breakdown?.expression ?? roll.expression).replace(/\s+/g, '');
@@ -209,9 +214,12 @@ export function rollEntry(key: string, roll: DiceRolledEvent, damage?: DiceRolle
       details: { kind: 'attack', toHit: line, ac: null, slot: null, damage: damage ? rollLine(damage) : null, notes: [] },
     }] };
   }
+  const natural = kind === 'save' ? naturalSave(keptD20(roll.breakdown)) : null;
+  const middle = rolledMiddle(roll, slotOf(at));
   return { ...entry, rows: [{
     ...row,
-    middle: rolledMiddle(roll, slotOf(at)),
+    tint: natural?.tint ?? null,
+    middle: natural && middle ? { ...middle, caption: natural.caption } : middle,
     result: resultOf(kind, roll),
     details: diceGroups(roll).length > 0 ? { kind: 'roll', of: kind === 'damage' || kind === 'heal' || kind === 'save' ? kind : 'roll', roll: line, notes: [] } : null,
   }] };

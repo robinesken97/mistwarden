@@ -59,7 +59,8 @@ function State({ state, at, line = false }: { state: LogState; at: number; line?
       className={cn(
         // Concentration's disc stands on the first line's capitals; the words wrap beside it, or under it where one does not fit.
         concentration ? 'flex flex-wrap items-start gap-x-[0.3125rem] gap-y-3' : cn(CAP, !line && 'whitespace-nowrap'),
-        !line && 'relative top-[calc(-1cap/14)]',
+        // Beside the name it keeps its full width, else the measure reads a squeezed one.
+        !line && 'relative top-[calc(-1cap/14)] max-w-full shrink-0',
         'text-sm leading-5 font-normal',
         down && !pending ? 'text-danger-ink' : 'text-ink-muted',
       )}
@@ -86,8 +87,10 @@ function Title({ name, states, below }: { name: LogName; states: readonly LogSta
   return (
     <span className="flex flex-wrap items-baseline gap-x-1 gap-y-2">
       {cut > 0 && <span className={CAP}>{name.text.slice(0, cut)}</span>}
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-2">
-        <span data-log-last-word="" className={CAP}><Name name={{ ...name, text: name.text.slice(cut) }} /></span>
+      {/* Never wraps by itself: what has no room is already in `below`. */}
+      <span className="flex min-w-0 items-baseline gap-x-2">
+        {/* Keeps its width beside a state (the measure needs it); only a word wider than the column breaks. */}
+        <span data-log-last-word="" className={cn(CAP, 'max-w-full shrink-0')}><Name name={{ ...name, text: name.text.slice(cut) }} /></span>
         {states.map((state, i) => !below.includes(i) && <State key={i} at={i} state={state} />)}
       </span>
     </span>
@@ -98,8 +101,8 @@ function Title({ name, states, below }: { name: LogName; states: readonly LogSta
 export function statesBelow(room: number, name: number, widths: readonly number[], gap: number): number[] {
   let used = name;
   return widths.flatMap((width, i) => {
-    // The browser wraps at a layout unit (1/64 px) over: only float noise passes.
-    if (used + gap + width > room + 0.01) return [i];
+    // The sketch lets "Warlord, Down" hang 1 px over the column, into the gap before the line.
+    if (used + gap + width > room + 1.5) return [i];
     used += gap + width;
     return [];
   });
@@ -244,8 +247,7 @@ function Middle({ middle }: { middle: LogMiddle }) {
     line = <span className={cn(FIGURE, 'text-ink')}><span className={CAP}>{show.total}</span></span>;
   } else if (show?.kind === 'reason') {
     const icon = knownStateIcon(show.name);
-    // 18 px high as the sketch's condition symbol: drawn at 20 and cut.
-    line = icon && <Cut size={20} mode="word" className="text-danger-ink"><StateIcon name={icon} size={20} /></Cut>;
+    line = icon && <Cut size={18} mode="tall" className="text-danger-ink"><StateIcon name={icon} size={18} /></Cut>;
     reason = { text: capital(show.name), tone: 'danger' };
   }
   return (
@@ -282,7 +284,7 @@ function Result({ result }: { result: LogResult }) {
       {of === 'damage' && types.length === 1 && <><Cut size={14}><DamageTypeIcon type={types[0].type} size={14} /></Cut><Hidden> {damageTypeName(types[0].type)} damage</Hidden></>}
       {of === 'damage' && types.length > 1 && (
         // Two pairs of two figures each still fit the column at 10 px apart; three wrap.
-        <span data-log-split="" className={cn('flex w-max max-w-[calc(100%+0.5rem)] flex-wrap items-center justify-center gap-y-2', types.length === 2 && types.every((t) => (t.amount ?? 0) >= 10) ? 'gap-x-2.5' : 'gap-x-3')}>
+        <span data-log-split="" className={cn('flex w-max max-w-[calc(100%+0.5rem)] flex-wrap items-center justify-center gap-y-[0.5625rem]', types.length === 2 && types.every((t) => (t.amount ?? 0) >= 10) ? 'gap-x-2.5' : 'gap-x-3')}>
           {types.map((t) => (
             <span key={t.type} className="flex items-center gap-1 text-sm font-bold text-ink">
               {t.amount !== null && <span className={cn(CAP, 'lining-nums')}>{t.amount}</span>}
@@ -332,6 +334,8 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
   const moved = beside.below.map((i) => <State key={`state-${i}`} at={i} state={states[i]} line />);
   // Over an opened ledger the lines run from 12.5 px under the row's edge to 12.5 px over it, where the ledger's line starts.
   const through = open && details?.kind === 'attack';
+  // Nothing was rolled and nothing came of it (a cancelled cast): no lines round empty columns, the sentence takes them.
+  const bare = !middle && !result;
   const line = cn(LINE_DOWN, through && 'my-[0.03125rem]');
   return (
     <div
@@ -354,19 +358,21 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
         className={cn(GRID, through ? 'content-stretch' : 'content-center', opens && 'cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink')}
       >
         <span className="flex h-0 items-center justify-center"><LogRing ring={ring} name={name.text} /></span>
-        <span ref={beside.ref} className="mr-3 ml-2 flex min-w-0 flex-col @max-[23.125rem]/log:mr-1.5">
+        <span ref={beside.ref} className={cn('mr-3 ml-2 flex min-w-0 flex-col @max-[23.125rem]/log:mr-1.5', bare && 'col-span-5')}>
           <span data-log-name="" className="text-base leading-5 font-bold [overflow-wrap:anywhere] text-ink">
             <Title name={name} states={states} below={beside.below} />
           </span>
           {(parts.length > 0 || moved.length > 0 || dmNote) && <Second parts={parts} states={moved} dmNote={dmNote} />}
           {status && <span data-log-status={status.kind} className={cn(CAP, 'mt-3 block text-sm leading-5 text-ink-muted')}>{PAUSE}<Status status={status} /></span>}
         </span>
-        <span aria-hidden="true" className={line} />
-        <span data-log-middle="" className="flex min-w-0 flex-col items-center gap-2.5">{middle && <Middle middle={middle} />}</span>
-        {/* Both lines or one: the second goes only where a middle stands alone (a cast without a roll). */}
-        <span aria-hidden="true" className={cn(line, !result && middle && 'invisible')} />
-        {/* A word keeps 8 px to the line and to the box's edge; a figure's split types may use the room. */}
-        <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
+        {!bare && <>
+          <span aria-hidden="true" className={line} />
+          <span data-log-middle="" className="flex min-w-0 flex-col items-center gap-2.5">{middle && <Middle middle={middle} />}</span>
+            {/* The second line goes where no result stands beside it (a cast without a roll). */}
+          <span aria-hidden="true" className={cn(line, !result && 'invisible')} />
+          {/* A word keeps 8 px to the line and to the box's edge; a figure's split types may use the room. */}
+          <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
+        </>}
       </Tag>
       {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div>}
     </div>

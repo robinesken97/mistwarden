@@ -92,8 +92,10 @@ describe('the log rows', () => {
     expect(statesBelow(100, 40, [30, 40], 8)).toEqual([1]);
     expect(statesBelow(100, 40, [70, 20], 8)).toEqual([0]);
     expect(statesBelow(100, 40, [30, 14], 8)).toEqual([]);
-    // 0.45 px too wide wraps in the browser.
-    expect(statesBelow(112, 50.31, [54.14], 8)).toEqual([0]);
+    // 2.45 px too wide.
+    expect(statesBelow(110, 50.31, [54.14], 8)).toEqual([0]);
+    // 1 px over, as the sketch draws it.
+    expect(statesBelow(120, 61.2, [51.84], 8)).toEqual([]);
     // Spans and their rounded widths: the column 90 wide, the name 40, each state 60.
     const measured = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return { width: this.hasAttribute('data-state-at') ? 60 : this.hasAttribute('data-log-last-word') ? 40 : 90 } as DOMRect;
@@ -107,10 +109,11 @@ describe('the log rows', () => {
     expect(container.querySelector('[data-state]')).toBeNull();
   });
 
-  it('draws both lines beside an empty result column and one beside a middle alone', () => {
+  it('drops the second line beside an empty result, and both columns where nothing stands in either', () => {
     const { container } = render(<LogStream blocks={[...EVENING, ...STATES]} />);
     const lines = (key: string) => row(container, key).querySelector('[data-log-result]')!.previousElementSibling!.className.includes('invisible');
-    expect(lines('cancelled')).toBe(false);
+    expect(row(container, 'cancelled').querySelector('[data-log-result]')).toBeNull();
+    expect(lines('proposed')).toBe(false);
     expect(lines('misty')).toBe(true);
   });
 
@@ -160,9 +163,9 @@ describe('the log rows', () => {
 
   it("keeps a state with the name's last word, and a ledger's last die with what is added", () => {
     const { container } = render(<LogStream blocks={[...EVENING, ...LONG]} defaultOpen={openable(EVENING)} />);
-    const name = row(container, 'copper-fire').querySelector('[data-log-name]')!;
-    expect(name).toHaveTextContent('Young Copper Dragon, Down');
-    expect(name.querySelector('[data-state]')!.parentElement).toHaveTextContent(/^Dragon, Down/);
+    const name = row(container, 'veteran-fire').querySelector('[data-log-name]')!;
+    expect(name).toHaveTextContent('Hobgoblin Veteran, Down');
+    expect(name.querySelector('[data-state]')!.parentElement).toHaveTextContent(/^Veteran, Down/);
     for (const tail of container.querySelectorAll('[data-log-tail]')) expect(tail.querySelectorAll('[data-die], svg, [role="img"]').length).toBeGreaterThan(0);
     expect(container.querySelector('[data-ledger="damage"] [data-log-tail]')).toHaveTextContent(/[+-] \d/);
   });

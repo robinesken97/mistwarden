@@ -37,10 +37,10 @@ function Sum({ sum }: { sum: LogSum }) {
     <>
       {sum.damage && (
         <span data-log-sum="damage" className={cn(SUM, 'ml-1')}>
-          <span className={CAP}>{sum.damage.total}</span>
           {sum.damage.type
-            ? <><Cut size={16}><DamageTypeIcon type={sum.damage.type} size={16} /></Cut><Hidden> {damageTypeName(sum.damage.type)} damage</Hidden></>
-            : <span className={CAP}>damage</span>}
+            ? <><span className={CAP}>{sum.damage.total}</span><Cut size={16}><DamageTypeIcon type={sum.damage.type} size={16} /></Cut><Hidden> {damageTypeName(sum.damage.type)} damage</Hidden></>
+            // Words alone stand a word space apart, not the symbol's 5 px.
+            : <span className={CAP}>{sum.damage.total} damage</span>}
         </span>
       )}
       {sum.heal !== null && (

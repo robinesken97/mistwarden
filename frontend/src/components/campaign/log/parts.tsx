@@ -30,8 +30,11 @@ export function Hidden({ children }: { children: ReactNode }) {
   return <span className="sr-only">{children}</span>;
 }
 
-/** `ink`: a symbol alone, its stroke included all round. `word`: beside a word, 0.8 units a side. `name`: beside a name, its width only. */
-export type CutMode = 'ink' | 'word' | 'name';
+/**
+ * `ink`: a symbol alone, its stroke included all round. `word`: beside a word, 0.8 units a side. `name`: beside a name, its
+ * width only. `tall`: `size` is the height of what is drawn (a condition's symbol, of whatever shape).
+ */
+export type CutMode = 'ink' | 'word' | 'name' | 'tall';
 
 /**
  * Cuts a 24-unit symbol drawn at `size` px to what is drawn in it, so a gap is a gap between ink (the approved log's script
@@ -43,13 +46,15 @@ export function cutToInk(svg: SVGSVGElement, size: number, mode: CutMode): boole
   if (!box.width) return false;
   const k = size / 24;
   const stroked = [...svg.querySelectorAll('path')].some((path) => !['', 'none'].includes(getComputedStyle(path).stroke));
-  const px = stroked ? 0.8 / k : 0;
-  const x = mode === 'ink' ? px : stroked ? 0.8 : 0;
+  const pad = stroked ? 0.8 : 0;
+  const px = mode === 'tall' ? pad : pad / k;
+  const x = mode === 'ink' ? px : pad;
   const [, top, , tall] = (svg.getAttribute('viewBox') ?? '0 0 24 24').split(' ').map(Number);
   const [y, height] = mode === 'name' ? [top, tall] : [box.y - px, box.height + 2 * px];
   svg.setAttribute('viewBox', `${box.x - x} ${y} ${box.width + 2 * x} ${height}`);
-  svg.style.width = `${((box.width + 2 * x) * k) / 16}rem`;
-  svg.style.height = `${(height * k) / 16}rem`;
+  const scale = mode === 'tall' ? size / height : k;
+  svg.style.width = `${((box.width + 2 * x) * scale) / 16}rem`;
+  svg.style.height = `${(height * scale) / 16}rem`;
   // The box is the ink of the shapes, the stroke's outer half outside it. Beside a name the sketch clips it at the box.
   svg.style.overflow = mode === 'name' ? 'hidden' : 'visible';
   return true;

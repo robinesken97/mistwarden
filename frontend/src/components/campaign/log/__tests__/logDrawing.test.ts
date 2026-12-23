@@ -36,4 +36,13 @@ describe('the log symbols', () => {
     computed.mockRestore();
     expect(svg.getAttribute('viewBox')).toBe('3.2 1.2 17.6 21.6');
   });
+
+  it('cuts a symbol to a fixed height of ink, whatever its shape (tall)', () => {
+    const svg = symbol('<path d="M4 2h16v20z"/>');
+    const computed = vi.spyOn(window, 'getComputedStyle').mockReturnValue({ stroke: 'rgb(0, 0, 0)' } as CSSStyleDeclaration);
+    cutToInk(svg, 18, 'tall');
+    computed.mockRestore();
+    expect(svg.getAttribute('viewBox')).toBe('3.2 1.2 17.6 21.6');
+    expect(svg.style.height).toBe('1.125rem');
+  });
 });

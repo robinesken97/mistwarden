@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-22.
 // ============================================
 // Dev page /dev/log-rows: the new log rows with entries typed from the approved sketch, at the side panel's 384 px, the phone's
-// 390 and 360, and wide. `?w=384|390|360|wide` shows one width, `?set=evening|long|states` one set, `?open=all` opens every row,
+// 390 and 360, and wide. `?w=384|390|360|wide` shows one width, `?set=evening|long|states` one set, `?open=all` opens every row (or `?open=key,key` those),
 // `?theme=<id>` applies a theme. Nothing in the app mounts these rows yet.
 // ============================================
 
@@ -32,7 +32,7 @@ export default function LogRowsDev() {
     <main className="flex min-h-page flex-wrap items-start justify-center gap-6 bg-canvas py-4 text-ink">
       {one('w', WIDTHS).flatMap((width) => one('set', SETS).map((set) => (
         <section key={`${width}-${set}`} aria-label={`${set} at ${width}`} data-sample={`${set}-${width}`} className={`max-w-full bg-surface pb-3 min-[761px]:rounded-2xl ${WIDTHS[width]}`}>
-          <LogStream blocks={SETS[set]} defaultOpen={query.get('open') === 'all' ? openable(SETS[set]) : undefined} />
+          <LogStream blocks={SETS[set]} defaultOpen={query.get('open') === 'all' ? openable(SETS[set]) : query.get('open')?.split(',')} />
         </section>
       )))}
     </main>

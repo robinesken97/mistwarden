@@ -176,7 +176,7 @@ export default function LogDetails({ details, label, shown }: { details: LogDeta
         {toHit && <LedgerLine kind="hit" roll={toHit} />}
         {damage && <LedgerLine kind="damage" roll={damage} />}
       </div>
-      <Sentences notes={notes} lines={[...(slot ? [`Cast at ${slot}.`] : []), ...extras(toHit), ...extras(damage)]} className="pr-2 pb-3 pl-14 @max-[23.125rem]/log:pl-12" />
+      <Sentences notes={notes} lines={[...(slot ? [`Cast at ${slot}.`] : []), ...extras(toHit), ...extras(damage)]} className="pr-2 pl-14 @max-[23.125rem]/log:pl-12" />
     </>
   );
 }

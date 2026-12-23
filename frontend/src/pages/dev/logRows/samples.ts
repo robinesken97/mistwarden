@@ -70,7 +70,8 @@ const fumble = row('brann-fumble', creature('Bandit Captain'), 'Bandit Captain',
   result: word('Miss', 'danger'),
   details: attack(toHit(1, 7, 'fumble')),
 });
-const copper = row('copper', creature('Young Copper Dragon'), 'Young Copper Dragon', {
+// The sketch's fourth attacker is no SRD creature: an invented name of the same length that wraps the same way.
+const veteran = row('veteran', creature('Hobgoblin Veteran'), 'Hobgoblin Veteran', {
   second: [weapon('Longsword')],
   middle: die(12, 19, 'to hit', undefined, { mode: 'disadvantage' }),
   result: damage(11, ['slashing']),
@@ -156,37 +157,59 @@ export const EVENING: LogBlock[] = [
   ]),
 ];
 
-const flame = (key: string, sum: number, ...types: Array<[DamageType, number]>) => row(key, creature('Young Copper Dragon'), 'Young Copper Dragon', {
+const flame = (key: string, sum: number, slashing: number, types: Array<[DamageType, number]>, cold: LogDie[] = []) => row(key, creature('Hobgoblin Veteran'), 'Hobgoblin Veteran', {
   second: [weapon('Flame Tongue')], middle: die(15, 21, 'to hit'), result: damage(sum, ...types),
-  details: attack(toHit(15, 6), roll([term([d(8, 5)], 3, 'slashing'), term([d(6, 4), d(6, 2)], null, 'fire'), term([d(8, 6), d(8, 3)], null, 'radiant')], sum)),
+  details: attack(toHit(15, 6), roll([
+    term([d(8, 5)], slashing, 'slashing'), term([d(6, 4), d(6, 2)], null, 'fire'), term([d(8, 4), d(8, 5)], null, 'radiant'),
+    ...(cold.length ? [term(cold, null, 'cold')] : []),
+  ], sum)),
 });
 
-/** The sketch's long cases: five targets, three and four damage types, more than two dice, twelve dice, four attacks. */
+const natural = (face: 20 | 1): Partial<LogRow> => ({
+  tint: face === 20 ? 'critical' : 'fumble',
+  middle: face === 20 ? die(20, 27, 'Natural 20', 'critical', {}, 'critical') : die(1, 2, 'Natural 1', 'fumble', {}, 'danger'),
+});
+const automaticFail = (key: string, ability: 'str' | 'dex', dc: number, reason: string) => row(key, { kind: 'symbol', symbol: { kind: 'ability', ability }, tone: 'plain' }, `${ability.toUpperCase()} save`, {
+  second: [{ kind: 'save', dc, abilities: [] }],
+  middle: { show: { kind: 'reason', name: reason, dmOnly: false }, caption: null, mode: null }, result: word('Fail', 'danger', 'automatic'),
+  details: check('save', null, [{ kind: 'automatic', result: 'fail', reason, dmOnly: false }]),
+});
+const manyDice = (key: string, name: string, faces: number[], total: number) => row(key, { kind: 'symbol', symbol: { kind: 'die', faces: 6 }, tone: 'plain' }, name, {
+  name: { text: name, term: true }, second: [{ kind: 'text', text: 'Roll' }],
+  middle: { show: { kind: 'term', expression: '+3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null }, result: { kind: 'figure', value: total, of: 'total', basis: 'rolled', applied: true, types: [] },
+  details: check('roll', roll([term(faces.map((v) => d(6, v)), 3)], total, name)),
+});
+
+/** All of the sketch's lang.png: five targets, three and four damage types, more than two dice, twelve dice, four attacks, what runs by itself. */
 export const LONG: LogBlock[] = [
   round(4),
   group('long-ilse', 'Ilse', pc('Ilse'), '20:30', [entry('long-fireball', [
-    saved('dragon', creature('Adult Red Dragon'), 'Adult Red Dragon', 20, 7, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }], middle: die(20, 27, 'Natural 20', 'critical', {}, 'critical') }),
-    saved('copper-fire', creature('Young Copper Dragon'), 'Young Copper Dragon', 1, 1, false, 28, { states: [DOWN], middle: die(1, 2, 'Natural 1', 'fumble', {}, 'danger') }),
+    saved('dragon', creature('Adult Red Dragon'), 'Adult Red Dragon', 20, 7, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }], ...natural(20) }),
+    saved('veteran-fire', creature('Hobgoblin Veteran'), 'Hobgoblin Veteran', 1, 1, false, 28, { states: [DOWN], ...natural(1) }),
+    saved('long-skarn', creature('Skarn'), 'Skarn', 9, 2, false, 28),
+    saved('long-imp', creature('Imp'), 'Imp', 15, 3, true, 0, { second: [{ kind: 'mark', mark: 'immunity' }] }),
+    saved('long-odo-fire', pc('Odo'), 'Odo', 14, 3, true, 7, { second: [{ kind: 'mark', mark: 'resistance' }] }),
   ], { head: fireball('long-fireball-head') })], { damage: { total: 63, type: 'fire' }, heal: null }),
+  round(5),
   group('long-odo', 'Odo', pc('Odo'), '20:31', [entry('types', [
-    flame('three', 23, ['slashing', 8], ['fire', 6], ['radiant', 9]),
-    flame('four', 31, ['slashing', 12], ['fire', 6], ['radiant', 9], ['cold', 4]),
+    flame('three', 23, 3, [['slashing', 8], ['fire', 6], ['radiant', 9]]),
+    flame('four', 31, 7, [['slashing', 12], ['fire', 6], ['radiant', 9], ['cold', 4]], [d(6, 4)]),
   ])], { damage: { total: 54, type: null }, heal: null }),
-  group('long-tamsin', 'Tamsin', pc('Tamsin'), '20:32', [
-    entry('four-dice', [row('four-dice', { kind: 'symbol', symbol: { kind: 'die', faces: 6 }, tone: 'plain' }, '4d6 + 3', {
-      name: { text: '4d6 + 3', term: true }, second: [{ kind: 'text', text: 'Roll' }],
-      middle: { show: { kind: 'term', expression: '+3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null }, result: total(19),
-      details: check('roll', roll([term([3, 5, 2, 6].map((v) => d(6, v)), 3)], 19, '4d6 + 3')),
-    })]),
-    entry('twelve', [row('twelve', { kind: 'symbol', symbol: { kind: 'die', faces: 6 }, tone: 'plain' }, '12d6 + 3', {
-      name: { text: '12d6 + 3', term: true }, second: [{ kind: 'text', text: 'Roll' }],
-      middle: { show: { kind: 'term', expression: '+3' }, caption: { text: 'bonus', tone: 'muted' }, mode: null }, result: total(45),
-      details: check('roll', roll([term([3, 5, 2, 6, 4, 1, 3, 5, 6, 2, 4, 1].map((v) => d(6, v)), 3)], 45, '12d6 + 3')),
-    })]),
-  ]),
+  round(6),
+  group('long-tamsin', 'Tamsin', pc('Tamsin'), '20:31', [entry('four-dice', [manyDice('four-dice', '4d6 + 3', [2, 5, 3, 6], 19)])]),
+  round(7),
+  group('long-twelve', 'Tamsin', pc('Tamsin'), '20:32', [entry('twelve', [manyDice('twelve', '12d6 + 3', [3, 5, 2, 4, 1, 6, 3, 4, 2, 5, 6, 1], 45)])]),
+  round(8),
   group('long-brann', 'Brann', pc('Brann'), '20:32', [entry('four-attacks', [
-    { ...longsword, key: 'l-longsword' }, { ...critical, key: 'l-critical' }, { ...fumble, key: 'l-fumble' }, copper,
+    { ...longsword, key: 'l-longsword' }, { ...critical, key: 'l-critical' }, { ...fumble, key: 'l-fumble' }, veteran,
   ])], { damage: { total: 52, type: 'slashing' }, heal: null }),
+  round(9),
+  group('long-unconscious', 'Odo', pc('Odo'), '20:33', [entry('unconscious', [automaticFail('unconscious', 'str', 14, 'unconscious')])]),
+  group('long-petrified', 'Tamsin', pc('Tamsin'), '20:33', [entry('petrified', [automaticFail('petrified', 'dex', 13, 'petrified')])]),
+  group('long-auto', 'Brann', pc('Brann'), '20:34', [entry('long-critical', [row('long-critical', creature('Bandit'), 'Bandit', {
+    second: [weapon('Longsword')], tint: 'critical', middle: die(14, 21, 'Critical', 'critical', {}, 'critical'), result: damage(15, ['slashing']),
+    details: attack(toHit(14, 7, 'critical'), roll([term([d(8, 6), d(8, 4)], 5, 'slashing')], 15), [{ kind: 'automatic', result: 'critical', reason: 'paralyzed', dmOnly: false }]),
+  })])]),
 ];
 
 const bandit = (key: string, rest: Partial<LogRow>) => row(key, creature('Bandit'), 'Bandit', { second: [weapon('Longsword')], middle: die(15, 22, 'to hit'), ...rest });
@@ -214,8 +237,8 @@ export const STATES: LogBlock[] = [
     entry('no-effect', [bandit('no-effect', { result: word('No effect', 'muted') })], { dmOnly: true }),
     entry('cancelled', [bandit('cancelled', { second: [{ kind: 'spell', name: 'Magic Missile', tone: 'harms' }], middle: null })], { status: { kind: 'cancelled', name: 'Counterspell', by: { text: 'Kesh' } } }),
     entry('auto-critical', [bandit('auto-critical', {
-      states: [{ kind: 'killed', text: 'killed', status: 'set', dmOnly: false }], tint: 'critical', middle: die(12, 19, 'Critical', undefined, {}, 'critical'), result: damage(21, ['slashing']),
-      details: attack(toHit(12, 7), roll([term([d(8, 5), d(8, 6), d(8, 2), d(8, 3)], 5, 'slashing')], 21), [{ kind: 'automatic', result: 'critical', reason: 'paralyzed', dmOnly: false }]),
+      states: [{ kind: 'killed', text: 'killed', status: 'set', dmOnly: false }], tint: 'critical', middle: die(12, 19, 'Critical', 'critical', {}, 'critical'), result: damage(21, ['slashing']),
+      details: attack(toHit(12, 7, 'critical'), roll([term([d(8, 5), d(8, 6), d(8, 2), d(8, 3)], 5, 'slashing')], 21), [{ kind: 'automatic', result: 'critical', reason: 'paralyzed', dmOnly: false }]),
     })]),
     entry('who', [bandit('other', { result: word('Miss', 'danger') })], { who: { text: 'Kesh' } }),
     entry('concentration-saved', [concentration('held', 11, 'success')]),
