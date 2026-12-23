@@ -186,11 +186,11 @@ function Part({ part }: { part: LogPart }) {
  * The second line: whole parts, a short hairline between them. On a narrow log a part wraps whole; every part carries its
  * hairline before it, and the one at a line's start falls outside the clipped box.
  */
-function Second({ parts, states, dmNote }: { parts: readonly LogPart[]; states: ReactNode[]; dmNote: boolean }) {
+function Second({ parts, states, dmNote }: { parts: readonly LogPart[]; states: ReactNode[]; dmNote?: string }) {
   const all = [
     ...parts.map((part, i) => <Part key={i} part={part} />),
     ...states,
-    ...(dmNote ? [<Fragment key="dm"><LineSymbol><EyeOff {...STROKE} /></LineSymbol><span className={CAP}>DM only</span></Fragment>] : []),
+    ...(dmNote ? [<Fragment key="dm"><LineSymbol><EyeOff {...STROKE} /></LineSymbol><span className={CAP}>{dmNote}</span></Fragment>] : []),
   ];
   return (
     <span className="mt-3 block overflow-x-clip">
@@ -265,12 +265,15 @@ function Middle({ middle }: { middle: LogMiddle }) {
 
 const WORD_TONE = { success: 'text-success-ink', danger: 'text-danger-ink', plain: 'text-ink', muted: 'text-ink-muted' } as const;
 
+/** At 16 px it fills the column to 5 px from the line and the box's edge: 14 px leaves it 9. */
+const ONE_LINE = "DM's call";
+
 function Result({ result }: { result: LogResult }) {
   if (result.kind === 'word') {
     return (
       <>
         {PAUSE}
-        <span className={cn(CAP, 'text-center text-base leading-5 font-bold', WORD_TONE[result.tone])}>{result.word}</span>
+        <span className={cn(CAP, 'text-center leading-5 font-bold', result.word === ONE_LINE ? 'whitespace-nowrap text-sm' : 'text-base', WORD_TONE[result.tone])}>{result.word}</span>
         {result.caption && <><Hidden> </Hidden><span className={cn(CAP, 'text-sm font-semibold text-ink-muted')}>{result.caption}</span></>}
       </>
     );
@@ -314,8 +317,8 @@ interface LogRowProps {
   onToggle: (key: string) => void;
   /** A hairline over it: every row but a box's first, and none beside an open one. */
   ruled?: boolean;
-  /** Say "DM only" in the second line. */
-  dmNote?: boolean;
+  /** Said in the second line: who else reads it ("DM only", "Secret"). */
+  dmNote?: string;
   /** What a single roll in its details is called, where the box says it ("DEX save"). */
   label?: string;
   /** A third line under the second: the ring, die and result stand on the middle of all three. */
@@ -323,7 +326,7 @@ interface LogRowProps {
   className?: string;
 }
 
-function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, status, className }: LogRowProps) {
+function LogRow({ row, open, onToggle, ruled = false, dmNote, label, status, className }: LogRowProps) {
   const detailsId = useId();
   const { ring, name, states, second, middle, result, tint, details } = row;
   const opens = details !== null;
@@ -374,7 +377,7 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
             {/* The second line goes where no result stands beside it (a cast without a roll). */}
           <span aria-hidden="true" className={cn(line, !result && 'invisible')} />
           {/* A word keeps 8 px to the line and to the box's edge; a figure's split types may use the room. */}
-          <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
+          <span data-log-result="" className={cn('flex min-w-0 flex-col items-center gap-3', result?.kind === 'word' && result.word !== ONE_LINE && 'px-2')}>{result && <Result result={why ? { ...result, caption: null } as LogResult : result} />}</span>
         </>}
       </Tag>
       {open && details && <div id={detailsId} data-log-details=""><LogDetails details={details} shown={middle?.show?.kind === 'dice'} label={label ?? (ring.kind === 'symbol' && ring.symbol.kind === 'skill' ? ring.symbol.name : undefined)} /></div>}

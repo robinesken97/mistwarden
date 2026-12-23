@@ -9,8 +9,7 @@ import { render } from '@testing-library/react';
 const nothing = vi.hoisted(() => () => ({ default: () => null }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
-vi.mock('../ChatPanel', nothing);
-vi.mock('../DiceRoller', nothing);
+vi.mock('../log/LogPanel', nothing);
 vi.mock('../VibeTracker', nothing);
 vi.mock('../InitiativeTracker', nothing);
 vi.mock('../SessionControls', nothing);
@@ -21,7 +20,7 @@ vi.mock('../GalleryPanel', nothing);
 import SessionPanels from '../SessionPanels';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 
-const PANELS = ['chat', 'dice', 'initiative', 'notes', 'gallery', 'session'];
+const PANELS = ['log', 'initiative', 'notes', 'gallery', 'session'];
 
 it('names each panel by its tab on the desktop', () => {
   const { container } = render(<SessionPanels />);
@@ -42,7 +41,7 @@ it('clips each panel to its box, so a panel taller than the compact sheet, shown
   for (const panel of panels) {
     const classes = panel.className.split(/\s+/);
     expect(classes, panel.id).toContain('absolute');
-    // Exactly one: clipped (Chat, Dice, Notes scroll inside) or scrolling as a whole (Initiative, Gallery, Session).
+    // Exactly one: clipped (Log, Notes scroll inside) or scrolling as a whole (Initiative, Gallery, Session).
     expect(classes.filter((c) => c === 'overflow-hidden' || c === 'overflow-y-auto'), panel.id).toHaveLength(1);
   }
 });

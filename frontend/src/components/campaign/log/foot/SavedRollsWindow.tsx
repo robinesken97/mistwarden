@@ -142,7 +142,7 @@ export default function SavedRollsWindow({ open, onClose, saved, initialExpressi
       <ConfirmDialog
         isOpen={!!doomed}
         title="Delete saved roll"
-        message={`Delete "${doomed?.name ?? 'this roll'}"? Its button disappears from the dice panel. Nothing you have already rolled is affected.`}
+        message={`Delete "${doomed?.name ?? 'this roll'}"? It leaves the Saved menu. Nothing you have already rolled is affected.`}
         confirmLabel="Delete"
         cancelLabel="Cancel"
         variant="danger"

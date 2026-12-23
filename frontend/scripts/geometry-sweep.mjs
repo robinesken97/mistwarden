@@ -6,7 +6,7 @@
  *   node scripts/geometry-sweep.mjs --base http://localhost:3160 \
  *     --creds creds.json --campaign <id> \
  *     [--viewports 1440,1024t,390t] [--roles gm,ana] \
- *     [--panels Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes] \
+ *     [--panels Log,Initiative,Party,Notes,Gallery,Table,Scenes] \
  *     [--out geometry-sweep] [--browser chromium|webkit]
  *   node scripts/geometry-sweep.mjs --selftest
  *
@@ -69,14 +69,14 @@ const { values: args } = parseArgs({
     campaign: { type: 'string' },
     viewports: { type: 'string', default: '1440,1024t,390t' },
     roles: { type: 'string' },
-    panels: { type: 'string', default: 'Chat,Dice,Initiative,Party,Notes,Gallery,Table,Scenes' },
+    panels: { type: 'string', default: 'Log,Initiative,Party,Notes,Gallery,Table,Scenes' },
     out: { type: 'string', default: 'geometry-sweep' },
     browser: { type: 'string', default: 'chromium' },
     selftest: { type: 'boolean', default: false },
   },
 });
 if (!args.selftest && (!args.base || !args.creds || !args.campaign)) {
-  console.error('Usage: node scripts/geometry-sweep.mjs --base <url> --creds <file.json> --campaign <id> [--viewports 1440,1024t,390t] [--roles gm,ana] [--panels Chat,Dice,Tokens,SpellArea,Shortcuts,Confirm] [--out dir] [--browser chromium|webkit]');
+  console.error('Usage: node scripts/geometry-sweep.mjs --base <url> --creds <file.json> --campaign <id> [--viewports 1440,1024t,390t] [--roles gm,ana] [--panels Log,Tokens,SpellArea,Shortcuts,Confirm] [--out dir] [--browser chromium|webkit]');
   process.exit(2);
 }
 
@@ -563,7 +563,7 @@ for (const role of roles) {
     const ctx = await browser.newContext(contextOptions);
     const page = await ctx.newPage();
     await page.goto(`/campaigns/${args.campaign}`);
-    await page.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
+    await page.getByRole('tab', { name: /^Log/ }).first().waitFor({ timeout: 30_000 });
     if (vp.touch && !(await page.evaluate(() => matchMedia('(pointer: coarse)').matches))) throw new Error(`${vp.name}: the browser does not report a coarse pointer`);
     for (const panel of panels) {
       const where = `${role} ${vp.name} ${panel}`;
@@ -578,7 +578,7 @@ for (const role of roles) {
         const sctx = await browser.newContext(contextOptions);
         const spage = await sctx.newPage();
         await spage.goto(`/campaigns/${args.campaign}`);
-        await spage.getByRole('tab', { name: /^Chat/ }).first().waitFor({ timeout: 30_000 });
+        await spage.getByRole('tab', { name: /^Log/ }).first().waitFor({ timeout: 30_000 });
         await spage.waitForTimeout(800);
         const root = await surface.open(spage, role);
         await root.waitFor({ timeout: 10_000 });

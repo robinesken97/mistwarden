@@ -15,7 +15,7 @@
  * notes (one long) and a player's own note; three scenes (a blank one drawn
  * here, which offers Mapmaker; one with a long title) and a scene template;
  * two creatures, two token templates and a spell for the Library; a campaign
- * document with a long name; and dice rolls that stress the dice log
+ * document with a long name; and dice rolls that stress the log
  * (a long roller name and purpose, many dice, a d20 crit and fumble, a
  * secret roll), and one roll of each kind the log colours: advantage,
  * disadvantage, a natural 20 and 1 on one d20, a d100, a long label, a hidden

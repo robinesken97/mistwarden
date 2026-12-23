@@ -141,7 +141,7 @@ Within a campaign you have one of three roles. Whoever creates a campaign is its
 |------|-----------------|
 | **DM** | Everything: maps, tokens, fog and lighting, the initiative order, inviting and removing members |
 | **Player** | Move the tokens they control, roll dice, chat and whisper, draw on the map while the DM allows it, keep notes, and read and edit their own characters. They can leave the campaign with **Leave Campaign**, in the **Campaign Info** panel ([Leaving a campaign](PLAYER_GUIDE.md#leaving-a-campaign)) |
-| **Spectator** | Watch the map, follow and write in the chat, whispers included, and ping the map; they keep private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, draw on the map, or edit a character sheet, even their own, while they are a spectator. They can still add one of their characters to the campaign's roster, take one out of it, or delete one of their own characters, and leave the campaign as a player can. The DM makes someone a spectator, or a player again, on the **Members** tab of **Campaign Settings** ([Changing a member's role](GM_GUIDE.md#changing-a-members-role)) |
+| **Spectator** | Watch the map, follow and write in the log, whispers included, and ping the map; they keep private notes and dice macros of their own, but cannot roll dice or initiative, move or edit tokens, draw on the map, or edit a character sheet, even their own, while they are a spectator. They can still add one of their characters to the campaign's roster, take one out of it, or delete one of their own characters, and leave the campaign as a player can. The DM makes someone a spectator, or a player again, on the **Members** tab of **Campaign Settings** ([Changing a member's role](GM_GUIDE.md#changing-a-members-role)) |
 
 ---
 
@@ -194,7 +194,7 @@ The campaign page is your command center during play. On a computer, or a tablet
 
 - **Left Sidebar** — Campaign info, the campaign roster, and (for DMs) the token roster
 - **Center Canvas** — The battle map where tokens live and adventures happen
-- **Right Sidebar** — a tabbed panel with **Chat**, **Dice**, **Initiative**, **Notes** and **Session** (time of day, session controls and past sessions); a badge on the Chat tab shows unread messages while you're on another tab. When the panel is too narrow for every name, the tabs other than the open one show only their icon; point at one to see its name
+- **Right Sidebar** — a tabbed panel with **Log** (messages and dice rolls), **Initiative**, **Notes** and **Session** (time of day, session controls and past sessions); a badge on the Log tab shows unread messages while you're on another tab. When the panel is too narrow for every name, the tabs other than the open one show only their icon; point at one to see its name
 
 You can **drag the dividers** between the columns to resize them, and collapse the side columns entirely to give the map more room. On a touch screen, such as a tablet held sideways, a divider takes your finger anywhere in a strip 44 pixels wide around it, so you need not hit the thin line itself. A menu or a picker open over that strip takes your tap itself. Your layout and last-used tab are remembered per browser. The **header bar** across the top contains navigation, connection status, and DM controls.
 
@@ -206,7 +206,7 @@ You can **drag the dividers** between the columns to resize them, and collapse t
 
 On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the top bar, with the map's rail on its right and the tabs in a dock along the bottom (seven on a phone; a tablet adds **Library** and **Documents**, and for the DM **Scenes**). Nothing is left out: every tab, tool and window of the wide layout is one or two taps away. The layout starts below 64 times the browser's text size, which is 1,024 pixels at the usual 16. Every control on the map and in the panels is at least 44 by 44 pixels.
 
-*Screenshot pending — The campaign page on a phone, with the Dice panel open.*
+*Screenshot pending — The campaign page on a phone, with the Log panel open.*
 
 **The dock** is folded to its tab row until you use it. Tap a tab and its panel rises over the foot of the map to 40 % of the screen; tap the tab again, or the panel's **⌄**, to fold it. Drag the bar at the top of the panel to resize it: on a tablet it snaps to folded, 40 % or 60 %, on a phone to folded, 40 % or the whole screen under the top bar. The map keeps its zoom and place underneath, and its rail and the token card move up to stay above the panel. Each device remembers the dock as you left it.
 
@@ -657,31 +657,33 @@ Navigate to your campaign from the dashboard and connect to the session. If the 
 
 The campaign page reconnects by itself whenever the connection drops, however long it is gone, and your position is restored when you come back (see [I lost connection mid-session](#i-lost-connection-mid-session)).
 
-### The Chat Panel
+<a id="the-chat-panel"></a>
 
-The **Chat** panel on the right sidebar is how everyone communicates during a session.
+### The Log
 
-*Screenshot pending — Chat panel with example messages.*
+The **Log** tab is how everyone communicates during a session: messages and dice rolls stand in one list, with the dice and the message box under it.
 
-Type your message in the input field and press **Enter** to send (**Shift+Enter** starts a new line). The box grows as you type, up to six lines on a computer and four on a phone, then scrolls, and shrinks back once the message is sent. Messages show your display name and a timestamp. System notices, such as a session starting, pausing or ending, are a small centred line, so people's messages stand out. A message can be up to 2,000 characters; the count appears under the box as you get close.
+*Screenshot pending — Log tab with example messages and rolls.*
 
-Your message shows as *sending…* until the server has it. If it doesn't get through (the connection dropped, or the DM's chat cooldown hasn't run out yet), it is marked **Not sent** with the reason. Click **Retry** to send it again, or **Discard** to remove it. If the first try did reach the server after all, retrying within ten minutes does not post it twice (a restart of the server in between forgets that it arrived).
+Type your message in the input field and press **Enter** to send (**Shift+Enter** starts a new line). The box grows as you type, up to six lines on a computer and four on a phone, then scrolls, and shrinks back once the message is sent. Messages show your display name and how long ago they were sent. System notices, such as a session starting, pausing or ending, are a small line across the list, so people's messages stand out. A message can be up to 2,000 characters; the count appears above the box as you get close.
 
-While you are scrolled up reading earlier messages, new ones don't pull you down; a **Jump to newest** button appears at the bottom instead, and takes you to them. The **Dice** panel does the same for new rolls.
+Your message shows as *Sending.* until the server has it. If it doesn't get through (the connection dropped, or the DM's chat cooldown hasn't run out yet), it is marked **Not sent** with the reason. Click **Retry** to send it again, or **Discard** to remove it. If the first try did reach the server after all, retrying within ten minutes does not post it twice (a restart of the server in between forgets that it arrived).
 
-The chat holds the newest 400 messages. While you are at the newest message, the oldest leave the panel as new ones arrive, and **Load More**, at the top of the chat, brings back older messages 50 at a time. Nothing is deleted: the whole history stays on the server. The count beside the **Chat** heading says how many are shown. While you are scrolled up, the oldest leave only once the chat holds 800, and what **Load More** brought back stays until 400 more have arrived; a message marked **Not sent** stays until you retry or discard it.
+While you are scrolled up reading earlier entries, new ones don't pull you down; a **Newest** button appears at the bottom instead, and takes you to them. A roll of your own always brings you down to it.
+
+The list holds the newest entries: while you are at the newest one, the oldest leave it as new ones arrive, and **Load more**, at the top of the list, brings older ones back. Nothing is deleted: the whole history stays on the server. A message marked **Not sent** stays until you retry or discard it.
 
 #### Whispering to one person
 
 A whisper is a message that only you and one other member of the campaign can see.
 
 1. In the **To** list above the message box, choose the person. The DM has a group of their own at the top, **DM** (or **DM, not in session**). The other members in the session right now come next, under **In session**, and the rest under **Not in session**.
-   You should see "Only you and Mara can see this." under the box (with their name in place of Mara's). When the person is the DM, the DM's shield shows beside it.
+   You should see "Only you and Mara can see this." above the box (with their name in place of Mara's). When the person is the DM, the DM's shield shows beside it.
 2. Type your message and press **Enter**.
-   It appears in the chat with a lock, **Whisper to Mara** and its own colour. Mara sees it with a lock and **Whisper from** your name.
+   It appears in the log with a lock, **Whisper to Mara** and its own colour. Mara sees it with a lock and **Whisper from** your name.
 3. To talk to the whole table again, choose **Everyone** in the **To** list. The list keeps the person you chose until you change it.
 
-To whisper a single message without changing the list, start it with `/w` (or `/whisper`) and the person's name, such as `/w Mara Meet me by the well`. A name with a space in it works as you would type it (`/w Mara Lee Over here`), and the start of a name is enough when it fits only one person. When one member's name is another's with a word added, such as Mara and Mara Lee, either name fits both of them, so nobody can choose a name that catches whispers meant for someone else. As you type, the line under the box names who the message will reach, whatever the **To** list says, so check it before you press **Enter**. If the name fits more than one person, or nobody, the line says so, and the message is not sent; choose the person in the **To** list instead.
+To whisper a single message without changing the list, start it with `/w` (or `/whisper`) and the person's name, such as `/w Mara Meet me by the well`. A name with a space in it works as you would type it (`/w Mara Lee Over here`), and the start of a name is enough when it fits only one person. When one member's name is another's with a word added, such as Mara and Mara Lee, either name fits both of them, so nobody can choose a name that catches whispers meant for someone else. As you type, the line above the box names who the message will reach, whatever the **To** list says, so check it before you press **Enter**. If the name fits more than one person, or nobody, the line says so, and the message is not sent; choose the person in the **To** list instead.
 
 **Two members with the same name** are never shown alike, since anyone can choose their own name:
 
@@ -695,41 +697,40 @@ A name alone cannot make someone the DM: only the real DM is in the **DM** group
 
 To reply to a whisper, click **Whisper from** (or **Whisper to**) on it: the **To** list switches to that person.
 
-**Who can read a whisper:** you and the person you chose, and nobody else. The DM sees a whisper only when they are one of the two. Whispers stay in the chat history like other messages, so the two of you see them again after a refresh. They are stored on the server like all chat, so whoever runs the server can read them in its database and its backups.
+**Who can read a whisper:** you and the person you chose, and nobody else. The DM sees a whisper only when they are one of the two. Whispers stay in the log like other messages, so the two of you see them again after a refresh. They are stored on the server like all chat, so whoever runs the server can read them in its database and its backups.
 
 If the person leaves the campaign, the **To** list keeps them and says they are no longer in the campaign, and a whisper to them is marked **Not sent**. **Retry** on a whisper that was not sent sends it to the same person again.
 
 ### Rolling Dice
 
-The **Dice Roller** has its own **Dice** tab beside Chat. Each roll in its list is a card whose left edge is coloured by its kind: amber for an attack, blue for a save, cyan for a check, pink for damage, grey for anything else. It shows who rolled it, then the kind (**Attack**, **Save**, **Check**, **Damage**, **Initiative**, **Hit Die** or **Roll**) with what it was for, and an **Advantage** or **Disadvantage** pill; under that the expression as written (such as `8d6+5`), then each die as a small tile; a phone leaves the expression out and shows the modifier after the dice instead. With advantage or disadvantage the die that counts has a green or red border and the other is struck through. On the right are the time and, under it, the total, large and bold; a natural 20 on a single d20 adds **Critical Hit!** (attacks) or **Critical Success!** in green, and a natural 1 **Critical Miss!** in red. Nothing is cut short: long names wrap. Click one of the seven dice under the list (**d20** first, then d4 to d100; on a phone they are under **More**) to roll it, or type a custom expression and press **Enter** or **Roll**. **Adv**, **Dis**, **4d6kh3**, your saved rolls, **Saved** and **Secret Roll** sit in the row under the expression; **More** opens the **Character** and **Purpose** boxes.
+The dice stand in the **Log** tab, under the list. Click one of the seven dice (**d20** first, then d4 to d100) to roll it. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own (press **Enter** or **Roll**), **Advantage**, **Disadvantage**, your saved rolls, the **Character** and **Purpose** boxes and the **Secret roll** switch. A row in the list says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A natural 20 says **Critical** and a natural 1 **Natural 1**.
 
-*GIF pending — Rolling dice and seeing the result in the Dice panel.*
+*GIF pending — Rolling dice and seeing the result in the log.*
 
-**Saving a roll you use often.** Press **Saved**, in the row under the expression
-(on a phone, under **More**), to keep a
-named roll — a house rule, a homebrew subsystem, `4d6kh3` for rolling up a
-character. It becomes a one-click button in that row. Saved rolls are private
-to you and belong to the one campaign, and the same button is where you rename,
-edit or delete them.
+**Saving a roll you use often.** Open **Saved** in the calculator and choose
+**Manage rolls** to keep a named roll — a house rule, a homebrew subsystem,
+`4d6kh3` for rolling up a character. It then stands in the **Saved** menu, and
+choosing it rolls it. Saved rolls are private to you and belong to the one
+campaign, and **Manage rolls** is where you rename, edit or delete them.
 
 A saved roll can also keep a **Character** and a **Purpose** of its own, both
 optional, up to 200 characters each. This is for a DM who saves a creature's
 attack, say "Hobgoblin" and "Longsword attack", and does not want to retype the
 name every time:
 
-| When you press the saved roll's button | The roll is made as | The roll is for |
+| When you choose the saved roll | The roll is made as | The roll is for |
 |---|---|---|
-| The dice panel's **Character** box is empty | the saved roll's own character, or you under your own name if it has none | the saved roll's own purpose, or its name if it has none |
+| The calculator's **Character** box is empty | the saved roll's own character, or you under your own name if it has none | the saved roll's own purpose, or its name if it has none |
 | The **Character** box has a name in it | the name in the box | the saved roll's own purpose, or its name if it has none |
 
-The dice panel's own **Purpose** box is for rolls you type; a saved roll leaves
+The calculator's own **Purpose** box is for rolls you type; a saved roll leaves
 it alone.
 
 The character is plain text, like the **Character** box: it is not linked to a
 character sheet, so renaming or deleting a character changes nothing in your
 saved rolls. To clear a saved roll's character or purpose, edit it under
-**Saved**, empty the box and save. See the
-[Player Guide](PLAYER_GUIDE.md#the-dice-roller) for the full description.
+**Manage rolls**, empty the box and save. See the
+[Player Guide](PLAYER_GUIDE.md#the-log) for the full description.
 
 **Supported dice notation:**
 - `d20` — Roll a single d20
@@ -740,21 +741,19 @@ saved rolls. To clear a saved roll's character or purpose, edit it under
 - `4d6dl1`: Roll four d6s and drop the lowest one
 - `1d20*2`, `4d6/2`: multiply or divide; multiplication and division come first, and a fractional total is rounded down
 
-One roll can hold up to 100 dice in all (the [Player Guide](PLAYER_GUIDE.md#the-dice-roller) lists the other limits).
+One roll can hold up to 100 dice in all (the [Player Guide](PLAYER_GUIDE.md#the-log) lists the other limits).
 
-Dice results go to the **Dice** panel, where everyone can see them. It keeps a
-running list of the latest 50 rolls, oldest at the top and newest at the
-bottom, and it follows along as they come in unless you have scrolled up to read
-something earlier. A roll of your own always brings you down to it. The list
+Dice results go into the log, where everyone can see them. It follows along
+as they come in unless you have scrolled up to read something earlier, and it
 survives a refresh.
 
-**Secret rolls.** Tick **Secret Roll** (on a phone, under **More**) before rolling and the other players
-never see it. Your DM does — deliberately, so they can settle an argument about
-what was really rolled — and the checkbox says so. Your own secret rolls stay in
-your list marked **🔒 Secret**, so you can look back at them; the **Secret**
-button at the top of the panel (on a phone, the eye under **More**), which appears once the list holds a secret roll,
-hides them from your own view if you would rather
-keep the list to open rolls, which changes nothing for anyone else.
+**Secret rolls.** Switch on **Secret roll** in the calculator before rolling
+and the other players never see it. Your DM does — deliberately, so they can
+settle an argument about what was really rolled — and the line under the switch
+says so. Your own secret rolls stay in your list marked as secret, so you can
+look back at them; the eye (**Secret**) at the top of the panel, which appears
+once the list holds a secret roll, hides them from your own view if you would
+rather keep the list to open rolls, which changes nothing for anyone else.
 
 ### Your Own Notes
 
@@ -829,7 +828,7 @@ The **Initiative** tab on the right sidebar shows the turn order as the DM adds 
 
 *Screenshot pending — Initiative tracker panel during combat.*
 
-During your turn, you'll see your name highlighted. Use your token to move and the chat to narrate your actions!
+During your turn, you'll see your name highlighted. Use your token to move and the log to narrate your actions!
 
 Whoever's turn it is also gets a pulsing gold ring around their token on the map, so it's clear which creature is acting even when several look alike. Hovering a name in the tracker outlines that token on the map, and hovering a token on the map tints its row in the list. Click or tap a character's name in the tracker, or right-click it, for their sheet and, on your own character, its rolls; double-click it to open the sheet. On a touch screen you can also press and hold the row.
 
@@ -1078,7 +1077,7 @@ Only you (the character owner) and the DM of an assigned campaign can edit a cha
 
 ### My dice rolls aren't showing up
 
-Rolls appear in the **Dice** panel, the tab beside Chat — not in the conversation itself. If the panel is empty, check the connection indicator in the header: rolls need a live connection to the campaign. While the session is paused, rolls are worked out in your own browser and kept only there. If you're not on the campaign page, navigate there first.
+Rolls appear in the **Log** tab, between the messages. If none are there, check the connection indicator in the header: rolls need a live connection to the campaign. While the session is paused, rolls are worked out in your own browser and kept only there. If you're not on the campaign page, navigate there first.
 
 ### How do I change my email address?
 
@@ -1088,7 +1087,7 @@ Click **Change Email** on your **Profile & Settings** page; see [Changing Your E
 
 Go to your **Profile** page and scroll to the **Danger Zone** section. Click **Delete Account**, type `DELETE` to confirm, enter your password, and click **Delete My Account**. This is permanent. It removes your account, your characters, your personal notes and your saved dice rolls. It also deletes your avatar, and every personal file you uploaded that nothing uses: a file in your own library that no map, token, character, template, creature or campaign sound uses, and that you have not shared into a campaign, is removed from the server, a moment after the page says your account is gone.
 
-Your chat messages and the dice rolls you made stay in their campaigns, no longer linked to you. So do the files you uploaded into a campaign, and documents you shared into a campaign stay shared, so the table's history, its handouts and its own art are not lost. A whisper stays readable by the other person in it: one you sent by the person you sent it to, and one sent to you by its sender. Character templates you published stay in the shared library for everyone to use, and token templates and custom creatures you made as a DM stay in their campaigns, all no longer linked to you. Once your account is gone you cannot edit or delete them: a published template can then be removed by an administrator or someone allowed to edit templates, and a token template or creature by the campaign's DM. Delete any you want gone before you delete your account. A personal file that a campaign still uses, such as a map picture you chose from your own library, stays on the server with no owner. When only one campaign uses or shares it, and you are in that campaign, it becomes that campaign's own file and the table goes on seeing it. When more than one campaign uses it, or a campaign you are not in, none of them can show it until an administrator moves it, so move it where you want it from your asset library before you delete your account, if your role there allows it.
+Your messages and the dice rolls you made stay in their campaigns, no longer linked to you. So do the files you uploaded into a campaign, and documents you shared into a campaign stay shared, so the table's history, its handouts and its own art are not lost. A whisper stays readable by the other person in it: one you sent by the person you sent it to, and one sent to you by its sender. Character templates you published stay in the shared library for everyone to use, and token templates and custom creatures you made as a DM stay in their campaigns, all no longer linked to you. Once your account is gone you cannot edit or delete them: a published template can then be removed by an administrator or someone allowed to edit templates, and a token template or creature by the campaign's DM. Delete any you want gone before you delete your account. A personal file that a campaign still uses, such as a map picture you chose from your own library, stays on the server with no owner. When only one campaign uses or shares it, and you are in that campaign, it becomes that campaign's own file and the table goes on seeing it. When more than one campaign uses it, or a campaign you are not in, none of them can show it until an administrator moves it, so move it where you want it from your asset library before you delete your account, if your role there allows it.
 
 Every other browser or device signed in to the account is signed out at the same moment.
 

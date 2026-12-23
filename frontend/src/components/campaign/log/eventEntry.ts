@@ -144,7 +144,8 @@ export function eventEntry(key: string, event: CombatEventSent, rolls: readonly 
   ];
   // The source's own row: over several targets, over a save's damage, and alone where the event has no target.
   const alone = rows.length === 0;
-  const headed = alone || (!attack && (rows.length > 1 || head.damage !== null));
+  // A spell's save is headed on one target too: its name and the DC in the target's second line make a third line.
+  const headed = alone || (!attack && (rows.length > 1 || head.damage !== null || (dc !== null && from.part !== null)));
 
   const headRow = (): LogRow => {
     const of = head.damage ? 'damage' : 'heal';

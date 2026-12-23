@@ -167,7 +167,8 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     for (const l of made) {
       // Whose it is, where the head names someone else.
       const who = l.subject && !(open.subject && same(l.subject, open.subject)) ? l.subject.name : null;
-      const entry = { ...l.entry, who };
+      // What is hidden from others and still sent to a player is that player's own.
+      const entry: LogEntry = { ...l.entry, who, ...(l.entry.dmOnly && !viewer.isGm && { own: true }) };
       entry.joined = joins(open.group.entries[open.group.entries.length - 1], entry);
       open.group.entries.push(entry);
       open.listed.push({ ...l, entry });
@@ -184,7 +185,7 @@ export function logBlocks(items: ReadonlyArray<MergedLogItem<DiceRolledEvent>>, 
     const found = ringOf(subject.tokenId, viewer);
     // Outside a fight a roll names no token: a player's still wears their ring.
     const ring = found.kind === 'creature' && !found.token && subject.userId && viewer.players?.has(subject.userId) ? { ...found, player: true as const } : found;
-    group.head = { name: subject.name, ring, at, dmOnly, sum: sumOf(all, dmOnly) };
+    group.head = { name: subject.name, ring, at, dmOnly, ...(dmOnly && !viewer.isGm && { own: true }), sum: sumOf(all, dmOnly) };
   }
   return blocks;
 }

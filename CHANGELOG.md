@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (one log for messages and dice)
+- The Dice and Chat tabs are one **Log** tab: rolls and messages in one list, the dice and the message box under it. The dice keys, the calculator (advantage, saved rolls, secret roll), whispers and, for the DM, the two clearings are there. A tab remembered as Dice or Chat opens the Log.
+
 ### Changed (spell symbols)
 - The 44 SRD spells that showed their damage type as their symbol (Burning Hands, Cone of Cold, Sunbeam, Earthquake and the like) have a symbol of their own; the damage symbol stays beside the dice.
 

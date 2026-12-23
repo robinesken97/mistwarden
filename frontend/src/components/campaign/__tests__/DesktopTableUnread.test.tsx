@@ -1,9 +1,9 @@
 /**
- * The tab column's Chat badge, with the real session panels (whose listener
+ * The tab column's Log badge, with the real session panels (whose listener
  * keeps the count) moved into the wide panel.
  *
  * The count is of every `chat.message` from someone else that arrives while
- * the chat is not on screen. The server sends a whisper only to its two
+ * the log is not on screen. The server sends a whisper only to its two
  * people, so a whisper to you counts like any other message. The open tab
  * and the count are the game store's, so a table drawn again shows both.
  */
@@ -31,8 +31,7 @@ vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: {
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => () => undefined }));
 vi.mock('@/components/ConnectionStatus', nothing);
 vi.mock('@/components/campaign/CampaignInfo', nothing);
-vi.mock('../ChatPanel', nothing);
-vi.mock('../DiceRoller', nothing);
+vi.mock('../log/LogPanel', nothing);
 vi.mock('../VibeTracker', nothing);
 vi.mock('../InitiativeTracker', nothing);
 vi.mock('../SessionControls', nothing);
@@ -69,7 +68,7 @@ afterEach(cleanup);
 
 it('counts a whisper to you while another tab is open, and not one you sent', () => {
   renderTable();
-  fireEvent.click(tab('Dice'));
+  fireEvent.click(tab('Notes'));
 
   const whisper = { type: MessageType.WHISPER, content: 'Psst' };
   deliver(message('w-1', 'mara', { ...whisper, recipientId: 'me', recipientName: 'me' }));
@@ -77,7 +76,7 @@ it('counts a whisper to you while another tab is open, and not one you sent', ()
 
   expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
 
-  fireEvent.click(tab('Chat'));
+  fireEvent.click(tab('Log'));
   expect(screen.queryByLabelText(/unread messages/)).toBeNull();
 });
 
