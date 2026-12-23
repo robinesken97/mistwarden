@@ -280,7 +280,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       {switches && (
       <div className="mt-2 -mb-2 flex flex-col gap-1">
       {offers.map((o) => (
-        <Switch key={o.name} name={o.name} quiet={quiet} symbol={<StateIcon name={o.reckless ? 'raging' : 'target'} size={20} />}
+        <Switch key={o.name} name={o.name} quiet={quiet} dim={dim} symbol={<StateIcon name={o.reckless ? 'raging' : 'target'} size={20} />}
           line={[...optionParts(o), ...(o.reckless && (reckless!.held ? HELD : reckless!.refused) ? [<span key="off" className="text-warning-ink">{reckless!.held ? HELD : reckless!.refused}</span>] : [])]}>
           <OnOff label={`${o.name} on ${attack.name}`} checked={isOptionOn(o)} disabled={(o.reckless && reckless!.held) || locked}
             onChange={(next) => (o.reckless ? reckless!.set(next) : setOptionOn({ ...optionOn, [o.name]: next }))} />
@@ -288,7 +288,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       ))}
       {/* Who only looks sees no row for what could be added (a smite). */}
       {!quiet && menu.map((o) => (
-        <Addable key={o.name} quiet={quiet} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
+        <Addable key={o.name} quiet={quiet} dim={dim} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
           pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
           used={usedUp(o.name, o.rider.oncePer) ? (turnKey === null ? 'Used' : 'Used this turn') : notNow(o.name) ? 'Not your turn' : null}
           onReset={() => { setAdded(added.filter((a) => a.name !== o.name)); if (usedUp(o.name, o.rider.oncePer)) live?.resetRider?.(o.name, turnKey); else setAllowed({ ...allowed, [o.name]: turnKey }); }}
@@ -304,7 +304,7 @@ export default function AttackBlock(p: AttackBlockProps) {
         const { text, warning } = riderFact(rider, view, { on, held: isHeld, refused: mark?.refused, markName: rider.markTargetId ? riderContext.nameOf(rider.markTargetId) : undefined });
         const dice = 'expression' in rider.damage ? rider.damage.expression.replace(/^\+/, '') : null;
         return (
-          <Switch key={rider.name} name={rider.name} quiet={quiet}
+          <Switch key={rider.name} name={rider.name} quiet={quiet} dim={dim}
             symbol={view?.effect.source?.kind === 'spell' ? <SpellMark name={view.effect.source.name} sheet={sheet} size="size-5" /> : smiteIcon(rider.name) ? <Glyph name={rider.name} /> : <StateIcon name={view ? effectState(view).icon : 'boon'} size={20} />}
             line={[...(dice ? [<DiceTerm key="dice" groups={[{ expression: dice, type: rider.type }]} size={18} tap={false} />] : []), ...(text ? [warning ? <span key="off" className="text-warning-ink">{text}</span> : text] : [])]}>
             {mark
@@ -336,18 +336,19 @@ function SpellMark({ name, sheet, size = 'inline-block size-4' }: { name: string
 }
 
 /** One switch under an attack (sketch `.opt`): ring, name, its facts, the control at the end. */
-function Switch({ name, symbol, line, quiet, children }: { name: string; symbol: ReactNode; line?: ReactNode[]; quiet: boolean; children: ReactNode }) {
+function Switch({ name, symbol, line, quiet, dim, children }: { name: string; symbol: ReactNode; line?: ReactNode[]; quiet: boolean; dim: boolean; children: ReactNode }) {
   return (
-    <Row data-attack-switch={name} title={name} className="min-h-11! py-0! [&_.row-title]:text-sm! [&_.row-title]:font-semibold!"
-      lead={<span className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary [&>*]:max-size-5">{symbol}</span>}
+    // Dimmed with its attack (a form, a down character), as SheetRow dims its own parts.
+    <Row data-attack-switch={name} title={name} className={cn('min-h-11! py-0! [&_.row-title]:text-sm! [&_.row-title]:font-semibold!', dim && '[&>.row-trail]:opacity-[.42] [&_.row-title]:text-ink-muted')}
+      lead={<span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary [&>*]:max-size-5', dim && 'opacity-[.42]')}>{symbol}</span>}
       line={line?.length ? <span className="library-row-parts">{line.map((part, i) => <span key={i}>{part}</span>)}</span> : undefined}
       trailing={quiet ? undefined : children} />
   );
 }
 
 /** A class feature that can come on top of the damage (Sneak Attack, Divine Smite): a switch, for a smite with its slot level. */
-function Addable({ quiet, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, onReset, onAdd, onUndo, onRestore }: {
-  quiet: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
+function Addable({ quiet, dim, option, sheet, live, targetType, attackName, locked, pick, spentPick, used, onReset, onAdd, onUndo, onRestore }: {
+  quiet: boolean; dim: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
   pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: { level?: number; spend?: boolean }) => void; onUndo: () => void; onRestore: () => void;
 }) {
   const { slot } = option.rider;
@@ -368,7 +369,7 @@ function Addable({ quiet, option, sheet, live, targetType, attackName, locked, p
   const warning = state.warning;
   return (
     <>
-      <Switch name={option.name} quiet={quiet} symbol={<Glyph name={option.name} />}
+      <Switch name={option.name} quiet={quiet} dim={dim} symbol={<Glyph name={option.name} />}
         line={[
           ...(state.dice && !slot ? [<DiceTerm key="dice" groups={[{ expression: state.dice, type: state.type }]} size={18} tap={false} />] : []),
           ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : !slot && state.fact ? [state.fact] : []),

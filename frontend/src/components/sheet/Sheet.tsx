@@ -18,6 +18,7 @@ import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import StateIcon from '@/components/ui/StateIcon';
 import Tooltip from '@/components/ui/Tooltip';
+import { holdEarlyPress } from '@/components/character-sheets/fifth-edition/components/justShown';
 import { heldForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { applyRollMode } from '@/utils/rollModes';
@@ -87,7 +88,8 @@ export default function Sheet({ content, ...props }: Props) {
       {collapsed ? (
         <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={!props.onRoll && !props.live} />
       ) : (
-        <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden">
+        // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
+        <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden" onClickCapture={holdEarlyPress}>
           <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu}
             {...(!props.onRoll && !props.live && { pill: 'View only' })} />
           <FormSwitch props={props} core={core} onPage={showPage} />
@@ -104,7 +106,7 @@ export default function Sheet({ content, ...props }: Props) {
             const Icon = f.id === 'climb' ? null : FACT_ICON[f.id];
             return { id: f.id, figure: f.figure, word: f.word, icon: Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : <ActionIcon name="climb" size={16} className="shrink-0" />, ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }) };
           })} />
-          <HeadAbilities
+          <HeadAbilities quiet={!props.onRoll}
             abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && { buttonProps: press(sheetRoll, a.check, props) }) }))}
             saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && { buttonProps: press(sheetRoll, save, props) }) }))}
           />
@@ -130,7 +132,8 @@ export default function Sheet({ content, ...props }: Props) {
 }
 
 function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
-  return hint ? <Tooltip content={hint} tap className="block">{children}</Tooltip> : children;
+  // `block!`: cn only joins, so the tooltip's own inline-flex would win and shrink the hit point bar.
+  return hint ? <Tooltip content={hint} tap className="block!">{children}</Tooltip> : children;
 }
 
 /** A value that rolls: its menu's data for a right click or a long press, and the roll on a click. */

@@ -31,6 +31,8 @@ import { heldGrantedDice } from '@/utils/featureBlocks';
 import { marksTarget } from '@/utils/castEffect';
 import { effectLeft } from '@/utils/effectView';
 import { effectUntil, levelName } from '@/utils/sheetMechanics';
+import { hpMaxBonus } from '@/utils/rules/effects';
+import { effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { fifthEditionPreparedMax, exhaustionEffects, exhaustionLevel, MAX_EXHAUSTION_LEVEL } from '@/utils/rules/fifthEdition';
 import { effectRingKind, spellKey, SRD_SPELL_KINDS, type RingKind } from '@/utils/spellKinds';
 import { conditionState, effectState } from '@/utils/tokenStates';
@@ -220,7 +222,10 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const helpingCount = helping.length + handHelping.length + dice.length + (shownCount > 0 ? 1 : 0);
   const againstCount = against.length + handAgainst.length + conditions.length + (level > 0 ? 1 : 0);
   const form = core.held;
-  const revert = props.form?.onRevert ?? props.onRevertForm;
+  // As the head has them (states/FormSwitch): a form's own page that gives no Revert means none, and the own hit points count Aid.
+  const revert = props.form ? props.form.onRevert : props.onRevertForm;
+  const ownHp = core.stored.hp;
+  const ownMax = ownHp ? effectiveMaxHitPoints(ownHp.maximum, hpMaxBonus(core.stored, core.mods.table)) : 0;
 
   if (!spellName && !form && !live && !inspiration && helpingCount === 0 && againstCount === 0 && !showExhaustion) return <Hint className="pt-6">No effects.</Hint>;
 
@@ -256,7 +261,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
             <RowGroup as="div" className={GROUP}>
               <BlockHeader tone="sub" size={16} icon={PawPrint}>{form.source?.name ?? 'Wild Shape'}</BlockHeader>
               <SheetRow title={form.name} symbol={<PawPrint aria-hidden="true" />}
-                parts={[`Your HP ${core.stored.hp?.current ?? 0} / ${core.stored.hp?.maximum ?? 0}`, props.form?.timeLeft].filter(Boolean)}
+                parts={[`Your HP ${ownHp?.current ?? 0} / ${ownMax}`, props.form?.timeLeft].filter(Boolean)}
                 trailing={revert ? trailing('Revert', form.name, revert) : idle} />
             </RowGroup>
           )}

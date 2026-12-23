@@ -630,7 +630,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         }
       });
     },
-    setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum), 'The maximum could not be saved.'),
+    setMaxHitPoints: (maximum) => void move((sheet) => setMaxHitPoints(sheet, maximum, knownMaximum(sheet) - (sheet.hp?.maximum ?? 0)), 'The maximum could not be saved.'),
     toggleDeathSave: (kind, index) => void move((sheet) => toggleDeathSave(sheet, kind, index), 'The death save could not be saved.'),
     clearDeathSaves: () => void move((sheet) => ({ ...sheet, deathSaves: { successes: 0, failures: 0 } }), 'The death save could not be saved.'),
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),

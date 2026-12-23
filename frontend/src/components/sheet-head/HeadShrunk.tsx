@@ -41,12 +41,12 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
   const box = useRef<HTMLDivElement>(null);
   const [wrapped, setWrapped] = useState(false);
 
-  // Once the figures wrap under the name, the padding has to give the air the one line gets from its height.
-  // The viewer's 24 px pill makes that line taller than the name, which stands 16 px under the head's edge.
+  // A name that does not fit beside the figures takes a line of its own (kleinfragen/frage-4, B): 16 above its capitals,
+  // 12 to the figures, 16 under the bar. The figures' row is then as high as their capitals, the bar hangs under it.
   useLayoutEffect(() => {
     const root = box.current!;
     const measure = () => {
-      const title = root.querySelector('h2')!;
+      const title = root.querySelector('h2')!.parentElement!;
       const figures = root.querySelector<HTMLElement>('[data-shrunk-figures]')!;
       setWrapped(figures.offsetTop > title.offsetTop + title.offsetHeight);
     };
@@ -58,13 +58,16 @@ export default function HeadShrunk({ name, hp, ac, turn, onOpen, end, creature, 
   }, [name, hp, ac, turn, end]);
 
   return (
-    <div ref={box} data-head-shrunk className={cn('@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-1 px-4', wrapped ? cn(viewOnly ? 'pt-2.5' : 'pt-6', 'pb-3.5') : 'py-2')}>
+    <div ref={box} data-head-shrunk className={cn('@container relative flex min-h-15 flex-wrap items-center gap-x-2 gap-y-3 px-4', wrapped ? 'pt-4 pb-[1.5625rem]' : 'py-2')}>
       {/* Under everything: the whole row opens the head, and the end slot stays its own button. */}
       <button type="button" aria-label={`Show the whole head of ${name}`} onClick={onOpen} className="absolute inset-0 outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand" />
-      {/* Wraps in its place, as the sketches draw it; the rest moves down only when not even the longest word fits. */}
-      <h2 className={cn('pointer-events-none max-w-max min-w-min grow-[999] basis-0 font-body text-base leading-5 font-bold text-ink', INK)}>{name}</h2>
-      {viewOnly && <span className="pointer-events-none inline-flex h-6 items-center rounded-full bg-fill px-2.5 text-xs font-semibold text-ink-muted"><span className={INK}>View only</span></span>}
-      <div data-shrunk-figures="" className="pointer-events-none flex min-w-max flex-1 items-center gap-2">
+      {/* As wide as the name is in one line: with no room for that beside the figures, they go under it. */}
+      <div className="pointer-events-none flex max-w-full items-center gap-2">
+        <h2 className={cn('font-body text-base leading-5 font-bold text-ink', INK)}>{name}</h2>
+        {/* The pill adds no height, so the name stands where it does without it. */}
+        {viewOnly && <span className="-my-1.5 inline-flex h-6 shrink-0 items-center rounded-full bg-fill px-2.5 text-xs font-semibold text-ink-muted"><span className={INK}>View only</span></span>}
+      </div>
+      <div data-shrunk-figures="" className={cn('pointer-events-none flex min-w-max flex-1 items-center gap-2', wrapped && 'h-2.5')}>
         {hp && (
           <div role="img" aria-label={`Hit points ${hp.current}${temp > 0 ? `, ${temp} temporary` : ''}${hp.max === undefined ? '' : `, of ${hp.max}`}`} className="relative">
             <span className={cn(INK_ROW, 'gap-1.5 text-sm whitespace-nowrap')}>

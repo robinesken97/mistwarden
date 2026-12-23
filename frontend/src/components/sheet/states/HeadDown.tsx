@@ -8,7 +8,6 @@
 import { useState, type FC } from 'react';
 import { Check, Heart, X } from 'lucide-react';
 import { INK } from '@/components/sheet-head/types';
-import { holdEarlyPress } from '@/components/character-sheets/fifth-edition/components/justShown';
 import Button from '@/components/ui/Button';
 import { DieIcon } from '@/components/ui/DieButton';
 import Modal from '@/components/ui/Modal';
@@ -45,7 +44,7 @@ const HeadDown: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll; hpOpen
   // The roll is refused off turn in a fight, so the button is there only while due (the owner's own turn).
   const due = dying && (waiting ? !!live?.deathSave?.own : !!live?.deathSave?.due);
   return (
-    <div data-head-down="" className="mt-3 flex flex-col gap-3" onClickCapture={holdEarlyPress}>
+    <div data-head-down="" className="mt-3 flex flex-col gap-3">
       {!dying && <p className={cn('text-sm text-ink-muted', INK)}>{down === 'Stable' ? 'Unconscious. 1 HP returns in 1d4 hours.' : `Only magic brings ${name} back.`}</p>}
       {due && live?.deathSave?.roll && (
         <Button variant="soft-accent" title="Roll a death saving throw against DC 10." disabled={waiting} onClick={live.deathSave.roll}>
@@ -133,7 +132,8 @@ function Revival({ name, open, onClose, death }: { name: string; open: boolean; 
       footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
       <p className={cn('text-sm text-ink-muted', INK)}>A penalty falls by 1 after each long rest.</p>
       {/* A line over the first row and one under the last, as drawn. */}
-      <RowGroup as="div" aria-label="Revival spells" role="group" className="mt-3 border-y border-hairline">
+      {/* On a phone the text stands 8 px from "Use" instead of 12, so "200 years" stays on its line. */}
+      <RowGroup as="div" aria-label="Revival spells" role="group" className="mt-3 border-y border-hairline max-sm:[&_.row-trail]:-ml-1">
         {SPELLS.map((spell) => {
           const r = revival(spell)!;
           const { src } = spellSymbol({ name: spell, school: 'necromancy' });

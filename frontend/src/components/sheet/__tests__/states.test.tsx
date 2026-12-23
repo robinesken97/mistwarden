@@ -68,10 +68,11 @@ describe('the hit point panel', () => {
     const hitPoints = vi.fn();
     render(<Sheet character={character()} live={live({ hitPoints })} />);
     const use = (value: string, act: () => void) => { open(); amount(value); act(); expect(screen.queryByLabelText('Amount')).toBeNull(); };
+    const more = (name: string) => { fireEvent.click(button('More for the hit points')); fireEvent.click(button(name)); };
     use('9', () => fireEvent.keyDown(screen.getByLabelText('Amount'), { key: 'Enter' }));
     use('4', () => fireEvent.click(button('Heal')));
-    use('9', () => fireEvent.click(button('Half 4')));
-    use('6', () => fireEvent.click(button('Temp HP')));
+    use('9', () => more('Half damage 4'));
+    use('6', () => more('Temporary hit points'));
     expect(hitPoints.mock.calls.map((c) => c.slice(0, 3))).toEqual([['damage', 9, false], ['heal', 4, false], ['damage', 4, false], ['temp', 6, false]]);
   });
 
@@ -94,11 +95,14 @@ describe('the hit point panel', () => {
 describe('the hit point panel, second round', () => {
   const open = () => fireEvent.click(button(/^Hit points/));
   const up = (deathSaves = { successes: 0, failures: 2 }) => character({ ...aldric, deathSaves });
+  const savesFromMenu = () => { fireEvent.click(button('More for the hit points')); fireEvent.click(button('Death saves')); };
 
   it('keeps left-over death save marks at hand above 0 hit points and clears them', () => {
     const toggle = vi.fn(), clear = vi.fn();
     render(<Sheet character={up()} live={live({ toggleDeathSave: toggle, clearDeathSaves: clear })} />);
     open();
+    expect(screen.queryByRole('group', { name: 'Death saves' })).toBeNull();
+    savesFromMenu();
     const row = screen.getByRole('group', { name: 'Death saves' });
     fireEvent.click(within(row).getByRole('button', { name: 'Failures: 2 of 3' }));
     expect(toggle).toHaveBeenCalledWith('failures', 1);
@@ -109,30 +113,65 @@ describe('the hit point panel, second round', () => {
   it('has no death save row with empty counters, and none twice while dying', () => {
     const view = render(<Sheet character={up({ successes: 0, failures: 0 })} live={live()} />);
     open();
-    expect(screen.queryByRole('group', { name: 'Death saves' })).toBeNull();
+    fireEvent.click(button('More for the hit points'));
+    none('Death saves');
     view.unmount();
     render(<Sheet character={down()} live={live()} />);
     open();
-    expect(screen.queryByRole('group', { name: 'Death saves' })).toBeNull();
+    fireEvent.click(button('More for the hit points'));
+    none('Death saves');
   });
 
   it('marks nothing in the head of a stable character, and corrects it in the panel', () => {
     render(<Sheet character={down({ successes: 3, failures: 0 })} live={live()} />);
     none(/Successes: /);
     open();
+    savesFromMenu();
     expect(within(screen.getByRole('group', { name: 'Death saves' })).getByRole('button', { name: 'Successes: 3 of 3' })).toBeTruthy();
   });
 
   it('holds the press that follows Damage, so Stabilize cannot be hit by the same finger', () => {
-    settle.ms = 350;
     const stabilize = vi.fn();
     render(<Sheet character={down()} live={live({ death: { stabilize, revive: vi.fn() } })} />);
     open();
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '3' } });
     fireEvent.click(button('Damage'));
+    // Only now: the presses up to here must pass although a test before this one just said justShown.
+    settle.ms = 350;
     fireEvent.click(button('Stabilize'), { detail: 1 });
     expect(stabilize).not.toHaveBeenCalled();
     settle.ms = 0;
+  });
+
+  it('holds a press on what moves up after Damage, a roll included', () => {
+    const roll = vi.fn(async () => true);
+    render(<Sheet character={character()} live={live()} onRoll={roll} />);
+    open();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '3' } });
+    fireEvent.click(button('Damage'));
+    // Only now: the presses up to here must pass although a test before this one just said justShown.
+    settle.ms = 350;
+    fireEvent.click(button(/^Strength saving throw/), { detail: 1 });
+    expect(roll).not.toHaveBeenCalled();
+    settle.ms = 0;
+  });
+
+  it('takes a typed maximum as the sum the head shows, effects included', () => {
+    act(() => useGameStore.setState({ effects: [effect('Aid', { effect: srdSpellEffect('Aid')! })] }));
+    const setMax = vi.fn();
+    render(<Sheet character={character()} live={live({ setMaxHitPoints: setMax })} />);
+    open();
+    expect(screen.getByText('Set maximum counts the +5 from effects: type the total.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '49' } });
+    fireEvent.click(button('More for the hit points'));
+    fireEvent.click(button('Set maximum'));
+    expect(setMax).toHaveBeenCalledWith(44);
+    open();
+    fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '5' } });
+    fireEvent.click(button('More for the hit points'));
+    fireEvent.click(button('Set maximum'));
+    expect(screen.getByRole('alert').textContent).toBe('The maximum is more than the +5 from effects.');
+    act(() => useGameStore.setState({ effects: [] }));
   });
 
   it('sets the maximum, not in a form', () => {
@@ -140,12 +179,14 @@ describe('the hit point panel, second round', () => {
     const view = render(<Sheet character={character()} live={live({ setMaxHitPoints: setMax })} />);
     open();
     fireEvent.change(screen.getByLabelText('Amount'), { target: { value: '50' } });
-    fireEvent.click(button('Set max'));
+    fireEvent.click(button('More for the hit points'));
+    fireEvent.click(button('Set maximum'));
     expect(setMax).toHaveBeenCalledWith(50);
     view.unmount();
     render(<Sheet character={inForm()} form={bear} live={live()} />);
     open();
-    none('Set max');
+    fireEvent.click(button('More for the hit points'));
+    none('Set maximum');
     expect(screen.getByText('Damage past 0 goes to Aldric, and the form ends.')).toBeTruthy();
   });
 
