@@ -648,6 +648,17 @@ describe('the top bar', () => {
     expect(screen.queryByText('Connection status') !== null).toBe(shown);
   });
 
+  it.each([['PLAYER', false], ['GM', true]])('keeps the time of day on the narrowest card for a %s: hidden %s', (role, hidden) => {
+    state.role = role;
+    render(
+      <TableHosts parts={{ map: <div />, session: <div />, party: <div /> }}>
+        <DesktopTable layout="phone" campaign={{ ...campaign, currentVibe: 'dusk' } as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
+      </TableHosts>,
+    );
+    const time = screen.getByText('Time of day:').parentElement!;
+    expect(time.className.includes('@max-[15.5rem]:hidden')).toBe(hidden);
+  });
+
   it('asks the page to leave for the dashboard', () => {
     const leave = vi.fn();
     state.leavePage = leave;

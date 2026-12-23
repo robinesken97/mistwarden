@@ -16,6 +16,8 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { RowGroup } from '@/components/ui/Row';
 import { Select } from '@/components/ui/Select';
 import { periodIcon } from '@/utils/periodPicture';
+import { cn } from '@/utils/cn';
+import { CAP, CHOSEN, SEGMENTS } from './panelList';
 
 /** As many periods as stand side by side as segments. */
 const MAX_SEGMENTS = 5;
@@ -71,9 +73,12 @@ export default function VibeTracker() {
           <ChoiceSegments
             label="Time of day"
             hideLabel
-            className="[&_[aria-checked=true]_svg]:text-brand-ink [&_[role=radio]]:capitalize"
+            wraps
+            className={cn(SEGMENTS, 'mt-0 [&_[aria-checked=true]_svg]:text-brand-ink')}
             value={periods.find((p) => p.name === currentVibe)?.name ?? null}
-            options={periods.map((p) => [p.name, <>{symbol(p.name)}<span>{p.name}</span></>] as const)}
+            // The trim sits on the words: the preflight's block svg would stack over them in the segment's own label.
+            options={periods.map((p) => [p.name, <span className="inline-flex items-center gap-1.5">{symbol(p.name)}<span className={cn('capitalize', CAP)}>{p.name}</span></span>] as const)}
+            chosenClass={Object.fromEntries(periods.map((p) => [p.name, CHOSEN]))}
             onChange={change}
             disabled={isSwitching}
           />

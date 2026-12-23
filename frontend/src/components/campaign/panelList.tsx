@@ -18,7 +18,7 @@ export const MORE = 'grid size-11 shrink-0 place-items-center rounded-[10px] tex
 export const PLUS_BUTTON = 'grid size-11 shrink-0 place-items-center rounded-[10px] bg-fill text-brand-ink hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand';
 /** The empty list's words. */
 export const NONE = 'mx-6 mt-6 text-center text-sm leading-5 text-ink-muted';
-export const SEGMENTS = 'mt-3 [&_[role=radio]]:font-semibold max-[374px]:[&_[role=radio]]:px-1 pointer-fine:[&_[role=radio]]:h-10';
+export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10';
 /** The sketch's scroll fade: over the 24 px under the head and the last 32 px; a row reached by Tab stands clear of it. */
 export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)]';
 

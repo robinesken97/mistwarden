@@ -181,8 +181,9 @@ export default function SessionControls() {
             title={`Session ${activeSession.sessionNumber}`}
             line={(
               <span className="library-row-parts text-sm">
-                <span className="inline-flex items-center gap-1.5">
-                  <i aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', isPaused ? 'bg-warning-ink' : 'bg-success-ink')} />
+                {/* A part of the line is a block (ROWS): the dot is inline-block, raised onto the middle of the capitals. */}
+                <span>
+                  <i aria-hidden="true" className={cn('mr-1.5 inline-block size-2 rounded-full align-[1px]', isPaused ? 'bg-warning-ink' : 'bg-success-ink')} />
                   {isPaused ? 'Paused' : 'Running'}
                 </span>
                 <span>Since {since}</span>

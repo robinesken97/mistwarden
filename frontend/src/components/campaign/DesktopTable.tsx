@@ -877,7 +877,8 @@ export default function DesktopTable({
           {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           {campaign.currentVibe && (
             <Tooltip content={`Time of day: ${campaign.currentVibe}.`} side="bottom" tap>
-              <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary">
+              {/* The DM's card is the narrowest: below 15.5rem the symbol would wrap the name, and the DM has the time in Session. */}
+              <span className={cn('ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary', isGM && '@max-[15.5rem]:hidden')}>
                 <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span className="sr-only">Time of day: </span>
                 <span className="capitalize [text-box:trim-both_cap_alphabetic] @max-[17.5rem]:sr-only">{campaign.currentVibe}</span>

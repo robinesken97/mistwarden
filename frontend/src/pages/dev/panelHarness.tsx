@@ -90,6 +90,7 @@ const campaignOf = (status: CampaignStatus): Campaign => ({
   ownerId: 'dm', gameSystem: 'FIFTH_EDITION', status, currentMapId: ACTIVE_MAP?.id ?? null, edition: '2014', requireLevelUpApproval: true, inspirationAsPoints: false,
   createdAt: '2026-11-20T00:00:00.000Z', rules: {}, automation: {},
   memberships: [member('dm', 'Arlo', CampaignRole.GM), member('p1', 'Ilse', CampaignRole.PLAYER, ['char-aria']), member('p2', 'Tomas', CampaignRole.PLAYER, ['char-borin']), member('p3', 'Mara', CampaignRole.PLAYER, ['char-cael'])],
+  currentVibe: 'Dusk', vibeSettings: { enabled: true, periods: ['Dawn', 'Day', 'Dusk', 'Night'].map((name) => ({ name, hue: '#000000', filter: 'none', audio: null })) },
 }) as unknown as Campaign;
 
 /** Sessions: ended ones with a recap, a long recap, one without notes. */
@@ -173,7 +174,7 @@ export function Table({ children, gm = !PLAYER, status = CampaignStatus.ACTIVE, 
   const current = ACTIVE_MAP ? { ...ACTIVE_MAP, tokens, ...mapOverrides } : null;
   const user = { id: gm ? 'dm' : 'p1', displayName: gm ? 'Arlo' : 'Ilse' };
   const value = {
-    campaign: { ...campaign, status }, currentMap: current, viewedMap: current, isPreparing: false, userRole: gm ? 'GM' : 'PLAYER', trackEncumbrance: false,
+    campaign: { ...campaign, status }, currentMap: current, viewedMap: current, isPreparing: false, userRole: gm ? 'GM' : 'PLAYER', trackEncumbrance: false, currentVibe: campaign.currentVibe,
     activeSession, setActiveSession: noop, updateCampaignStatus: noop, refreshCampaign: async () => {},
     updateMap: noop, upsertCampaignMap: noop, removeCampaignMap: noop, openToPrepare: async () => true, backToTable: async () => true, mayChangeViewedMap: async () => true,
     setCurrentMap: noop, showTableMap: noop, registerViewedMapGuard: () => noop,
