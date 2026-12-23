@@ -242,21 +242,18 @@ export default function AttackBlock(p: AttackBlockProps) {
       ...(derived?.attacksPerAction ? [{ label: 'Attacks per action', value: `${derived.attacksPerAction.count}, ${derived.attacksPerAction.from}` }] : []),
       ...(attack.range != null ? [{ label: attack.range <= 10 ? 'Reach' : 'Range', value: `${attack.range} ft` }] : []),
     ],
-    text: (derived || prose) ? (
-      <>
-        {derived && first && diceExpressionProblem(first.roll) === null && (
-          <span className="mb-3 flex flex-col gap-2 text-sm">
+    text: prose || undefined,
+    // Parts is its own paragraph, so it cannot stand in `text`'s.
+    actions: derived && first && diceExpressionProblem(first.roll) === null ? (
+          <div className="flex flex-col gap-2">
             <Parts group={{ terms: toHitTerms(derived, onOffers.filter((o) => o.toHit !== 0).map((o) => optionTerm(o.name, o.toHit))), dice: derived.toHitDice.map((d) => ({ label: d.label, dice: d.dice.startsWith('-') ? d.dice : `+${d.dice}` })) }} lead="To hit" />
             <Parts group={{ terms: damageTerms(crit ? critExpression(first.roll, critDice) : first.roll, derived.damage.terms, onOffers.filter((o) => o.damage !== 0).map((o) => optionTerm(o.name, o.damage)), 'weapon'), dice: [...riderDiceOf(active.filter((r) => r.effectId), crit), ...riderDiceOf(addedDamage, crit)], tips: dieTips(derived, first.roll) }} lead="Damage" />
-          </span>
-        )}
-        {prose && <span className="block">{prose}</span>}
-      </>
+          </div>
     ) : undefined,
   };
 
   return (
-    <div data-attack-entry={attack.name} className="border-hairline pb-3 last:pb-0 [[data-attack-entry]+&]:border-t">
+    <div data-attack-entry={attack.name} className="border-hairline pb-3 last:pb-0 has-[[role=switch]]:pb-1! [[data-attack-entry]+&]:border-t">
       <SheetRow symbol={<SymbolGlyph src={p.glyph} />} tone="plain" title={itemDisplayName(attack.name)} parts={parts} dim={dim}
         details={details} open={open} onToggle={() => p.openRow.toggle(p.rowKey)} />
       {/* To hit, then every damage line in one column beside it (versatile under the main one); under 375 px the two stack. */}

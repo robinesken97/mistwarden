@@ -153,7 +153,7 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
       {open && rest.map(({ key, name, meta }) => {
         const until = activeUntil(key, economy, false);
         return (
-          <div key={key} data-turn-action={key} className="border-hairline not-first:border-t">
+          <div key={key} data-turn-action={key} className="border-hairline last:[&>.row]:pb-0 [[data-turn-action]+&]:border-t [div:not([data-turn-action])+&]:mt-1">
             <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} tone="plain" title={name}
               parts={[until ? <span className="text-brand-ink">{until}</span> : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
