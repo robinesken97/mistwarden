@@ -59,7 +59,7 @@ const roll = (n: number, more: Partial<DiceRolledEvent> = {}): DiceRolledEvent =
   breakdown: { expression: '1d20', rolls: [], total: 11, formula: '11' } as unknown as DiceRolledEvent['breakdown'], purpose: null, timestamp: at(n), secret: false, ...more,
 });
 const message = (n: number, more: Partial<Message> = {}): Message => ({
-  id: `m-${no(n)}`, campaignId: 'c-1', userId: 'them', user: { id: 'them', displayName: 'Wilhelma' }, type: 'PLAYER', content: `Message ${n}`, metadata: null, createdAt: at(n), ...more,
+  id: `m-${no(n)}`, userId: 'them', user: { id: 'them', displayName: 'Wilhelma' }, type: 'PLAYER', content: `Message ${n}`, metadata: null, createdAt: at(n), ...more,
 } as Message);
 const creature = (tokenId: string) => ({ tokenId, mapId: 'm1', name: tokenId });
 const event = (n: number, more: Partial<CombatEventSent> = {}): CombatEventSent => ({
@@ -265,6 +265,18 @@ describe('after a rejoin', () => {
     await older();
     expect(keys(log.now())).toEqual(rollKeys(...range(201, 700)));
     expect(log.now()).toMatchObject({ hasOlder: true, loadingOlder: false });
+  });
+
+  it('keeps an older page that answers while it reads, each entry once, as the server has it now', async () => {
+    stored = range(1, 120).map((n) => rollItem(n));
+    const log = await open();
+    const newest = held();
+    await rejoin(log);
+    await act(() => log.now().loadOlder());
+    stored = stored.filter((i) => timeOf(i) !== at(30));
+    await newest();
+    // One older than before: the server's second page reaches one further back without r-0030.
+    expect(keys(log.now())).toEqual(rollKeys(...range(20, 29), ...range(31, 120)));
   });
 
   it('drops what the DM cleared meanwhile, and keeps a pause\'s rolls and what came during the read', async () => {
@@ -619,5 +631,19 @@ describe('messages', () => {
     expect(keys(log.now())).toEqual(['m-0001', 'm-0002']);
     await act(() => log.now().removeJoinLeave());
     expect(keys(log.now())).toEqual(['m-0002']);
+  });
+
+  it('leaves another campaign as it is where the removal answers after the change', async () => {
+    table.role = 'GM';
+    const log = await open();
+    let answer: (a: unknown) => void = () => undefined;
+    clearJoinLeaveMessages.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+    let removal: Promise<void> | undefined;
+    await act(async () => { removal = log.now().removeJoinLeave(); });
+    stored = [messageItem(1, { type: 'SYSTEM', userId: null, content: 'Dana joined', metadata: { action: 'user.joined' } } as Partial<Message>)];
+    table.campaign = 'c-2';
+    await log.again();
+    await act(async () => { answer({}); await removal; });
+    expect(keys(log.now())).toEqual(['m-0001']);
   });
 });

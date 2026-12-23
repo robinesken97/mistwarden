@@ -136,9 +136,10 @@ export function useLogStream(campaignId: string | undefined) {
     const id = ++newestReadId.current;
     const last = () => stands() && newestReadId.current === id;
     readInEpoch.current = epoch.current;
-    const { held } = log.current;
     const done = (pages: CampaignLogPage[]) => {
       if (few) return pages.length >= CAP_PAGES;
+      // As it is now: an older page may have come in since the read began.
+      const { held } = log.current;
       if (held.pages.length > 0) return pages.length >= MAX_RESYNC_PAGES || reaches(pages[pages.length - 1], sinceOf(held));
       return pages.length >= MAX_SHORT_PAGES || drawnIn(pages) >= ENOUGH;
     };
@@ -336,10 +337,13 @@ export function useLogStream(campaignId: string | undefined) {
   /** Delete the lines older versions wrote each time someone connected or dropped, for the whole campaign. The DM's alone. */
   const removeJoinLeave = useCallback(async () => {
     if (!campaignId) return;
+    const begunIn = log.current.scope;
     try {
       await api.clearJoinLeaveMessages(campaignId);
-      const { held } = log.current;
-      change({ held: { ...held, messages: held.messages.filter((m) => m.campaignId !== campaignId || !isJoinLeave(m)) } });
+      const { scope, held } = log.current;
+      // Another campaign's log by now: not this removal's to touch.
+      if (scope !== begunIn) return;
+      change({ held: { ...held, messages: held.messages.filter((m) => !isJoinLeave(m)) } });
     } catch (err) {
       console.error('[Log] Failed to clear join/leave messages:', errorSummary(err));
     }
