@@ -221,6 +221,8 @@ export interface NpcStatBlock {
   gameSystem?: string;
   /** Any extra freeform notes */
   notes?: string;
+  /** What the creature is, in Markdown: the prose beside its stat block. The GM's alone. */
+  description?: string;
 }
 
 /** Creature template from the library (DB model). */
@@ -249,7 +251,7 @@ export interface CreatureImportReport {
   dryRun: boolean;
   /** The bold Armor Class lines read: each is one row that was imported, updated or refused, or one not read. */
   armorClassLines: number;
-  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number };
+  counts: { imported: number; updated: number; kept?: number; skipped: number; errors: number; descriptions?: number };
   rows: Array<
     | { line: number; name: string; status: 'imported' | 'updated' | 'kept'; warnings: string[] }
     | { line: number; name: string; status: 'skipped'; reason: string }

@@ -45,9 +45,9 @@ describe('rest variant', () => {
 
   it('says it in words for the rest dialog and the time control', () => {
     expect([5, 60, 480, 10080, 1440, 90].map(durationWords)).toEqual(['5 minutes', '1 hour', '8 hours', '7 days', '1 day', '90 minutes']);
-    expect(restTakes('normal', 'short')).toBe('A short rest takes 1 hour.');
-    expect(restTakes('gritty', 'long')).toBe('A long rest takes 7 days.');
-    expect(restTakes('epic', 'short')).toBe('A short rest takes 5 minutes.');
+    expect(restTakes('normal', 'short')).toBe('It takes 1 hour.');
+    expect(restTakes('gritty', 'long')).toBe('It takes 7 days.');
+    expect(restTakes('epic', 'short')).toBe('It takes 5 minutes.');
   });
 });
 

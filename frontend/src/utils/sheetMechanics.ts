@@ -193,6 +193,13 @@ export function changeHitPoints(sheet: Sheet, kind: 'damage' | 'heal' | 'temp', 
  */
 export interface DamageAgainst extends HitTraits { type: DamageType | null | undefined; applied?: readonly Effect[] }
 
+/** Armor Class or speed typed by hand: it stays as typed until the sheet is told to follow again (followSheet). */
+export function typeStat(sheet: Sheet, stat: 'armorClass' | 'speed', value: number): Sheet {
+  const { number, mode, min } = DERIVED_STATS.find((d) => d.number === stat)!;
+  if (!Number.isInteger(value) || value < min) throw new Error(`Enter a whole number, ${min} or more.`);
+  return { ...sheet, [mode]: 'manual', [number]: value };
+}
+
 /** `amount` of damage after the sheet's defenses against the hit (rules/effects/res.ts); the amount itself where the hit names no type. */
 export function damageAfterSheetDefenses(sheet: Sheet, amount: number, against: DamageAgainst | undefined): DefenseResult {
   return defendedDamage(sheet, against?.applied, amount, against?.type, against);
@@ -619,6 +626,9 @@ export function changeExhaustion(sheet: Sheet, delta: number): Sheet {
 
 /** The XP a level needs (SRD 5.1, Character Advancement); null at 20 and for a level out of range. */
 export const nextLevelXp = (level: number): number | null => (Number.isInteger(level) && level >= 1 && level < XP_BY_LEVEL.length ? XP_BY_LEVEL[level] : null);
+
+/** XP as the app writes numbers: up to four digits together, from five a point between the thousands. */
+export const xpText = (n: number): string => (n >= 10000 ? n.toLocaleString('de-DE') : String(n));
 
 /** Whether the experience points have reached the next level; false at the top level. */
 export function xpReachesNextLevel(sheet: Sheet): boolean {

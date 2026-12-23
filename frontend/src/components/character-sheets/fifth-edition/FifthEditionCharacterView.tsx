@@ -89,7 +89,7 @@ import type { StatTarget } from '@/utils/rules/effects/model';
 import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { dieHints, dieRollKind, dieRows, grantOptions, sheetPools, type DieUse, type HeldDie } from '@/utils/featureBlocks';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
-import { nextLevelXp } from '@/utils/sheetMechanics';
+import { nextLevelXp, xpText } from '@/utils/sheetMechanics';
 import { useEffectsOfCharacter, useGameStore } from '@/stores/gameStore';
 import { afterAttack, attackDamageMode, attackOutcome, tableAutoCrit } from '@/utils/rules/attackAutomation';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -515,7 +515,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     const meta = [
       data.background,
       data.playerName ? `Player: ${data.playerName}` : null,
-      showXp ? `XP ${xp.toLocaleString('en-US')}${next !== null ? ` / ${next.toLocaleString('en-US')}` : ''}` : null,
+      showXp ? `XP ${xpText(xp)}${next !== null ? ` / ${xpText(next)}` : ''}` : null,
     ].filter(Boolean);
     // Shown as Yes while points are off, even if a count is kept from when they were on.
     const inspiration = inspirationAsPoints ? inspirationCount(data.inspiration) : Math.min(1, inspirationCount(data.inspiration));

@@ -4,7 +4,7 @@
  * props, so a host can swap one for the other. Nothing in the app mounts it yet.
  */
 
-import { useId, useState, type FC, type ReactNode } from 'react';
+import { useId, useState, type FC, type MouseEvent, type ReactNode } from 'react';
 import { CircleCheckBig, Footprints, Shield, Star, Sparkles, Backpack, BookOpen, UserRound, Zap, type LucideIcon, PawPrint } from 'lucide-react';
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
 import HeadFacts from '@/components/sheet-head/HeadFacts';
@@ -30,6 +30,7 @@ import FormSwitch from './states/FormSwitch';
 import HeadDown from './states/HeadDown';
 import HitPointPanel from './HitPointPanel';
 import SheetMenu from './SheetMenu';
+import SheetWindows, { type SheetWindow } from './SheetWindows';
 import EffectsTab from './tab-effects';
 import InventoryTab from './tab-inventory';
 import SheetTab from './tab-sheet';
@@ -50,9 +51,11 @@ const RINGS_SHOWN = 3;
 interface Props extends SheetProps {
   /** A dev page's sample tabs in place of the real ones. */
   content?: Partial<Record<SheetTabId, FC<TabProps>>>;
+  /** The menu's "Open large"; without it there is no entry. */
+  onOpenLarge?: () => void;
 }
 
-export default function Sheet({ content, ...props }: Props) {
+export default function Sheet({ content, onOpenLarge, ...props }: Props) {
   // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
   const held = heldForm(props.character);
   const formKey = held ? held.effectId ?? held.creatureId : null;
@@ -73,7 +76,8 @@ export default function Sheet({ content, ...props }: Props) {
   const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(body, 'y');
   const id = useId();
 
-  const menu = <SheetMenu props={props} core={core} />;
+  const [dialog, setDialog] = useState<SheetWindow | null>(null);
+  const menu = <SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} />;
   const headTabs = tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id], ...(t.badge && { badge: Number(t.badge) }) }));
   const ac = head.facts.find((f) => f.id === 'ac')?.figure;
   // In a form the hit points that can be changed are the form's: where they are not pressable here, they say where.
@@ -85,11 +89,14 @@ export default function Sheet({ content, ...props }: Props) {
     <div ref={root} data-sheet="" style={sheetAccentVariables(core.data.themeColor)}
       className={cn('flex h-full min-h-0 flex-col bg-surface', whole && 'overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden')} {...sheetRoll.rootProps}>
       {sheetRoll.menu}
+      <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
       {collapsed ? (
-        <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={!props.onRoll && !props.live} />
+        <div onContextMenu={openMenu}>
+          <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={!props.onRoll && !props.live} />
+        </div>
       ) : (
         // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
-        <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden" onClickCapture={holdEarlyPress}>
+        <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden" onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
           <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu}
             {...(!props.onRoll && !props.live && { pill: 'View only' })} />
           <FormSwitch props={props} core={core} onPage={showPage} />
@@ -134,6 +141,15 @@ export default function Sheet({ content, ...props }: Props) {
 function Hinted({ hint, children }: { hint?: string; children: ReactNode }) {
   // `block!`: cn only joins, so the tooltip's own inline-flex would win and shrink the hit point bar.
   return hint ? <Tooltip content={hint} tap className="block!">{children}</Tooltip> : children;
+}
+
+/** A right click or the context menu key on the head opens its "..." menu; a value that rolls and a field keep their own. */
+function openMenu(e: MouseEvent<HTMLElement>) {
+  const target = e.target as Element;
+  // A menu or a window drawn on <body> sends its events up here too: only what stands in the head counts.
+  if (!e.currentTarget.contains(target) || target.closest('[data-roll], input, textarea, a')) return;
+  e.preventDefault();
+  e.currentTarget.querySelector<HTMLElement>('[data-sheet-menu]')?.click();
 }
 
 /** A value that rolls: its menu's data for a right click or a long press, and the roll on a click. */

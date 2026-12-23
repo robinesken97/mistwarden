@@ -2138,6 +2138,21 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     }
 
     const newHidden = keptHiddenConditions(shapes.value.hiddenConditions, shapes.value.conditions ?? [], characterId);
+    // The linked creature's description is read from it, not copied, so the library's corrections reach the token. One
+    // that differs was typed on the token (Duplicate posts it again) and stays.
+    // shortcut: the text is gone with its creature or source, and is not in a campaign archive; copy it onto the
+    // tokens when one is deleted or exported if that is missed.
+    let statBlock = (shapes.value.statBlock ?? null) as Record<string, unknown> | null;
+    if (statBlock?.description !== undefined && shapes.value.creatureTemplateId) {
+      const creature = await prisma.creatureTemplate.findFirst({
+        where: { id: shapes.value.creatureTemplateId, OR: [{ campaignId: null }, { campaignId }] },
+        select: { statBlock: true },
+      });
+      if ((creature?.statBlock as { description?: unknown } | null | undefined)?.description === statBlock.description) {
+        statBlock = { ...statBlock, description: undefined };
+      }
+    }
+
     // Build the new token with defaults
     const newToken = {
       id: randomUUID(),
@@ -2165,7 +2180,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       // GM's alone, like the darkvision above.
       light: shapes.value.light ?? null,
       displayMode: displayMode,
-      statBlock: shapes.value.statBlock ?? null,
+      statBlock,
       creatureTemplateId: shapes.value.creatureTemplateId ?? null,
       obscured: shapes.value.obscured ?? false,
       icon: shapes.value.icon ?? null,
@@ -2459,8 +2474,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
         return res.status(404).json({ error: 'Not Found', message: 'Creature template not found' });
       }
       const hpMax = (creature.statBlock as { hpMax?: unknown } | null)?.hpMax;
+      // Without the creature's description, which is read from it; one typed on the token stays.
+      const description = (existingToken.statBlock as { description?: string } | null | undefined)?.description;
       linked = {
-        statBlock: creature.statBlock as Token['statBlock'],
+        statBlock: creature.statBlock ? ({ ...(creature.statBlock as object), description } as Token['statBlock']) : null,
         ...(!existingToken.hp && updates.hp === undefined && typeof hpMax === 'number' && hpMax > 0
           && { hp: { current: hpMax, max: hpMax, temp: 0 } }),
       };

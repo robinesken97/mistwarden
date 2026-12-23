@@ -95,6 +95,16 @@ describe('tokenSentTo', () => {
     }
   });
 
+  it('never carries the creature\'s description or notes, whoever is sent it, so neither does a look through a player', () => {
+    const statBlock: object = { ac: 15, description: 'SECRET prose', notes: 'SECRET note', actions: [{ name: 'Nip', description: 'A bite.' }] };
+    for (const t of [{ ...token, statBlock }, { ...token, statBlock, obscured: true }]) {
+      for (const own of [true, false]) {
+        expect(JSON.stringify(tokenSentTo(t, own))).not.toContain('SECRET');
+        expect(JSON.stringify(tokenSentTo(t, own, false, true))).not.toContain('SECRET');
+      }
+    }
+  });
+
   it('carries the stat block\'s actions, bonus actions and reactions to the controller alone, never the stat block', () => {
     const statBlock: object = { ac: 15, traits: [{ name: 'Keen Sight', description: 'x' }], actions: [{ name: 'Scimitar', description: 'Melee Weapon Attack.' }], reactions: [{ name: 'Parry', description: 'Adds 2 to its AC.' }] };
     const captain = { ...token, statBlock, statActions: undefined as StatAction[] | undefined };

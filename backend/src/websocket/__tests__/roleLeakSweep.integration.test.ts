@@ -75,6 +75,8 @@ const HIDDEN_NAME = 'Gravemaw';
 const HIDDEN_SHEET_NAME = 'Sable Quillon';
 const HIDDEN_TOKEN = `lurker-${runId}`;
 const SECRET_LABEL = `Hushed ${runId}`;
+/** The description and notes of the orc's stat block: the DM's alone. */
+const PROSE = `Prose ${runId}`;
 const TRIGGER_NAME = `Glyph ${runId}`;
 /** The hidden trigger's save DC (an area's DC is at most 30). */
 const TRIGGER_DC = 27;
@@ -286,7 +288,7 @@ const wizard = () => sheet('Aldra', {
 
 const FRAME = { width: 12, height: 12, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
 const base = { imageUrl: '', size: { width: 1, height: 1 }, rotation: 0, metadata: {}, visible: true, layer: 'token', conditions: [] as string[], showHpBar: false };
-const block = { ac: NPC_AC, savingThrows: { dex: NPC_SAVE }, abilities: { str: 14, dex: 12, con: 14, int: 8, wis: 10, cha: 8 }, creatureType: 'Medium humanoid' };
+const block = { ac: NPC_AC, savingThrows: { dex: NPC_SAVE }, abilities: { str: 14, dex: 12, con: 14, int: 8, wis: 10, cha: 8 }, creatureType: 'Medium humanoid', description: PROSE, notes: PROSE };
 const tokens = () => [
   { ...base, id: 'pc', name: 'Aldra', position: { x: 1, y: 1 }, characterId: wizardId, controlledBy: ids.alice, type: 'player', hp: null },
   { ...base, id: 'bob', name: 'Brannoc', position: { x: 2, y: 1 }, characterId: bobPcId, controlledBy: ids.bob, type: 'player', hp: null },
@@ -594,6 +596,7 @@ describe('a session with playersSeeTargetNumbers off', () => {
     expect(all).not.toContain(hiddenSheetId);
     expect(all).not.toContain(NPC_NAME);
     expect(all).not.toContain(npcId);
+    expect(all).not.toContain(PROSE);
     if (who === 'carl' || who === 'spec') expect(found(all, DC_FORMS)).toEqual([]);
     else expect(found(all, DC_FORMS)).not.toEqual([]);
   });
@@ -738,6 +741,10 @@ describe('the REST reads a page makes on load', () => {
     log: `/api/campaigns/${campaignId}/log?limit=100`,
   });
 
+  it('gives the GM the orc\'s description with the map, so its absence below is meaningful', async () => {
+    expect(JSON.stringify((await get('gm', loadUrls().map)).body)).toContain(PROSE);
+  });
+
   it.each(MEMBERS)('%s reads the campaign, the roster, the map, its areas, the dice history and the log without an NPC sheet, a hidden creature or a secret', async (who) => {
     const bodies: Record<string, unknown> = {};
     for (const [name, url] of Object.entries(loadUrls())) {
@@ -753,6 +760,7 @@ describe('the REST reads a page makes on load', () => {
     expect(all).not.toContain(npcId);
     expect(all).not.toContain(NPC_NAME);
     expect(all).not.toContain(made.gmSecretRoll);
+    expect(all).not.toContain(PROSE);
     expect(all).not.toMatch(/"statBlock"|"realName"|@test\.mistwarden\.local|"email"|"passwordHash"/);
     if (who === 'alice') expect(all).toContain(made.aliceSecretRoll);
     else expect(all).not.toContain(made.aliceSecretRoll);
@@ -1038,7 +1046,7 @@ describe('the beasts a character may become', () => {
       name: named(name), gameSystem: 'FIFTH_EDITION' as const, source: 'srd', challengeRating: '1/4', creatureType: 'Medium beast', size: { width: 1, height: 1 },
       imageUrl: `/api/assets/tokens/${MARK}`,
       statBlock: {
-        ac: 12, hpMax: 9, speed, notes: MARK, abilities: { str: 10, dex: 12, con: 12, int: 3, wis: 12, cha: 6 },
+        ac: 12, hpMax: 9, speed, notes: MARK, description: MARK, abilities: { str: 10, dex: 12, con: 12, int: 3, wis: 12, cha: 6 },
         traits: [{ name: MARK, description: MARK }], actions: [{ name: MARK, description: MARK }],
       },
       ...extra,

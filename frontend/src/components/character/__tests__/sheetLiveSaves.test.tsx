@@ -316,7 +316,7 @@ describe('leveling by XP', () => {
     return { disabled: hook.result.current.sheetProps.levelUpDisabled, hint: hook.result.current.sheetProps.levelUpHint, onLevelUp: hook.result.current.sheetProps.onLevelUp };
   };
   it('waits for the XP of the next level for the owner', () => {
-    expect(levelUp(false, 2699, 'xp')).toMatchObject({ disabled: true, hint: 'Needs 2,700 XP' });
+    expect(levelUp(false, 2699, 'xp')).toMatchObject({ disabled: true, hint: 'Needs 2700 XP' });
     expect(levelUp(false, 2700, 'xp')).toMatchObject({ disabled: false, hint: undefined });
   });
   it('is open to the DM at any XP, and to the owner in a milestone campaign', () => {
