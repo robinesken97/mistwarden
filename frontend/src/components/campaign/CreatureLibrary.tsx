@@ -934,7 +934,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
   const [imageUrl, setImageUrl] = useState(editingCreature?.imageUrl ?? '');
 
   // ── Advanced stat block fields ──
-  const [showAdvanced, setShowAdvanced] = useState(isEdit && !!(sb?.traits?.length || sb?.actions?.length));
+  const [showAdvanced, setShowAdvanced] = useState(isEdit && !!(sb?.traits?.length || sb?.actions?.length || sb?.description));
   const [traits, setTraits] = useState<Array<{ name: string; description: string }>>(sb?.traits ?? []);
   const [actions, setActions] = useState<Array<{ name: string; description: string }>>(sb?.actions ?? []);
   const [bonusActions, setBonusActions] = useState<Array<{ name: string; description: string }>>(sb?.bonusActions ?? []);
@@ -946,6 +946,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
   const [conditionImmunities, setConditionImmunities] = useState(sb?.conditionImmunities ?? '');
   const [senses, setSenses] = useState(sb?.senses ?? '');
   const [languages, setLanguages] = useState(sb?.languages ?? '');
+  const [description, setDescription] = useState(sb?.description ?? '');
 
   // Saves, skills and their proficiency metadata are edited together by
   // ProficiencyEditor, which works on a whole stat block. Holding just those
@@ -1035,6 +1036,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       conditionImmunities,
       senses,
       languages,
+      description,
     });
 
     // A creature stored with a system this build does not know keeps it. The
@@ -1352,6 +1354,10 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             <NameDescriptionList label="Bonus Actions" items={bonusActions} onChange={setBonusActions} />
             <NameDescriptionList label="Reactions" items={reactions} onChange={setReactions} />
             <NameDescriptionList label="Legendary Actions" items={legendaryActions} onChange={setLegendaryActions} />
+            <label className="block">
+              <span className="text-xs text-stone-gray block mb-0.5">Description</span>
+              <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={STAT_BLOCK_LIMITS.maxCreatureDescriptionLength} rows={6} className="input-field w-full text-xs resize-y" />
+            </label>
           </div>
         )}
       </div>

@@ -52,7 +52,7 @@ interface Check {
   /** Per file, the kinds it holds. */
   files: Array<{ file: File; kinds: FileKind[] }>;
   /** Per kind, what all files bring and refuse, and how many entries the tag holds already are kept as stored. */
-  totals: Array<{ kind: FileKind; found: number; refused: number; kept: number }>;
+  totals: Array<{ kind: FileKind; found: number; refused: number; kept: number; described: number }>;
   errors: string[];
   /** Every warning of the rows read, as "file, line, name: warning". */
   warnings: string[];
@@ -90,7 +90,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
   const runCheck = async () => {
     setBusy('check');
     setError(null);
-    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0 })), errors: [], warnings: [] };
+    const next: Check = { files: [], totals: FILE_KINDS.map((kind) => ({ kind, found: 0, refused: 0, kept: 0, described: 0 })), errors: [], warnings: [] };
     for (const file of files) {
       const reports = new Map<FileKind, BookImportReport>();
       for (const kind of FILE_KINDS) {
@@ -108,6 +108,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         total.found += found(report);
         total.refused += report.counts.errors;
         total.kept += report.counts.kept ?? 0;
+        total.described += report.counts.descriptions ?? 0;
         if (found(report) > 0) kinds.push(kind);
         if (found(report) === 0 && report.counts.errors === 0) continue;
         for (const row of report.rows ?? []) {
@@ -217,7 +218,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
         <div className="-my-3">
           <Row
             title="Replace entries this tag already holds"
-            line="Off: they stay as stored, with any corrections made by hand."
+            line="Off: they stay as stored, only a missing description is added."
             lineId="import-book-replace-help"
             trailing={<OnOff label="Replace entries this tag already holds" checked={replace} onChange={changed(setReplace)} describedBy="import-book-replace-help" />}
           />
@@ -232,6 +233,7 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
                   <li key={t.kind} className="flex min-h-11 items-center justify-between gap-3 border-t border-hairline first:border-t-0">
                     <span>
                       <span className="font-semibold tabular-nums">{countOf(t.kind, t.found)}</span>
+                      {t.described > 0 && <span className="text-ink-muted">, {t.described} with a description</span>}
                       {t.kept > 0 && <span className="text-ink-muted">, {t.kept} kept as stored</span>}
                       {t.refused > 0 && <span className="text-danger-ink">, {t.refused} refused</span>}
                     </span>

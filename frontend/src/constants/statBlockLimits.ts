@@ -37,6 +37,8 @@ export const STAT_BLOCK_LIMITS = {
   maxEntryDescriptionLength: 5000,
   /** The longest notes on a stat block or token template. */
   maxNotesLength: 5000,
+  /** The longest description of a creature (the prose beside its stat block, the GM's alone). */
+  maxCreatureDescriptionLength: 10000,
   /**
    * The lowest and highest total a save or skill may hold. Wide, because every
    * system shares them: Fantasy d20's pass +33 at high level, so a bound

@@ -231,6 +231,8 @@ export function createNpcStatBlockSchema(options: StatBlockSchemaOptions) {
       .optional()
       .transform((named) => normaliseGameSystem(named) ?? named),
     notes: z.string().max(STAT_BLOCK_LIMITS.maxNotesLength).optional(),
+    // Mistwarden, 2026-12-23: what the creature is, in Markdown; the DM's alone, like all of the stat block.
+    description: z.string().max(STAT_BLOCK_LIMITS.maxCreatureDescriptionLength).optional(),
   };
   const named = new Set(Object.keys(shape));
 
