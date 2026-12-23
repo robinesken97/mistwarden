@@ -137,7 +137,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
           <div className="flex gap-2">
             {([[ADVANTAGE, 'Advantage', ArrowBigUp], [DISADVANTAGE, 'Disadvantage', ArrowBigDown]] as const).map(([preset, word, Arrow]) => (
               <Button key={word} type="button" variant="soft" onClick={() => roll(preset.expression)} disabled={isRolling} className={cn(SMALL, 'min-w-0 flex-auto gap-1! px-2.5!')}>
-                <Arrow viewBox={ARROW_INK} width={12.27} height={16} className="shrink-0 max-[374px]:hidden" aria-hidden="true" />
+                <Arrow viewBox={ARROW_INK} className="h-4 w-[0.767rem] shrink-0 max-[374px]:hidden" aria-hidden="true" />
                 <span className={CAP}>{word}</span>
               </Button>
             ))}
@@ -152,7 +152,7 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
               display={(
                 <span className="flex items-center gap-2.5">
                   <span className={CAP}>Saved{saved.macros.length > 0 && <span className="font-normal text-ink-muted"> {saved.macros.length}</span>}</span>
-                  <ChevronDown viewBox="4.8 0 14.4 24" width={9.6} height={16} strokeWidth={2.4} className="shrink-0" aria-hidden="true" />
+                  <ChevronDown viewBox="4.8 0 14.4 24" strokeWidth={2.4} className="h-4 w-[0.6rem] shrink-0" aria-hidden="true" />
                 </span>
               )}
             >
