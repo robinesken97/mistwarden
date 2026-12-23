@@ -3,7 +3,7 @@
 
 import { cloneElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, Shield, ShieldCheck } from 'lucide-react';
+import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
 import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
 import { UsePips } from '@/components/character-sheets/fifth-edition/components/FeatureUses';
 import { LibraryChangedNotice } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
@@ -116,7 +116,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const before = parts.length;
   for (const mod of srdSpellEffect(spell.name)?.modifiers ?? []) {
     if (mod.kind !== 'bonus' || typeof mod.amount !== 'number') continue;
-    if (mod.target === 'ac') parts.push(<><Shield className={PART} aria-hidden="true" />+{mod.amount} AC</>);
+    if (mod.target === 'ac') parts.push(`+${mod.amount} AC`);
     if (mod.target === 'hpMax') parts.push(`+${mod.amount} hit points`);
   }
   const numbered = parts.length > before;
