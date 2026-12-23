@@ -1,0 +1,69 @@
+// Added for Mistwarden on 2026-12-23.
+/**
+ * The table's buttons on an effect (F/ActiveEffects, copied): End, Accept, moving a mark and Dispel Magic with its slot level.
+ * Each waits for its answer (usePending), so a double press sends once.
+ */
+
+import { useState } from 'react';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { usePending } from '@/hooks/usePending';
+import { useAttackTarget } from '@/components/character-sheets/fifth-edition/components/AttacksList';
+import { useGameStore } from '@/stores/gameStore';
+import type { EffectView } from '@/types/effects';
+import { DISPEL_MAGIC_LEVEL } from '@/utils/rules/effects/dispel';
+import { dispelCastLeft, forgetDispelCast } from '@/utils/spellTurn';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import type { dispelOptions } from './model';
+
+export function useEffectActions(characterId: string, dispel: ReturnType<typeof dispelOptions>) {
+  const socket = useOptionalWebSocket()?.socket;
+  const tokens = useGameStore((s) => s.tokens);
+  const target = useAttackTarget(characterId);
+  const inFlight = usePending();
+  /** Why the last press did nothing, on the row it was made on. */
+  const [problem, setProblem] = useState<{ id: string; text: string } | null>(null);
+  /** The effect whose slot level for Dispel Magic is being chosen. */
+  const [dispelling, setDispelling] = useState<{ id: string; level: string } | null>(null);
+  const caster = characterId || undefined;
+
+  /** The creature a token or character id names, as the map shows it. */
+  const nameOf = (id: string) => {
+    const token = tokens[id] ?? Object.values(tokens).find((t) => t.characterId === id);
+    return token ? tokenDisplayName(token) : undefined;
+  };
+  const end = (view: EffectView) => void inFlight.run(`end:${view.id}`, () => socket?.emitEffectEnd(view.id));
+  const accept = (view: EffectView) => void inFlight.run(`accept:${view.id}`, () => socket?.emitEffectAccept(view.id));
+  const moveMark = (view: EffectView) => {
+    if (!socket || !target) return;
+    const to = target.characterId ? { characterId: target.characterId } : { tokenId: target.tokenId! };
+    setProblem(null);
+    void inFlight.run(`move:${view.id}`, () => socket.emitEffectMark(view.id, to).then((answer) => setProblem(answer.ok ? null : { id: view.id, text: `The mark was not moved: ${answer.error}` })));
+  };
+  const sendDispel = (view: EffectView, slotLevel: number, slotSpent: boolean) => {
+    if (!socket) return;
+    setProblem(null);
+    void inFlight.run(`dispel:${view.id}`, async () => {
+      const answer = await socket.emitEffectDispel({ id: view.id, slotLevel, ...(caster && { casterCharacterId: caster }), ...(slotSpent && { slotSpent: true }) });
+      if (answer.ok) {
+        setDispelling(null);
+        if (slotSpent && caster) forgetDispelCast(caster);
+      }
+      const text = !answer.ok ? `${view.effect.name} was not dispelled: ${answer.error}`
+        : answer.ended ? null
+          : `${view.effect.name} holds: ${answer.check?.total ?? '?'}${answer.check?.dc === undefined ? '' : ` against DC ${answer.check.dc}`}`;
+      setProblem(text ? { id: view.id, text } : null);
+    });
+  };
+  /** A Dispel Magic just cast from the spell list is that cast; only its own 3rd level asks nothing; else the level is picked first. */
+  const startDispel = (view: EffectView) => {
+    const cast = caster ? dispelCastLeft(caster) : null;
+    if (cast !== null) return sendDispel(view, cast, true);
+    if (dispel.levels.length === 0 || (dispel.levels.length === 1 && dispel.levels[0].level === DISPEL_MAGIC_LEVEL)) return sendDispel(view, DISPEL_MAGIC_LEVEL, false);
+    setDispelling({ id: view.id, level: String(dispel.levels[0].level) });
+  };
+
+  return {
+    connected: socket !== undefined, target, nameOf, end, accept, moveMark, sendDispel, startDispel, dispelling, setDispelling, problem,
+    pending: (action: 'end' | 'accept' | 'move' | 'dispel', id: string) => inFlight.pending(`${action}:${id}`),
+  };
+}
