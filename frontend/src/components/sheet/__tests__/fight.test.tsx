@@ -19,6 +19,7 @@ import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { TurnEconomy } from '@/types/economy';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { damageLines } from '../tab-sheet/fight/model';
 import Actions from '../tab-sheet/Actions';
 import Attacks from '../tab-sheet/Attacks';
 import Reactions from '../tab-sheet/Reactions';
@@ -137,6 +138,12 @@ describe('Attacks', () => {
     expect(roll.damage.mock.calls[0]![0]).toBe('1d8 + 3');
     expect(roll.damage.mock.calls[0]![2]).toEqual([{ expression: '1d8 + 3', type: 'slashing' }]);
     expect(screen.queryByText(/slashing damage/)).toBeNull();
+    const read = (damageRoll: string, damageType = '') => damageLines({ damageRoll, damageType } as never)[0];
+    expect(read('1d8 slashing', 'Slashing')).toEqual({ roll: '1d8', type: 'Slashing' });
+    // What would roll something else stays text: two grips are no division, and the word must be the stored type.
+    expect(read('1d8/1d10 slashing').roll).toBe('1d8/1d10 slashing');
+    expect(read('1d8+3 / 1d10+3 slashing').roll).toBe('1d8+3 / 1d10+3 slashing');
+    expect(read('1d10 fire', 'slashing')).toEqual({ roll: '1d10 fire', type: 'slashing' });
   });
 
   it('marks an off-hand attack on its ring and keeps the words off its line', () => {

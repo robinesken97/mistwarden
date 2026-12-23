@@ -75,11 +75,13 @@ export function attackGlyph(name: string, index: number | undefined, inventory: 
 
 export interface DamageLine { roll: string; label?: string; type?: string }
 
-/** A damage typed with its type word ("1d8 + 3 slashing", as old sheets have it): the dice roll and the word is the symbol. */
+/** A damage typed with its type word ("1d8 + 3 slashing", as old sheets have it): the dice roll and the word is the symbol. A word that is not
+ *  the stored type, and a slash before dice ("1d8/1d10", two grips and no division), stay text: they would roll something else. */
 function typed(text: string, type: string | undefined): { roll: string; type?: string } {
   const m = /^(.*?\S)\s+([a-z]+)(?:\s+damage)?$/i.exec(text.trim());
   const word = m && readDamageType(m[2]);
-  return word && diceExpressionProblem(m[1]!) === null ? { roll: m[1]!, type: type || word } : { roll: text.trim(), type };
+  const clear = word && (!type?.trim() || readDamageType(type) === word) && !/\/\s*\d*d\d/i.test(m[1]!);
+  return clear && diceExpressionProblem(m[1]!) === null ? { roll: m[1]!, type: type || word } : { roll: text.trim(), type };
 }
 
 /** The attack's damage lines: its own, then the named ones (two-handed, thrown, extra dice). */
