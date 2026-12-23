@@ -33,7 +33,7 @@ it('keeps every dialog, panel, prompt and card title in the body face and in ink
   expect(bodyTitle('Floating card').className).toContain('text-base');
 });
 
-it('stands the X of a one-line head on the tile, of a head with a second line 2 px over it', () => {
+it('stands the X of a head on the tile, with and without a second line', () => {
   render(
     <>
       <Modal open onClose={() => {}} title="One line" icon={Swords}>x</Modal>
@@ -42,7 +42,7 @@ it('stands the X of a one-line head on the tile, of a head with a second line 2 
   );
   const [one, two] = screen.getAllByRole('button', { name: 'Close dialog', hidden: true });
   expect(one.className).toContain('-my-0.5');
-  expect(two.className).toContain('-mt-1');
+  expect(two.className).toContain('-my-0.5');
 });
 
 /** An `<h2>`-`<h6>` opening tag, also over several lines: its braces (three deep) may hold `>`. */
