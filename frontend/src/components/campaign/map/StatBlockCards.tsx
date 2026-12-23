@@ -7,7 +7,10 @@
 // coordinates, with Pin (where two cards fit) and Close. On a phone the one
 // block is a half-height sheet on the dock that its handle takes to full.
 // While a prompt card waits, a block is its head alone (on a phone over the
-// cards in the stack); a press opens it over them until closed.
+// cards in the stack); a press opens it until closed, and the cards are their
+// one line while it stands (ui/noticeFold): above the phone's foot under the
+// top cards, else under the block, which ends above them. The next card folds
+// it again, unless somebody types in it.
 //
 // The 5E block's saves, skills and actions roll through `onRoll`, the token
 // menu's own roll path (MapCanvas), and it carries the controls for what the
@@ -33,10 +36,10 @@ import { useTableChrome } from '@/stores/tableChromeStore';
 import { shiftInto, useStatBlockCards } from './statCardSlots';
 import { useCreatureParts } from './creatureParts';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
-import FloatingLayer from '@/components/ui/FloatingLayer';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
+import { holdNotices, typingIn, useHeld } from '@/components/ui/noticeFold';
 
 interface StatBlockCardsProps {
   /** A phone: one sheet on the dock. */
@@ -61,15 +64,19 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   // The one block opened over the waiting prompts.
   const [opened, setOpened] = useState<string | null>(null);
   useEffect(() => { if (!waiting) setOpened(null); }, [waiting]);
-  // A block somebody types in as a prompt arrives stays open: folding it would lose the figure.
+  const held = useHeld() === 'block';
+  const notices = useTableChrome((s) => s.notices);
+  const stackFoot = useTableChrome((s) => s.stackFoot);
+  // Every new card folds the block, except one somebody types in: that one stays, on a phone at half height, and the new card is a line.
   useEffect(() => useTableChrome.subscribe((s, before) => {
-    if (before.waiting || !s.waiting) return;
-    const typing = document.activeElement?.closest('input, textarea, select')?.closest<HTMLElement>('[data-stat-id]');
-    if (typing?.dataset.statId) setOpened(typing.dataset.statId);
+    if (s.waiting <= before.waiting) return;
+    const typing = typingIn()?.dataset.statId;
+    setOpened(typing ?? null);
+    if (typing) setHeight('half');
   }), []);
-  const folded = (tokenId: string) => waiting > 0 && opened !== tokenId;
-  const unfold = (tokenId: string) => { stackMoved(); setOpened(tokenId); };
-  const fold = () => { stackMoved(); setOpened(null); };
+  const folded = (tokenId: string) => waiting > 0 && !(held && opened === tokenId);
+  const unfold = (tokenId: string) => { stackMoved(); setOpened(tokenId); holdNotices('block'); };
+  const fold = () => { stackMoved(); holdNotices(null); };
 
   // A token taken off the map, or its block, takes its card with it.
   useEffect(() => {
@@ -101,9 +108,9 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         height={height}
         onHeightChange={setHeight}
         onClose={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }}
-        edges={sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES}
+        edges={{ ...(sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES), ...(held && stackFoot > 0 && { top: `${stackFoot + 8}px` }) }}
       >
-        <div data-stat-id={first.token.id} onClickCapture={holdPressAfterMove}>
+        <div data-stat-id={first.token.id} data-holds="block" onClickCapture={holdPressAfterMove}>
           <Block className="px-4 pb-4">
             {body(first.token, first.statBlock)}
           </Block>
@@ -113,13 +120,12 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   }
 
   if (open.length === 0) return null;
-  // Opened over the waiting prompts, the cards go on the body after the stack.
-  const over = waiting > 0 && open.some(({ token }) => token.id === opened);
-  const cardsBox = (
+  return (
     <div
       data-stat-cards=""
-      className={cn('pointer-events-none flex items-start gap-2', over ? 'fixed z-50' : 'absolute z-30')}
-      style={place}
+      className="pointer-events-none absolute z-30 flex items-start gap-2"
+      // Held over the prompts, the cards end above their lines.
+      style={held && waiting > 0 ? { ...place, bottom: Math.max(place.bottom, notices + 8) } : place}
     >
       {open.map(({ card, token, statBlock }) => folded(token.id) ? (
         <BlockHead key={card.tokenId} token={token} ac={statBlock.ac} onOpen={() => unfold(token.id)} onClose={() => close(token.id)} />
@@ -138,7 +144,6 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
       ))}
     </div>
   );
-  return over ? <FloatingLayer>{cardsBox}</FloatingLayer> : cardsBox;
 }
 
 const CARD_WIDTH = 'w-[22.5rem] max-w-[calc(100vw-2rem)]';
@@ -227,6 +232,7 @@ function StatCard({ id, name, square, pinned, onPin, onClose, children }: {
       // A token a finger lifts over the card goes back (MapCanvas).
       data-table-card=""
       data-stat-id={id}
+      data-holds="block"
       aria-label={`${name} stat block`}
       onClickCapture={holdPressAfterMove}
       className={cn('pointer-events-auto flex max-h-full min-h-0 flex-col text-ink', CARD_WIDTH, TABLE_CARD)}

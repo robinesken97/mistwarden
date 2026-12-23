@@ -27,7 +27,7 @@ import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { FoldingNotice } from '@/components/ui/PromptCard';
 import StateIcon from '@/components/ui/StateIcon';
 import { Heart } from 'lucide-react';
-import { InTableNotice } from '@/components/ui/noticeFold';
+import { holdNotices, InTableNotice, typingIn, useHeld, type Held } from '@/components/ui/noticeFold';
 import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
@@ -82,9 +82,19 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
     slot.insertBefore(box, [...slot.children].find((c) => Number((c as HTMLElement).dataset.arrived) > Number(box.dataset.arrived)) ?? null);
     // A card that comes or goes moves the others (stackSettle); noticeFold says when one unfolds.
     stackMoved();
-    useTableChrome.setState((st) => ({ waiting: st.waiting + 1 }));
-    return () => { box.remove(); stackMoved(); useTableChrome.setState((st) => ({ waiting: st.waiting - 1 })); };
+    return () => { box.remove(); stackMoved(); };
   }, [slot, box]);
+  // Counted once however often its box moves: a new card folds whatever stood in front of the cards, unless it is typed in.
+  const shown = !!slot;
+  useLayoutEffect(() => {
+    if (!shown) return;
+    holdNotices((typingIn()?.dataset.holds as Held | undefined) ?? null);
+    useTableChrome.setState((st) => ({ waiting: st.waiting + 1 }));
+    return () => {
+      useTableChrome.setState((st) => ({ waiting: st.waiting - 1 }));
+      if (!useTableChrome.getState().waiting) holdNotices(null);
+    };
+  }, [shown]);
   if (!slot) return null;
   return createPortal(
     <div data-table-card="" onClickCapture={holdPressAfterMove} className={cn('flex min-h-0 flex-col', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>
@@ -114,11 +124,20 @@ export function TableNoticeHost() {
   const block = useStatBlockCards((st) => st.cards.length > 0);
   const layout = useTableLayout();
   const table = cover.top > 0;
+  const held = useHeld();
+  // Under the top cards, over what is held open below: a phone's stat block, the dock's sheet.
+  const atTop = table && held !== null && (held === 'sheet' || isPhoneLayout(layout));
   const stack = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = stack.current;
     if (!el || !table) return;
-    const measure = () => useTableChrome.setState({ notices: el.offsetHeight ? Math.max(0, Math.round(window.innerHeight - el.getBoundingClientRect().top)) : 0 });
+    const measure = () => {
+      const box = el.getBoundingClientRect();
+      useTableChrome.setState({
+        notices: el.offsetHeight && !atTop ? Math.max(0, Math.round(window.innerHeight - box.top)) : 0,
+        stackFoot: el.offsetHeight && atTop ? Math.round(box.bottom) : 0,
+      });
+    };
     measure();
     const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
     watch?.observe(el);
@@ -126,9 +145,9 @@ export function TableNoticeHost() {
     return () => {
       watch?.disconnect();
       window.removeEventListener('resize', measure);
-      useTableChrome.setState({ notices: 0 });
+      useTableChrome.setState({ notices: 0, stackFoot: 0 });
     };
-  }, [table, cover]);
+  }, [table, cover, atTop]);
   const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
   // Wide and on a tablet an open stat block's head stays in its place above the stack.
   const top = block && !isPhoneLayout(layout) && cover.top ? `calc(${clear(cover.top)} + 4.25rem)` : clear(cover.top);
@@ -141,11 +160,11 @@ export function TableNoticeHost() {
         className={cn(
           'pointer-events-none fixed inset-x-0 z-50 flex justify-center',
           table
-            ? cn('top-[calc(0.5rem+env(safe-area-inset-top))] items-end px-2 sm:justify-end', cover.bottom ? 'bottom-2' : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]')
+            ? cn('top-[calc(0.5rem+env(safe-area-inset-top))] px-2 sm:justify-end', atTop ? 'items-start' : 'items-end', cover.bottom ? 'bottom-2' : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]')
             : cn(NOTICE_EDGES_CLASS, 'items-start px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]'),
         )}
         style={{
-          marginTop: top, marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: cover.left || undefined,
+          marginTop: top, marginRight: cover.right || undefined, marginBottom: atTop ? undefined : clear(cover.bottom), marginLeft: cover.left || undefined,
           // Left of the rail, 8 px between them as between the other cards.
           paddingRight: table && layout !== 'phone' && rail ? rail + 16 : undefined,
         }}
@@ -153,12 +172,12 @@ export function TableNoticeHost() {
         <div
           ref={stack}
           className={cn(
-            'pointer-events-auto flex max-h-full w-full flex-col has-[>div>:empty]:hidden',
+            'pointer-events-auto flex max-h-full w-full flex-col',
             table ? 'sm:max-w-[22.5rem]' : 'max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]',
           )}
         >
           <div ref={headSlot} className="shrink-0 pb-2 empty:hidden" />
-          <div ref={scroller} className={cn('-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2', scrollFade(more, { axis: 'y-reverse' }))}>
+          <div ref={scroller} className={cn('-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2 has-[>:empty]:hidden', scrollFade(more, { axis: 'y-reverse' }))}>
             <div ref={setFloatSlot} className="flex flex-col gap-2 has-[>:only-child]:min-h-0" />
           </div>
         </div>

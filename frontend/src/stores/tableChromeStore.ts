@@ -33,6 +33,8 @@ interface TableChromeState {
   banner: number;
   /** How far up from the window's foot the floating notices reach (TableNoticeHost); 0: none. */
   notices: number;
+  /** How far down from the window's top the notices reach while they stand under the top cards, over what is held open below them; 0: at the foot. */
+  stackFoot: number;
   /** The free width between the two top cards, in window px, where a notice stands in their row; null: no such room. */
   headerRoom: { top: number; left: number; right: number } | null;
   /** How many prompt cards are up (TableNotice): while any waits, a stat block is its head alone. */
@@ -84,6 +86,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   mapCover: NO_COVER,
   banner: 0,
   notices: 0,
+  stackFoot: 0,
   headerRoom: null,
   waiting: 0,
   noticeHeadSlot: null,
