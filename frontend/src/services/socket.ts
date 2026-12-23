@@ -753,6 +753,11 @@ class SocketClient {
     this.addListener('gallery.changed', callback);
   }
 
+  /** The GM, and each member whose own list changed: read the campaign's documents again. */
+  onDocumentsChanged(callback: EventCallback<{ campaignId: string }>) {
+    this.addListener('documents.changed', callback);
+  }
+
   onGalleryShown(callback: EventCallback<{ campaignId: string; picture: GalleryPicture }>) {
     this.addListener('gallery.shown', callback);
   }

@@ -32,6 +32,18 @@ describe('SymbolDisc', () => {
   });
 });
 
+describe('a disc with another look (the log)', () => {
+  it('takes a flat fill and its own symbol colour, and keeps today’s look without them', () => {
+    const plain = render(<SymbolDisc ring="#5b9be0" />).container.firstElementChild as HTMLElement;
+    expect(plain.style.background).toContain('radial-gradient');
+    expect(plain).not.toHaveAttribute('data-flat');
+    const flat = render(<SymbolDisc ring="#5b9be0" fill="rgb(9, 9, 8)" glyph="#ebe8ec" />).container.firstElementChild as HTMLElement;
+    expect(flat.style.background).toContain('rgb(9, 9, 8)');
+    expect(flat.style.color).toBe('rgb(235, 232, 236)');
+    expect(flat).toHaveAttribute('data-flat');
+  });
+});
+
 describe('a kind’s ring on a light theme', () => {
   // index.css leaves a ring undarkened only where the disc's inline style holds "-ring-": a token reference, never a colour worked out here.
   const UNDARKENED = "[data-scheme='light'] .symbol-disc[style*='-ring-']";

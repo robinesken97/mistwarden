@@ -73,7 +73,7 @@ export interface LogRow {
   middle: LogMiddle | null;
   /** The right column. Null: empty. */
   result: LogResult | null;
-  /** The row's tint: an attack's critical hit, or its natural 1. */
+  /** The row's tint: an attack's critical hit or its natural 1, a save's 20 or 1. */
   tint: 'critical' | 'fumble' | null;
   /** Null: the row does not open. */
   details: LogDetails | null;
