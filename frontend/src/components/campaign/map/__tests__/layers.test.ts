@@ -446,6 +446,32 @@ describe('drawTokens', () => {
     expect(ctx.font).toBe(`bold ${Math.max(12, disc * (16 / 18))}px 'Inter', system-ui, sans-serif`);
   });
 
+  it('paints a letter in the ink on the sketch\'s disc', () => {
+    const ctx = makeMockCtx();
+    const letters: string[] = [];
+    ctx.fillText = (text: string) => { letters.push(`${text} ${String(ctx.fillStyle)}`); };
+    drawTokens(ctx, baseTokenState({ tokens: [makeToken('v', { name: 'Vex', imageUrl: '' })] }), viewport3x3);
+    expect(ctx.calls.filter((c) => c.method === 'fill').map((c) => c.fillStyle)).toContain('rgb(32, 32, 30)');
+    expect(letters).toContain('V rgb(236, 235, 232)');
+  });
+
+  it('rings a picture token in the lighter hue of its disposition, in every display mode', () => {
+    for (const [disposition, colour] of [
+      [TokenDisposition.HOSTILE, 'rgb(244 129 129)'], [TokenDisposition.FRIENDLY, 'rgb(29 181 85)'], [TokenDisposition.NEUTRAL, 'rgb(251 191 36)'],
+    ] as const) {
+      for (const displayMode of ['pog', 'top-down', 'full-art']) {
+        const ctx = makeMockCtx();
+        const painted: unknown[] = [];
+        ctx.stroke = () => { painted.push(ctx.strokeStyle); };
+        ctx.fillRect = () => { painted.push(ctx.fillStyle); };
+        drawTokens(ctx, baseTokenState({
+          tokens: [makeToken('a', { disposition, displayMode } as Partial<Token>)], tokenImages: new Map([['a', fakeImage]]),
+        }), viewport3x3);
+        expect(painted, `${displayMode} ${disposition}`).toContain(colour);
+      }
+    }
+  });
+
   it('draws the drag ghost from cached art only when the token has an address', () => {
     // In Player Preview the dragged token is the masked one, whose id the
     // GM's image cache still holds under the real art.

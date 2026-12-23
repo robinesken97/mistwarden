@@ -49,12 +49,18 @@ describe('the sheet’s disc and a disc with a fill', () => {
     expect(plain.querySelector('[data-symbol]')).toHaveClass('size-[calc(50%+1.5px)]');
   });
 
-  it('colours ring and symbol by what a thing does', () => {
-    for (const does of [KIND_RING.helps, KIND_RING.harms, KIND_RING.concentration]) {
+  it('rings what helps or harms in its colour, the symbol in the ink; concentration stays lilac throughout', () => {
+    for (const does of [KIND_RING.helps, KIND_RING.harms]) {
       const el = disc(<SymbolDisc ring={does} />);
       expect(ring(el)).toBe(does);
-      expect(el.style.color).toBe(does);
+      expect(el.style.color).toBe('rgb(var(--rgb-ink))');
     }
+    expect(disc(<SymbolDisc ring={KIND_RING.concentration} />).style.color).toBe(KIND_RING.concentration);
+  });
+
+  it('keeps the letter of a creature 16 px in a 40 px ring and takes 0.4 of the token card\'s larger ones', () => {
+    const letter = render(<TokenSymbolAvatar name="Mira" type="npc" disposition="hostile" />).container.querySelector('span')!;
+    expect(letter).toHaveClass('text-sm', '@min-[2.25rem]:text-base', '@min-[2.5rem]:text-lg', '@min-[4.25rem]:text-[1.75rem]');
   });
 
   it('keeps a fill’s 2 px ring as given, the grey one too', () => {

@@ -3,7 +3,7 @@
  * The round discs of the sketches. A creature with no picture: its symbol or
  * letter on the page's near black, ringed in the colour of its kind or
  * disposition. Everything else (SymbolDisc without `fill`): nothing under a
- * thin ring, the symbol in the secondary ink or in the colour of what it does.
+ * thin ring, the symbol in the secondary ink, in the ink where the ring says what it does.
  */
 
 import GlyphIcon from '@/components/ui/GlyphIcon';
@@ -39,9 +39,9 @@ export default function TokenSymbol({ icon, name, type, disposition, className =
   className?: string;
 }) {
   return (
-    // The letter is 16 px in a 40 px ring, 14 in a smaller one: the ring is the letter's container, 36 px inside its border.
+    // The letter is 16 px in a 40 px ring, 14 in a smaller one, 0.4 of a larger one (the token card's 44 and 72 px): the ring is the letter's container, 4 px less inside its border.
     <SymbolDisc src={icon ? tokenIconUrl(icon) : undefined} ring={hueColour(TOKEN_RING_HUES[tokenKind(type, disposition)])} {...CREATURE_DISC} className={`${className} @container`}>
-      {icon ? undefined : <span className="text-sm font-bold leading-none [text-box:trim-both_cap_alphabetic] @min-[2.25rem]:text-base">{tokenLetter(name)}</span>}
+      {icon ? undefined : <span className="text-sm font-bold leading-none [text-box:trim-both_cap_alphabetic] @min-[2.25rem]:text-base @min-[2.5rem]:text-lg @min-[4.25rem]:text-[1.75rem]">{tokenLetter(name)}</span>}
     </SymbolDisc>
   );
 }
@@ -59,8 +59,8 @@ export function DiscContent({ src, icon: Icon, damage, half = false }: Pick<Disc
 /** Where the three pips of a Mass spell sit, as degrees from the disc's bottom: on the ring's lower arc, inside it. */
 const MASS_PIPS = [-38, 0, 38];
 
-/** What a thing does, as the ring of the theme says it: the symbol takes the ring's colour. */
-const DOES: ReadonlySet<string> = new Set([KIND_RING.helps, KIND_RING.harms, KIND_RING.concentration]);
+/** Inside a ring that says helps or harms the symbol is the ink, not the ring's colour; concentration's lilac mark keeps its own. */
+const DOES: ReadonlySet<string> = new Set([KIND_RING.helps, KIND_RING.harms]);
 
 /**
  * The disc with a symbol (`src`, or a symbol node such as a 20 px StateIcon), ringed in `ring`: a token's, or a Library spell's or item's (utils/libraryRowContent.ts).
@@ -87,7 +87,7 @@ export function SymbolDisc({ src, picture, ring, tier, className = 'w-8 h-8', ch
         background: fill ?? (tint ? `radial-gradient(circle at 50% 40%, ${tint.centre}, ${tint.edge})` : 'transparent'),
         border: inset ? undefined : `${width}px solid var(--disc-ring)`,
         boxShadow: shadows.join(', '),
-        color: glyph ?? tint?.ink ?? (DOES.has(ring) ? ring : 'rgb(var(--rgb-ink-secondary))'),
+        color: glyph ?? tint?.ink ?? (ring === KIND_RING.concentration ? ring : `rgb(var(--rgb-ink${DOES.has(ring) ? '' : '-secondary'}))`),
       } as React.CSSProperties}
     >
       {children ?? (picture
