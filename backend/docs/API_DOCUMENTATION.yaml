@@ -7470,7 +7470,10 @@ paths:
         stored one, and one that changes it and `data.hp.maximum` by the same
         number (a level-up) changes the stored one by that number. Any other
         number is stored as sent, and a concentration save it owes counts the
-        damage from the number that was sent out.
+        damage from the number that was sent out. A concentration save the GM
+        or the app caused there above 0 hit points is sent to anyone but the
+        GM as `{ hidden: true }` in `data.concentration.pendingSaves`, without
+        `dc` and `damage`; a save that sends it back keeps the stored numbers.
       operationId: getCharacterById
       security:
         - cookieAuth: []

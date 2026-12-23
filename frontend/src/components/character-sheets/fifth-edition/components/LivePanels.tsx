@@ -168,17 +168,17 @@ export function ConcentrationHint({ check, live, holding }: {
   /** The sheet still concentrates (a failed save has not ended it). */
   holding: boolean;
 }) {
-  const { result } = check;
+  const { result, dc, damage } = check;
   return (
     <div role="status" data-concentration-hint className="@container flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-(--sheet-accent)/40 bg-surface-light px-3 py-3 text-sm text-ink shadow-lg">
       <p className="min-w-0 flex-1 basis-60">
-        <b className="font-semibold">{check.damage} damage</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
+        <b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
-            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total} against DC {check.dc}
+            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total}{dc !== undefined && ` against DC ${dc}`}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
-          : <span className="text-ink-secondary">DC {check.dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is DcPart's own. */}<span className="sr-only">{' '}</span><AbilityWord ability="constitution" className={DC_ABILITY_GAP} /> save.</span>}
+          : <span className="text-ink-secondary">{dc !== undefined && <>DC {dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is DcPart's own. */}<span className="sr-only">{' '}</span></>}<AbilityWord ability="constitution" className={dc === undefined ? undefined : DC_ABILITY_GAP} /> save.</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}

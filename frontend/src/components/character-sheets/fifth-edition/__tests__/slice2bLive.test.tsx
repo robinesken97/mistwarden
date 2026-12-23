@@ -138,6 +138,13 @@ describe('concentration', () => {
     await userEvent.click(screen.getByRole('button', { name: 'End concentration' }));
     expect(l.endConcentration).toHaveBeenCalled();
   });
+  it('words the hint without the numbers of a hidden save', () => {
+    const text = () => document.querySelector('[data-concentration-hint] p')!.textContent;
+    const { rerender } = render(<FifthEditionCharacterView character={holding()} live={live({ concentrationCheck: { spell: 'Fly' }, rollConSave: vi.fn() })} />);
+    expect(text()).toBe('Damage while concentrating on Fly. CON save.');
+    rerender(<FifthEditionCharacterView character={holding()} live={live({ concentrationCheck: { spell: 'Fly', result: { total: 15, passed: true } } })} />);
+    expect(text()).toBe('Damage while concentrating on Fly. Held · Constitution save 15.');
+  });
 });
 
 describe('Arcane Recovery', () => {

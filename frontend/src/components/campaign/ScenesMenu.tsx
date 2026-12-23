@@ -8,6 +8,8 @@
 // action sheet (compact/ActionSheet.tsx) on a touch screen or a compact
 // layout, a submenu's choices replacing the rows with a row back. A command
 // that is `busy` is drawn disabled with its busy label, which says why.
+// With `opened` there is no button: the caller mounts the menu while it is open
+// (a right click, a long press, the context menu key, a row's own "...").
 // ============================================
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -32,8 +34,12 @@ interface ScenesMenuProps {
   label: string;
   items: MenuItem[];
   /** The button's classes and content; it gets aria-haspopup and aria-expanded. */
-  buttonClassName: string;
-  children: ReactNode;
+  buttonClassName?: string;
+  children?: ReactNode;
+  /** Open without a button: under `rect`; on Escape the focus back to where it was, else to `from`. */
+  opened?: { rect: Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>; from: HTMLElement | null };
+  /** With `opened`: the menu closed itself. */
+  onClose?: () => void;
   title?: string;
   /** The popover's side under the button. */
   align?: 'left' | 'right';
@@ -57,41 +63,47 @@ function moveFocus(e: React.KeyboardEvent<HTMLElement>) {
   rows[next].focus();
 }
 
-export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle }: ScenesMenuProps) {
+export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, opened: given, onClose }: ScenesMenuProps) {
   const compact = useCompactLayout();
   const coarse = useCoarsePointer();
   const sheet = compact || coarse;
-  const [open, setOpen] = useState(false);
+  const [own, setOpen] = useState(false);
+  const open = !!given || own;
   const [sub, setSub] = useState<{ item: MenuSubmenu; top: number } | null>(null);
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const subList = useRef<HTMLDivElement>(null);
+  // With `opened` the menu mounts as it opens: this is read before its first row takes the focus.
+  const [hadFocus] = useState(() => document.activeElement as HTMLElement | null);
 
   const close = (focusButton = false) => {
     setOpen(false);
     setSub(null);
     setAt(null);
-    if (focusButton) button.current?.focus();
+    if (focusButton) (given ? (hadFocus !== document.body && hadFocus) || given.from : button.current)?.focus();
+    onClose?.();
   };
 
   // Placed once it is measured: under the button, or over it where the screen has no room below.
   useLayoutEffect(() => {
-    if (!open || sheet || !button.current || !list.current) return;
-    const b = button.current.getBoundingClientRect();
+    const b = given?.rect ?? button.current?.getBoundingClientRect();
+    if (!open || sheet || !b || !list.current) return;
     const height = list.current.offsetHeight;
     const left = Math.max(8, Math.min(window.innerWidth - MENU_W - 8, align === 'right' ? b.right - MENU_W : b.left));
     const below = b.bottom + 6;
     const top = below + height > window.innerHeight - 8 ? Math.max(8, b.top - 6 - height) : below;
     setAt({ left, top });
-  }, [open, sheet, align]);
+  }, [open, sheet, align, given]);
 
   useEffect(() => {
     if (!open || sheet) return;
     list.current?.querySelector<HTMLElement>('button:not([disabled])')?.focus({ preventScroll: true });
+    // A button that toggles this menu closes it itself; a press on a row or head it was opened from closes it like any other.
+    const toggle = given?.from?.getAttribute('aria-haspopup') === 'menu' ? given.from : button.current;
     const onPress = (e: PointerEvent) => {
       const target = e.target as Node;
-      if (![button.current, list.current, subList.current].some((el) => el?.contains(target))) close();
+      if (![toggle, list.current, subList.current].some((el) => el?.contains(target))) close();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') { e.preventDefault(); close(true); }
@@ -102,6 +114,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
       document.removeEventListener('pointerdown', onPress);
       document.removeEventListener('keydown', onKey);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bound once per opening; `close` changes with every render, and a caller of `opened` keys the menu by its opening
   }, [open, sheet]);
 
   useEffect(() => {
@@ -112,18 +125,20 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
 
   return (
     <>
-      <button
-        ref={button}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={title ? label : undefined}
-        title={title}
-        onClick={() => (open ? close() : setOpen(true))}
-        className={buttonClassName}
-      >
-        {children}
-      </button>
+      {!given && (
+        <button
+          ref={button}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-label={title ? label : undefined}
+          title={title}
+          onClick={() => (open ? close() : setOpen(true))}
+          className={buttonClassName}
+        >
+          {children}
+        </button>
+      )}
       {sheet ? (
         open && <ActionSheet open title={sheetTitle ?? label} items={items} onClose={() => close()} />
       ) : open && (

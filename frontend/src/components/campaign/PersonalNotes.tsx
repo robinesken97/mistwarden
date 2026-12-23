@@ -134,7 +134,7 @@ function isUnsaved(draft: NoteSnapshot | null, saved: NoteSnapshot | null): bool
 }
 
 /** Opens one note and nothing else, as the Documents tab does: `edit` starts in the editor, `onClose` is "back". */
-export interface OnlyNote { noteId: string; edit?: boolean; onClose: () => void }
+export interface OnlyNote { noteId: string; edit?: boolean; back?: string; onClose: () => void }
 
 export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const { campaign, userRole } = useCampaign();
@@ -700,7 +700,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
           className="touch-hit inline-flex min-h-10 pointer-coarse:min-h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-1 text-left text-sm font-medium text-ink hover:bg-ink/5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand"
         >
           <ArrowLeft className="size-4 shrink-0 text-stone-gray" aria-hidden="true" />
-          {only ? 'Back to documents' : `All ${kindLabel.toLowerCase()}`}
+          {only ? only.back ?? 'Back to documents' : `All ${kindLabel.toLowerCase()}`}
         </button>
         {readOnly ? (
           <StatusPill tone="brand" icon={BookOpen}>from the DM</StatusPill>
@@ -740,7 +740,8 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
           <h3 className={`text-base leading-6 [overflow-wrap:anywhere] ${TITLE_FACE}`}>{title}</h3>
           {(openSummary?.folder || openSummary?.updatedAt) && (
             <p className="text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">
-              {openSummary.folder && <><Folder className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><span className="sr-only">In folder </span>{openSummary.folder} · </>}
+              {/* Opened from a panel of handouts, a reader is told no folder of the DM's. */}
+              {openSummary.folder && !(only && readOnly) && <><Folder className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><span className="sr-only">In folder </span>{openSummary.folder} · </>}
               {readOnly ? 'From the DM · ' : ''}{shortDate(openSummary.updatedAt)}
             </p>
           )}

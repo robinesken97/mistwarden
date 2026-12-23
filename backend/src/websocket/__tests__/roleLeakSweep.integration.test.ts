@@ -46,6 +46,8 @@ import { clearOffers, openFor, type ReactionOffer } from '../../services/reactio
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
+import { changeCharacterHitPoints } from '../handlers/characters';
+import { getSocketInstance } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 jest.setTimeout(120000);
@@ -2625,11 +2627,11 @@ describe('an effect hidden from the players that raises a character\'s hit point
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
   });
 
-  /** The healing as a reload brings it back: the open events of the fight, and the log. */
-  const readBack = async (who: Who) => {
+  /** An event as a reload brings it back: the open events of the fight, and the log. */
+  const readBack = async (who: Who, eventId = healing) => {
     const { items } = (await agents[who].get(`/api/campaigns/${campaignId}/log?limit=100`).expect(200)).body as { items: Array<{ event?: CombatEventSent; rolls?: unknown[] }> };
-    const logged = items.find((i) => i.event?.id === healing);
-    return { open: (await openCombatEvents(campaignId, ROLE[who], ids[who])).find((e) => e.id === healing), logged: logged?.event, rolls: logged?.rolls };
+    const logged = items.find((i) => i.event?.id === eventId);
+    return { open: (await openCombatEvents(campaignId, ROLE[who], ids[who])).find((e) => e.id === eventId), logged: logged?.event, rolls: logged?.rolls };
   };
 
   it('sends the GM the real numbers, so their absence below is meaningful', async () => {
@@ -2689,6 +2691,40 @@ describe('an effect hidden from the players that raises a character\'s hit point
     expect(await stored()).toMatchObject({ current: 200 });
   });
 
+  it.each([
+    ['partly off hit points nobody else is shown', { current: 868, temporary: 7 }, 607, { stored: 268, shown: 268, told: 44, owed: { dc: 303, damage: 607, hidden: true } }],
+    ['wholly off them', { current: 868, temporary: 0 }, 500, { stored: 368, shown: 305, told: 0, owed: { dc: 250, damage: 500, hidden: true } }],
+    ['above a maximum lowered since, more gone than was dealt', { current: 930, temporary: 0 }, 3, { stored: 918, shown: 305, told: 0, owed: { dc: 10, damage: 12, hidden: true } }],
+    ['to 0 and beyond', { current: 868, temporary: 7 }, 900, { stored: 0, shown: 0, told: 900, owed: { dc: 156, damage: 312 } }],
+    ['off hit points everybody is shown', { current: 200, temporary: 7 }, 100, { stored: 107, shown: 107, told: 100, owed: { dc: 50, damage: 100 } }],
+  ])('tells a member no more of an applied damage than the hit points they are sent show: %s', async (_case, hp, amount, after) => {
+    const { data: before } = await prisma.character.findUniqueOrThrow({ where: { id: wizardId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...wizard(), hp: { maximum: 300, ...hp }, concentration: { spell: 'Bless' } }) } });
+    for (const who of WHO) heard[who] = [];
+    const asked = await ask('gm', 'combat.request', { kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc'], ability: 'dex', dc: 40, damage: { expression: `1d1+${amount - 1}` } });
+    expect(asked).toMatchObject({ ok: true });
+    const eventId = asked.eventId!;
+    expect(await ask('gm', 'combat.resolve', { eventId })).toMatchObject({ ok: true });
+    await until(() => WHO.every((who) => last(who, eventId)?.stage === 'applied'), 'the damage on every socket');
+    await barrier();
+    expect(await stored()).toMatchObject({ current: after.stored });
+    for (const who of WHO) {
+      const gm = ROLE[who] === 'GM';
+      const { open, logged } = await readBack(who, eventId);
+      for (const event of [last(who, eventId), open, logged]) {
+        expect(event?.targets[0].damage).toMatchObject({ applied: true, amount: gm ? amount : after.told });
+        // That the two differ is the GM's to know.
+        expect(event?.targets[0].damage?.told).toBe(gm && after.told !== amount ? after.told : undefined);
+      }
+      expect(hps(who).at(-1)?.current).toBe(gm ? after.stored : after.shown);
+      // The concentration save it owes goes out in the sheet beside it, and says no more.
+      const { character } = of(who, 'character.updated').at(-1) as { character: { data: { concentration?: { pendingSaves?: unknown } } } };
+      expect(character.data.concentration?.pendingSaves).toEqual([!gm && 'hidden' in after.owed ? { hidden: true } : after.owed]);
+      if (!gm) expect(found(JSON.stringify([heard[who], open, logged]), REAL_FORMS)).toEqual([]);
+    }
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
+  });
+
   it('owes Alice the concentration save of what she sees lost when she changes her hit points herself', async () => {
     const { data } = await prisma.character.findUniqueOrThrow({ where: { id: wizardId } });
     const before = data as { hp: Record<string, unknown> };
@@ -2718,6 +2754,99 @@ describe('an effect hidden from the players that raises a character\'s hit point
     await afterChange(() => ask('alice', 'character.hp.update', { characterId: wizardId, delta: -47 }), [{ dc: 23, damage: 47 }]);
     await afterChange(() => ask('alice', 'character.hp.update', { characterId: wizardId, delta: -900 }), [{ dc: 156, damage: 312 }]);
     await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } });
+  });
+
+  describe('a concentration save the GM or the app causes', () => {
+    type Owed = { dc?: number; damage?: number; hidden?: true };
+    type Sheet = { hp: { current: number; temporary?: number }; concentration?: { pendingSaves?: Owed[] } };
+    const HIDDEN = [{ hidden: true }];
+    let before: Sheet;
+    const sheet = async (who: Who) => ((await agents[who].get(`/api/characters/${wizardId}`).expect(200)).body as { character: { data: Sheet } }).character.data;
+    const owed = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as unknown as Sheet).concentration?.pendingSaves;
+    const typed = (current: number) => async () => {
+      const data = await sheet('gm');
+      await agents.gm.put(`/api/characters/${wizardId}`).send({ data: { ...data, hp: { ...data.hp, current } } }).expect(200);
+    };
+    const told = (change: object) => () => ask('gm', 'character.hp.update', { characterId: wizardId, ...change });
+    const app = (delta: number) => () => changeCharacterHitPoints(getSocketInstance(), campaignId, wizardId, delta);
+    const numbers = (saves: Owed[]): Forms => Object.fromEntries(saves.flatMap(({ dc, damage }) => [dc, damage]).map((n) => [String(n), new RegExp(`[^\\w-]${n}[^\\w-]`)]));
+    /** Alice concentrating at 868 (shown 305) with 7 temporary hit points, then `change`. */
+    const after = async (change: () => Promise<unknown>) => {
+      await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...before, hp: { ...before.hp, current: 868, temporary: 7 }, concentration: { spell: 'Bless' } }) } });
+      for (const who of WHO) heard[who] = [];
+      await change();
+      await until(() => WHO.every((who) => of(who, 'character.updated').length > 0), 'the changed sheet on every socket');
+      await barrier();
+    };
+    const savesSent = (who: Who) => (of(who, 'character.updated').at(-1) as { character: { data: Sheet } }).character.data.concentration?.pendingSaves;
+
+    beforeAll(async () => { before = (await prisma.character.findUniqueOrThrow({ where: { id: wizardId } })).data as unknown as Sheet; });
+    afterAll(async () => { await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(before) } }); });
+
+    it.each<[string, () => Promise<unknown>, { dc: number; damage: number }]>([
+      ['the GM saves the sheet with a number below what the players see', typed(100), { dc: 384, damage: 768 }],
+      ['the GM saves the sheet with a number above it', typed(700), { dc: 84, damage: 168 }],
+      ['the GM types a number at the table', told({ current: 100 }), { dc: 384, damage: 768 }],
+      ['the GM deals an amount at the table', told({ delta: -607 }), { dc: 303, damage: 607 }],
+      ['the app deals damage', app(-607), { dc: 303, damage: 607 }],
+    ])('%s: the numbers are the GM\'s, a member reads that a save is owed', async (_cause, change, save) => {
+      await after(change);
+      expect(await owed()).toEqual([{ ...save, hidden: true }]);
+      expect(savesSent('gm')).toEqual([{ ...save, hidden: true }]);
+      expect((await sheet('gm')).concentration?.pendingSaves).toEqual([{ ...save, hidden: true }]);
+      for (const who of MEMBERS) {
+        expect(savesSent(who)).toEqual(HIDDEN);
+        const read = await sheet(who);
+        expect(read.concentration?.pendingSaves).toEqual(HIDDEN);
+        expect(found(JSON.stringify([heard[who], read]), { ...REAL_FORMS, ...numbers([save]) })).toEqual([]);
+      }
+      // Alice saves the sheet as she was sent it: the stored save keeps its numbers, and she is answered without them.
+      const saved = await agents.alice.put(`/api/characters/${wizardId}`).send({ data: await sheet('alice') });
+      expect({ status: saved.status, errors: (saved.body as { validationErrors?: unknown }).validationErrors }).toEqual({ status: 200, errors: undefined });
+      expect((saved.body as { character: { data: Sheet } }).character.data.concentration?.pendingSaves).toEqual(HIDDEN);
+      expect(await owed()).toEqual([{ ...save, hidden: true }]);
+      // A copy stands at no table: the save stays behind.
+      const copy = (await agents.alice.post(`/api/characters/${wizardId}/copy`).expect(201)).body as { character: { id: string; data: Sheet } };
+      expect(copy.character.data.concentration?.pendingSaves).toEqual([]);
+      await prisma.character.delete({ where: { id: copy.character.id } });
+      // Her roll is judged by the stored DC. The GM reads it in the result, she only how it went, and the roll everybody reads names none.
+      for (const who of WHO) heard[who] = [];
+      sockets.alice.emit('concentration.roll', { characterId: wizardId });
+      await until(() => (['gm', 'alice'] as const).every((who) => of(who, 'concentration.result').length > 0), 'the result to the GM and Alice');
+      await barrier();
+      const result = { characterId: wizardId, spell: 'Bless', total: expect.any(Number) as number, passed: false, ended: expect.any(Boolean) as boolean };
+      expect(of('gm', 'concentration.result')).toEqual([{ ...result, ...save }]);
+      expect(of('alice', 'concentration.result')).toEqual([result]);
+      for (const who of MEMBERS) {
+        expect(of(who, 'dice.rolled')[0]).toMatchObject({ label: 'Concentration' });
+        expect(found(JSON.stringify(heard[who]), { ...REAL_FORMS, ...numbers([save]) })).toEqual([]);
+      }
+      expect(await owed()).toEqual([]);
+    });
+
+    it.each<[string, () => Promise<unknown>, { dc: number; damage: number }]>([
+      ['the GM saves the sheet at 0', typed(0), { dc: 152, damage: 305 }],
+      ['the GM types 0 at the table', told({ current: 0 }), { dc: 152, damage: 305 }],
+      ['the GM deals more than there is', told({ delta: -2000 }), { dc: 156, damage: 312 }],
+      ['the app deals more than there is', app(-2000), { dc: 156, damage: 312 }],
+    ])('%s: everybody reads the save of what the players see lost', async (_cause, change, save) => {
+      await after(change);
+      expect(await stored()).toMatchObject({ current: 0 });
+      for (const who of WHO) expect(savesSent(who)).toEqual([save]);
+      for (const who of MEMBERS) expect(found(JSON.stringify([heard[who], await sheet(who)]), REAL_FORMS)).toEqual([]);
+    });
+
+    it('damage the temporary hit points take is told as it is', async () => {
+      await after(app(-5));
+      for (const who of WHO) expect(savesSent(who)).toEqual([{ dc: 10, damage: 5 }]);
+    });
+
+    it('keeps the stored hit points, and owes nothing, when Alice types the number she was sent', async () => {
+      await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ ...before, hp: { ...before.hp, current: 868 }, concentration: { spell: 'Bless' } }) } });
+      expect(await ask('alice', 'character.hp.update', { characterId: wizardId, current: 305 })).toEqual({ ok: true });
+      expect(await stored()).toMatchObject({ current: 868 });
+      expect(await owed()).toBeUndefined();
+    });
   });
 
   it('sends everyone the real numbers once the GM shows the effect', async () => {

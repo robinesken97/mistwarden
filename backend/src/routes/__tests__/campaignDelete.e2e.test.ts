@@ -104,3 +104,21 @@ describe('DELETE /api/campaigns/:campaignId with members connected', () => {
     player.disconnect();
   });
 });
+
+it('takes a hidden concentration save off the sheets it leaves behind, and nothing else', async () => {
+  const { id } = await createTestCampaign(ownerId, { name: `Hidden saves ${Date.now()}` });
+  const open = { dc: 12, damage: 25 };
+  const sheet = (pendingSaves: unknown[]) => ({ hp: { current: 9, maximum: 20 }, concentration: { spell: 'Fly', pendingSaves } });
+  const make = (data: object, campaignId: string | null = id) => prisma.character.create({ data: { userId: playerId, campaignId, name: 'Reed', gameSystem: 'FIFTH_EDITION', data } });
+  const stored = async (characterId: string) => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data;
+  const hidden = { dc: 15, damage: 30, hidden: true };
+  const plain = { hp: { current: 9, maximum: 20 }, concentration: null };
+  const [mixed, only, none, away] = [await make(sheet([hidden, open, hidden])), await make(sheet([hidden])), await make(plain), await make(sheet([hidden]), null)];
+
+  expect((await owner.delete(`/api/campaigns/${id}`)).status).toBe(200);
+
+  expect(await stored(mixed.id)).toEqual(sheet([open]));
+  expect(await stored(only.id)).toEqual(sheet([]));
+  expect(await stored(none.id)).toEqual(plain);
+  expect(await stored(away.id)).toEqual(sheet([hidden]));
+});
