@@ -6,7 +6,7 @@
 // ============================================
 
 import {
-  Archive, ArrowUp, ArrowUpFromLine, Ban, Bed, Bell, Binoculars, Biohazard, Bird, Bone, BookOpen, Brain, Bug, Building, Castle, Cat, Cherry, ChevronsRight, ChevronsUp, Church, CircleHelp, Cloud, CloudFog, CloudHail, CloudLightning, CloudSun, Compass, Copy, Dices, Dog, DoorClosed, DoorOpen, Drama, Dumbbell, Eraser, Expand, Eye, Feather, Fish, Flame, Flower, Footprints, Gavel, Gem, Ghost, Grab, Hammer, Hand, HandFist, Haze, HeartHandshake, HeartPlus, HeartPulse, Hourglass, House, Image, Key, Lamp, Languages, Laugh, Layers, Leaf, Lightbulb, Link, Lock, Mail, MapPin, Megaphone, MessageCircle, Mic, Mountain, Music, Orbit, PawPrint, Rabbit, Radar, Rainbow, Route, Scale, ScanEye, ScanSearch, ScrollText, Search, Send, ShieldBan, ShieldCheck, ShieldHalf, ShieldPlus, Shovel, Skull, Smile, Speech, Sprout, Squirrel, Star, Sun, Sunrise, Sword, Swords, Telescope, Tent, TreeDeciduous, TreePine, Trees, Unlink, Unlock, UserX, Users, Utensils, Vault, VolumeX, Waves, Wheat, Wind, Wrench,
+  Archive, ArrowUp, ArrowUpFromLine, Ban, Bed, Bell, Binoculars, Biohazard, Bird, Bone, BookOpen, Brain, Bug, Building, Castle, Cat, Cherry, ChevronsRight, ChevronsUp, Church, CircleHelp, Cloud, CloudFog, CloudHail, CloudLightning, CloudSun, Compass, Copy, Dices, Dog, DoorClosed, DoorOpen, Drama, Dumbbell, Eraser, Expand, Eye, Feather, Fish, Flame, Flower, Footprints, Gavel, Gem, Ghost, Grab, Hammer, Hand, HandFist, Haze, HeartHandshake, HeartPlus, HeartPulse, Hourglass, House, Image, Key, Lamp, Languages, Laugh, Layers, Leaf, Lightbulb, Link, Lock, Mail, MapPin, Megaphone, MessageCircle, Mic, Mountain, Music, Orbit, PawPrint, Rabbit, Radar, Rainbow, Route, Scale, ScanEye, ScanSearch, ScrollText, Search, Send, ShieldBan, ShieldCheck, ShieldHalf, Shovel, Skull, Smile, Speech, Sprout, Squirrel, Star, Sun, Sunrise, Sword, Swords, Telescope, Tent, TreeDeciduous, TreePine, Trees, Unlink, Unlock, UserX, Users, Utensils, Vault, VolumeX, Waves, Wheat, Wind, Wrench,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
 import StateIcon from '@/components/ui/StateIcon';
@@ -105,7 +105,6 @@ export const SPELL_MARK_LUCIDE = {
   ShieldBan,
   ShieldCheck,
   ShieldHalf,
-  ShieldPlus,
   Shovel,
   Skull,
   Smile,
