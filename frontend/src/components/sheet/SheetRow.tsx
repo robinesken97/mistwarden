@@ -28,6 +28,8 @@ export interface SheetDetails {
   text?: ReactNode;
   /** "At Higher Levels". */
   higher?: ReactNode;
+  /** Buttons and selects (an item's place, a use), above the source. */
+  actions?: ReactNode;
   source?: string;
 }
 
@@ -39,6 +41,8 @@ export interface SheetRowProps {
   /** The mark at the ring's lower right: a bonus action, a reaction or a longer casting time, never a plain action. */
   mark?: ActionMark;
   title: string;
+  /** What is wrong with it (an item's): one badge on the ring, its tooltip lists them. It takes the mark's place. */
+  warnings?: string[];
   /** The second line's parts, split by short hairlines. */
   parts?: ReactNode[];
   /** The line of dice under it. */
@@ -76,10 +80,12 @@ export function SheetRowButton({ className, ...rest }: ButtonProps) {
   return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
-export default function SheetRow({ symbol, tone, mark, title, parts, dice, trailing, dim, details, open, onToggle }: SheetRowProps) {
+export default function SheetRow({ symbol, tone, mark, title, warnings, parts, dice, trailing, dim, details, open, onToggle }: SheetRowProps) {
   const panel = useId();
   const opens = !!details && !!onToggle;
   const shown = opens && !!open;
+  // The 2 px round a disc on the ring, in the card's colour (sketch .am).
+  const discRing = shown ? 'shadow-[0_0_0_2px_var(--color-fill)]' : 'shadow-[0_0_0_2px_var(--color-surface)]';
   return (
     <div
       data-row-item=""
@@ -94,11 +100,21 @@ export default function SheetRow({ symbol, tone, mark, title, parts, dice, trail
         lead={
           <span className={cn('relative grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary')}>
             {symbol}
-            {mark && (
+            {!!warnings?.length && (
+              <span className="absolute -right-1 -bottom-1 z-10 flex">
+                <Tooltip content={warnings.join('\n')} tap>
+                  <span role="img" aria-label={`Warning: ${warnings.join(' ')}`}
+                    className={cn('grid size-4.5 place-items-center rounded-full bg-warning-ink text-xs font-bold text-[rgb(40_24_0)] light:text-surface', discRing)}>
+                    !
+                  </span>
+                </Tooltip>
+              </span>
+            )}
+            {mark && !warnings?.length && (
               <span className="absolute -right-1.5 -bottom-1.5 z-10 flex">
                 <Tooltip content={`${MARK_LABEL[mark]}.`}>
                   <span role="img" aria-label={MARK_LABEL[mark]}
-                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', shown ? 'bg-fill shadow-[0_0_0_2px_var(--color-fill)]' : 'bg-surface shadow-[0_0_0_2px_var(--color-surface)]')}>
+                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', shown ? 'bg-fill' : 'bg-surface', discRing)}>
                     {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
                   </span>
                 </Tooltip>
@@ -127,7 +143,7 @@ export default function SheetRow({ symbol, tone, mark, title, parts, dice, trail
 }
 
 /** The opened facts in the text column: school, the calm list, text, source. */
-function Details({ id, details: { school, facts, text, higher, source } }: { id: string; details: SheetDetails }) {
+function Details({ id, details: { school, facts, text, higher, actions, source } }: { id: string; details: SheetDetails }) {
   return (
     <div id={id} className="pt-3 pl-13 text-sm text-ink-secondary">
       {school && <p className={cn(TRIM, 'mb-3 text-ink-muted')}>{school}</p>}
@@ -143,6 +159,7 @@ function Details({ id, details: { school, facts, text, higher, source } }: { id:
       )}
       {text && <p>{text}</p>}
       {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
+      {actions && <div className="mt-3">{actions}</div>}
       {source && <p className={cn(TRIM, 'mt-3 text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
     </div>
   );

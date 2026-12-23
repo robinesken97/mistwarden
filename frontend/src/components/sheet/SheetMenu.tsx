@@ -4,8 +4,9 @@
 import type { FC } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
+import type { SheetCore } from './model/core';
 import type { SheetProps } from './types';
 
-const SheetMenu: FC<{ props: SheetProps }> = () => <IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />;
+const SheetMenu: FC<{ props: SheetProps; core: SheetCore }> = () => <IconButton ghost size="hit" icon={MoreHorizontal} label="Sheet menu" />;
 
 export default SheetMenu;

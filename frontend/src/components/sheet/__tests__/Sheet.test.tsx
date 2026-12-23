@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Sheet from '../Sheet';
 import type { TabProps } from '../types';
@@ -64,6 +64,39 @@ describe('Sheet', () => {
     scroll(50, 700);
     scroll(0, 700);
     expect(shrunk()).toBeNull();
+  });
+
+  it('keeps the head whole on every tab while down or in a form, and with the hit point panel open', () => {
+    const shrunk = () => screen.queryByRole('button', { name: /^Show the whole head/ });
+    // A sheet lower than 800 px, where the other tabs start shrunk.
+    const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(700);
+    const show = (node: React.ReactElement) => {
+      const view = render(node);
+      fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+      return view;
+    };
+    show(<Sheet character={character()} />).unmount();
+    show(<Sheet character={character()} />);
+    expect(shrunk()).toBeTruthy();
+    cleanup();
+    for (const held of [<Sheet key="down" character={character({ ...aldric, hp: { current: 0, maximum: 44 } })} />, <Sheet key="form" character={inForm()} form={bear} />]) {
+      const view = show(held);
+      expect(shrunk()).toBeNull();
+      const panel = screen.getByRole('tabpanel');
+      size(view.container.querySelector('[data-sheet-head]')!, { offsetHeight: 200 });
+      size(panel, { scrollTop: 50, scrollHeight: 2000 });
+      fireEvent.scroll(panel);
+      expect(shrunk()).toBeNull();
+      cleanup();
+    }
+    // The panel opened from the hit points stands in the head: scrolling must not take it away.
+    render(<Sheet character={character()} live={{} as never} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Hit points/ }));
+    const panel = screen.getByRole('tabpanel');
+    size(panel, { scrollTop: 50, scrollHeight: 2000 });
+    fireEvent.scroll(panel);
+    expect(shrunk()).toBeNull();
+    height.mockRestore();
   });
 
   it('is view only without a roller or live controls, and takes hit points only with them', () => {

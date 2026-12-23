@@ -53,7 +53,7 @@ describe('the sheet model', () => {
     const tired = { ...aldric, conditions: ['deafened', 'exhausted'], exhaustionLevel: 2 };
     const both = tokens(tired, ['Deafened', 'Exhausted']);
     expect(headModel(both, input()).rings.map((r) => r.label)).toEqual(['Concentrating on Bless', 'Deafened', 'Exhaustion 2']);
-    expect(tabModel(both, 0)[3]).toMatchObject({ badge: '2' });
+    expect(tabModel(both, [], 'c1')[3]).toMatchObject({ badge: '4' });
     // Without a level there is no other ring to say it, and the rolls count it.
     expect(core({ ...aldric, conditions: ['exhausted'] }).mods.conditions).toEqual(['Exhausted']);
   });
@@ -101,10 +101,39 @@ describe('the sheet model', () => {
   });
 
   it('tabs: Spells only with spells, the Effects count', () => {
-    expect(tabModel(core(), 2).map((t) => t.id)).toEqual(['sheet', 'inventory', 'spells', 'effects']);
-    expect(tabModel(core(), 2)[3]).toMatchObject({ badge: '3' });
-    const { spellcasting: _spells, conditions: _conditions, ...fighter } = aldric;
-    expect(tabModel(core(fighter), 0).map((t) => t.id)).toEqual(['sheet', 'inventory', 'effects']);
-    expect(tabModel(core(fighter), 0)[2]!.badge).toBeUndefined();
+    const two = [effect('Shield of Faith'), effect('Aid')];
+    expect(tabModel(core(), two, 'c1').map((t) => t.id)).toEqual(['sheet', 'inventory', 'spells', 'effects']);
+    // Two effects, Deafened, the concentration and inspiration.
+    expect(tabModel(core(), two, 'c1')[3]).toMatchObject({ badge: '5' });
+    const { spellcasting: _spells, conditions: _conditions, concentration: _held, inspiration: _star, ...fighter } = aldric;
+    expect(tabModel(core(fighter), [], 'c1').map((t) => t.id)).toEqual(['sheet', 'inventory', 'effects']);
+    expect(tabModel(core(fighter), [], 'c1')[2]!.badge).toBeUndefined();
+  });
+
+  it('tabs: the Effects count takes your own concentration once, hand effects too, and drops it with inspiration while down', () => {
+    const own = effect('Bless', { concentration: true, sourceCharacterId: 'c1' });
+    const others = effect('Haste', { concentration: true, sourceCharacterId: 'c2' });
+    const data = { ...aldric, conditions: [], inspiration: false, activeEffects: [{ id: 'h', name: 'Torch' }] };
+    const badge = (value: object, list = [own, others]) => tabModel(core(value, list), list, 'c1')[3]!.badge;
+    // The concentration, Haste from someone else and the hand-written one; Bless on yourself is the concentration.
+    expect(badge(data)).toBe('3');
+    expect(badge({ ...data, concentration: undefined })).toBe('3');
+    expect(badge({ ...data, concentration: undefined }, [others])).toBe('2');
+    // Dead: no concentration and no inspiration of its own, what the list holds is still counted.
+    expect(badge({ ...data, inspiration: true, hp: { current: 0, maximum: 44 }, deathSaves: { successes: 0, failures: 3 } })).toBe('3');
+  });
+
+  it('casting in a form: refused on the own page, unless the rule or Beast Spells lets it through', () => {
+    const cast = (over: object = {}, ownShown = true, data: object = aldric) => {
+      const sheet = inForm();
+      return sheetCore({ character: character({ ...(sheet.data as object), ...data, hp: (sheet.data as { hp: object }).hp }, { campaignId: 'k1' }), form: bear, ...over }, [], ownShown);
+    };
+    expect(cast().castRefused).toBe(true);
+    expect(cast().castOutOfUse).toEqual({ off: true, note: 'You cannot cast spells as Brown Bear. Concentration on a spell goes on.' });
+    const druid = { ...aldric, class: 'Druid', level: 18, classes: [{ name: 'Druid', level: 18 }], features: [{ name: 'Beast Spells' }] };
+    expect(cast({}, true, druid).castOutOfUse).toEqual({ off: false, note: 'As Brown Bear you can cast druid spells that need no material component.' });
+    expect(cast({ castInForm: true }).castOutOfUse).toBeUndefined();
+    // The form's own page says nothing of it.
+    expect(cast({}, false)).toMatchObject({ castRefused: false, castOutOfUse: undefined });
   });
 });

@@ -63,11 +63,12 @@ export default function Sheet({ content, ...props }: Props) {
   const [seen, setSeen] = useState<ReadonlySet<SheetTabId>>(() => new Set([tab]));
   if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   const [hpOpen, setHpOpen] = useState(false);
-  const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab);
+  // Down or in a form, and with the hit point panel open, the head stays whole.
+  const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab, !!core.down || !!core.held || hpOpen);
   const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(body, 'y');
   const id = useId();
 
-  const menu = <SheetMenu props={props} />;
+  const menu = <SheetMenu props={props} core={core} />;
   const headTabs = tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id], ...(t.badge && { badge: Number(t.badge) }) }));
   const ac = head.facts.find((f) => f.id === 'ac')?.figure;
 
@@ -85,7 +86,8 @@ export default function Sheet({ content, ...props }: Props) {
             <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(true) })}
               {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
           )}
-          <HeadDown props={props} core={core} />
+          <HeadDown props={props} core={core} roll={sheetRoll} />
+          <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
           <HeadFacts facts={head.facts.map((f) => {
             const Icon = FACT_ICON[f.id];
             return { id: f.id, figure: f.figure, word: f.word, icon: <Icon className="size-3.5 shrink-0" aria-hidden="true" />, ...(f.roll && { buttonProps: initiative(sheetRoll, f.roll, props) }) };
@@ -110,8 +112,7 @@ export default function Sheet({ content, ...props }: Props) {
           );
         })}
       </div>
-      <FootStrips props={props} core={core} />
-      <HitPointPanel props={props} core={core} open={hpOpen} onClose={() => setHpOpen(false)} />
+      <FootStrips props={props} core={core} roll={sheetRoll} />
     </div>
   );
 }

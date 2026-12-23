@@ -2,6 +2,7 @@
 /**
  * The head's one-line form. A scrolled body collapses it, the top or a press opens it again; under 800 px of sheet
  * height Inventory, Spells and Effects start collapsed (bogen-final README). Each tab keeps its own state and scroll.
+ * `hold` keeps it open on every tab: what only the open head has (death saves, the form's switch) must stay in sight.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
@@ -13,7 +14,7 @@ const SCROLLED = 24;
 /** The collapsed head's height, what the body gains less is scrolled away. */
 const SHRUNK = 60;
 
-export function useCollapse(tab: SheetTabId) {
+export function useCollapse(tab: SheetTabId, hold = false) {
   const root = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement | null>(null);
@@ -21,7 +22,7 @@ export function useCollapse(tab: SheetTabId) {
   const [chosen, setChosen] = useState<Partial<Record<SheetTabId, boolean>>>({});
   const tops = useRef<Partial<Record<SheetTabId, number>>>({});
   const startsShut = short && tab !== 'sheet';
-  const collapsed = chosen[tab] ?? startsShut;
+  const collapsed = !hold && (chosen[tab] ?? startsShut);
 
   useLayoutEffect(() => {
     const el = root.current!;
@@ -41,12 +42,13 @@ export function useCollapse(tab: SheetTabId) {
   const onScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
     tops.current[tab] = scrollTop;
+    if (hold) return;
     if (!collapsed) {
       // Only where the body still scrolls once it has grown, else the clamp to the top would open it again at once.
       const gained = (head.current?.offsetHeight ?? SHRUNK) - SHRUNK;
       if (scrollTop > SCROLLED && scrollHeight - clientHeight > gained + SCROLLED) setChosen((c) => ({ ...c, [tab]: true }));
     } else if (scrollTop <= 0 && !startsShut) setChosen((c) => ({ ...c, [tab]: false }));
-  }, [tab, collapsed, startsShut]);
+  }, [tab, hold, collapsed, startsShut]);
 
   // Pressed open, the shrunk head's button is gone: the focus goes on into the head.
   const focusHead = useRef(false);

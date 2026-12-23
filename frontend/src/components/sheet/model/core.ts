@@ -11,6 +11,7 @@ import type { SheetProps } from '../types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
 import { conditionKey } from '@/utils/conditions';
+import { collectSheetFeatures } from '@/utils/featureEntries';
 import { inspirationCount } from '@/utils/inspiration';
 import { deathSaveStatus } from '@/utils/rules/hitPoints';
 import {
@@ -28,7 +29,7 @@ import { heavyLoad, loadSpeedPenalty, tableRulesOf } from '@/utils/rules/tableRu
 import { dieHints } from '@/utils/featureBlocks';
 import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
 
-export type CoreProps = Pick<SheetProps, 'character' | 'form' | 'rollRules' | 'trackEncumbrance'>;
+export type CoreProps = Pick<SheetProps, 'character' | 'form' | 'castInForm' | 'rollRules' | 'trackEncumbrance'>;
 
 export interface Modifiers {
   /** Every effect on the character, for what the sheet shows. */
@@ -59,7 +60,7 @@ function oneOfEach(names: unknown[], leveled: boolean): string[] {
   return [...out.values()];
 }
 
-export function sheetCore({ character, form: formView, rollRules, trackEncumbrance = true }: CoreProps, tableEffects: EffectView[], ownShown = false) {
+export function sheetCore({ character, form: formView, castInForm = false, rollRules, trackEncumbrance = true }: CoreProps, tableEffects: EffectView[], ownShown = false) {
   const stored = character.data as FifthEditionCharacterData;
   const held = heldForm(character) ?? null;
   const form = held && formView && !ownShown ? held : null;
@@ -67,6 +68,13 @@ export function sheetCore({ character, form: formView, rollRules, trackEncumbran
   const locked = onOwnPage && equipSlotsMode(rollRules?.automation) === 'auto';
   const restsOwn = (ability: string | undefined) => onOwnPage && (held?.mind === 'form' || ['str', 'dex', 'con'].includes(ability ?? ''));
   const data = form && formView ? withForm(stored, formView) : stored;
+  // A form refuses a new cast (SRD 5.1) unless the campaign's rule or the druid's Beast Spells lets it through: a lock of
+  // its own, not the Equipment slots one. `castOutOfUse` is what the Spells tab and a weapon's Cast rows say of it.
+  const beastSpells = held?.mind === 'own' && collectSheetFeatures(data).some((f) => /^beast spells$/i.test(f.name));
+  const castRefused = onOwnPage && !castInForm && !beastSpells;
+  const castOutOfUse = held && onOwnPage && !castInForm
+    ? { off: castRefused, note: castRefused ? `You cannot cast spells as ${held.name}. Concentration on a spell goes on.` : `As ${held.name} you can cast druid spells that need no material component.` }
+    : undefined;
   const exhaustionRule = exhaustionRuleOf(rollRules?.rules);
   const tableRules = tableRulesOf(rollRules?.rules);
   const strengthScore = typeof data.stats?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : 0;
@@ -112,7 +120,7 @@ export function sheetCore({ character, form: formView, rollRules, trackEncumbran
   /** Inspiration spent for Advantage (2014) goes with the roll it was armed for. */
   const spendsInspiration = (effect: SheetProps['inspirationEffect']) => effect !== 'reroll' && inspirationCount(data.inspiration) > 0;
 
-  return { stored, data, held, form, formView: form ? formView : undefined, onOwnPage, down, locked, restsOwn, exhaustionRule, tableRules, loadFeet, heavy, mods, byHand, notes, workings, spendsInspiration };
+  return { stored, data, held, form, formView: form ? formView : undefined, onOwnPage, castRefused, castOutOfUse, down, locked, restsOwn, exhaustionRule, tableRules, loadFeet, heavy, mods, byHand, notes, workings, spendsInspiration };
 }
 
 export type SheetCore = ReturnType<typeof sheetCore>;

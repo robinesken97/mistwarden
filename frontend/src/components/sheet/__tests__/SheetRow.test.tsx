@@ -46,4 +46,16 @@ describe('SheetRow', () => {
     render(<><SheetRow symbol={<i>helps</i>} tone="helps" title="Aid" /><SheetRow symbol={<i>harms</i>} tone="harms" title="Bane" /></>);
     for (const glyph of ['helps', 'harms']) expect(screen.getByText(glyph).parentElement!.className).toContain('[&>*]:text-ink!');
   });
+
+  it('puts its actions in the opened panel above the source, and one warning badge on the ring', () => {
+    render(<SheetRow symbol={<svg />} title="Leather armor" mark="bonus" warnings={['Two suits of armor.', 'Not proficient.']} open onToggle={() => {}}
+      details={{ text: 'Light armor.', actions: <button type="button">Take off</button>, source: 'SRD 5.1' }} />);
+    const action = screen.getByRole('button', { name: 'Take off' });
+    expect(action.compareDocumentPosition(screen.getByText('Source:')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const badge = screen.getByRole('img', { name: 'Warning: Two suits of armor. Not proficient.' });
+    // The badge takes the mark's place.
+    expect(screen.queryByRole('img', { name: 'Bonus action' })).toBeNull();
+    fireEvent.click(badge);
+    expect(screen.getByRole('tooltip').textContent).toBe('Two suits of armor.\nNot proficient.');
+  });
 });
