@@ -37,6 +37,11 @@ describe('a sheet at 0 hit points', () => {
     fireEvent.change(screen.getByLabelText('Rolled d20'), { target: { value: '21' } });
     expect(button('I rolled it').hasAttribute('disabled')).toBe(true);
     fireEvent.change(screen.getByLabelText('Rolled d20'), { target: { value: '14' } });
+    // Scrolling does not shrink the head and take the number with it.
+    const body = screen.getByRole('tabpanel');
+    Object.entries({ scrollTop: 50, scrollHeight: 2000 }).forEach(([key, value]) => Object.defineProperty(body, key, { configurable: true, writable: true, value }));
+    fireEvent.scroll(body);
+    expect((screen.getByLabelText('Rolled d20') as HTMLInputElement).value).toBe('14');
     fireEvent.click(button('I rolled it'));
     expect(rollByHand).toHaveBeenCalledWith(14);
   });
