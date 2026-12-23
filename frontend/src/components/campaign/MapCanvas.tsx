@@ -232,7 +232,7 @@ import { useTokenImages } from './map/useTokenImages';
 import { useAssetFramings, framingFor } from '@/hooks/useAssetFraming';
 import { useTopBand, useMeasuredHeight, BAND_GAP } from './map/toolbarLayout';
 import { openRect } from './map/mapCover';
-import { ABOVE_PHONE_TABS_CLASS } from '@/constants/layout';
+import { ABOVE_PHONE_TABS_CLASS, CARD_COLUMN } from '@/constants/layout';
 import { playedGameSystem } from '@/constants/game-systems';
 import { TITLE_FACE } from '@/components/ui/PanelHeader';
 
@@ -369,6 +369,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // (`openArea`). The canvas keeps its size, and is drawn all over.
   const mapCover = useTableChrome((st) => st.mapCover);
   const notices = useTableChrome((st) => st.notices);
+  // The cards while they stand at the top (a panel held in front of them), and a notice on top of the card column.
+  const stackFoot = useTableChrome((st) => st.stackFoot);
+  const videoRoom = useTableChrome((st) => st.videoRoom);
+  const sheetHeadRoom = useTableChrome((st) => st.sheetHead?.height ?? 0);
+  const toastRoom = useTableChrome((st) => st.toastRoom);
   const sheetUp = useTableChrome((st) => st.sheetUp);
   const toolbarFoot = useTableChrome((st) => st.toolbarFoot);
   // Three stacked canvases. `canvasRef` is the TOP canvas — it
@@ -5594,6 +5599,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     );
   };
   const closeRailPopover = () => setRailPopover(null);
+  // A prompt that arrives takes the place beside the rail: the rail's window gives way.
+  useEffect(() => useTableChrome.subscribe((now, was) => { if (now.waiting > was.waiting) setRailPopover(null); }), []);
   // ── The scene's grid look and snapping, for everyone (the map's fields):
   // shown at once, saved, put back with a reason if refused. The opacity
   // slider is saved once it rests, not at every step of a drag.
@@ -6175,9 +6182,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // Clear of the rings round it (a fixed gap on screen) and its line.
             anchor={{ x, top: top - TOKEN_RINGS_CLEARANCE - 4, bottom: bottom + TOKEN_RINGS_CLEARANCE + 4 }}
             // Left of the rail and of the column the stat cards and the prompts stand in (an upright phone's prompts lie
-            // across its foot), so no button of the bar lies under a card.
+            // across its foot), so no button of the bar lies under a card. By the covers themselves, not the open area,
+            // which is the whole map again where they leave too little of it: then the bar has no room and hides.
+            // An upright phone's video stands on the cards, and the bar above it.
             // shortcut: a card dragged elsewhere is not followed; measure the cards once one is in the way.
-            bounds={{ left: openArea.x, top: openArea.y, width: openArea.x + openArea.width - railPx - BAND_GAP - (tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices ? 1 : 0) * (22.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: openArea.y + openArea.height - underNotices }}
+            bounds={{ left: openArea.x, top: Math.max(mapCover.top + (tableLayout === 'phone' ? toastRoom : 0), stackFoot), width: openArea.x + openArea.width - railPx - BAND_GAP - (tableLayout === 'phone' ? 0 : Math.max(compact ? 0 : statCards, notices || stackFoot ? 1 : 0) * (CARD_COLUMN.rem * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16) + BAND_GAP)), height: canvasSize.height - Math.max(mapCover.bottom + underNotices, videoRoom && notices && notices + sheetHeadRoom + videoRoom) }}
           />
         );
       })()}

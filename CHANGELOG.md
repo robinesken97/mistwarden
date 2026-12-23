@@ -5,12 +5,14 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ## [Unreleased]
 
 ### Changed (what lies over the map)
-- Notices, stat blocks and area cards no longer lie over each other: the newest prompt is open, older ones take one line, toasts stand at the top centre of the table, and a tablet's map tools stay in one column beside an open sheet.
+- Notices, stat blocks and area cards no longer lie over each other: the newest prompt is open, older ones take one line, a toast stands in the top cards' row when it fits there on one line and else on top of the card column, and a tablet's map tools stay in one column beside an open sheet.
 - A press right after a prompt card arrives, leaves or unfolds counts for nothing, so a tap meant for one card never answers another.
 - Every prompt folds to one line while a newer one waits (death save, concentration and contest too), Skip stands left of the answer, the countdown reads in seconds, and a folded line names who and what to a screen reader.
 - While a prompt waits, an open stat block is its one-line head (on a phone over the cards); a press opens it over them, and the map's token bar stays left of the stat blocks.
 - A message is a card like the others, only its symbol in the kind's colour, and stands in the top cards' row where they leave room for it.
-- Scrolled prompts and stat blocks fade out at the edge, and the token bar hides while a tool card is open or the map has no room for it.
+- Scrolled prompts end in a hard edge, an open one keeps its title and countdown in view, and the token bar hides while a tool card is open or the map has no room for it.
+- The column of prompts and stat blocks is 384 px wide from the tablet on. A new prompt folds an opened stat block, closes the map's tool popovers, and on a phone (and an upright tablet where the cards would lie on it) shrinks the open panel to its head; a press on that head opens it again.
+- An upright phone keeps the video player whole above the cards, however many wait.
 
 ### Internal (the new log's message box)
 - The message box, the head's buttons and the reroll with inspiration of the new log are built and tested; nothing in the app shows them yet.

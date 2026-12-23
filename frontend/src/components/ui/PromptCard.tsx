@@ -88,7 +88,9 @@ function PromptHead({ icon, title, countdown, lead, name, folded, onOpen }: Pick
   const id = useId();
   return (
     <>
-      <div className="flex min-h-10 shrink-0 items-center gap-3">
+      {/* Open, the head stays at the top edge of the column that scrolls the card, as the card's own top: title and countdown whole
+          however little of the card there is room for (a phone on its side). */}
+      <div className={cn('flex min-h-10 shrink-0 items-center gap-3', !folded && 'sticky top-0 z-10 -mx-[1.0625rem] -mt-[1.0625rem] -mb-2 rounded-t-[.875rem] border-x border-t border-float-edge bg-surface px-4 pt-4 pb-2')}>
         <TitleTile icon={icon} />
         <div className="min-w-0 flex-1">
           <h2 className={cn('m-0 break-words leading-[26px]', CARD_TITLE_CLASS, CAP)}>{title}</h2>
@@ -151,7 +153,8 @@ export default function PromptCard({ title, icon, countdown, lead, note, row, ru
         {row && <ul className={cn('shrink-0 has-[>[data-scroll]]:flex has-[>[data-scroll]]:min-h-16 has-[>[data-scroll]]:shrink has-[>[data-scroll]]:flex-col', ruled ? '-mt-1 border-b border-hairline' : leadAir ? '-mt-1' : '-mt-2.5')}>{row}</ul>}
       </div>
       {/* A long verb ("Apply 177 damage") does not fit half a phone: there the two stand one over the other. */}
-      <div hidden={folded} className={cn('grid shrink-0 gap-3', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
+      {/* On a screen too short for the card (a phone on its side, its keyboard up) the buttons go to the foot, where the column rests, and the notes scroll above them. */}
+      <div hidden={folded} className={cn('grid shrink-0 gap-3 [@media(max-height:360px)]:order-1', secondary && (primary.label.length > 14 ? 'sm:grid-cols-2' : 'grid-cols-2'))}>
         {secondary && <Button variant="soft" onClick={secondary.onClick} disabled={secondary.disabled} loading={secondary.loading}>{secondary.label}</Button>}
         <Button variant={primary.soft ? 'soft' : 'soft-accent'} onClick={primary.onClick} disabled={primary.disabled} loading={primary.loading}>{primary.label}</Button>
       </div>

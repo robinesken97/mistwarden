@@ -23,7 +23,6 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { FoldingNotice } from '@/components/ui/PromptCard';
 import StateIcon from '@/components/ui/StateIcon';
 import { Heart } from 'lucide-react';
@@ -34,23 +33,12 @@ import { isPhoneLayout, useTableLayout } from '@/contexts/LayoutContext';
 import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import { NOTICE_EDGES_CLASS } from '@/constants/layout';
+import { CARD_COLUMN, NOTICE_EDGES_CLASS } from '@/constants/layout';
 import { cn } from '@/utils/cn';
 
-// ── The open dock panel's slot (DesktopTable): on a phone or a tablet the prompt goes in the panel, under its header ──
+// ── The table's notices stack in one place over the map (TableNoticeHost), so two never cover each other ──
 
-let panelSlot: HTMLElement | null = null;
 const slotListeners = new Set<() => void>();
-
-/** The ref of the slot in the dock panel, given only while the panel is open. */
-export function setDeathSaveNoticeSlot(element: HTMLElement | null) {
-  if (panelSlot === element) return;
-  panelSlot = element;
-  for (const listener of slotListeners) listener();
-}
-
-// ── Otherwise the table's notices stack in one place over the map (TableNoticeHost), so two never cover each other ──
-
 let floatSlot: HTMLElement | null = null;
 const setFloatSlot = (element: HTMLElement | null) => {
   if (floatSlot === element) return;
@@ -58,18 +46,18 @@ const setFloatSlot = (element: HTMLElement | null) => {
   for (const listener of slotListeners) listener();
 };
 
-/** Where a table notice goes now: the open dock panel's slot, else the stack over the map. */
-export function useNoticeSlot(): HTMLElement | null {
-  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot ?? floatSlot);
+/** Where a table notice goes: the stack over the map. */
+function useNoticeSlot(): HTMLElement | null {
+  return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => floatSlot);
 }
 
-// The order the notices came in, kept by their boxes when they move to another slot.
+// The order the notices came in: a box joins the slot by it.
 let arrivals = 0;
 
 /** A notice in its slot, in the character's accent colour; `null` until the page has a slot. */
 export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
   const slot = useNoticeSlot();
-  // The card's own box, moved from slot to slot as a panel opens or closes, so nothing in it is drawn anew: what was typed stays.
+  // The card's own box, put in the slot in the order it came, so nothing in it is drawn anew: what was typed stays.
   const [box] = useState(() => {
     const el = document.createElement('div');
     // Alone in its slot, a card may be held below its height (its rows scroll); several keep theirs and the stack scrolls.
@@ -84,7 +72,7 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
     stackMoved();
     return () => { box.remove(); stackMoved(); };
   }, [slot, box]);
-  // Counted once however often its box moves: a new card folds whatever stood in front of the cards, unless it is typed in.
+  // Counted once a card is in the stack: a new card folds whatever stood in front of the cards, unless it is typed in.
   const shown = !!slot;
   useLayoutEffect(() => {
     if (!shown) return;
@@ -97,7 +85,7 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
   }, [shown]);
   if (!slot) return null;
   return createPortal(
-    <div data-table-card="" onClickCapture={holdPressAfterMove} className={cn('flex min-h-0 flex-col', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>
+    <div data-table-card="" onClickCapture={holdPressAfterMove} className="flex min-h-0 flex-col" style={sheetAccentVariables(themeColor)} {...data}>
       <InTableNotice.Provider value>{children}</InTableNotice.Provider>
     </div>,
     box,
@@ -106,10 +94,10 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
 
 /**
  * The stack the table's notices (a death save, a concentration save, the
- * table's questions) go in while no dock panel is open: on the body, as the
- * compact layout's panels are (compact/BottomSheet.tsx), mounted after an
- * open panel, so it is in front of it; a dialog opened later is in front of
- * it. Over the table's floating frame: above the bottom bar, the full width
+ * table's questions) go in: on the body, as the
+ * compact layout's panels are (compact/BottomSheet.tsx), so it is in front
+ * of the dock's panel; a dialog opened later is in front of it. Over the
+ * table's floating frame: above the bottom bar, the full width
  * on a phone and elsewhere a column of a stat block's width beside the rail,
  * the newest at the foot (on a phone an open stat block's head over them,
  * `noticeHeadSlot`); it says how far up it reaches (`notices`), which a
@@ -126,6 +114,11 @@ export function TableNoticeHost() {
   const table = cover.top > 0;
   const held = useHeld();
   // Under the top cards, over what is held open below: a phone's stat block, the dock's sheet.
+  const toastRoom = useTableChrome((st) => st.toastRoom);
+  // A phone's panel as its head alone stands on the cards (DesktopTable).
+  const sheetHead = useTableChrome((st) => st.sheetHead);
+  // A phone's video stands between those and the cards: the oldest scroll out where it is (AtmosphereYouTube).
+  const videoRoom = useTableChrome((st) => st.videoRoom);
   const atTop = table && held !== null && (held === 'sheet' || isPhoneLayout(layout));
   const stack = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -147,11 +140,10 @@ export function TableNoticeHost() {
       window.removeEventListener('resize', measure);
       useTableChrome.setState({ notices: 0, stackFoot: 0 });
     };
-  }, [table, cover, atTop]);
+  }, [table, cover, atTop, toastRoom, sheetHead, videoRoom]);
   const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
-  // Wide and on a tablet an open stat block's head stays in its place above the stack.
-  const top = block && !isPhoneLayout(layout) && cover.top ? `calc(${clear(cover.top)} + 4.25rem)` : clear(cover.top);
-  const { ref: scroller, more } = useScrollMore<HTMLDivElement>(undefined, 'y-reverse');
+  // Under a notice at the top of the column; wide and on a tablet an open stat block's head stays in its place above the stack.
+  const top = cover.top ? `calc(${clear(cover.top)} + ${toastRoom + (sheetHead?.height ?? 0) + (atTop ? 0 : videoRoom)}px${block && !isPhoneLayout(layout) ? ' + 4.25rem' : ''})` : undefined;
   const headSlot = useCallback((el: HTMLDivElement | null) => useTableChrome.setState({ noticeHeadSlot: el }), []);
   return (
     <FloatingLayer>
@@ -164,7 +156,7 @@ export function TableNoticeHost() {
             : cn(NOTICE_EDGES_CLASS, 'items-start px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]'),
         )}
         style={{
-          marginTop: top, marginRight: cover.right || undefined, marginBottom: atTop ? undefined : clear(cover.bottom), marginLeft: cover.left || undefined,
+          marginTop: top, marginRight: cover.right || undefined, marginBottom: atTop ? undefined : clear(sheetHead?.foot ?? cover.bottom), marginLeft: cover.left || undefined,
           // Left of the rail, 8 px between them as between the other cards.
           paddingRight: table && layout !== 'phone' && rail ? rail + 16 : undefined,
         }}
@@ -173,11 +165,12 @@ export function TableNoticeHost() {
           ref={stack}
           className={cn(
             'pointer-events-auto flex max-h-full w-full flex-col',
-            table ? 'sm:max-w-[22.5rem]' : 'max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]',
+            table ? CARD_COLUMN.max : 'max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]',
           )}
         >
           <div ref={headSlot} className="shrink-0 pb-2 empty:hidden" />
-          <div ref={scroller} className={cn('-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2 has-[>:empty]:hidden', scrollFade(more, { axis: 'y-reverse' }))}>
+          {/* A hard upper edge, no fade: the map never shows through a card's words, and an open card's head stands at it. */}
+          <div className="-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2 has-[>:empty]:hidden">
             <div ref={setFloatSlot} className="flex flex-col gap-2 has-[>:only-child]:min-h-0" />
           </div>
         </div>

@@ -35,6 +35,12 @@ interface TableChromeState {
   notices: number;
   /** How far down from the window's top the notices reach while they stand under the top cards, over what is held open below them; 0: at the foot. */
   stackFoot: number;
+  /** The height a notice (ToastContainer) takes at the top of the card column, its gap included; 0: none, or it stands in the top cards' row. */
+  toastRoom: number;
+  /** An upright phone's video player, its gap included: kept free under the top cards, so it stays on screen above any number of cards. */
+  videoRoom: number;
+  /** An upright phone's panel while it is its head alone on the waiting cards: the cards' foot above the tabs, and the height the head takes over them. */
+  sheetHead: { foot: number; height: number } | null;
   /** The free width between the two top cards, in window px, where a notice stands in their row; null: no such room. */
   headerRoom: { top: number; left: number; right: number } | null;
   /** How many prompt cards are up (TableNotice): while any waits, a stat block is its head alone. */
@@ -87,6 +93,9 @@ export const useTableChrome = create<TableChromeState>(() => ({
   banner: 0,
   notices: 0,
   stackFoot: 0,
+  toastRoom: 0,
+  videoRoom: 0,
+  sheetHead: null,
   headerRoom: null,
   waiting: 0,
   noticeHeadSlot: null,

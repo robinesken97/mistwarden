@@ -5,7 +5,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Zap } from 'lucide-react';
-import { setDeathSaveNoticeSlot, TableNotice, TableNoticeHost } from '../DeathSaveTurnNotice';
+import { TableNotice, TableNoticeHost } from '../DeathSaveTurnNotice';
 import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
 import { stackSettle } from '@/components/ui/stackSettle';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
@@ -100,24 +100,17 @@ describe('a press meant for one card never hits another', () => {
   });
 });
 
-describe('the cards as a panel opens', () => {
-  const slot = document.createElement('div');
-  afterEach(() => { act(() => { setDeathSaveNoticeSlot(null); }); slot.remove(); });
+describe('the waiting cards', () => {
   const card = (title: string, extra?: React.ReactNode) => (
     <TableNotice key={title}><PromptCard title={title} icon={Zap} lead={`${title} waits.`} countdown={{ left: 24 }} primary={{ label: `Use ${title}`, onClick: vi.fn() }}>{extra}</PromptCard></TableNotice>
   );
 
-  it('moves them into the panel with what was typed, the newest still the one that came last', () => {
-    document.body.appendChild(slot);
+  it('keeps what was typed in a card as another arrives', () => {
     const field = <input aria-label="d20" />;
     const { rerender } = render(<><TableNoticeHost />{[card('Save', field)]}</>);
     fireEvent.change(screen.getByLabelText('d20'), { target: { value: '14' } });
     rerender(<><TableNoticeHost />{[card('Save', field), card('Reaction')]}</>);
-    act(() => { setDeathSaveNoticeSlot(slot); });
-    expect(slot.textContent).toContain('Save');
     expect(screen.getByLabelText('d20')).toHaveValue('14');
-    expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeVisible();
-    expect([...slot.children].map((c) => c.textContent!.includes('Use Reaction'))).toEqual([false, true]);
   });
 
   it('opens the older one as the newest is answered elsewhere', () => {

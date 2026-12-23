@@ -15,9 +15,6 @@ import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
-/** A notice's least width on a screen that has it (the table's header row keeps that much free). */
-export const TOAST_MIN_REM = 22.5;
-
 const TOAST_KIND: Record<ToastType, [typeof Info, string]> = {
   success: [CheckCircle, 'text-success-ink'],
   error: [AlertCircle, 'text-danger-ink'],

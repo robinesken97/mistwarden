@@ -1,8 +1,7 @@
 // Added for Mistwarden on 2026-12-14 (p07 act).
 /**
  * The turn's cards on the table page (act mock cards 6 to 14), in the table
- * notices' place (TableNotice: the open dock panel's slot, else the stack
- * over the map), so the target's player and the DM see them with no sheet
+ * notices' place (TableNotice: the stack over the map), so the target's player and the DM see them with no sheet
  * open:
  * - a reaction card (`reaction.offer`) on PromptCard: an opportunity attack
  *   with the reactor's melee weapon as a library row, Attack (spends the

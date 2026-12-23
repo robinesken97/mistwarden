@@ -3,7 +3,7 @@
 // Consumes ToastContext to display multiple simultaneous notifications.
 // ============================================
 
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import { useToastStack } from '@/contexts/ToastContext';
@@ -11,9 +11,8 @@ import type { ToastItem } from '@/contexts/ToastContext';
 import { ToastFace } from '@/components/Toast';
 import { useTableChrome } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
-import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { PHONE_QUERY, SIDEWAYS_QUERY } from '@/constants/layout';
+import { CARD_COLUMN, PHONE_QUERY } from '@/constants/layout';
 import { setToastHost } from './toastHost';
 
 // ============================================
@@ -52,30 +51,55 @@ export default function ToastContainer() {
   const { toasts, dismissToast } = useToastStack();
   // What covers the map from the top: 0 away from the table.
   const table = useTableChrome((s) => s.mapCover.top);
-  const left = useTableChrome((s) => s.mapCover.left);
+  const coverLeft = useTableChrome((s) => s.mapCover.left);
   const coverRight = useTableChrome((s) => s.mapCover.right);
   const rail = useTableChrome((s) => s.rail);
-  const block = useStatBlockCards((s) => s.cards.length > 0);
-  const phone = useMediaQuery(PHONE_QUERY);
-  const sideways = useMediaQuery(SIDEWAYS_QUERY);
-  // The width an open stat block takes on the right: the toasts stand in the middle of what is left, clear of its head.
-  // shortcut: an upright phone's block is a sheet from below, whose head a toast can cover for its few seconds.
-  const taken = !table || !block || phone ? '0px' : `(${coverRight + rail + 24}px + 22.5rem)`;
-  // As the prompts: beside a sideways sheet there is room only over an open panel.
-  const coverLeft = block && sideways ? 0 : left;
-  // In the top cards' row where they leave room, else under them.
   const header = useTableChrome((s) => s.headerRoom);
-  const place = header && !phone
+  const phone = useMediaQuery(PHONE_QUERY);
+  // At the table a notice stands in the top cards' row when it fits there on one line, else it is the topmost item of the card
+  // column (a phone: under the top cards, full width), whose other items start below it (tableChromeStore `toastRoom`).
+  const [inRow, setInRow] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const ref = useCallback((el: HTMLDivElement | null) => { box.current = el; setToastHost(el); }, []);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !table) return undefined;
+    const measure = () => {
+      const faces = el.querySelectorAll<HTMLElement>('[role=alert]');
+      let one = false;
+      if (faces.length === 1 && header && !phone) {
+        // Its width with every word on one line, read and put back before anything is painted.
+        const face = faces[0];
+        const { width, minWidth, maxWidth } = face.style;
+        Object.assign(face.style, { width: 'max-content', minWidth: '0', maxWidth: 'none' });
+        one = face.offsetWidth <= header.right - header.left - 16;
+        Object.assign(face.style, { width, minWidth, maxWidth });
+      }
+      setInRow(one);
+      useTableChrome.setState({ toastRoom: !one && faces.length ? el.offsetHeight + 8 : 0 });
+    };
+    measure();
+    const added = new MutationObserver(measure);
+    added.observe(el, { childList: true, subtree: true });
+    const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    sized?.observe(el);
+    return () => { added.disconnect(); sized?.disconnect(); useTableChrome.setState({ toastRoom: 0 }); };
+  }, [table, header, phone, inRow, toasts]);
+
+  const under = table + 8;
+  const place = inRow && header
     ? { top: header.top, left: (header.left + header.right) / 2, maxWidth: header.right - header.left - 16 }
-    : { top: table + 8, left: `calc((100% + ${coverLeft}px - ${taken}) / 2)`, maxWidth: `calc(100% - ${coverLeft}px - ${taken} - 1rem)` };
+    : phone
+      ? { top: under, left: 8, right: 8 }
+      // Left of the rail, where the column stands (TableNoticeHost, StatBlockCards), and never over an open panel's side.
+      : { top: under, right: coverRight + (rail ? rail + 16 : 8), width: `min(${CARD_COLUMN.rem}rem, calc(100vw - ${coverLeft + coverRight + (rail ? rail + 16 : 8) + 8}px))` };
 
   return (
-    // 8 px inside both edges of a narrow screen. At the table in the top cards'
-    // row where they leave room, else in the middle under them and their banner.
+    // 8 px inside both edges of a narrow screen.
     <div
-      ref={setToastHost}
+      ref={ref}
       aria-label="Notifications"
-      className={cn('fixed z-9998 flex flex-col items-center gap-2 pointer-events-none', table ? '-translate-x-1/2 max-w-[calc(100vw-1rem)]' : 'top-4 right-4 max-w-[calc(100vw-2rem)]', table && phone ? 'w-[calc(100vw-1rem)] [&>div]:w-full' : 'w-max')}
+      className={cn('fixed z-9998 flex flex-col items-center gap-2 pointer-events-none', !table ? 'top-4 right-4 max-w-[calc(100vw-2rem)]' : inRow ? 'w-max max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'items-stretch')}
       style={table ? place : undefined}
     >
       <AnimatePresence mode="sync">

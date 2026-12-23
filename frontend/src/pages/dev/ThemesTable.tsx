@@ -10,6 +10,7 @@
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
 //   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
+//   ?video=1         the YouTube player as a member sees it, without YouTube: no script and no video is loaded
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
 // ============================================
 
@@ -34,6 +35,7 @@ import TokenRoster from '@/components/campaign/TokenRoster';
 import MapCanvas from '@/components/campaign/MapCanvas';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
+import AtmosphereYouTube from '@/components/campaign/AtmosphereYouTube';
 import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { useToast } from '@/contexts/ToastContext';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
@@ -182,7 +184,11 @@ const SECOND: () => ReactionOffer = () => ({
   text: '', mode: 'auto', expiresAt: Date.now() + 24_000, options: [],
 } as unknown as ReactionOffer);
 
+// ?video=1: a player that does nothing stands in for YouTube's, which loadYouTubeApi takes as loaded.
+if (Q.has('video')) window.YT = { Player: class { destroy() {} } } as never;
+
 const seed = () => {
+  if (Q.has('video')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: null, videoId: 'sample', title: 'Tavern night', source: 'youtube', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
   useGameStore.getState().setTokens(CROWD ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
@@ -259,6 +265,7 @@ function Inner() {
       <TableNoticeHost />
       {Q.has('conc') && <WebSocketContext.Provider value={bus as never}><TableCharacterNotices userId="p1" mine={new Set(['char-aria'])} isGm={false} /></WebSocketContext.Provider>}
       <TableTurnPrompts userId="dm" isGm automation={campaign.automation} />
+      {Q.has('video') && <WebSocketContext.Provider value={bus as never}><AtmosphereYouTube fromGM={false} /></WebSocketContext.Provider>}
     </div>
   );
 }

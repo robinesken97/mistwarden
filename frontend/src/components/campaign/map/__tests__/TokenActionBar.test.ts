@@ -31,5 +31,7 @@ describe('where the token bar stands', () => {
   it('does not stand at all where the free map is narrower than the bar', () => {
     expect(barFits(200, { left: 100, width: 320, height: 500 })).toBe(true);
     expect(barFits(200, { left: 400, width: 392, height: 500 })).toBe(false);
+    // Cards from the top and a sheet from the foot can leave no height for it.
+    expect(barFits(200, { top: 130, width: 390, height: 136 }, 54)).toBe(false);
   });
 });

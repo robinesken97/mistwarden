@@ -1,6 +1,6 @@
 // ============================================
 // The GM's stat block cards during play (map/statCardSlots.ts holds which
-// are open). On the wide layout and a tablet each is a card 360 px wide left
+// are open). On the wide layout and a tablet each is a card 384 px wide left
 // of the rail, the older at the left, that its header drags (within the
 // map, left of the rail and above the dock); the header
 // names the token and its square, the only place the map gives grid
@@ -25,7 +25,7 @@ import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
-import { PHONE_SHEET_EDGES, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES, TABLE_CARD } from '@/constants/layout';
+import { CARD_COLUMN, PHONE_SHEET_EDGES, SIDEWAYS_QUERY, SIDEWAYS_SHEET_EDGES, TABLE_CARD, UNDER_TOP_CARDS } from '@/constants/layout';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
@@ -67,6 +67,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   const held = useHeld() === 'block';
   const notices = useTableChrome((s) => s.notices);
   const stackFoot = useTableChrome((s) => s.stackFoot);
+  const toastRoom = useTableChrome((s) => s.toastRoom);
   // Every new card folds the block, except one somebody types in: that one stays, on a phone at half height, and the new card is a line.
   useEffect(() => useTableChrome.subscribe((s, before) => {
     if (s.waiting <= before.waiting) return;
@@ -108,7 +109,11 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         height={height}
         onHeightChange={setHeight}
         onClose={() => { if (waiting) fold(); else close(first.token.id); setHeight('half'); }}
-        edges={{ ...(sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES), ...(held && stackFoot > 0 && { top: `${stackFoot + 8}px` }) }}
+        edges={{
+          ...(sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES),
+          // Under the prompts' lines, or under a notice over them: a sheet's head is never covered.
+          ...(held && stackFoot > 0 ? { top: `${stackFoot + 8}px` } : toastRoom ? { top: `calc(${UNDER_TOP_CARDS} + ${toastRoom}px)` } : undefined),
+        }}
       >
         <div data-stat-id={first.token.id} data-holds="block" onClickCapture={holdPressAfterMove}>
           <Block className="px-4 pb-4">
@@ -124,8 +129,8 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
     <div
       data-stat-cards=""
       className="pointer-events-none absolute z-30 flex items-start gap-2"
-      // Held over the prompts, the cards end above their lines.
-      style={held && waiting > 0 ? { ...place, bottom: Math.max(place.bottom, notices + 8) } : place}
+      // Under a notice at the top of the column; held over the prompts, the cards end above their lines.
+      style={{ ...place, top: place.top + toastRoom, ...(held && waiting > 0 && { bottom: Math.max(place.bottom, notices + 8) }) }}
     >
       {open.map(({ card, token, statBlock }) => folded(token.id) ? (
         <BlockHead key={card.tokenId} token={token} ac={statBlock.ac} onOpen={() => unfold(token.id)} onClose={() => close(token.id)} />
@@ -146,7 +151,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   );
 }
 
-const CARD_WIDTH = 'w-[22.5rem] max-w-[calc(100vw-2rem)]';
+const CARD_WIDTH = `${CARD_COLUMN.width} max-w-[calc(100vw-2rem)]`;
 
 /** A stat block while a prompt waits: its name, hit points, AC and X in one line. */
 function BlockHead({ token, ac, onOpen, onClose, className = CARD_WIDTH }: { token: Token; ac: number; onOpen: () => void; onClose: () => void; className?: string }) {
