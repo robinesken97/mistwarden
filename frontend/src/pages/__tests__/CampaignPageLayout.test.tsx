@@ -136,7 +136,6 @@ vi.mock('@/components/campaign/InitiativeTracker', standIn('Initiative'));
 vi.mock('@/components/campaign/PersonalNotes', standIn('Notes'));
 vi.mock('@/components/campaign/VibeTracker', standIn('Vibe'));
 vi.mock('@/components/campaign/SessionControls', standIn('Controls'));
-vi.mock('@/components/campaign/SessionHistory', standIn('History'));
 // Drawn by arrangement (the compact Party sheet, or Invite Player on the wide
 // Party tab), so these are not parts held across a change and count nothing.
 vi.mock('@/components/campaign/CampaignInfo', () => ({
@@ -181,7 +180,7 @@ import CampaignPage from '../CampaignPage';
 import { useGameStore } from '@/stores/gameStore';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 
-const PARTS = ['Map', 'Log', 'Initiative', 'Notes', 'Vibe', 'Controls', 'History', 'Roster', 'TokenRoster'];
+const PARTS = ['Map', 'Log', 'Initiative', 'Notes', 'Vibe', 'Controls', 'Roster', 'TokenRoster'];
 
 /**
  * A part's button, by its text: in a closed sheet it is hidden, and has no

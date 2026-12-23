@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => state.keyboard }));
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => state.leavePage }));
 vi.mock('@/components/ConnectionStatus', () => ({ default: () => <div>Connection status</div> }));
@@ -524,7 +525,7 @@ describe('the top bar buttons', () => {
     const props = renderTable();
     fireEvent.click(screen.getByRole('button', { name: 'Atmosphere' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('atmosphere');
-    fireEvent.click(screen.getByRole('button', { name: 'Campaign Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
     expect(props.onOpenShortcuts).toHaveBeenCalledTimes(1);
@@ -557,7 +558,7 @@ describe('the top bar buttons', () => {
     renderTable();
     expect(screen.getByRole('button', { name: 'Keyboard shortcuts' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Atmosphere' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Campaign Settings' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Campaign settings' })).toBeNull();
   });
 });
 
@@ -570,15 +571,21 @@ describe('the ⋯ list', () => {
     expect(rowNames(openList('More'))).toEqual(everyone);
   });
 
-  it("gives a player only everyone's rows", () => {
-    state.role = 'PLAYER';
+  it.each(['PLAYER', 'SPECTATOR'] as const)("gives a %s everyone's rows and Leave campaign after them, which asks first", async (role) => {
+    state.role = role;
     renderTable();
-    expect(rowNames(openList('More'))).toEqual(everyone);
+    expect(rowNames(openList('More'))).toEqual([...everyone, 'Leave campaign']);
+    fireEvent.click(screen.getByRole('button', { name: 'Leave campaign' }));
+    await listClosed('More');
+    // The question outlives the menu that asked it.
+    const ask = screen.getByRole('dialog', { name: 'Leave Test?' });
+    expect(within(ask).getByRole('button', { name: 'Leave campaign' })).toBeTruthy();
   });
 
   it('gives an owner who is not running the table Owner Settings first', () => {
     state.role = 'PLAYER';
     const props = renderTable({ isOwner: true });
+    // Never Leave campaign: the server refuses the owner, as it does the DM.
     expect(rowNames(openList('More'))).toEqual(['Owner Settings', ...everyone]);
     fireEvent.click(screen.getByRole('button', { name: 'Owner Settings' }));
     expect(props.onOpenTool).toHaveBeenCalledWith('settings');

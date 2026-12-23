@@ -48,7 +48,7 @@
 
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
+  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, LogOut, Map as MapIcon, MonitorCog, Music,
   PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
@@ -70,6 +70,7 @@ import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts';
 import { LIBRARY_ICONS } from '@/components/campaign/libraryIcons';
 import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrary, unreadBadge, wideTabSubtitle, wideTabsFor, type WideTab } from '@/components/campaign/sessionTabs';
+import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
@@ -346,6 +347,9 @@ export default function DesktopTable({
   // The ⋯ menu shows its rows, or Display on this device in their place.
   const [moreView, setMoreView] = useState<'rows' | 'display'>('rows');
   const [infoOpen, setInfoOpen] = useState(false);
+  // A way out for a player or spectator; the server refuses the DM and the owner.
+  const mayLeave = !!userRole && !isGM && !isOwner;
+  const [leaveAsked, setLeaveAsked] = useState(false);
 
   // ── The dock (tablet, phone upright) ──
   // Its panel stands on the tab row, over the map's foot; while the grip is
@@ -710,7 +714,6 @@ export default function DesktopTable({
   // ── On the GM's phone the Library tabs are tiles at the top of ⋯ ──
   const libraryTiles = (
     <div role="group" aria-label="Library" className="px-4 pt-1 pb-2">
-      <div className="pb-2 text-xs font-medium text-ink-muted">Library</div>
       <div className="grid grid-cols-3 gap-2">
         <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
         <LibraryTile icon={LIBRARY_ICONS.tokens} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
@@ -728,7 +731,7 @@ export default function DesktopTable({
       {isGM && !phone && (
         <>
           <AtmospherePill onOpen={() => onOpenTool('atmosphere')} />
-          <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign Settings" title="Campaign Settings" className={BAR_ICON}>
+          <button type="button" data-tour="tool-settings" onClick={() => onOpenTool('settings')} aria-label="Campaign settings" title="Campaign settings" className={BAR_ICON}>
             <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
           </button>
         </>
@@ -800,16 +803,22 @@ export default function DesktopTable({
                 {phone && (
                   <>
                     <MenuRow icon={Cloud} label="Atmosphere" tour="tool-atmosphere" onSelect={() => onOpenTool('atmosphere')} />
-                    <MenuRow icon={Settings} label="Campaign Settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
+                    <MenuRow icon={Settings} label="Campaign settings" tour="tool-settings" onSelect={() => onOpenTool('settings')} />
                   </>
                 )}
               </>
             )}
             {(isOwner && !isGM || phone) && <MenuSeparator />}
-            {layout !== 'wide' && <MenuRow icon={Keyboard} label={phone ? 'Shortcuts' : 'Keyboard shortcuts'} onSelect={onOpenShortcuts} />}
+            {layout !== 'wide' && <MenuRow icon={Keyboard} label="Keyboard shortcuts" onSelect={onOpenShortcuts} />}
             <MenuRow icon={Signpost} label="Tour" tour="tour-button" onSelect={startTour} />
             <MenuRow icon={MonitorCog} label={DISPLAY_SETTINGS_LABEL} tour="display" more keepOpen expanded={false} onSelect={() => setMoreView('display')} />
             <MenuRow icon={Info} label="Campaign info" more onSelect={() => setInfoOpen(true)} />
+            {mayLeave && (
+              <>
+                <MenuSeparator />
+                <MenuRow icon={LogOut} label="Leave campaign" tone="danger" onSelect={() => setLeaveAsked(true)} />
+              </>
+            )}
           </>
         )}
       </TopBarMenu>
@@ -912,6 +921,7 @@ export default function DesktopTable({
       <Modal icon={Info} open={infoOpen} onClose={() => setInfoOpen(false)} title="Campaign info" size="sm">
         <CampaignInfo onLeft={onLeft} />
       </Modal>
+      {leaveAsked && <LeaveCampaignDialog campaign={campaign} onClose={() => setLeaveAsked(false)} onLeft={onLeft} />}
     </>
   );
 }

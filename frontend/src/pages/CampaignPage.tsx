@@ -33,7 +33,6 @@ import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
 
 // Campaign components
 import { InvitePlayerButton } from '@/components/campaign/CampaignInfo';
-import LeaveCampaign from '@/components/campaign/LeaveCampaign';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
 // Lazy-loaded — MapCanvas is by far the largest component in the app; splitting
@@ -114,8 +113,8 @@ function CampaignPageContent() {
   useOnRejoin(joinedEpoch, catchUpAfterReconnect);
 
   // Removed from the campaign, left it, the campaign deleted, or the sign-in
-  // ended elsewhere: say why and leave the table. Leave Campaign, in the
-  // Campaign Info panel, is told the same way.
+  // ended elsewhere: say why and leave the table. Leave campaign, in ⋯ and
+  // in Campaign info, is told the same way.
   const endTable = useAccessRevoked();
 
   // A player changing their character's token image rewrites the image on every
@@ -280,11 +279,9 @@ function CampaignPageContent() {
     session: <SessionPanels />,
     party: (
       <div className="flex flex-col gap-y-6">
-        {/* The Campaign Info card is in ⋯ › Campaign info; the Party tab
-            keeps its Invite Player or Leave Campaign at the top. */}
-        {userRole === 'GM'
-          ? <InvitePlayerButton />
-          : userRole && <LeaveCampaign campaign={campaign} userRole={userRole} onLeft={endTable} />}
+        {/* The Campaign Info card is in ⋯ › Campaign info, Leave campaign in ⋯; the
+            Party tab keeps the DM's Invite Player at the top. */}
+        {userRole === 'GM' && <InvitePlayerButton />}
         {/* Flat sections, 60 px of ink apart (--block-gap), as every flat page's blocks are. */}
         <div className="flex flex-col gap-y-(--block-gap)">
           <CampaignRoster />
