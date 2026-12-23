@@ -6,6 +6,9 @@ import { DEV_LIVE } from '@/pages/dev/sheet/live';
 import Sheet from '../Sheet';
 import { aldric, bear, character, inForm } from './fixtures';
 
+// The Attacks group asks the Item Library for its items: these renders have no query client.
+vi.mock('@/components/character-sheets/fifth-edition/components/LibraryLink', async (original) => ({ ...(await original<object>()), useLinkedItems: () => ({ linked: [] }) }));
+
 type Live = typeof DEV_LIVE;
 const live = (over: Partial<Live> = {}): Live => ({ ...DEV_LIVE, ...over });
 const down = (deathSaves = { successes: 1, failures: 2 }) => character({ ...aldric, hp: { current: 0, maximum: 44, temporary: 0 }, deathSaves });
