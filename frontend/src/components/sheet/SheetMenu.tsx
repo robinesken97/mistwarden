@@ -39,8 +39,8 @@ interface Props {
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
-const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-3 text-left text-base text-ink outline-none'
-  + ' hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand'
+const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-lg px-3 text-left text-base leading-5 text-ink outline-none'
+  + ' hover:bg-fill focus-visible:bg-fill'
   + ' disabled:cursor-default disabled:hover:bg-transparent';
 
 /** The menu's groups; an empty one is left out. */
@@ -104,7 +104,7 @@ export default function SheetMenu(props: Props) {
         {entry.value !== undefined && <span className={cn(CAP, 'ml-auto text-sm text-ink-muted')}>{entry.value}</span>}
       </>
     );
-    const className = cn(ROW, entry.sub ? 'min-h-14 py-2' : 'min-h-8 max-sm:min-h-11 pointer-coarse:min-h-11');
+    const className = cn(ROW, entry.sub ? 'min-h-14 py-2' : 'min-h-8 pointer-coarse:min-h-11');
     return entry.href
       ? <a key={entry.label} role="menuitem" href={entry.href} target="_blank" rel="noopener" onClick={close} className={className}>{words}</a>
       : (
@@ -121,8 +121,9 @@ export default function SheetMenu(props: Props) {
         <FloatingLayer>
           {/* A press beside the menu closes it and reaches nothing under it. */}
           <div className="fixed inset-0 z-100" data-menu-backdrop="" onClick={close} onContextMenu={(e) => { e.preventDefault(); close(); }} />
+          {/* The sketch hangs it on the button's lower edge, 8 px in from the button's right side. */}
           <div ref={panel} role="menu" aria-label="Sheet menu" onKeyDown={moveFocus}
-            className="fixed left-0 top-0 z-100 w-[12.5rem] overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
+            className="fixed left-0 top-0 z-100 -ml-2 w-[12.5rem] data-[side=bottom]:-mt-2 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]">
             {groups(props).map((group, i) => (
               <div key={group[0].label}>
                 {i > 0 && <div role="separator" className="my-1 h-px bg-hairline" />}

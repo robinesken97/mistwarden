@@ -6,6 +6,9 @@
 import { ArrowRight, Feather, Flame, FlameKindling, Heart, HeartPlus, Moon, PawPrint, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button, Modal } from '@/components/ui';
+import { SCROLL_TO_EDGE } from '@/components/ui/Modal';
+import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
+import { cn } from '@/utils/cn';
 import { RowGroup } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
@@ -51,6 +54,7 @@ function symbolOf(row: RestRow, sheet: FifthEditionCharacterData): ReactNode {
     case 'temporary': return <HeartPlus aria-hidden="true" />;
     case 'die': return <DieIcon face={Number(row.symbol) as DieFace} className="text-ink!" />;
     case 'exhaustion': return <StateIcon name="exhausted" />;
+    case 'concentration': return <StateIcon name="concentrating" />;
     default: return <DiscContent {...spellSymbol(String(row.symbol))} />;
   }
 }
@@ -68,6 +72,7 @@ function Change({ from, to }: { from: number; to: number }) {
 
 export default function RestWindow({ kind, lead, rows, notes, sheet, problem, busy, onCancel, onConfirm }: RestWindowProps) {
   const title = kind === 'short' ? 'Short rest' : 'Long rest';
+  const { ref: bodyRef, more } = useScrollMore<HTMLDivElement>(undefined, 'y');
   const group = (name: string, list: RestRow[]) => !!list.length && (
     <RowGroup title={name}>
       <ul>
@@ -91,25 +96,29 @@ export default function RestWindow({ kind, lead, rows, notes, sheet, problem, bu
       icon={kind === 'short' ? FlameKindling : Moon}
       size="sm"
       phoneSheet
+      // A long rest lists more than a low window holds: the list scrolls, the two buttons stay.
+      fitContent
       layer="overlay"
       closeDisabled={busy}
       footer={
         <>
-          <Button type="button" variant="secondary" onClick={onCancel} disabled={busy}>Cancel</Button>
-          <Button type="button" variant="primary" onClick={onConfirm} loading={busy}>{title}</Button>
+          <Button type="button" variant="soft" onClick={onCancel} disabled={busy}>Cancel</Button>
+          <Button type="button" variant="soft-accent" onClick={onConfirm} loading={busy}>{title}</Button>
         </>
       }
     >
-      {/* Trimmed to its capitals, so the 16 px under the head's line are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
-      <p className="text-sm text-ink-muted [text-box:trim-start_cap_alphabetic] not-supports-[text-box:trim-start_cap_alphabetic]:-mt-[.3125rem]">{lead}</p>
-      {group('Comes back', rows.back)}
-      {group('Ends', rows.ends)}
-      {!!notes.length && (
-        <ul className="mt-4 space-y-2 text-sm text-ink-secondary">
-          {notes.map((note) => <li key={note}>{note}</li>)}
-        </ul>
-      )}
-      {problem && <p role="alert" className="mt-4 text-sm text-danger-ink">{problem}</p>}
+      <div ref={bodyRef} className={cn('min-h-0 overflow-y-auto', SCROLL_TO_EDGE, scrollFade(more, { axis: 'y' }))}>
+        {/* Trimmed to its capitals, so the 16 px under the head's line and the 28 over the first group are ink to ink (Safari 17 has no text-box: the 5 px of leading come off by margin). */}
+        <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic] not-supports-[text-box:trim-both_cap_alphabetic]:-my-[.3125rem]">{lead}</p>
+        {group('Comes back', rows.back)}
+        {group('Ends', rows.ends)}
+        {!!notes.length && (
+          <ul className="mt-4 space-y-2 text-sm text-ink-secondary">
+            {notes.map((note) => <li key={note}>{note}</li>)}
+          </ul>
+        )}
+        {problem && <p role="alert" className="mt-4 text-sm text-danger-ink">{problem}</p>}
+      </div>
     </Modal>
   );
 }

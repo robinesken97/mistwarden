@@ -1,19 +1,34 @@
 // Added for Mistwarden on 2026-12-23.
 /**
- * Sample data of the sheet menu and its windows for /dev/sheet (./part.ts): ?only=menu-player,menu-dm,menu-hand,rest-long.
+ * Sample data of the sheet menu and its windows for /dev/sheet (./part.ts): ?only=menu-player,menu-dm,menu-hand,rest-long,rest-short.
  * `?press=Sheet menu,Notes` presses those in turn (the compare tool cannot press).
  */
 
+import type { AxiosAdapter, AxiosInstance, AxiosResponse } from 'axios';
+import { createElement, type FC } from 'react';
+import RestWindow from '@/components/character/RestWindow';
 import { aldric } from '@/components/sheet/__tests__/fixtures';
+import { api } from '@/services/api';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { takeRest, type RestKind } from '@/utils/featureUses';
+import { restNotes, restRows } from '@/utils/restRows';
+import { restTakes } from '@/utils/rules/tableRules';
 import type { DevCase, DevPart } from './part';
 
-const PORTRAIT = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 120"><rect width="96" height="120" fill="#20201e"/><g fill="none" stroke="#b1afa7" stroke-width="3" transform="translate(28 40) scale(1.67)"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></svg>')}`;
+// No server behind the dev page: every request is answered here, so ui-check has no failed load to report.
+const adapter: AxiosAdapter = (config) => {
+  const data = config.url?.startsWith('/api/auth/appearance') ? { themeId: 'mistwarden', fontId: 'mistwarden', instanceName: 'Mistwarden' } : {};
+  return Promise.resolve({ data, status: 200, statusText: '', headers: {}, config } as AxiosResponse);
+};
+(api as unknown as { client: AxiosInstance }).client.defaults.adapter = adapter;
+
+const PORTRAIT = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 120"><rect width="96" height="120" fill="#20201e"/><g fill="none" stroke="#b1afa7" stroke-width="1.2" transform="translate(28 40) scale(1.67)"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g></svg>')}`;
 
 const notes = {
   experiencePoints: 6500, alignment: 'Lawful good', acMode: 'computed', speedMode: 'computed', baseSpeed: 30, portraitUrl: PORTRAIT,
   inventory: [
-    { name: 'Chain mail', quantity: 1, equipped: true, armor: { kind: 'heavy', value: 16 } },
-    { name: 'Shield', quantity: 1, equipped: true, armor: { kind: 'shield', value: 2 } },
+    { name: 'Chain mail', quantity: 1, equipped: true },
+    { name: 'Shield', quantity: 1, equipped: true },
   ],
   appearance: { age: '34', height: '6 ft 1', eyes: 'Grey', hair: 'Black' },
   personality: { traits: 'Speaks little, keeps every promise. Sleeps with his boots on.' },
@@ -40,15 +55,30 @@ const spent = {
     { name: 'Channel Divinity', description: '', uses: { max: 1, used: 1, recharge: 'short' } },
     { name: 'Divine Sense', description: '', uses: { max: 4, used: 2, recharge: 'long' } },
   ],
-  activeEffects: [{ id: 'h', name: 'Heroism', source: 'From Maren', until: 'long' }, { id: 'b', name: 'Bardic Inspiration', source: 'From Maren', until: 'long' }],
+  activeEffects: [{ id: 'h', name: 'Heroism', source: 'From Maren', until: 'long' }],
+  grantedDice: [{ die: 8, from: 'Maren', featureName: 'Bardic Inspiration' }],
 };
+
+/** The rest window as the sheet opens it (useSheetActions), shown in place of the first tab. */
+const rest = (kind: RestKind): FC => () => {
+  const before = { ...aldric, ...spent } as unknown as FifthEditionCharacterData;
+  const after = takeRest(before, kind);
+  return createElement(RestWindow, {
+    kind, sheet: before, rows: restRows(before, after.sheet, kind), notes: restNotes(after.changes),
+    lead: `${restTakes('normal', kind)}${kind === 'short' ? ' Hit points stay as they are, Hit Dice heal.' : ''}`,
+    problem: null, busy: false, onCancel: () => {}, onConfirm: () => {},
+  });
+};
+
+const resting = (kind: RestKind, title: string): DevCase => ({ ...sample(`rest-${kind}`, title, spent, rows), content: { sheet: rest(kind) } });
 
 const part: DevPart = {
   cases: [
     sample('menu-player', 'Menu: a player, waiting for the DM', {}, { ...rows, onLevelUp: () => {}, levelUpDisabled: true, levelUpHint: 'Waiting for your DM' }),
     sample('menu-dm', 'Menu: the DM', { levelUps: [{}], inspiration: false }, { ...rows, onLevelUp: () => {}, onUndoLevelUp: () => {}, onAdjustInspiration: () => {}, advancement: 'xp' }),
     sample('menu-hand', 'Armor Class typed by hand', { armorClass: 19, acMode: 'manual' }, rows),
-    sample('rest-long', 'Spent before a rest', spent, { ...rows, onRest: () => {} }),
+    resting('short', 'The window of a short rest'),
+    resting('long', 'The window of a long rest'),
   ],
 };
 

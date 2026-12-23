@@ -4,9 +4,10 @@
  * with the portrait. All write through the live actions the old sheet uses.
  */
 
-import { useState, type ReactNode } from 'react';
-import { Footprints, Heart, Image, NotebookPen, Shield, Sparkles, UserRound } from 'lucide-react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { Footprints, Heart, Image, NotebookPen, Sparkles, UserRound } from 'lucide-react';
 import { Button, Input, Modal } from '@/components/ui';
+import ItemKindIcon from '@/components/ui/ItemKindIcon';
 import { RowGroup } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
 import { nextLevelXp } from '@/utils/sheetMechanics';
@@ -46,7 +47,7 @@ type WindowProps = Omit<Props, 'window'>;
 
 /** One field over its hint, with Cancel and the button that takes what is typed. */
 function FieldWindow({ title, icon, label, done = 'Done', start, placeholder, hint, extra, onDone, onClose }: {
-  title: string; icon: typeof Shield; label: string; done?: string; start: string; placeholder?: string; hint?: ReactNode; extra?: ReactNode;
+  title: string; icon: ComponentProps<typeof Modal>['icon']; label: string; done?: string; start: string; placeholder?: string; hint?: ReactNode; extra?: ReactNode;
   /** What is wrong with it, or nothing once it is taken. */
   onDone: (text: string) => string | undefined;
   onClose: () => void;
@@ -60,10 +61,11 @@ function FieldWindow({ title, icon, label, done = 'Done', start, placeholder, hi
   };
   return (
     <Modal open onClose={onClose} title={title} icon={icon} size="sm" phoneSheet
-      footer={<><Button variant="secondary" onClick={onClose}>Cancel</Button><Button onClick={submit}>{done}</Button></>}>
+      footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="soft-accent" onClick={submit}>{done}</Button></>}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {/* The sketch's box: 88 by 44 on the darker well, the figure in the middle. */}
         <Input aria-label={label} inputMode="numeric" autoComplete="off" data-autofocus="" value={text} placeholder={placeholder}
-          onChange={(e) => { setText(e.target.value); setProblem(null); }} className="h-11 w-22 text-base font-bold placeholder:font-normal" />
+          onChange={(e) => { setText(e.target.value); setProblem(null); }} className="h-11 w-22! rounded-[0.625rem]! border-ink/20! bg-surface-dark! text-center text-base font-bold placeholder:font-normal" />
         {problem && <p role="alert" className="text-sm text-danger-ink">{problem}</p>}
         {hint && <p className={HINT}>{hint}</p>}
         {extra}
@@ -83,13 +85,13 @@ function ValueWindow({ stat, props, core, onClose }: WindowProps & { stat: 'armo
   const stored = data[stat];
   const worked = computed && !incomplete ? Math.max(stat === 'speed' ? 0 : 1, computed.total) : undefined;
   return (
-    <FieldWindow title={stat === 'armorClass' ? 'Armor Class' : 'Speed'} icon={stat === 'armorClass' ? Shield : Footprints} label={stat === 'armorClass' ? 'Armor Class' : 'Speed'}
+    <FieldWindow title={stat === 'armorClass' ? 'Armor Class' : 'Speed'} icon={stat === 'armorClass' ? <ItemKindIcon kind="shield" size={22} /> : Footprints} label={stat === 'armorClass' ? 'Armor Class' : 'Speed'}
       start={typed && stored !== undefined ? String(stored) : ''} placeholder={worked === undefined ? undefined : String(worked)} onClose={onClose}
       hint={incomplete ? 'Armor data is missing, so it cannot be worked out.'
         : worked === undefined ? undefined
           : typed ? `Typed by hand. The sheet works out ${worked}.` : `${said(computed!.terms)}. Leave empty to use this.`}
       extra={typed && worked !== undefined && (
-        <Button variant="secondary" className="w-full" onClick={() => { live.followSheet(stat); onClose(); }}>Use computed {worked}</Button>
+        <Button variant="soft" className="w-full" onClick={() => { live.followSheet(stat); onClose(); }}>Use computed {worked}</Button>
       )}
       onDone={(text) => {
         // Left empty, the sheet's own number counts again.
@@ -174,7 +176,7 @@ function NotesWindow({ props, core, onClose }: WindowProps) {
   return (
     <>
       <Modal open onClose={onClose} title="Notes" icon={NotebookPen} size="sm" phoneSheet
-        footer={onEdit && <Button variant="secondary" onClick={() => { onClose(); onEdit(); }}>Edit</Button>}>
+        footer={onEdit && <Button variant="soft" onClick={() => { onClose(); onEdit(); }}>Edit</Button>}>
         <div className="flex gap-4">
           {portrait ? (
             <button type="button" aria-label={`Portrait of ${name}`} title="Show the portrait large." onClick={() => setLarge(true)}
@@ -184,7 +186,7 @@ function NotesWindow({ props, core, onClose }: WindowProps) {
           ) : (
             <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" aria-hidden="true" /></div>
           )}
-          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 text-sm leading-5">
+          <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5">
             {facts.map(([label, value]) => (
               <div key={label} className="contents">
                 <dt className="text-ink-muted">{label}</dt>
