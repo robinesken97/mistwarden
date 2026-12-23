@@ -20,7 +20,9 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
   const revert = props.form?.onRevert ?? props.onRevertForm;
   const left = props.form?.timeLeft ?? (held.permanent ? 'Permanent' : undefined);
   // Wild Shape is left as a bonus action (SRD 5.1); another form says what it comes from.
-  const way = held.source.name === 'Wild Shape' ? 'Bonus action' : held.source.name;
+  // The ring's mark says the bonus action; the line under the title does not repeat it.
+  const wild = held.source.name === 'Wild Shape';
+  const parts = [...(left ? [left] : []), ...(wild ? [] : [held.source.name])];
   return (
     <div data-form-switch="">
       {/* Without the form's numbers there is no second page to show. */}
@@ -30,15 +32,16 @@ const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean
             <PawPrint aria-hidden="true" className={cn('size-4 shrink-0', !onOwnPage && 'text-brand-ink')} />
           </Page>
           <Page on={onOwnPage} onClick={() => onPage(true)} name={name} hp={`${stored.hp?.current ?? 0} / ${stored.hp?.maximum ?? 0}`}>
-            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-token-player text-xs font-bold text-ink">
+            <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-token-player-ink text-xs font-bold text-ink">
               <span className={INK}>{[...name][0]}</span>
             </span>
           </Page>
         </div>
       )}
-      <RowGroup as="div" className="mt-3">
+      {/* The row ends with its ring: the hit points keep their own distance. */}
+      <RowGroup as="div" className="-mb-2.5">
         <SheetRow symbol={<PawPrint aria-hidden="true" />} tone="plain" title={`You are ${/^[aeiou]/i.test(held.name) ? 'an' : 'a'} ${held.name}.`}
-          parts={left ? [left, way] : [way]}
+          parts={parts} {...(wild && { mark: 'bonus' as const })}
           trailing={revert && <SheetRowButton aria-label={`Revert from ${held.name}`} onClick={revert}>Revert</SheetRowButton>} />
       </RowGroup>
     </div>
@@ -53,7 +56,8 @@ function Page({ on, onClick, name, hp, children }: { on: boolean; onClick: () =>
       className={cn('flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-1 text-sm font-semibold outline-hidden focus-visible:outline-2 focus-visible:outline-brand',
         on ? 'bg-brand-ink/22 text-ink' : 'text-ink-muted hover:bg-fill-on')}>
       {children}
-      <span className={cn('truncate', INK)}>{name}</span>
+      {/* Clipped sideways only: the dot of an i stands above the trimmed box. */}
+      <span className={cn('min-w-0 overflow-x-clip text-ellipsis whitespace-nowrap', INK)}>{name}</span>
       <span className={cn('font-normal whitespace-nowrap', INK, !on && 'text-ink-muted')}>{hp}</span>
     </button>
   );

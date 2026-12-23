@@ -71,8 +71,9 @@ function Marks({ kind, count, onToggle }: { kind: 'successes' | 'failures'; coun
           const on = i < count;
           const pip = (
             <span data-death-save={on ? 'marked' : 'empty'}
-              className={cn('grid size-4.5 place-items-center rounded-full', !on ? 'shadow-[inset_0_0_0_1.5px_rgb(var(--rgb-ink)/0.3)]' : kind === 'successes' ? 'bg-success text-canvas' : 'bg-ring-harm text-ink')}>
-              {on && <Glyph aria-hidden="true" className="size-3" strokeWidth={3} />}
+              className={cn('grid size-4.5 place-items-center rounded-full', !on ? 'shadow-[inset_0_0_0_1.5px_rgb(var(--rgb-ink)/0.3)]' : kind === 'successes' ? 'bg-success-ink text-canvas' : 'bg-ring-harm text-ink')}>
+              {/* A 3 px line in a 12 px glyph, as drawn. */}
+              {on && <Glyph aria-hidden="true" className="size-3" strokeWidth={6} />}
             </span>
           );
           return onToggle ? (
