@@ -17,6 +17,7 @@ import { SEGMENT_LABEL, SEGMENT_OFF, SEGMENT_ON, SEGMENT_SIZE, SEGMENT_TRACK } f
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
 import { cn } from '@/utils/cn';
+import { TABLE_CARD } from '@/constants/layout';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import { Select } from '@/components/ui/Input';
 import { BlockHeader } from '@/components/ui/Block';
@@ -424,7 +425,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         'pointer-events-auto flex min-h-0 flex-col text-ink',
         strip
           ? 'max-h-[50cqh] short:max-h-[45cqh] w-full border-t border-float-edge bg-surface shadow-[0_-10px_30px_var(--color-canvas)] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]'
-          : 'max-h-full w-[21rem] max-w-[min(100%,calc(100vw-2rem))] rounded-xl border border-float-edge bg-surface px-4 shadow-[0_10px_25px_var(--color-canvas)]',
+          : cn(TABLE_CARD, 'max-h-full w-[21rem] max-w-[min(100%,calc(100vw-2rem))] px-4'),
       )}
     >
       <div className="flex shrink-0 flex-col pt-u16">

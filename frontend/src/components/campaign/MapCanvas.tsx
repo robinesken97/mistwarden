@@ -5756,7 +5756,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       expanded={railPopover === 'grid'} onClick={() => { if (railPopover === 'grid') { closeRailPopover(); return; } putRailCardsAway('grid'); setRailPopover('grid'); }}>
       {railPopover === 'grid' && (
         <BesideRail align={isGM ? 'top' : 'bottom'}>
-          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-h-full overflow-y-auto overscroll-contain py-0">
+          <RailPopover label="Grid" onClose={closeRailPopover} className="static w-[18.5rem] max-w-full max-h-full overflow-y-auto overscroll-contain py-0">
             {gridPopover}
           </RailPopover>
         </BesideRail>
