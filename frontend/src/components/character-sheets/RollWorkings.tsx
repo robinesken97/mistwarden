@@ -9,7 +9,7 @@
 import { Hint } from '@/components/ui/Block';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { DieIcon } from '@/components/ui/DieButton';
-import TermParts, { PartsLine, TermName } from '@/components/ui/TermParts';
+import TermParts, { PartsLine, TermName, TermPart } from '@/components/ui/TermParts';
 import { cn } from '@/utils/cn';
 import type { RollNote } from '@/utils/rules/effects/evaluate';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
@@ -21,6 +21,8 @@ export interface RollWorkings {
   notes: RollNote[];
   /** Lines the table spends by hand (a granted die, an extra d20): plain sentences. */
   hints: string[];
+  /** Under a number typed by hand: what it would be untouched, a second line ("Worked out | [int] INT +2"). */
+  worked?: BreakdownTerm;
 }
 
 /** The attribute value a row carries, and its reading back; a value that is not workings gives undefined. */
@@ -29,16 +31,17 @@ export function readWorkings(text: string | undefined): RollWorkings | undefined
   if (!text) return undefined;
   try {
     const value = JSON.parse(text) as Partial<RollWorkings>;
-    return Array.isArray(value.terms) && Array.isArray(value.notes) ? { lead: value.lead, terms: value.terms, notes: value.notes, hints: value.hints ?? [] } : undefined;
+    return Array.isArray(value.terms) && Array.isArray(value.notes) ? { lead: value.lead, terms: value.terms, notes: value.notes, hints: value.hints ?? [], worked: value.worked } : undefined;
   } catch {
     return undefined;
   }
 }
 
-export function RollWorkingsView({ workings: { lead, terms, notes, hints } }: { workings: RollWorkings }) {
+export function RollWorkingsView({ workings: { lead, terms, notes, hints, worked } }: { workings: RollWorkings }) {
   return (
     <div data-roll-workings className="flex flex-col gap-3 lining-nums tabular-nums">
       {(terms.length > 0 || lead) && <TermParts terms={terms} before={lead ? <TermName term={lead} /> : undefined} />}
+      {worked && <PartsLine spoken parts={[<span key="label" className="text-ink-secondary">Worked out</span>, <TermPart key="term" term={worked} />]} />}
       {notes.map((note, i) => (
         <PartsLine key={i} parts={[
           <TermName key="term" term={note.term} />,

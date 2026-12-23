@@ -5,6 +5,7 @@ import { createElement, type FC, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { BlockHeader } from '@/components/ui/Block';
 import { RowGroup } from '@/components/ui/Row';
+import ProficiencyPip from '@/components/ui/ProficiencyPip';
 import { optionIcon, SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { rollTarget } from '@/components/character-sheets/useSheetRolls';
@@ -15,13 +16,7 @@ import { skillViews, type SkillMark, type SkillView } from './rest/model';
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
-const MARK: Record<SkillMark, { words: string; look: string }> = {
-  none: { words: 'Not proficient.', look: 'border-[1.5px] border-ink/30' },
-  half: { words: 'Half proficiency.', look: 'border-[1.5px] border-brand-ink bg-[linear-gradient(90deg,var(--color-brand-ink)_50%,transparent_50%)]' },
-  proficient: { words: 'Proficient.', look: 'bg-brand-ink' },
-  // Ring and dot inside the pip's 10 px, so the ring stands on the content line and the dots keep one column.
-  expertise: { words: 'Expertise.', look: 'border-[1.5px] border-brand-ink bg-brand-ink bg-clip-content p-px' },
-};
+const WORDS: Record<SkillMark, string> = { none: 'Not proficient.', half: 'Half proficiency.', proficient: 'Proficient.', expertise: 'Expertise.' };
 
 // Hover and focus are 8 shorter than the row at each end: the sketch's 44 would reach up to the group head.
 const FILL = 'before:absolute before:inset-x-0 before:inset-y-2 before:-z-10 before:rounded-lg hover:before:bg-fill focus-visible:before:outline-2 focus-visible:before:outline-brand';
@@ -32,7 +27,7 @@ function Row({ skill, onRoll, gameSystem, fallback }: { skill: SkillView; onRoll
   const strong = skill.mark === 'proficient' || skill.mark === 'expertise';
   const inside = (
     <>
-      <span role="img" aria-label={MARK[skill.mark].words} className={cn('size-2.5 shrink-0 rounded-full', MARK[skill.mark].look)} />
+      <ProficiencyPip level={skill.mark} role="img" aria-label={WORDS[skill.mark]} />
       {/* The player's own skills have no symbol of their own: they show the class's. */}
       <span className="grid w-4.5 shrink-0 place-items-center text-ink-secondary">{Icon ? <Icon aria-hidden="true" className="size-4.5" /> : fallback}</span>
       <span className={cn(TRIM, 'min-w-0 flex-1 wrap-break-word text-base leading-5', skill.rest ? 'text-ink-muted' : 'text-ink')}>{skill.name}</span>

@@ -1258,7 +1258,8 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           at all, which is why editing a duplicated SRD creature used to delete
           them. */}
       <div>
-        <label className="text-xs text-stone-gray block mb-1">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</label>
+        {/* The 5E editor has heads of its own; a title over them would be a second one. */}
+        {(model === 'printed' || isFantasyD20) && <label className="text-xs text-stone-gray block mb-1">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</label>}
         {model === 'printed' ? (
           <PrintedSkillsEditor
             statBlock={workingStatBlock}
