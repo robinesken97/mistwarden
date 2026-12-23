@@ -8,7 +8,7 @@ import type { EquipChange } from '@/utils/rules/equipCosts';
 import { libraryWeaponStats, magicNameBonus, rowWeaponStats, srdWeaponByName } from '@/utils/rules/effects/attacks';
 import { collectModifiers, statTerms } from '@/utils/rules/effects';
 import { equipPlaces, equipSlotUse, rowWeapon, srdArmorByName, type EquipPlaces } from '@/utils/rules/fifthEdition';
-import { placeOptions, type HandPick, type ItemRef } from '@/utils/sheetMechanics';
+import { placeOptions, type EquipConflict, type HandPick, type ItemRef } from '@/utils/sheetMechanics';
 import { canEquip, inventoryFacts, inventoryParts } from '@/utils/libraryRows';
 import { itemMeta, type MetaPart } from '@/utils/libraryRowContent';
 import { readFeatureUses } from '@/utils/featureEntries';
@@ -160,4 +160,14 @@ export function spotsOf(inventory: readonly InventoryItem[], index: number, link
 export function footKinds(spots: readonly Spot[], inventory: readonly InventoryItem[]): EquipChange[] {
   const rows = new Set(spots.flatMap((s) => [s.from?.index, s.pick?.index]).filter((i): i is number => i !== undefined));
   return [...rows].map((i) => equipKindOf(inventory[i]));
+}
+
+/**
+ * "Taking off the Shield costs an action.": what a pick's take-off costs now, read off the sheet's own foot line for those
+ * kinds (utils/equipChange equipFootLine); undefined where it takes nothing off or costs nothing.
+ */
+export function takeOffCost(inventory: readonly InventoryItem[], conflict: EquipConflict | null, foot?: (changes: readonly EquipChange[]) => string | undefined): string | undefined {
+  if (!conflict?.takeOff.length) return undefined;
+  const cost = /costs (a bonus action|an action)/.exec(foot?.(conflict.takeOff.map((t) => equipKindOf(inventory[t.index]))) ?? '')?.[1];
+  return cost && `Taking off the ${conflict.takeOff.map((t) => t.name).join(' and ')} costs ${cost}.`;
 }

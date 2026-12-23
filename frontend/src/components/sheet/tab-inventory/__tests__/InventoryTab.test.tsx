@@ -135,8 +135,49 @@ describe('Inventory tab', () => {
     open('Greatsword');
     choose('Place of Greatsword', 'Main hand');
     expect(live.pickEquipment).not.toHaveBeenCalled();
-    fireEvent.click(button('Take off'));
+    fireEvent.click(button('Take off Shield'));
     expect(vi.mocked(live.pickEquipment).mock.calls[0][3]).toBe(true);
+    // Once, and quantities of counted rows stand in their rows only.
+    expect(screen.queryByRole('button', { name: 'Take off Shield' })).toBeNull();
+  });
+
+  it('says what an option and the question would cost in a fight', () => {
+    const live = fake({ equipSlots: 'suggest', equipFoot: (changes) => (changes.includes('shield') ? 'In combat, a shield costs an action.' : undefined) });
+    show({ live });
+    open('Greatsword');
+    choose('Place of Greatsword', 'Main hand');
+    expect(screen.getByRole('alert').closest('[data-equip-confirm]')!.textContent).toContain('Taking off the Shield costs an action.');
+    fireEvent.click(button('Cancel'));
+    fireEvent.click(screen.getByRole('combobox', { name: 'Place of Greatsword' }));
+    expect(screen.getByRole('option', { name: /^Main hand/ }).textContent).toContain('Taking off the Shield costs an action.');
+    expect(live.pickEquipment).not.toHaveBeenCalled();
+  });
+
+  it('draws charges as dots up to ten and as a number above, and no quantity in the details', () => {
+    const live = fake();
+    const inventory = [{ name: 'Rod', charges: { max: 3, used: 0, recharge: 'dawn' } }, { name: 'Staff', charges: { max: 20, used: 0, recharge: 'dawn' } }, { name: 'Greatsword', equippable: true }];
+    const panel = show({ live, data: { ...gear, inventory } });
+    open('Rod');
+    fireEvent.click(button('Rod: charge 3 of 3'));
+    expect(live.setCharges).toHaveBeenCalledWith(0, 'Rod', 1);
+    open('Staff');
+    expect(panel.textContent).toContain('20/20');
+    expect(panel.querySelector('[data-recharge-tag]')).toBeNull();
+    open('Greatsword');
+    expect(screen.queryByRole('combobox', { name: 'Quantity of Greatsword' })).toBeNull();
+  });
+
+  it('puts a heart after a healing potion\'s dice', () => {
+    show({ data: { ...gear, inventory: [{ name: 'Potion of Healing', useRoll: '2d4+2', heals: true, consumable: true }] } });
+    expect(screen.getByRole('img', { name: 'Healing' })).toBeTruthy();
+  });
+
+  it('keeps five equal coin tiles, electrum too, and stacks them for a large sum', () => {
+    const live = fake();
+    const panel = show({ live, data: { ...gear, currency: { pp: 0, gp: 98765, ep: 0, sp: 8, cp: 4 } } });
+    expect(button('Change electrum coins, 0 now')).toBeTruthy();
+    expect(panel.querySelector('[data-purse="stacked"]')!.children).toHaveLength(5);
+    expect(button('Change gold coins, 98765 now').textContent).toContain('98.765');
   });
 
   it('adds and spends coins in two steps, never more than are held', () => {

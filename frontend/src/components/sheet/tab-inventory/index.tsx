@@ -7,8 +7,9 @@
  */
 
 import { useContext, useState, type FC, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hand, Plus, ShieldHalf, Sparkles, Sword, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Hand, Heart, Plus, ShieldHalf, Sparkles, Sword, Weight } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -23,6 +24,7 @@ import { metaNodes, useLibrarySources } from '@/components/campaign/LibraryRow';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
+import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import AutomationHint from '@/components/ui/AutomationHint';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -36,20 +38,20 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { equipProficiency } from '@/utils/equipProficiency';
-import { readFeatureUses } from '@/utils/featureEntries';
+import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
-import { carriedSymbol, itemDisplayName, itemSourceTitle } from '@/utils/libraryRowContent';
+import { carriedSymbol, itemDisplayName, itemSourceTitle, type MetaPart } from '@/utils/libraryRowContent';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { statTerms } from '@/utils/rules/effects';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax } from '@/utils/rules/fifthEdition';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice, takeOffQuestion } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import type { TabProps } from '../types';
-import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, weaponOf, type GroupId, type Spot } from './model';
+import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponOf, type GroupId, type Spot } from './model';
 
 type Linked = ItemSummary | null | undefined;
 
@@ -60,6 +62,31 @@ const COINS: Array<{ key: Coin; name: string }> = [
   { key: 'pp', name: 'platinum' }, { key: 'gp', name: 'gold' }, { key: 'ep', name: 'electrum' }, { key: 'sp', name: 'silver' }, { key: 'cp', name: 'copper' },
 ];
 const key = (name: string) => name.trim().toLowerCase();
+
+/** A healing item's dice carry the sketch's green heart (rules §5 "Dice terms"). */
+function partNodes(row: InventoryItem, parts: MetaPart[]): ReactNode[] {
+  return metaNodes(parts).map((node, i) => (row.heals && parts[i].text === row.useRoll
+    ? <span className="whitespace-nowrap">{node}<Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></span>
+    : node));
+}
+
+/** An item's charges as the sketch's dots, the ones left first: pressed, a dot spends it and those after it, or gives it back. */
+function ChargeDots({ name, uses, onSet }: { name: string; uses: FeatureUses; onSet: (used: number) => void }) {
+  return (
+    <span role="group" aria-label={`${name} charges`} className="inline-flex flex-wrap items-center gap-1.5">
+      {Array.from({ length: uses.max }, (_, i) => {
+        const left = i < uses.max - uses.used;
+        return (
+          <button key={i} type="button" aria-pressed={!left} aria-label={`${name}: charge ${i + 1} of ${uses.max}`}
+            onClick={() => onSet(left ? uses.max - i : uses.max - i - 1)}
+            // The finger's target is the dot's share of the row (16 by 34 px), as a slot head's dots are.
+            className={cn('relative block size-2.5 min-h-0! min-w-0! rounded-full after:absolute after:-inset-x-[3px] after:-inset-y-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand',
+              left ? 'bg-brand' : 'shadow-[inset_0_0_0_1.5px_rgb(var(--rgb-ink)/0.3)]')} />
+        );
+      })}
+    </span>
+  );
+}
 
 /** The library's text of a linked item, under the same query key as the old row's, so both read it once. */
 function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemSummary }) {
@@ -73,9 +100,11 @@ function ItemText({ campaignId, item }: { campaignId: string | null; item: ItemS
 function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: SheetLive }) {
   const [picked, setPicked] = useState<Coin | null>(null);
   const [text, setText] = useState('');
-  // Electrum has a tile only where the sheet holds some: the sketch's purse has four.
-  const coins = COINS.filter((c) => c.key !== 'ep' || (currency.ep ?? 0) > 0);
-  const coin = live && coins.find((c) => c.key === picked);
+  // All five always, electrum too, so the first one can be entered. Five equal tiles leave a number beside its coin room
+  // for two figures at 360 px: from three on, every tile stacks them, so none wraps to a line of its own.
+  const stacked = COINS.some((c) => (currency[c.key] ?? 0) >= 100);
+  const tile = stacked ? 'h-16 min-w-0 flex-col gap-1.5 px-0!' : 'h-11 min-w-0 gap-1.5 px-0!';
+  const coin = live && COINS.find((c) => c.key === picked);
   const typed = wholeNumber(text);
   const change = (by: number) => {
     live!.changeCoins(coin!.key, by);
@@ -83,22 +112,22 @@ function Purse({ currency, live }: { currency: FifthEditionCurrency; live?: Shee
   };
   return (
     <div>
-      {/* Equal tiles that wrap rather than let a large sum run into its neighbour. */}
-      <div className="flex flex-wrap gap-2">
-        {coins.map(({ key: id, name }) => {
+      <div className="grid grid-cols-5 gap-2" data-purse={stacked ? 'stacked' : 'beside'}>
+        {COINS.map(({ key: id, name }) => {
           const amount = currency[id] ?? 0;
           const inside = (
             <>
               <span aria-hidden="true" className="flex"><UnitCoin coin={id} size={24} /></span>
-              <span className={cn('text-base font-bold tabular-nums', CAP)}>{amount}</span>
+              {/* From five digits a point between thousands, whatever the locale. */}
+              <span className={cn('text-base font-bold tabular-nums', CAP)}>{amount >= 10_000 ? amount.toLocaleString('de-DE') : amount}</span>
             </>
           );
           return live ? (
             <Button key={id} type="button" variant="soft" aria-expanded={picked === id} aria-label={`Change ${name} coins, ${amount} now`}
-              className={cn('h-11 min-w-fit flex-1 basis-0 gap-2 px-2!', picked === id && 'bg-fill-on! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}
+              className={cn(tile, picked === id && 'bg-fill-on! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}
               onClick={() => { setText(''); setPicked(picked === id ? null : id); }}>{inside}</Button>
           ) : (
-            <div key={id} role="img" aria-label={`${amount} ${name} coins`} className="flex h-11 min-w-fit flex-1 basis-0 items-center justify-center gap-2 rounded-[10px] bg-fill px-2 text-ink">{inside}</div>
+            <div key={id} role="img" aria-label={`${amount} ${name} coins`} className={cn('flex items-center justify-center rounded-[10px] bg-fill text-ink', tile)}>{inside}</div>
           );
         })}
       </div>
@@ -148,6 +177,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const areaCampaign = useContext(SpellAreaCampaign);
   const sources = useLibrarySources(campaignId);
   // Suggest's question under a Place select, a Use that asks for its charge, a Cast that does.
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [askingPlace, setAskingPlace] = useState<{ index: number; spot: Spot } | null>(null);
   const [askingUse, setAskingUse] = useState<number | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; spell: ItemSpell } | null>(null);
@@ -224,19 +254,24 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const rarity = link?.rarity ?? row.rarity;
     if (rarity) out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Rarity', value: <span className="capitalize">{rarity}</span> });
     if (weapon) {
+      // The sketch's facts carry the 14 px damage symbol, rows the 18 px one.
+      const factDice = (text: string, damageType?: MetaPart['damageType']) => <span className="[&_[role=img]>svg]:size-3.5!">{metaNodes([{ text, damageType }])[0]}</span>;
       // The sheet's own attack of the same name carries the modifier.
       const attack = attackOf(row.name)?.damageRoll?.trim();
       const damage = attack && DICE.test(attack) ? attack : fact?.text;
       const bonus = /\s*[+-]\s*\d+$/.exec(damage ?? '')?.[0] ?? '';
-      if (damage) out.push({ icon: <Sword aria-hidden="true" />, label: 'Damage', value: metaNodes([{ text: damage, damageType: fact?.damageType }])[0] });
-      if (weapon.versatile) out.push({ icon: <Hand aria-hidden="true" />, label: 'Versatile', value: metaNodes([{ text: `${weapon.versatile}${bonus}`, damageType: fact?.damageType }])[0] });
+      if (damage) out.push({ icon: <Sword aria-hidden="true" />, label: 'Damage', value: factDice(damage, fact?.damageType) });
+      if (weapon.versatile) out.push({ icon: <Hand aria-hidden="true" />, label: 'Versatile', value: factDice(`${weapon.versatile}${bonus}`, fact?.damageType) });
     } else if (fact && /^AC | AC$/.test(fact.text)) {
       out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: fact.text.replace(/^AC | AC$/g, '') });
     }
     if (showWeight && row.weight) out.push({ icon: <Weight aria-hidden="true" />, label: 'Weight', value: pounds(rowWeight(row)) });
     const charges = readFeatureUses(row.charges);
     if (charges) {
-      out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Charges', value: live ? <UsePips name={row.name} noun="charge" uses={charges} onSet={(used) => live.setCharges(index, row.name, used)} /> : chargesLeft(row) });
+      out.push({ icon: <Sparkles aria-hidden="true" />, label: 'Charges', value: !live ? chargesLeft(row) : charges.max <= 10
+        ? <ChargeDots name={row.name} uses={charges} onSet={(used) => live.setCharges(index, row.name, used)} />
+        // The Recharge line says when, so the stepper carries no "Dawn" of its own.
+        : <UsePips name={row.name} noun="charge" uses={{ ...charges, recharge: 'none' }} onSet={(used) => live.setCharges(index, row.name, used)} /> });
       const rolled = row.charges?.rechargeRoll;
       const when = charges.recharge === 'dawn' ? 'dawn' : `a ${charges.recharge} rest`;
       out.push({ icon: <FlameKindling aria-hidden="true" />, label: 'Recharge', value: <span>{rolled ? metaNodes([{ text: rolled }])[0] : 'All charges'} at {when}</span> });
@@ -281,32 +316,21 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       if (spot.pick && live!.equipSlots === 'suggest' && pickConflict(inventory, spot.place, spot.from, spot.pick)) setAskingPlace({ index, spot });
       else live!.pickEquipment(spot.place, spot.from, spot.pick);
     };
-    const asked = askingPlace?.index === index ? askingPlace.spot : null;
-    const conflict = asked ? pickConflict(inventory, asked.place, asked.from, asked.pick) : null;
-    const countedHere = !!live?.setItemQuantity && !quantityInRow(row, link, attacks);
     const notes = row.notes && (link ? row.notes : noSemicolons(row.notes));
     const all = [
       // The text stands here, not in `details.text`: the shared row puts that in a <p>, which the library's Markdown may not be in.
       (notes || link) && <div key="text">{notes && <p>{notes}</p>}{link && <ItemText campaignId={campaignId} item={link} />}</div>,
       live && spots.length > 0 && (
         <div key="place" className="flex items-center justify-between gap-3">
-          <span className={CAP}>Place</span>
-          <Select aria-label={`Place of ${name}`} value={current} note={live.equipFoot?.(footKinds(spots, inventory))} onChange={(e) => choose(e.target.value)} className="w-auto text-sm">
+          <span className={cn(CAP, 'font-semibold')}>Place</span>
+          <Select aria-label={`Place of ${name}`} value={current} note={live.equipFoot?.(footKinds(spots, inventory))}
+            optionLine={(value) => {
+              const spot = spots.find((s) => s.value === value);
+              return spot?.pick ? takeOffCost(inventory, pickConflict(inventory, spot.place, spot.from, spot.pick), live.equipFoot) : undefined;
+            }}
+            onChange={(e) => choose(e.target.value)} className="-mr-2 w-auto text-sm text-ink-secondary! [&_svg]:size-3.5!">
             {spots.map((spot) => <option key={spot.value} value={spot.value}>{spot.label}</option>)}
           </Select>
-        </div>
-      ),
-      conflict && (
-        <div key="ask" role="group" aria-label={`Place of ${name}`} data-equip-confirm="" className="flex flex-wrap items-center gap-2">
-          <p role="alert" className="w-full">{takeOffQuestion(conflict)}</p>
-          <Button variant="soft-accent" onClick={() => { setAskingPlace(null); live!.pickEquipment(asked!.place, asked!.from, asked!.pick, true); }}>{conflict.takeOff.length ? 'Take off' : 'One hand'}</Button>
-          <Button variant="soft" onClick={() => setAskingPlace(null)}>Cancel</Button>
-        </div>
-      ),
-      countedHere && (
-        <div key="quantity" className="flex items-center justify-between gap-3">
-          <span className={CAP}>Quantity</span>
-          <QuantitySelect value={quantity} onChange={(n) => live!.setItemQuantity!(index, name, n)} aria-label={`Quantity of ${name}`} />
         </div>
       ),
       askingUse === index && <SpendAsk key="ask-use" count={1} onBack={() => setAskingUse(null)} onAnswer={(spend) => { setAskingUse(null); live!.useItem(index, name, 1, spend); }} />,
@@ -355,7 +379,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       <span className="flex items-center gap-2">
         {use && <SheetRowButton aria-label={use.label} aria-expanded={use.opens ? open : undefined} onClick={use.press}>Use</SheetRowButton>}
         {counted && (live?.setItemQuantity
-          ? <span className="slot-quantity"><QuantitySelect value={quantity} onChange={(n) => live.setItemQuantity!(index, name, n)} aria-label={`Quantity of ${name}`} /></span>
+          ? <span className="slot-quantity mr-[calc(.25rem_-_.5rem_-_var(--chevron-ink-in))]! [&_[role=combobox]]:font-semibold! [&_[role=combobox]_svg]:size-3.5!"><QuantitySelect value={quantity} onChange={(n) => live.setItemQuantity!(index, name, n)} aria-label={`Quantity of ${name}`} /></span>
           : <span className="text-base font-semibold text-ink tabular-nums">{quantity}</span>)}
       </span>
     );
@@ -366,7 +390,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         tone={DRINKABLE.test(name) || link?.kind === 'potion' ? 'helps' : undefined}
         title={itemDisplayName(name)}
         warnings={warningsOf(group, index)}
-        parts={metaNodes(rowParts(group, inventory, index, link, { showWeight, open }))}
+        parts={partNodes(row, rowParts(group, inventory, index, link, { showWeight, open }))}
         dim={core.onOwnPage && group !== 'carried'}
         trailing={trailing || undefined}
         open={open}
@@ -382,9 +406,40 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
 
   const attunable = live ? inventory.flatMap((row, index) => (row.requiresAttunement && !row.attuned ? [index] : [])) : [];
 
+  /** Suggest's question, at the sheet's foot (sketch bogen-offen 3): what no longer fits, what that costs, take off or not. */
+  const asking = (): ReactNode => {
+    if (!askingPlace || !live) return null;
+    const { index, spot } = askingPlace;
+    const row = inventory[index];
+    const conflict = row && pickConflict(inventory, spot.place, spot.from, spot.pick);
+    if (!conflict) return null;
+    const line = takeOffCost(inventory, conflict, live.equipFoot) ?? (conflict.oneHand && `The ${conflict.oneHand.name} is then held in one hand.`);
+    const bar = (
+      <div role="group" aria-label={`Place of ${row.name}`} data-equip-confirm="" className="sticky bottom-0 z-20 flex flex-none flex-col gap-4 border-t border-hairline bg-fill p-4">
+        <div className="flex items-center gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary [&>svg]:size-5">
+            <SymbolGlyph src={carriedSymbol(row, linked[index]).src} />
+          </span>
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <p role="alert" className={cn(CAP, 'text-base font-semibold text-ink')}>{`${conflict.reason[0].toUpperCase()}${conflict.reason.slice(1)}`}</p>
+            {line && <p className={cn(CAP, 'text-sm text-ink-muted')}>{line}</p>}
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="primary" className="rounded-[10px]! text-sm! font-semibold!" onClick={() => { setAskingPlace(null); live.pickEquipment(spot.place, spot.from, spot.pick, true); }}>
+            {conflict.takeOff.length ? `Take off ${conflict.takeOff.map((t) => t.name).join(' and ')}` : 'One hand'}
+          </Button>
+          <Button variant="soft" className="bg-fill-on!" onClick={() => setAskingPlace(null)}>Cancel</Button>
+        </div>
+      </div>
+    );
+    const foot = root?.closest('[role=tabpanel]')?.parentElement;
+    return foot ? createPortal(bar, foot) : bar;
+  };
+
   return (
-    // A row's title is a button: as an inline block, a name over two lines would grow up into the row above.
-    <div data-inventory-tab="" className="[&_.row-title>button]:block [&_.row-title>button]:[text-box:trim-both_cap_alphabetic]">
+    // An opened row's box is ink of its own: the sketch keeps 16 px from a head's words to it and 28 px from it to the next head.
+    <div ref={setRoot} data-inventory-tab="" className="[&_.group-head+[data-open]]:mt-4 [&_[data-open]:last-child]:mb-7">
       {core.onOwnPage && core.held && <Hint>{`Worn and held items are out of use until you revert from ${core.held.name}.`}</Hint>}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && 'mt-3')}>{live?.equipNote}</p>
       {!inventory.length && <Hint className="mt-4">No items.</Hint>}
@@ -451,6 +506,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       <RowGroup as="div" title="Purse">
         <Purse currency={data.currency ?? { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }} live={live} />
       </RowGroup>
+      {asking()}
     </div>
   );
 };
