@@ -14,7 +14,7 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { RiderOption } from '@/utils/featureBlocks';
 import { castLevels, spendsOnCast } from '@/utils/sheetMechanics';
 import { riderDamage } from '@/utils/rules/fifthEdition';
-import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
+import { RIDER_OFF_NO_TARGET, UNARMED_STRIKE, attackIgnores, attackReach, readDamageType, sneakWeaponOf, type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier } from '@/utils/rules/effects';
 import { attackFacts } from '@/utils/sheetAttacks';
 import { effectLeft } from '@/utils/effectView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -75,11 +75,18 @@ export function attackGlyph(name: string, index: number | undefined, inventory: 
 
 export interface DamageLine { roll: string; label?: string; type?: string }
 
+/** A damage typed with its type word ("1d8 + 3 slashing", as old sheets have it): the dice roll and the word is the symbol. */
+function typed(text: string, type: string | undefined): { roll: string; type?: string } {
+  const m = /^(.*?\S)\s+([a-z]+)(?:\s+damage)?$/i.exec(text.trim());
+  const word = m && readDamageType(m[2]);
+  return word && diceExpressionProblem(m[1]!) === null ? { roll: m[1]!, type: type || word } : { roll: text.trim(), type };
+}
+
 /** The attack's damage lines: its own, then the named ones (two-handed, thrown, extra dice). */
 export function damageLines(attack: Pick<FifthEditionAttack, 'damageRoll' | 'damageType' | 'additionalDamage'>): DamageLine[] {
   return [
-    ...(attack.damageRoll ? [{ roll: attack.damageRoll, type: attack.damageType }] : []),
-    ...(attack.additionalDamage ?? []).filter((e) => e.damageRoll?.trim()).map((e) => ({ roll: e.damageRoll!.trim(), label: e.label?.trim() || 'Alternate', type: e.damageType })),
+    ...(attack.damageRoll ? [typed(attack.damageRoll, attack.damageType)] : []),
+    ...(attack.additionalDamage ?? []).filter((e) => e.damageRoll?.trim()).map((e) => ({ label: e.label?.trim() || 'Alternate', ...typed(e.damageRoll!, e.damageType) })),
   ];
 }
 

@@ -89,8 +89,8 @@ const part: DevPart = {
       props: live({ concentrationCheck: { dc: 10, damage: 9, spell: 'Bless' } }), content: TABS,
     },
     {
-      id: 'proposal', title: 'A death save to accept', character: down('proposal', 1, 1),
-      props: live({ deathSave: { ...DEV_LIVE.deathSave, due: true, pending: { text: 'Rolled 14: 1 success. Apply it?', title: '14 is a success', line: 'Death save, rolled by hand.', accept: () => {} } } }), content: TABS,
+      id: 'proposal', title: 'A death save to accept', character: down('proposal', 1, 2),
+      props: live({ deathSave: { ...DEV_LIVE.deathSave, due: true, own: true, pending: { text: 'Rolled 14: 1 success. Apply it?', title: '14 is a success', line: 'Death save, rolled by hand.', accept: () => {} } } }), content: TABS,
     },
     { id: 'heal', title: 'A potion to take', character: paladin('heal', { hp: { current: 20, maximum: 44, temporary: 0 } }), props: live({ pendingHeal: { item: 'Potion of Healing', amount: 7 } }), content: TABS },
   ],

@@ -11,5 +11,7 @@ export const ON_BRAND = 'text-on-brand';
 export const INK = '[text-box:trim-both_cap_alphabetic]';
 /** A row as high as its capitals, its symbol overhanging: for a symbol beside a word. */
 export const INK_ROW = 'flex h-[1cap] items-center';
+/** The big head's ink for the word at 0 hit points. */
+export const WORD_TONE = { Dying: 'text-ring-harm', Stable: 'text-info-ink', Dead: 'text-ink-muted' } as const;
 /** The hover fill and focus ring of a value that can be pressed; the 44 px tap area comes from `hit-44`. */
 export const PRESS = 'hit-44 rounded-lg outline-hidden transition-colors hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand';

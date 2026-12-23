@@ -45,7 +45,7 @@ const LEVEL = '-mr-1 w-auto gap-1.5! pl-2! pr-1! text-sm text-ink-secondary [&>s
 const EMPTY_SLOT = <span aria-hidden="true" className="h-11 w-18 shrink-0" />;
 const INSPIRATION_WORD = { advantage: 'Advantage', reroll: 'Reroll', both: 'Advantage or reroll' } as const;
 
-/** The spell's own glyph (pages/dev/sheet/ring.tsx draws the sample rows the same way). */
+/** The spell's own glyph. */
 function SpellGlyph({ spec: { icon: Icon, src, damage } }: { spec: SpellSymbolSpec }) {
   if (Icon) return <Icon aria-hidden="true" />;
   if (damage) return <DamageTypeIcon type={damage} size={20} />;

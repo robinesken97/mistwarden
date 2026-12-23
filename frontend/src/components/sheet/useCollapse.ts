@@ -2,7 +2,7 @@
 /**
  * The head's one-line form. A scrolled body collapses it, the top or a press opens it again; under 800 px of sheet
  * height Inventory, Spells and Effects start collapsed (bogen-final README). Each tab keeps its own state and scroll.
- * `hold` keeps it open on every tab: what only the open head has (death saves, the form's switch) must stay in sight.
+ * `hold` keeps it open on every tab: what only the open head has (the form's switch, the hit point panel) must stay in sight.
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from 'react';

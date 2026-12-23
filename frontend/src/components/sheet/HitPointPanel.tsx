@@ -74,8 +74,8 @@ function Panel({ live, core, name, onClose }: { live: SheetLive; core: SheetCore
           onChange={(e) => { setText(e.target.value); setError(null); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); apply('damage', n); } }}
           className="h-11 min-w-0 rounded-[10px] border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand" />
-        <Button variant="soft" className="px-1!" onClick={() => apply('damage', n)}>Damage</Button>
-        <Button variant="soft" className="px-1!" onClick={() => apply('heal', n)}>Heal</Button>
+        <Button variant="soft" className="px-1!" disabled={n === null || n < 1} onClick={() => apply('damage', n)}>Damage</Button>
+        <Button variant="soft" className="px-1!" disabled={n === null || n < 1} onClick={() => apply('heal', n)}>Heal</Button>
         <Button variant="soft" className="px-0!" aria-label="More for the hit points" title="More for the hit points." aria-haspopup="menu" aria-expanded={!!menu}
           onMouseDown={menu ? (e) => e.stopPropagation() : undefined}
           onClick={(e) => {

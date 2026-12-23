@@ -26,7 +26,7 @@ describe('the sheet menu', () => {
     expect(level).not.toHaveBeenCalled();
   });
 
-  it('gives the GM undo, XP and Inspiration, and a viewer only the notes', () => {
+  it('gives the GM undo, XP and Inspiration, and a viewer no menu', () => {
     const inspire = vi.fn();
     render(<Sheet content={NONE} character={character({ ...aldric, inspiration: false, experiencePoints: 6500, levelUps: [{}] })} live={lives({ awardXp: vi.fn() })}
       advancement="xp" onUndoLevelUp={() => {}} onAdjustInspiration={inspire} />);
@@ -35,9 +35,10 @@ describe('the sheet menu', () => {
     press(/Give Inspiration/);
     expect(inspire).toHaveBeenCalledWith(1);
     cleanup();
-    render(<Sheet content={NONE} character={character()} />);
-    menu();
-    expect(entries()).toEqual(['Notes']);
+    const viewed = render(<Sheet content={NONE} character={character()} />);
+    expect(screen.queryByRole('button', { name: 'Sheet menu' })).toBeNull();
+    fireEvent.contextMenu(viewed.container.querySelector('[data-sheet-head]')!);
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('keeps in a form only what is not the own sheet\'s', () => {
@@ -108,7 +109,7 @@ describe('the sheet menu', () => {
   });
 
   it('shows the notes the old sheet kept, the portrait large on a press', () => {
-    render(<Sheet content={NONE} character={character({ ...aldric, portraitUrl: '/p.png', appearance: { age: '34' }, playerName: 'Ann', backstory: 'Sworn to the order.' })} />);
+    render(<Sheet content={NONE} character={character({ ...aldric, portraitUrl: '/p.png', appearance: { age: '34' }, playerName: 'Ann', backstory: 'Sworn to the order.' })} onRoll={vi.fn()} />);
     menu(); press(/Notes/);
     const dialog = screen.getByRole('dialog', { name: 'Notes' });
     expect(dialog).toHaveTextContent('Age34');

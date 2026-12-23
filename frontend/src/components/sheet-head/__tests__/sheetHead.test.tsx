@@ -135,6 +135,12 @@ it('leaves out the maximum and its bar where it is unknown', () => {
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
+it('says the state at 0 hit points where the bar is', () => {
+  render(<HeadShrunk name="Maren of the Marsh" hp={{ current: 0, max: 31, word: 'Dying' }} onOpen={() => {}} />);
+  expect(screen.getByRole('img', { name: 'Hit points 0, of 31, Dying' }).textContent).toBe('0 / 31Dying');
+  expect(screen.queryByRole('progressbar')).toBeNull();
+});
+
 it('leaves out what a viewer has no numbers for', () => {
   const { container } = render(<><HeadName name="Stranger" type={[]} /><HeadAbilities /></>);
   expect(container).toHaveTextContent(/^Stranger$/);

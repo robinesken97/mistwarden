@@ -131,6 +131,14 @@ describe('Attacks', () => {
     expect(screen.getByText('Longbow')).toBeTruthy();
   });
 
+  it('takes the damage type out of an old sheet\'s typed damage: the dice roll, the word is the symbol', async () => {
+    draw({ start: sheetOf({ attacks: [{ name: 'Club', attackBonus: 5, damageRoll: '1d8 + 3 slashing damage', damageType: '', range: 5 }] }) });
+    await userEvent.click(button(/^Roll Club: damage 1d8 ?\+ ?3$/));
+    expect(roll.damage.mock.calls[0]![0]).toBe('1d8 + 3');
+    expect(roll.damage.mock.calls[0]![2]).toEqual([{ expression: '1d8 + 3', type: 'slashing' }]);
+    expect(screen.queryByText(/slashing damage/)).toBeNull();
+  });
+
   it('marks an off-hand attack on its ring and keeps the words off its line', () => {
     draw({ start: sheetOf({ classes: [{ name: 'Rogue', level: 3 }], inventory: [{ name: 'Shortsword', equipped: true }, { name: 'Dagger', equipped: true }] }) });
     expect(screen.getByText('Dagger (Off-hand)')).toBeTruthy();

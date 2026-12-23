@@ -71,13 +71,17 @@ export default function Sheet({ content, onOpenLarge, ...props }: Props) {
   if (!seen.has(tab)) setSeen(new Set([...seen, tab]));
   const [hpOpen, setHpOpen] = useState(false);
   // Down or in a form, and with the hit point panel open, the head stays whole.
-  const whole = !!core.down || !!core.held || hpOpen;
-  const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab, whole);
+  const pinned = !!core.held || hpOpen;
+  const { root, head: headBox, body, collapsed, onScroll, open } = useCollapse(tab, pinned);
+  // In a form, with the hit point panel open and at 0 hit points the full head scrolls with the sheet where it is too tall.
+  const whole = !collapsed && (pinned || !!core.down);
+  const viewOnly = !props.onRoll && !props.live;
   const { ref: fadeRef, more } = useScrollMore<HTMLDivElement>(body, 'y');
   const id = useId();
 
   const [dialog, setDialog] = useState<SheetWindow | null>(null);
-  const menu = <SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} />;
+  // Someone who only looks has no "..." (bogen-zustaende 7).
+  const menu = viewOnly ? undefined : <SheetMenu props={props} core={core} head={head} onWindow={setDialog} onOpenLarge={onOpenLarge} />;
   const headTabs = tabs.map((t) => ({ id: t.id, label: t.label, icon: TAB_ICON[t.id], ...(t.badge && { badge: Number(t.badge) }) }));
   const ac = head.facts.find((f) => f.id === 'ac')?.figure;
   // In a form the hit points that can be changed are the form's: where they are not pressable here, they say where.
@@ -92,13 +96,13 @@ export default function Sheet({ content, onOpenLarge, ...props }: Props) {
       <SheetWindows window={dialog} props={props} core={core} head={head} onClose={() => setDialog(null)} />
       {collapsed ? (
         <div onContextMenu={openMenu}>
-          <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={!props.onRoll && !props.live} />
+          <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} viewOnly={viewOnly} />
         </div>
       ) : (
         // A press right after the hit point panel closes is its second tap, not a press on what moved up (justShown).
         <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden" onClickCapture={holdEarlyPress} onContextMenu={openMenu}>
           <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu}
-            {...(!props.onRoll && !props.live && { pill: 'View only' })} />
+            {...(viewOnly && { pill: 'View only' })} />
           <FormSwitch props={props} core={core} onPage={showPage} />
           {head.hp && (
             <Hinted hint={hpHint}>
@@ -121,7 +125,7 @@ export default function Sheet({ content, onOpenLarge, ...props }: Props) {
         </div>
       )}
       <HeadTabs id={id} tabs={headTabs} active={tab} onSelect={setTab} flush={collapsed} />
-      <div ref={fadeRef} onScroll={onScroll} {...sheetTabPanel(id, tab)} className={cn(whole ? 'min-h-48' : 'min-h-0', 'flex-1 overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' }))}>
+      <div ref={fadeRef} onScroll={onScroll} {...sheetTabPanel(id, tab)} className={cn(!whole ? 'min-h-0' : pinned ? 'min-h-48' : 'min-h-12', 'flex-1 overflow-y-auto px-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden', scrollFade(more, { axis: 'y' }))}>
         {/* A tab once shown stays, so what it holds (a search, a folded group) is still there. */}
         {tabs.filter((t) => seen.has(t.id)).map((t) => {
           const Body = content?.[t.id] ?? TABS[t.id];
@@ -148,8 +152,10 @@ function openMenu(e: MouseEvent<HTMLElement>) {
   const target = e.target as Element;
   // A menu or a window drawn on <body> sends its events up here too: only what stands in the head counts.
   if (!e.currentTarget.contains(target) || target.closest('[data-roll], input, textarea, a')) return;
+  const menu = e.currentTarget.querySelector<HTMLElement>('[data-sheet-menu]');
+  if (!menu) return;
   e.preventDefault();
-  e.currentTarget.querySelector<HTMLElement>('[data-sheet-menu]')?.click();
+  menu.click();
 }
 
 /** A value that rolls: its menu's data for a right click or a long press, and the roll on a click. */

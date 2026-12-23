@@ -81,7 +81,14 @@ describe('the hit point panel', () => {
     render(<Sheet character={down()} live={live({ hitPoints })} />);
     open();
     expect(screen.queryByLabelText('Rolled d20')).toBeNull();
-    fireEvent.click(button('Damage'));
+    const off = () => ['Damage', 'Heal'].map((name) => (button(name) as HTMLButtonElement).disabled);
+    expect(off()).toEqual([true, true]);
+    amount('0');
+    expect(off()).toEqual([true, true]);
+    amount('2');
+    expect(off()).toEqual([false, false]);
+    amount('');
+    fireEvent.keyDown(screen.getByLabelText('Amount'), { key: 'Enter' });
     expect(screen.getByRole('alert').textContent).toBe('Enter a whole number, 1 or more.');
     expect(hitPoints).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('switch', { name: 'Critical hit' }));
@@ -231,30 +238,38 @@ describe('a form and a revival, second round', () => {
 
   const fight = (turnId: string) => act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: true, turnId, combatants: [{ id: 'c1', characterId: aldricId }] as never } })));
   const noFight = () => act(() => useGameStore.setState((st) => ({ combat: { ...st.combat, active: false, turnId: undefined as never, combatants: [] } })));
-  const state = (deathSave: Live['deathSave']) => live({ deathSave, death: { stabilize: vi.fn(), revive: vi.fn() } });
+  const state = (deathSave: Live['deathSave'], more: Partial<Live> = {}) => live({ deathSave, death: { stabilize: vi.fn(), revive: vi.fn() }, ...more });
   const rolled = { text: 'Rolled 14: 1 success. Apply it?', title: '14 is a success', line: 'Death save, rolled by hand.', accept: vi.fn() };
   const due = { due: true, own: true, roll: vi.fn(), rollByHand: vi.fn(), pending: null, dismiss: vi.fn() };
   const d20 = () => screen.getByLabelText('Rolled d20') as HTMLInputElement;
 
   it('keeps the owner\'s roll controls in place and off while a rolled d20 waits, in the turn and after it', () => {
     fight('t1');
+    const toggle = vi.fn();
     const view = render(<Sheet character={down()} live={state(due)} />);
     fireEvent.change(d20(), { target: { value: '14' } });
     fireEvent.click(button('I rolled it'));
-    view.rerender(<Sheet character={down()} live={state({ ...due, due: false, pending: rolled })} />);
+    view.rerender(<Sheet character={down()} live={state({ ...due, due: false, pending: rolled }, { toggleDeathSave: toggle })} />);
     expect(d20().value).toBe('14');
     expect(screen.getByText('14 is a success')).toBeTruthy();
-    const off = () => [button('Death save'), button('I rolled it'), d20()].map((el) => (el as HTMLButtonElement).disabled);
-    expect(off()).toEqual([true, true, true]);
+    // Off but still there and focusable, so that the reason is reachable.
+    const off = () => [button('Death save'), button('I rolled it'), d20(), button('Failures: 3 of 3')].map((el) => el.getAttribute('aria-disabled'));
+    expect(off()).toEqual(['true', 'true', 'true', 'true']);
+    for (const el of [button('Death save'), button('I rolled it'), d20(), button('Failures: 3 of 3')]) expect(el).toHaveAccessibleDescription('Accept or dismiss the roll first.');
     fireEvent.click(button('Death save'));
+    fireEvent.click(button('I rolled it'));
+    fireEvent.click(button('Failures: 3 of 3'));
+    fireEvent.keyDown(d20(), { key: 'Enter' });
     expect(due.roll).not.toHaveBeenCalled();
+    expect(due.rollByHand).toHaveBeenCalledTimes(1);
+    expect(toggle).not.toHaveBeenCalled();
     expect((button('Stabilize') as HTMLButtonElement).disabled).toBe(false);
     fight('t2');
     expect(d20().value).toBe('');
-    expect(off()).toEqual([true, true, true]);
+    expect(off()).toEqual(['true', 'true', 'true', 'true']);
     // The character's next turn, the proposal still open: still off.
     view.rerender(<Sheet character={down()} live={state({ ...due, pending: rolled })} />);
-    expect(off()).toEqual([true, true, true]);
+    expect(off()).toEqual(['true', 'true', 'true', 'true']);
     noFight();
   });
 
