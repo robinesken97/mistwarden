@@ -179,7 +179,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
           <div role="group" aria-label="Show spells" className={cn('flex min-w-0 flex-1', SEGMENT_TRACK)}>
             {FILTERS.map(([value, label]) => (
               <button key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
-                className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5 px-1!', value === 'all' && 'min-w-10!', filter === value ? cn(SEGMENT_ON, 'bg-brand-ink/22! [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
+                className={cn(SEGMENT_BUTTON, 'flex-auto gap-1.5 px-1!', filter === value ? cn(SEGMENT_ON, 'bg-brand-ink/22! [&_svg]:text-brand-ink') : SEGMENT_OFF)}>
                 {value !== 'all' && <TurnSymbol slot={value} size={16} className="@max-[21.5rem]:hidden" />}
                 <span className={SEGMENT_LABEL}>{label}</span>
               </button>
