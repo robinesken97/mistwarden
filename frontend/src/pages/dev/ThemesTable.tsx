@@ -47,7 +47,7 @@ const TAB = Q.get('tab') ?? 'party';
 const RAIL = Q.get('rail') ?? 'effects';
 const CELL = 70;
 // The wide layout's saved choice: the panel open, on Party or on the session panel the page names.
-localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'dice' && Q.get('tab') !== 'initiative' }));
+localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'log' && Q.get('tab') !== 'initiative' }));
 
 // The theme the app would paint: set before the first render, and again whenever the page's own ThemeProvider repaints it.
 const paintTheme = () => {
@@ -106,6 +106,21 @@ const SOCKET = new Proxy({}, {
 const stub = api as unknown as Record<string, unknown>;
 stub.getDiceRolls = async () => ({ rolls: [] });
 stub.listDiceMacros = async () => ({ macros: [] });
+// The Log's history: the same rolls and events, newest first, and two messages.
+stub.getCampaignLog = async () => {
+  const rolls = sampleRolls('gm');
+  const events = Object.values(sampleEvents('gm'));
+  const said = (id: string, userId: string, name: string, type: string, minutes: number, content: string) =>
+    ({ kind: 'message', message: { id, campaignId: CAMPAIGN_ID, userId, user: { id: userId, displayName: name }, type, content, metadata: null, createdAt: new Date(Date.now() - minutes * 60_000).toISOString() } });
+  const items = [
+    ...events.map((event) => ({ kind: 'event', event, rolls: rolls.filter((r) => r.combatEventId === event.id) })),
+    ...rolls.filter((r) => !r.combatEventId).map((roll) => ({ kind: 'roll', roll })),
+    said('m1', 'p2', 'Tomas', 'PLAYER', 9, 'Stay close. I take the bridge.'),
+    said('m2', 'dm', 'Arlo', 'GM', 8, 'Something moves under the planks.'),
+  ];
+  const at = (i: (typeof items)[number]) => ('roll' in i ? i.roll.timestamp : 'event' in i ? i.event.createdAt : i.message.createdAt);
+  return { items: items.sort((a, b) => (at(a) < at(b) ? 1 : -1)), pagination: { limit: items.length, hasMore: false, nextCursor: null } };
+};
 stub.getCharacter = async () => ({ character: { id: 'char-aria', data: { inspiration: false }, updatedAt: '' } });
 
 // The reads the panels make that panelHarness's server does not answer yet.
@@ -177,7 +192,7 @@ const seed = () => {
       })),
     },
   } as never);
-  useCombatEvents.setState({ events: TAB === 'dice' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
+  useCombatEvents.setState({ events: TAB === 'log' ? sampleEvents('gm') : {}, offers: Q.get('reaction') === '0' ? {} : { [OFFER.id]: OFFER } } as never);
 };
 
 function Inner() {
@@ -196,7 +211,9 @@ function Inner() {
     }, 600);
     // The tab on the left: Party is the saved choice, any other is pressed once the tabs have drawn.
     const press = TAB === 'party' ? 0 : window.setTimeout(() => {
-      [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label')?.toLowerCase().startsWith(TAB) || b.textContent?.trim().toLowerCase() === TAB)?.click();
+      const tab = [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.getAttribute('aria-label')?.toLowerCase().startsWith(TAB) || b.textContent?.trim().toLowerCase() === TAB);
+      // Pressing the tab already on show would fold the panel away (the Log is the tab a new visit opens).
+      if (tab?.getAttribute('aria-selected') !== 'true') tab?.click();
     }, 300);
     const rail = RAIL === 'none' ? 0 : window.setTimeout(() => {
       const names: Record<string, string> = { effects: 'Active effects', gm: 'DM tools' };

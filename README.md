@@ -74,7 +74,7 @@ The table shots show the built-in practice campaign, whose maps and pictures are
 - Two-factor authentication (TOTP), required for administrators.
 
 ### DM tools
-- Gallery pictures shown to chosen players; documents (PDF, Markdown, text) with a built-in PDF reader; notes in folders; chat and whispers.
+- Gallery pictures shown to chosen players; documents (PDF, Markdown, text) with a built-in PDF reader; notes in folders; messages and whispers in the log.
 - Sessions with start, pause, end and a recap for the players.
 - Campaign export and import as `.mistwarden` archives (without the gallery).
 - A practice campaign for every user with a sample of every feature, resettable; guided tours for DMs and players.

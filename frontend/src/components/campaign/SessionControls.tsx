@@ -256,7 +256,7 @@ export default function SessionControls() {
         {/* Paused hint */}
         {isPaused && (
           <Hint className="text-center">
-            Players can't move tokens. Their rolls from the Dice tab stay on their own screens; rolls from a sheet or a Roll menu still reach the table.
+            Players can't move tokens. Their rolls from the Log tab stay on their own screens; rolls from a sheet or a Roll menu still reach the table.
           </Hint>
         )}
 

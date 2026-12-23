@@ -166,7 +166,7 @@ export default function LogFootDev() {
         {/* The panel card's 1 px edge: what is inside is 2 px narrower than the panel. The list between is /dev/log/stream. */}
         <section className={`${width} border border-float-edge bg-surface`}>
           <PanelHeader
-            icon={WIDE_TAB_LOOKS.dice.icon}
+            icon={WIDE_TAB_LOOKS.log.icon}
             title="Log"
             subtitle="Rolls and messages"
             actions={<>

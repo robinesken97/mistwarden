@@ -1,8 +1,8 @@
 // ============================================
-// Whether a Dice panel's log is on the screen, so a roll made from
+// Whether the table's log is on the screen, so a roll made from
 // somewhere else (a character sheet) can say its result when it is not: on a
-// phone, where the sheet covers the table, or on a computer with the Dice
-// tab closed or the side column folded away. A log counts while the Dice tab
+// phone, where the sheet covers the table, or on a computer with the Log
+// tab closed or the side column folded away. A log counts while the Log tab
 // is the one open, the session panels are shown (the compact layout says
 // whether its sheet is open), and any part of the log is in the viewport. The
 // viewport alone is not enough: a closed tab is only invisible, and a closed
@@ -17,7 +17,7 @@ const onScreen = new Set<Element>();
 /** Whether any Dice log is on the screen now. */
 export function diceLogOnScreen(): boolean {
   const { sessionTab, sessionShown } = useGameStore.getState();
-  return sessionShown && sessionTab === 'dice' && onScreen.size > 0;
+  return sessionShown && sessionTab === 'log' && onScreen.size > 0;
 }
 
 /** Counts `ref`'s element as a Dice log while it is on the screen. */

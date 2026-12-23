@@ -145,8 +145,8 @@ describe('what a step asks for', () => {
   });
 
   it('covers what each tour promises', () => {
-    expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'area', 'session', 'display', 'end']);
-    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'dice', 'sheet', 'chat', 'end']);
+    expect(GM_TOUR.map((s) => s.id)).toEqual(['intro', 'map', 'grid', 'fog', 'walls', 'lights', 'tokens', 'assign', 'initiative', 'log', 'area', 'session', 'display', 'end']);
+    expect(PLAYER_TOUR.map((s) => s.id)).toEqual(['intro', 'token', 'log', 'sheet', 'end']);
   });
 });
 

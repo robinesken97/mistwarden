@@ -18,7 +18,7 @@ No technical knowledge required. Let's go.
    - [On a phone](#on-a-phone)
    - [The guided tour](#the-guided-tour)
    - [Leaving a campaign](#leaving-a-campaign)
-5. [Chat and Dice](#chat-and-dice)
+5. [The Log](#the-log)
    - [Rolling from your sheet](#rolling-from-your-sheet)
 6. [Moving Your Token](#moving-your-token)
    - [On a touch screen](#on-a-touch-screen)
@@ -154,8 +154,7 @@ This is the battle map. During a session, you'll see your token here and can mov
 
 ### The Other Tabs — Your Tools
 A tabbed panel — click a tab to switch between:
-- **Chat** — Talk to everyone (an unread badge shows on the tab when messages arrive while you're on another tab)
-- **Dice** — Roll your dice
+- **Log** — Talk to everyone and roll your dice (an unread badge shows on the tab when messages arrive while you're on another tab)
 - **Initiative** — See the turn order during combat
 - **Notes** — Your own private notes (see [Your Own Notes](#your-own-notes))
 - **Table** — The time of day and past sessions (the Live / Paused chip is in the top bar)
@@ -165,7 +164,7 @@ The top bar shows:
 - **Dashboard** (back), the campaign name, a **Live**, **Paused** or **Inactive** chip, and a sun icon when a time of day is set
 - A connection status, only while the page is connecting or disconnected, with **Retry**
 - **Keyboard shortcuts**, a keyboard icon on a wide screen (every key the map takes: see [Keyboard Shortcuts](#keyboard-shortcuts))
-- **⋯**, with **Tour** (a guided tour of your token, the dice, your character sheet and the chat: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**; on a tablet or phone it also holds **Keyboard shortcuts**
+- **⋯**, with **Tour** (a guided tour of your token, the log and your character sheet: see [The guided tour](#the-guided-tour)), **Display on this device** and **Campaign info**; on a tablet or phone it also holds **Keyboard shortcuts**
 
 *Screenshot pending — Campaign header with status indicators.*
 
@@ -173,7 +172,7 @@ The top bar shows:
 
 On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a desktop) the page has the top bar above, a column of tabs on the left and the map with its rail of tools on the right.
 
-- The tabs are **Party**, **Initiative**, **Dice**, **Chat** │ **Notes**, **Gallery** │ **Library** │ **Documents** │ **Table**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Documents** holds the rulebooks and handouts your DM has shared with this campaign.
+- The tabs are **Party**, **Initiative**, **Log** │ **Notes**, **Gallery** │ **Library** │ **Documents** │ **Table**, set in groups with thin lines between. A tab opens its panel beside the column. **Library** is the Spell Library; **Documents** holds the rulebooks and handouts your DM has shared with this campaign.
 - Press the open tab again, or the panel's fold button, to fold the panel away and give the map the room. It starts folded under 1,280 pixels and open from 1,280; your device remembers your choice.
 - The rail on the map's right edge has **Zoom out**, the zoom level, **Zoom in**, **Fit map**, **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. On a short screen it becomes two columns.
 - **Grid** opens a small panel beside the rail; **Draw** opens its tools in a card left of the rail.
@@ -182,7 +181,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 ### On a phone
 
-On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the tabs sit in a dock along the bottom (on a tablet **Party**, **Initiative**, **Dice**, **Chat**, **Notes**, **Gallery**, **Library**, **Documents**, **Table**; on a phone those seven without **Library** and **Documents**, which stay in **⋯**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Chat** counts the messages that came in while it was folded.
+On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the tabs sit in a dock along the bottom (on a tablet **Party**, **Initiative**, **Log**, **Notes**, **Gallery**, **Library**, **Documents**, **Table**; on a phone those six without **Library** and **Documents**, which stay in **⋯**), folded to their row. Tap a tab and its panel rises over the foot of the map, to 40 % of the screen; tap it again, or its **⌄**, to fold it. Drag the bar at the top of the panel up for more room (60 % on a tablet, the whole screen on a phone) or down to fold it. Your device remembers how you left it. A number on **Log** counts the messages that came in while it was folded.
 
 On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet with **Spells** and **Documents** at its top. The map's rail on the right keeps eight cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping** and **Draw**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
@@ -190,7 +189,7 @@ To open Mistwarden from your phone's home screen like an app, full screen, see [
 
 ### The guided tour
 
-**Tour**, in the **⋯** menu of the top bar, points at what you play with, one step at a time: your token, the dice, your character sheet and the chat. It starts only when you press it, and opens the tab or panel a step is about. **Next** goes on, **Back** goes back, and **End tour** or **Escape** stops it; the arrow beside **End tour** folds the card out of the way until the next step, and a reload comes back to the step you were on. If no token is yours yet, the token step says so: your DM gives you one. In a practice campaign each step also asks you to try the thing.
+**Tour**, in the **⋯** menu of the top bar, points at what you play with, one step at a time: your token, the log and your character sheet. It starts only when you press it, and opens the tab or panel a step is about. **Next** goes on, **Back** goes back, and **End tour** or **Escape** stops it; the arrow beside **End tour** folds the card out of the way until the next step, and a reload comes back to the step you were on. If no token is yours yet, the token step says so: your DM gives you one. In a practice campaign each step also asks you to try the thing.
 
 ### Rulebooks and Handouts
 
@@ -257,33 +256,23 @@ Settings** while they are the DM).
 
 ---
 
-## Chat and Dice
+## The Log
 
-Chat and dice are your two most-used tools. They each have their own tab in the left column, one click apart during a session.
+Messages and dice are your two most-used tools. They share one tab, **Log**: what is said and what is rolled stands in one list, oldest at the top, with the dice and the message box under it.
 
-### The Chat Panel
+*Screenshot pending — Log tab with a few rolls and messages.*
 
-*Screenshot pending — Chat panel with a few messages.*
+**Rolling.** Click one of the seven dice under the list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die. The calculator button beside them (**Write a roll**) opens the rest: an expression of your own, **Advantage**, **Disadvantage**, your saved rolls and the **Secret roll** switch. Your result appears in the list at once, where everyone at the table can see it. A roll you make from your sheet, the roster or the map's **Roll...** menu lands there too; if one doesn't go through, a message says why. A formula typed into the message box, such as `2d6+3`, gets a **Roll it** button beside it.
 
-Type your message in the input box at the bottom and press **Enter** to send; **Shift+Enter** starts a new line. The box grows as you type, up to six lines on a computer and four on a phone. Your display name appears next to your messages.
+**Messages.** Type in the box at the bottom and press **Enter** to send; **Shift+Enter** starts a new line. The box grows as you type, up to six lines on a computer and four on a phone. Your display name appears above your messages. The log is for everything: in-character dialogue, out-of-character coordination, questions for the DM, celebrations when you roll a nat 20.
 
-Chat is for everything: in-character dialogue, out-of-character coordination, questions for the DM, celebrations when you roll a nat 20.
-
-**Chat tips:**
-- **System notices**, a small grey line centred in the chat, announce session events like a session starting, pausing or ending
-- **Dice results** appear in the **Dice** panel, the tab beside chat, not in the conversation itself
-- **Whispers** reach one person only: choose them in the **To** list above the box, or start a message with `/w` or `/whisper` and their name (`/w Mara Meet me by the well`). The line under the box names who it will reach before you send it. Only the two of you see it, marked with a lock; the DM does not see whispers between players. See [Whispering to one person](USER_GUIDE.md#whispering-to-one-person)
-- Scroll up to read the history, and press **Load More** at the top for older messages. The chat holds the newest 400 at a time, and the whole log stays on the server
-- A message that doesn't get through, because the connection dropped or the chat cooldown is still running, is marked **Not sent**. **Retry** sends it again, and a message that did get through after all is not posted twice if you retry within ten minutes; **Discard** removes it
-
-### The Dice Roller
-
-*Screenshot pending — Dice roller panel.*
-
-Click one of the seven dice in the row under the roll list, **d20** first, then **d4**, **d6**, **d8**, **d10**, **d12** and **d100**, to roll that die; on a phone the row waits under **More**, so the roll list keeps its room. **Adv** and **Dis** roll a d20 with advantage or disadvantage, and **4d6kh3** rolls four d6 and keeps the highest three; on a computer they sit in the row under the expression, and on a phone under **More**. Your result appears in the **Dice** panel immediately, where everyone at the table can see it. A roll you make from your sheet, the roster or the map's **Roll...** menu lands there too; if one doesn't go through, a message says why.
+- **System notices**, a small grey line across the list, announce session events like a session starting, pausing or ending
+- **Whispers** reach one person only: choose them in the **To** list beside the box, or start a message with `/w` or `/whisper` and their name (`/w Mara Meet me by the well`). The line above the box names who it will reach before you send it. Only the two of you see it, marked with a lock; the DM does not see whispers between players. See [Whispering to one person](USER_GUIDE.md#whispering-to-one-person)
+- Scroll up to read the history, and press **Load more** at the top for older entries. The list holds the newest of them, and the whole history stays on the server
+- A message that doesn't get through, because the connection dropped or the message cooldown is still running, is marked **Not sent**. **Retry** sends it again, and a message that did get through after all is not posted twice if you retry within ten minutes; **Discard** removes it
 
 **Rolling custom expressions:**
-Type directly into the expression input and press **Enter** or **Roll**. The optional **Character** and **Purpose** boxes, under **More** (in the row under the expression on a computer, beside it on a phone), put a name and a note on the roll for everyone to read, such as "Goblin" and "Scimitar damage"; while **More** is closed it counts how many of them still hold text. The circular-arrow button (**Clear all fields**), beside **Roll** on a computer and under **More** on a phone, empties all the boxes. Supported notation:
+Open the calculator, type into the expression box and press **Enter** or **Roll**. The optional **Character** and **Purpose** boxes put a name and a note on the roll for everyone to read, such as "Goblin" and "Scimitar damage"; while the calculator is closed its button stays lit as long as one of them holds text. The circular-arrow button (**Clear**), beside **Roll**, empties all the boxes. Supported notation:
 
 | Expression | What it does |
 |-----------|-------------|
@@ -298,25 +287,25 @@ Type directly into the expression input and press **Enter** or **Roll**. The opt
 
 One roll can hold up to 100 dice in all, dice of up to 1,000 sides, and numbers up to 9,999, and the expression can be 200 characters long. Its total must stay within about 2.1 billion either way, however the dice land, and it can never divide by something that could be zero, so `1d20/0` and `9999*9999*9999` are refused. Spaces are fine around `+`, `-`, `*` and `/`, but two terms need an operator between them: `1d20 5` is refused, where `1d20+5` is meant. Anything over those limits is refused with a message saying which, and a roll made while the session is paused follows exactly the same rules.
 
-*GIF pending — Typing a dice expression and seeing the result in the Dice panel.*
+*GIF pending — Typing a dice expression and seeing the result in the log.*
 
 **Saved rolls.** Some rolls aren't on your character sheet and never will be — a
 homebrew subsystem your table invented, a recurring `2d6+3` for a house rule,
 `4d6kh3` for rolling up a new character, an attack the sheet can't describe.
-Rather than retyping those every session, save them: press **Saved** in the row
-under the expression (on a phone, under **More**), give the roll a name and an expression, and it becomes a button of
-its own in that row. Click it and it rolls, with its name as the roll's purpose (or a
-purpose of its own, below), so the **Dice** panel shows "Longsword" and not
+Rather than retyping those every session, save them: open **Saved** in the
+calculator, choose **Manage rolls** and give the roll a name and an expression. It
+then stands in the **Saved** menu; choose it and it rolls, with its name as the roll's purpose (or a
+purpose of its own, below), so the log shows "Longsword" and not
 just `1d20+5`. Whatever is in the
 **Character** box goes with it, as for a typed roll.
 
 A saved roll can also have a **Character** and a **Purpose** of its own, in the
 two optional boxes under the name and the expression (up to 200 characters
-each). While the dice panel's **Character** box is empty, the roll is made as
+each). While the calculator's **Character** box is empty, the roll is made as
 the saved roll's character; when the box has a name in it, the box wins, as it
 always has. A saved roll with a purpose of its own goes out with that purpose
 in place of its name, so a button called "Goblin" can show "Scimitar attack" in
-the **Dice** panel. The dice panel's own **Purpose** box is for rolls you type;
+the log. The calculator's own **Purpose** box is for rolls you type;
 a saved roll leaves it alone. The character is plain text: it is not
 linked to a character sheet. The **Saved** list shows each roll's character and
 purpose under its name, and you can change or clear them with the pencil
@@ -333,33 +322,33 @@ and you can keep up to 50 per campaign. If an expression can't be rolled, Mistwa
 says so when you save it rather than letting you find out later with a button
 that never works.
 
-**Why everyone saw my roll:** Dice results are public by default — everyone sees what you rolled unless you tick **Secret Roll** first (see *Secret rolls* below). When your DM rolls secretly, nothing reaches you at all, not even a notice that they rolled.
+**Why everyone saw my roll:** Dice results are public by default — everyone sees what you rolled unless you switch on **Secret roll** first (see *Secret rolls* below). When your DM rolls secretly, nothing reaches you at all, not even a notice that they rolled.
 
-**Your roll history sticks around.** The panel reads like the chat beside it — a running list, oldest at the top, newest at the bottom — so you can see several rolls at once instead of stepping through them one at a time. Each roll's coloured edge and word say what kind it was (attack, save, check, damage), the dice it rolled show as tiles, and with advantage or disadvantage the die that counts is outlined and the other struck through. A natural 20 says **Critical Hit!** or **Critical Success!** under the total, a natural 1 **Critical Miss!**. It's kept on the server, so refreshing the page, closing the tab and coming back, or losing your connection for a minute won't wipe it. Only the DM can clear it.
+**Your roll history sticks around.** Rolls stand in the log with the messages, so you can see several at once instead of stepping through them one at a time. A row says who rolled and what for, the die, the total, and Miss, Fail or Success where there was something to beat; press it to see every die, with the one that does not count dimmed. A natural 20 says **Critical** and a natural 1 **Natural 1**. It's kept on the server, so refreshing the page, closing the tab and coming back, or losing your connection for a minute won't wipe it. Only the DM can clear it.
 
-**Secret rolls.** Tick **Secret Roll** (on a phone, under **More**) and your result is hidden from the other players. It still appears in your own list, marked as secret, so you can look back at it. **Your DM can see it too** — that is deliberate, so they can settle a dispute about what was actually rolled. If you would rather not have your secret rolls cluttering the list, the **Secret** button at the top of the panel (on a phone, the eye under **More**), which appears once the list holds a secret roll, hides them; that only changes your own view, and nobody else's rolls are affected either way.
+**Secret rolls.** Switch on **Secret roll** in the calculator and your result is hidden from the other players; the calculator button shows a crossed eye while it is on, and it goes off again after the roll. The result opens in a small window of its own and stands in your own list, marked as secret, so you can look back at it. **Your DM can see it too** — that is deliberate, so they can settle a dispute about what was actually rolled. If you would rather not have your secret rolls cluttering the list, the eye (**Secret**) at the top of the panel, which appears once the list holds a secret roll, hides them; that only changes your own view, and nobody else's rolls are affected either way.
 
 Nobody else's secret rolls ever reach you. Not hidden in the page — never sent to your browser at all.
 
-One thing to know: if the DM has **paused** the session, your rolls from the **Dice** tab are worked out in your own browser and aren't sent anywhere. Handy for messing about between scenes, but those rolls vanish if you refresh. A roll from your sheet, the roster or the map's **Roll...** menu still goes to the table as usual.
+One thing to know: if the DM has **paused** the session, your rolls from the **Log** tab are worked out in your own browser and aren't sent anywhere. Handy for messing about between scenes, but those rolls vanish if you refresh. A roll from your sheet, the roster or the map's **Roll...** menu still goes to the table as usual.
 
 ### Rolling from your sheet
 
-Your character's sheet rolls at the table when you open it on the campaign page, from the **Campaign Roster** for instance. Click an ability, a saving throw, a skill or an attack to roll it, or a weapon's damage to roll that. Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. On a 5E or Fantasy d20 sheet, put just the dice in the damage roll box (**Damage Roll** in 5E), such as `1d8+3`, and the type in the damage type box. The roll lands in the **Dice** panel named for what it was, such as "Dexterity Save". A small dice icon beside a stat says it rolls. A sheet opened from the **Characters** page doesn't roll, since there's no table there.
+Your character's sheet rolls at the table when you open it on the campaign page, from the **Campaign Roster** for instance. Click an ability, a saving throw, a skill or an attack to roll it, or a weapon's damage to roll that. Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. On a 5E or Fantasy d20 sheet, put just the dice in the damage roll box (**Damage Roll** in 5E), such as `1d8+3`, and the type in the damage type box. The roll lands in the log named for what it was, such as "Dexterity Save". A small dice icon beside a stat says it rolls. A sheet opened from the **Characters** page doesn't roll, since there's no table there.
 
-**Knowing it rolled.** The stat you click or tap gives a short pulse as its roll goes (with reduced motion turned on in your system, a brief highlight), and a phone that allows it, such as one with Chrome on Android, gives a short buzz; an iPhone lets no website vibrate. While the **Dice** panel is not on your screen, as on a phone where the sheet covers it, or on a computer while the panel shows another tab or is folded, a message at the top of the page gives the roll's result for a few seconds, such as "Longsword Attack: 17", with "(secret)" after a secret roll.
+**Knowing it rolled.** The stat you click or tap gives a short pulse as its roll goes (with reduced motion turned on in your system, a brief highlight), and a phone that allows it, such as one with Chrome on Android, gives a short buzz; an iPhone lets no website vibrate. While the log is not on your screen, as on a phone where the sheet covers it, or on a computer while the panel shows another tab or is folded, a message at the top of the page gives the roll's result for a few seconds, such as "Longsword Attack: 17", with "(secret)" after a secret roll.
 
 **Advantage and Disadvantage.** Right-click an ability, a saving throw, a skill or an attack for a small menu of **Normal**, **Advantage** and **Disadvantage**, and choose one to roll. On a phone or a tablet, press and hold the stat for half a second instead: the menu opens where your finger is, and you lift your finger and tap a choice. The stat doesn't also roll as you lift, and a finger that slides scrolls the sheet as usual and opens nothing.
 
-| Choice | What is rolled | The Dice panel says |
+| Choice | What is rolled | The log says |
 |---|---|---|
 | **Normal** | One d20, as a click rolls it | Dexterity Save |
 | **Advantage** | Two d20s, keeping the higher (`2d20kh1`) | Dexterity Save (Advantage) |
 | **Disadvantage** | Two d20s, keeping the lower (`2d20kl1`) | Dexterity Save (Disadvantage) |
 
-On a Fantasy d20 sheet the menu reads **Normal**, **Fortune** and **Misfortune**, which roll the same way. Click or tap anywhere else, or press **Esc**, to close the menu; the sheet stays open. Damage and hit dice have no menu, since the rules give advantage to ability checks, saving throws and attack rolls only. A Horror d100 sheet rolls `1d100` and has no menu. Its characteristics roll at five times their value, each under its roll's name (Effort for STR, Luck for POW and so on), and the **Dice** panel shows the chance to roll under.
+On a Fantasy d20 sheet the menu reads **Normal**, **Fortune** and **Misfortune**, which roll the same way. Click or tap anywhere else, or press **Esc**, to close the menu; the sheet stays open. Damage and hit dice have no menu, since the rules give advantage to ability checks, saving throws and attack rolls only. A Horror d100 sheet rolls `1d100` and has no menu. Its characteristics roll at five times their value, each under its roll's name (Effort for STR, Luck for POW and so on), and the log shows the chance to roll under.
 
-**Roll mode, for a run of rolls.** When several rolls in a row have advantage, set **Roll mode** in the sheet's header to **Advantage** (or **Disadvantage**). Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the **Dice** panel says so on each one. It stays set until you change it back to **Normal** or close the sheet, starts at **Normal** each time you open the sheet, and is highlighted while it's set to anything else, so you can see it's on. Damage and hit dice still roll as written, and a choice in the menu goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character or a sheet opened from the **Characters** page.
+**Roll mode, for a run of rolls.** When several rolls in a row have advantage, set **Roll mode** in the sheet's header to **Advantage** (or **Disadvantage**). Every ability, saving throw, skill and attack you click or tap after that rolls that way, and the log says so on each one. It stays set until you change it back to **Normal** or close the sheet, starts at **Normal** each time you open the sheet, and is highlighted while it's set to anything else, so you can see it's on. Damage and hit dice still roll as written, and a choice in the menu goes for that one roll whatever **Roll mode** says. On a Fantasy d20 sheet it reads **Normal**, **Fortune** and **Misfortune**. A Horror d100 sheet has no **Roll mode**, and neither has a sheet you can't roll from, such as another player's character or a sheet opened from the **Characters** page.
 
 ---
 
@@ -371,7 +360,7 @@ When the DM has placed your character's token on the map, you can move it: press
 
 **Selecting a token.** Clicking a token also selects it, and a dashed light-blue ring marks it until you click empty ground or select another; dragging the map leaves it selected. You can select any token you can see, yours or not, by clicking it; a right-click selects the token too when its menu opens for you. A token that isn't yours is only selected, never moved. A screen reader says which token is selected and on which square.
 
-**Moving from the keyboard.** Click the map first, so the keys go to it. With your token selected, the arrow keys move it one square, or five with **Shift**; if you're carrying it, an arrow puts it down one square over from where it stood. **,** and **.** (or **<** and **>**) select your previous or next token, handy when you control more than one, and the map pans to keep it in sight, two squares in from the edge. **Enter** opens the selected token's menu, and **Esc** lets go of one thing at a time: the menu, then the **Ping** button if you pressed it, then a token you're carrying, then the drawing tools, the ruler or the area template if you have one up, then the selection. The mouse's rules apply: no moving while the session is paused, and not onto a square someone else is standing on. The keys go to the map only while it has the keyboard: click anywhere else, such as on the chat, and they go there instead, and a window open over the map takes them too. Click the map again to take them back. A token you selected that the map no longer shows, because it has gone under fog, stays selected but the keys leave it alone. Every key is in [Keyboard Shortcuts](#keyboard-shortcuts).
+**Moving from the keyboard.** Click the map first, so the keys go to it. With your token selected, the arrow keys move it one square, or five with **Shift**; if you're carrying it, an arrow puts it down one square over from where it stood. **,** and **.** (or **<** and **>**) select your previous or next token, handy when you control more than one, and the map pans to keep it in sight, two squares in from the edge. **Enter** opens the selected token's menu, and **Esc** lets go of one thing at a time: the menu, then the **Ping** button if you pressed it, then a token you're carrying, then the drawing tools, the ruler or the area template if you have one up, then the selection. The mouse's rules apply: no moving while the session is paused, and not onto a square someone else is standing on. The keys go to the map only while it has the keyboard: click anywhere else, such as on the log, and they go there instead, and a window open over the map takes them too. Click the map again to take them back. A token you selected that the map no longer shows, because it has gone under fog, stays selected but the keys leave it alone. Every key is in [Keyboard Shortcuts](#keyboard-shortcuts).
 
 *GIF pending — Picking up a player token and placing it across the map.*
 
@@ -389,7 +378,7 @@ Your movement is visible to everyone in real time — your party can watch you c
 
 *Screenshot pending — Paused session banner blocking movement.*
 
-If your token is missing or in the wrong place, just let your DM know in chat — they can adjust it.
+If your token is missing or in the wrong place, just let your DM know in the log — they can adjust it.
 
 ### On a touch screen
 
@@ -516,8 +505,8 @@ Saying "no, the *other* door" never works. Instead, click the map, put your mous
 
 A few things worth knowing:
 
-- **Your mouse has to be over the map's picture.** Tab does nothing if the cursor is over the chat panel, the sidebar or the empty space around the map.
-- **Click the map first.** Tab pings only while the map has the keyboard, which a click on it gives. Typing in chat, or on a button or a panel divider, Tab moves between controls as usual.
+- **Your mouse has to be over the map's picture.** Tab does nothing if the cursor is over the log panel, the sidebar or the empty space around the map.
+- **Click the map first.** Tab pings only while the map has the keyboard, which a click on it gives. Typing a message, or on a button or a panel divider, Tab moves between controls as usual.
 - **Shift+Tab leaves the map.** Once you've clicked the map, Tab pings while the pointer is over it; **Shift+Tab** takes the keyboard back to the page's controls.
 - **Anyone can ping**, players and DM alike. Your colour is assigned automatically and stays the same every session.
 - Pings are just a gesture. They don't move anything, don't reveal anything, and vanish on their own.
@@ -563,7 +552,7 @@ You'll see:
 - **Current turn** highlighted
 - **HP** for a creature once the DM has turned its HP bar on, and for any creature token you control; it follows the token as the DM changes it. Your own character's hit points are on your sheet and roster card, not in the tracker
 
-When it's your turn, your name is highlighted. Describe your actions in chat and move your token on the map.
+When it's your turn, your name is highlighted. Describe your actions in the log and move your token on the map.
 
 When you're done, click **End turn** under the turn banner and the focus moves to the next combatant. The button shows only on your own token's turn, and only once a turn. The DM can still pass the turn with **Next Turn**.
 
@@ -574,7 +563,7 @@ If your DM marked your character **surprised** when the fight started, you can't
 **During combat tips:**
 - Have your actions planned before your turn — it keeps things moving
 - Check HP totals to gauge how the fight is going
-- Use chat for action narration and out-of-character dice commentary
+- Use the log for action narration and out-of-character dice commentary
 
 **Sheets and rolls from the tracker.** Click or tap a character's name in the tracker, or right-click it, and choose **View Character Sheet** to read their sheet, or, on your own character, **Roll...** for the same rolls as right-clicking your token on the map. Double-clicking a character's name opens their sheet straight away. From the keyboard, press **Tab** until the name has the focus and press **Enter** for the menu. Creatures have nothing to open here, and neither does a character whose token you can't see on the map, in the dark for instance: the tracker still lists them, but it offers their sheet only once their token is in your sight.
 
@@ -593,9 +582,9 @@ Once the DM has added your token to the tracker, you roll for yourself — you d
 - **In the tracker** — a dice icon 🎲 appears beside your own name. You'll only ever see it on your own row; you can't roll for other players or for the DM's monsters. Clicking your name there and choosing **Roll...** offers **Roll Initiative** too
 - **On the map** — right-click your token, choose **Roll...**, and pick **Roll Initiative** at the top of the menu
 
-Either way the result drops straight into the turn order and the roll appears in the **Dice** panel, so everyone can see what you got.
+Either way the result drops straight into the turn order and the roll appears in the log, so everyone can see what you got.
 
-Roll once, before the DM clicks **Start Combat**: a second roll is refused, and once combat has started the dice icon and **Roll Initiative** are no longer offered to you. If your initiative needs changing, ask your DM. Your roll stays in the **Dice** panel after a reload. If your token's identity is obscured, the roll comes in under your token's name for you and as *Unknown creature* for everyone else; the history keeps it as *Unknown creature*, so that is how it reads after a reload.
+Roll once, before the DM clicks **Start Combat**: a second roll is refused, and once combat has started the dice icon and **Roll Initiative** are no longer offered to you. If your initiative needs changing, ask your DM. Your roll stays in the log after a reload. If your token's identity is obscured, the roll comes in under your token's name for you and as *Unknown creature* for everyone else; the history keeps it as *Unknown creature*, so that is how it reads after a reload.
 
 **The option only appears once you're in the tracker.** If your token isn't in the turn order yet, there's nothing to roll for — ask your DM to add you. Rolling is how you take part in a fight you're already in; it isn't a way to add yourself to one.
 
@@ -776,7 +765,7 @@ The **Appearance** section of your profile lets you pick the color theme and fon
 |--------|--------------|
 | Preparation | No session has been run yet — you can move your token |
 | 🟢 Live | Session is active — you can move your token |
-| 🟡 Paused | DM paused — moving and turning tokens disabled, and your rolls from the Dice tab stay in your own browser: the DM and other players don't see them. Rolls from your sheet or a **Roll...** menu still reach the table |
+| 🟡 Paused | DM paused — moving and turning tokens disabled, and your rolls from the Log tab stay in your own browser: the DM and other players don't see them. Rolls from your sheet or a **Roll...** menu still reach the table |
 | ⚫ Inactive | The last session has ended — token movement disabled |
 
 The campaign card on the dashboard calls a **Live** campaign **Active**.
@@ -802,12 +791,12 @@ On the map, once you've clicked it. Press `?` on the map, or press the keyboard 
 
 **Shift+Tab** moves the keyboard from the map back to the page's controls.
 
-In the chat box:
+In the message box:
 
 | Action | Shortcut |
 |--------|---------|
-| Send chat message | Enter |
-| New line in chat without sending | Shift + Enter |
+| Send a message | Enter |
+| New line without sending | Shift + Enter |
 
 ### Common Questions
 

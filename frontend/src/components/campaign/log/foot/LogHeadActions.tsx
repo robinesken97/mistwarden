@@ -87,7 +87,7 @@ export default function LogHeadActions({ role, hasSecret, showSecret, onShowSecr
       <ConfirmDialog
         isOpen={asked === 'joins'}
         title="Clear join and leave messages?"
-        message="Removes the old “has joined” and “has left” notices from this campaign’s chat for everyone. The rest of the conversation is untouched, and no new ones are created."
+        message="Removes the old “has joined” and “has left” notices from this campaign’s log for everyone. The rest of the conversation is untouched, and no new ones are created."
         confirmLabel="Clear"
         variant="quiet"
         isLoading={busy}

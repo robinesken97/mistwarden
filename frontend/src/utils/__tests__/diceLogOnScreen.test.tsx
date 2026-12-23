@@ -1,5 +1,5 @@
 /**
- * A Dice log counts as on the screen while the Dice tab is the one open, the
+ * A log counts as on the screen while the Log tab is the one open, the
  * session panels are shown, and any part of the log is in the viewport. It
  * stops counting when it leaves the viewport or is taken down. A closed tab
  * is only invisible, so it stays in the viewport, and so does a closed phone
@@ -15,7 +15,7 @@ const observers: Array<{ report: (isIntersecting: boolean) => void }> = [];
 
 beforeEach(() => {
   observers.length = 0;
-  useGameStore.getState().setSessionTab('dice');
+  useGameStore.getState().setSessionTab('log');
   useGameStore.getState().setSessionShown(true);
   vi.stubGlobal('IntersectionObserver', class {
     private target: Element | null = null;
@@ -57,7 +57,7 @@ describe('diceLogOnScreen', () => {
   });
 
   it('does not count a log in the viewport while another session tab is open', () => {
-    useGameStore.getState().setSessionTab('chat');
+    useGameStore.getState().setSessionTab('notes');
     render(<Log />);
     act(() => observers[0].report(true));
     expect(diceLogOnScreen()).toBe(false);

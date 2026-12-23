@@ -112,7 +112,7 @@ function Chat() {
       FAKE_SOCKET.emit('chat.message', { id: 'live1', userId: 'p2', userName: 'Tomas', type: MessageType.PLAYER, content: 'Did anyone see that?', timestamp: new Date().toISOString() });
     }
   });
-  return <PanelFrame tab="chat"><ChatPanel /></PanelFrame>;
+  return <PanelFrame tab="log"><ChatPanel /></PanelFrame>;
 }
 
 // ---- the play page's roll log ----
@@ -179,7 +179,7 @@ function Play() {
 }
 
 export default function LogDev() {
-  return <Harness tab="chat">{has('play') ? <Play /> : <ChatRoute />}</Harness>;
+  return <Harness tab="log">{has('play') ? <Play /> : <ChatRoute />}</Harness>;
 }
 
 function ChatRoute() {

@@ -110,8 +110,8 @@ const PHONE_REST_REM = 7.3125;
 const PHONE_SHEET_MIN = '20rem';
 /** A waiting card's least room between the sheet's head and the panel's foot: its title, its two buttons and the note. */
 const PHONE_CARD_REM = 16.25;
-/** What stays of the panel under a waiting card (min-h-24): its foot, such as the dice's formula field. */
-const PANEL_FOOT_REM = 6;
+/** What stays of the panel under a waiting card (min-h-32): its foot, the Log's dice keys and message field. */
+const PANEL_FOOT_REM = 8;
 const TABLET_SHEET = cn(TABLE_CARD, 'absolute mx-auto flex max-w-[30rem] flex-col overflow-hidden', EDGE_LEFT, EDGE_RIGHT);
 /** A tablet's sheet leaves the two columns of map tools free at its right, and as much at its left to stay centred (below 716 px of width). */
 const TABLET_SHEET_WIDTH = 'max-w-[min(30rem,calc(100%-14.75rem))]';
@@ -528,7 +528,7 @@ export default function DesktopTable({
           >
             <span className="flex h-[1.0625rem] w-5 shrink-0 items-center justify-center"><Icon className="size-5 shrink-0" aria-hidden="true" /></span>
             <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
-            {key === 'chat' && unreadChat > 0 && (
+            {key === 'log' && unreadChat > 0 && (
               <span
                 className="absolute top-1 right-2 min-w-5 h-5 px-1 rounded-full bg-brand text-brand-text text-xs font-bold flex items-center justify-center"
                 aria-label={unreadBadge(unreadChat).label}
@@ -547,8 +547,8 @@ export default function DesktopTable({
   // Folded it stays laid out and inert: beside the tabs clipped to nothing,
   // in the dock out of sight at its last height.
   const panelBody = (
-    // At least a panel's foot (the dice's formula field, the chat's box) stays under a waiting card.
-    <div className={cn('relative flex-1', docked ? 'min-h-24' : 'min-h-0')} onScrollCapture={fadeUnderHead}>
+    // At least a panel's foot (the Log's dice keys and message field) stays under a waiting card.
+    <div className={cn('relative flex-1', docked ? 'min-h-32' : 'min-h-0')} onScrollCapture={fadeUnderHead}>
       {/* The session panels are the page's, moved in here (tableHosts.tsx). */}
       <div ref={sessionSlot.ref} className={cn('absolute inset-0', layout !== 'wide' && 'finger-controls', panel.party && 'invisible')} />
       {/* The Party content is the page's, moved in here. */}
