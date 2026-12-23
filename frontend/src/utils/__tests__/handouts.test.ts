@@ -28,6 +28,18 @@ describe('handoutRows', () => {
     ]);
   });
 
+  it('dates and orders a player\'s rows by when each was shown to them, those without a date last', () => {
+    const list = rows({
+      // The other dates run the other way round: none of them may count.
+      pictures: [picture('first', { updatedAt: '2026-12-30T10:00:00Z', shownAt: '2026-12-02T10:00:00Z' }), picture('old b', { shownAt: null })],
+      documents: [doc('last', { linkedAt: '2026-12-01T10:00:00Z', shownAt: '2026-12-20T10:00:00Z' }), doc('old a', { shownAt: undefined })],
+      notes: [note('middle', { fromGm: true, updatedAt: '2026-12-29T10:00:00Z', shownAt: '2026-12-11T10:00:00Z' })],
+    }, false);
+    expect(list.map((r) => [r.id, r.date])).toEqual([
+      ['last', '2026-12-20T10:00:00Z'], ['middle', '2026-12-11T10:00:00Z'], ['first', '2026-12-02T10:00:00Z'], ['old a', null], ['old b', null],
+    ]);
+  });
+
   it("takes lore only, and a player only the GM's", () => {
     const notes = [note('mine'), note('dm', { fromGm: true }), note('private', { kind: 'note' })];
     expect(rows({ notes }, false).map((r) => r.id)).toEqual(['dm']);
@@ -113,6 +125,15 @@ describe('timeGroups', () => {
   it('names the year when it is another one', () => {
     expect(groups({ a: at(2027, 0, 1, 0, 0), b: at(2026, 11, 31, 23, 59), c: at(2025, 11, 5) }, new Date(2027, 0, 2)))
       .toEqual([['January', ['a']], ['December 2026', ['b']], ['December 2025', ['c']]]);
+  });
+
+  it('puts what has no date in one last group, "Earlier"', () => {
+    const list = rows({
+      pictures: [picture('undated', { shownAt: null }), picture('dated', { shownAt: at(2026, 11, 14) })],
+      documents: [doc('undated too', { shownAt: null })],
+    }, false);
+    expect(timeGroups(list, new Date(2026, 11, 22)).map((g) => [g.key, g.title, g.rows.map((r) => r.id)]))
+      .toEqual([['2026-12', 'December', ['dated']], ['earlier', 'Earlier', ['undated', 'undated too']]]);
   });
 
   it("counts a server's clock running ahead as today, and returns no empty group", () => {

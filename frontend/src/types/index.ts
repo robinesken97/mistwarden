@@ -724,7 +724,10 @@ export interface GalleryPicture {
   shownTo?: string[];
   url: string;
   thumbnailUrl: string;
-  updatedAt: string;
+  /** The GM's alone. */
+  updatedAt?: string;
+  /** A player's alone: since when they see it, null when that was not kept yet. */
+  shownAt?: string | null;
 }
 
 /**
@@ -822,8 +825,12 @@ export interface PersonalNoteSummary {
   folder?: string | null;
   /** Its place in its folder, null until moved. */
   sortIndex?: number | null;
-  createdAt: string;
-  updatedAt: string;
+  /** Absent from the GM's shared lore. */
+  createdAt?: string;
+  /** On the GM's shared lore the same as `shownAt`. */
+  updatedAt: string | null;
+  /** On the GM's shared lore alone: since when the reader sees it, null when that was not kept yet. */
+  shownAt?: string | null;
 }
 
 /**
@@ -843,10 +850,13 @@ export interface CampaignDocument {
   /** As declared at upload. Not what the file is served as. */
   mimeType: string;
   fileSize: number;
-  createdAt: string;
+  /** The GM's alone, as `linkedAt` is. */
+  createdAt?: string;
   /** Null once the uploader's account is deleted. */
   uploadedBy: { id: string; displayName: string } | null;
-  linkedAt: string;
+  linkedAt?: string;
+  /** A player's alone: since when they see it, null when that was not kept yet. */
+  shownAt?: string | null;
   /**
    * Who shared it. For the campaign's own document this is its uploader, so it
    * is null once that account is deleted, as uploadedBy is.

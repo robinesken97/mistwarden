@@ -171,11 +171,16 @@ it('finds a name by its words in any order', async () => {
   expect(screen.queryByRole('button', { name: 'Open Crypt' })).toBeNull();
 });
 
-it('shows a player no date for a picture or a lore note, a document its own', async () => {
+it('tells a player since when they see each entry, and nothing where that is not known', async () => {
   role = 'PLAYER';
+  m(api.listGallery).mockResolvedValue({ pictures: [{ ...PICTURE, shownAt: '2026-10-14T12:00:00Z' }, { ...PICTURE, id: 'g2', name: 'Old map', shownAt: null }] });
+  m(api.listCampaignDocuments).mockResolvedValue({ documents: [{ ...DOC, shownAt: '2026-10-15T12:00:00Z' }] });
+  m(api.listNotes).mockResolvedValue({ notes: [{ ...LORE, shownAt: '2026-10-16T12:00:00Z' }], folders: [] });
   await shown();
   const text = (name: string) => screen.getByRole('button', { name: `Open ${name}` }).parentElement!.textContent;
-  expect(text('Crypt')).not.toMatch(/Dec/);
-  expect(text('Tale')).not.toMatch(/Nov/);
-  expect(text('Letter')).toMatch(/2 Dec/);
+  expect(text('Crypt')).toMatch(/14 Oct/);
+  expect(text('Letter')).toMatch(/15 Oct/);
+  expect(text('Tale')).toMatch(/16 Oct/);
+  expect(text('Old map')).toBe('Old mapPicture');
+  expect(screen.getByText('Earlier')).toBeInTheDocument();
 });

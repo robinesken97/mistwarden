@@ -566,7 +566,7 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
   const noteRow = (note: PersonalNoteSummary, showFolder = false) => {
     const meta = [
       note.fromGm ? 'From the DM' : isGm && note.shared ? 'Shared' : null,
-      shortDate(note.updatedAt),
+      note.updatedAt && shortDate(note.updatedAt),
     ].filter(Boolean).join(' · ');
     return (
       <li key={note.id} className="border-t border-hairline first:border-t-0">
@@ -738,11 +738,11 @@ export default function PersonalNotes({ only }: { only?: OnlyNote } = {}) {
       ) : (
         <div className="flex flex-col gap-1.5 px-1">
           <h3 className={`text-base leading-6 [overflow-wrap:anywhere] ${TITLE_FACE}`}>{title}</h3>
-          {(openSummary?.folder || openSummary?.updatedAt) && (
+          {openSummary && (readOnly || openSummary.folder || openSummary.updatedAt) && (
             <p className="text-xs leading-4 text-stone-gray [overflow-wrap:anywhere]">
               {/* Opened from a panel of handouts, a reader is told no folder of the DM's. */}
               {openSummary.folder && !(only && readOnly) && <><Folder className="mr-1 inline size-3.5 align-[-2px]" aria-hidden="true" /><span className="sr-only">In folder </span>{openSummary.folder} · </>}
-              {readOnly ? 'From the DM · ' : ''}{shortDate(openSummary.updatedAt)}
+              {[readOnly && 'From the DM', openSummary.updatedAt && shortDate(openSummary.updatedAt)].filter(Boolean).join(' · ')}
             </p>
           )}
         </div>
