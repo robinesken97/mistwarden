@@ -1,0 +1,352 @@
+// Added for Mistwarden on 2026-12-23.
+/** The new sheet's Spells tab: the old Spells part's behaviour, on the dev page's casters (pages/dev/sheet/spells). */
+
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClientProvider } from '@tanstack/react-query';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
+import SheetRow from '@/components/sheet/SheetRow';
+import DiceTerm from '@/components/ui/DiceTerm';
+import { queryClient } from '@/lib/queryClient';
+import part from '@/pages/dev/sheet/spells';
+import type { Character } from '@/types';
+import Sheet from '../../Sheet';
+
+const live = (over: Partial<SheetLive> = {}): SheetLive => ({
+  hitPoints: vi.fn(), setMaxHitPoints: vi.fn(), toggleDeathSave: vi.fn(), markSlot: vi.fn(), cast: vi.fn(), slotsOnCast: 'auto',
+  concentrationMode: 'suggest', concentrate: vi.fn(), pendingHeal: null, applyHeal: vi.fn(), dismissHeal: vi.fn(), endConcentration: vi.fn(),
+  concentrationCheck: null, dismissConcentrationCheck: vi.fn(), useItem: vi.fn(), pickEquipment: vi.fn(), followSheet: vi.fn(), setPrepared: vi.fn(),
+  drinkItem: vi.fn(), changeCoins: vi.fn(), toggleCondition: vi.fn(), changeExhaustion: vi.fn(), recoverSlots: vi.fn(), setInnateUsed: vi.fn(), ...over,
+} as SheetLive);
+
+const caster = (id: string, data: Record<string, unknown> = {}): Character => {
+  const found = part.cases!.find((c) => c.id === id)!.character!;
+  return { ...found, data: { ...(found.data as object), ...data } } as Character;
+};
+
+async function open(character: Character, props: { live?: SheetLive; onRoll?: SheetRollHandler } = {}) {
+  const shown = render(
+    <QueryClientProvider client={queryClient}>
+      <Sheet character={character} live={props.live} onRoll={props.onRoll} />
+    </QueryClientProvider>,
+  );
+  await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+  return shown;
+}
+const update = (shown: ReturnType<typeof render>, character: Character, l: SheetLive) => shown.rerender(
+  <QueryClientProvider client={queryClient}><Sheet character={character} live={l} /></QueryClientProvider>,
+);
+const spellsOf = (id: string) => (caster(id).data as { spellcasting: { spells: Record<string, unknown>[] } & Record<string, unknown> }).spellcasting;
+const row = (name: string) => within(screen.getByRole('button', { name }).closest<HTMLElement>('[data-row-item]')!);
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+
+describe('the figures, groups and rows', () => {
+  it('shows the DC, the attack, the prepared count and each level with its slots', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    const tab = document.querySelector<HTMLElement>('[data-spells-tab]')!;
+    for (const text of ['14', '+6', '5/5', '1st level', '3 of 4', '2nd level', '2 of 2']) expect(within(tab).getByText(text)).toBeInTheDocument();
+    expect(row('Cure Wounds').getByRole('img', { name: 'Healing' })).toBeInTheDocument();
+    expect(row('Bless').getByText('Running')).toBeInTheDocument();
+    expect(row('Sanctuary').getByText('Always')).toBeInTheDocument();
+  });
+
+  it('keeps one action type with the filter', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await userEvent.click(button('Bonus'));
+    expect(screen.getByRole('button', { name: 'Shield of Faith' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cure Wounds' })).toBeNull();
+    expect(screen.queryByText('2nd level')).toBeNull();
+  });
+
+  it('marks and frees a slot by hand', async () => {
+    const l = live();
+    await open(caster('sp-paladin'), { live: l });
+    await userEvent.click(button('1st level slot 1 of 4, left: mark it used'));
+    expect(l.markSlot).toHaveBeenLastCalledWith(1, true);
+    await userEvent.click(button('1st level slot 4 of 4, used: free it'));
+    expect(l.markSlot).toHaveBeenLastCalledWith(1, false);
+  });
+
+  it('says when nothing is recorded', async () => {
+    await open(caster('sp-empty'), { live: live() });
+    expect(screen.getByText('No spells recorded.')).toBeInTheDocument();
+  });
+});
+
+describe('the second line and the figures', () => {
+  it('says the flat number an effect\u2019s data has, and drops what the opened row\u2019s facts repeat', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    expect(row('Aid').getByText('+5 hit points')).toBeInTheDocument();
+    expect(row('Shield of Faith').getByText(/\+2 AC/)).toBeInTheDocument();
+    // The number is the key fact: how long stands beside it, the distance does not.
+    expect(row('Aid').getByText('8 hours')).toBeInTheDocument();
+    expect(row('Aid').queryByText('30 ft')).toBeNull();
+    expect(row('Sanctuary').getByText('30 ft')).toBeInTheDocument();
+    await userEvent.click(button('Sanctuary'));
+    expect(row('Sanctuary').queryByText('30 ft')).toBeNull();
+  });
+
+  it('spells out the save DC and the attack on a press', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await userEvent.click(screen.getByText('Save DC'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('8 + Proficiency +3 + Charisma +3 = 14');
+  });
+
+  it('filters rituals and concentration from the "..." and clears them there', async () => {
+    await open(caster('sp-wizard'), { live: live() });
+    const more = () => screen.getByRole('combobox', { name: /More spell filters/ });
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('option', { name: 'Ritual' }));
+    expect(screen.getByRole('button', { name: 'Find Familiar' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Fireball' })).toBeNull();
+    await userEvent.click(more());
+    await userEvent.click(screen.getByRole('option', { name: 'Ritual' }));
+    expect(screen.getByRole('button', { name: 'Fireball' })).toBeInTheDocument();
+  });
+
+  it('gives the damage button of an opened spell its purpose', async () => {
+    await open(caster('sp-wizard'), { live: live(), onRoll: vi.fn() });
+    await userEvent.click(button('Fire Bolt'));
+    expect(row('Fire Bolt').getByText('Fire damage')).toBeInTheDocument();
+  });
+});
+
+describe('casting and concentration', () => {
+  it('casts from the row, at a level chosen in the menu', async () => {
+    const l = live();
+    await open(caster('sp-wizard'), { live: l });
+    await userEvent.click(row('Magic Missile').getByRole('button', { name: /Cast/ }));
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('menuitem', { name: /^2nd/ }));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 2 }));
+  });
+
+  it('turns Cast off without a slot and says why in the opened row', async () => {
+    const paladin = caster('sp-paladin');
+    const casting = (paladin.data as { spellcasting: object }).spellcasting;
+    await open(caster('sp-paladin', { spellcasting: { ...casting, slots: { '1': { total: 4, expended: 4 }, '2': { total: 2, expended: 2 } } } }), { live: live() });
+    expect(row('Cure Wounds').getByRole('button', { name: /Cast/ })).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(button('Cure Wounds'));
+    expect(row('Cure Wounds').getByText('No spell slot left.')).toBeInTheDocument();
+  });
+
+  it('turns Cast off in armor the caster is not proficient with, where the campaign enforces it', async () => {
+    await open(caster('sp-wizard', { inventory: [{ name: 'Chain Mail', quantity: 1, equipped: true }], proficiencies: { armor: 'None' } }), { live: live({ equipSlots: 'auto' } as Partial<SheetLive>) });
+    expect(screen.getByText(/Not proficient with Chain Mail/)).toBeInTheDocument();
+    expect(row('Fire Bolt').getByRole('button', { name: /Cast/ })).toBeDisabled();
+  });
+
+  it('ends a running spell from its row, and one that is no row of its own', async () => {
+    const l = live();
+    const { unmount } = await open(caster('sp-paladin'), { live: l });
+    await userEvent.click(button('End concentration on Bless'));
+    expect(l.endConcentration).toHaveBeenCalledTimes(1);
+    unmount();
+    await open(caster('sp-warlock'), { live: l });
+    await userEvent.click(button('End concentration on Fly'));
+    expect(l.endConcentration).toHaveBeenCalledTimes(2);
+  });
+
+  it('concentrates without casting', async () => {
+    const l = live();
+    await open(caster('sp-paladin'), { live: l });
+    await userEvent.click(button('Shield of Faith'));
+    await userEvent.click(row('Shield of Faith').getByRole('button', { name: /Concentrat/ }));
+    expect(l.concentrate).toHaveBeenCalledWith(expect.objectContaining({ spell: 'Shield of Faith' }));
+  });
+
+  it('counts an innate use by hand', async () => {
+    const l = live();
+    await open(caster('sp-warlock'), { live: l });
+    expect(row('Hellish Rebuke').getByText('1 of 1 left')).toBeInTheDocument();
+    await userEvent.click(button('Hellish Rebuke'));
+    await userEvent.click(row('Hellish Rebuke').getByRole('button', { name: /use 1 of 1/i }));
+    expect(l.setInnateUsed).toHaveBeenCalledWith(expect.any(String), 1);
+  });
+
+  it('rolls the attack and the damage from the opened row', async () => {
+    const onRoll = vi.fn();
+    await open(caster('sp-wizard'), { live: live(), onRoll });
+    await userEvent.click(button('Fireball'));
+    await userEvent.click(button('Roll Damage 8d6 fire for Fireball'));
+    expect(onRoll).toHaveBeenCalled();
+    expect(row('Fireball').getByText('At Higher Levels')).toBeInTheDocument();
+    expect(row('Fireball').getByText('SRD 5.1', { exact: false })).toBeInTheDocument();
+  });
+
+  it('only shows, with nothing to press, when view only', async () => {
+    await open(caster('sp-paladin'));
+    expect(screen.queryByRole('button', { name: /^Cast|^End|Prepared|slot 1 of/ })).toBeNull();
+    expect(screen.getByText('5/5')).toBeInTheDocument();
+  });
+});
+
+describe('preparing', () => {
+  const prepare = () => userEvent.click(button(/Prepared/));
+  const toggle = (name: string) => userEvent.click(screen.getByRole('switch', { name: `Prepare ${name}` }));
+
+  it('saves nothing until Done, which stays off and counts until the choice is full', async () => {
+    const l = live();
+    await open(caster('sp-paladin'), { live: l });
+    await prepare();
+    expect(screen.queryByRole('switch', { name: 'Prepare Sanctuary' })).toBeNull();
+    expect(screen.getAllByRole('img', { name: 'Always prepared' }).length).toBe(4);
+    await toggle('Bless');
+    expect(button('4 of 5 chosen')).toBeDisabled();
+    await toggle('Find Steed');
+    expect(l.setPrepared).not.toHaveBeenCalled();
+    await userEvent.click(button('Done'));
+    expect(l.setPrepared).toHaveBeenCalledTimes(2);
+    expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Bless', false);
+    expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Find Steed', true);
+  });
+
+  it('takes everything back with Cancel', async () => {
+    const l = live();
+    await open(caster('sp-paladin'), { live: l });
+    await prepare();
+    await toggle('Bless');
+    await userEvent.click(button('Cancel'));
+    expect(l.setPrepared).not.toHaveBeenCalled();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  it('warns over the maximum, which stays possible', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await prepare();
+    await toggle('Find Steed');
+    expect(screen.getByRole('status')).toHaveTextContent('Over your maximum. Fine if your DM allows it.');
+  });
+});
+
+describe('Arcane Recovery', () => {
+  it('gives the chosen slots back, within its levels', async () => {
+    const l = live();
+    await open(caster('sp-recover'), { live: l });
+    await userEvent.click(button('Arcane Recovery'));
+    await userEvent.click(button(/^Recover a level 2 slot/));
+    expect(button(/^Recover a level 3 slot/)).toBeDisabled();
+    await userEvent.click(button(/^Recover a level 1 slot/));
+    await userEvent.click(button('Recover'));
+    expect(l.recoverSlots).toHaveBeenCalledWith([2, 1]);
+  });
+});
+
+describe('the dice line', () => {
+  it('has a bold ink plus between two dice groups', () => {
+    const { container } = render(<SheetRow symbol={<span />} title="Flame Strike" dice={<DiceTerm groups={[{ expression: '4d6', type: 'fire' }, { expression: '4d6', type: 'radiant' }]} />} />);
+    expect(container.querySelector('[data-plus], [data-plus-in]')).not.toBeNull();
+    expect(container.querySelector('[data-row-item]')!.className).toContain('[&_[data-plus-in]]:font-bold');
+  });
+});
+
+describe('a list that changes under the tab', () => {
+  const prepare = () => userEvent.click(button(/Prepared/));
+  const toggle = (name: string) => userEvent.click(screen.getByRole('switch', { name: `Prepare ${name}` }));
+
+  it('keeps Cancel and Done to the Spells tab, and the choice for when it returns', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await prepare();
+    await toggle('Bless');
+    await userEvent.click(screen.getByRole('tab', { name: /^Inventory/ }));
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+    expect(screen.getByRole('switch', { name: 'Prepare Bless' })).not.toBeChecked();
+    expect(button('Cancel')).toBeInTheDocument();
+  });
+
+  it('opens one of two spells of the same name', async () => {
+    const casting = spellsOf('sp-paladin');
+    const cure = casting.spells.find((s) => s.name === 'Cure Wounds')!;
+    await open(caster('sp-paladin', { spellcasting: { ...casting, spells: [...casting.spells, { ...cure, class: 'Bard' }] } }), { live: live() });
+    const [first, second] = screen.getAllByRole('button', { name: 'Cure Wounds' });
+    await userEvent.click(first!);
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('keeps the choice on its spell when the list shifts, and drops a spell that is gone', async () => {
+    const l = live();
+    const casting = spellsOf('sp-paladin');
+    const shown = await open(caster('sp-paladin'), { live: l });
+    await prepare();
+    await toggle('Bless');
+    await toggle('Find Steed');
+    // Bless is removed and Cure Wounds moves to the first place; Find Steed stands one earlier.
+    const spells = casting.spells.filter((s) => s.name !== 'Bless');
+    update(shown, caster('sp-paladin', { spellcasting: { ...casting, spells } }), l);
+    expect(screen.getByRole('switch', { name: 'Prepare Cure Wounds' })).toBeChecked();
+    await userEvent.click(button('Done'));
+    expect(l.setPrepared).toHaveBeenCalledTimes(1);
+    expect(l.setPrepared).toHaveBeenCalledWith(spells.findIndex((s) => s.name === 'Find Steed'), 'Find Steed', true);
+  });
+
+  it('shows no dots for more slots than a level holds, only the count', async () => {
+    const casting = spellsOf('sp-paladin');
+    await open(caster('sp-paladin', { spellcasting: { ...casting, slots: { '1': { total: 25, expended: 0 }, '2': { total: 2, expended: 0 } } } }), { live: live() });
+    expect(screen.getByText('25 of 25')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^1st level slot/ })).toBeNull();
+    expect(button('2nd level slot 1 of 2, left: mark it used')).toBeInTheDocument();
+  });
+
+  it('keeps the sheet\u2019s own notes under the library text', async () => {
+    const casting = spellsOf('sp-paladin');
+    const spells = casting.spells.map((s) => (s.name === 'Aid' ? { ...s, description: 'Mine: cast before the descent.' } : s));
+    await open(caster('sp-paladin', { spellcasting: { ...casting, spells } }), { live: live() });
+    await userEvent.click(button('Aid'));
+    expect(row('Aid').getByText('A sample text of the spell.')).toBeInTheDocument();
+    expect(row('Aid').getByText('Mine: cast before the descent.')).toBeInTheDocument();
+  });
+
+  it('keeps the concentrated spell under any filter', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await userEvent.click(button('Reaction'));
+    expect(button('End concentration on Bless')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cure Wounds' })).toBeNull();
+  });
+
+  it('marks a ritual with no school, and puts a spell with no level under its own head', async () => {
+    const casting = spellsOf('sp-paladin');
+    const odd = { name: 'Old Rite', prepared: true, ritual: true, concentration: false };
+    await open(caster('sp-paladin', { spellcasting: { ...casting, spells: [...casting.spells, odd] } }), { live: live() });
+    expect(screen.getByText('Other spells')).toBeInTheDocument();
+    await userEvent.click(button('Old Rite'));
+    expect(row('Old Rite').getByText('Ritual')).toBeInTheDocument();
+    expect(document.querySelector('[data-spells-tab]')!.textContent).not.toContain('undefined');
+  });
+
+  it('casts a running spell again from the opened row, without ending it, and keeps the focus on the button', async () => {
+    const l = live();
+    const idle = caster('sp-paladin', { concentration: undefined });
+    const shown = await open(idle, { live: l });
+    button('Cast Bless').focus();
+    await userEvent.keyboard('{Enter}');
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^1st/ }));
+    update(shown, caster('sp-paladin'), l);
+    expect(button('End concentration on Bless')).toHaveFocus();
+
+    await userEvent.click(button('Bless'));
+    await userEvent.click(button('Cast Bless again'));
+    await userEvent.click(await screen.findByRole('menuitem', { name: /^2nd/ }));
+    expect(l.cast).toHaveBeenCalledTimes(2);
+    expect(l.endConcentration).not.toHaveBeenCalled();
+  });
+});
+
+describe('the last round', () => {
+  it('heads a concentration that is not on the list with its mark, and does not say the word again', async () => {
+    await open(caster('sp-paladin', { concentration: { spell: 'Fly', duration: 'Concentration, up to 10 minutes' } }), { live: live() });
+    const head = screen.getByRole('heading', { name: 'Concentration' });
+    expect(head.querySelector('svg')).not.toBeNull();
+    const held = within(screen.getByText('Fly').closest<HTMLElement>('[data-row-item]')!);
+    expect(held.getByText('Up to 10 minutes')).toBeInTheDocument();
+    expect(held.queryByText('Concentration')).toBeNull();
+  });
+
+  it('draws an unprepared spell as pressable', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    const trail = button('Cast Find Steed').closest('.row-trail')!;
+    expect(trail.closest('[data-row-item]')!.innerHTML).not.toContain('opacity-[.42]');
+  });
+});

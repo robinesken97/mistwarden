@@ -1,54 +1,146 @@
 // Added for Mistwarden on 2026-12-23.
-/** Sample data of 5d S4 for /dev/sheet (./part.ts): the spell rows that stand in until the Spells tab is built. */
+/** Sample data of 5d S4 for /dev/sheet (./part.ts): the sketches' casters, their library spells primed into the cache. */
 
-import type { FC } from 'react';
-import { ArrowRightFromLine, Clock, Hand, Hourglass, Ruler, ShieldCheck } from 'lucide-react';
-import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
-import type { TabProps } from '@/components/sheet/types';
-import AbilityIcon from '@/components/ui/AbilityIcon';
-import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
-import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
-import DiceTerm from '@/components/ui/DiceTerm';
-import StateIcon from '@/components/ui/StateIcon';
-import { cn } from '@/utils/cn';
+import { queryKeys } from '@/hooks/queries';
+import axios, { type AxiosAdapter } from 'axios';
+import { queryClient } from '@/lib/queryClient';
+import { api } from '@/services/api';
+import type { Character } from '@/types';
+import type { SpellSummary } from '@/types/spells';
 import type { DevPart } from './part';
-import Ring from './ring';
 
-// The second line's symbols are 18 px (R8), a sentence's 14 (sketch .det .el).
-const ROW = cn('mr-1 inline size-4.5', ICON_ON_CAPS_18);
-const IN_TEXT = 'mr-1.5 inline size-3.5 align-[-0.125rem] [stroke-width:1.6] [&>*]:[vector-effect:non-scaling-stroke]';
-const dc = <><ShieldCheck viewBox="3.2 0 17.6 24" className={cn(ROW, 'mr-[0.3125rem] w-[0.825rem]')} aria-hidden="true" />DC 19 <AbilityIcon ability="dexterity" size={18} className={ROW} />DEX</>;
-const range = (ft: number) => <><Ruler className={ROW} aria-hidden="true" />{ft} ft</>;
-const fire = <DiceTerm groups={[{ expression: '8d6', type: 'fire' }]} size={18} tap={false} />;
-const dmg = (count: number) => <><b className="font-bold text-ink">{count}</b><span className="font-medium">d6</span> <DamageTypeIcon type="fire" size={14} className="inline align-[-0.125rem]" /></>;
+const CAMPAIGN = 'dev-spells';
+const SCHOOL: Record<string, string> = { A: 'abjuration', C: 'conjuration', D: 'divination', E: 'evocation', En: 'enchantment', I: 'illusion', N: 'necromancy', T: 'transmutation' };
 
-const cast = <SheetRowButton>Cast</SheetRowButton>;
-const Spells: FC<TabProps> = ({ openRow }) => (
-  <div>
-    <SheetRow symbol={<Ring name="Greater Invisibility" />} tone="helps" title="Greater Invisibility" trailing={cast}
-      parts={[<><StateIcon name="concentrating" size={14} className="mr-1 inline align-[-0.125rem]" />Concentration</>, <><ArrowRightFromLine className={ROW} aria-hidden="true" />Touch</>]}
-      details={{ text: 'You or a creature you touch becomes invisible until the spell ends.', source: 'SRD 5.1' }} open={openRow.key === 'gi'} onToggle={() => openRow.toggle('gi')} />
-    <SheetRow symbol={<Ring name="Fireball" />} tone="harms" title="Fireball" trailing={cast} parts={openRow.key === 'Fireball' ? [fire, dc] : [fire, dc, range(150)]}
-      open={openRow.key === 'Fireball'} onToggle={() => openRow.toggle('Fireball')}
-      details={{
-        school: '3rd-level evocation',
-        facts: [
-          { icon: <Clock aria-hidden="true" />, label: 'Casting Time', value: '1 action' },
-          { icon: <Ruler aria-hidden="true" />, label: 'Range', value: '150 feet' },
-          { icon: <Hand aria-hidden="true" />, label: 'Components', value: 'V, S, M (a tiny ball of bat guano and sulfur)' },
-          { icon: <Hourglass aria-hidden="true" />, label: 'Duration', value: 'Instantaneous' },
-        ],
-        text: <>A bright streak flashes from your pointing finger to a point you choose within range and then blossoms with a low roar into an explosion of flame. Each creature in a <span className="whitespace-nowrap"><Ruler className={IN_TEXT} aria-hidden="true" />20-foot-radius</span> sphere centered on that point must make a <span className="whitespace-nowrap"><AbilityIcon ability="dexterity" size={14} className={IN_TEXT} />Dexterity</span> saving throw. A target takes {dmg(8)} fire damage on a failed save, or half as much damage on a successful one. The fire spreads around corners. It ignites flammable objects in the area that aren’t being worn or carried.</>,
-        higher: <>When you cast this spell using a spell slot of 4th level or higher, the damage increases by {dmg(1)} for each slot level above 3rd.</>,
-        source: 'SRD 5.1',
-      }} />
-    <SheetRow symbol={<Ring name="Counterspell" />} mark="reaction" title="Counterspell" trailing={cast} parts={[range(60)]} />
-    <SheetRow symbol={<Ring name="Ice Storm" />} tone="harms" title="Ice Storm" trailing={cast} parts={[<DiceTerm key="d" groups={[{ expression: '2d8', type: 'bludgeoning' }, { expression: '4d6', type: 'cold' }]} size={18} tap={false} />, dc, range(300)]} />
-    <SheetRow symbol={<Ring name="Shield of Faith" />} tone="helps" mark="bonus" title="Shield of Faith" trailing={cast} parts={['+2 AC', 'Concentration']} />
-    <SheetRow symbol={<Ring name="Mage Armor" />} title="Mage Armor" trailing={cast} parts={['AC 13 + DEX', range(5)]} dim />
-  </div>
-);
+interface Extra extends Partial<SpellSummary> { s?: keyof typeof SCHOOL; always?: true; off?: true }
+const library: SpellSummary[] = [];
 
-const part: DevPart = { content: { spells: Spells } };
+/** A sheet spell and, under the same id, its library entry. */
+function spell(name: string, level: number, range: string, duration: string, extra: Extra = {}) {
+  const { s = 'E', always, off, ...more } = extra;
+  const id = name.toLowerCase().replace(/\W+/g, '-');
+  const concentration = duration.startsWith('Concentration');
+  const lib = {
+    id, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, level, school: SCHOOL[s], castingTime: '1 action', range, components: 'V, S', duration,
+    concentration, ritual: false, area: null, updatedAt: '2026-01-01T00:00:00Z', ...more,
+  } as unknown as SpellSummary;
+  library.push(lib);
+  return { name, level, prepared: !off, alwaysPrepared: always, ritual: !!more.ritual, concentration, librarySpellId: id, libraryAppliedId: id, librarySyncedAt: '2026-01-02T00:00:00Z' };
+}
+const conc = (time: string) => `Concentration, up to ${time}`;
+const slots = (...counts: number[]) => Object.fromEntries(counts.map((total, i) => [i + 1, { total, expended: 0 }]));
+
+const paladin = {
+  ability: 'charisma',
+  slots: { '1': { total: 4, expended: 1 }, '2': { total: 2, expended: 0 } },
+  spells: [
+    spell('Bless', 1, '30 feet', conc('1 minute'), { s: 'En' }),
+    spell('Cure Wounds', 1, 'Touch', 'Instantaneous', { healing: '1d8+mod' }),
+    spell('Shield of Faith', 1, '60 feet', conc('10 minutes'), { s: 'A', castingTime: '1 bonus action' }),
+    spell('Divine Favor', 1, 'Self', conc('1 minute'), { castingTime: '1 bonus action', damage: '1d4 radiant' }),
+    spell('Protection from Evil and Good', 1, 'Touch', conc('10 minutes'), { s: 'A', always: true }),
+    spell('Sanctuary', 1, '30 feet', '1 minute', { s: 'A', always: true, castingTime: '1 bonus action' }),
+    spell('Aid', 2, '30 feet', '8 hours', { s: 'A' }),
+    spell('Lesser Restoration', 2, 'Touch', 'Instantaneous', { s: 'A', always: true }),
+    spell('Zone of Truth', 2, '60 feet', '10 minutes', { s: 'En', always: true, saveAbility: 'charisma' }),
+    spell('Find Steed', 2, '30 feet', 'Instantaneous', { s: 'C', off: true, castingTime: '10 minutes' }),
+  ],
+};
+
+const wizard = {
+  ability: 'intelligence',
+  // As the sketch's: one first and one third level slot spent.
+  slots: { ...slots(4, 3, 3, 3, 2, 1, 1, 1, 1), '1': { total: 4, expended: 1 }, '3': { total: 3, expended: 1 } },
+  spells: [
+    spell('Fire Bolt', 0, '120 feet', 'Instantaneous', { attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' }),
+    spell('Light', 0, 'Touch', '1 hour'),
+    spell('Mage Hand', 0, '30 feet', '1 minute', { s: 'C' }),
+    spell('Prestidigitation', 0, '10 feet', '1 hour', { s: 'T' }),
+    spell('Ray of Frost', 0, '60 feet', 'Instantaneous', { attackType: 'ranged', damage: '1d8 cold', higherLevel: 'cantrip:1d8' }),
+    spell('Expeditious Retreat', 1, 'Self', conc('10 minutes'), { s: 'T', castingTime: '1 bonus action' }),
+    spell('Feather Fall', 1, '60 feet', '1 minute', { s: 'T', castingTime: '1 reaction' }),
+    spell('Find Familiar', 1, '10 feet', 'Instantaneous', { s: 'C', castingTime: '1 hour', ritual: true }),
+    spell('Magic Missile', 1, '120 feet', 'Instantaneous', { damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1 }),
+    spell('Shield', 1, 'Self', '1 round', { s: 'A', castingTime: '1 reaction' }),
+    spell('Misty Step', 2, 'Self', 'Instantaneous', { s: 'C', castingTime: '1 bonus action', range: '30 feet' }),
+    spell('Fireball', 3, '150 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6', components: 'V, S, M (a tiny ball of bat guano and sulfur)' }),
+    spell('Counterspell', 3, '60 feet', 'Instantaneous', { s: 'A', castingTime: '1 reaction' }),
+    spell('Greater Invisibility', 4, 'Touch', conc('1 minute'), { s: 'I' }),
+    spell('Wall of Force', 5, '120 feet', conc('10 minutes')),
+    spell('Disintegrate', 6, '60 feet', 'Instantaneous', { s: 'T', saveAbility: 'dexterity', damage: '10d6+40 force', higherLevel: '3d6' }),
+    spell('Forcecage', 7, '100 feet', '1 hour'),
+    spell('Power Word Stun', 8, '60 feet', 'Instantaneous', { s: 'En' }),
+    spell('Wish', 9, 'Self', 'Instantaneous', { s: 'C' }),
+  ],
+};
+
+const warlock = {
+  ability: 'charisma',
+  slots: {},
+  pactSlots: { level: 3, total: 2, expended: 1 },
+  spells: [
+    spell('Eldritch Blast', 0, '120 feet', 'Instantaneous', { attackType: 'ranged', damage: '1d10 force' }),
+    spell('Hex', 1, '90 feet', conc('1 hour'), { s: 'En', castingTime: '1 bonus action', damage: '1d6 necrotic' }),
+    spell('Conjure the Very Long Named Sentinels of the Northern Watch', 3, '30 feet', conc('10 minutes'), { s: 'C' }),
+    spell('Hypnotic Pattern', 3, '120 feet', conc('1 minute'), { s: 'I', saveAbility: 'wisdom' }),
+  ],
+};
+spell('Thaumaturgy', 0, '30 feet', 'Up to 1 minute', { s: 'T' });
+spell('Hellish Rebuke', 1, '60 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '2d10 fire', castingTime: '1 reaction' });
+spell('Darkness', 2, '60 feet', conc('10 minutes'));
+
+queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), library);
+for (const lib of library) {
+  queryClient.setQueryData(['campaign-spell', CAMPAIGN, lib.id], {
+    ...lib,
+    description: lib.name === 'Fireball'
+      ? 'A bright streak flashes from your pointing finger to a point you choose within range and then blossoms with a low roar into an explosion of flame. Each creature in a 20-foot-radius sphere centered on that point must make a Dexterity saving throw.\n\n**At Higher Levels.** When you cast this spell using a spell slot of 4th level or higher, the damage increases by 1d6 for each slot level above 3rd.'
+      : 'A sample text of the spell.',
+  });
+}
+
+const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
+const SAVES: Record<string, string[]> = { Paladin: ['wisdom', 'charisma'], Wizard: ['intelligence', 'wisdom'], Warlock: ['wisdom', 'charisma'] };
+function caster(id: string, cls: string, level: number, int: number, cha: number, spellcasting: object, more: object = {}): Character {
+  const data = {
+    characterName: id, class: cls, level, race: 'Human', classes: [{ name: cls, level }], proficiencyBonus: 2 + Math.floor((level - 1) / 4),
+    stats: { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(int), wisdom: score(10), charisma: score(cha) },
+    savingThrows: Object.fromEntries((SAVES[cls] ?? []).map((key) => [key, { proficient: true, bonus: score(key === 'charisma' ? cha : key === 'intelligence' ? int : 10).modifier + 2 + Math.floor((level - 1) / 4) }])),
+    skills: {}, speed: 30, inventory: [], attacks: [], conditions: [], hp: { current: 30, maximum: 40, temporary: 0 }, armorClass: 15, spellcasting, ...more,
+  };
+  return { id, name: id, gameSystem: 'FIFTH_EDITION', campaignId: CAMPAIGN, data } as unknown as Character;
+}
+const aldric = () => caster('Aldric', 'Paladin', 5, 9, 16, paladin, { concentration: { spell: 'Bless' } });
+
+// The dev page has no server: what the tab and the sheet round it ask for is answered here.
+const client = (api as unknown as { client: { defaults: { adapter: AxiosAdapter } } }).client;
+const network = axios.getAdapter(client.defaults.adapter);
+client.defaults.adapter = (config) => {
+  const url = (config.url ?? '').replace(/\?.*$/, '');
+  const data = url === '/api/auth/me' ? { user: { id: 'dev', username: 'dev' } }
+    : url === '/api/auth/appearance' ? { themeId: 'mistwarden', fontId: 'mistwarden', customThemeColors: null, customLogoUrl: null, customMascotUrl: null, customFaviconUrl: null, instanceName: 'Mistwarden' }
+      : url.startsWith('/api/characters/') ? { character: part.cases!.find((c) => url.endsWith(`/${c.character.id}`))?.character }
+        : null;
+  return data ? Promise.resolve({ data, status: 200, statusText: '', headers: {}, config }) : network(config);
+};
+
+const part: DevPart = {
+  data: { spellcasting: paladin },
+  cases: [
+    { id: 'sp-paladin', title: 'Aldric, a paladin who prepares', character: aldric() },
+    { id: 'sp-wizard', title: 'A wizard of level 17', character: caster('Ilse', 'Wizard', 17, 20, 10, wizard) },
+    {
+      id: 'sp-recover', title: 'Spent slots and Arcane Recovery',
+      character: caster('Mira', 'Wizard', 5, 18, 10, { ...wizard, slots: { '1': { total: 4, expended: 3 }, '2': { total: 3, expended: 1 }, '3': { total: 2, expended: 2 } }, spells: wizard.spells.filter((s) => s.level <= 1) }, { featuresAndTraits: [{ name: 'Arcane Recovery', source: 'Wizard', level: 1 }] }),
+    },
+    {
+      id: 'sp-warlock', title: 'A tiefling warlock: pact slots, innate spells, a long name',
+      character: caster('Vex', 'Warlock', 5, 10, 16, warlock, { race: 'Tiefling', featuresAndTraits: [{ name: 'Infernal Legacy' }], concentration: { spell: 'Fly', duration: 'Concentration, up to 10 minutes' } }),
+    },
+    { id: 'sp-view', title: 'View only', character: aldric(), props: { onRoll: undefined, live: undefined } },
+    { id: 'sp-armor', title: 'A wizard in armour without proficiency', character: caster('Tamsin', 'Wizard', 17, 16, 10, wizard, { proficiencies: { armor: 'Light armor' }, inventory: [{ id: 'mail', name: 'Chain Mail', type: 'armor', quantity: 1, equipped: true }] }) },
+    { id: 'sp-empty', title: 'A caster with nothing recorded', character: caster('Ode', 'Wizard', 1, 16, 10, { ability: 'intelligence' }) },
+  ],
+};
 
 export default part;
