@@ -75,8 +75,9 @@ async function announce(campaignId: string, assetId: string, before: Filed | nul
  * any other (`hidden` false, no `shownTo`), so it does not say that others are
  * not shown it: the campaign's own document always carries its uploader, never
  * who made its link row, and a player is told one time alone, since when they
- * see it (`shownAt`, utils/shownAt.ts), which their order is by. A document of another campaign that keeps it from
- * this player is left out too. The GM's list holds everything.
+ * see it (`shownAt`, utils/shownAt.ts), which their order is by. A document of
+ * another campaign that keeps it from this player is left out too. The GM's
+ * list holds everything.
  */
 router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {

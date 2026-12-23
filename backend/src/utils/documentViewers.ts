@@ -45,7 +45,8 @@ export function viewersToStore(asked: { hidden?: boolean; shownTo?: string[] }):
 /**
  * Take a user off the lists of these campaigns' documents, with the date it
  * was shown to them: they are no longer a player there, and must not find
- * themselves listed on coming back. Part of the serializable transaction that changes their membership.
+ * themselves listed on coming back. Part of the serializable transaction that
+ * changes their membership.
  */
 export async function takeOffDocumentLists(tx: Prisma.TransactionClient, userId: string, campaignIds: string[]): Promise<void> {
   await tx.$executeRaw`
