@@ -22,7 +22,7 @@ import { cn } from '@/utils/cn';
 import { BlockHeader } from './Block';
 
 export interface RowProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
-  /** The leading slot: a 40 px ring or symbol. With it the title is bold (a list row). */
+  /** The leading slot: a 40 px ring or symbol. With it the row is a list row (a one-line block is as tall as a two-line one). */
   lead?: ReactNode;
   title: ReactNode;
   /** The second line: 14/20 muted, 12 px of ink under the title. */

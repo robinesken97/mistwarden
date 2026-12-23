@@ -26,6 +26,13 @@ describe('the sheet model', () => {
     expect(head.turn).toBeUndefined();
   });
 
+  it('head: a saving throw the sheet does not store counts as not proficient', () => {
+    const head = headModel(core({ ...aldric, savingThrows: {} }), input());
+    expect(head.saves).toHaveLength(6);
+    expect(head.saves[0]).toMatchObject({ ability: 'strength', bonus: '+4', save: { expression: '1d20+4' } });
+    expect(head.saves.some((s) => s.proficient)).toBe(false);
+  });
+
   it('head: what an effect adds goes into the roll, a hidden one only into what the sheet shows on a secret roll', () => {
     expect(headModel(core(aldric, [bless]), input()).saves[0]!.save!.expression).toBe('1d20+1d4+4');
     const hidden = { ...bless, hidden: true } as typeof bless;

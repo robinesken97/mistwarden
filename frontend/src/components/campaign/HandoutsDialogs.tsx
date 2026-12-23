@@ -142,7 +142,6 @@ function WhoDialog({ row, h, onClose }: { row: HandoutRow; h: Handouts; onClose:
                 lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-fill text-base font-bold text-ink"><span className="[text-box:trim-both_cap_alphabetic]">{name.charAt(0).toUpperCase()}</span></span>}
                 title={name}
                 line={h.classLines ? h.classLines[m.userId] ?? 'No character' : undefined}
-                className="[&_.row-title]:font-semibold!"
                 trailing={<OnOff label={`Show to ${name}`} checked={chosen.includes(m.userId)} onChange={(on) => setChosen(on ? [...chosen, m.userId] : chosen.filter((id) => id !== m.userId))} />}
               />
             );
@@ -237,7 +236,6 @@ function AddFromLibrary({ h, onClose }: { h: Handouts; onClose: () => void }) {
                   key={asset.id}
                   lead={<HandoutRing icon={FileText} />}
                   title={asset.name}
-                  className="[&_.row-title]:font-semibold!"
                   line={FORMAT_LABEL[documentFormat(asset.filename)]}
                   trailing={chosen.includes(asset.id)
                     ? <Button variant="soft" aria-pressed aria-label={`Take back ${asset.name}`} onClick={() => setChosen(chosen.filter((id) => id !== asset.id))} disabled={busy}><Check className="size-4 text-brand-ink" aria-hidden="true" /></Button>

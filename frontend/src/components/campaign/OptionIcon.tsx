@@ -22,7 +22,7 @@ type Icon = ComponentType<{ className?: string; strokeWidth?: number; ref?: Ref<
 /** One of Mistwarden's own icons from its paths. */
 const own = (paths: string[]): Icon => function OwnIcon({ className, strokeWidth = 1.8, ref }) {
   return (
-    <svg ref={ref} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
+    <svg ref={ref} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}>
       {paths.map((d) => <path key={d} d={d} />)}
     </svg>
   );
