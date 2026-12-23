@@ -383,7 +383,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const attunable = live ? inventory.flatMap((row, index) => (row.requiresAttunement && !row.attuned ? [index] : [])) : [];
 
   return (
-    <div data-inventory-tab="">
+    // A row's title is a button: as an inline block, a name over two lines would grow up into the row above.
+    <div data-inventory-tab="" className="[&_.row-title>button]:block [&_.row-title>button]:[text-box:trim-both_cap_alphabetic]">
       {core.onOwnPage && core.held && <Hint>{`Worn and held items are out of use until you revert from ${core.held.name}.`}</Hint>}
       <p role="status" className={cn('text-sm text-ink-muted', live?.equipNote && 'mt-3')}>{live?.equipNote}</p>
       {!inventory.length && <Hint className="mt-4">No items.</Hint>}
