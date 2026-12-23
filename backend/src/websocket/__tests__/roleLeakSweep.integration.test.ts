@@ -26,6 +26,7 @@
  * - the REST reads a page makes on load: the campaign, the roster, the map, its areas, the dice history, another
  *   player's sheet (read by all members, by design: services/sheetHp.ts), NPC sheets and another's choices (404);
  * - a document shown to one player by name, its picture, and the event that says a list changed.
+ * - the names and the order of the GM's folders of documents, pictures and shared lore.
  * The GM is checked to receive each sentinel in each form a member's check looks for (AC_FORMS and the rest), in both
  * stretches, so a sentinel that never left the server cannot make a check pass.
  *
@@ -949,6 +950,151 @@ describe('a gallery picture shown to one player, then to more', () => {
     const [alice, bob, carl] = await Promise.all((['alice', 'bob', 'carl'] as const).map(async (who) => (await list(who))[0].shownAt));
     expect(alice < bob && bob < carl).toBe(true);
     expect(JSON.stringify(await list('gm'))).not.toContain('shownAt');
+  });
+});
+
+/**
+ * The names of the GM's folders. A document, a picture and a lore note shown to everyone, each filed in a folder, then
+ * moved and their folder renamed, then hidden and shown again: no answer and no event names a folder to a member, the
+ * order of an answer says nothing of them, and a move is not even announced. (A campaign has one GM, so every other
+ * role is a member here.) A member's folders of their own notes are theirs as before.
+ */
+describe('the names of the DM\'s folders', () => {
+  const FIRST = `Quiet Lanterns ${runId}`, MOVED = `Drowned Choir ${runId}`, RENAMED = `Ashen Stair ${runId}`;
+  const NAMES = new RegExp([FIRST, MOVED, RENAMED].join('|'));
+  const ALICES = `Aldra's clues ${runId}`;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  let documentId: string, pictureAsset: string, pictureId: string, noteId: string;
+  const base = () => `/api/campaigns/${campaignId}`;
+  const send = async (method: 'patch' | 'put', path: string, body: object) => expect((await agents.gm[method](`${base()}${path}`).send(body)).status).toBe(200);
+  const newNote = async (who: Who, body: object) => (await agents[who].post(`${base()}/notes`).send(body)).body.note.id as string;
+
+  /** Everything a page reads of the three, by name: the lists, each alone, and the campaign. */
+  const reads = async (who: Who) => Object.fromEntries(await Promise.all(Object.entries({
+    documents: `${base()}/documents`, gallery: `${base()}/gallery`, notes: `${base()}/notes`,
+    note: `${base()}/notes/${noteId}`, document: `/api/assets/documents/${documentId}`, documentFacts: `/api/assets/${documentId}`,
+    pictureFacts: `/api/assets/${pictureAsset}`, assets: `/api/assets?campaignId=${campaignId}`, search: `/api/assets?campaignId=${campaignId}&search=${encodeURIComponent(FIRST)}`,
+    campaign: base(), campaigns: '/api/campaigns',
+  }).map(async ([name, url]) => {
+    const res = await agents[who].get(url);
+    return [name, { status: res.status, body: Object.keys(res.body).length > 0 ? res.body : res.text }] as const;
+  }))) as Record<string, { status: number; body: any }>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  /** What each heard of `change`, the barrier's roll apart. */
+  const heardOf = async (change: () => Promise<unknown>) => {
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await change();
+    await barrier();
+    return Object.fromEntries(WHO.map((who) => [who, heard[who].filter(([event]) => !/dice\.roll/.test(event))])) as Record<Who, Array<[string, unknown]>>;
+  };
+  const show = (on: boolean) => async () => {
+    await send('patch', `/documents/${documentId}`, { hidden: !on });
+    await send('patch', `/gallery/${pictureId}`, { shownToAll: on });
+    await send('put', `/notes/${noteId}`, { shared: on });
+  };
+
+  beforeAll(async () => {
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const written = await agents.gm.post('/api/assets/documents').send({ name: 'Harbour rules', format: 'md', content: 'No fires.', scope: 'CAMPAIGN', campaignId });
+    documentId = written.body.asset.id;
+    pictureAsset = (await prisma.asset.create({ data: {
+      type: 'MAP', scope: 'CAMPAIGN', campaignId, uploadedById: ids.gm, filename: 'harbour.png', originalName: 'harbour.png',
+      mimeType: 'image/png', fileSize: 1, filePath: '/nonexistent/harbour.png', name: 'Harbour',
+    } })).id;
+    pictureId = (await agents.gm.post(`${base()}/gallery`).send({ assetId: pictureAsset, name: 'Harbour', folder: FIRST })).body.picture.id;
+    noteId = await newNote('gm', { title: 'The harbour', kind: 'lore', content: 'Old stones.', folder: FIRST });
+    await send('patch', `/documents/${documentId}`, { folder: FIRST });
+    await show(true)();
+  });
+  afterAll(async () => {
+    await agents.gm.delete(`/api/assets/${documentId}`);
+    await prisma.asset.deleteMany({ where: { id: { in: [documentId, pictureAsset] } } });
+    await prisma.personalNote.deleteMany({ where: { campaignId } });
+  });
+
+  it('are in the GM\'s lists, so their absence below is meaningful', async () => {
+    const got = await reads('gm');
+    for (const name of ['documents', 'gallery', 'notes', 'note']) expect({ name, named: JSON.stringify(got[name]).includes(FIRST) }).toEqual({ name, named: true });
+  });
+
+  it.each(MEMBERS)('%s reads all three, in the lists and alone, with no folder', async (who) => {
+    const got = await reads(who);
+    expect(JSON.stringify(got)).not.toMatch(NAMES);
+    for (const [name, { status }] of Object.entries(got)) expect({ name, status }).toEqual({ name, status: 200 });
+    expect(Object.keys(got.documents.body.documents[0]).sort()).toEqual(
+      ['canEdit', 'description', 'fileSize', 'filename', 'hidden', 'id', 'linkedBy', 'mimeType', 'name', 'originalName', 'shared', 'shownAt', 'uploadedBy']);
+    expect(Object.keys(got.gallery.body)).toEqual(['pictures']);
+    expect(Object.keys(got.gallery.body.pictures[0]).sort()).toEqual(['assetId', 'id', 'name', 'shownAt', 'thumbnailUrl', 'url']);
+    expect(got.notes.body.folders).toEqual([]);
+    expect(Object.keys(got.notes.body.notes[0]).sort()).toEqual(['fromGm', 'id', 'kind', 'shared', 'shownAt', 'title', 'updatedAt']);
+    expect(Object.keys(got.note.body.note).sort()).toEqual(['campaignId', 'content', 'fromGm', 'id', 'kind', 'shared', 'shownAt', 'title', 'updatedAt']);
+  });
+
+  it('moving all three, ordering the folders and renaming one: the GM is told, a member hears and reads nothing new', async () => {
+    // The campaign's own reads are apart: their `updatedAt` and the order of the members follow any change the GM saves.
+    const ofTheThree = async (who: Member) => { const { campaign: _campaign, campaigns: _campaigns, ...rest } = await reads(who); return rest; };
+    const before = Object.fromEntries(await Promise.all(MEMBERS.map(async (who) => [who, await ofTheThree(who)])));
+    const told = await heardOf(async () => {
+      await send('patch', `/documents/${documentId}`, { folder: MOVED });
+      await send('patch', `/gallery/${pictureId}`, { folder: MOVED });
+      await send('put', `/notes/${noteId}`, { folder: MOVED });
+      await send('put', '/gallery/folders', { folders: [MOVED, FIRST] });
+      await send('put', '/notes/folders', { folders: [MOVED, FIRST] });
+      await send('patch', '/gallery/folders/rename', { from: MOVED, to: RENAMED });
+    });
+    expect(told).toEqual({
+      gm: [['documents.changed', { campaignId }], ...Array.from({ length: 3 }, () => ['gallery.changed', { campaignId }])],
+      alice: [], bob: [], carl: [], spec: [],
+    });
+    expect((await reads('gm')).gallery.body.pictures[0].folder).toBe(RENAMED);
+    for (const who of MEMBERS) expect(await ofTheThree(who)).toEqual(before[who]);
+  });
+
+  it('hidden and shown again: each member is told, and nothing they are sent names a folder', async () => {
+    const hidden = await heardOf(show(false));
+    for (const who of MEMBERS) {
+      const got = await reads(who);
+      expect([got.note, got.document, got.pictureFacts].map(({ status }) => status)).toEqual([404, 404, 404]);
+      expect([got.documents.body.documents, got.gallery.body.pictures, got.notes.body.notes]).toEqual([[], [], []]);
+      expect(hidden[who]).toEqual([['documents.changed', { campaignId }], ['gallery.changed', { campaignId }]]);
+      expect(JSON.stringify(got)).not.toMatch(NAMES);
+    }
+    const shown = await heardOf(show(true));
+    for (const who of MEMBERS) {
+      const got = await reads(who);
+      expect(shown[who]).toEqual([
+        ['documents.changed', { campaignId }], ['gallery.changed', { campaignId }], ['gallery.shown', { campaignId, picture: got.gallery.body.pictures[0] }],
+      ]);
+      expect(got.note.body.note).toMatchObject({ title: 'The harbour', fromGm: true });
+      expect(JSON.stringify([got, shown[who]])).not.toMatch(NAMES);
+    }
+  });
+
+  it('shared lore comes newest first whatever its folder, after a member\'s own notes in their own folders', async () => {
+    // Filed so that folder order, name order and the order of sharing all differ.
+    const at = async (id: string, day: number) => { await prisma.personalNote.update({ where: { id }, data: { sharedAt: new Date(Date.UTC(2099, 0, day)) } }); return id; };
+    const oldest = await at(await newNote('gm', { title: 'C', kind: 'lore', shared: true, folder: FIRST }), 1);
+    const newest = await at(await newNote('gm', { title: 'B', kind: 'lore', shared: true, folder: MOVED }), 3);
+    const middle = await at(await newNote('gm', { title: 'A', kind: 'lore', shared: true, folder: FIRST }), 2);
+    const filed = await newNote('alice', { title: 'Mine, filed', folder: ALICES });
+    const loose = await newNote('alice', { title: 'Mine, loose' });
+    const list = async (who: Who) => (await agents[who].get(`${base()}/notes`)).body as { notes: Array<{ id: string; folder?: string | null }>; folders: string[] };
+    for (const folders of [[FIRST, MOVED], [MOVED, FIRST]]) {
+      await send('put', '/notes/folders', { folders });
+      expect((await list('gm')).folders).toEqual(folders);
+      const lore = [newest, middle, oldest, noteId];
+      for (const who of MEMBERS) {
+        const got = await list(who);
+        expect(got.notes.map((n) => n.id)).toEqual(who === 'alice' ? [loose, filed, ...lore] : lore);
+        expect(got.folders).toEqual(who === 'alice' ? [ALICES] : []);
+        expect(JSON.stringify(got)).not.toMatch(NAMES);
+      }
+    }
+    expect((await list('alice')).notes[1]).toMatchObject({ folder: ALICES, fromGm: false });
   });
 });
 

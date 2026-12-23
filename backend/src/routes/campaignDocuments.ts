@@ -25,10 +25,8 @@ const DEFAULT_FOLDER = 'Handouts';
 /** Where a document taken from the server's Library goes when added without a folder. */
 const LIBRARY_FOLDER = 'Rules';
 
-/** What decides who sees a document of the campaign, and where they see it filed. */
-type Filed = DocumentViewers & { folder: string | null };
 /** How the campaign's own document stands while it has no link row. */
-const UNFILED: Filed = { hidden: false, shownTo: [], folder: null };
+const UNFILED: DocumentViewers & { folder: string | null } = { hidden: false, shownTo: [], folder: null };
 /** Since when it is shown then: to everyone, from its upload on. */
 const unfiledShownAt = (uploadedAt: Date) => ({ '*': uploadedAt.toISOString() });
 
@@ -42,19 +40,19 @@ const notPlayers = (res: Response) =>
   res.status(400).json({ error: 'Validation Error', message: 'A document can only be shown to players of this campaign' });
 
 /**
- * Tell the GM, and each member whose own list a change to one document
- * altered, to read the list again. Nobody else is told, and the event names
- * no document. `null` is not in the campaign. Never throws: the change is
- * already saved.
+ * Tell the GM, and each member whom a change to one document showed it to or
+ * hid it from, to read the list again. Nobody else is told, not of a move to
+ * another folder either, and the event names no document. `null` is not in
+ * the campaign. Never throws: the change is already saved.
  */
-async function announce(campaignId: string, assetId: string, before: Filed | null, after: Filed | null): Promise<void> {
+async function announce(campaignId: string, assetId: string, before: DocumentViewers | null, after: DocumentViewers | null): Promise<void> {
   try {
     const members = await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } });
     const keptAtHome = await documentsKeptAtHome([assetId], campaignId, members.map((member) => member.userId));
     for (const { userId, role } of members) {
       const isGM = role === 'GM';
-      const folderSeen = (doc: Filed | null) => (doc && maySeeDocument(doc, userId, isGM) ? doc.folder ?? DEFAULT_FOLDER : null);
-      if (isGM || (!keptAtHome(assetId, userId) && folderSeen(before) !== folderSeen(after))) broadcastToUser(userId, 'documents.changed', { campaignId });
+      const sees = (doc: DocumentViewers | null) => !!doc && maySeeDocument(doc, userId, isGM);
+      if (isGM || (!keptAtHome(assetId, userId) && sees(before) !== sees(after))) broadcastToUser(userId, 'documents.changed', { campaignId });
     }
   } catch (error) {
     logger.warn('Document change not announced; the change stands', { err: error, campaignId });
@@ -65,8 +63,8 @@ async function announce(campaignId: string, assetId: string, before: Filed | nul
  * GET /api/campaigns/:campaignId/documents
  * The documents of this campaign, each with `canEdit`: whether the caller may
  * rewrite it, by the rule the edit route applies (mayChangeAsset), so the page
- * offers Edit exactly when a save would be taken. Each also has its `folder`.
- * The GM's also say who sees them, as stored: `hidden` and `shownTo`.
+ * offers Edit exactly when a save would be taken. The GM's also have their
+ * `folder` and say who sees them, as stored: `hidden` and `shownTo`.
  * Requires: Campaign membership (any role)
  *
  * SECURITY: a document kept from a player is left out of their list
@@ -149,9 +147,8 @@ router.get('/:campaignId/documents', campaignMember, async (req: AuthenticatedRe
         const { scope, campaignId: assetCampaignId, uploadedById, createdAt, ...asset } = link.asset;
         return {
           ...asset,
-          ...(isGM ? { createdAt, linkedAt } : { shownAt }),
+          ...(isGM ? { createdAt, linkedAt, folder: link.folder ?? DEFAULT_FOLDER } : { shownAt }),
           linkedBy: shared ? link.linkedBy : link.asset.uploadedBy,
-          folder: link.folder ?? DEFAULT_FOLDER,
           ...viewers(link),
           shared,
           canEdit: await mayChangeAsset({ scope, campaignId: assetCampaignId, uploadedById }, userId, isAdmin),

@@ -870,8 +870,8 @@ export interface CampaignDocument {
    * scope, where there is no link to remove.
    */
   shared: boolean;
-  /** Where the Documents tab files it, a path ("Handouts" until the GM moves it). */
-  folder: string;
+  /** In the GM's list alone: where the Documents tab files it, a path ("Handouts" until the GM moves it). */
+  folder?: string;
   /** Whether the GM keeps it from the players not in `shownTo`. Only the GM's list carries a true. */
   hidden: boolean;
   /**

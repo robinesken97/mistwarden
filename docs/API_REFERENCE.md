@@ -511,8 +511,9 @@ saying so; that stops a document shared into one campaign from being passed on
 by a member of it who runs another. An admin may share anything. Sharing the
 same document twice is a no-op, not an error.
 
-The list also gives each document its `folder` (a path, `Handouts` until the
-GM moves it; `POST` files a global document under `Rules`) and `hidden`. A
+The GM's list also gives each document its `folder` (a path, `Handouts` until
+the GM moves it; `POST` files a global document under `Rules`); a player's has
+none. Every list gives `hidden`. A
 hidden document is in the GM's list only. A player's list, its file, the asset
 list and the pictures it names leave it out, so nothing, not even a count,
 tells a player it exists.
@@ -965,7 +966,7 @@ The grid's look is the map's, the same for everyone: `PUT /api/campaigns/:id/map
 
 A picture is stretched across the frame (`width × gridSize` by `height × gridSize`) unless the map holds its own size for it: `pictureWidth` and `pictureHeight`, in map pixels from the frame's top-left corner, both numbers (1 to 250,000) or both `null` (stretched, the default); one alone answers `400`. Create Map and Edit Map set them with **Align on map**, which lays the printed grid of a picture on the drawn one (a printed pitch such as 117.35 pixels on a picture 3200 pixels wide is 27.27 cells, which no whole `width` stretches onto). `PUT` carries everything the scene holds along with the picture: walls, lights, drawings and area templates scale by what the picture's size changed by, each token goes to the cell nearest where it stood on the picture, and revealed fog and each player's explored ground follow it square by square (new ground is hidden). `gridSize` alone rescales a size the map holds with it; `width` or `height` alone leave the picture where it is. A new `imageUrl` without a size sends the picture back to stretched. Both fields, and `gridLinesHidden`, travel in a campaign export, in a copy of the map and to every member with the map.
 
-Creating, changing (`PUT …/maps/:mapId`), duplicating or copying a map from or to a template, and the UVTT import also take `folder` (a path of names joined by `/`, at most 4 deep and 200 characters; null or `""` is the top level) and `position` (its place in the folder, 0 first). A folder alone puts the map where its name falls there. Personal notes take the same two fields, and `PUT /api/campaigns/:id/notes/folders` stores the order of your note folders.
+Creating, changing (`PUT …/maps/:mapId`), duplicating or copying a map from or to a template, and the UVTT import also take `folder` (a path of names joined by `/`, at most 4 deep and 200 characters; null or `""` is the top level) and `position` (its place in the folder, 0 first). A folder alone puts the map where its name falls there. Personal notes take the same two fields, and `PUT /api/campaigns/:id/notes/folders` stores the order of your note folders. The note list gives your own notes in that order and `folders` with your own folders alone; lore the GM shares comes after them, newest shown first (`shownAt`), without `folder` and `sortIndex`.
 
 `PUT …/maps/:mapId` also takes `pinned` (a boolean; anything else answers `400`), GM only. `true` pins the scene to the top of the GM's Scenes panel, keeping the time it was first pinned (`pinnedAt`, which orders the pins); `false` clears it. At most 6 scenes of a campaign are pinned: a seventh, or a pin on a template, answers `409`. `GET …/maps` gives the GM each map's `pinnedAt` (players are never sent it), and a change is sent to the campaign's GM pages as `map:pinned` (`{ mapId, pinnedAt }`). Duplicates and templates start unpinned; a campaign archive keeps the pins.
 
