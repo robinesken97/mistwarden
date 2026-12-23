@@ -11,8 +11,6 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/utils/cn';
 import { INK, INK_ROW } from './types';
 
-/** The sketches' hairline between the type's parts: as high as the capitals, 8 px of air on each side. */
-const SEPARATOR = '[&_.library-row-parts]:ml-[-1.0625rem]! [&_.library-row-parts>*]:pl-[1.0625rem]! [&_.library-row-parts>*]:before:top-0! [&_.library-row-parts>*]:before:left-2! [&_.library-row-parts>*]:before:h-[1cap]!';
 import { SKETCH_LINE } from './InkIcon';
 
 interface HeadNameProps {
@@ -66,7 +64,7 @@ export default function HeadName({ name, type, pill, rings, buttons, creature }:
         )}
       </div>
       {typed && (
-        <div className={cn('parts-line col-start-1 row-start-2 mt-3 text-sm', SEPARATOR, creature ? '[&_.library-row-parts]:w-[calc(100%+0.4375rem)]!' : '[&_.library-row-parts]:w-[calc(100%+1.0625rem)]!', wide && !creature && 'col-span-2')}>
+        <div className={cn('parts-line col-start-1 row-start-2 mt-3 text-sm', creature && '[&_.library-row-parts]:w-[calc(100%+0.4375rem)]!', wide && !creature && 'col-span-2')}>
           <p className="library-row-parts">
             {type.map((part, i) => <span key={i}>{part}</span>)}
           </p>

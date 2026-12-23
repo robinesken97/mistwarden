@@ -4,6 +4,7 @@ import { render, screen, waitFor, within, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CampaignRole, GameSystem, type GmOverviewCharacter } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
+import { hueColour, TOKEN_RING_HUES } from '@/utils/tokenColours';
 
 const getCampaignCharacterOverview = vi.fn();
 const updateCharacter = vi.fn();
@@ -286,6 +287,15 @@ describe('GmCharacterOverviewModal', () => {
 
     rerender(<GmCharacterOverviewModal open campaignId="camp-1" requireLevelUpApproval={false} onClose={() => undefined} />);
     expect(screen.queryByText('Approval on')).toBeNull();
+  });
+
+  it('rings a character without a picture like a player token', async () => {
+    getCampaignCharacterOverview.mockResolvedValue({ characters: [makeCharacter()] });
+    render(<GmCharacterOverviewModal open campaignId="camp-1" onClose={() => undefined} />);
+
+    const disc = (await screen.findByTestId('overview-card-char-1')).querySelector<HTMLElement>('.row-ring .symbol-disc');
+    expect(disc?.style.getPropertyValue('--ring')).toBe(hueColour(TOKEN_RING_HUES.player));
+    expect(disc).toHaveTextContent('B');
   });
 
   it('opens the sheet from the whole name row', async () => {

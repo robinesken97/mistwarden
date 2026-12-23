@@ -63,7 +63,7 @@ export default function LibraryRow({ symbol, name, source, type, typeLabel, line
     <li data-row-item="" className={className}>
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row">
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         {typeLabel && <span className="sr-only">{typeLabel}</span>}
         {type && <span className={TYPE_PILL} style={{ '--type': type.color } as CSSProperties}>{type.label}</span>}
         <span className="sr-only">{source.label}</span>
@@ -112,7 +112,7 @@ export function ItemRow({ symbol, name, parts, rarity, price, expanded, onToggle
     <li data-row-item="">
       <button type="button" aria-expanded={expanded} onClick={onToggle} className="library-row library-row-item">
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         <span className="sr-only">{rarity}</span>
         <span className="library-row-price text-base">{price}</span>
         <span className="library-row-parts text-sm">
@@ -178,7 +178,7 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
         style={slots?.length ? ({ '--slots': slots.map((slot) => `${slot.width / 16}rem`).join(' ') } as CSSProperties) : undefined}
       >
         <span className="library-row-symbol">{symbol}</span>
-        <span className="library-row-name text-base leading-5 font-bold">{name}</span>
+        <span className="library-row-name text-base leading-5 font-semibold">{name}</span>
         {/* parts: [] is a row with no line 2 (a bare condition): the name centres on the symbol (index.css). */}
         {parts
           ? parts.length > 0 && <span className="library-row-parts text-sm">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>

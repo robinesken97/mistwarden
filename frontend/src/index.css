@@ -1061,8 +1061,7 @@ select:not([multiple], [size]) {
 .row > .row-text { justify-content: center; }
 .row.row-lead > .row-text:not(:has(> .row-line)) { min-height: var(--row-tb); }
 .row:not(.row-lead):is(label, button, a, [role=button], [role=radio], [role=checkbox], :has(> .row-trail :is(button, a, input, select, textarea, [role=switch], [role=combobox], [role=button]))) { min-height: 2.75rem; }
-.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; }
-.row-lead .row-title { font-weight: 700; }
+.row-title { line-height: 1.25rem; text-box: trim-both cap alphabetic; overflow-wrap: break-word; text-wrap: pretty; font-weight: 600; }
 /* A pill after the name: in the title's line, 8 px from its last word (a word joiner keeps them together), its box overhanging the capitals by 4 px above and below so the line keeps its height. */
 /* `middle` centres the box on the x-height; the margin-box is lowered by one cap-minus-x-height, so the pill's centre stands on the capitals' (cap/2 against x/2). */
 .row-pill { display: inline-flex; margin-inline-start: .5rem; margin-block: -.25rem calc(-.25rem + .18em); vertical-align: middle; font-weight: 400; }
@@ -1470,9 +1469,9 @@ select:not([multiple], [size]) {
      trim on the line would hold one baseline per line, and a two-line part rose over the name). 4 px of padding above and below
      (given back by the margins) keep accents and descenders inside the clip. */
   grid-column: 2; grid-row: 2; margin-block: calc(var(--row-l2) - .25rem) -.25rem; padding-block: .25rem; color: var(--color-ink-muted);
-  display: flex; flex-wrap: wrap; align-items: flex-start; min-width: 0; margin-left: -1rem; width: calc(100% + 1rem);
+  display: flex; flex-wrap: wrap; align-items: flex-start; min-width: 0; margin-left: -1.0625rem; width: calc(100% + 1.0625rem);
   /* Only the strip left of the text column is clipped, beside the line's own height (a line-start hairline); a part's tooltip (a damage type's name) shows above it. */
-  clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, 1rem 100%, 1rem 0, -100vw 0);
+  clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, 1.0625rem 100%, 1.0625rem 0, -100vw 0);
   line-height: var(--row-l2-lh);
   font-variant-numeric: lining-nums;
 }
@@ -1483,16 +1482,16 @@ select:not([multiple], [size]) {
 /* A symbol (a die, a damage type, an item's) reaches about 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows (rules §1). shortcut: any symbol in the parts counts, not only the last line's: a last line with none reads 0.9 px too much (cast sample, opened Longsword), upgrade to measuring the line. */
 .parts-line.parts-ink > .library-row-parts:has(svg, [style*="mask-image"]) { margin-bottom: calc(-.25rem + .0688rem); }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
-  display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
+  display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1.0625rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
-/* The hairline, 14 px, centred on the 20 px line; where the parts are cap-trimmed (@supports below), on their capitals. */
+/* The hairline, as tall as the capitals, 8 px of air on each side (sketches); centred on the 20 px line, or on the capitals where the parts are cap-trimmed (@supports below). */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
-  content: ''; position: absolute; left: .46875rem; top: .1875rem; width: 1px; height: .875rem; background: var(--color-hairline);
+  content: ''; position: absolute; left: .5rem; top: .3125rem; width: 1px; height: .625rem; background: var(--color-hairline);
 }
 /* From one line of parts to the next the same ink as from the name to the first (Robin 15.12.): a part ends at its baseline and starts at its capitals. */
 @supports (text-box: trim-both cap alphabetic) {
   :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts { row-gap: var(--row-l2); }
-  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: calc((1cap - .875rem) / 2); }
+  :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before { top: 0; height: 1cap; }
 }
 /* A line of parts centred under a figure (TermParts `center`, the spell tiles): no strip to clip, each part 8 px of air on both sides with its hairline on the left edge, so the line is centred by its words;
    the part that opens a line (marked by TermParts as the line wraps) has no hairline: none starts a line, none ends one. */

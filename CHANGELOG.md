@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (row titles)
+- Row titles are semibold everywhere (the dice log keeps bold), the hairline between two parts of a second line is as tall as the capitals with 8 px on each side, and a character without a picture has a player's ring in the party overview.
+
 ### Fixed (spell areas)
 - A concentration area placed just as an older save of the caster's sheet was still being sent out is no longer removed from the map.
 

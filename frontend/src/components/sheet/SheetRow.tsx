@@ -100,7 +100,7 @@ export default function SheetRow({ symbol, tone, mark, title, warnings, parts, d
       )}
     >
       <Row
-        className={cn('[&_.row-title]:font-semibold!', opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42]')}
+        className={cn(opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-trail]:opacity-[.42]')}
         lead={
           <span className="relative grid size-10">
             <span className={cn('grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary', dim && 'opacity-[.42]')}>{symbol}</span>
