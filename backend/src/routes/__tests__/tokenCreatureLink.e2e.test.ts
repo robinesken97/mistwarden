@@ -56,8 +56,8 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-const creature = async (campaign: string | null) => {
-  const c = await prisma.creatureTemplate.create({ data: { name: 'Wolf', campaignId: campaign, statBlock } });
+const creature = async (campaign: string | null, extra: Record<string, string> = {}) => {
+  const c = await prisma.creatureTemplate.create({ data: { name: 'Wolf', campaignId: campaign, statBlock: { ...statBlock, ...extra } } });
   creatureIds.push(c.id);
   return c.id;
 };
@@ -78,6 +78,29 @@ describe('linking a token to a creature', () => {
     expect((await gm.put(url(HURT)).send({ creatureTemplateId: id })).status).toBe(200);
     expect((await stored(HURT))?.hp).toEqual({ current: 3, max: 20, temp: 0 });
     expect((await stored(HURT))?.statBlock).toMatchObject({ ac: 13 });
+  });
+
+  it("leaves the creature's description on the creature, and keeps one typed on the token", async () => {
+    const described = await creature(campaignId, { description: 'From the library.' });
+    const place = async (description: string) => {
+      const res = await gm.post(`/api/campaigns/${campaignId}/maps/${mapId}/tokens`)
+        .send({ name: 'Wolf', position: { x: 2, y: 2 }, creatureTemplateId: described, statBlock: { ...statBlock, description } });
+      expect(res.status).toBe(201);
+      return (await stored(res.body.token.id))?.statBlock;
+    };
+    expect(await place('From the library.')).not.toHaveProperty('description');
+    expect(await place('Typed on the token.')).toMatchObject({ description: 'Typed on the token.' });
+  });
+
+  it('relinks without the new creature\'s description, and keeps the one the token has', async () => {
+    const first = await creature(campaignId, { description: 'From the library.' });
+    expect((await gm.put(url(PLAIN)).send({ creatureTemplateId: first })).status).toBe(200);
+    expect((await stored(PLAIN))?.statBlock).not.toHaveProperty('description');
+
+    expect((await gm.put(url(PLAIN)).send({ statBlock: { ...statBlock, description: 'Typed on the token.' } })).status).toBe(200);
+    const second = await creature(campaignId, { description: 'Another.' });
+    expect((await gm.put(url(PLAIN)).send({ creatureTemplateId: second })).status).toBe(200);
+    expect((await stored(PLAIN))?.statBlock).toMatchObject({ description: 'Typed on the token.' });
   });
 
   it("refuses another campaign's creature and changes nothing", async () => {

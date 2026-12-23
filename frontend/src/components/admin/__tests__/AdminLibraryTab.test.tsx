@@ -179,7 +179,7 @@ describe('Administration › Library', () => {
     const none = { dryRun: true, counts: { imported: 0, updated: 0, skipped: 0, errors: 0 }, rows: [] };
     api.importCreatureMarkdown.mockResolvedValue({
       dryRun: true,
-      counts: { imported: 1, updated: 0, kept: 1, skipped: 0, errors: 0 },
+      counts: { imported: 1, updated: 0, kept: 1, skipped: 0, errors: 0, descriptions: 2 },
       rows: [
         { line: 3, name: 'Reed Toad', status: 'imported', warnings: ['"Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added'] },
         { line: 20, name: 'Bog Heron', status: 'kept', warnings: [] },
@@ -200,6 +200,7 @@ describe('Administration › Library', () => {
 
     expect(await within(dialog).findByText('2 creatures')).toBeInTheDocument();
     expect(within(dialog).getByText(', 1 kept as stored')).toBeInTheDocument();
+    expect(within(dialog).getByText(', 2 with a description')).toBeInTheDocument();
     expect(within(dialog).getByText('1 warning to check')).toBeInTheDocument();
     expect(within(dialog).getByText('marsh.md, line 3, Reed Toad: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added')).toBeInTheDocument();
     expect(api.importCreatureMarkdown).toHaveBeenCalledWith(expect.not.objectContaining({ replaceExisting: true }));

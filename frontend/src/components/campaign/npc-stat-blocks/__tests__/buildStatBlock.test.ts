@@ -23,6 +23,7 @@ function formFrom(source: NpcStatBlock): CreatureFormFields {
     conditionImmunities: source.conditionImmunities ?? '',
     senses: source.senses ?? '',
     languages: source.languages ?? '',
+    description: source.description ?? '',
   };
 }
 
@@ -148,6 +149,7 @@ describe('buildCreatureStatBlock', () => {
         conditionImmunities: '',
         senses: '',
         languages: '',
+        description: '',
       };
 
       const result = buildCreatureStatBlock(undefined, form);
@@ -157,5 +159,21 @@ describe('buildCreatureStatBlock', () => {
       expect(result.challengeRating).toBe('0');
       expect(result.skills).toBeUndefined();
     });
+  });
+});
+
+describe('a creature\'s description', () => {
+  const described: NpcStatBlock = { ...goblin, description: 'It keeps a lantern.' };
+
+  it('is kept by an edit that does not touch it', () => {
+    expect(buildCreatureStatBlock(described, formFrom(described)).description).toBe('It keeps a lantern.');
+  });
+
+  it('stays as an empty text once cleared, so a later import does not fill it again', () => {
+    expect(buildCreatureStatBlock(described, { ...formFrom(described), description: '' }).description).toBe('');
+  });
+
+  it('is left off a creature that never had one', () => {
+    expect(buildCreatureStatBlock(goblin, formFrom(goblin)).description).toBeUndefined();
   });
 });

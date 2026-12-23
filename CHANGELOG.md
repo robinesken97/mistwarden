@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (creature descriptions)
+- A creature has a description: the book import keeps the prose beside a stat block instead of leaving it out, and importing a file again adds it to creatures that have none. The GM edits it in the creature library and on a placed token, which shows its library creature's unless one is typed there. Players are never sent it.
+
 ### Changed (the rest window)
 
 - A short or long rest asks in a new window: what comes back and what ends, each with what it was and what it becomes.

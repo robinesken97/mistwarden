@@ -69,7 +69,8 @@ export interface BookImportRow {
 /** The part of an import's report the Import book dialog reads; creatures report no `unchanged`. */
 export interface BookImportReport {
   dryRun: boolean;
-  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number };
+  /** `descriptions`: creatures only, for how many the file holds a description. */
+  counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number; descriptions?: number };
   rows?: BookImportRow[];
 }
 
