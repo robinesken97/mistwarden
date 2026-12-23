@@ -107,7 +107,7 @@ describe('Attacks', () => {
   });
 
   it('switches the smite off when no slot is left', () => {
-    draw({ start: { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 4 } } } } });
+    draw({ start: { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 4 } } as never } } });
     expect(screen.getByRole('switch', { name: 'Divine Smite on Longsword' })).toBeDisabled();
   });
 
