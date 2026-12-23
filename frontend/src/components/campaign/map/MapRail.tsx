@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { X, type LucideIcon } from 'lucide-react';
+import { TABLE_CARD } from '@/constants/layout';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
@@ -68,6 +69,8 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
         aria-label={label}
         aria-pressed={pressed}
         aria-expanded={expanded}
+        // The floating tools card draws a pressed cell its own way (MapRail).
+        data-on={on || undefined}
         data-tour={tour}
         disabled={disabled}
         onClick={() => {
@@ -114,6 +117,9 @@ export function RailCell({ label, icon: Icon, text, onClick, pressed, expanded, 
   );
 }
 
+/** The floating card's cells: 44 px for a mouse too, 20 px icons in secondary ink (app-rahmen). */
+const FLOATING_CELLS = '[&_[data-rail-cell]>button]:size-11 [&_[data-rail-cell]>button]:rounded-xl [&_[data-rail-cell]>button.text-ink]:text-ink-secondary [&_[data-rail-cell]>button>svg]:size-5 [&_[data-rail-zoom]]:size-11 [&_[data-rail-zoom]]:rounded-xl';
+
 const READOUT = 'flex size-10 pointer-coarse:size-11 items-center justify-center rounded-[10px] text-[0.8125rem] leading-4 text-ink-secondary tabular-nums';
 
 /** The zoom in percent; a click lets any zoom be typed (Enter sets it, Escape leaves it). */
@@ -126,6 +132,7 @@ export function RailZoom({ zoom, onSet }: { zoom: number; onSet: (percent: numbe
       <input
         autoFocus
         aria-label="Zoom in percent"
+        data-rail-zoom=""
         inputMode="numeric"
         defaultValue={percent}
         onFocus={(e) => e.currentTarget.select()}
@@ -144,7 +151,7 @@ export function RailZoom({ zoom, onSet }: { zoom: number; onSet: (percent: numbe
     );
   }
   return (
-    <button type="button" aria-label={`Zoom ${percent}%, click to type a zoom`} onClick={() => setEditing(true)}
+    <button type="button" data-rail-zoom="" aria-label={`Zoom ${percent}%, click to type a zoom`} onClick={() => setEditing(true)}
       className={`${READOUT} hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-brand`}>
       {percent}%
     </button>
@@ -209,7 +216,7 @@ export interface MapRailProps {
   gm: ReactNode[];
   twoColumns: boolean;
   hint?: ReactNode;
-  /** A phone's rail: the lines between groups sit inside the gaps, adding no height. */
+  /** A phone's rail: the lines between groups sit inside the gaps, adding no height. Elsewhere a card of the table's floating family. */
   slim?: boolean;
   /** Centred on the map's right edge (tablet, phone) rather than at its top. */
   centred?: boolean;
@@ -222,31 +229,44 @@ export interface MapRailProps {
 
 /**
  * The rail: the view's cells, the tools' and the GM's layers, in one column
- * with a line between groups, or in two (`twoColumns`): the tools inside,
- * the view and the GM's layers outside.
+ * with a line between groups, or in two (`twoColumns`). The floating card's
+ * two read as its one column does: down the left one, then down the right. A
+ * phone's have the tools inside, the view and the GM's layers outside.
  */
 export function MapRail({ view, tools, gm, twoColumns, hint, slim = false, centred = false, top = 0, right = 0, bottom = 0 }: MapRailProps) {
   const groups = [view, tools, gm].map((g) => g.filter(Boolean));
-  const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0 bg-hairline', slim && '-my-[2.5px]')} aria-hidden="true" />;
+  const line = (key: string) => <div key={key} className={cn('mx-1.5 h-px shrink-0', slim ? '-my-[2.5px] bg-hairline' : 'bg-ink/20')} aria-hidden="true" />;
   const column = (parts: ReactNode[][], key: string) => (
     <div key={key} className="flex flex-col gap-1">
       {parts.filter((p) => p.length > 0).flatMap((p, i) => (i > 0 ? [line(`${key}-${i}`), ...p] : p))}
     </div>
   );
   const [v, t, g] = groups;
+  const columns = () => {
+    if (!twoColumns) return column(groups, 'one');
+    if (slim) return [column([t], 'inner'), column([v, g], 'outer')];
+    let room = Math.ceil(groups.flat().length / 2);
+    const left = groups.map((group) => { const cells = group.slice(0, room); room -= cells.length; return cells; });
+    return [column(left, 'left'), column(groups.map((group, i) => group.slice(left[i].length)), 'right')];
+  };
   const rail = (
     <nav
       aria-label="Map tools"
+      // A token a finger lifts over the card goes back (MapCanvas).
+      data-table-card={slim ? undefined : ''}
       data-rail-columns={twoColumns ? 2 : 1}
       // In rem as the cells are (gap and padding 4 px, railLayout.ts), so a 4K screen's larger text scales it whole.
       className={cn(
-        'z-30 flex gap-1 p-1 rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs',
+        'z-30 flex gap-1 p-1',
+        slim
+          ? 'rounded-xl border border-float-edge bg-surface/90 shadow-lg backdrop-blur-xs'
+          : cn(TABLE_CARD, FLOATING_CELLS, '[&_[data-on]]:bg-fill-on [&_[data-on]]:text-brand-ink [&_[data-on]]:shadow-none'),
         centred ? 'relative pointer-events-auto' : 'absolute right-2 top-2',
       )}
       style={centred ? undefined : { marginTop: top || undefined, marginRight: right || undefined }}
     >
       {hint}
-      {twoColumns ? [column([t], 'inner'), column([v, g], 'outer')] : column([v, t, g], 'one')}
+      {columns()}
     </nav>
   );
   if (!centred) return rail;

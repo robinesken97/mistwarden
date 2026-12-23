@@ -337,15 +337,15 @@ describe('the tablet arrangement, below 1,024 px', () => {
     for (const name of PARTS) expect(life.mounts[name], name).toBe(1);
   });
 
-  it('opens a tab at 40 %, folds it on a second press, and keeps the dock for the next visit', async () => {
+  it('opens a tab at the tall sheet, folds it on a second press, and keeps the dock for the next visit', async () => {
     screenWidth.state.compact = true;
     await openPage();
     fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
-    expect(dockSize()).toBe('mid');
+    expect(dockSize()).toBe('tall');
     expect(screen.getByRole('tab', { name: /^Dice/ })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
     expect(dockSize()).toBe('folded');
-    expect(JSON.parse(window.localStorage.getItem('mistwarden.tableDock')!)).toMatchObject({ open: false, size: 'mid' });
+    expect(JSON.parse(window.localStorage.getItem('mistwarden.tableDock')!)).toMatchObject({ open: false, size: 'tall' });
   });
 
   // Continue anyway, which the browser remembered. The compact arrangement
@@ -422,7 +422,7 @@ describe('a change of arrangement', () => {
     // The dock opens the panel the column had chosen.
     fireEvent.click(screen.getByRole('tab', { name: /^Dice/ }));
     expect(dockPanel()).toHaveAccessibleName('Dice');
-    expect(dockSize()).toBe('mid');
+    expect(dockSize()).toBe('tall');
 
     arrange(false);
     expect(part('Chat').textContent).toBe('Chat pressed 1');
@@ -468,7 +468,7 @@ describe('a change of arrangement', () => {
     arrange(true);
 
     expect(dockPanel()).toContainElement(part('Chat'));
-    expect(dockSize()).toBe('mid');
+    expect(dockSize()).toBe('tall');
     expect(dockPanel()).not.toHaveAttribute('inert');
     expect(document.activeElement).toBe(part('Chat'));
   });

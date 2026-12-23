@@ -10,8 +10,8 @@ import { DOCK_PANEL_KEY, nearestDockSnap, useDockPanel } from '../useWidePanel';
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
-it('starts folded at 40 %, and saves nothing until the user chooses', () => {
-  expect(renderHook(() => useDockPanel()).result.current).toMatchObject({ open: false, party: false, size: 'mid' });
+it('starts folded and tall, and saves nothing until the user chooses', () => {
+  expect(renderHook(() => useDockPanel()).result.current).toMatchObject({ open: false, party: false, size: 'tall' });
   expect(localStorage.getItem(DOCK_PANEL_KEY)).toBeNull();
 });
 
@@ -27,6 +27,8 @@ it('ignores a saved dock it cannot read', () => {
   localStorage.setItem(DOCK_PANEL_KEY, '{not json');
   expect(renderHook(() => useDockPanel()).result.current.open).toBe(false);
   localStorage.setItem(DOCK_PANEL_KEY, '{"open":true,"size":"huge"}');
+  expect(renderHook(() => useDockPanel()).result.current).toMatchObject({ open: true, size: 'tall' });
+  localStorage.setItem(DOCK_PANEL_KEY, '{"open":true,"size":"mid"}');
   expect(renderHook(() => useDockPanel()).result.current).toMatchObject({ open: true, size: 'mid' });
 });
 

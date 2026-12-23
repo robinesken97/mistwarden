@@ -37,8 +37,8 @@ export const SIDEWAYS_QUERY = `${SHORT_SCREEN_QUERY} and (orientation: landscape
 
 /**
  * From 1,280 CSS pixels wide (Tailwind's `xl`, 80rem) the wide layout's
- * panel beside the tab column opens by default and is 448 px wide; below it
- * the panel starts folded and is 384 px wide (DesktopTable.tsx).
+ * panel beside the tab column opens by default; below it the panel starts
+ * folded (DesktopTable.tsx).
  */
 export const WIDE_PANEL_OPEN_QUERY = '(width >= 80rem)';
 
@@ -58,22 +58,25 @@ export const PHONE_QUERY = '(width < 40rem)';
 export type TableLayout = 'wide' | 'tablet' | 'phone' | 'phone-landscape';
 
 /**
+ * The floating cards of the table's frame on the wide layout and a tablet (the
+ * top cards, the rail, the panel, the sheet, the map's tools): one family,
+ * opaque, 8 px from the screen's edge and from each other.
+ */
+export const TABLE_CARD = 'rounded-2xl border border-float-edge bg-surface shadow-[0_8px_24px_rgb(0_0_0/0.5)]';
+
+/**
  * The height of the table's header on a phone and of its row of dock tabs, and
  * what stands clear of them, written once. Tailwind reads class names whole
  * from the source, so the class forms stand beside the lengths;
  * `constants/__tests__/layout.test.ts` holds the two to one another.
  */
 export const PHONE_HEADER = '3.25rem';
-/** 56 px and its border on a phone, 52 and its border on a tablet, above the home indicator. */
-export const DOCK_TABS = {
-  phone: 'calc(57px + env(safe-area-inset-bottom))',
-  tablet: 'calc(53px + env(safe-area-inset-bottom))',
-} as const;
+/** 56 px and its border on a phone, above the home indicator. */
+export const DOCK_TABS = { phone: 'calc(57px + env(safe-area-inset-bottom))' } as const;
 /** The dock's tab row. */
-export const DOCK_TABS_CLASS = {
-  phone: 'h-[calc(57px+env(safe-area-inset-bottom))]',
-  tablet: 'h-[calc(53px+env(safe-area-inset-bottom))]',
-} as const;
+export const DOCK_TABS_CLASS = { phone: 'h-[calc(57px+env(safe-area-inset-bottom))]' } as const;
+/** A tablet's tab card floats 8 px above the home indicator, 58 tall; the sheet stands 8 above it. */
+export const TABLET_SHEET_FOOT = 'calc(max(0.5rem, env(safe-area-inset-bottom)) + 4.125rem)';
 /** A phone's menu sheet that stands on the tab row. */
 export const ABOVE_PHONE_TABS_CLASS = 'bottom-[calc(57px+env(safe-area-inset-bottom))]';
 /** A phone's bottom sheet: under the header, on the tab row. */

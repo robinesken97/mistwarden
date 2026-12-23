@@ -350,6 +350,9 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * one with no targets (a `cast`) goes to who is sent its actor's token, and to the actor's controller.
  * The actor's controller gets an unseen target masked, but a target the server added from an area and they are not sent
  * not even masked: an area holding only such creatures sends them nothing, as an empty one does.
+ *
+ * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
+ * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
 export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit'> & {
   /**

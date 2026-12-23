@@ -682,6 +682,16 @@ describe('PersonalNotes only', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it.each([['its date', '2026-12-14T12:00:00.000Z', /^From the DM · 14 Dec/], ['no date where none is known', null, /^From the DM$/]])(
+    "says under a lore note of the DM's %s", async (_what, updatedAt, line) => {
+      const shared = lore('g1', { fromGm: true, shared: true, updatedAt });
+      getNote.mockResolvedValue({ note: shared });
+      listNotes.mockResolvedValue({ notes: [shared], folders: [] });
+      render(<PersonalNotes only={{ noteId: 'g1', onClose: vi.fn() }} />);
+      expect(await screen.findByText('text of g1')).toBeInTheDocument();
+      expect(screen.getByText(line)).toBeInTheDocument();
+    });
+
   it("reads a lore note of the DM's to a player, marked from the DM, and never writes it back", async () => {
     getNote.mockResolvedValue({ note: lore('g1', { fromGm: true, shared: true }) });
     listNotes.mockResolvedValue({ notes: [], folders: [] });

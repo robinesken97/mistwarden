@@ -7,6 +7,17 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Internal (the base of the new character sheet)
 - The model and the row of the new sheet are built and tested; nothing in the app shows them yet.
 
+### Changed (the table's frame on a computer and an iPad)
+- The map runs to every edge of the screen. The title and the buttons sit in two cards at the top; the tabs, the panel, the map's tools and an opened stat block float over the map as cards of one kind, the tabs are only as tall as their entries, and the tools are a little larger for a mouse. On an upright iPad the panel rises from below as a sheet, at most 480 px wide.
+- Opening or closing a panel no longer moves or resizes the map. Fit map, zooming and stepping to a token use the part of the map that is not covered.
+- A token dragged with the mouse across one of these cards stays in your hand; dropped on a card it goes back.
+- On an upright iPad the sheet opens as tall as it is drawn; a height you set yourself is kept. In a narrow window the campaign name shortens first, so the top cards never run into each other.
+- A token released outside the window or over something lying on the map goes back to its square.
+- The panel is 384 px wide on every screen, and dialogs have the same corners as the cards. Phones look as before.
+
+### Changed (since when something is shown)
+- The app keeps since when each player sees a picture, a document or a shared lore note, and a player's lists are ordered by it, newest first. A new name, folder or text does not move an entry. What was shown before this update has no date and stands last.
+
 ### Added (the head of the new sheet and stat block)
 - One set of head parts for characters and creatures (name, hit points, facts, abilities and saves, the turn line, tabs, the shrunk head) on the dev page `/dev/sheet-head`. Nothing in the app shows it yet.
 
@@ -49,6 +60,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
 - The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.
 - `GET /api/campaigns/:id/log`: rolls, combat events and chat messages in one paged stream, each as the reader may see it, past fights included. A creature shown to a player later stays masked in the dice history of what it did before. Nothing reads the new route yet.
+- A combat event keeps what each member was sent of it. The log, the dice history and a reload read a past event as it was told then, also after a scene change, a deleted or handed on token or a changed role. Events from before are shown as until now.
 
 ### Fixed (long rest and a raised maximum)
 - A long rest at the table fills the hit points to the maximum the server knows: an effect that raises it (Aid), also one the DM hides, no longer leaves the character short.

@@ -158,3 +158,105 @@ describe('the campaign gallery', () => {
     expect(await opens('a')).toEqual({ file: 404, thumbnail: 404 });
   });
 });
+
+/** Since when each player sees a picture (utils/shownAt.ts): each is told their own date, and nothing of another's. */
+describe('when a picture was shown to them', () => {
+  const EARLIER = '2026-02-01T10:00:00.000Z';
+  const LATER = '2026-02-02T10:00:00.000Z';
+  const PLAYER_KEYS = ['assetId', 'id', 'name', 'shownAt', 'thumbnailUrl', 'url'];
+  let started: string;
+
+  beforeEach(async () => {
+    await prisma.campaignMembership.updateMany({ where: { campaignId }, data: { joinedAt: new Date('2026-01-01T00:00:00Z') } });
+    await prisma.galleryPicture.deleteMany({ where: { campaignId } });
+    const res = await agents.gm.post(`/api/campaigns/${campaignId}/gallery`).send({ assetId, name: 'The crypt', folder: 'Act 1' });
+    pictureId = res.body.picture.id;
+    started = new Date().toISOString();
+    jest.mocked(broadcastToUser).mockClear();
+  });
+  /** Its dates as stored, set to known ones. */
+  const stored = (data: { shownToAll?: boolean; shownTo?: string[]; shownAt?: Record<string, string | null> }) => prisma.galleryPicture.update({ where: { id: pictureId }, data });
+  const answer = async (who: 'a' | 'b') => (await gallery(who)).body;
+  const dateOf = async (who: 'a' | 'b'): Promise<string | null> => (await answer(who)).pictures[0].shownAt;
+  const isNew = (date: string | null) => expect(date! >= started).toBe(true);
+
+  it('renamed, refiled, its folder renamed or shown to a second player: the first one is answered as before', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    const before = await answer('a');
+    expect(before.pictures[0].shownAt).toBe(EARLIER);
+    expect((await agents.gm.patch(`/api/campaigns/${campaignId}/gallery/folders/rename`).send({ from: 'Act 1', to: 'Act 2' })).status).toBe(200);
+    expect((await change({ folder: 'Act 3' })).status).toBe(200);
+    expect((await change({ shownTo: [ids.a, ids.b] })).status).toBe(200);
+    expect(await answer('a')).toEqual(before);
+    isNew(await dateOf('b'));
+    expect((await change({ name: 'The vault' })).status).toBe(200);
+    expect(await dateOf('a')).toBe(EARLIER);
+  });
+
+  it('shown to one and then to all, he keeps his date, also when it is narrowed to him again', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    await change({ shownToAll: true });
+    expect(await dateOf('a')).toBe(EARLIER);
+    isNew(await dateOf('b'));
+    // Everyone sees it already: a list beside that changes nothing.
+    const before = await answer('b');
+    await change({ shownTo: [ids.a] });
+    expect(await answer('b')).toEqual(before);
+    await change({ shownToAll: false });
+    expect(await dateOf('a')).toBe(EARLIER);
+  });
+
+  it('hidden and shown again, it has a new date', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    await change({ shownTo: [] });
+    await change({ shownTo: [ids.a] });
+    isNew(await dateOf('a'));
+  });
+
+  it('shown before the dates were kept: none for who saw it, one for whoever is shown it now', async () => {
+    await stored({ shownTo: [ids.a] });
+    expect(await dateOf('a')).toBeNull();
+    await change({ shownToAll: true });
+    expect(await dateOf('a')).toBeNull();
+    isNew(await dateOf('b'));
+  });
+
+  it('a member who joined later sees it since they joined', async () => {
+    await stored({ shownToAll: true, shownAt: { '*': EARLIER } });
+    await prisma.campaignMembership.updateMany({ where: { campaignId, userId: ids.b }, data: { joinedAt: new Date(LATER) } });
+    expect([await dateOf('a'), await dateOf('b')]).toEqual([EARLIER, LATER]);
+  });
+
+  it('lists the newest first and what has no date last', async () => {
+    const more = await Promise.all(['Old', 'Newer'].map((name) => prisma.asset.create({ data: {
+      type: 'MAP', scope: 'CAMPAIGN', campaignId, uploadedById: ids.gm, filename: 'x.png', originalName: 'x.png', mimeType: 'image/png', fileSize: 1, filePath: '/nonexistent/x.png', name,
+    } })));
+    await stored({ shownToAll: true, shownAt: { '*': EARLIER } });
+    await prisma.galleryPicture.create({ data: { campaignId, assetId: more[0].id, name: 'Old', shownToAll: true } });
+    await prisma.galleryPicture.create({ data: { campaignId, assetId: more[1].id, name: 'Newer', shownToAll: true, shownAt: { '*': LATER } } });
+    // The oldest is the last one the DM touched.
+    await change({ name: 'The old crypt' });
+    expect((await answer('a')).pictures.map((p: { name: string }) => p.name)).toEqual(['Newer', 'The old crypt', 'Old']);
+  });
+
+  it('tells a player one date and no other name, in the list and as it is shown', async () => {
+    await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
+    await change({ shownTo: [ids.a, ids.b] });
+    const [[to, event, payload]] = jest.mocked(broadcastToUser).mock.calls as unknown as Array<[string, string, { picture: { shownAt: string } }]>;
+    expect([to, event]).toEqual([ids.b, 'gallery.shown']);
+    expect(Object.keys(payload.picture).sort()).toEqual(PLAYER_KEYS);
+    expect(payload.picture.shownAt).toBe(await dateOf('b'));
+    for (const who of ['a', 'b'] as const) {
+      const body = await answer(who);
+      expect(Object.keys(body.pictures[0]).sort()).toEqual(PLAYER_KEYS);
+      expect(JSON.stringify(body)).not.toMatch(new RegExp(`${ids.a}|${ids.b}|updatedAt|createdAt`));
+    }
+    expect(JSON.stringify((await gallery('gm')).body)).not.toContain('shownAt');
+  });
+
+  it('two changes at once lose no date', async () => {
+    await Promise.all([change({ shownTo: [ids.a] }), change({ shownTo: [ids.a, ids.b] }), change({ name: 'The deep crypt' })]);
+    const row = await prisma.galleryPicture.findUniqueOrThrow({ where: { id: pictureId }, omit: { shownAt: false } });
+    expect(Object.keys(row.shownAt as object).sort()).toEqual([...row.shownTo].sort());
+  });
+});

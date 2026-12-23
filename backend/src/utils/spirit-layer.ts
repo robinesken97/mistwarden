@@ -23,6 +23,12 @@ import type { Token } from '../websocket/shared';
 // copy of it, looser than both others (`type` and `disposition` as bare
 // strings). See the note there.
 
+/**
+ * A stand-in for any player who owns and controls nothing, by a user id no account has: what the table was shown at a
+ * moment, for who was not a member then (services/combatEvents.ts sendCombatEvent).
+ */
+export const PLAIN_PLAYER = { userId: '*', role: 'PLAYER' } as const;
+
 /** The tokens on a map's spirit plane that are shown, out of its stored tokens JSON. */
 function shownSpiritTokens(tokens: unknown): Token[] {
   return ((Array.isArray(tokens) ? tokens : []) as Token[]).filter((t) => t.layer === 'spirit' && t.visible);
@@ -132,7 +138,7 @@ export async function getSpiritVisibilityBatch(
     }),
   ]);
 
-  const roleByUser = new Map(memberships.map((m) => [m.userId, m.role]));
+  const roleByUser = new Map([[PLAIN_PLAYER.userId, PLAIN_PLAYER.role], ...memberships.map((m) => [m.userId, m.role] as const)]);
 
   // The current-map crossover check is only needed when the spirit layer is
   // globally off AND at least one requested user is a non-GM member. Fetch the

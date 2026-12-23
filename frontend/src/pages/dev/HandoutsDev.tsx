@@ -59,11 +59,12 @@ const PICTURES = {
 };
 
 const picture = (id: string, name: string, art: keyof typeof PICTURES, folder: string, updatedAt: string, shownToAll: boolean): GalleryPicture => ({
-  id, assetId: id, name, folder, updatedAt, shownToAll, shownTo: [], url: PICTURES[art], thumbnailUrl: PICTURES[art],
+  id, assetId: id, name, folder, ...(PLAYER ? { shownAt: updatedAt } : { updatedAt }), shownToAll, shownTo: [], url: PICTURES[art], thumbnailUrl: PICTURES[art],
 });
 const document_ = (id: string, name: string, folder: string, linkedAt: string, extra: Partial<CampaignDocument> = {}): CampaignDocument => ({
-  id, name, description: null, filename: `${id}.md`, originalName: `${id}.md`, mimeType: 'text/markdown', fileSize: 1_800, createdAt: linkedAt,
-  uploadedBy: { id: 'dm', displayName: 'Arlo' }, linkedAt, linkedBy: { id: 'dm', displayName: 'Arlo' }, shared: true, folder, hidden: false, canEdit: !PLAYER, ...extra,
+  id, name, description: null, filename: `${id}.md`, originalName: `${id}.md`, mimeType: 'text/markdown', fileSize: 1_800,
+  ...(PLAYER ? { shownAt: linkedAt } : { createdAt: linkedAt, linkedAt }),
+  uploadedBy: { id: 'dm', displayName: 'Arlo' }, linkedBy: { id: 'dm', displayName: 'Arlo' }, shared: true, folder, hidden: false, canEdit: !PLAYER, ...extra,
 });
 
 const PHOTOS: GalleryPicture[] = [

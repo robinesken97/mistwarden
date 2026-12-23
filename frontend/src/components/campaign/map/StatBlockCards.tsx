@@ -19,7 +19,7 @@ import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { cn } from '@/utils/cn';
-import { PHONE_SHEET_EDGES } from '@/constants/layout';
+import { PHONE_SHEET_EDGES, TABLE_CARD } from '@/constants/layout';
 import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
@@ -145,7 +145,7 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
   return (
     <section
       aria-label={`${name} stat block`}
-      className="pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col rounded-xl border border-float-edge bg-surface/95 text-ink shadow-[0_10px_25px_var(--color-canvas)] backdrop-blur-xs"
+      className={cn('pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col text-ink', TABLE_CARD)}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}
     >
       <div {...grip} className={cn('flex shrink-0 touch-none items-start gap-2 pt-4 pb-2 pr-4 pl-2 select-none', drag ? 'cursor-grabbing' : 'cursor-grab')} title="Drag to move">
