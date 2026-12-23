@@ -47,7 +47,8 @@ const paladin = {
 
 const wizard = {
   ability: 'intelligence',
-  slots: slots(4, 3, 3, 3, 2, 1, 1, 1, 1),
+  // As the sketch's: one first and one third level slot spent.
+  slots: { ...slots(4, 3, 3, 3, 2, 1, 1, 1, 1), '1': { total: 4, expended: 1 }, '3': { total: 3, expended: 1 } },
   spells: [
     spell('Fire Bolt', 0, '120 feet', 'Instantaneous', { attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' }),
     spell('Light', 0, 'Touch', '1 hour'),
