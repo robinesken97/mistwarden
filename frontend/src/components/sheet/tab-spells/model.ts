@@ -55,14 +55,17 @@ export function spellsRows(sheet: FifthEditionCharacterData, linked: ReadonlyArr
 /** An innate spell stands under the level it is cast at. */
 export const levelOf = (row: SpellsRow) => row.innate?.level ?? row.spell.level;
 
-/** One group per level with a shown spell; unfiltered also each level that only has slots. A pact pool stands beside the level's own. */
-export function levelGroups(spellcasting: Spellcasting | undefined, rows: readonly SpellsRow[], filter: SpellFilter): LevelGroup[] {
+/**
+ * One group per level with a shown spell; unfiltered also each level that only has slots. A pact pool stands beside the level's own.
+ * The spell concentrated on (`held`) stays under every filter: its row holds the only End.
+ */
+export function levelGroups(spellcasting: Spellcasting | undefined, rows: readonly SpellsRow[], filter: SpellFilter, held?: string): LevelGroup[] {
   const chips = slotChips({ spellcasting });
-  const shown = rows.filter((row) => filter === 'all' || spellCost(castingTimeOf(row))?.cost === filter);
+  const shown = rows.filter((row) => filter === 'all' || row.spell.name === held || spellCost(castingTimeOf(row))?.cost === filter);
   const levels = [...new Set([...shown.map(levelOf), ...(filter === 'all' ? chips.map((chip) => chip.level) : [])])].sort((a, b) => a - b);
   return levels.map((level) => ({
     level,
-    title: level === 0 ? 'Cantrips' : levelName(level),
+    title: level === 0 ? 'Cantrips' : level > 0 ? levelName(level) : 'Other spells',
     rows: shown.filter((row) => levelOf(row) === level),
     pools: chips.filter((chip) => chip.level === level)
       .map((chip) => ({ pool: chip.label === 'Pact' ? 'pact' as const : chip.level, total: chip.total, left: chip.total - chip.expended })),

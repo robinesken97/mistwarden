@@ -56,7 +56,7 @@ describe('the figures, groups and rows', () => {
     await open(caster('sp-paladin'), { live: live() });
     await userEvent.click(button('Bonus'));
     expect(screen.getByRole('button', { name: 'Shield of Faith' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Bless' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cure Wounds' })).toBeNull();
     expect(screen.queryByText('2nd level')).toBeNull();
   });
 
@@ -250,6 +250,32 @@ describe('a list that changes under the tab', () => {
     expect(screen.getByText('25 of 25')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^1st level slot/ })).toBeNull();
     expect(button('2nd level slot 1 of 2, left: mark it used')).toBeInTheDocument();
+  });
+
+  it('keeps the sheet\u2019s own notes under the library text', async () => {
+    const casting = spellsOf('sp-paladin');
+    const spells = casting.spells.map((s) => (s.name === 'Aid' ? { ...s, description: 'Mine: cast before the descent.' } : s));
+    await open(caster('sp-paladin', { spellcasting: { ...casting, spells } }), { live: live() });
+    await userEvent.click(button('Aid'));
+    expect(row('Aid').getByText('A sample text of the spell.')).toBeInTheDocument();
+    expect(row('Aid').getByText('Mine: cast before the descent.')).toBeInTheDocument();
+  });
+
+  it('keeps the concentrated spell under any filter', async () => {
+    await open(caster('sp-paladin'), { live: live() });
+    await userEvent.click(button('Reaction'));
+    expect(button('End concentration on Bless')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cure Wounds' })).toBeNull();
+  });
+
+  it('marks a ritual with no school, and puts a spell with no level under its own head', async () => {
+    const casting = spellsOf('sp-paladin');
+    const odd = { name: 'Old Rite', prepared: true, ritual: true, concentration: false };
+    await open(caster('sp-paladin', { spellcasting: { ...casting, spells: [...casting.spells, odd] } }), { live: live() });
+    expect(screen.getByText('Other spells')).toBeInTheDocument();
+    await userEvent.click(button('Old Rite'));
+    expect(row('Old Rite').getByText('Ritual')).toBeInTheDocument();
+    expect(document.querySelector('[data-spells-tab]')!.textContent).not.toContain('undefined');
   });
 
   it('casts a running spell again from the opened row, without ending it, and keeps the focus on the button', async () => {

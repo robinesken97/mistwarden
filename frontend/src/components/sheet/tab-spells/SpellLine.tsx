@@ -122,7 +122,8 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
 
   const school = linked?.school ?? spell.school;
   const level = linked?.level ?? spell.level;
-  const kind = school ? `${level === 0 ? `${cap(school)} cantrip` : `${levelName(level).replace(' ', '-')} ${school.toLowerCase()}`}${spell.ritual ? ' (ritual)' : ''}` : undefined;
+  const known = level === 0 ? `${cap(school ?? '')} cantrip` : level > 0 ? `${levelName(level).replace(' ', '-')} ${school?.toLowerCase()}` : cap(school ?? '');
+  const kind = school ? `${known}${spell.ritual ? ' (ritual)' : ''}` : spell.ritual ? 'Ritual' : undefined;
   const facts = ([
     ['Casting Time', Clock, time], ['Range', Ruler, range], ['Components', Hand, linked?.components], ['Duration', Hourglass, duration],
   ] as const).flatMap(([label, Icon, value]) => (value ? [{ icon: <Icon aria-hidden="true" />, label, value }] : []));
@@ -146,6 +147,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
       {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
       {linked && full.isLoading && <p className="text-ink-muted">Loading description...</p>}
       {text && <div className={prose}><Markdown>{text}</Markdown></div>}
+      {linked && spell.description && <p className="whitespace-pre-wrap">{spell.description}</p>}
       {linked && full.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
       {higher && <div><h4 className="mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></div>}
       {linked?.attackType && (

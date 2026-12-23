@@ -91,7 +91,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   const filtered = preparing ? 'all' : filter;
   const groups = preparing
     ? levelGroups(undefined, preparable, 'all')
-    : levelGroups(data.spellcasting, rows, filtered);
+    : levelGroups(data.spellcasting, rows, filtered, data.concentration?.spell);
   const hasCosts = rows.some((row) => spellCost(castingTimeOf(row)));
   const castBlock = castBlockOf(data, live, castBlockId, core.castOutOfUse?.off ? { id: formNoteId } : undefined);
   const mods = sheetModifiers(data);
@@ -174,7 +174,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
       )}
 
       {groups.map((group) => (
-        <RowGroup key={group.level} as="div">
+        <RowGroup key={group.title} as="div">
           <BlockHeader tone="sub" end={!preparing && group.pools.length ? <Slots level={group.level} pools={group.pools} onMark={live?.markSlot} /> : undefined}>
             {group.title}
           </BlockHeader>
