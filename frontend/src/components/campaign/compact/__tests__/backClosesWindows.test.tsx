@@ -18,6 +18,8 @@ import { useState, type ReactNode } from 'react';
 import { TableHosts } from '@/components/campaign/tableHosts';
 import { LayoutProvider, useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
+import { closeLibrary, openLibrary, useTableChrome } from '@/stores/tableChromeStore';
+import { DOCK_PANEL_KEY } from '@/hooks/useWidePanel';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import Modal from '@/components/ui/Modal';
 import type { MenuItem } from '@/components/ui/menu';
@@ -164,7 +166,7 @@ describe('Back with a window opened from a panel in the dock', () => {
     );
   }
 
-  it('closes the window over the open dock, then leaves the page', async () => {
+  it('closes the window over the open sheet, then the sheet, then leaves the page', async () => {
     arriveAt('/campaigns/c3');
     render(<CompactPage party={<PartyWithWindow />} />);
     fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
@@ -173,8 +175,13 @@ describe('Back with a window opened from a panel in the dock', () => {
 
     await pressBack();
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Leave this campaign?' })).toBeNull());
-    // The dock is not a sheet of the history: it stays open, and the entry goes with the window.
+    // The phone's sheet holds the history too: it stays open under the window, and the next Back closes it.
     expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.pathname).toBe('/campaigns/c3');
+    expect(onSheetEntry()).toBe(true);
+
+    await pressBack();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'false'));
     expect(window.location.pathname).toBe('/campaigns/c3');
     await waitFor(() => expect(onSheetEntry()).toBe(false));
 
@@ -425,6 +432,52 @@ describe('Back after the layout turns compact with a window open over a window',
     await waitFor(() => expect(isOpen('Party')).toBe(false));
     await waitFor(() => expect(onSheetEntry()).toBe(false));
     expect(window.location.pathname).toBe('/campaigns/c10');
+  });
+});
+
+describe("Back with the panel's hold taken after the window's", () => {
+  afterEach(() => { localStorage.clear(); act(() => closeLibrary()); });
+
+  it('closes the Library sheet first after a reload with the panel open under it', async () => {
+    localStorage.setItem(DOCK_PANEL_KEY, JSON.stringify({ open: true, party: true, size: 'mid' }));
+    act(() => openLibrary('documents'));
+    arriveAt('/campaigns/c6');
+    render(<CompactPage />);
+
+    await pressBack();
+    expect(useTableChrome.getState().library).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'true');
+
+    await pressBack();
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'false'));
+    expect(window.location.pathname).toBe('/campaigns/c6');
+  });
+
+  it('closes the window first after the phone was turned and turned back', async () => {
+    function Page({ layout }: { layout: 'phone' | 'phone-landscape' }) {
+      const [maps, setMaps] = useState(false);
+      return (
+        <LayoutProvider compact layout={layout}>
+          <TableHosts parts={{ map: <div />, session: <div />, party: <button type="button" onClick={() => setMaps(true)}>open maps</button> }}>
+            <DesktopTable layout={layout} campaign={campaign} isOwner onOpenTool={() => undefined} onOpenShortcuts={() => undefined} onLeft={() => undefined} />
+          </TableHosts>
+          <MapLibrary open={maps} onClose={() => setMaps(false)} />
+        </LayoutProvider>
+      );
+    }
+    arriveAt('/campaigns/c7');
+    const { rerender } = render(<Page layout="phone" />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Party' }));
+    fireEvent.click(screen.getByText('open maps'));
+    rerender(<Page layout="phone-landscape" />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    rerender(<Page layout="phone" />);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    await pressBack();
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Map Library' })).toBeNull());
+    expect(screen.getByRole('tab', { name: 'Party' })).toHaveAttribute('aria-selected', 'true');
+    expect(window.location.pathname).toBe('/campaigns/c7');
   });
 });
 
