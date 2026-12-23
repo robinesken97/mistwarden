@@ -127,7 +127,7 @@ describe('the sheet model', () => {
     expect(tabModel(core(fighter), [], 'c1')[2]!.badge).toBeUndefined();
   });
 
-  it('tabs: the Effects count takes your own concentration once, hand effects too, and drops it with inspiration while down', () => {
+  it('tabs: the Effects count takes your own concentration once and hand effects too, down or not', () => {
     const own = effect('Bless', { concentration: true, sourceCharacterId: 'c1' });
     const others = effect('Haste', { concentration: true, sourceCharacterId: 'c2' });
     const data = { ...aldric, conditions: [], inspiration: false, activeEffects: [{ id: 'h', name: 'Torch' }] };
@@ -136,8 +136,8 @@ describe('the sheet model', () => {
     expect(badge(data)).toBe('3');
     expect(badge({ ...data, concentration: undefined })).toBe('3');
     expect(badge({ ...data, concentration: undefined }, [others])).toBe('2');
-    // Dead: no concentration and no inspiration of its own, what the list holds is still counted.
-    expect(badge({ ...data, inspiration: true, hp: { current: 0, maximum: 44 }, deathSaves: { successes: 0, failures: 3 } })).toBe('3');
+    // Down the tab still lists concentration and inspiration, so both count, and Unconscious joins them.
+    expect(badge({ ...data, inspiration: true, hp: { current: 0, maximum: 44 } })).toBe('5');
   });
 
   it('casting in a form: refused on the own page, unless the rule or Beast Spells lets it through', () => {

@@ -54,7 +54,7 @@ describe('concentration and inspiration', () => {
   it('ends the concentration, and lists it while down too', async () => {
     const actions = live();
     const panel = show({ ...aldric, hp: { current: 0, maximum: 44 } }, {}, actions);
-    await press(panel, 'Bless', 'End');
+    await press(panel, 'Bless', 'End Bless');
     expect(actions.endConcentration).toHaveBeenCalled();
     expect(panel.getByText('Inspiration')).toBeTruthy();
   });
@@ -63,7 +63,7 @@ describe('concentration and inspiration', () => {
     const use = vi.fn();
     const panel = show({ ...aldric, inspiration: 2 }, { inspirationAsPoints: true, onUseInspiration: use });
     expect(row(panel, 'Inspiration').textContent).toContain('2 points');
-    await press(panel, 'Inspiration', 'Use');
+    await press(panel, 'Inspiration', 'Use Inspiration');
     expect(use).toHaveBeenCalled();
     cleanup();
     expect(show({ ...aldric, inspiration: false }, { onUseInspiration: use }).queryByText('Inspiration')).toBeNull();
@@ -72,7 +72,7 @@ describe('concentration and inspiration', () => {
   it('lets the GM take one', async () => {
     const adjust = vi.fn();
     const panel = show({ ...aldric, inspiration: true }, { onAdjustInspiration: adjust });
-    await press(panel, 'Inspiration', 'Take');
+    await press(panel, 'Inspiration', 'Take Inspiration');
     expect(adjust).toHaveBeenCalledWith(-1);
   });
 });
@@ -82,21 +82,21 @@ describe('the table\'s effects', () => {
     useGameStore.setState({ effects: [shield] });
     const panel = show();
     expect(row(panel, 'Shield of Faith').textContent).toContain('10 rounds');
-    await press(panel, 'Shield of Faith', 'End');
+    await press(panel, 'Shield of Faith', 'End Shield of Faith');
     expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-Shield of Faith');
     cleanup();
     useGameStore.setState({ effects: [{ ...shield, canEnd: false }] });
-    expect(within(row(show(), 'Shield of Faith')).queryByRole('button', { name: 'End' })).toBeNull();
+    expect(within(row(show(), 'Shield of Faith')).queryByRole('button', { name: 'End Shield of Faith' })).toBeNull();
   });
 
   it('says a proposal waits for the GM, who accepts it or declines it', async () => {
     useGameStore.setState({ effects: [view('Haste', { pending: true, canAccept: true })] });
     const panel = show();
     expect(row(panel, 'Haste').textContent).toContain(`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`);
-    await press(panel, 'Haste', 'Accept');
+    await press(panel, 'Haste', 'Accept Haste');
     expect(socket.emitEffectAccept).toHaveBeenCalledWith('fx-Haste');
     await open(panel, 'Haste');
-    await press(panel, 'Haste', 'Decline');
+    await press(panel, 'Haste', 'Decline Haste');
     expect(socket.emitEffectEnd).toHaveBeenCalledWith('fx-Haste');
   });
 
@@ -162,12 +162,12 @@ describe('what the sheet holds itself', () => {
   it('ends a hand effect by id and adds one, refusing an empty name', async () => {
     const actions = live();
     const panel = show({ ...aldric, activeEffects: [{ id: 'h1', name: 'Mage Armor', until: 'long' }] }, {}, actions);
-    await press(panel, 'Mage Armor', 'End');
+    await press(panel, 'Mage Armor', 'End Mage Armor');
     expect(actions.endEffect).toHaveBeenCalledWith('h1');
     await userEvent.click(panel.getByRole('button', { name: 'Add effect' }));
     await userEvent.click(panel.getByRole('button', { name: 'Add' }));
     expect(panel.getByRole('alert').textContent).toBe('Give the effect a name.');
-    await userEvent.type(panel.getByRole('textbox', { name: 'Effect name' }), 'Longstrider');
+    await userEvent.type(panel.getByRole('textbox', { name: 'Name' }), 'Longstrider');
     await userEvent.click(panel.getByRole('radio', { name: 'Short rest' }));
     await userEvent.click(panel.getByRole('button', { name: 'Add' }));
     expect(actions.addEffect).toHaveBeenCalledWith('Longstrider', 'short');
@@ -176,7 +176,7 @@ describe('what the sheet holds itself', () => {
   it('takes a condition off and changes exhaustion by the difference', async () => {
     const actions = live();
     const panel = show({ ...aldric, exhaustionLevel: 1 }, {}, actions);
-    await press(panel, 'Deafened', 'Remove');
+    await press(panel, 'Deafened', 'Remove Deafened');
     expect(actions.toggleCondition).toHaveBeenCalledWith('Deafened');
     await userEvent.click(panel.getByRole('combobox', { name: 'Exhaustion level' }));
     await userEvent.click(screen.getByRole('option', { name: 'Level 3' }));
@@ -194,6 +194,88 @@ describe('what the sheet holds itself', () => {
 
   it('says so where a reader has nothing to see', () => {
     expect(show({ ...aldric, concentration: undefined, conditions: [], inspiration: false }, {}, null).getByText('No effects.')).toBeTruthy();
+  });
+});
+
+describe('what the old sheet did', () => {
+  const own = (name: string, over: object = {}) => view(name, { concentration: true, sourceCharacterId: 'c1', ...over });
+  const marking = { effect: { name: "Hunter's Mark", source: { kind: 'spell', name: "Hunter's Mark" }, modifiers: [{ kind: 'rider', rider: { onlyMarked: true } }], markTargetId: 't9' } };
+
+  it('keeps the marked creature and Move on the concentration, and a second effect of your own as a row', async () => {
+    useGameStore.setState({ effects: [own("Hunter's Mark", marking as never), own('Second Sight')], tokens: { t9: { id: 't9', name: 'Goblin' } } as never });
+    const panel = show({ ...aldric, concentration: { spell: "Hunter's Mark" } });
+    expect(row(panel, "Hunter's Mark").textContent).toContain('Goblin');
+    await open(panel, "Hunter's Mark");
+    expect(within(row(panel, "Hunter's Mark")).getByRole('button', { name: /^Move Hunter's Mark/ })).toBeTruthy();
+    expect(panel.getByText('Second Sight')).toBeTruthy();
+  });
+
+  it('lets the GM give inspiration at none, and a fourth point', async () => {
+    const adjust = vi.fn();
+    await press(show({ ...aldric, inspiration: false }, { onAdjustInspiration: adjust }), 'Inspiration', 'Give Inspiration');
+    expect(adjust).toHaveBeenCalledWith(1);
+    cleanup();
+    const panel = show({ ...aldric, inspiration: 3 }, { inspirationAsPoints: true, onAdjustInspiration: adjust });
+    await userEvent.click(panel.getByRole('combobox', { name: 'Inspiration points' }));
+    await userEvent.click(screen.getByRole('option', { name: '4 points' }));
+    expect(adjust).toHaveBeenLastCalledWith(1);
+  });
+
+  it('says the rounds left of an effect from another creature', () => {
+    useGameStore.setState({ effects: [view('Bane', { remainingRounds: 4, effect: { name: 'Bane', source: { kind: 'spell', name: 'Cult Fanatic' }, modifiers: [] } } as never)] });
+    expect(row(show(), 'Bane').textContent).toContain('4 rounds');
+  });
+
+  it('counts an "Exhausted" condition as level 1, offers none to add, and clears it with the level', async () => {
+    const actions = live();
+    const panel = show({ ...aldric, conditions: ['exhausted'] }, {}, actions);
+    expect(row(panel, 'Exhaustion').textContent).toContain('Level 1');
+    await userEvent.click(panel.getByRole('combobox', { name: 'Add condition' }));
+    expect(screen.queryByRole('option', { name: 'Exhausted' })).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(panel.getByRole('combobox', { name: 'Exhaustion level' }));
+    await userEvent.click(screen.getByRole('option', { name: 'Level 0' }));
+    expect(actions.toggleCondition).toHaveBeenCalledWith('exhausted');
+    expect(actions.changeExhaustion).not.toHaveBeenCalled();
+  });
+
+  it('names what a button acts on', () => {
+    useGameStore.setState({ effects: [shield] });
+    const panel = show({ ...aldric, activeEffects: [{ id: 'h1', name: 'Mage Armor', until: 'long' }] });
+    for (const name of ['End Bless', 'End Shield of Faith', 'End Mage Armor', 'Remove Deafened']) expect(panel.getByRole('button', { name })).toBeTruthy();
+  });
+
+  it('counts on the tab what its groups list, a held die and inspiration while down too', () => {
+    useGameStore.setState({ effects: [own("Hunter's Mark"), own('Second Sight')] });
+    show({ ...aldric, concentration: { spell: "Hunter's Mark" }, conditions: ['Deafened'], inspiration: true, hp: { current: 0, maximum: 44 }, grantedDice: [{ featureName: 'Bardic Inspiration', die: 8, from: 'Maren', until: 'long' }] });
+    // Concentration, Second Sight, inspiration, the die, Deafened and Unconscious.
+    expect(screen.getByRole('tab', { name: /Effects/ }).textContent).toContain('6');
+  });
+
+  it('keeps the key facts in an exhaustion row and the whole table in the opened one', async () => {
+    const panel = show({ ...aldric, exhaustionLevel: 3 });
+    const text = row(panel, 'Exhaustion').textContent;
+    expect(text).toContain('Speed halved');
+    expect(text).toContain('Disadvantage on all d20 rolls');
+    expect(text).not.toContain('Ability checks have disadvantage');
+    await open(panel, 'Exhaustion');
+    expect(row(panel, 'Exhaustion').textContent).toContain('Ability checks have disadvantage. Speed is cut to half.');
+  });
+
+  it('says what Death Ward does, on an effect and by hand, and draws a hand spell in its ring', () => {
+    const panel = show({ ...aldric, concentration: undefined, activeEffects: [{ id: 'h1', name: 'Mage Armor', until: 'long' }, { id: 'h2', name: 'Death Ward', until: 'manual' }] }, {}, live());
+    expect(row(panel, 'Death Ward').textContent).toContain('1 HP instead of 0, once');
+    expect(row(panel, 'Death Ward').textContent).not.toContain('until ended');
+    expect(row(panel, 'Mage Armor').querySelector('.border-ring-help')).toBeTruthy();
+    cleanup();
+    useGameStore.setState({ effects: [] } as never);
+    const cast = effectSummary({ modifiers: [], source: { kind: 'spell', name: 'Death Ward' } } as never);
+    expect(cast).toEqual([{ text: '1 HP instead of 0, once' }]);
+  });
+
+  it('gives a row without a button the button\'s slot', () => {
+    const panel = show({ ...aldric, grantedDice: [{ featureName: 'Bardic Inspiration', die: 8, from: 'Maren', until: 'long' }] });
+    expect(row(panel, 'Bardic Inspiration').querySelector('span.h-11.w-18')).toBeTruthy();
   });
 });
 

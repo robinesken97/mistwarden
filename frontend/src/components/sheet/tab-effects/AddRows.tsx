@@ -5,12 +5,15 @@ import { useState, type ReactNode } from 'react';
 import { Plus } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import Field from '@/components/ui/Field';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import type { HandEffectUntil } from '@/utils/sheetMechanics';
 import { conditionKey, FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 
 const UNTIL: ReadonlyArray<readonly [HandEffectUntil, string]> = [['short', 'Short rest'], ['long', 'Long rest'], ['manual', 'Until ended']];
+// Exhaustion is a level, set in its own row.
+const ADDABLE = FIFTH_EDITION_CONDITIONS.filter((name) => conditionKey(name) !== 'exhausted');
 
 /** A dashed ring with a plus beside the words (bogen-final .addrow). */
 function AddLine({ children }: { children: ReactNode }) {
@@ -25,16 +28,16 @@ function AddLine({ children }: { children: ReactNode }) {
 /** A menu of the conditions with a check by each one held; a press puts it on or takes it off. */
 export function AddCondition({ held, onToggle }: { held: readonly string[]; onToggle: (name: string) => void }) {
   const has = new Set(held.map(conditionKey));
-  const value = FIFTH_EDITION_CONDITIONS.filter((name) => has.has(conditionKey(name)));
+  const value = ADDABLE.filter((name) => has.has(conditionKey(name)));
   return (
-    <div data-row-item="">
+    <div data-row-item="" data-add="">
       <div>
         <Select row multiple aria-label="Add condition" className="[&>svg]:hidden" value={value} display={<AddLine>Add condition</AddLine>}
           onChange={(e) => {
             const chosen = new Set(Array.from(e.target.selectedOptions, (o) => o.value));
-            for (const name of FIFTH_EDITION_CONDITIONS) if (chosen.has(name) !== has.has(conditionKey(name))) onToggle(name);
+            for (const name of ADDABLE) if (chosen.has(name) !== has.has(conditionKey(name))) onToggle(name);
           }}>
-          {FIFTH_EDITION_CONDITIONS.map((name) => <option key={name} value={name}>{name}</option>)}
+          {ADDABLE.map((name) => <option key={name} value={name}>{name}</option>)}
         </Select>
       </div>
     </div>
@@ -53,20 +56,24 @@ export function AddEffect({ onAdd }: { onAdd: (name: string, until: HandEffectUn
     close();
   };
   return (
-    <div data-row-item="" data-add-effect="">
+    <div data-row-item="" data-add="" data-add-effect="">
       <div>
         {!open ? (
           <button type="button" className="block w-full py-3 text-left outline-hidden focus-visible:outline-2 focus-visible:outline-brand" onClick={() => setOpen(true)}>
             <AddLine>Add effect</AddLine>
           </button>
         ) : (
-          <div className="flex flex-col gap-3 py-3">
-            <Input autoFocus aria-label="Effect name" placeholder="Mage Armor" maxLength={200} value={name}
-              onChange={(e) => { setName(e.target.value); setError(''); }}
-              onKeyDown={(e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { e.stopPropagation(); close(); } }} />
-            <ChoiceSegments label="Lasts until" hideLabel value={until} onChange={(v) => setUntil(v as HandEffectUntil)} options={UNTIL.map(([v, l]) => [v, l])} />
-            {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
-            <div className="flex justify-end gap-2">
+          // Fields as in every dialog: a label over each, 24 px between them; the buttons fill the narrow panel.
+          <div className="flex flex-col gap-6 py-3">
+            <Field label="Name" error={error || undefined}>
+              {(field) => (
+                <Input {...field} autoFocus placeholder="Mage Armor" maxLength={200} value={name}
+                  onChange={(e) => { setName(e.target.value); setError(''); }}
+                  onKeyDown={(e) => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { e.stopPropagation(); close(); } }} />
+              )}
+            </Field>
+            <ChoiceSegments label="Lasts until" className="[&_[role=radio]]:h-11" value={until} onChange={(v) => setUntil(v as HandEffectUntil)} options={UNTIL.map(([v, l]) => [v, l])} />
+            <div className="flex gap-2 *:flex-1">
               <Button type="button" variant="soft" onClick={close}>Cancel</Button>
               <Button type="button" variant="soft-accent" onClick={add}>Add</Button>
             </div>
