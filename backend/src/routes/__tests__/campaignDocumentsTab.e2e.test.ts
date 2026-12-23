@@ -7,6 +7,7 @@
  * A document shown to some players by name reaches those alone, who cannot
  * tell it from one shown to everyone; `documents.changed` goes to the GM and
  * to whoever's own list changed, and names no document. Notes send no event.
+ * The folders' names are the GM's alone: roleLeakSweep.integration.test.ts.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -94,7 +95,8 @@ describe('Documents tab', () => {
       await written('Town map');
       for (const agent of [gm, player]) {
         const [doc] = (await agent.get(url())).body.documents;
-        expect(doc).toMatchObject({ name: 'Town map', folder: 'Handouts', hidden: false, shared: false });
+        expect(doc).toMatchObject({ name: 'Town map', hidden: false, shared: false });
+        expect(doc.folder).toBe(agent === gm ? 'Handouts' : undefined);
       }
     });
 
@@ -464,7 +466,7 @@ describe('Documents tab', () => {
         expect((await agent.get(`/api/assets/${id}`)).status).toBe(sees ? 200 : 404);
       }
       expect((await gm.patch(`${there}/${id}`).send({ folder: 'Letters' })).status).toBe(200);
-      expect(toldThere()).toEqual(seeing);
+      expect(toldThere()).toEqual([gmId]);
       expect((await gm.delete(`${there}/${id}`)).status).toBe(200);
       expect(toldThere()).toEqual(seeing);
     });
@@ -475,7 +477,7 @@ describe('Documents tab', () => {
       const steps: Array<[object, string[]]> = [
         [{ hidden: true, shownTo: [playerId] }, [gmId, otherId, watcherId]],
         [{ hidden: true, shownTo: [playerId, otherId] }, [gmId, otherId]],
-        [{ folder: 'Letters' }, [gmId, playerId, otherId]],
+        [{ folder: 'Letters' }, [gmId]],
         [{ hidden: true }, [gmId, playerId, otherId]],
         [{ folder: 'Rules' }, [gmId]],
         [{ hidden: false }, everyone],

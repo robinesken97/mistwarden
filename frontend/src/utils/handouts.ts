@@ -48,7 +48,7 @@ export function handoutRows(
     const shownTo = everyone ? [] : (list ?? []).filter((id) => playerIds.includes(id));
     return { seen: everyone ? ('everyone' as const) : shownTo.length > 0 ? ('players' as const) : ('hidden' as const), shownTo };
   };
-  // The server sends a player the documents' and lore notes' folders too; their list does not use them.
+  // The server sends a player no folder of the GM's; their list takes none even if one arrived.
   const filed = (folder: string) => (isGM ? folder : '');
   const dated = (changed: string | null | undefined, shownAt: string | null | undefined) => (isGM ? changed : shownAt) ?? null;
   const at = (row: HandoutRow) => (row.date ? Date.parse(row.date) : 0);

@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import HandoutsPanel from '../HandoutsPanel';
+import { useGameStore } from '@/stores/gameStore';
 
 let role: 'GM' | 'PLAYER' | 'SPECTATOR' = 'GM';
 const CAMPAIGN = {
@@ -15,7 +16,8 @@ const CAMPAIGN = {
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign: CAMPAIGN, userRole: role }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: role === 'GM' ? 'gm' : 'p1' } }) }));
 const socket = { onGalleryChanged: () => undefined, onDocumentsChanged: () => undefined, off: () => undefined };
-vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket }) }));
+let joinedEpoch = 1;
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch }) }));
 vi.mock('@/services/api', () => {
   const client = Object.fromEntries(['listGallery', 'listCampaignDocuments', 'listNotes', 'getNote', 'updateGalleryPicture', 'getCampaignCharacterOverview'].map((name) => [name, vi.fn()]));
   return { api: client, default: client };
@@ -33,6 +35,8 @@ const LORE = { id: 'l1', title: 'Tale', kind: 'lore', folder: 'Ambush', shared: 
 
 beforeEach(() => {
   role = 'GM';
+  joinedEpoch = 1;
+  useGameStore.setState({ sessionTab: 'log', sessionShown: true });
   window.localStorage.clear();
   for (const fn of Object.values(api)) m(fn).mockReset().mockResolvedValue({});
   m(api.listGallery).mockResolvedValue({ pictures: [PICTURE], folders: ['Secret Cult'] });
@@ -183,4 +187,34 @@ it('tells a player since when they see each entry, and nothing where that is not
   expect(text('Tale')).toMatch(/16 Oct/);
   expect(text('Old map')).toBe('Old mapPicture');
   expect(screen.getByText('Earlier')).toBeInTheDocument();
+});
+
+// Nothing tells a client that a lore note was shared or renamed, or an asset deleted.
+it.each(['GM', 'PLAYER'] as const)('reads the lists again each time its tab comes on screen (%s)', async (who) => {
+  role = who;
+  await shown();
+  const read = () => m(api.listGallery).mock.calls.length;
+  const put = (state: Partial<ReturnType<typeof useGameStore.getState>>) => act(async () => { useGameStore.setState(state); });
+  await put({ sessionTab: 'handouts' });
+  expect(read()).toBe(2);
+  await put({ sessionTab: 'log' });
+  expect(read()).toBe(2);
+  await put({ sessionTab: 'handouts', sessionShown: false });
+  expect(read()).toBe(2);
+  await put({ sessionShown: true });
+  expect(read()).toBe(3);
+});
+
+it('reads the lists again after a reconnect, and a player meets no renamed folder', async () => {
+  role = 'PLAYER';
+  const client = new QueryClient();
+  const panel = () => <QueryClientProvider client={client}><HandoutsPanel /></QueryClientProvider>;
+  const view = render(panel());
+  await screen.findByRole('button', { name: 'Open Crypt' });
+  m(api.listGallery).mockResolvedValue({ pictures: [{ ...PICTURE, name: 'Cellar', folder: 'Renamed Cult' }], folders: ['Renamed Cult'] });
+  m(api.listNotes).mockResolvedValue({ notes: [{ ...LORE, folder: 'Renamed Ambush' }], folders: ['Renamed Ambush'] });
+  joinedEpoch = 2;
+  view.rerender(panel());
+  await screen.findByRole('button', { name: 'Open Cellar' });
+  expect(document.body.innerHTML).not.toMatch(/Renamed|Secret Cult|Ambush/);
 });

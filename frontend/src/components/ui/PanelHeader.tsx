@@ -60,11 +60,12 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
   if (Icon) {
     return (
       // The line under it closes every rail tab's head alike (Robin 18.12.); a head with a tab strip under it ends on the strip's line instead.
-      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4 max-[350px]:has-[[data-head-actions]>:nth-child(3)]:gap-2', rule && 'border-b border-hairline', className)}>
+      <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4 max-[350px]:has-[[data-head-actions]>:nth-child(3)]:gap-2 max-[374px]:has-[[data-head-actions]>:nth-child(2):last-child]:gap-2', rule && 'border-b border-hairline', className)}>
         {/* 44 px, as the approved frame sketch draws a panel's head (app-rahmen, 22.12.); a dialog's and a prompt's tile is 40. */}
         <TitleTile icon={Icon} className="size-11!" />
         {/* The approved frame sketches draw this head with the platform's own font smoothing, which is heavier than the body's on a Mac. */}
-        <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center gap-3 [-webkit-font-smoothing:auto] [-moz-osx-font-smoothing:auto]">
+        {/* 2 px into the gap before the buttons, whose glyphs stand 12 px inside their boxes: as the phone sketch, the DM's line under "Handouts" (181 px) stays one line at 390. */}
+        <div className="-mr-0.5 flex min-h-10 max-[374px]:-mr-1 min-w-0 flex-1 flex-col justify-center gap-3 [-webkit-font-smoothing:auto] [-moz-osx-font-smoothing:auto]">
           <div className="flex items-center gap-2.5">
             <h2 id={titleId} className={cn(CARD_TITLE_CLASS, 'min-w-0 break-words leading-6', CAP)}>{title}</h2>
             {/* A fixed 20 px pill, centred on the title's capitals; it overhangs them, so it adds no height. */}
@@ -75,9 +76,9 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
         </div>
         {/* 44 px boxes 4 px apart, as the frame sketch, also where the caller's button is 40. They take 40 px of height (-my-0.5), so they
             never decide the head's height: that is the tile, 16 px from the top and from the line under it.
-            On the narrowest phones three of them close up, so that the line under the title stays one line; the tile's
+            On the narrowest phones two or three of them close up, so that the line under the title stays one line; the tile's
             12 px to the title stay longer, as long as that line fits with them (the log's down to 346 px). */}
-        {actions != null && <div data-head-actions="" className="-my-0.5 flex shrink-0 items-center gap-u4 [&>button]:size-11 max-[374px]:has-[>:nth-child(3)]:-mx-2 max-[374px]:has-[>:nth-child(3)]:gap-0">{actions}</div>}
+        {actions != null && <div data-head-actions="" className="-my-0.5 flex shrink-0 items-center gap-u4 [&>button]:size-11 max-[374px]:has-[>:nth-child(2)]:-mx-2 max-[374px]:has-[>:nth-child(2)]:gap-0">{actions}</div>}
       </div>
     );
   }

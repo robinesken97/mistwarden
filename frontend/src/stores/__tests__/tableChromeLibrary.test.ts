@@ -48,7 +48,7 @@ describe('the remembered Library panel', () => {
     expect(useTableChrome.getState()).toMatchObject({ library: 'spells', libraryTab: 'spells' });
   });
 
-  it("closes a DM's Scenes for a player and keeps Documents, which are everyone's", () => {
+  it("closes a DM's Scenes for a player and keeps a stored Documents, which DesktopTable turns into Handouts", () => {
     openLibrary('tokens');
     openLibrary('scenes');
     fitLibraryToRole(false);

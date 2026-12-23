@@ -90,10 +90,10 @@ beforeEach(() => {
 
 describe('as a player', () => {
   beforeEach(() => {
-    // What the server sends a player: nothing hidden, the GM's shared lore marked fromGm, their own notes among it.
-    m(api.listCampaignDocuments).mockResolvedValue({ documents: [doc('d1', 'Town map'), doc('d3', 'Guild draft', { folder: 'Handouts/Drafts' })] });
+    // What the server sends a player: nothing hidden, no folder of the GM's, their shared lore marked fromGm, the player's own notes among it.
+    m(api.listCampaignDocuments).mockResolvedValue({ documents: [doc('d1', 'Town map', { folder: undefined }), doc('d3', 'Guild draft', { folder: undefined })] });
     m(api.listNotes).mockResolvedValue({
-      notes: [note('g1', 'History of the harbour', { fromGm: true, folder: 'The Harbour Town' }), { ...note('n1', 'My private note'), kind: 'note' }, note('mine', 'My own lore', { shared: false })],
+      notes: [note('g1', 'History of the harbour', { fromGm: true, folder: undefined, sortIndex: undefined }), { ...note('n1', 'My private note'), kind: 'note' }, note('mine', 'My own lore', { shared: false })],
       folders: [],
     });
   });
@@ -136,17 +136,17 @@ describe('as a player', () => {
     renderPanel(false);
     expect(await screen.findByText('The DM has not shared anything yet.')).toBeInTheDocument();
   });
+});
 
+describe('as the DM', () => {
   it('searches across the folders and names the folder of a hit', async () => {
-    renderPanel(false);
+    renderPanel(true);
     await screen.findByText('Town map');
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search documents' }), { target: { value: 'draft' } });
     expect(within(screen.getByRole('list', { name: 'Search results' })).getByText(/Handouts\/Drafts/)).toBeInTheDocument();
     expect(screen.queryByText('Town map')).toBeNull();
   });
-});
 
-describe('as the DM', () => {
   it('shows everything, with the three top-level folders, and files existing lore under Lore', async () => {
     renderPanel(true);
     expect(await screen.findByText('History of the harbour')).toBeInTheDocument();

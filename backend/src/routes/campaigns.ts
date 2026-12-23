@@ -2353,11 +2353,12 @@ async function dateSharedLore(tx: Prisma.TransactionClient, userId: string, camp
 
 /**
  * The GM's shared lore as another member reads it: without its author's id,
- * and with one time, since when they see it (utils/shownAt.ts).
+ * the folder it is filed in and its place there, and with one time, since
+ * when they see it (utils/shownAt.ts).
  * shortcut: sent as `updatedAt` too, which a page from before `shownAt` shows; drop it once a release has carried both.
  */
-function loreForMember<T extends { userId: string; createdAt: Date; sharedAt: Date | null }>(note: T, joinedAt: Date) {
-  const { userId: _author, createdAt: _createdAt, sharedAt, ...rest } = note;
+function loreForMember<T extends { userId: string; createdAt: Date; sharedAt: Date | null; folder: string | null; sortIndex: number | null }>(note: T, joinedAt: Date) {
+  const { userId: _author, createdAt: _createdAt, sharedAt, folder: _folder, sortIndex: _sortIndex, ...rest } = note;
   const shownAt = seenSince(sharedAt, joinedAt);
   return { ...rest, shownAt, updatedAt: shownAt, fromGm: true };
 }
@@ -2386,13 +2387,13 @@ router.get('/:campaignId/notes', campaignMember, async (req: AuthenticatedReques
       orderBy: { updatedAt: 'desc' },
       select: { id: true, userId: true, title: true, kind: true, shared: true, folder: true, sortIndex: true, createdAt: true, updatedAt: true, sharedAt: true },
     });
-    // The GM's shared lore comes marked fromGm. Two of one name are told apart by when they were shown, so their order says nothing of a change to them.
+    // The GM's shared lore comes marked fromGm, after the caller's own notes and newest shown first, so its order says nothing of the GM's folders.
     const own = notes.filter((n) => n.userId === userId).map(({ userId: _author, sharedAt: _sharedAt, ...n }) => ({ ...n, fromGm: false }));
     const lore = notes.filter((n) => n.userId !== userId).map((n) => loreForMember(n, req.campaignMembership!.joinedAt)).sort(byShownAt);
     // Mistwarden, 2026-12-05: in the Notes panel's order, by folder and
-    // place (utils/folders.ts), with the caller's folders in order.
-    const folders = orderedFolders(notes.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, userId));
-    return res.status(200).json({ notes: inFolderOrder([...own, ...lore], folders, (n) => n.title), folders });
+    // place (utils/folders.ts), with the caller's own folders in order.
+    const folders = orderedFolders(own.map((n) => n.folder), await noteFolderOrder(req.params.campaignId, userId));
+    return res.status(200).json({ notes: [...inFolderOrder(own, folders, (n) => n.title), ...lore], folders });
   } catch (error) {
     logger.error('Error fetching personal notes', { err: error });
     return res.status(500).json({ error: 'Internal Server Error', message: 'Failed to fetch notes.' });

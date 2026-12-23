@@ -29,7 +29,7 @@ import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { useCombatEventsSync } from '@/hooks/useCombatEventsSync';
 import { useEffectsSync } from '@/hooks/useEffectsSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
-import { ArrowLeft, BookOpen, LibraryBig, Loader2 } from 'lucide-react';
+import { ArrowLeft, LibraryBig, Loader2 } from 'lucide-react';
 
 // Campaign components
 import { InvitePlayerButton } from '@/components/campaign/CampaignInfo';
@@ -56,7 +56,6 @@ import OptionsLibrary from '@/components/campaign/OptionsLibrary';
 import { SpellAreaCampaign } from '@/utils/spells';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
 import TokenRoster from '@/components/campaign/TokenRoster';
-import CampaignDocumentsPanel from '@/components/documents/CampaignDocumentsPanel';
 import LibraryTabs from '@/components/campaign/LibraryTabs';
 import ShortcutsPanel from '@/components/campaign/ShortcutsPanel';
 import TableTour from '@/components/campaign/TableTour';
@@ -316,10 +315,6 @@ function CampaignPageContent() {
           <SpellLibrary isOpen={library === 'spells'} onClose={closeLibrary} />
           {/* Every member browses what the character builder offers. */}
           <OptionsLibrary isOpen={library === 'options'} onClose={closeLibrary} />
-        </PanelTabsContext.Provider>
-        {/* Every member reads what is shared; the GM also shares (the server checks). */}
-        <PanelTabsContext.Provider value={{ title: 'Documents', subtitle: wideTabSubtitle('documents', userRole === 'GM'), icon: BookOpen, tabs: null }}>
-          <CampaignDocumentsPanel isOpen={library === 'documents'} onClose={closeLibrary} campaignId={campaign.id} isGM={userRole === 'GM'} />
         </PanelTabsContext.Provider>
       </PanelCloseContext.Provider>
       </InPanelContext.Provider>

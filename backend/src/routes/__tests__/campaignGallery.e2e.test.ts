@@ -18,11 +18,10 @@ process.env.UPLOAD_DIR = UPLOAD_DIR;
 
 jest.mock('../../websocket/utils', () => ({
   ...jest.requireActual('../../websocket/utils'),
-  broadcastToCampaign: jest.fn(),
   broadcastToUser: jest.fn(),
 }));
 
-import { broadcastToCampaign, broadcastToUser } from '../../websocket/utils';
+import { broadcastToUser } from '../../websocket/utils';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 
@@ -89,6 +88,10 @@ const opens = async (who: 'a' | 'b') => ({
 });
 const change = (body: object) => agents.gm.patch(`/api/campaigns/${campaignId}/gallery/${pictureId}`).send(body);
 
+/** Who was sent `event` since the last clearing, by id, and what. */
+const toldOf = (event: string) =>
+  jest.mocked(broadcastToUser).mock.calls.filter((call) => call[1] === event).map(([to, , payload]) => [to, payload] as const).sort(([a], [b]) => (a < b ? -1 : 1));
+
 describe('the campaign gallery', () => {
   it('files a picture for the DM and shows it to nobody yet', async () => {
     const res = await agents.gm.post(`/api/campaigns/${campaignId}/gallery`).send({ assetId, name: 'The crypt', folder: 'Act 1' });
@@ -106,15 +109,14 @@ describe('the campaign gallery', () => {
   it('shows a picture to the chosen player alone', async () => {
     jest.mocked(broadcastToUser).mockClear();
     expect((await change({ shownTo: [ids.a] })).status).toBe(200);
-    // Only A is told to open it, with no folder in what they are sent.
-    expect(jest.mocked(broadcastToUser).mock.calls).toEqual([
-      [ids.a, 'gallery.shown', { campaignId, picture: expect.not.objectContaining({ folder: expect.anything() }) }],
-    ]);
-    expect(broadcastToCampaign).toHaveBeenCalledWith(campaignId, 'gallery.changed', { campaignId });
+    // Only A is told to open it, with no folder in what they are sent; B is told nothing.
+    expect(toldOf('gallery.shown')).toEqual([[ids.a, { campaignId, picture: expect.not.objectContaining({ folder: expect.anything() }) }]]);
+    expect(toldOf('gallery.changed')).toEqual([ids.gm, ids.a].sort().map((id) => [id, { campaignId }]));
     // Saving it again opens nothing new.
     jest.mocked(broadcastToUser).mockClear();
     expect((await change({ shownTo: [ids.a], name: 'The crypt' })).status).toBe(200);
-    expect(broadcastToUser).not.toHaveBeenCalled();
+    expect(toldOf('gallery.shown')).toEqual([]);
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual([ids.gm]);
     expect((await gallery('a')).body.pictures).toEqual([expect.objectContaining({ id: pictureId, name: 'The crypt' })]);
     expect((await gallery('a')).body.pictures[0]).not.toHaveProperty('folder');
     expect(await opens('a')).toEqual({ file: 200, thumbnail: 200 });
@@ -127,7 +129,7 @@ describe('the campaign gallery', () => {
   it('shows a picture to every player, and hides it again', async () => {
     jest.mocked(broadcastToUser).mockClear();
     expect((await change({ shownTo: [], shownToAll: true })).status).toBe(200);
-    expect(jest.mocked(broadcastToUser).mock.calls.map((c) => c[0])).toEqual([ids.b]);
+    expect(toldOf('gallery.shown').map(([id]) => id)).toEqual([ids.b]);
     expect(await opens('b')).toEqual({ file: 200, thumbnail: 200 });
     expect((await change({ shownToAll: false })).status).toBe(200);
     for (const who of ['a', 'b'] as const) {
@@ -154,7 +156,10 @@ describe('the campaign gallery', () => {
 
   it('hides the picture again when it leaves the gallery', async () => {
     expect((await change({ shownToAll: true })).status).toBe(200);
+    jest.mocked(broadcastToUser).mockClear();
     expect((await agents.gm.delete(`/api/campaigns/${campaignId}/gallery/${pictureId}`)).status).toBe(200);
+    // Their list lost it, so they are told too.
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual(expect.arrayContaining([ids.gm, ids.a, ids.b]));
     expect(await opens('a')).toEqual({ file: 404, thumbnail: 404 });
   });
 });
@@ -189,7 +194,10 @@ describe('when a picture was shown to them', () => {
     expect((await change({ shownTo: [ids.a, ids.b] })).status).toBe(200);
     expect(await answer('a')).toEqual(before);
     isNew(await dateOf('b'));
+    jest.mocked(broadcastToUser).mockClear();
     expect((await change({ name: 'The vault' })).status).toBe(200);
+    // The name is in their list, so those who see it are told.
+    expect(toldOf('gallery.changed').map(([id]) => id)).toEqual([ids.gm, ids.a, ids.b].sort());
     expect(await dateOf('a')).toBe(EARLIER);
   });
 
@@ -242,8 +250,8 @@ describe('when a picture was shown to them', () => {
   it('tells a player one date and no other name, in the list and as it is shown', async () => {
     await stored({ shownTo: [ids.a], shownAt: { [ids.a]: EARLIER } });
     await change({ shownTo: [ids.a, ids.b] });
-    const [[to, event, payload]] = jest.mocked(broadcastToUser).mock.calls as unknown as Array<[string, string, { picture: { shownAt: string } }]>;
-    expect([to, event]).toEqual([ids.b, 'gallery.shown']);
+    const [[to, payload], ...others] = toldOf('gallery.shown') as unknown as Array<[string, { picture: { shownAt: string } }]>;
+    expect([to, others]).toEqual([ids.b, []]);
     expect(Object.keys(payload.picture).sort()).toEqual(PLAYER_KEYS);
     expect(payload.picture.shownAt).toBe(await dateOf('b'));
     for (const who of ['a', 'b'] as const) {

@@ -4,9 +4,9 @@
 // The title (back · campaign · connection · Live · time of day), the bar's
 // buttons (the GM's Atmosphere, naming the track that plays, and Settings, on
 // the wide layout everyone's Shortcuts, then AI · As player ▾ · ⋯) and the
-// panel tabs in groups (Party, Initiative, Log │ Notes, Gallery │ the
-// GM's Scenes, Library │ Documents │ Table; on a phone Scenes, Library and
-// Documents stay in ⋯), placed by `layout`:
+// panel tabs in groups (Party │ Initiative, Log │ Notes, Handouts │ the
+// GM's Scenes, a Library │ Session; on a phone the GM's Scenes and Library
+// stay in ⋯), placed by `layout`:
 //
 // Everything floats over the map, which runs to every edge: opaque cards of
 // one family (TABLE_CARD) 8 px from the edge, the safe areas and each other.
@@ -34,8 +34,8 @@
 // whatever opens over it; its controls stand clear (tableChromeStore's
 // mapCover).
 //
-// On a phone the session's state is a dot, and the Library tabs are tiles at
-// the top of ⋯, which rises as a sheet. The map's own tools are a rail on its
+// On a phone the session's state is a dot, and the GM's Library tabs are tiles
+// at the top of ⋯, which rises as a sheet. The map's own tools are a rail on its
 // right edge (MapCanvas).
 //
 // The map, the session panels and the Party content are the page's, drawn
@@ -48,7 +48,7 @@
 
 import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type UIEvent } from 'react';
 import {
-  BookOpen, ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
+  ChevronDown, ChevronLeft, Cloud, Ellipsis, Info, Keyboard, Map as MapIcon, MonitorCog, Music,
   PanelLeftClose, PauseCircle, ScrollText, Settings, Signpost, Skull, Sparkles, Sun, Wand, X, type LucideIcon,
 } from 'lucide-react';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
@@ -234,12 +234,12 @@ export default function DesktopTable({
   const panel = docked ? dock : widePanel;
   const activeTab: WideTab = panel.party ? 'party' : sessionTab;
   const tabKeys = wideTabsFor(isGM, phone);
-  /** The tab whose Library panel shows (Scenes, Library, Documents), if any. */
+  /** The tab whose Library panel shows (Scenes, Library), if any. */
   const libraryTab = tabOfLibrary(library);
-  /** The tab that takes the keyboard: the Library panel's while one shows (a phone has none for it), else the panel's. */
+  /** The tab that takes the keyboard: the Library panel's while one shows (the GM's phone has none for it), else the panel's. */
   const focusTab: WideTab = libraryTab && tabKeys.includes(libraryTab) ? libraryTab : activeTab;
   /** The Library panel a tab opens: its own, or the Library tab's last one. */
-  const libraryOf = (tab: WideTab) => (tab === 'scenes' || tab === 'documents' ? tab : libraryTabPanel(isGM));
+  const libraryOf = (tab: WideTab) => (tab === 'scenes' ? tab : libraryTabPanel(isGM));
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
   const sideShown = panel.open || library !== null;
 
@@ -250,6 +250,16 @@ export default function DesktopTable({
   useEffect(() => () => {
     useGameStore.setState({ sessionShown: true });
     closeLibrary();
+  }, []);
+
+  // The Documents panel, remembered from an earlier visit, is the Handouts tab now, for every role.
+  useEffect(() => {
+    if (useTableChrome.getState().library !== 'documents') return;
+    closeLibrary();
+    setSessionTab('handouts');
+    panel.choose({ open: true, party: false });
+    // Once, as the table mounts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // A Library panel remembered from a GM's visit on this device is fitted to a player's role.
@@ -269,7 +279,7 @@ export default function DesktopTable({
 
   /** Show `tab`, or fold the panel when `tab` is the one open; a folded dock opens at its last size, a phone's at rest. */
   const selectTab = (tab: WideTab) => {
-    // Scenes, Library and Documents show a Library panel: pressed again it closes and folds, as an open tab folds.
+    // Scenes and Library show a Library panel: pressed again it closes and folds, as an open tab folds.
     if (LIBRARY_TABS.includes(tab)) {
       if (libraryTab !== tab) { openLibrary(libraryOf(tab)); return; }
       closeLibrary();
@@ -530,12 +540,12 @@ export default function DesktopTable({
             className={cn(
               'relative flex shrink-0 items-center justify-center font-medium whitespace-nowrap transition-colors',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
-              // Ten tabs fit a column 768 px tall (an iPad on its side) at 56 px tall, at 48 (still a finger's size) up to 800 px tall.
+              // The column fits 768 px of height (an iPad on its side) at 56 px a tab, at 48 (still a finger's size) up to 800 px.
               layout === 'wide' && 'h-14 [@media(max-height:50rem)]:h-12 flex-col gap-1.5 rounded-xl px-1 text-xs',
               layout === 'tablet' && 'h-12 min-w-0 flex-1 flex-col gap-1.5 rounded-xl px-1 text-xs',
               // A phone's share the card by their words, each at least a finger wide.
               phone && 'h-12 min-w-11 flex-auto flex-col gap-1.5 rounded-xl px-0.5 text-xs',
-              // Same weight when chosen: semibold "Documents" overflowed the tab.
+              // Same weight when chosen: a semibold long word overflowed the tab.
               shown ? 'bg-fill-on text-brand-ink' : 'text-ink-muted hover:text-ink hover:bg-fill',
             )}
           >
@@ -580,12 +590,12 @@ export default function DesktopTable({
       onClick={() => panel.choose({ open: false, party: panel.party })}
       aria-label="Fold panel"
       title="Fold panel"
-      className="ml-1 inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-fill hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       {/* A phone's sheet and a tablet's go down; a phone's head has the sketch's X. */}
       {layout === 'phone' ? <X className="size-4" aria-hidden="true" />
-        : docked ? <ChevronDown className="size-[18px]" aria-hidden="true" />
-          : <PanelLeftClose className="size-[18px]" aria-hidden="true" />}
+        : docked ? <ChevronDown className="size-4" aria-hidden="true" />
+          : <PanelLeftClose className="size-4" aria-hidden="true" />}
     </button>
   );
   // The tab's icon, name and line, what its panel puts in the header slot, and the fold button: the Library's tall header.
@@ -691,22 +701,17 @@ export default function DesktopTable({
     </>
   );
 
-  // ── On a phone the Library tabs are tiles at the top of ⋯ ──
+  // ── On the GM's phone the Library tabs are tiles at the top of ⋯ ──
   const libraryTiles = (
     <div role="group" aria-label="Library" className="px-4 pt-1 pb-2">
       <div className="pb-2 text-xs font-medium text-ink-muted">Library</div>
       <div className="grid grid-cols-3 gap-2">
-        {isGM && (
-          <>
-            <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
-            <LibraryTile icon={LIBRARY_ICONS.tokens} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
-            <LibraryTile icon={Skull} label="Creatures" tour="tool-creatures" onSelect={() => onOpenTool('creatures')} />
-          </>
-        )}
+        <LibraryTile icon={MapIcon} label="Scenes" tour="tool-maps" onSelect={() => onOpenTool('maps')} />
+        <LibraryTile icon={LIBRARY_ICONS.tokens} label="Tokens" tour="tool-tokens" onSelect={() => onOpenTool('tokens')} />
+        <LibraryTile icon={Skull} label="Creatures" tour="tool-creatures" onSelect={() => onOpenTool('creatures')} />
         <LibraryTile icon={Sparkles} label="Spells" tour="spells" onSelect={() => openLibrary('spells')} />
-        {isGM && <LibraryTile icon={LIBRARY_ICONS.items} label="Items" tour="items" onSelect={() => openLibrary('items')} />}
+        <LibraryTile icon={LIBRARY_ICONS.items} label="Items" tour="items" onSelect={() => openLibrary('items')} />
         <LibraryTile icon={ScrollText} label="Options" tour="options" onSelect={() => openLibrary('options')} />
-        <LibraryTile icon={BookOpen} label="Documents" tour="documents" onSelect={() => openLibrary('documents')} />
       </div>
     </div>
   );
@@ -776,8 +781,8 @@ export default function DesktopTable({
           </div>
         ) : (
           <>
-            {/* On a phone Library is the top of ⋯, as tiles. */}
-            {phone && libraryTiles}
+            {/* On the GM's phone Library is the top of ⋯, as tiles; a player's is a tab in the bar. */}
+            {phone && isGM && libraryTiles}
             {!isGM && phone && <MenuRow icon={Music} label="Music" onSelect={() => onOpenTool('atmosphere')} />}
             {isOwner && !isGM && (
               <MenuRow icon={Settings} label="Owner Settings" title="Owner settings — delete, or take back the DM role" onSelect={() => onOpenTool('settings')} />

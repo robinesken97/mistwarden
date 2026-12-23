@@ -69,7 +69,8 @@ export const SESSION_TAB_KEY = 'cozyvtt-session-tab';
 /** The session tab this browser last had open, or the log. */
 function storedSessionTab(): SessionTab {
   const stored = optionalStorage.getItem(SESSION_TAB_KEY);
-  // A stored 'chat' or 'dice', the two tabs the log replaced, is no tab any more and reads as the log.
+  // The Gallery is Handouts now. A stored 'chat' or 'dice', the two tabs the log replaced, is no tab any more and reads as the log.
+  if (stored === 'gallery') return 'handouts';
   return isSessionTab(stored) ? stored : 'log';
 }
 

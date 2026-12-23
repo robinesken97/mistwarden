@@ -74,13 +74,13 @@ export const PanelCollapseContext = createContext<{ collapsed: boolean; setColla
  */
 export const PanelCloseContext = createContext<{ back: string } | 'fold' | null>(null);
 
-/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. */
+/** A Library header's close: Back to the tab under it, Fold, or an X; `className` gives its look. The named one is as wide as its name, though a panel head sizes its buttons square. */
 function HeaderClose({ className, iconClassName }: { className: string; iconClassName: string }) {
   const { close } = useSlideOver('HeaderClose');
   const kind = useContext(PanelCloseContext);
   if (kind && kind !== 'fold') {
     return (
-      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'gap-1.5 px-2.5 text-sm font-medium')}>
+      <button type="button" onClick={close} aria-label={`Back to ${kind.back}`} title={`Back to ${kind.back}`} className={cn(className.replace('size-10', 'h-10'), 'w-auto! shrink-0 gap-1.5 px-2.5 text-sm font-medium')}>
         <ArrowLeft className={iconClassName} aria-hidden="true" />
         <span className="max-w-28 truncate">{kind.back}</span>
       </button>

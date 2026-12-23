@@ -378,8 +378,8 @@ describe('personal notes', () => {
       const id = await lore('Shared tale', { folder: 'Act I' });
       expect((await share(id)).body.note.shared).toBe(true);
       const list = (await player.get(notesUrl())).body;
-      expect(list.notes).toEqual([expect.objectContaining({ title: 'Shared tale', fromGm: true, folder: 'Act I', kind: 'lore' })]);
-      expect(list.folders).toEqual(['Act I']);
+      expect(list.notes).toEqual([expect.objectContaining({ title: 'Shared tale', fromGm: true, kind: 'lore' })]);
+      expect(list.folders).toEqual([]);
       expect(JSON.stringify(list)).not.toContain(gmId);
       const one = await player.get(`${notesUrl()}/${id}`);
       expect(one.body.note).toMatchObject({ content: 'secret history', fromGm: true });
@@ -430,17 +430,16 @@ describe('personal notes', () => {
       expect((await player.get(`${notesUrl()}/${made.body.note.id}`)).status).toBe(404);
     });
 
-    it("a player's list names no DM folder unless a shared note sits in it (or below it)", async () => {
+    it("a player's list names no DM folder, not one a shared note sits in either", async () => {
       await lore('Hidden', { folder: 'GM Secrets' });
       await create(gm, { title: 'Plot', folder: 'Villains' });
       await create(gm, { title: 'Recap', kind: 'session', folder: 'Sessions' });
       const open = await lore('Open', { folder: 'Act I/Intro' });
       await share(open);
       const list = (await player.get(notesUrl())).body;
-      expect(list.folders).toEqual(['Act I', 'Act I/Intro']);
-      expect(JSON.stringify(list)).not.toMatch(/GM Secrets|Villains|Sessions/);
-      await share(open, false);
-      expect((await player.get(notesUrl())).body.folders).toEqual([]);
+      expect(list.notes).toHaveLength(1);
+      expect(list.folders).toEqual([]);
+      expect(JSON.stringify(list)).not.toMatch(/GM Secrets|Villains|Sessions|Act I/);
     });
 
     describe('since when it is shared', () => {

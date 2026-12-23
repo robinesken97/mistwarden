@@ -1,7 +1,7 @@
 // ============================================
-// Session Panels: Log, Initiative, Notes and Session
+// Session Panels: Log, Initiative, Notes, Handouts and Session
 //
-// All four stay mounted, and the ones not open are hidden with
+// All five stay mounted, and the ones not open are hidden with
 // `invisible` (visibility: hidden) rather than unmounted or
 // display: none. This preserves the log, what is typed and the socket
 // listeners across tab switches, and keeps hidden panels' layout
@@ -23,10 +23,11 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useCompactLayout } from '@/contexts/LayoutContext';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { cn } from '@/utils/cn';
 import { type SessionTab } from './sessionTabs';
 import LogPanel from './log/LogPanel';
-import GalleryPanel from './GalleryPanel';
+import HandoutsPanel from './HandoutsPanel';
 import VibeTracker from './VibeTracker';
 import InitiativeTracker from './InitiativeTracker';
 import SessionControls from './SessionControls';
@@ -61,6 +62,8 @@ function useUnreadChatCount() {
 export default function SessionPanels() {
   const activeTab = useGameStore((s) => s.sessionTab);
   const compact = useCompactLayout();
+  // The panel head's place for Handouts' list toggle, while its tab is the one shown.
+  const handoutsHead = useTableChrome((s) => (s.panelHeader?.tab === 'handouts' ? s.panelHeader.el : null));
   useUnreadChatCount();
 
   /** What a panel is: a tab panel named by its tab, in the column, the dock or the top bar. */
@@ -111,12 +114,13 @@ export default function SessionPanels() {
       </div>
 
       <div
-        id="session-tabpanel-gallery"
-        {...panel('gallery')}
-        // No padding of its own: the Gallery's search row stays put and its list scrolls under it (LibraryScroll), as Scenes'.
-        className={cn('absolute inset-0', clipped, activeTab === 'gallery' ? 'animate-fade-in' : 'invisible')}
+        id="session-tabpanel-handouts"
+        data-tour="panel-handouts"
+        {...panel('handouts')}
+        // No padding of its own: the search row stays put and the list scrolls under it (LibraryScroll), as Scenes'.
+        className={cn('absolute inset-0', clipped, activeTab === 'handouts' ? 'animate-fade-in' : 'invisible')}
       >
-        <GalleryPanel />
+        <HandoutsPanel headSlot={handoutsHead} />
       </div>
 
       <div

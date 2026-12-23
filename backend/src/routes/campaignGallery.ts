@@ -19,7 +19,7 @@ import { AddGalleryPictureSchema, UpdateGalleryPictureSchema, GalleryFolderOrder
 import { inPlaceOrder } from '../utils/folders';
 import { inSerializableTransaction } from '../utils/serializable';
 import { byShownAt, shownAtAfter, shownAtFor, type Viewers } from '../utils/shownAt';
-import { broadcastToCampaign, broadcastToUser } from '../websocket/utils';
+import { broadcastToUser } from '../websocket/utils';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -54,21 +54,23 @@ function forPlayer(p: GalleryPicture, userId: string, joinedAt: Date) {
 }
 
 /**
- * Tell the campaign's pages that the gallery changed, and each player who can
- * now see `picture` and could not before that it was shown to them, so their
- * page opens it. Never throws: the change is already saved.
+ * Tell the GM that the gallery changed, and each player whose own list a
+ * change to one picture altered (nobody of the folders, so a move or a rename
+ * of one is the GM's alone to hear of); and each player who can now see the
+ * picture and could not before that it was shown to them, so their page opens
+ * it. `null` is not in the gallery. Never throws: the change is already saved.
  */
 async function announce(campaignId: string, before: GalleryPicture | null, after: GalleryPicture | null): Promise<void> {
   try {
-    broadcastToCampaign(campaignId, 'gallery.changed', { campaignId });
-    if (!after || !(after.shownToAll || after.shownTo.length > 0)) return;
-    const players = await prisma.campaignMembership.findMany({
-      where: { campaignId, role: { not: 'GM' } },
-      select: { userId: true, joinedAt: true },
+    const members = await prisma.campaignMembership.findMany({
+      where: { campaignId },
+      select: { userId: true, role: true, joinedAt: true },
     });
-    const sees = (p: GalleryPicture | null, userId: string) => !!p && (p.shownToAll || p.shownTo.includes(userId));
-    for (const { userId, joinedAt } of players) {
-      if (sees(after, userId) && !sees(before, userId)) {
+    for (const { userId, role, joinedAt } of members) {
+      const isGM = role === 'GM';
+      const nameSeen = (p: GalleryPicture | null) => (p && (p.shownToAll || p.shownTo.includes(userId)) ? p.name : null);
+      if (isGM || nameSeen(before) !== nameSeen(after)) broadcastToUser(userId, 'gallery.changed', { campaignId });
+      if (!isGM && after && nameSeen(after) !== null && nameSeen(before) === null) {
         broadcastToUser(userId, 'gallery.shown', { campaignId, picture: forPlayer(after, userId, joinedAt) });
       }
     }
@@ -264,9 +266,13 @@ router.patch('/:campaignId/gallery/:pictureId', campaignGM, async (req: Authenti
 router.delete('/:campaignId/gallery/:pictureId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, pictureId } = req.params;
-    const { count } = await prisma.galleryPicture.deleteMany({ where: { id: pictureId, campaignId } });
-    if (count === 0) return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
-    await announce(campaignId, null, null);
+    const removed = await inSerializableTransaction(async (tx) => {
+      const picture = await tx.galleryPicture.findFirst({ where: { id: pictureId, campaignId } });
+      if (picture) await tx.galleryPicture.delete({ where: { id: picture.id } });
+      return picture;
+    });
+    if (!removed) return res.status(404).json({ error: 'Not Found', message: 'Picture not found in this gallery' });
+    await announce(campaignId, removed, null);
     return res.json({ message: 'Picture removed from the gallery' });
   } catch (error) {
     logger.error('Error removing a gallery picture', { err: error });

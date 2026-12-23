@@ -440,7 +440,7 @@ describe("Back with the panel's hold taken after the window's", () => {
 
   it('closes the Library sheet first after a reload with the panel open under it', async () => {
     localStorage.setItem(DOCK_PANEL_KEY, JSON.stringify({ open: true, party: true, size: 'mid' }));
-    act(() => openLibrary('documents'));
+    act(() => openLibrary('spells'));
     arriveAt('/campaigns/c6');
     render(<CompactPage />);
 
