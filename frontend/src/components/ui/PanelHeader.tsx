@@ -63,17 +63,19 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
       <div className={cn('flex shrink-0 items-center gap-3 px-4 py-4', rule && 'border-b border-hairline', className)}>
         {/* 44 px, as the approved frame sketch draws a panel's head (app-rahmen, 22.12.); a dialog's and a prompt's tile is 40. */}
         <TitleTile icon={Icon} className="size-11!" />
-        <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center gap-3">
+        {/* The approved frame sketches draw this head with the platform's own font smoothing, which is heavier than the body's on a Mac. */}
+        <div className="flex min-h-10 min-w-0 flex-1 flex-col justify-center gap-3 [-webkit-font-smoothing:auto] [-moz-osx-font-smoothing:auto]">
           <div className="flex items-center gap-2.5">
             <h2 id={titleId} className={cn(CARD_TITLE_CLASS, 'min-w-0 break-words leading-6', CAP)}>{title}</h2>
             {/* A fixed 20 px pill, centred on the title's capitals; it overhangs them, so it adds no height. */}
             {count !== undefined && <span className={cn(COUNT_PILL, '-my-1 h-5 shrink-0 leading-5')} aria-label={countLabel}>{count}</span>}
           </div>
-          {/* 12 px of ink under the title (ui-design-rules §1), as a dialog's head; the padding gives descenders room inside the cut. */}
-          {subtitle != null && <p className={cn('-my-1 truncate py-1 text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
+          {/* 12 px of ink under the title (ui-design-rules §1), as a dialog's head; a long line wraps, it is never cut. */}
+          {subtitle != null && <p className={cn('break-words text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
         </div>
-        {/* The X's 44 px box takes 40 px of height (-my-0.5), so it never decides the head's height: that is the tile, 16 px from the top and from the line under it. */}
-        {actions != null && <div className="-my-0.5 flex shrink-0 items-center">{actions}</div>}
+        {/* 44 px boxes 4 px apart, as the frame sketch, also where the caller's button is 40. They take 40 px of height (-my-0.5), so they
+            never decide the head's height: that is the tile, 16 px from the top and from the line under it. */}
+        {actions != null && <div className="-my-0.5 flex shrink-0 items-center gap-u4 [&>button]:size-11">{actions}</div>}
       </div>
     );
   }

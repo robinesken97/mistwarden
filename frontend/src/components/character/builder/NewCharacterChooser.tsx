@@ -14,7 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, X } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { Select } from '@/components/ui/Input';
-import { CLOSE_BUTTON } from '@/components/ui/Modal';
+import { CLOSE_BUTTON, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
 import api from '@/services/api';
 import { cn } from '@/utils/cn';
 import { GameSystem, type Campaign } from '@/types';
@@ -62,8 +62,8 @@ export default function NewCharacterChooser({ campaigns, onClose, onChoose }: Ne
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 max-sm:items-end max-sm:p-0">
       <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="new-character-title"
-        className="flex max-h-[95dvh] w-full max-w-[840px] flex-col gap-5 overflow-y-auto rounded-[14px] border border-float-edge bg-surface p-7 text-ink max-sm:rounded-b-none max-sm:border-b-0 max-sm:p-4">
-        <div className="flex items-start justify-between gap-4">
+        className="flex max-h-[95dvh] w-full max-w-[840px] flex-col gap-u16 overflow-y-auto rounded-[14px] border border-float-edge bg-surface p-u16 text-ink max-sm:rounded-b-none max-sm:border-b-0">
+        <div data-modal-head-box="" className={cn('flex items-start justify-between gap-u16', DIALOG_HEAD_LINE)}>
           <div>
             <h1 id="new-character-title" className={cn('leading-6', CARD_TITLE_CLASS)}>New character</h1>
             <p className="mt-1 text-sm text-ink-muted">How do you want to start?</p>

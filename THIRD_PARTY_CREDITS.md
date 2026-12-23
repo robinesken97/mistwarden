@@ -176,6 +176,9 @@ In the Library, a spell is drawn with a symbol of its own where it has one (the 
 | `frontend/src/assets/library-icons/glyph-moon.svg` | moon | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-ice-bolt.svg` | ice-bolt | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-heart-wings.svg` | heart-wings | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-heart-beats.svg` | heart-beats | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-angel-outfit.svg` | angel-outfit | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/glyph-sunbeams.svg` | sunbeams | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-eclipse.svg` | eclipse | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-invisible-face.svg` | invisible-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/glyph-lotus.svg` | lotus | Icons by Lorc from game-icons.net, CC BY 3.0 |
