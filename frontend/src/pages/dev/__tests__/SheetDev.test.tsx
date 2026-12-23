@@ -14,6 +14,6 @@ describe('SheetDev', () => {
     expect(one('form').getByRole('group', { name: 'Which sheet' }).textContent).toContain('Brown Bear');
     expect(one('view').getByText('View only')).toBeTruthy();
     expect(one('aldric').queryByText('View only')).toBeNull();
-    // Every case is a whole sheet: role queries over them pass the 5 s default on a loaded machine.
+  // It draws every state of the sheet at once: more than the default 5 seconds on a busy runner.
   }, 30_000);
 });

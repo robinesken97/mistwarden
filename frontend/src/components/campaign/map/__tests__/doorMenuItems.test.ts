@@ -21,8 +21,8 @@ const rows = (items: MenuItem[]) => items.map((i) => {
 
 describe("the DM's door menu", () => {
   it.each([
-    ['door-closed', ['heading: 🚪 Closed Door', 'command: Open Door (brand)', 'command: Lock Door (danger)']],
-    ['door-open', ['heading: 🚪 Open Door', 'command: Close Door (brand)', 'command: Lock Door (danger)']],
+    ['door-closed', ['heading: 🚪 Closed Door', 'command: Open Door (brand)', 'command: Lock Door']],
+    ['door-open', ['heading: 🚪 Open Door', 'command: Close Door (brand)', 'command: Lock Door']],
     ['door-locked', ['heading: 🔒 Locked Door', 'command: Unlock Door (brand)', 'command: Knock (brand)']],
   ] as const)('on a door that is %s', (type, expected) => {
     expect(rows(doorMenuItems(door(type), { role: CampaignRole.GM, actions: { setType: vi.fn(), knock: vi.fn() } }))).toEqual(expected);

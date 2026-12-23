@@ -10,7 +10,7 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { describe, it, expect } from 'vitest';
 import { CampaignRole } from '@/types';
 import type { CampaignMembership, Character } from '@/types';
-import { readSlashWhisper, slashWhisperRefusal, whisperTargets, joinedDay } from '../chatWhisper';
+import { draftWhisper, readSlashWhisper, slashWhisperRefusal, whisperTargets, joinedDay } from '../chatWhisper';
 import type { WhisperTarget } from '../chatWhisper';
 
 const target = (userId: string, displayName: string): WhisperTarget => ({ userId, displayName, label: displayName });
@@ -19,6 +19,13 @@ const TABLE = [target('mara', 'Mara'), target('maralee', 'Mara Lee'), target('co
 it('is not a whisper unless the text starts with /w and a space or ends there', () => {
   expect(readSlashWhisper('/wave hello', TABLE)).toEqual({ kind: 'none' });
   expect(readSlashWhisper('hello /w Mara hi', TABLE)).toEqual({ kind: 'none' });
+});
+
+it('marks a /w as a whisper even behind a line break, which sending trims away', () => {
+  const byId = new Map(TABLE.map((t) => [t.userId, t]));
+  const draft = draftWhisper('\n /w Cole psst', TABLE, byId, null);
+  expect(draft.slashInBox).toBe(true);
+  expect(draft.goesTo?.id).toBe('cole');
 });
 
 it('asks for a name after a bare /w or /whisper', () => {
