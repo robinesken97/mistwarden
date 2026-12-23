@@ -388,6 +388,15 @@ async function barrier(): Promise<void> {
   await until(() => WHO.every((who) => of(who, 'dice.rolled').some((p) => (p as { label?: string }).label === label)), 'the barrier roll on every socket');
 }
 
+/** Every member reloads; done once each socket is sent this event again, the round's last. */
+async function reload(eventId: string): Promise<void> {
+  const copies = (who: Who) => combatEvents(heard[who], eventId).length;
+  const before = Object.fromEntries(WHO.map((who) => [who, copies(who)])) as Record<Who, number>;
+  for (const who of WHO) { sockets[who].emit('effects.request_state'); sockets[who].emit('reactions.request_state'); }
+  await until(() => WHO.every((who) => copies(who) > before[who]), 'the reload on every socket');
+  await barrier();
+}
+
 /** The GM moves a visible creature; done once every socket is sent the move. */
 async function move(tokenId: string, x: number, y: number): Promise<void> {
   const moves = (who: Who) => of(who, 'token.moved').filter((p) => (p as { tokenId: string }).tokenId === tokenId).length;
@@ -1387,9 +1396,11 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
    * (never `effectId`, never `hidden`), the slot Alice's character cast it with, the orc's condition on the map, and the orc's row in `effects.state` as
    * `projectEffects` shows it to a player: `concentration` is only whether a caster holds it, the row has no `hooks` (where
    * the save's DC stands), no `clockTokenId`, no `concentrationOf`; the caster's sheet is a PC's, which every member reads.
+   * `against.dc` is that of a save made while players were shown the numbers, which a reload sends as it was told then;
+   * Fear's own is looked for by its value below.
    */
   const ALLOWED_EFFECT: Record<string, string[]> = {
-    'combat.event': ['targets[].consequences[].condition', 'targets[].consequences[].kind', 'targets[].consequences[].status', 'spell.slotLevel'],
+    'combat.event': ['targets[].consequences[].condition', 'targets[].consequences[].kind', 'targets[].consequences[].status', 'spell.slotLevel', 'against.dc'],
     'map.changed': ['mapData.tokens[].conditions[]'],
     'effects.state': [
       'effects[].canAccept', 'effects[].canEnd', 'effects[].concentration', 'effects[].effect.concentration', 'effects[].effect.duration.rounds',
@@ -1420,8 +1431,7 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
     expect(await ask('gm', 'combat.apply', { eventId })).toMatchObject({ ok: true });
     await until(() => last('gm', eventId)?.stage === 'applied' && of('gm', 'effects.state').some((p) => (p as { effects: unknown[] }).effects.length === 2), 'Fear put on both creatures');
     await barrier();
-    for (const who of WHO) { sockets[who].emit('effects.request_state'); sockets[who].emit('reactions.request_state'); }
-    await barrier();
+    await reload(eventId);
     for (const who of WHO) feared[who] = [...heard[who]];
   });
 
@@ -1472,10 +1482,10 @@ describe('healing, an effect and a cast only told, a hidden creature among them'
   const GAINED_FORMS: Forms = { 'json amount': new RegExp(`"amount":${GAINED}\\b`) };
   const told = {} as Record<Who, Array<[string, unknown]>>;
   let heal = '', effect = '', cast = '';
-  /** What this stretch adds for a player: the healing rolled, whether each creature was healed, a player character's gain, and the orc's Shield of Faith; `condition` is the Fear before it, which a reload in its round sends again. */
+  /** What this stretch adds for a player: the healing rolled, whether each creature was healed, a player character's gain, and the orc's Shield of Faith; `condition` is the Fear before it and `against.dc` a save made while players were shown the numbers, which a reload in their round sends again. */
   const ALLOWED_PLAIN: Record<string, string[]> = {
     'combat.event': [
-      'against', 'heal.rollId', 'heal.total', 'spell.slotLevel', 'targets[].heal.amount', 'targets[].heal.applied', 'actor.masked',
+      'against', 'against.dc', 'heal.rollId', 'heal.total', 'spell.slotLevel', 'targets[].heal.amount', 'targets[].heal.applied', 'actor.masked',
       'targets[].consequences[].kind', 'targets[].consequences[].name', 'targets[].consequences[].status', 'targets[].consequences[].condition',
     ],
     'effects.state': [
@@ -1506,8 +1516,7 @@ describe('healing, an effect and a cast only told, a hidden creature among them'
     [heal, effect, cast] = asked.map((reply) => reply.eventId!);
     await until(() => [heal, effect, cast].every((id) => last('gm', id)?.stage === 'applied'), 'the three casts');
     await barrier();
-    for (const who of WHO) { sockets[who].emit('effects.request_state'); sockets[who].emit('reactions.request_state'); }
-    await barrier();
+    await reload(effect);
     for (const who of WHO) told[who] = [...heard[who]];
   });
 
@@ -2259,6 +2268,110 @@ describe('a hit that waits for its damage, answered by its player', () => {
     expect(all).not.toContain(WORD);
     expect(all).not.toMatch(/"hit":\{|"additions"|"versus"|"differs"|"known"|targetType|humanoid/);
     expect(all).not.toContain(secret);
+  });
+});
+
+/**
+ * What each member reads of a past fight in the log (services/combatEvents.ts pastCombatEvents) is what their own socket
+ * was last sent of it, event by event and roll by roll, whatever changed since: open, secret and masked attacks, a save
+ * two players answer at once while the GM's creature is played by Alice, and a hit on a creature hidden before its damage.
+ */
+describe('a past fight in the log, after the creatures were handed on, the map changed and the numbers shown', () => {
+  const past: Record<string, string> = {};
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+  const place = (over: Record<string, object> = {}) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...over[t.id] }))) } });
+  const settings = (data: Parameters<typeof prisma.campaign.update>[0]['data']) => prisma.campaign.update({ where: { id: campaignId }, data });
+  let otherMapId = '';
+  beforeAll(async () => {
+    await place({ warden: { controlledBy: ids.alice } });
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, wallSegments: toJson([]) } });
+    await settings({ playersSeeTargetNumbers: false, automation: { effects: 'suggest', attackDamage: 'suggest' } });
+    await barrier();
+    for (const who of WHO) {
+      heard[who] = [];
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    const make = async (name: string, who: Who, payload: unknown) => {
+      const reply = await ask(who, 'combat.request', payload);
+      expect(reply).toMatchObject({ ok: true });
+      past[name] = reply.eventId!;
+    };
+    await make('open', 'gm', attack('orc', 'bob', 2));
+    await make('gmSecret', 'gm', attack('orc', 'bob', 2, { secret: true }));
+    await make('gmSecretForAlice', 'gm', attack('pc', 'orc', 110, { secret: true }));
+    await make('aliceSecret', 'alice', attack('pc', 'orc', 110, { secret: true }));
+    await make('masked', 'gm', attack(HIDDEN_TOKEN, 'orc', 2, { secret: false }));
+    await make('save', 'gm', {
+      kind: 'save', mapId, actorTokenId: null, targetTokenIds: ['pc', 'bob', 'warden'], ability: 'dex', dc: DC,
+      damage: { expression: '1d1+19', parts: [{ expression: '1d1+19', type: 'fire' }] }, spell: { name: 'Fireball', slotLevel: 3 },
+    });
+    await until(() => (['alice', 'bob'] as const).every((who) => of(who, 'combat.save.prompt').some((p) => (p as { eventId: string }).eventId === past.save)), 'the two save prompts');
+    for (const reply of await Promise.all([['alice', 'pc'], ['bob', 'bob']].map(([who, tokenId]) => ask(who as Who, 'combat.save', { eventId: past.save, tokenId, choice: 'roll' })))) expect(reply).toMatchObject({ ok: true });
+    if (last('gm', past.save)?.stage === 'rolled') await ask('gm', 'combat.resolve', { eventId: past.save });
+    await make('hidden', 'alice', attack('pc', 'orc', 110, { stopAfterHit: true }));
+    await until(() => last('gm', past.hidden)?.awaitsDamage === true, 'the waiting hit');
+    await place({ warden: { controlledBy: ids.alice }, orc: { visible: false } });
+    expect(await ask('alice', 'combat.damage', { eventId: past.hidden, additions: [] })).toEqual({ ok: true });
+    await until(() => Object.values(past).every((id) => last('gm', id)?.stage === 'resolved'), 'every event resolved');
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+
+    otherMapId = (await prisma.map.create({ data: { campaignId, name: 'Road', imageUrl: '/api/assets/maps/none', baseLayerUrl: '/api/assets/maps/none', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] } })).id;
+    await settings({ playersSeeTargetNumbers: true, playersSeeDefenses: true });
+  });
+  afterAll(async () => {
+    await settings({ playersSeeTargetNumbers: false, playersSeeDefenses: false, currentMapId: mapId });
+    await prisma.map.delete({ where: { id: otherMapId } });
+    await place();
+  });
+
+  const SINCE: Array<[string, () => Promise<unknown>]> = [
+    ['every creature is another player\'s and in the open', async () => {
+      await settings({ currentMapId: mapId });
+      await place(Object.fromEntries(tokens().map((t) => [t.id, { visible: true, controlledBy: t.id === 'pc' ? ids.bob : ids.carl }])));
+    }],
+    ['the table shows another map', () => settings({ currentMapId: otherMapId })],
+    ['the tokens are gone', async () => { await settings({ currentMapId: mapId }); await prisma.map.update({ where: { id: mapId }, data: { tokens: [] } }); }],
+  ];
+  /** The last copy a socket was sent, no longer waiting for an answer. */
+  const lastLive = (who: Who, id: string) => {
+    const copy = combatEvents(live[who], id).at(-1);
+    if (!copy) return undefined;
+    const { awaitsDamage: _awaitsDamage, damageQuestion: _damageQuestion, ...rest } = copy;
+    return rest;
+  };
+  const rollsHeard = (who: Who, id: string) => [...new Set(live[who].filter(([e, p]) => e.startsWith('dice.rolled') && (p as { combatEventId?: string }).combatEventId === id).map(([, p]) => (p as { id: string }).id))].sort();
+
+  it('was sent in part, so the checks below are meaningful', () => {
+    const sent = (who: Who) => Object.keys(past).filter((name) => lastLive(who, past[name]));
+    expect(sent('gm')).toEqual(Object.keys(past));
+    expect(sent('alice')).toEqual(['open', 'gmSecretForAlice', 'aliceSecret', 'masked', 'save', 'hidden']);
+    for (const who of ['bob', 'carl', 'spec'] as const) expect(sent(who)).toEqual(['open', 'masked', 'save', 'hidden']);
+    expect(lastLive('alice', past.hidden)).toMatchObject({ stage: 'resolved', targets: [{ creature: { masked: true } }] });
+    expect(lastLive('bob', past.hidden)).toMatchObject({ stage: 'rolled', targets: [{ creature: { tokenId: 'orc' } }] });
+    const saved = (who: Who) => lastLive(who, past.save)!.targets.filter((t) => t.roll).map((t) => (t.creature as { tokenId: string }).tokenId);
+    expect(saved('alice')).toEqual(['pc', 'bob', 'warden']);
+    expect(saved('carl')).toEqual(['pc', 'bob']);
+  });
+
+  it.each(SINCE)('is to each member what they were sent, once %s', async (_, since) => {
+    await since();
+    for (const who of WHO) {
+      const { items } = (await agents[who].get(`/api/campaigns/${campaignId}/log?limit=100`).expect(200)).body as { items: Array<{ kind: string; event?: CombatEventSent; rolls?: Array<{ id: string }> }> };
+      const entries = new Map(items.flatMap((i) => (i.event ? [[i.event.id, i] as const] : [])));
+      for (const [name, id] of Object.entries(past)) {
+        const entry = entries.get(id);
+        expect({ who, name, event: entry?.event }).toEqual({ who, name, event: lastLive(who, id) });
+        expect({ who, name, rolls: (entry?.rolls ?? []).map((r) => r.id).sort() }).toEqual({ who, name, rolls: rollsHeard(who, id) });
+      }
+      if (who === 'gm') continue;
+      const allowed = ALLOWED(false)[who];
+      for (const path of ['weapon.name', 'actor.masked', 'targets[].creature.masked']) allowed['combat.event'].add(path);
+      expect(outsideAllowlist(Object.values(past).flatMap((id) => (entries.has(id) ? [['combat.event', entries.get(id)!.event] as [string, unknown]] : [])), allowed)).toEqual([]);
+      expect(found(JSON.stringify(Object.values(past).map((id) => entries.get(id) ?? null)), HIDDEN_FORMS)).toEqual([]);
+    }
   });
 });
 

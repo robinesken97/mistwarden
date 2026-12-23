@@ -124,6 +124,7 @@ import {
 import type { AbilityKey, Effect } from '../utils/rules/effects/model';
 import { spellEffectFor } from '../utils/rules/effects/srdSpells';
 import { MAX_ROLL_CHARACTER_NAME_LENGTH } from '../validators/diceLimits';
+import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
@@ -553,15 +554,54 @@ async function viewersForEvents(campaignId: string, events: readonly CombatEvent
 /** Whether a member is sent a target's save roll, live and in the history: they are sent the target, and its roll (`readsSave`). */
 const readsSaveOf = (viewer: CombatViewer, tokenId: string) => viewer.seen?.tokenIds.has(tokenId) === true && viewer.readsSave(tokenId);
 
-/** Send `event` to each socket of the campaign as it may see it; nothing to a socket it projects to nothing. */
+/**
+ * Send `event` to each socket of the campaign as its member may see it, nothing to one it projects to nothing, and keep
+ * what each member who is no GM was sent, connected or not (keepTold): the past reads that copy (pastCombatEvents).
+ */
 export async function sendCombatEvent(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
-  const sockets = stillInCampaign(await campaignSockets(io, campaignId), campaignId);
-  const fields = sockets.map((s) => s as unknown as AuthenticatedFields);
-  const viewerOf = await viewersFor(campaignId, event, fields);
-  for (const s of sockets) {
-    const sent = projectCombatEvent(event, viewerOf(s as unknown as AuthenticatedFields));
-    if (sent) s.emit('combat.event', sent);
+  const members = [...(await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } })), PLAIN_PLAYER];
+  const viewerOf = await viewersFor(campaignId, event, members);
+  const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
+  const copies = new Map(members.map((m) => [m.userId, projectCombatEvent(event, viewerOf(m))]));
+  // A copy that could not be kept is no reason to tell the table nothing.
+  await keepTold(event.id, [...copies].filter(([userId]) => !gms.has(userId)))
+    .catch((err) => logger.warn('combat event: what was told not kept', { err, campaignId, eventId: event.id }));
+  for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+    const { userId = '', role } = s as unknown as AuthenticatedFields;
+    const sent = copies.get(userId);
+    // A GM made a player since the memberships were read is not sent the GM's copy.
+    if (sent && (role === 'GM' || !gms.has(userId))) s.emit('combat.event', sent);
   }
+}
+
+/**
+ * Write what these members were just sent into the event's row (CombatEvent.told). The last copy counts; "nothing" is
+ * kept for who was never sent any, and never takes an earlier copy back. Raw, so `updatedAt`, which decides what outlives
+ * "Clear history", stays the time of the event's own last change.
+ */
+async function keepTold(eventId: string, sent: ReadonlyArray<readonly [userId: string, copy: CombatEventSent | null]>): Promise<void> {
+  const json = (list: typeof sent) => JSON.stringify(Object.fromEntries(list));
+  const nothing = json(sent.filter(([, copy]) => !copy));
+  const copies = json(sent.filter(([, copy]) => copy));
+  await prisma.$executeRaw`UPDATE "CombatEvent" SET "told" = ${nothing}::jsonb || COALESCE("told", '{}'::jsonb) || ${copies}::jsonb WHERE id = ${eventId}`;
+}
+
+/**
+ * What this member (no GM) was last sent of these events, by event id: null for nothing. An event from before that was
+ * kept has no entry. Only their own copy is read. One that waited for an answer when they were last sent it, and waits no
+ * more (`events`, as stored), says so no longer.
+ */
+async function toldOf(campaignId: string, userId: string, events: ReadonlyMap<string, CombatEvent>): Promise<Map<string, CombatEventSent | null>> {
+  if (events.size === 0) return new Map();
+  const rows = await prisma.$queryRaw<Array<{ id: string; copy: CombatEventSent | null }>>`
+    SELECT id, COALESCE("told" -> ${userId}, "told" -> ${PLAIN_PLAYER.userId}) AS copy FROM "CombatEvent"
+    WHERE "campaignId" = ${campaignId} AND id = ANY(${[...events.keys()]}) AND "told" IS NOT NULL`;
+  return new Map(rows.map(({ id, copy }) => {
+    const event = events.get(id)!;
+    if (copy && !event.awaitsDamage) { delete copy.awaitsDamage; delete copy.damageQuestion; }
+    if (copy && !event.targets.some((t) => t.pending)) for (const target of copy.targets) delete target.pending;
+    return [id, copy];
+  }));
 }
 
 /** Who reads a target's save roll, and whether all of them are sent the event's actor: its label names the spell only then. */
@@ -1781,13 +1821,18 @@ export async function openCombatEvents(campaignId: string, role: string | undefi
   const events = [...rows.values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     .flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [parsed.data] : []; });
   if (events.length === 0) return [];
-  // Judged as the member stands now (what they see and control, the campaign's switches), as the dice history is (combatRollsKeptFrom).
-  const viewerOf = await viewersForEvents(campaignId, events, [{ userId, role }]);
-  return events.flatMap((event) => projectCombatEvent(event, viewerOf(event)({ userId, role })) ?? []);
+  // An open one judged as the member stands now (what they see and control, the campaign's switches), so that a creature's
+  // new player can answer; an applied one as they were sent it (toldOf).
+  const told = role === 'GM' || !userId ? null : await toldOf(campaignId, userId, new Map(events.flatMap((e) => (e.stage === 'applied' ? [[e.id, e] as const] : []))));
+  const viewerOf = await viewersForEvents(campaignId, events.filter((e) => !told?.has(e.id)), [{ userId, role }]);
+  return events.flatMap((event) => (told?.has(event.id) ? told.get(event.id) : projectCombatEvent(event, viewerOf(event)({ userId, role }))) ?? []);
 }
 
 /** The event's own rolls, a target's saves aside. */
-const actorRolls = (event: CombatEvent): string[] => [event.roll, event.damage, event.heal].flatMap((r) => r?.rollId ?? []);
+const actorRolls = (event: CombatEvent | CombatEventSent): string[] => [event.roll, event.damage, event.heal].flatMap((r) => r?.rollId ?? []);
+
+/** Every roll an event names, its targets' saves with it. */
+const rollsNamed = (event: CombatEvent | CombatEventSent): string[] => [...actorRolls(event), ...event.targets.flatMap((t) => t.roll?.rollId ?? [])];
 
 /** What is read of an event's rolls to judge its past: who was told of its creatures as each was made. */
 const ROLL_THEN = { id: true, combatEventId: true, userId: true, secret: true, breakdown: true } as const satisfies Prisma.DiceRollSelect;
@@ -1843,9 +1888,10 @@ function turnUntold(event: CombatEvent, rolls: ReadonlyMap<string, RollThen>, us
 
 /**
  * Stored events as this member is sent them from the past, and which of their rolls are kept from them (`kept`, by roll
- * id): the one rule of the log and the dice history. As the member stands now, and never more than what is stored says
- * they were sent then (viewerThen, turnUntold); a secret event only where they rolled for its actor themselves. An event
- * that cannot be read is left out with all its rolls. A fixed number of queries, however many events.
+ * id): the one rule of the log and the dice history. What they were last sent of it, whatever changed since, less each
+ * roll that copy does not name (toldOf). An event from before that was kept is judged as the member stands now, and never
+ * more than what its rolls say they were sent then (viewerThen, turnUntold); a secret one only where they rolled for its
+ * actor themselves. An event that cannot be read is left out with all its rolls. A fixed number of queries, however many events.
  */
 export async function pastCombatEvents(campaignId: string, member: { userId: string; role: string | undefined }, rows: ReadonlyArray<{ id: string; data: unknown }>): Promise<{ sent: Map<string, CombatEventSent>; kept: Set<string> }> {
   const sent = new Map<string, CombatEventSent>();
@@ -1854,8 +1900,9 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
   const isGm = member.role === 'GM';
   const events = new Map(rows.flatMap((row) => { const parsed = CombatEventSchema.safeParse(row.data); return parsed.success ? [[row.id, parsed.data] as const] : []; }));
   const where = { campaignId, combatEventId: { in: rows.map((r) => r.id) } };
+  const told = isGm ? new Map<string, CombatEventSent | null>() : await toldOf(campaignId, member.userId, events);
   const [viewerOf, rolls, readable] = await Promise.all([
-    viewersForEvents(campaignId, [...events.values()], [member]),
+    viewersForEvents(campaignId, [...events].flatMap(([id, event]) => (told.has(id) ? [] : [event])), [member]),
     prisma.diceRoll.findMany({ where, select: ROLL_THEN }),
     isGm ? [] : prisma.diceRoll.findMany({ where: { ...where, ...rollsVisibleTo(member.userId, false) }, select: { id: true } }),
   ]);
@@ -1865,6 +1912,14 @@ export async function pastCombatEvents(campaignId: string, member: { userId: str
   for (const { id } of rows) {
     const event = events.get(id);
     const own = rollsOf.get(id)!;
+    const copy = told.get(id);
+    if (event && copy) {
+      sent.set(id, copy);
+      const named = new Set(rollsNamed(copy));
+      for (const rollId of rollsNamed(event)) if (!named.has(rollId)) kept.add(rollId);
+      continue;
+    }
+    if (copy === null) { for (const rollId of own.keys()) kept.add(rollId); continue; }
     const now = event && viewerOf(event)(member);
     const viewer = event && now && !isGm ? viewerThen(event, now, own, readableIds, member.userId) : now;
     const shown = event && viewer ? projectCombatEvent(event, viewer) : null;
