@@ -70,7 +70,7 @@ export function PanelHeader({ title, count, countLabel, actions, size = 'panel',
             {count !== undefined && <span className={cn(COUNT_PILL, '-my-1 h-5 shrink-0 leading-5')} aria-label={countLabel}>{count}</span>}
           </div>
           {/* 12 px of ink under the title (ui-design-rules §1), as a dialog's head; the padding gives descenders room inside the cut. */}
-          {subtitle != null && <p className={cn('-my-1 truncate py-1 text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
+          {subtitle != null && <p className={cn('-my-1 break-words py-1 text-sm leading-5 text-ink-muted', CAP)}>{subtitle}</p>}
         </div>
         {/* The X's 44 px box takes 40 px of height (-my-0.5), so it never decides the head's height: that is the tile, 16 px from the top and from the line under it. */}
         {actions != null && <div className="-my-0.5 flex shrink-0 items-center">{actions}</div>}
