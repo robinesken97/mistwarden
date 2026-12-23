@@ -1295,7 +1295,7 @@ select:not([multiple], [size]) {
 /* A group with a sub-header first has no row air above it: the 24 stay. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-group > .row-sub:first-child) { margin-bottom: var(--head-gap); }
 /* Before a ruled list its first line counts in the 12, as the revive window's sketch draws it. */
-:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child):has(+ .row-list-ruled) { margin-bottom: calc(var(--row-air) - 1px); }
+:is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-list-ruled { margin-top: -1px; }
 /* A group head under the lead stands 28 under its text, as under anything else. */
 :is(.modal-lead, [data-modal-head-box] + .hint, [data-modal-head-box] + div > .hint:first-child) + .row-group > .group-head:first-child { --sub-above: var(--head-gap); }
 .card-body { margin-top: var(--head-gap); }
