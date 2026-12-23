@@ -75,7 +75,7 @@ export interface HeadSaveModel {
 
 export interface HeadModel {
   name: string;
-  /** Race and classes, alignment. */
+  /** Race, each class, alignment. */
   type: string[];
   rings: HeadRing[];
   /** Heroic inspiration: the count, shown as one while points are off. */
@@ -102,10 +102,14 @@ const ABILITIES: readonly [Ability, string][] = [['strength', 'Strength'], ['dex
 
 function classLine(data: SheetCore['data']): string[] {
   const classes = data.classes?.length
-    ? data.classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`).join(' / ')
-    : [data.class, data.level].filter(Boolean).join(' ');
-  return [[data.race, classes].filter(Boolean).join(' '), data.alignment ?? ''].filter(Boolean);
+    ? data.classes.map((c) => `${c.name} ${c.level}${c.subclass ? ` (${c.subclass})` : ''}`)
+    : [[data.class, data.level].filter(Boolean).join(' ')];
+  // One part each, as HeadName sets them apart.
+  return [data.race ?? '', ...classes, data.alignment ?? ''].filter(Boolean);
 }
+
+/** A figure to read, with a true minus sign as the sketches set it; a roll's expression keeps the hyphen. */
+const shown = (n: number) => formatModifier(n).replace('-', '\u2212');
 
 /** The turn as the server keeps it: spent or not (no counts yet); movement only where it is counted. */
 function turnModel({ combatant, movementCounted }: HeadInput): Turn | undefined {
@@ -174,9 +178,9 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
       workings: workings(bonus, INITIATIVE_ROLL),
       rollMode,
     } : undefined;
-    out.push({ id: 'init', figure: formatModifier(bonus.total), word: 'Initiative', ...(roll && { roll }) });
+    out.push({ id: 'init', figure: shown(bonus.total), word: 'Initiative', ...(roll && { roll }) });
   }
-  out.push({ id: 'prof', figure: formatModifier(data.proficiencyBonus), word: 'Prof.' });
+  out.push({ id: 'prof', figure: shown(data.proficiencyBonus), word: 'Prof.' });
   return out;
 }
 
@@ -198,7 +202,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
       notes: notes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', checkOn),
       workings: workings(checkWorked, checkOn),
     };
-    abilities.push({ ability: key, modifier: formatModifier(stat.modifier), score: stat.score, ...(rolls && { check }) });
+    abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(rolls && { check }) });
 
     const save = data.savingThrows?.[key];
     if (!save) continue;
@@ -213,7 +217,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     };
     saves.push({
       ability: key,
-      bonus: formatModifier(worked.total),
+      bonus: shown(worked.total),
       proficient: form ? formView?.saves[abilityKey]?.proficient : save.proficient,
       ...(restsOwn(abilityKey) && { dim: true }),
       ...(rolls && { save: spec }),

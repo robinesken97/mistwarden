@@ -84,6 +84,7 @@ const TargetPick       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Ta
 const ChoicesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Choices')) : null;
 const ThemesTable       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ThemesTable')) : null;
 const SheetHeadDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetHeadDev')) : null;
+const SheetDev          = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SheetDev')) : null;
 const ElementIconsDev   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ElementIcons')) : null;
 
 /** Minimal full-screen spinner shown while a lazy page chunk loads. */
@@ -280,6 +281,7 @@ function App() {
           {ChoicesDev && <Route path="/dev/choices" element={<ChoicesDev />} />}
           {ThemesTable && <Route path="/dev/themes-table" element={<ThemesTable />} />}
           {SheetHeadDev && <Route path="/dev/sheet-head" element={<SheetHeadDev />} />}
+          {SheetDev && <Route path="/dev/sheet" element={<SheetDev />} />}
           {ElementIconsDev && <Route path="/dev/element-icons" element={<ElementIconsDev />} />}
 
           {/* Catch-all redirect */}

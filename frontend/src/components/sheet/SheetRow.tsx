@@ -66,7 +66,7 @@ const TRIM = '[text-box:trim-both_cap_alphabetic]';
 
 /** The row's one button: 72 px wide, 44 high (sketch .btn.w). */
 export function SheetRowButton({ className, ...rest }: ButtonProps) {
-  return <Button type="button" variant="soft" className={cn('w-18 px-0!', className)} {...rest} />;
+  return <Button type="button" variant="soft" className={cn('w-18 px-0! text-sm', className)} {...rest} />;
 }
 
 export default function SheetRow({ symbol, tone, mark, title, parts, dice, trailing, dim, details, open, onToggle }: SheetRowProps) {
@@ -88,12 +88,14 @@ export default function SheetRow({ symbol, tone, mark, title, parts, dice, trail
           <span className={cn('relative grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary')}>
             {symbol}
             {mark && (
-              <Tooltip content={`${MARK_LABEL[mark]}.`} className="absolute -right-1.5 -bottom-1.5 z-10">
-                <span role="img" aria-label={MARK_LABEL[mark]}
-                  className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', shown ? 'bg-fill shadow-[0_0_0_2px_var(--color-fill)]' : 'bg-surface shadow-[0_0_0_2px_var(--color-surface)]')}>
-                  {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
-                </span>
-              </Tooltip>
+              <span className="absolute -right-1.5 -bottom-1.5 z-10 flex">
+                <Tooltip content={`${MARK_LABEL[mark]}.`}>
+                  <span role="img" aria-label={MARK_LABEL[mark]}
+                    className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', shown ? 'bg-fill shadow-[0_0_0_2px_var(--color-fill)]' : 'bg-surface shadow-[0_0_0_2px_var(--color-surface)]')}>
+                    {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
+                  </span>
+                </Tooltip>
+              </span>
             )}
           </span>
         }
@@ -126,14 +128,14 @@ function Details({ id, details: { school, facts, text, higher, source } }: { id:
         <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           {facts.map((fact) => (
             <Fragment key={fact.label}>
-              <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5">{fact.icon}<span className={TRIM}>{fact.label}</span></dt>
+              <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5 [&>svg]:[stroke-width:1.6] [&>svg>*]:[vector-effect:non-scaling-stroke]">{fact.icon}<span className={TRIM}>{fact.label}</span></dt>
               <dd className="text-ink">{fact.value}</dd>
             </Fragment>
           ))}
         </dl>
       )}
       {text && <p>{text}</p>}
-      {higher && <><h4 className="mt-3 mb-1 font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
+      {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
       {source && <p className={cn(TRIM, 'mt-3 text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
     </div>
   );

@@ -13,7 +13,7 @@ const bless = effect('Bless', { effect: { name: 'Bless', source: { kind: 'spell'
 describe('the sheet model', () => {
   it('head: figures, states, hit points and saves with their rolls', () => {
     const head = headModel(core(), input());
-    expect(head.type).toEqual(['Human Paladin 5', 'Lawful Good']);
+    expect(head.type).toEqual(['Human', 'Paladin 5', 'Lawful Good']);
     expect(head.rings.map((r) => r.label)).toEqual(['Concentrating on Bless', 'Deafened']);
     expect(head.rings.map((r) => r.tone)).toEqual(['concentration', 'harms']);
     expect(head.inspiration).toBe(1);
@@ -21,6 +21,7 @@ describe('the sheet model', () => {
     expect(head.facts.map((f) => `${f.word} ${f.figure}`)).toEqual(['AC 18', 'Speed 30', 'Initiative +0', 'Prof. +3']);
     expect(head.abilities[0]).toMatchObject({ modifier: '+4', score: 18, check: { expression: '1d20+4', purpose: 'Strength Check' } });
     expect(head.saves.find((s) => s.ability === 'charisma')).toMatchObject({ bonus: '+6', proficient: true, save: { expression: '1d20+6', purpose: 'Charisma Save' } });
+    expect(head.abilities.find((a) => a.ability === 'intelligence')).toMatchObject({ modifier: '−1', check: { expression: '1d20-1' } });
     expect(head.turn).toBeUndefined();
   });
 

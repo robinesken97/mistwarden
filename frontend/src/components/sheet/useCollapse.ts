@@ -1,0 +1,54 @@
+// Added for Mistwarden on 2026-12-23.
+/**
+ * The head's one-line form. A scrolled body collapses it, the top or a press opens it again; under 800 px of sheet
+ * height Inventory, Spells and Effects start collapsed (bogen-final README). Each tab keeps its own state and scroll.
+ */
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type UIEvent } from 'react';
+import type { SheetTabId } from './types';
+
+const SHORT = 800;
+/** How far the body is scrolled before the head gives way. */
+const SCROLLED = 24;
+/** The collapsed head's height, what the body gains less is scrolled away. */
+const SHRUNK = 60;
+
+export function useCollapse(tab: SheetTabId) {
+  const root = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement | null>(null);
+  const [short, setShort] = useState(false);
+  const [chosen, setChosen] = useState<Partial<Record<SheetTabId, boolean>>>({});
+  const tops = useRef<Partial<Record<SheetTabId, number>>>({});
+  const startsShut = short && tab !== 'sheet';
+  const collapsed = chosen[tab] ?? startsShut;
+
+  useLayoutEffect(() => {
+    const el = root.current!;
+    const measure = () => setShort(el.clientHeight > 0 && el.clientHeight < SHORT);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
+  // The tab's own place again, once it is shown.
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = tops.current[tab] ?? 0;
+  }, [tab]);
+
+  const onScroll = useCallback((e: UIEvent<HTMLDivElement>) => {
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    tops.current[tab] = scrollTop;
+    if (!collapsed) {
+      // Only where the body still scrolls once it has grown, else the clamp to the top would open it again at once.
+      const gained = (head.current?.offsetHeight ?? SHRUNK) - SHRUNK;
+      if (scrollTop > SCROLLED && scrollHeight - clientHeight > gained + SCROLLED) setChosen((c) => ({ ...c, [tab]: true }));
+    } else if (scrollTop <= 0 && !startsShut) setChosen((c) => ({ ...c, [tab]: false }));
+  }, [tab, collapsed, startsShut]);
+
+  const open = useCallback(() => setChosen((c) => ({ ...c, [tab]: false })), [tab]);
+
+  return { root, head, body, collapsed, onScroll, open };
+}
