@@ -202,7 +202,7 @@ export function useWide(): boolean {
 }
 
 /**
- * The rail of the wide layout (DesktopTable: 384 px, 448 from 1280) beside the map, or the phone's sheet (BottomSheet:
+ * The rail of the wide layout (DesktopTable: 384 px) beside the map, or the phone's sheet (BottomSheet:
  * full width, rounded top). Its body is the box SessionPanels draws into: `relative`, a height of its own.
  */
 export function Rail({ label, children, height = 'h-[44rem]' }: { label: string; children: ReactNode; height?: string }) {
@@ -213,7 +213,7 @@ export function Rail({ label, children, height = 'h-[44rem]' }: { label: string;
       <LayoutProvider compact={!wide} layout={wide ? 'wide' : 'phone'}>
         {wide ? (
           <div className={cn('flex overflow-hidden rounded-xl border border-ink/10 bg-canvas', height)}>
-            <div className="relative w-96 shrink-0 overflow-hidden border-r border-hairline bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))] xl:w-112">{children}</div>
+            <div className="relative w-96 shrink-0 overflow-hidden border-r border-hairline bg-[color-mix(in_srgb,var(--color-surface)_30%,var(--color-canvas))]">{children}</div>
             <div className="min-w-0 flex-1 bg-[#14161b]" aria-hidden="true" />
           </div>
         ) : (

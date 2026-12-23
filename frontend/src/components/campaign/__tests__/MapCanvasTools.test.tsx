@@ -1265,7 +1265,7 @@ describe('Preview Player View', () => {
 
     await asPlayer('Nobody (DM view)');
     expect(asPlayerButton()).not.toHaveAttribute('aria-pressed');
-    expect(asPlayerButton()).toHaveClass('border-ink/18');
+    expect(asPlayerButton()).toHaveClass('size-11');
     expect(asPlayerButton()).not.toHaveClass('bg-brand/20!');
   });
 
