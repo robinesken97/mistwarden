@@ -1,0 +1,140 @@
+// Added for Mistwarden on 2026-12-23.
+// SheetRow: ui/Row (ring, title, second line, trailing) with what the sheet's tabs add and the log's opened row
+// does not share: a mark for the action type on the ring, a dice line, and an opened state (lighter surface, lilac
+// edge, facts, text, source). Values: nacht/skizzen/bogen-zustaende (.row, .opn, .det). Controlled: the tab holds
+// which row is open (TabProps.openRow).
+
+import { Fragment, useId, type ReactNode } from 'react';
+import { Hourglass } from 'lucide-react';
+import Button, { type ButtonProps } from '@/components/ui/Button';
+import { Row } from '@/components/ui/Row';
+import Tooltip from '@/components/ui/Tooltip';
+import TurnSymbol from '@/components/sheet-head/TurnSymbol';
+import type { RingKind } from '@/utils/spellKinds';
+import { cn } from '@/utils/cn';
+
+export type ActionMark = 'bonus' | 'reaction' | 'long';
+
+export interface SheetFact {
+  icon?: ReactNode;
+  label: string;
+  value: ReactNode;
+}
+
+export interface SheetDetails {
+  /** "3rd-level evocation". */
+  school?: ReactNode;
+  facts?: SheetFact[];
+  text?: ReactNode;
+  /** "At Higher Levels". */
+  higher?: ReactNode;
+  source?: string;
+}
+
+export interface SheetRowProps {
+  /** The 40 px ring's symbol. */
+  symbol: ReactNode;
+  /** What the ring says: helps, harms or neutral, concentration lilac; none, a plain line. */
+  tone?: RingKind;
+  /** The mark at the ring's lower right: a bonus action, a reaction or a longer casting time, never a plain action. */
+  mark?: ActionMark;
+  title: string;
+  /** The second line's parts, split by short hairlines. */
+  parts?: ReactNode[];
+  /** The line of dice under it. */
+  dice?: ReactNode;
+  /** A button (SheetRowButton), a switch or a value, never inside the title's button. */
+  trailing?: ReactNode;
+  /** Spent or out of reach: ring and trailing control at .42. */
+  dim?: boolean;
+  /** With details and `onToggle` the whole row opens. */
+  details?: SheetDetails;
+  open?: boolean;
+  onToggle?: () => void;
+}
+
+const TONE: Record<RingKind, string> = {
+  helps: 'border-ring-help text-ink',
+  harms: 'border-ring-harm text-ink',
+  plain: 'border-ring-plain text-ink',
+  concentration: 'border-spirit-ink text-spirit-ink',
+};
+
+const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };
+
+const TRIM = '[text-box:trim-both_cap_alphabetic]';
+
+/** The row's one button: 72 px wide, 44 high (sketch .btn.w). */
+export function SheetRowButton({ className, ...rest }: ButtonProps) {
+  return <Button type="button" variant="soft" className={cn('w-18 px-0!', className)} {...rest} />;
+}
+
+export default function SheetRow({ symbol, tone, mark, title, parts, dice, trailing, dim, details, open, onToggle }: SheetRowProps) {
+  const panel = useId();
+  const opens = !!details && !!onToggle;
+  const shown = opens && !!open;
+  return (
+    <div
+      data-row-item=""
+      data-open={shown || undefined}
+      className={cn(
+        // The row's own hairline is gone inside the opened surface and under it (index.css ROWS draws them between items).
+        shown && 'mx-[-0.5rem] mt-1 mb-2 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!',
+      )}
+    >
+      <Row
+        className={cn('[&_.row-title]:font-semibold!', opens && 'relative [&>.row-trail]:relative [&>.row-trail]:z-10', shown && 'min-h-0! pt-2.5! pb-0!', dim && '[&>.row-ring]:opacity-[.42] [&>.row-trail]:opacity-[.42]')}
+        lead={
+          <span className={cn('relative grid size-10 place-items-center rounded-full border-[1.5px] [&>svg]:size-5', tone ? TONE[tone] : 'border-ink/22 text-ink-secondary')}>
+            {symbol}
+            {mark && (
+              <Tooltip content={`${MARK_LABEL[mark]}.`} className="absolute -right-1.5 -bottom-1.5 z-10">
+                <span role="img" aria-label={MARK_LABEL[mark]}
+                  className={cn('grid size-4.5 place-items-center rounded-full text-brand-ink [&_svg]:size-3!', shown ? 'bg-fill shadow-[0_0_0_2px_var(--color-fill)]' : 'bg-surface shadow-[0_0_0_2px_var(--color-surface)]')}>
+                  {mark === 'long' ? <Hourglass aria-hidden="true" /> : <TurnSymbol slot={mark} size={16} />}
+                </span>
+              </Tooltip>
+            )}
+          </span>
+        }
+        title={opens ? (
+          // Its ::after covers the row, so a press anywhere but on the trailing control opens it.
+          <button type="button" aria-expanded={shown} aria-controls={shown ? panel : undefined} onClick={onToggle}
+            className="text-left outline-hidden after:absolute after:inset-0 after:rounded-lg focus-visible:after:outline-2 focus-visible:after:outline-brand">
+            {title}
+          </button>
+        ) : title}
+        line={parts?.length || dice ? (
+          <>
+            {!!parts?.length && <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
+            {dice && <span className="mt-2.5 block text-ink">{dice}</span>}
+          </>
+        ) : undefined}
+        trailing={trailing}
+      />
+      {shown && <Details id={panel} details={details} />}
+    </div>
+  );
+}
+
+/** The opened facts in the text column: school, the calm list, text, source. */
+function Details({ id, details: { school, facts, text, higher, source } }: { id: string; details: SheetDetails }) {
+  return (
+    <div id={id} className="pt-3 pl-13 text-sm text-ink-secondary">
+      {school && <p className={cn(TRIM, 'mb-3 text-ink-muted')}>{school}</p>}
+      {!!facts?.length && (
+        <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+          {facts.map((fact) => (
+            <Fragment key={fact.label}>
+              <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5">{fact.icon}<span className={TRIM}>{fact.label}</span></dt>
+              <dd className="text-ink">{fact.value}</dd>
+            </Fragment>
+          ))}
+        </dl>
+      )}
+      {text && <p>{text}</p>}
+      {higher && <><h4 className="mt-3 mb-1 font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
+      {source && <p className={cn(TRIM, 'mt-3 text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
+    </div>
+  );
+}
