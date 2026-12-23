@@ -288,7 +288,7 @@ export default function RailDice() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [socket]);
 
-  const { icon: _icon, label } = WIDE_TAB_LOOKS.dice;
+  const { icon: _icon, label } = WIDE_TAB_LOOKS.log;
   void _icon;
   // The panel takes the screen's height, as the rail does; the picker's footer (?s=footer) stands under a short list.
   const flow = params.has('flow');
@@ -322,7 +322,7 @@ export default function RailDice() {
                     className="border-b border-hairline"
                     icon={Dices}
                     title={label}
-                    subtitle={wideTabSubtitle('dice', state.role === 'GM')}
+                    subtitle={wideTabSubtitle('log', state.role === 'GM')}
                     actions={<div ref={setSlot} className="flex shrink-0 items-center gap-u4 text-[0.8125rem] text-ink-muted" />}
                   />
                   {panel}

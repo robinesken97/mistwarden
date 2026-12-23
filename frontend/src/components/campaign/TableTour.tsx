@@ -47,7 +47,7 @@ const sameBox = (a: Box | null, b: Box | null) =>
  * The card stood over the tabs.
  */
 function roomFoot(): number {
-  const tabs = document.querySelector('[data-tour="tab-chat"]')?.closest('nav')?.getBoundingClientRect();
+  const tabs = document.querySelector('[data-tour="tab-log"]')?.closest('nav')?.getBoundingClientRect();
   return tabs && tabs.top > window.innerHeight / 2 ? tabs.top : window.innerHeight;
 }
 

@@ -59,6 +59,8 @@ export interface LogTurnHead {
   at: string;
   /** Every entry under it is DM only. */
   dmOnly: boolean;
+  /** A player's own secret roll: it says "Secret", not "DM only". */
+  own?: true;
   /** Null: fewer than two amounts, or one is not told, not decided or only proposed. */
   sum: LogSum | null;
 }
@@ -75,6 +77,8 @@ export interface LogEntry {
   who: LogName | null;
   /** Players are not sent it (a player's own secret roll: the other players). */
   dmOnly: boolean;
+  /** As on the head: the viewer is a player, so a hidden entry is their own secret roll. */
+  own?: true;
   /** It stands in the box of the entry before it, after a hairline (the attacks of one turn). */
   joined: boolean;
   /** `notApplied`: "Not applied yet". `cancelled`: a reaction stopped the whole event; `name` is the reaction's, null with `by` where the viewer is not told whose it was: "Cancelled" alone. Null: nothing to say. */

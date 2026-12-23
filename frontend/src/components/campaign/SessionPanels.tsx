@@ -26,9 +26,8 @@ import { useGameStore } from '@/stores/gameStore';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { cn } from '@/utils/cn';
 import { type SessionTab } from './sessionTabs';
-import ChatPanel from './ChatPanel';
+import LogPanel from './log/LogPanel';
 import GalleryPanel from './GalleryPanel';
-import DiceRoller from './DiceRoller';
 import VibeTracker from './VibeTracker';
 import InitiativeTracker from './InitiativeTracker';
 import SessionControls from './SessionControls';
@@ -37,8 +36,8 @@ import PersonalNotes from './PersonalNotes';
 import type { ChatMessageBroadcast } from '@/types';
 
 /**
- * Count chat messages that arrive while the chat is not on screen, as the
- * game store's `unreadChat`, the Chat tab's badge. ChatPanel stays mounted
+ * Count chat messages that arrive while the log is not on screen, as the
+ * game store's `unreadChat`, the Log tab's badge. LogPanel stays mounted
  * and handles the messages themselves; this listener only keeps the count.
  */
 function useUnreadChatCount() {
@@ -79,21 +78,13 @@ export default function SessionPanels() {
   return (
     <>
       <div
-        id="session-tabpanel-chat"
-        data-tour="panel-chat"
-        {...panel('chat')}
-        className={cn('absolute inset-0', pad, clipped, activeTab === 'chat' ? 'animate-fade-in' : 'invisible')}
+        id="session-tabpanel-log"
+        data-tour="panel-log"
+        {...panel('log')}
+        // No padding of its own: the list and the foot bring theirs, and the foot's rule runs from edge to edge.
+        className={cn('absolute inset-0', clipped, activeTab === 'log' ? 'animate-fade-in' : 'invisible')}
       >
-        <ChatPanel />
-      </div>
-
-      <div
-        id="session-tabpanel-dice"
-        data-tour="panel-dice"
-        {...panel('dice')}
-        className={cn('absolute inset-0', pad, clipped, activeTab === 'dice' ? 'animate-fade-in' : 'invisible')}
-      >
-        <DiceRoller />
+        <LogPanel />
       </div>
 
       <div

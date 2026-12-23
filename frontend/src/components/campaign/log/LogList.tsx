@@ -10,6 +10,7 @@ import { ArrowDown } from 'lucide-react';
 import type { useLogStream } from '@/hooks/useLogStream';
 import type { Message } from '@/types';
 import { cn } from '@/utils/cn';
+import { useDiceLogOnScreen } from '@/utils/diceLogOnScreen';
 import LogStream from './LogStream';
 import { LOG_BUTTON } from './Said';
 import type { LogBlock } from './model';
@@ -69,6 +70,8 @@ function Failed({ text, onRetry }: { text: string; onRetry?: () => void }) {
 
 export default function LogList({ blocks, loading, error, reload, hasOlder, loadOlder, loadingOlder, olderCount, quiet, latest, onAtNewest, showSecret, hasSecret, retry, discard, onWhisperBack, under, defaultOpen, className }: LogListProps) {
   const scroller = useRef<HTMLDivElement>(null);
+  // The list itself: a panel whose foot leaves the list no height shows no roll.
+  useDiceLogOnScreen(scroller);
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   /** The distance from the content's end to the reader's top edge: what stays when older entries come in above. */
@@ -79,12 +82,25 @@ export default function LogList({ blocks, loading, error, reload, hasOlder, load
   /** The reader just opened or closed a row: the list leaves it where they pressed. */
   const pressed = useRef(false);
   const [fresh, setFresh] = useState(false);
+  const hidden = useRef(false);
   const [fade, setFade] = useState({ top: false, end: false });
 
   /** Where the reader stands now. */
   const measure = useCallback(() => {
     const el = scroller.current;
     if (!el) return;
+    // Hidden with no height (a sheet that is its head alone): it comes back at its newest entry.
+    if (!el.clientHeight) {
+      hidden.current = true;
+      atEnd.current = true;
+      onAtNewest(true);
+      return;
+    }
+    // Back from no height, WebKit tells of a list scrolled to its start before its new size is told: go to the end first.
+    if (hidden.current) {
+      hidden.current = false;
+      el.scrollTop = el.scrollHeight;
+    }
     const below = el.scrollHeight - el.scrollTop - el.clientHeight;
     atEnd.current = below < AT_END;
     fromEnd.current = el.scrollHeight - el.scrollTop;

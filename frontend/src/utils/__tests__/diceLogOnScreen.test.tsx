@@ -1,5 +1,5 @@
 /**
- * A Dice log counts as on the screen while the Dice tab is the one open, the
+ * A log counts as on the screen while the Log tab is the one open, the
  * session panels are shown, and any part of the log is in the viewport. It
  * stops counting when it leaves the viewport or is taken down. A closed tab
  * is only invisible, so it stays in the viewport, and so does a closed phone
@@ -12,10 +12,14 @@ import { diceLogOnScreen, useDiceLogOnScreen } from '../diceLogOnScreen';
 import { useGameStore } from '@/stores/gameStore';
 
 const observers: Array<{ report: (isIntersecting: boolean) => void }> = [];
+/** jsdom lays nothing out: the list's height as the test says it. */
+let height = 200;
 
 beforeEach(() => {
   observers.length = 0;
-  useGameStore.getState().setSessionTab('dice');
+  height = 200;
+  vi.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(() => height);
+  useGameStore.getState().setSessionTab('log');
   useGameStore.getState().setSessionShown(true);
   vi.stubGlobal('IntersectionObserver', class {
     private target: Element | null = null;
@@ -31,6 +35,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function Log() {
@@ -49,6 +54,15 @@ describe('diceLogOnScreen', () => {
     expect(diceLogOnScreen()).toBe(false);
   });
 
+  it('does not count a log that has no height left, in the viewport or not', () => {
+    render(<Log />);
+    act(() => observers[0].report(true));
+    height = 0;
+    expect(diceLogOnScreen()).toBe(false);
+    height = 200;
+    expect(diceLogOnScreen()).toBe(true);
+  });
+
   it('stops counting a log taken down while on the screen', () => {
     const { unmount } = render(<Log />);
     act(() => observers[0].report(true));
@@ -57,7 +71,7 @@ describe('diceLogOnScreen', () => {
   });
 
   it('does not count a log in the viewport while another session tab is open', () => {
-    useGameStore.getState().setSessionTab('chat');
+    useGameStore.getState().setSessionTab('notes');
     render(<Log />);
     act(() => observers[0].report(true));
     expect(diceLogOnScreen()).toBe(false);

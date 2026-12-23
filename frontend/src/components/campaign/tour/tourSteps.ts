@@ -142,6 +142,14 @@ export const GM_TOUR: readonly TourStep[] = [
     openers: RAIL('initiative'),
   },
   {
+    id: 'log',
+    title: 'The log',
+    body: 'Every roll and message is in the Log, secret rolls too. The eye hides those on your screen. The ⋯ button beside it clears join and leave messages or the roll history.',
+    task: 'Roll a d20.',
+    targets: ['panel-log'],
+    openers: RAIL('log'),
+  },
+  {
     id: 'area',
     title: 'Spell areas',
     body: 'Spell area (the lightning on the map’s right edge) lays a circle, cone, line or square over the map for everyone to see, on a phone as on a computer. A spell on a character sheet places its own area.',
@@ -172,7 +180,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'intro',
     title: 'The player’s tour',
-    body: 'A short walk past what you play with: your token, the dice, your character sheet and the chat. Next goes on, Back goes back, and End tour or Escape stops it.',
+    body: 'A short walk past what you play with: your token, your character sheet and the log with its dice and messages. Next goes on, Back goes back, and End tour or Escape stops it.',
     task: 'This is a practice campaign, so each step also asks you to try the thing.',
     targets: [],
   },
@@ -186,12 +194,12 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     openers: MAP,
   },
   {
-    id: 'dice',
-    title: 'Dice',
-    body: 'Roll from the dice panel: press the dice or type a roll such as 2d6+3. Every roll goes into the log for the table to see.',
-    task: 'Roll a d20.',
-    targets: ['panel-dice'],
-    openers: RAIL('dice'),
+    id: 'log',
+    title: 'The log',
+    body: 'Rolls and messages are in the Log. Press a die, or the calculator key to write a roll such as 2d6+3. To whisper, choose someone beside the message box: only you two see it.',
+    task: 'Roll a d20, then say hello to the table.',
+    targets: ['panel-log'],
+    openers: RAIL('log'),
   },
   {
     id: 'sheet',
@@ -200,14 +208,6 @@ export const PLAYER_TOUR: readonly TourStep[] = [
     task: 'Open your character’s sheet.',
     targets: ['roster'],
     openers: PARTY,
-  },
-  {
-    id: 'chat',
-    title: 'Chat',
-    body: 'Talk to the table here. Choose someone under To for a whisper only they see.',
-    task: 'Say hello to the table.',
-    targets: ['panel-chat'],
-    openers: RAIL('chat'),
   },
   END,
 ];

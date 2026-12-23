@@ -50,17 +50,17 @@ test('creates a campaign and opens its table, with a live connection through the
   const socket = await live;
   expect(socket.isClosed()).toBe(false);
 
-  // Every layout has the Chat tab: on a phone in a dock at the foot, which
-  // opens the chat as a sheet (a tab tap opens a phone's dock at rest), and the page fits the screen with it
+  // Every layout has the Log tab: on a phone in a dock at the foot, which
+  // opens the log as a sheet (a tab tap opens a phone's dock at rest), and the page fits the screen with it
   // open; the session rail's hidden tab names once sat 200 pixels past the
   // edge, so a phone's page scrolled sideways.
   if (await onPhone(page)) {
-    await page.getByRole('tab', { name: /^Chat/ }).click();
+    await page.getByRole('tab', { name: /^Log/ }).click();
     await expect(page.locator('#wide-panel')).toHaveAttribute('data-dock-size', 'mid');
     await expect(page.getByRole('textbox', { name: 'Chat message' })).toBeVisible();
     expect(await sidewaysOverflow(page)).toBeLessThanOrEqual(0);
   } else {
-    await expect(page.getByRole('tab', { name: 'Chat' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'Log' })).toBeVisible();
   }
 });
 

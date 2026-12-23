@@ -6,9 +6,9 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, within, cleanup, waitFor, act, renderHook } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
-import { holdNotices } from '@/components/ui/noticeFold';
+import { holdNotices, useHeld } from '@/components/ui/noticeFold';
 import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
@@ -102,7 +102,7 @@ describe('the tabs and their panel', () => {
   it('starts folded below 1,280 px wide, with no tab selected', () => {
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Dice', 'Chat', 'Notes', 'Gallery', 'Scenes', 'Library', 'Documents', 'Table']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Gallery', 'Scenes', 'Library', 'Documents', 'Table']);
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
   });
@@ -111,14 +111,14 @@ describe('the tabs and their panel', () => {
     renderTable();
     const before = (name: string) => tab(name).previousElementSibling?.getAttribute('role');
     expect(['Notes', 'Scenes', 'Documents', 'Table'].map(before)).toEqual([null, null, null, null]);
-    expect(['Initiative', 'Dice', 'Chat', 'Gallery', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab', 'tab', 'tab']);
+    expect(['Initiative', 'Log', 'Gallery', 'Library'].map(before)).toEqual(['tab', 'tab', 'tab', 'tab']);
   });
 
   it.each(['PLAYER', 'SPECTATOR'])('gives the Scenes tab to the DM only, not to %s', (role) => {
     state.role = role;
     renderTable();
     expect(screen.getAllByRole('tab').map((t) => t.textContent))
-      .toEqual(['Party', 'Initiative', 'Dice', 'Chat', 'Notes', 'Gallery', 'Library', 'Documents', 'Table']);
+      .toEqual(['Party', 'Initiative', 'Log', 'Notes', 'Gallery', 'Library', 'Documents', 'Table']);
   });
 
   it('opens the Scenes panel from its tab, shows it selected, and closes it on a second press', () => {
@@ -134,28 +134,28 @@ describe('the tabs and their panel', () => {
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
     // Nothing about it is stored as the open tab.
-    expect(useGameStore.getState().sessionTab).toBe('chat');
+    expect(useGameStore.getState().sessionTab).toBe('log');
   });
 
   it('starts open on the chosen tab from 1,280 px wide', () => {
     stubWidth(true);
     renderTable();
-    expect(selectedTabs()).toEqual([tab('Chat')]);
+    expect(selectedTabs()).toEqual([tab('Log')]);
     expect(folded()).toBe(false);
   });
 
   it('opens on a tab pressed, folds when it is pressed again, and shows Party in its own slot', () => {
     renderTable();
-    fireEvent.click(tab('Dice'));
-    expect(selectedTabs()).toEqual([tab('Dice')]);
+    fireEvent.click(tab('Log'));
+    expect(selectedTabs()).toEqual([tab('Log')]);
     expect(folded()).toBe(false);
-    expect(useGameStore.getState().sessionTab).toBe('dice');
+    expect(useGameStore.getState().sessionTab).toBe('log');
     expect(useGameStore.getState().sessionShown).toBe(true);
 
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     expect(selectedTabs()).toHaveLength(0);
     expect(folded()).toBe(true);
-    // Folded, what arrives in the chat counts as unread.
+    // Folded, what arrives in the log counts as unread.
     expect(useGameStore.getState().sessionShown).toBe(false);
 
     fireEvent.click(tab('Party'));
@@ -166,7 +166,7 @@ describe('the tabs and their panel', () => {
     expect(useGameStore.getState().sessionShown).toBe(false);
     // The roster drops a number typed and never applied once the tab is off the screen: another tab, or folded.
     expect(useTableChrome.getState().partyShown).toBe(true);
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     expect(useTableChrome.getState().partyShown).toBe(false);
     fireEvent.click(tab('Party'));
     fireEvent.click(tab('Party'));
@@ -292,11 +292,11 @@ describe('a phone’s open panel while prompts wait', () => {
 
   it('is its head alone, and a press on the head opens it again, still mounted', () => {
     renderTable({ layout: 'phone' });
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     const body = screen.getByText('Session part');
     act(() => useTableChrome.setState({ waiting: 1 }));
     expect(folded()).toBe(true);
-    fireEvent.click(screen.getByRole('heading', { name: 'Dice' }));
+    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
     expect(folded()).toBe(false);
     expect(screen.getByText('Session part')).toBe(body);
   });
@@ -304,12 +304,39 @@ describe('a phone’s open panel while prompts wait', () => {
   it('opens whole from its tab, and is marked so that typing in it keeps it open', () => {
     renderTable({ layout: 'phone' });
     act(() => useTableChrome.setState({ waiting: 1 }));
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     expect(folded()).toBe(false);
     expect(panel()).toHaveAttribute('data-holds', 'sheet');
     // The tab pressed again folds it, as ever.
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     expect(panel()).toHaveAttribute('inert');
+  });
+
+  it('counts nothing as read while the log is hidden behind its head', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Log'));
+    expect(useGameStore.getState().sessionShown).toBe(true);
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    expect(useGameStore.getState().sessionShown).toBe(false);
+    act(() => useGameStore.getState().countUnreadChat());
+    expect(useGameStore.getState().unreadChat).toBe(1);
+    fireEvent.click(screen.getByRole('heading', { name: 'Log' }));
+    expect(useGameStore.getState().sessionShown).toBe(true);
+    expect(useGameStore.getState().unreadChat).toBe(0);
+  });
+
+  it('opens from the tab of a folded panel, and folded again leaves the cards open', () => {
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Log'));
+    fireEvent.click(tab('Log'));
+    act(() => useTableChrome.setState({ waiting: 1 }));
+    fireEvent.click(tab('Log'));
+    expect(folded()).toBe(false);
+    expect(panel()).not.toHaveAttribute('inert');
+    fireEvent.click(tab('Log'));
+    expect(panel()).toHaveAttribute('inert');
+    // Nothing stands in front of the cards any more: the newest one opens again.
+    expect(renderHook(() => useHeld()).result.current).toBeNull();
   });
 });
 
@@ -378,13 +405,13 @@ describe('the panel header', () => {
     return { title: heading.textContent, subtitle: row.querySelector('p')?.textContent, icon: row.querySelector('[aria-hidden="true"] > svg') };
   };
 
-  it('gives Gallery and Dice the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
+  it('gives Gallery and Log the tall header: the tab’s icon in a hidden tile, the title as the heading, a line under it', () => {
     renderTable();
     fireEvent.click(tab('Gallery'));
     expect(header()).toMatchObject({ title: 'Gallery', subtitle: 'Pictures to show the table' });
     expect(header().icon).toHaveClass('lucide-images');
-    fireEvent.click(tab('Dice'));
-    expect(header()).toMatchObject({ title: 'Dice', subtitle: 'Rolls and the roll log' });
+    fireEvent.click(tab('Log'));
+    expect(header()).toMatchObject({ title: 'Log', subtitle: 'Rolls and messages' });
     expect(header().icon).toHaveClass('lucide-dices');
   });
 
@@ -438,11 +465,11 @@ describe('the Library tabs', () => {
     expect(selectedTabs()).toEqual([tab('Documents')]);
     expect(panel()).toHaveAccessibleName('Documents');
     // Not stored as the open tab: a reload opens the session panel that was.
-    expect(useGameStore.getState().sessionTab).toBe('chat');
+    expect(useGameStore.getState().sessionTab).toBe('log');
 
-    fireEvent.click(tab('Dice'));
+    fireEvent.click(tab('Log'));
     expect(useTableChrome.getState().library).toBeNull();
-    expect(selectedTabs()).toEqual([tab('Dice')]);
+    expect(selectedTabs()).toEqual([tab('Log')]);
   });
 
   it('moves along the column with the arrows, opening a Library tab as it reaches it', () => {

@@ -24,8 +24,8 @@ const rolls: DiceRolledEvent[] = [{
 const rollDice = vi.fn();
 const socket = { on: vi.fn(), off: vi.fn(), rollDice };
 
-function List({ off = false }: { off?: boolean }) {
-  const under = useLogReroll({ rolls, user, campaign, socket, off });
+function List({ off = false, waiting = false }: { off?: boolean; waiting?: boolean }) {
+  const under = useLogReroll({ rolls, user, campaign, socket, off, waiting });
   return <div><div data-testid="mine">{under('r1')}</div><div data-testid="other">{under('r2')}</div></div>;
 }
 const button = () => screen.findByRole('button', { name: 'Reroll with Inspiration' });
@@ -48,6 +48,13 @@ it('says under the same entry why a roll was refused', async () => {
   fireEvent.click(await button());
   expect(await screen.findByRole('alert')).toHaveTextContent('Too many rolls');
   expect(screen.getByTestId('mine')).toContainElement(screen.getByRole('alert'));
+});
+
+it('is dimmed while the flood wait runs', async () => {
+  const { rerender } = render(<List waiting />);
+  expect(await button()).toBeDisabled();
+  rerender(<List />);
+  expect(await button()).toBeEnabled();
 });
 
 it('offers nothing on a paused table or to a spectator', async () => {

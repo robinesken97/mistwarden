@@ -1,4 +1,4 @@
-import { MessageCircle, Dices, ListOrdered, PlayCircle, NotebookPen, Images, Users, Map as MapIcon, LibraryBig, BookOpen, type LucideIcon } from 'lucide-react';
+import { Dices, ListOrdered, PlayCircle, NotebookPen, Images, Users, Map as MapIcon, LibraryBig, BookOpen, type LucideIcon } from 'lucide-react';
 import type { LibraryPanel } from '@/stores/tableChromeStore';
 
 /**
@@ -6,7 +6,7 @@ import type { LibraryPanel } from '@/stores/tableChromeStore';
  * them. The rail's tab bar takes its tabs from here and the game store keeps
  * the open one (`sessionTab`), so a list of tabs is written once.
  */
-export const SESSION_TABS = ['chat', 'dice', 'initiative', 'notes', 'gallery', 'session'] as const;
+export const SESSION_TABS = ['log', 'initiative', 'notes', 'gallery', 'session'] as const;
 
 export type SessionTab = (typeof SESSION_TABS)[number];
 
@@ -15,8 +15,8 @@ export type SessionTab = (typeof SESSION_TABS)[number];
  * layout's bar and its More list name them the same.
  */
 export const SESSION_TAB_LOOKS: Record<SessionTab, { label: string; icon: LucideIcon }> = {
-  chat: { label: 'Chat', icon: MessageCircle },
-  dice: { label: 'Dice', icon: Dices },
+  // Rolls and messages in one list (log/LogPanel.tsx).
+  log: { label: 'Log', icon: Dices },
   initiative: { label: 'Initiative', icon: ListOrdered },
   // Its own tab rather than a widget under Session: long-form writing needs the
   // full height of the rail, and people come back to it constantly during play.
@@ -29,19 +29,19 @@ export const SESSION_TAB_LOOKS: Record<SessionTab, { label: string; icon: Lucide
 /**
  * The wide layout's tab column (DesktopTable.tsx), top to bottom, and the
  * dock's row, left to right, in groups with a thin line between them: play
- * (Party, Initiative, Dice, Chat), reading (Notes, Gallery), the GM's prep
+ * (Party, Initiative, Log), reading (Notes, Gallery), the GM's prep
  * (Scenes, Library), reference (Documents), and last the Table. Session is
  * named Table there. Scenes, Library and Documents are not session panels:
  * each shows a Library panel (tableChromeStore's `library`), so none is
  * stored as the open tab, and a phone keeps them in ⋯ (seven tabs fill its row).
  */
-export const WIDE_TABS = ['party', 'initiative', 'dice', 'chat', 'notes', 'gallery', 'scenes', 'library', 'documents', 'session'] as const;
+export const WIDE_TABS = ['party', 'initiative', 'log', 'notes', 'gallery', 'scenes', 'library', 'documents', 'session'] as const;
 
 export type WideTab = (typeof WIDE_TABS)[number];
 
 /** Each tab's group; a line is drawn where the group changes. */
 export const WIDE_TAB_GROUP: Record<WideTab, number> = {
-  party: 0, initiative: 0, dice: 0, chat: 0, notes: 1, gallery: 1, scenes: 2, library: 2, documents: 3, session: 4,
+  party: 0, initiative: 0, log: 0, notes: 1, gallery: 1, scenes: 2, library: 2, documents: 3, session: 4,
 };
 
 export const WIDE_TAB_LOOKS: Record<WideTab, { label: string; icon: LucideIcon }> = {
@@ -60,8 +60,7 @@ export const WIDE_TAB_LOOKS: Record<WideTab, { label: string; icon: LucideIcon }
 const WIDE_TAB_SUBTITLES: Record<WideTab, string | { gm: string; player: string }> = {
   party: 'Players and their characters',
   initiative: 'Turn order of the encounter',
-  dice: 'Rolls and the roll log',
-  chat: 'Messages at the table',
+  log: 'Rolls and messages',
   // PersonalNotes: private to their writer. What everyone reads, the GM's lore included, is on the Documents tab.
   notes: 'Your notes and sessions',
   gallery: { gm: 'Pictures to show the table', player: 'Pictures the DM shows you' },
@@ -95,7 +94,7 @@ export function tabOfLibrary(library: LibraryPanel | null): WideTab | null {
 }
 
 /**
- * The Chat tab's badge for `count` unread messages: what it shows, at most
+ * The Log tab's badge for `count` unread messages: what it shows, at most
  * "9+", and what it is called. The rail's tab and the compact layout's bar
  * both show it.
  */

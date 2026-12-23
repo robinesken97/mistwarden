@@ -7,6 +7,7 @@
 import { Lock } from 'lucide-react';
 import { useMinuteClock } from '@/hooks/useMinuteClock';
 import type { Message } from '@/types';
+import Tooltip from '@/components/ui/Tooltip';
 import { cn } from '@/utils/cn';
 import { logTime } from './logTime';
 import type { LogMessage, LogSystemLine } from './model';
@@ -46,7 +47,9 @@ export function Said({ block, className, onWhisperBack, onRetry, onDiscard }: { 
         {whisper && (whisper.canReply && onWhisperBack
           ? <button type="button" onClick={() => onWhisperBack(message)} title={`Whisper to ${whisper.peer}`} className={cn(NOTE, 'touch-hit hover:text-ink')}>{note}</button>
           : <span title={`Only you and ${whisper.peer === DM ? 'the DM' : whisper.peer} can see this.`} className={NOTE}>{note}</span>)}
-        <time dateTime={block.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{state.kind === 'sending' ? 'Sending.' : logTime(block.at)}</time>
+        <Tooltip content={new Date(block.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} side="bottom" flash={2500} className="ml-auto">
+          <time dateTime={block.at} className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted lining-nums')}>{state.kind === 'sending' ? 'Sending.' : logTime(block.at)}</time>
+        </Tooltip>
       </header>
       <p className={cn(
         CAP, 'text-base leading-[1.375rem] whitespace-pre-wrap text-ink [overflow-wrap:anywhere]',

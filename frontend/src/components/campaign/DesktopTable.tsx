@@ -4,7 +4,7 @@
 // The title (back · campaign · connection · Live · time of day), the bar's
 // buttons (the GM's Atmosphere, naming the track that plays, and Settings, on
 // the wide layout everyone's Shortcuts, then AI · As player ▾ · ⋯) and the
-// panel tabs in groups (Party, Initiative, Dice, Chat │ Notes, Gallery │ the
+// panel tabs in groups (Party, Initiative, Log │ Notes, Gallery │ the
 // GM's Scenes, Library │ Documents │ Table; on a phone Scenes, Library and
 // Documents stay in ⋯), placed by `layout`:
 //
@@ -243,12 +243,6 @@ export default function DesktopTable({
   /** The panel beside the tabs shows: a tab's, or a Library panel over it. */
   const sideShown = panel.open || library !== null;
 
-  // The chat counts as read only while its panel shows; folded or on Party,
-  // what arrives counts on the Chat tab's badge.
-  useEffect(() => {
-    setSessionShown(panel.open && !panel.party && library === null);
-    useTableChrome.setState({ partyShown: panel.open && panel.party && library === null });
-  }, [panel.open, panel.party, library, setSessionShown]);
   // Another page shows the panels again; set directly, so a switch to the
   // compact layout, which sets its own value, does not read the chat as seen.
   // A Library panel left open is not open on the next table; a reload,
@@ -319,7 +313,7 @@ export default function DesktopTable({
     document.getElementById(`session-tab-${next}`)?.focus();
   };
 
-  // The open panel's header takes its count and actions (ChatPanel, DiceRoller).
+  // The open panel's header takes its count and actions (such as the Log).
   const [headerSlot, setHeaderSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     useTableChrome.setState({ panelHeader: headerSlot && panel.open && library === null ? { tab: activeTab, el: headerSlot } : null });
@@ -366,7 +360,15 @@ export default function DesktopTable({
   /** The card column would lie on a tablet's open sheet: the screen is too narrow for both side by side. */
   const [lies, setLies] = useState(false);
   const cardsLie = layout === 'phone' || (layout === 'tablet' && lies);
-  const peek = cardsLie && waiting > 0 && held !== 'sheet' && dragHeight === null;
+  const peek = cardsLie && panel.open && waiting > 0 && held !== 'sheet' && dragHeight === null;
+  // Folded, it stands in front of nothing: the next card opens again.
+  useEffect(() => { if (!panel.open && held === 'sheet') holdNotices(null); }, [panel.open, held]);
+  // The chat counts as read only while its panel shows; folded, on Party or
+  // its head alone, what arrives counts on the Log tab's badge.
+  useEffect(() => {
+    setSessionShown(panel.open && !panel.party && library === null && !peek);
+    useTableChrome.setState({ partyShown: panel.open && panel.party && library === null });
+  }, [panel.open, panel.party, library, peek, setSessionShown]);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
@@ -539,7 +541,7 @@ export default function DesktopTable({
           >
             <span className="flex h-[1.0625rem] w-5 shrink-0 items-center justify-center"><Icon className="size-5 shrink-0" aria-hidden="true" /></span>
             <span className="[text-box:trim-both_cap_alphabetic]">{label}</span>
-            {key === 'chat' && unreadChat > 0 && (
+            {key === 'log' && unreadChat > 0 && (
               <span
                 className="absolute top-1 right-2 min-w-5 h-5 px-1 rounded-full bg-brand text-brand-text text-xs font-bold flex items-center justify-center"
                 aria-label={unreadBadge(unreadChat).label}
@@ -880,7 +882,7 @@ export default function DesktopTable({
         {/* Under the top cards, between the panel and the map's tools. */}
         {paused && (
           <div ref={floatingBanner} data-table-card className={cn(TABLE_CARD, 'absolute top-17 z-[31] overflow-hidden', EDGE_RIGHT)} style={{ left: coverLeft + 8 }}>
-            <SessionPausedBanner />
+            <SessionPausedBanner spectator={userRole === 'SPECTATOR'} />
           </div>
         )}
         {layout === 'wide' && tabs}

@@ -1,11 +1,11 @@
 /**
- * The session rail's open tab and the chat's unread count, kept in the game
+ * The session rail's open tab and the unread messages' count, kept in the game
  * store so the tab bar and the panels read one value wherever the page draws
  * them.
  *
  * The open tab is remembered under the key the rail has always used, so a
- * browser that had the Dice tab open before the upgrade opens on Dice after
- * it.
+ * browser that had the Dice or the Chat tab open before the upgrade opens on
+ * the Log after it.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -24,28 +24,33 @@ beforeEach(() => {
 
 describe('the open session tab', () => {
   it('starts on the tab this browser last had open, under the key the rail used', async () => {
-    window.localStorage.setItem(KEY, 'dice');
+    window.localStorage.setItem(KEY, 'notes');
 
     const store = await freshStore();
 
-    expect(store.getState().sessionTab).toBe('dice');
+    expect(store.getState().sessionTab).toBe('notes');
   });
 
-  it('starts on the chat when nothing is stored, or something that names no tab', async () => {
-    expect((await freshStore()).getState().sessionTab).toBe('chat');
+  it.each(['chat', 'dice'])('opens the Log for the stored %j, which the Log took the place of', async (stored) => {
+    window.localStorage.setItem(KEY, stored);
+    expect((await freshStore()).getState().sessionTab).toBe('log');
+  });
+
+  it('starts on the Log when nothing is stored, or something that names no tab', async () => {
+    expect((await freshStore()).getState().sessionTab).toBe('log');
 
     window.localStorage.setItem(KEY, 'map');
-    expect((await freshStore()).getState().sessionTab).toBe('chat');
+    expect((await freshStore()).getState().sessionTab).toBe('log');
   });
 
   // Library, Documents and Scenes show a Library panel and are never stored;
   // Party is the panel's own flag. A value an older menu or a removed tab left
-  // behind opens the chat.
+  // behind opens the Log.
   it.each(['library', 'documents', 'scenes', 'party', 'templates', 'tokens', 'spells', 'items', ''])(
-    'starts on the chat when the stored value is %j, which names no session panel',
+    'starts on the Log when the stored value is %j, which names no session panel',
     async (stored) => {
       window.localStorage.setItem(KEY, stored);
-      expect((await freshStore()).getState().sessionTab).toBe('chat');
+      expect((await freshStore()).getState().sessionTab).toBe('log');
     },
   );
 
@@ -71,13 +76,13 @@ describe('the open session tab', () => {
 });
 
 describe('the unread count', () => {
-  it('counts only while the chat is not on screen, and opening it reads them', async () => {
+  it('counts only while the log is not on screen, and opening it reads them', async () => {
     const store = await freshStore();
 
     store.getState().countUnreadChat();
     expect(store.getState().unreadChat).toBe(0);
 
-    store.getState().setSessionTab('dice');
+    store.getState().setSessionTab('initiative');
     store.getState().countUnreadChat();
     store.getState().countUnreadChat();
     expect(store.getState().unreadChat).toBe(2);
@@ -85,7 +90,7 @@ describe('the unread count', () => {
     store.getState().setSessionTab('session');
     expect(store.getState().unreadChat).toBe(2);
 
-    store.getState().setSessionTab('chat');
+    store.getState().setSessionTab('log');
     expect(store.getState().unreadChat).toBe(0);
   });
 });
@@ -93,7 +98,7 @@ describe('the unread count', () => {
 describe('a page that opens a campaign', () => {
   it('starts with no unread messages, on the tab stored now', async () => {
     const store = await freshStore();
-    store.getState().setSessionTab('dice');
+    store.getState().setSessionTab('initiative');
     store.getState().countUnreadChat();
     // Another window of this browser opened Notes since.
     window.localStorage.setItem(KEY, 'notes');
@@ -106,12 +111,12 @@ describe('a page that opens a campaign', () => {
 });
 
 // On the compact layout the session panels sit in a sheet, closed most of
-// the time with the Chat tab still chosen. The chat was then taken as on
-// screen, so nothing counted and the bar's Chat badge never lit.
+// the time with the Log tab still chosen. The messages were then taken as on
+// screen, so nothing counted and the bar's badge never lit.
 describe('the unread count while the session panels are put away', () => {
-  it('counts while they are not shown, even with the chat chosen, and showing them on the chat reads them', async () => {
+  it('counts while they are not shown, even with the Log chosen, and showing them on the Log reads them', async () => {
     const store = await freshStore();
-    expect(store.getState().sessionTab).toBe('chat');
+    expect(store.getState().sessionTab).toBe('log');
 
     store.getState().setSessionShown(false);
     store.getState().countUnreadChat();
@@ -122,26 +127,26 @@ describe('the unread count while the session panels are put away', () => {
     expect(store.getState().unreadChat).toBe(0);
   });
 
-  it('keeps them while they are shown on another panel, until the chat is opened', async () => {
+  it('keeps them while they are shown on another panel, until the Log is opened', async () => {
     const store = await freshStore();
     store.getState().setSessionShown(false);
     store.getState().countUnreadChat();
 
-    store.getState().setSessionTab('dice');
+    store.getState().setSessionTab('initiative');
     store.getState().setSessionShown(true);
     expect(store.getState().unreadChat).toBe(1);
 
-    store.getState().setSessionTab('chat');
+    store.getState().setSessionTab('log');
     expect(store.getState().unreadChat).toBe(0);
   });
 
-  it('opening the chat while they are put away reads nothing', async () => {
+  it('opening the Log while they are put away reads nothing', async () => {
     const store = await freshStore();
-    store.getState().setSessionTab('dice');
+    store.getState().setSessionTab('initiative');
     store.getState().setSessionShown(false);
     store.getState().countUnreadChat();
 
-    store.getState().setSessionTab('chat');
+    store.getState().setSessionTab('log');
     expect(store.getState().unreadChat).toBe(1);
   });
 

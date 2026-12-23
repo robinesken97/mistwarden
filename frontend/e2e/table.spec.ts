@@ -100,7 +100,7 @@ test('a GM and four players share one table', async ({ browser, playwright }, te
   const gm = listen(await gmContext.newPage());
   for (const page of [gm, ...seats.map((s) => s.page)]) {
     await page.goto(`/campaigns/${campaignId}`);
-    await expect(page.getByRole('tab', { name: 'Chat' })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('tab', { name: 'Log' })).toBeVisible({ timeout: 30_000 });
   }
 
   /** A 2x2 PNG uploaded as a picture of the campaign from the GM's page, as the app does. */
@@ -118,12 +118,12 @@ test('a GM and four players share one table', async ({ browser, playwright }, te
   }, { id: campaignId, file });
 
   const say = async (page: Page, text: string) => {
-    await openTab(page, 'Chat');
+    await openTab(page, 'Log');
     await page.getByRole('textbox', { name: 'Chat message' }).fill(text);
     await page.getByRole('button', { name: 'Send message' }).click();
   };
   const hears = async (page: Page, text: string) => {
-    await openTab(page, 'Chat');
+    await openTab(page, 'Log');
     await expect(page.getByText(text)).toBeVisible({ timeout: 15_000 });
   };
 
@@ -138,14 +138,15 @@ test('a GM and four players share one table', async ({ browser, playwright }, te
   });
 
   await test.step('a dice roll is seen by everyone', async () => {
-    await openTab(seats[2].page, 'Dice');
+    await openTab(seats[2].page, 'Log');
+    await seats[2].page.getByRole('button', { name: 'Write a roll' }).click();
     await seats[2].page.getByRole('textbox', { name: 'Dice expression' }).fill('1d20+5');
     await seats[2].page.getByRole('button', { name: /^Roll$/ }).click();
     // The roll tumbles across the GM's screen too: 3D, or the CSS fallback where there is no WebGL.
     await expect(gm.locator('.dice-layer > .dice-gl, .dice-layer > .dice-css')).toHaveCount(1, { timeout: 10_000 });
     for (const page of [gm, seats[0].page, seats[1].page, seats[3].page]) {
-      await openTab(page, 'Dice');
-      await expect(page.getByRole('log', { name: 'Dice rolls' }).getByText(/1d20 \+ 5/)).toBeVisible({ timeout: 15_000 });
+      await openTab(page, 'Log');
+      await expect(page.getByRole('log', { name: 'Table log' }).getByText(/1d20 \+ 5/).first()).toBeVisible({ timeout: 15_000 });
     }
   });
 
@@ -193,7 +194,7 @@ test('a GM and four players share one table', async ({ browser, playwright }, te
     await hears(seats[0].page, 'Said while Di was away');
     await away.context.setOffline(false);
     await away.page.reload();
-    await openTab(away.page, 'Chat');
+    await openTab(away.page, 'Log');
     await hears(away.page, 'Said while Di was away');
     await hears(away.page, 'Welcome to the table');
     // And is live again: what is said now arrives without another reload.
