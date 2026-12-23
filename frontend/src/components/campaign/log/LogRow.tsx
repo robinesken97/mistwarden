@@ -20,6 +20,7 @@ import { abilityCode } from '@/utils/libraryRowMeta';
 import { knownStateIcon } from '@/utils/tokenStates';
 import LogDetails from './LogDetails';
 import type { LogCaption, LogEntry, LogMiddle, LogName, LogPart, LogResult, LogRow as LogRowData, LogState } from './model';
+import { sameData } from './sameData';
 import { CAP, ConcentrationDisc, Cut, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility } from './parts';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -379,4 +380,4 @@ function LogRow({ row, open, onToggle, ruled = false, dmNote = false, label, sta
   );
 }
 
-export default memo(LogRow);
+export default memo(LogRow, sameData);

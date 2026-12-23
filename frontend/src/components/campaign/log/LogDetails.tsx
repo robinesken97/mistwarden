@@ -6,7 +6,7 @@
 // ============================================
 
 import { Fragment, type ReactNode } from 'react';
-import { Crosshair, Heart, Swords } from 'lucide-react';
+import { Crosshair, Heart, ShieldHalf, Skull, Swords } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
@@ -43,6 +43,34 @@ function Condition({ name }: { name: string }) {
   return icon ? <Named icon={<StateIcon name={icon} size={16} />}>{name}</Named> : <>{name}</>;
 }
 
+/** What a target took where the figure alone does not say it: what changed it, and whether it fell (the sketch's sentences). */
+function Took({ note: { amount, rolled, marks, type, down } }: { note: Extract<LogNote, { kind: 'took' }> }) {
+  const fell = down && (
+    <>{down === 'killed' ? '' : 'goes '}<Named icon={<Skull size={16} strokeWidth={1.6} />}>{down === 'killed' ? 'dies' : 'down'}</Named></>
+  );
+  // The rows' symbols: the sketch draws resistance as a halved shield, not as the app's barrier.
+  const defense = (mark: 'resistance' | 'immunity' | 'vulnerability', word: string) => (
+    <Named icon={mark === 'resistance' ? <ShieldHalf size={16} strokeWidth={1.6} /> : <ElementIcon name={CONSEQUENCE_MARKS[mark].icon} size={16} />}>{word}</Named>
+  );
+  if (marks.includes('immunity')) {
+    return <>{defense('immunity', 'Immune')}{type && <> to <Named icon={<DamageTypeIcon type={type} size={16} />}>{type}</Named></>}, takes {amount}.</>;
+  }
+  if (marks.length === 0) {
+    return <>{rolled === amount ? `Takes all ${amount}` : rolled === null ? `Takes ${amount}` : `${rolled} rolled, takes ${amount}`}{fell && <> and {fell}</>}.</>;
+  }
+  const changes = marks.map((mark, i) => {
+    const first = rolled === null && i === 0;
+    return (
+      <Fragment key={mark}>
+        {i > 0 && ', '}
+        {mark === 'half' ? `${first ? 'Halved' : 'halved'} by the save`
+          : <>{mark === 'resistance' ? (first ? 'Halved' : 'halved') : (first ? 'Doubled' : 'doubled')} by {defense(mark as 'resistance' | 'vulnerability', mark)}</>}
+      </Fragment>
+    );
+  });
+  return <>{rolled !== null && `${rolled}, `}{changes}{fell && <>, and {fell}</>}.</>;
+}
+
 function noteText(note: LogNote): ReactNode {
   switch (note.kind) {
     case 'onSuccess':
@@ -60,9 +88,8 @@ function noteText(note: LogNote): ReactNode {
         ? <>{article} <Condition name={note.reason} /> creature automatically fails <Ability ability="strength" /> and <Ability ability="dexterity" /> saves.</>
         : <>A hit from within 5 feet of {article.toLowerCase()} <Condition name={note.reason} /> creature is automatically a critical hit.</>;
     }
-    // Words alone for now: its symbols come with the drawing of the stream.
     case 'took':
-      return `${note.rolled !== null && note.rolled !== note.amount ? `${note.rolled} rolled, takes` : 'Takes'} ${note.amount}${note.down ? (note.down === 'killed' ? ' and dies' : ' and goes down') : ''}${note.marks.length > 0 ? `: ${note.marks.map((mark) => (mark === 'half' ? 'half' : CONSEQUENCE_MARKS[mark].word)).join(', ')}` : ''}.`;
+      return <Took note={note} />;
     case 'notConfirmed':
       return 'No critical hit: the rules found no reason for one.';
     case 'passedBy':
