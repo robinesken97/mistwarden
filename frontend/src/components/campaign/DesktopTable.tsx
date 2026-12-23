@@ -109,6 +109,8 @@ const PHONE_REST_REM = 7.3125;
 /** The least a phone's sheet keeps at rest, its head and a message field, before it rises instead (a keyboard). */
 const PHONE_SHEET_MIN = '20rem';
 const TABLET_SHEET = cn(TABLE_CARD, 'absolute mx-auto flex max-w-[30rem] flex-col overflow-hidden', EDGE_LEFT, EDGE_RIGHT);
+/** A tablet's sheet leaves the two columns of map tools free at its right, and as much at its left to stay centred (below 716 px of width). */
+const TABLET_SHEET_WIDTH = 'max-w-[min(30rem,calc(100%-14.75rem))]';
 const COVER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
 /**
@@ -614,7 +616,7 @@ export default function DesktopTable({
       data-dock-size={panel.open ? dock.size : 'folded'}
       data-table-card={panel.open || undefined}
       style={dockStyle()}
-      className={cn(TABLET_SHEET, 'z-40', !panel.open && dockDrag === null && 'invisible')}
+      className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40', !panel.open && dockDrag === null && 'invisible')}
     >
       {grip}
       {panelHeader}
@@ -636,7 +638,7 @@ export default function DesktopTable({
         data-dock-size={dock.size}
         // The dock's size and grip.
         style={dockStyle(dragHeight)}
-        className={cn(TABLET_SHEET, 'z-[42]')}
+        className={cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-[42]')}
       >
         {grip}
         <div ref={librarySlot.ref} className="finger-controls flex min-h-0 flex-1 flex-col overflow-y-auto" />
@@ -783,6 +785,8 @@ export default function DesktopTable({
           // A phone's fills the row up to the buttons' card; under 375 px it draws closer.
           // Where a second button narrows it, the time of day is its sun alone, then nothing, so the name keeps its room.
           layout === 'phone' && '@container flex-1 max-[375px]:gap-1 max-[375px]:pr-3',
+          // The tabs' card takes a sideways phone's middle.
+          layout === 'phone-landscape' && '[&_[role=status]_span]:sr-only',
         )}
       >
         <button
@@ -803,7 +807,8 @@ export default function DesktopTable({
         {connection}
         {/* At the card's right end where the card is wider than its content. */}
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
-          <StatusChip status={campaign.status} plain dot={layout === 'phone'} />
+          {/* A phone's card has room for the dot only; a tablet's and a sideways phone's too while the lost connection stands beside the name. */}
+          <StatusChip status={campaign.status} plain dot={layout === 'phone' || (layout !== 'wide' && !!connection)} />
           {campaign.currentVibe && (
             <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary @max-[15.5rem]:hidden" title={`Time of Day: ${campaign.currentVibe}`}>
               <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />

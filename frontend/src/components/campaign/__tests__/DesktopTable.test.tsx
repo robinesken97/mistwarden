@@ -8,6 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within, cleanup, waitFor, act } from '@testing-library/react';
 import DesktopTable from '../DesktopTable';
+import { railWidth } from '../map/railLayout';
 import { TableHosts } from '../tableHosts';
 import { WIDE_PANEL_OPEN_QUERY } from '@/constants/layout';
 import { useGameStore } from '@/stores/gameStore';
@@ -20,12 +21,14 @@ const state = vi.hoisted(() => ({
   status: 'connected',
   ai: false,
   leavePage: (() => undefined) as (to: string) => void,
+  keyboard: 0,
   infoProps: [] as Array<{ onLeft?: unknown }>,
 }));
 
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: state.role }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ status: state.status }) }));
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: { ai: { enabled: state.ai } } }) }));
+vi.mock('@/hooks/useKeyboardInset', () => ({ useKeyboardInset: () => state.keyboard }));
 vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => state.leavePage }));
 vi.mock('@/components/ConnectionStatus', () => ({ default: () => <div>Connection status</div> }));
 vi.mock('@/components/campaign/CampaignInfo', () => ({
@@ -190,20 +193,40 @@ describe('the tabs and their panel', () => {
 describe('the dock', () => {
   const dockSize = () => panel().dataset.dockSize;
 
-  it('opens tall on a phone when a tab is tapped, and folds on a second tap', () => {
+  it('opens at rest on a phone when a tab is tapped, and folds on a second tap', () => {
     renderTable({ layout: 'phone' });
     expect(dockSize()).toBe('folded');
     fireEvent.click(tab('Gallery'));
-    expect(dockSize()).toBe('tall');
+    expect(dockSize()).toBe('mid');
     fireEvent.click(tab('Gallery'));
     expect(dockSize()).toBe('folded');
   });
 
-  it('has no grip on a phone: the panel is full height and its X closes it', () => {
+  it('is a sheet with a grip on a phone, pulled up by key, and its X closes it', () => {
     renderTable({ layout: 'phone' });
     fireEvent.click(tab('Gallery'));
-    expect(screen.queryByRole('button', { name: 'Panel height' })).toBeNull();
-    expect(panel()).toHaveClass('fixed');
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Panel height' }), { key: 'Enter' });
+    expect(dockSize()).toBe('tall');
+    fireEvent.click(screen.getByRole('button', { name: 'Fold panel' }));
+    expect(dockSize()).toBe('folded');
+  });
+
+  it('folds the panel on a phone at the browser’s Back', async () => {
+    // Earlier tests' own Back lands first, then an unmarked entry to come back to.
+    await act(() => new Promise((done) => setTimeout(done, 50)));
+    window.history.pushState(null, '');
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Gallery'));
+    act(() => { window.history.back(); });
+    await waitFor(() => expect(dockSize()).toBe('folded'));
+  });
+
+  it('stands a phone’s sheet on the keyboard', () => {
+    state.keyboard = 300;
+    renderTable({ layout: 'phone' });
+    fireEvent.click(tab('Gallery'));
+    expect(panel().style.bottom).toContain('300px');
+    state.keyboard = 0;
   });
 
   it('opens the tall sheet on a tablet without a saved size, 662 px', () => {
@@ -211,6 +234,20 @@ describe('the dock', () => {
     fireEvent.click(tab('Gallery'));
     expect(dockSize()).toBe('tall');
     expect(panel().style.height).toBe('41.375rem');
+  });
+
+  it("keeps a tablet's sheet clear of the two columns of tools, on both sides so it stays centred", () => {
+    renderTable({ layout: 'tablet' });
+    fireEvent.click(tab('Gallery'));
+    const beside = (2 * (8 + railWidth(2, 44) + 8)) / 16;
+    expect(panel()).toHaveClass(`max-w-[min(30rem,calc(100%-${beside}rem))]`);
+  });
+
+  it('makes the session status a dot on a tablet while the connection is lost', () => {
+    state.status = 'disconnected';
+    renderTable({ layout: 'tablet' });
+    expect(screen.getByRole('img', { name: 'Live' })).toBeInTheDocument();
+    state.status = 'connected';
   });
 
   it('keeps the size the user saved when a tablet opens a tab', () => {
@@ -221,7 +258,7 @@ describe('the dock', () => {
     localStorage.removeItem('mistwarden.tableDock');
   });
 
-  it("gives a tablet's Library sheet the dock's grip and size, and a phone's none", () => {
+  it("gives the Library sheet the dock's grip and size, a phone's too", () => {
     renderTable({ layout: 'tablet' });
     fireEvent.click(tab('Documents'));
     const sheet = screen.getByRole('dialog', { name: 'Documents' });
@@ -231,7 +268,7 @@ describe('the dock', () => {
     cleanup();
     renderTable({ layout: 'phone' });
     act(() => openLibrary('documents'));
-    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Panel height' })).toBeNull();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Panel height' })).toBeInTheDocument();
   });
 });
 
@@ -253,14 +290,12 @@ describe('what lies over the map', () => {
   };
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it('is the sheet’s height at a phone’s foot while open, and nothing while folded', () => {
+  it('is the cards on a phone too: the top cards, and the sheet or the tab card from the foot', () => {
     layOut();
     renderTable({ layout: 'phone' });
-    expect(cover()).toEqual(NO_COVER);
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 300 });
     fireEvent.click(tab('Gallery'));
-    expect(cover()).toEqual({ ...NO_COVER, bottom: 52 });
-    fireEvent.click(tab('Gallery'));
-    expect(cover()).toEqual(NO_COVER);
+    expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
   });
 
   it('is the cards on the iPad: the top cards, and the sheet or the tab card from the foot', () => {
