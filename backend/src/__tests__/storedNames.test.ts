@@ -73,7 +73,7 @@ interface Kept {
 const ROLE_LABEL_FILES = [
   'frontend/src/utils/campaignRoles.ts',
   'frontend/src/utils/__tests__/campaignRoles.test.ts',
-  'frontend/src/components/campaign/__tests__/ChatPanelWhisper.test.tsx',
+  'frontend/src/components/campaign/log/foot/__tests__/LogComposer.test.tsx',
 ];
 
 /** The database's enums that hold a game system or the GM, with the values each holds now. */

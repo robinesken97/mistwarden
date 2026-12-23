@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The combat events (stores/combatEventsStore.ts) as the rows a log draws: the
-// Dice tab, the sheet's wide log, the target pick's log (all drawn by
+// Log tab, the sheet's wide log, the target pick's log (all drawn by
 // components/campaign/combat/EventLog.tsx). Pure: no component,
 // no store, no token lookup. A screen passes in the events it read from the
 // store and the rolls of its own dice log; nothing here knows the viewer
@@ -450,7 +450,7 @@ export type MergedLogItem<R> =
 export interface MergeInput<R> {
   /** The dice log's rolls, in the order the log keeps them. */
   rolls: readonly R[];
-  /** Which way `rolls` runs: the Dice tab (DiceRoller state, the REST history) is newest first, the sheet's play log oldest first. The result runs the same way. */
+  /** Which way `rolls` runs: the Log's held rolls are newest first, the sheet's play log oldest first. The result runs the same way. */
   order: 'newestFirst' | 'oldestFirst';
   /** The events kept (the store's `events` record), to look the rendered ones up in. */
   events: Readonly<Record<string, CombatEventSent>>;

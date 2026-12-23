@@ -104,7 +104,7 @@ function Initiative() {
  * The phone's panel as DesktopTable draws it on layout 'phone': a section from the screen's top to the 57 px tab row, full
  * width (SHEET_WIDTH), rounded top, the tall header with the fold button, and under it the session slot (`finger-controls`)
  * holding the Initiative tab's panel as SessionPanels draws it (`absolute inset-0 p-4 overflow-y-auto scroll-py-u8`; SessionPanels itself
- * cannot be mounted here: its Dice and Chat panels read the server). The tab row is an empty bar of its
+ * cannot be mounted here: its panels read the server). The tab row is an empty bar of its
  * height. Mock-only: the bar's tabs.
  */
 function Sheet() {

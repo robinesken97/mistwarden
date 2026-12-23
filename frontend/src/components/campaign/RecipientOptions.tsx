@@ -1,5 +1,5 @@
 // Added for Mistwarden on 2026-12-23.
-// The "Send to" list's options, for the Chat tab and the log's message box: everyone, the DM, the players in session,
+// The "Send to" list's options, for the log's message box: everyone, the DM, the players in session,
 // then the others. Keyed by user id: display names are not unique.
 
 import { CampaignRole } from '@/types';

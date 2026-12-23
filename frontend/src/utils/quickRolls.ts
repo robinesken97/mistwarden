@@ -1,4 +1,4 @@
-// The dice panel's preset rolls and the roll a paused table makes in the browser; used by the old panel and the log's foot.
+// The Log's preset rolls and the roll a paused table makes in the browser.
 import { rollDice as rollExpression } from '@/utils/dice-parser';
 import type { DiceRolledEvent } from '@/types';
 

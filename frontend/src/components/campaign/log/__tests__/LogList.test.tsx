@@ -140,6 +140,19 @@ describe('the log list', () => {
     expect(el.scrollTop).toBe(130 + 80);
   });
 
+  it('stays at the end when its box gets shorter, and leaves a reader above where they are', () => {
+    const { el, scrollTo } = list({ blocks: blocks('abcde') });
+    let shown = VIEW;
+    Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => shown });
+    shown = 100;
+    act(() => resized([{ target: el }]));
+    expect(el.scrollTop).toBe(760 - 100);
+    scrollTo(20);
+    shown = 60;
+    act(() => resized([{ target: el }]));
+    expect(el.scrollTop).toBe(20);
+  });
+
   it('stands at its newest entry when it comes back from having no height', () => {
     const onAtNewest = vi.fn();
     const { el, scrollTo, update } = list({ blocks: blocks('abcde'), onAtNewest });

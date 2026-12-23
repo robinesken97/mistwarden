@@ -374,6 +374,15 @@ describe('what lies over the map', () => {
     expect(cover()).toEqual({ ...NO_COVER, top: 60, bottom: 600 });
   });
 
+  it.each([
+    ['SPECTATOR', 'Session is paused.'],
+    ['PLAYER', 'Session is paused. Token movement is disabled, and rolls from the Log tab stay on your own screen.'],
+  ])('says to a %s what the pause stops for them, and no more', (role, words) => {
+    state.role = role;
+    renderTable({ status: 'PAUSED' });
+    expect(screen.getByText(/^Session is paused/).textContent).toBe(words);
+  });
+
   it('takes a player’s paused banner under the top cards, and gives the room back with it', () => {
     layOut();
     state.role = 'PLAYER';

@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
-// A few combat events with their rolls, for the logs' dev pages (/dev/rail-dice?s=events, /dev/log?play&events) and the logs' tests: each
+// A few combat events with their rolls, for the logs' dev pages (/dev/log?events) and the logs' tests: each
 // viewer's copy written out by hand after backend/src/services/combatEventView.ts (projectCombatEvent), never worked out here.
 //   gm        the event whole
 //   caster    Ilse's player: the DC of her own cast, a creature she cannot see masked
