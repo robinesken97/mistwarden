@@ -302,7 +302,7 @@ describe('hit points in a form', () => {
     await flush();
     expect((calls as Record<string, unknown>).changeCharacterHp).not.toHaveBeenCalled();
     act(() => { actions.sheetProps.onRest!('long'); });
-    expect(screen.getByText('Wolf hit points 5 → 11')).toBeInTheDocument();
+    expect(screen.getByText('Wolf hit points').closest('li')).toHaveTextContent('5 to 11');
     await userEvent.click(screen.getByRole('button', { name: 'Long rest' }));
     await flush();
     expect(((calls as Record<string, unknown>).changeCharacterHp as ReturnType<typeof vi.fn>).mock.calls).toEqual([[{ characterId: 'c1', delta: 6 }]]);
