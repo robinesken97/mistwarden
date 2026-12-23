@@ -9,17 +9,35 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
 import { useToastHost } from '@/components/common/toastHost';
+import { TABLE_CARD } from '@/constants/layout';
+import { cn } from '@/utils/cn';
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
 
-/** Each kind of message's solid colours (index.css), for this toast and ToastContainer's. */
-export const TOAST_TONE: Record<ToastType, string> = {
-  success: 'toast-success',
-  error: 'toast-danger',
-  warning: 'toast-warning',
-  info: 'toast-info',
+/** A notice's least width on a screen that has it (the table's header row keeps that much free). */
+export const TOAST_MIN_REM = 22.5;
+
+const TOAST_KIND: Record<ToastType, [typeof Info, string]> = {
+  success: [CheckCircle, 'text-success-ink'],
+  error: [AlertCircle, 'text-danger-ink'],
+  warning: [AlertTriangle, 'text-warning-ink'],
+  info: [Info, 'text-info-ink'],
 };
+
+/** A notice as a card of the table's family: only its symbol carries the kind's colour. One look for this toast and ToastContainer's. */
+export function ToastFace({ type, message, onClose, closeLabel }: { type: ToastType; message: string; onClose: () => void; closeLabel: string }) {
+  const [Icon, tone] = TOAST_KIND[type] ?? TOAST_KIND.info;
+  return (
+    <div role="alert" aria-live="assertive" aria-atomic="true" className={cn(TABLE_CARD, 'flex min-h-13 min-w-[min(22.5rem,100%)] max-w-full items-center gap-3 py-1 pr-1 pl-4 text-ink')}>
+      <Icon data-tone={type} className={cn('size-5 shrink-0', tone)} aria-hidden="true" />
+      <p className="min-w-0 flex-1 text-sm wrap-break-word">{message}</p>
+      <button type="button" onClick={onClose} aria-label={closeLabel} className="touch-target inline-flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-secondary hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
+        <X className="size-5" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
 
 export interface ToastProps {
   message: string;
@@ -57,20 +75,6 @@ export default function Toast({
     return undefined;
   }, [show, duration]);
 
-  const getIcon = () => {
-    switch (type) {
-      case 'success':
-        return <CheckCircle className="w-5 h-5" />;
-      case 'error':
-        return <AlertCircle className="w-5 h-5" />;
-      case 'warning':
-        return <AlertTriangle className="w-5 h-5" />;
-      case 'info':
-      default:
-        return <Info className="w-5 h-5" />;
-    }
-  };
-
   const toast = (
     <AnimatePresence>
       {show && (
@@ -84,24 +88,7 @@ export default function Toast({
           // wide, and 16 px inside both edges of a narrow screen.
           className={host ? 'pointer-events-auto max-w-[min(28rem,calc(100vw-2rem))]' : 'fixed top-4 right-4 z-9998 max-w-[min(28rem,calc(100vw-2rem))]'}
         >
-          <div
-            role="alert"
-            aria-live="assertive"
-            aria-atomic="true"
-            className={`border-2 ${TOAST_TONE[type]} shadow-lg rounded-lg p-4 flex items-start gap-3`}
-          >
-            <div className="shrink-0 mt-0.5">{getIcon()}</div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium wrap-break-word">{message}</p>
-            </div>
-            <button
-              onClick={onClose}
-              className="shrink-0 ml-2 touch-target inline-flex items-center justify-center hover:opacity-70 transition-opacity"
-              aria-label="Close notification"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
+          <ToastFace type={type} message={message} onClose={onClose} closeLabel="Close notification" />
         </motion.div>
       )}
     </AnimatePresence>

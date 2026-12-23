@@ -61,6 +61,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useAtmosphereStore } from '@/stores/atmosphereStore';
 import { closeLibrary, fitLibraryToRole, libraryTabPanel, openLibrary, useTableChrome, NO_COVER, floatingBanner } from '@/stores/tableChromeStore';
+import { TOAST_MIN_REM } from '@/components/Toast';
 import { setDeathSaveNoticeSlot } from '@/components/campaign/DeathSaveTurnNotice';
 import { useSheet } from '@/components/campaign/compact/BottomSheet';
 import { sheetOpened, UNDER_EVERY_SHEET } from '@/components/campaign/compact/sheetHistory';
@@ -439,13 +440,18 @@ export default function DesktopTable({
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
       const was = useTableChrome.getState().mapCover;
       if (COVER_SIDES.some((side) => was[side] !== next[side])) useTableChrome.setState({ mapCover: next });
+      // Between two top cards a notice has a place, if they leave it its least width (ToastContainer).
+      const cards = bar?.children.length === 2 ? [...bar.children].map((c) => c.getBoundingClientRect()) : null;
+      const headerRoom = cards && cards[1].left - cards[0].right >= (TOAST_MIN_REM + 1) * rem ? { top: cards[0].top, left: cards[0].right, right: cards[1].left } : null;
+      const room0 = useTableChrome.getState().headerRoom;
+      if (room0?.top !== headerRoom?.top || room0?.left !== headerRoom?.left || room0?.right !== headerRoom?.right) useTableChrome.setState({ headerRoom });
     };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current]) if (el) observer?.observe(el);
+    for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
   }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner]);
-  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER }); }, []);
+  useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   // A waiting card shows its title and buttons: a phone's sheet whose rest leaves less than PHONE_CARD_REM
   // under its head stands tall while a card waits in it, and goes back to its size once none does.
