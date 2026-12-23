@@ -723,6 +723,7 @@ erDiagram
         string campaignId FK
         string groupId
         json data
+        json told
         bool secret
         datetime createdAt
     }
