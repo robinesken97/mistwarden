@@ -355,6 +355,8 @@ function useBesideRail(align: 'top' | 'bottom') {
     // A centred rail's own box already stops short of the cover, bar the left one: that is measured from the map itself.
     const map = el.closest<HTMLElement>('[data-rail-area=""]') ?? area;
     const over = area.dataset.railArea === 'inset' ? NO_COVER : cover;
+    // A scrolling rail clips what lies beside it: there the column is placed on the screen instead (MapRail keeps off blur, which would hold it).
+    const out = getComputedStyle(rail).overflowY === 'auto';
     const place = () => {
       const c = cell.getBoundingClientRect();
       const r = rail.getBoundingClientRect();
@@ -363,7 +365,7 @@ function useBesideRail(align: 'top' | 'bottom') {
       const height = Math.max(0, a.bottom - a.top - 16);
       const top = a.top + 8 - c.top;
       setBox({
-        style: { top, right: c.right - r.left + 8, height, maxWidth: Math.max(0, r.left - 16 - map.getBoundingClientRect().left - cover.left) },
+        style: { ...(out ? { position: 'fixed', top: a.top + 8, right: document.documentElement.clientWidth - r.left + 8 } : { top, right: c.right - r.left + 8 }), height, maxWidth: Math.max(0, r.left - 16 - map.getBoundingClientRect().left - cover.left) },
         // The room before and after the card along the column, which gives way first when the card is taller.
         before: align === 'top' ? Math.max(0, c.top - a.top - 8) : 0,
         after: align === 'bottom' ? Math.max(0, a.bottom - 8 - c.bottom) : 0,
@@ -373,7 +375,9 @@ function useBesideRail(align: 'top' | 'bottom') {
     const watch = new ResizeObserver(place);
     watch.observe(area);
     watch.observe(rail);
-    return () => watch.disconnect();
+    // Beside a scrolled rail the cell's place moves.
+    if (out) rail.addEventListener('scroll', place);
+    return () => { watch.disconnect(); rail.removeEventListener('scroll', place); };
   }, [align, cover]);
   return { ref, box };
 }

@@ -5,8 +5,10 @@
 // ============================================
 
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
+import { useToastHost } from '@/components/common/toastHost';
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
 export type ToastType = 'success' | 'error' | 'info' | 'warning';
@@ -38,6 +40,7 @@ export default function Toast({
   // and not from the last time its page drew: a page that hands over a new
   // function each draw kept restarting it.
   const closeLatest = useRef(onClose);
+  const host = useToastHost();
   const toastExit = useMotionExit({ opacity: 0, scale: 0.95 });
   useEffect(() => {
     closeLatest.current = onClose;
@@ -68,7 +71,7 @@ export default function Toast({
     }
   };
 
-  return (
+  const toast = (
     <AnimatePresence>
       {show && (
         <motion.div
@@ -76,11 +79,10 @@ export default function Toast({
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={toastExit}
           transition={{ duration: 0.2 }}
-          // Above dialogs and side panels, which render at the end of <body>,
-          // as ToastContainer's notifications are. At most 448 px wide, and
-          // 16 px inside both edges of a screen too narrow for that, such as
-          // a phone's.
-          className="fixed top-4 right-4 z-9998 max-w-[min(28rem,calc(100vw-2rem))]"
+          // In the app's one stack of notifications; without it (a page on its
+          // own) above dialogs and side panels at the same spot. At most 448 px
+          // wide, and 16 px inside both edges of a narrow screen.
+          className={host ? 'pointer-events-auto max-w-[min(28rem,calc(100vw-2rem))]' : 'fixed top-4 right-4 z-9998 max-w-[min(28rem,calc(100vw-2rem))]'}
         >
           <div
             role="alert"
@@ -104,6 +106,7 @@ export default function Toast({
       )}
     </AnimatePresence>
   );
+  return host ? createPortal(toast, host) : toast;
 }
 
 // ============================================

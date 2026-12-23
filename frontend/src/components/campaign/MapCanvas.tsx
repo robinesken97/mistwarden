@@ -367,6 +367,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // strips stand clear of it, and the view is fitted and followed in the rest
   // (`openArea`). The canvas keeps its size, and is drawn all over.
   const mapCover = useTableChrome((st) => st.mapCover);
+  const notices = useTableChrome((st) => st.notices);
+  const sheetUp = useTableChrome((st) => st.sheetUp);
+  const toolbarFoot = useTableChrome((st) => st.toolbarFoot);
   // Three stacked canvases. `canvasRef` is the TOP canvas — it
   // receives all pointer input and holds the overlay draw layer; terrain and
   // tokens sit beneath it. All three are the same size and share one world
@@ -5432,11 +5435,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const railGroups = compact ? [railViewCount + railToolCount + railGmCount] : [railViewCount, railToolCount, railGmCount];
   // The map shown between what lies over it, and on a phone above the strip and
   // notes at the map's foot, which the rail fits into.
-  const railBottom = mapCover.bottom + (compact ? dockHeight ?? 0 : 0);
+  // An upright phone's notices lie across its foot, the rail's too.
+  const underNotices = tableLayout === 'phone' ? Math.max(0, notices - mapCover.bottom) : 0;
+  // A tablet's sheet stands clear of the rail, which then reaches down to the tabs, while nothing but the dock's padding is at the map's foot.
+  const railCover = toolbarFoot !== null && (dockHeight ?? 0) <= 16 * rootScale ? toolbarFoot : mapCover.bottom;
+  const railBottom = railCover + underNotices + (compact ? dockHeight ?? 0 : 0);
   const shownMapHeight = canvasSize.height - mapCover.top - railBottom;
-  const railHow = railRoom(mapCover, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight);
+  const railHow = railRoom({ top: mapCover.top, bottom: railCover }, compact, [railToolCount, railViewCount + railGmCount], railCellPx, shownMapHeight, sheetUp || underNotices > 0);
   const railTwoCol = railTwoColumns(railGroups, railCellPx, shownMapHeight);
   const railPx = railWidth(railTwoCol ? 2 : 1, railCell) * rootScale;
+  // The notices' column stands beside the rail (TableNoticeHost).
+  const railTaken = railHow === 'none' ? 0 : railPx;
+  useLayoutEffect(() => { useTableChrome.setState({ rail: railTaken }); }, [railTaken]);
+  useLayoutEffect(() => () => { useTableChrome.setState({ rail: 0 }); }, []);
   // Two stat block cards side by side where the map is 800 px wide or more, else one (map/statCardSlots.ts).
   const statSlots = !compact && openArea.width >= 800 ? 2 : 1;
   useEffect(() => { useStatBlockCards.getState().setSlots(statSlots); }, [statSlots]);
@@ -6309,7 +6320,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             }}
             // The rail stands over the map's right edge: the card keeps to the room beside it, with the stat block cards' gap.
             bounds={{ width: Math.max(0, canvasSize.width - railPx - BAND_GAP), height: canvasSize.height }}
-            cover={mapCover}
+            cover={{ ...mapCover, bottom: Math.max(mapCover.bottom, notices) }}
             onClose={() => setSelectedAreaId(null)}
             onDelete={mapAreas.mayErase(selectedArea) ? () => { mapAreas.erase(selectedArea); setSelectedAreaId(null); } : undefined}
             setOff={selectedArea.kind === 'trigger' && isGM && !previewing ? { who: setOffAt?.name ?? null, run: () => void setOffTrigger(selectedArea.id) } : undefined}

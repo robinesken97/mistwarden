@@ -65,3 +65,8 @@ export const useStatBlockCards = create<StatBlockCardsState>((set) => ({
   togglePin: (tokenId) => set((s) => ({ cards: s.cards.map((c) => (c.tokenId === tokenId ? { ...c, pinned: !c.pinned } : c)) })),
   setSlots: (slots) => set((s) => (s.slots === slots ? s : { slots, cards: fitCards(s.cards, slots) })),
 }));
+
+/** How far a span has to move to lie inside [min, max] again; its start wins where it is longer. */
+export function shiftInto(start: number, end: number, min: number, max: number): number {
+  return Math.max(min - start, Math.min(0, max - end));
+}

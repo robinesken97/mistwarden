@@ -31,6 +31,14 @@ interface TableChromeState {
   mapCover: MapCover;
   /** The height a banner floating under the top cards takes, its gap included; 0: none. Part of the map's cover on top. */
   banner: number;
+  /** How far up from the window's foot the floating notices reach (TableNoticeHost); 0: none. */
+  notices: number;
+  /** A phone's or tablet's dock panel is open: its sheet lies over the map from below, the map tools too. */
+  sheetUp: boolean;
+  /** An open sheet that leaves the map tools' strip free: the cover from below in that strip (the tabs); else null. */
+  toolbarFoot: number | null;
+  /** The map rail's width while it stands (MapCanvas); 0: none. */
+  rail: number;
   /** The Library panel shown in the panel slot or the sheet, in place of the tab panels; null: none. */
   library: LibraryPanel | null;
   /** The Library tab's panel last shown, which the tab opens again; null: none yet this visit. */
@@ -69,6 +77,10 @@ export const useTableChrome = create<TableChromeState>(() => ({
   panelHeader: null,
   mapCover: NO_COVER,
   banner: 0,
+  notices: 0,
+  sheetUp: false,
+  toolbarFoot: null,
+  rail: 0,
   libraryClose: null,
   partyShown: true,
   ...storedLibrary(),

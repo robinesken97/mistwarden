@@ -13,7 +13,7 @@
 // this for the GM alone, and a player's tokens carry no stat block.
 // ============================================
 
-import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { GripVertical, Pin, X } from 'lucide-react';
 import type { GameSystem, Token } from '@/types';
 import { useGameStore } from '@/stores/gameStore';
@@ -26,7 +26,8 @@ import { Row } from '@/components/ui/Row';
 import { CLOSE_BUTTON_IN_ROW } from '@/components/ui/Modal';
 import StatBlockViewer from '@/components/campaign/npc-stat-blocks/StatBlockViewer';
 import { BottomSheet, type SheetHeight } from '@/components/campaign/compact/BottomSheet';
-import { useStatBlockCards } from './statCardSlots';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import { shiftInto, useStatBlockCards } from './statCardSlots';
 import { useCreatureParts } from './creatureParts';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -48,6 +49,8 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
   const tokens = useGameStore((s) => s.tokens);
   const [height, setHeight] = useState<SheetHeight>('half');
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
+  // The notices stand below: the blocks end above them (TableNoticeHost).
+  const notices = useTableChrome((s) => s.notices);
 
   // A token taken off the map, or its block, takes its card with it.
   useEffect(() => {
@@ -73,7 +76,7 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
         height={height}
         onHeightChange={setHeight}
         onClose={() => { close(first.token.id); setHeight('half'); }}
-        edges={sideways ? SIDEWAYS_SHEET_EDGES : PHONE_SHEET_EDGES}
+        edges={sideways ? SIDEWAYS_SHEET_EDGES : notices ? { ...PHONE_SHEET_EDGES, bottom: `${notices + 8}px` } : PHONE_SHEET_EDGES}
       >
         <Block className="px-4 pb-4">
           {body(first.token, first.statBlock)}
@@ -84,7 +87,11 @@ export default function StatBlockCards({ phone, place, gameSystem, onRoll }: Sta
 
   if (open.length === 0) return null;
   return (
-    <div data-stat-cards="" className="pointer-events-none absolute z-30 flex items-start gap-2" style={place}>
+    <div
+      data-stat-cards=""
+      className="pointer-events-none absolute z-30 flex items-start gap-2"
+      style={{ ...place, bottom: Math.max(Number(place.bottom ?? 0), notices ? notices + 8 : 0) }}
+    >
       {open.map(({ card, token, statBlock }) => (
         <StatCard
           key={card.tokenId}
@@ -114,8 +121,25 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
   pinned: boolean | null;
   onPin: () => void; onClose: () => void; children: ReactNode;
 }) {
-  // shortcut: a dragged card is not kept on the map as it shrinks; Close and open again to bring it back.
   const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const ref = useRef<HTMLElement>(null);
+  // A dragged card comes back inside as the room shrinks: the notices grow or the window changes.
+  useLayoutEffect(() => {
+    const card = ref.current;
+    const box = card?.closest<HTMLElement>('[data-stat-cards]');
+    if (!card || !box || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      const c = card.getBoundingClientRect();
+      const lane = box.getBoundingClientRect();
+      const map = box.offsetParent?.getBoundingClientRect() ?? lane;
+      const x = shiftInto(c.left, c.right, map.left, lane.right);
+      const y = shiftInto(c.top, c.bottom, map.top, lane.bottom);
+      // Only a dragged card: one in its own place may be wider than a narrow map.
+      setOffset((o) => ((o.x || o.y) && (x || y) ? { x: o.x + x, y: o.y + y } : o));
+    });
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, []);
   const [drag, setDrag] = useState<{ pointerId: number; x: number; y: number; from: { x: number; y: number }; min: { x: number; y: number }; max: { x: number; y: number } } | null>(null);
   const grip = {
     onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
@@ -146,6 +170,9 @@ function StatCard({ name, square, pinned, onPin, onClose, children }: {
   };
   return (
     <section
+      ref={ref}
+      // A token a finger lifts over the card goes back (MapCanvas).
+      data-table-card=""
       aria-label={`${name} stat block`}
       className={cn('pointer-events-auto flex max-h-full w-[22.5rem] max-w-[calc(100vw-2rem)] min-h-0 flex-col text-ink', TABLE_CARD)}
       style={{ transform: `translate(${offset.x}px, ${offset.y}px)` }}

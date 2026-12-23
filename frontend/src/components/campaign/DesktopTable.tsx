@@ -115,6 +115,8 @@ const PANEL_FOOT_REM = 6;
 const TABLET_SHEET = cn(TABLE_CARD, 'absolute mx-auto flex max-w-[30rem] flex-col overflow-hidden', EDGE_LEFT, EDGE_RIGHT);
 /** A tablet's sheet leaves the two columns of map tools free at its right, and as much at its left to stay centred (below 716 px of width). */
 const TABLET_SHEET_WIDTH = 'max-w-[min(30rem,calc(100%-14.75rem))]';
+/** The map tools' two columns with the 8 px on both sides of them: half of what a tablet's sheet leaves free. */
+const TOOLS_STRIP_REM = 7.375;
 const COVER_SIDES = ['top', 'right', 'bottom', 'left'] as const;
 
 /**
@@ -374,7 +376,8 @@ export default function DesktopTable({
   const dockDrag = libraryShown ? null : dragHeight;
   /** Sets the size; over the Library the dock stays folded or open as it was. */
   const setDockSize = (size: 'mid' | 'tall') => dock.choose({ open: libraryShown ? dock.open : true, party: dock.party, size });
-  const toggleDockSize = () => setDockSize(dock.size === 'mid' ? 'tall' : 'mid');
+  // Not while a card holds the sheet tall: nothing would change on screen, and the person's size would be lost.
+  const toggleDockSize = () => { if (!cramped) setDockSize(dock.size === 'mid' ? 'tall' : 'mid'); };
   const onGripDown = (e: ReactPointerEvent<HTMLElement>) => {
     const el = gripTarget();
     if (!el) return;
@@ -422,6 +425,10 @@ export default function DesktopTable({
       if (drag.current) return;
       const next = { ...NO_COVER };
       const sheet = docked && dock.open ? dockPanel.current : null;
+      // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const aside = !!sheet && !!tabList.current && room.clientWidth - sheet.offsetLeft - sheet.offsetWidth >= TOOLS_STRIP_REM * rem;
+      useTableChrome.setState({ sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
       const bar = titleBar.current;
       next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
@@ -800,10 +807,11 @@ export default function DesktopTable({
   // Asking first about work the page holds, such as Paint not saved.
   const toDashboard = () => leavePage('/dashboard');
   // The name adds only an ellipsis' room to its card's narrowest width (the
-  // grid's column), so it is the first thing a crowded top bar shortens.
+  // grid's column), so it is the first thing a crowded top bar shortens. A
+  // phone's takes a second line first.
   const title = (box: string, look: string) => (
     <h1 className={cn('grid min-w-0 grid-cols-[minmax(1.75rem,1fr)]', box)} title={campaign.name}>
-      <span className={cn('truncate font-bold', look)}>{campaign.name}</span>
+      <span className={cn('font-bold', layout === 'phone' ? 'line-clamp-2 leading-5 [overflow-wrap:anywhere]' : 'truncate', look)}>{campaign.name}</span>
     </h1>
   );
   // Only while not connected: connecting, offline, or an error with Retry.
@@ -844,8 +852,8 @@ export default function DesktopTable({
         {connection}
         {/* At the card's right end where the card is wider than its content. */}
         <span className="ml-auto flex shrink-0 items-center gap-2 pl-1">
-          {/* A phone's card has room for the dot only; a tablet's and a sideways phone's too while the lost connection stands beside the name. */}
-          <StatusChip status={campaign.status} plain dot={layout === 'phone' || (layout !== 'wide' && !!connection)} />
+          {/* A phone's card has room for the dot only. None while the connection is lost: a green dot would contradict it. */}
+          {!connection && <StatusChip status={campaign.status} plain dot={layout === 'phone'} />}
           {campaign.currentVibe && (
             <span className="ml-1 inline-flex items-center gap-1.5 text-sm font-semibold text-ink-secondary @max-[15.5rem]:hidden" title={`Time of Day: ${campaign.currentVibe}`}>
               <Sun className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />

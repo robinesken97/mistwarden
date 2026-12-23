@@ -9,6 +9,7 @@
 //   ?tab=party|dice  which tab is open on the left (default party)
 //   ?rail=effects|gm|none   the map's right-rail card that is open (default effects)
 //   ?reaction=0      without the reaction card
+//   ?crowd=1         everything over the map at once: a second prompt with a countdown, an open stat block (add ?track= and ?name=)
 //   ?layout=wide|tablet|phone|phone-landscape   the arrangement (default: by the window's size, as the page picks it)
 // ============================================
 
@@ -31,8 +32,10 @@ import SessionPanels from '@/components/campaign/SessionPanels';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import MapCanvas from '@/components/campaign/MapCanvas';
+import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { useToast } from '@/contexts/ToastContext';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { api } from '@/services/api';
 import { sampleEvents, sampleRolls } from './eventSample';
@@ -44,7 +47,8 @@ const Q = new URLSearchParams(window.location.search);
 const THEME = Q.get('theme') ?? 'mistwarden';
 const GROUND = Q.get('ground') === 'meadow' ? 'meadow' : 'dungeon';
 const TAB = Q.get('tab') ?? 'party';
-const RAIL = Q.get('rail') ?? 'effects';
+const CROWD = Q.has('crowd');
+const RAIL = CROWD ? 'none' : Q.get('rail') ?? 'effects';
 const CELL = 70;
 // The wide layout's saved choice: the panel open, on Party or on the session panel the page names.
 localStorage.setItem('mistwarden.widePanel', JSON.stringify({ open: true, party: Q.get('tab') !== 'dice' && Q.get('tab') !== 'initiative' }));
@@ -163,10 +167,24 @@ const OFFER: ReactionOffer = {
   text: "Goblin Boss's attack hits you.", mode: 'auto', expiresAt: null, options: [{ key: 'shield', name: 'Shield', slotLevels: [1, 2] }],
 } as ReactionOffer;
 
+const OGRE_BLOCK = {
+  ac: 11, hpMax: 59, speed: '40 ft.', abilities: { str: 19, dex: 8, con: 16, int: 5, wis: 7, cha: 7 }, challengeRating: '2',
+  senses: 'darkvision 60 ft., passive Perception 8', languages: 'Common, Giant',
+  actions: [
+    { name: 'Greatclub', description: 'Melee Weapon Attack: +6 to hit, reach 5 ft., one target. Hit: 13 (2d8 + 4) bludgeoning damage.' },
+    { name: 'Javelin', description: 'Melee or Ranged Weapon Attack: +6 to hit, reach 5 ft. or range 30/120 ft., one target. Hit: 11 (2d6 + 4) piercing damage.' },
+  ],
+};
+/** The second question of ?crowd=1, the newer one: it has a countdown. */
+const SECOND: () => ReactionOffer = () => ({
+  id: 'r3', kind: 'opportunityAttack', reactorTokenId: 'borin', mapId: 'keep', reactorName: 'Borin', triggerTokenId: 'goblin', triggerName: 'Goblin Boss',
+  text: '', mode: 'auto', expiresAt: Date.now() + 24_000, options: [],
+} as unknown as ReactionOffer);
+
 const seed = () => {
   // ?track=name plays a track, for the top bar's widest look.
   if (Q.get('track')) useAtmosphereStore.getState().setNowPlaying({ version: 1, assetId: 'song', title: Q.get('track'), source: 'track', startedAt: Date.now(), pausedAt: null } as never, Date.now());
-  useGameStore.getState().setTokens(TOKENS, 'keep');
+  useGameStore.getState().setTokens(CROWD ? TOKENS.map((t) => (t.id === 'ogre' ? { ...t, statBlock: OGRE_BLOCK } as Token : t)) : TOKENS, 'keep');
   useGameStore.setState({
     selectedTokenId: 'aria', selectedTokenIds: ['aria'],
     combat: {
@@ -181,6 +199,7 @@ const seed = () => {
 };
 
 function Inner() {
+  const { showToast } = useToast();
   const { campaign } = useCampaign();
   const bus = useContext(WebSocketContext);
   const layout = useTableLayout();
@@ -188,6 +207,12 @@ function Inner() {
   useEffect(() => {
     seed();
     setReady(true);
+    if (CROWD && campaign) campaign.automation = { ...campaign.automation, reactionTimeout: '30s' };
+    // The stat block opens once the map has said how many it has room for, the second prompt after the first.
+    const crowd = CROWD ? window.setTimeout(() => {
+      useStatBlockCards.getState().open('ogre'); showToast('Someone is already standing there.', 'warning', 0);
+      useCombatEvents.setState((s) => ({ offers: { ...s.offers, r3: SECOND() } }));
+    }, 1200) : 0;
     // The sample rolls (as RailDice plays them) and the areas, once the panels listen.
     const id = window.setTimeout(() => {
       for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
@@ -204,7 +229,8 @@ function Inner() {
     }, 900);
     // The selected token keeps its ring; its details card would cover the map.
     const close = window.setTimeout(() => document.querySelector<HTMLElement>('button[aria-label="Close details"]')?.click(), 1500);
-    return () => { window.clearTimeout(id); window.clearTimeout(press); window.clearTimeout(rail); window.clearTimeout(close); };
+    return () => { window.clearTimeout(crowd); window.clearTimeout(id); window.clearTimeout(press); window.clearTimeout(rail); window.clearTimeout(close); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the sample table is set up once
   }, []);
   const parts: TableParts = useMemo(() => ({
     map: (

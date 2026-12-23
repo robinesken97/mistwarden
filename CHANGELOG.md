@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (what lies over the map)
+- Notices, stat blocks and area cards no longer lie over each other: the newest prompt is open, older ones take one line, toasts stand at the top centre of the table, and a tablet's map tools stay in one column beside an open sheet.
+
 ### Changed (row titles)
 - Row titles are semibold everywhere (the dice log keeps bold), the hairline between two parts of a second line is as tall as the capitals with 8 px on each side, and a character without a picture has a player's ring in the party overview.
 

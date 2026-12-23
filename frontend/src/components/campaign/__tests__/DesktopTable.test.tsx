@@ -256,10 +256,11 @@ describe('the dock', () => {
     expect(panel()).toHaveClass(`max-w-[min(30rem,calc(100%-${beside}rem))]`);
   });
 
-  it('makes the session status a dot on a tablet while the connection is lost', () => {
+  it('shows no session status while the connection is lost', () => {
     state.status = 'disconnected';
     renderTable({ layout: 'tablet' });
-    expect(screen.getByRole('img', { name: 'Live' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Live' })).toBeNull();
+    expect(screen.queryByText('Live')).toBeNull();
     state.status = 'connected';
   });
 

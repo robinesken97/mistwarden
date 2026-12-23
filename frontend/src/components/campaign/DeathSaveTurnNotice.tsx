@@ -11,7 +11,7 @@
  * host over the map.
  */
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '@/services/api';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -23,6 +23,9 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { InTableNotice } from '@/components/ui/noticeFold';
+import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
+import { useTableLayout } from '@/contexts/LayoutContext';
 import { ConcentrationHint, DeathSaveHint } from '@/components/character-sheets/fifth-edition/components/LivePanels';
 import { sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { useTableChrome } from '@/stores/tableChromeStore';
@@ -60,35 +63,78 @@ export function TableNotice({ themeColor, children, ...data }: { themeColor?: st
   const slot = useNoticeSlot();
   if (!slot) return null;
   // Alone in its slot, a card may be held below its height (its rows scroll); several keep theirs and the stack scrolls.
-  return createPortal(<div className={cn('flex flex-col only:min-h-0', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>{children}</div>, slot);
+  return createPortal(
+    <div data-table-card="" className={cn('flex flex-col only:min-h-0', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>
+      <InTableNotice.Provider value>{children}</InTableNotice.Provider>
+    </div>,
+    slot,
+  );
 }
 
 /**
- * The stack the table's notices (a death save, a concentration save) go in
- * while no dock panel is open: on the body, as the compact layout's panels
- * are (compact/BottomSheet.tsx), mounted after an open panel, so it is in
- * front of it; a dialog opened later is in front of it. Compact: under the
- * header, clear of the bottom bar. Wide: at the foot of the map, clear of the
- * panel, its chat field and the toasts at the top right, 16 px under the
- * header at most. Once it does not fit it scrolls, held at the newest
- * (column-reverse). The scroller is 12 px wider than the cards: its bar lies
- * beside them, and their shadows are not cut at the sides. Mounted once.
+ * The stack the table's notices (a death save, a concentration save, the
+ * table's questions) go in while no dock panel is open: on the body, as the
+ * compact layout's panels are (compact/BottomSheet.tsx), mounted after an
+ * open panel, so it is in front of it; a dialog opened later is in front of
+ * it. Over the table's floating frame: above the bottom bar, the full width
+ * on a phone and elsewhere a column of a stat block's width beside the rail,
+ * the newest at the foot; it says how far up it reaches (`notices`), which a
+ * stat block and the area card keep clear of. Off the table: under the header,
+ * and at the foot from 1024 px. Once it does not fit it scrolls, held at the
+ * newest (column-reverse). The scroller is 12 px wider than the cards: its bar
+ * lies beside them, and their shadows are not cut at the sides. Mounted once.
  */
 export function TableNoticeHost() {
   const cover = useTableChrome((st) => st.mapCover);
-  // Where the frame floats over the map (a top cover), the cover already holds the header's and the tabs' room;
-  // on a phone and off the table the box keeps its own distance from them.
-  const edges = !cover.top ? NOTICE_EDGES_CLASS
-    : cn('top-[calc(0.5rem+env(safe-area-inset-top))]', cover.bottom ? 'bottom-2' : 'bottom-[max(1rem,env(safe-area-inset-bottom))]');
+  const rail = useTableChrome((st) => st.rail);
+  const block = useStatBlockCards((st) => st.cards.length > 0);
+  const layout = useTableLayout();
+  const table = cover.top > 0;
+  const stack = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = stack.current;
+    if (!el || !table) return;
+    const measure = () => useTableChrome.setState({ notices: el.offsetHeight ? Math.max(0, Math.round(window.innerHeight - el.getBoundingClientRect().top)) : 0 });
+    measure();
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    watch?.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      watch?.disconnect();
+      window.removeEventListener('resize', measure);
+      useTableChrome.setState({ notices: 0 });
+    };
+  }, [table, cover]);
   const clear = (px: number) => (px ? `min(${px}px, 50dvh)` : undefined);
+  // On a phone on its side a stat block's sheet stands on the right: the stack goes left of it, over an open panel there.
+  const besideSheet = block && layout === 'phone-landscape';
+  // Elsewhere an open stat block keeps its head above the stack.
+  const top = block && !besideSheet && cover.top ? `calc(${clear(cover.top)} + 6.5rem)` : clear(cover.top);
   return (
     <FloatingLayer>
       <div
-        className={`pointer-events-none fixed inset-x-0 ${edges} z-50 flex items-start justify-center px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem] ${cover.top ? 'max-lg:short:bottom-[max(0.5rem,env(safe-area-inset-bottom))] max-lg:short:pl-2 max-lg:short:pr-[max(0.5rem,env(safe-area-inset-right))]' : ''}`}
-        style={{ marginTop: clear(cover.top), marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: cover.left || undefined }}
+        data-notice-host=""
+        className={cn(
+          'pointer-events-none fixed inset-x-0 z-50 flex justify-center',
+          table
+            ? cn('top-[calc(0.5rem+env(safe-area-inset-top))] items-end px-2 sm:justify-end', cover.bottom ? 'bottom-2' : 'bottom-[max(0.5rem,env(safe-area-inset-bottom))]')
+            : cn(NOTICE_EDGES_CLASS, 'items-start px-3 min-[1024px]:items-end min-[1024px]:justify-end min-[1024px]:pr-[4.75rem]'),
+        )}
+        style={{
+          marginTop: top, marginRight: cover.right || undefined, marginBottom: clear(cover.bottom), marginLeft: (!besideSheet && cover.left) || undefined,
+          // Left of the rail, 8 px between them as between the other cards; on a phone on its side left of a stat block's sheet (22 rem).
+          paddingRight: !table || layout === 'phone' ? undefined
+            : besideSheet ? 'calc(22rem + 8px)' : rail ? rail + 16 : undefined,
+        }}
       >
-        <div className="pointer-events-auto flex max-h-full w-full max-w-[48rem] flex-col has-[>div>:empty]:hidden min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]">
-          <div className="-mx-3 -mb-3 flex min-h-0 flex-col-reverse overflow-y-auto px-3 pb-3">
+        <div
+          ref={stack}
+          className={cn(
+            'pointer-events-auto flex max-h-full w-full flex-col has-[>div>:empty]:hidden',
+            table ? 'sm:max-w-[22.5rem]' : 'max-w-[48rem] min-[1024px]:max-w-[min(48rem,calc(100vw-36rem))]',
+          )}
+        >
+          <div className="-mx-2 -mb-2 flex min-h-0 flex-col-reverse overflow-y-auto px-2 pb-2">
             <div ref={setFloatSlot} className="flex flex-col gap-2 has-[>:only-child]:min-h-0" />
           </div>
         </div>
