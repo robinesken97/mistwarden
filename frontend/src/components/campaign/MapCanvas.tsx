@@ -5827,9 +5827,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const viewMenu = (
     <TopBarMenu
       label="View"
-      // From tablet width an eye in a frame, as the bar's other icon buttons (DesktopTable); a phone keeps its own.
+      // A ghost icon button as the bar's others (DesktopTable); a phone's eye stands in a viewfinder.
       icon={compact ? ScanEye : Eye}
-      framed={!compact}
+      framed
       align="right"
       pointer
       tour="as-player"
