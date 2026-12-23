@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import type { FifthEditionCharacterView } from '@/components/character-sheets/fifth-edition/FifthEditionCharacterView';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import type { Modifiers } from './model/core';
+import type { Modifiers, SheetCore } from './model/core';
 import type { SheetRoll } from './useSheetRoll';
 
 export type SheetProps = ComponentProps<typeof FifthEditionCharacterView>;
@@ -23,6 +23,8 @@ export interface TabProps {
   mods: Modifiers;
   roll: SheetRoll;
   live?: SheetLive;
+  /** The sheet's derivations: roll notes, locks, the form, load and the exhaustion rule. */
+  core: SheetCore;
   openRow: OpenRow;
   props: SheetProps;
 }

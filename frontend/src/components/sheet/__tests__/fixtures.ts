@@ -1,6 +1,8 @@
 // A real-looking paladin (the sketch's Aldric) for the sheet's model tests.
-import type { Character } from '@/types';
+import type { SheetForm } from '@/components/character-sheets/fifth-edition/sheetForm';
+import type { Character, NpcStatBlock } from '@/types';
 import type { EffectView } from '@/types/effects';
+import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 
 const stat = (score: number, modifier: number) => ({ score, modifier });
 
@@ -30,3 +32,17 @@ export const character = (data: object = aldric, extra: Partial<Character> = {})
 
 export const effect = (name: string, over: Partial<EffectView> = {}): EffectView =>
   ({ id: name, targetCharacterId: 'c1', pending: false, hidden: false, effect: { name, source: { kind: 'spell', name }, modifiers: [] }, ...over } as unknown as EffectView);
+
+/** Aldric as a Brown Bear (Wild Shape): the sheet's `hp.form` and what the server works out of it (`form`). */
+export const inForm = (effectId = 'e1') => character(
+  { ...aldric, hp: { ...aldric.hp, form: { name: 'Brown Bear', current: 34, maximum: 34, effectId, creatureId: 'm1', mind: 'own', ability: 'wis' } } },
+  { campaignId: 'k1' },
+);
+
+const score = (value: number) => ({ score: value, modifier: Math.floor((value - 10) / 2) });
+export const bear = {
+  abilities: { str: score(19), dex: score(10), con: score(16), int: score(9), wis: score(12), cha: score(16) },
+  ac: 11, speeds: { walk: 40 }, attacks: [], keepsProficiencies: true, printed: {} as NpcStatBlock,
+  saves: Object.fromEntries(['str', 'dex', 'con', 'int', 'wis', 'cha'].map((a) => [a, { bonus: 0, proficient: false }])),
+  skills: Object.fromEntries(FIFTH_EDITION_SKILLS.map((skill) => [skill.key, { bonus: 0, proficient: false }])),
+} as unknown as SheetForm;

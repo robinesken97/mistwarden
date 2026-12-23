@@ -6,12 +6,11 @@
  */
 
 import type { RollWorkings } from '@/components/character-sheets/RollWorkings';
-import { isDead, isDying } from '@/components/character/useDeathActions';
 import type { Turn } from '@/components/sheet-head/turnState';
 import type { TurnEconomy } from '@/types/economy';
 import type { Ability } from '@/utils/levelUp';
 import { inspirationCount } from '@/utils/inspiration';
-import { deathSaveStatus, diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
+import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { checkTerms, hpMaxBonus } from '@/utils/rules/effects';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '@/utils/rules/initiative';
 import {
@@ -24,6 +23,7 @@ import {
   fifthEditionSaveBreakdown,
   fifthEditionSpeed,
   formatModifier,
+  rollModeFor,
 } from '@/utils/rules/fifthEdition';
 import { breakdownText } from '@/utils/breakdownText';
 import type { RollMode } from '@/utils/rollModes';
@@ -69,6 +69,8 @@ export interface HeadSaveModel {
   ability: Ability;
   bonus: string;
   proficient?: boolean;
+  /** A condition fails it outright. */
+  fail?: boolean;
   dim?: boolean;
   save?: RollSpec;
 }
@@ -125,11 +127,12 @@ function turnModel({ combatant, movementCounted }: HeadInput): Turn | undefined 
   };
 }
 
-/** Concentration, conditions and exhaustion, each with its pictogram and what its ring says. */
-function stateRings(core: SheetCore): HeadRing[] {
-  const { data, mods } = core;
+/** Concentration, conditions and exhaustion, each with its pictogram and what its ring says. None once dead. */
+function stateRings({ data, mods, down }: SheetCore): HeadRing[] {
+  if (down === 'Dead') return [];
   const rings: HeadRing[] = [];
-  const spell = data.concentration?.spell;
+  // Concentration ends as its caster falls unconscious.
+  const spell = down ? undefined : data.concentration?.spell;
   if (spell) rings.push({ key: 'concentration', label: `Concentrating on ${spell}`, tone: 'concentration', state: conditionState('Concentrating') });
   for (const condition of mods.conditions) {
     const state = conditionState(condition);
@@ -140,16 +143,12 @@ function stateRings(core: SheetCore): HeadRing[] {
 }
 
 function hitPoints(core: SheetCore): HeadModel['hp'] {
-  const { data, form, mods, exhaustionRule } = core;
+  const { data, form, mods, exhaustionRule, down: word } = core;
   if (!data.hp) return undefined;
   const max = effectiveMaxHitPoints(data.hp.maximum, hpMaxBonus(data, mods.table));
   const halved = exhaustionHitPointMaximum(data.hp.maximum, data.exhaustionLevel, exhaustionRule);
   const note = diedOfExhaustion(data.exhaustionLevel) ? 'dead: exhaustion 6' : halved < data.hp.maximum ? `max ${halved} while exhausted` : undefined;
   const shown = form ? { current: form.current, max: form.maximum } : { current: data.hp.current, max };
-  const word = form ? undefined
-    : isDead(data) ? 'Dead' as const
-    : isDying(data) ? 'Dying' as const
-    : data.hp.current === 0 && deathSaveStatus(data.deathSaves).stable ? 'Stable' as const : undefined;
   return { ...shown, temp: data.hp.temporary ?? 0, ...(word && { word }), ...(note && { note }) };
 }
 
@@ -185,9 +184,11 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
 }
 
 function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, 'abilities' | 'saves'> {
-  const { data, form, formView, mods, locked, restsOwn, notes, workings } = core;
+  const { data, form, formView, mods, locked, restsOwn, notes, workings, down } = core;
   const abilities: HeadScore[] = [];
   const saves: HeadSaveModel[] = [];
+  // Told only where a press would fail it too: by hand, the roll is the player's.
+  const told = conditionsOnRollsMode(input.rollRules?.automation) !== 'manual';
   for (const [key, fullName] of ABILITIES) {
     const stat = data.stats?.[key];
     if (!stat) continue;
@@ -219,7 +220,8 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
       ability: key,
       bonus: shown(worked.total),
       proficient: form ? formView?.saves[abilityKey]?.proficient : save.proficient,
-      ...(restsOwn(abilityKey) && { dim: true }),
+      ...(told && down !== 'Dead' && rollModeFor({ kind: 'save', ability: key, conditions: mods.conditions }).autoFail && { fail: true }),
+      ...((restsOwn(abilityKey) || down === 'Dead') && { dim: true }),
       ...(rolls && { save: spec }),
     });
   }
@@ -227,15 +229,16 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
 }
 
 export function headModel(core: SheetCore, input: HeadInput): HeadModel {
-  const { data, form, held } = core;
+  const { data, form, down } = core;
+  const inspiration = inspirationCount(data.inspiration);
   return {
-    name: form?.name ?? input.characterName,
-    type: held ? [] : classLine(data),
+    name: form?.name ?? (data.characterName || input.characterName),
+    type: form ? [] : classLine(data),
     rings: stateRings(core),
-    inspiration: input.inspirationAsPoints ? inspirationCount(data.inspiration) : Math.min(1, inspirationCount(data.inspiration)),
+    inspiration: down ? 0 : input.inspirationAsPoints ? inspiration : Math.min(1, inspiration),
     hp: hitPoints(core),
     facts: facts(core, input),
     ...abilitiesAndSaves(core, input),
-    turn: turnModel(input),
+    turn: down ? undefined : turnModel(input),
   };
 }

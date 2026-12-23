@@ -10,12 +10,13 @@ import { headModel } from './model/head';
 import { tabModel } from './model/tabs';
 import type { SheetProps } from './types';
 
-export function useSheetModel(props: SheetProps) {
+/** `ownShown`: in a changed form, the own sheet is the one shown. */
+export function useSheetModel(props: SheetProps, ownShown = false) {
   const { character, form, rollRules, trackEncumbrance, onRoll, rollMode, inspirationAsPoints } = props;
   const effects = useEffectsOfCharacter(character.id);
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === character.id) : undefined));
   const movementCounted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
-  const core = useMemo(() => sheetCore({ character, form, rollRules, trackEncumbrance }, effects), [character, form, rollRules, trackEncumbrance, effects]);
+  const core = useMemo(() => sheetCore({ character, form, rollRules, trackEncumbrance }, effects, ownShown), [character, form, rollRules, trackEncumbrance, effects, ownShown]);
   const head = headModel(core, {
     onRoll, rollMode, rollRules, inspirationAsPoints, combatant, movementCounted,
     gameSystem: character.gameSystem, characterName: character.name,

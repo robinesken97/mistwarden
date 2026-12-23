@@ -17,6 +17,7 @@ import { INK } from '@/components/sheet-head/types';
 import { sheetTabPanel } from '@/components/character-sheets/SheetTabs';
 import { scrollFade, useScrollMore } from '@/components/ui/ScrollCue';
 import StateIcon from '@/components/ui/StateIcon';
+import { heldForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import { applyRollMode } from '@/utils/rollModes';
 import { cn } from '@/utils/cn';
 import type { HeadModel, HeadStat, RollSpec } from './model/head';
@@ -48,7 +49,12 @@ interface Props extends SheetProps {
 }
 
 export default function Sheet({ content, ...props }: Props) {
-  const { core, head, tabs } = useSheetModel(props);
+  // In a changed form, the own sheet shown instead: kept for that form only, so the next one opens on itself.
+  const held = heldForm(props.character);
+  const formKey = held ? held.effectId ?? held.creatureId : null;
+  const [ownShownIn, setOwnShownIn] = useState<string | null>(null);
+  const { core, head, tabs } = useSheetModel(props, !!formKey && ownShownIn === formKey);
+  const showPage = (own: boolean) => { setOwnShownIn(own ? formKey : null); setHpOpen(false); };
   const sheetRoll = useSheetRoll(props, core);
   const [picked, setTab] = useState<SheetTabId>('sheet');
   // The Spells tab goes when the last spell does.
@@ -71,11 +77,12 @@ export default function Sheet({ content, ...props }: Props) {
       {collapsed ? (
         <HeadShrunk name={head.name} {...(head.hp && { hp: head.hp })} {...(ac && { ac })} {...(head.turn && { turn: head.turn })} onOpen={open} end={menu} />
       ) : (
-        <div ref={headBox} data-sheet-head="" className="px-4 pt-3">
-          <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu} />
-          <FormSwitch props={props} core={core} />
+        <div ref={headBox} data-sheet-head="" tabIndex={-1} className="px-4 pt-3 outline-hidden">
+          <HeadName name={head.name} type={head.type} rings={<Rings head={head} onPick={() => setTab('effects')} />} buttons={menu}
+            {...(!props.onRoll && !props.live && { pill: 'View only' })} />
+          <FormSwitch props={props} core={core} onPage={showPage} />
           {head.hp && (
-            <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} onPress={() => setHpOpen(true)}
+            <HeadHitPoints current={head.hp.current} max={head.hp.max} temp={head.hp.temp} word={head.hp.word} {...(props.live && !core.onOwnPage && { onPress: () => setHpOpen(true) })}
               {...(head.hp.note && { right: <span className={cn('text-sm text-ink-muted', INK)}>{head.hp.note}</span> })} />
           )}
           <HeadDown props={props} core={core} />
@@ -97,7 +104,7 @@ export default function Sheet({ content, ...props }: Props) {
           const Body = content?.[t.id] ?? TABS[t.id];
           return (
             <div key={t.id} hidden={t.id !== tab}>
-              <Body data={core.data} mods={core.mods} roll={sheetRoll} live={props.live} props={props}
+              <Body data={core.data} mods={core.mods} core={core} roll={sheetRoll} live={props.live} props={props}
                 openRow={{ key: openRows[t.id] ?? null, toggle: (key) => setOpenRows((rows) => ({ ...rows, [t.id]: rows[t.id] === key ? null : key })) }} />
             </div>
           );

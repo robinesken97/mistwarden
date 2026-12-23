@@ -75,7 +75,7 @@ for (const c of CASES.filter((c) => c.fight)) {
 // The second line's symbols are 18 px (R8), a sentence's 14 (sketch .det .el).
 const ROW = cn('mr-1 inline size-4.5', ICON_ON_CAPS_18);
 const IN_TEXT = 'mr-1.5 inline size-3.5 align-[-0.125rem] [stroke-width:1.6] [&>*]:[vector-effect:non-scaling-stroke]';
-const dc = <><ShieldCheck className={cn(ROW, 'mr-px')} aria-hidden="true" />DC 19 <AbilityIcon ability="dexterity" size={18} className={ROW} />DEX</>;
+const dc = <><ShieldCheck viewBox="3.2 0 17.6 24" className={cn(ROW, 'mr-[0.3125rem] w-[0.825rem]')} aria-hidden="true" />DC 19 <AbilityIcon ability="dexterity" size={18} className={ROW} />DEX</>;
 const range = (ft: number) => <><Ruler className={ROW} aria-hidden="true" />{ft} ft</>;
 const fire = <DiceTerm groups={[{ expression: '8d6', type: 'fire' }]} size={18} tap={false} />;
 const dmg = (count: number) => <><b className="font-bold text-ink">{count}</b><span className="font-medium">d6</span> <DamageTypeIcon type="fire" size={14} className="inline align-[-0.125rem]" /></>;

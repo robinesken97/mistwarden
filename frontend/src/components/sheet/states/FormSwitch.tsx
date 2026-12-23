@@ -5,6 +5,6 @@ import type { FC } from 'react';
 import type { SheetCore } from '../model/core';
 import type { SheetProps } from '../types';
 
-const FormSwitch: FC<{ props: SheetProps; core: SheetCore }> = () => null;
+const FormSwitch: FC<{ props: SheetProps; core: SheetCore; onPage: (own: boolean) => void }> = () => null;
 
 export default FormSwitch;

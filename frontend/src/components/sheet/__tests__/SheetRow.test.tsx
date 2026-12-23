@@ -41,4 +41,9 @@ describe('SheetRow', () => {
     rerender(<SheetRow symbol="*" title="Shield" mark="reaction" />);
     expect(screen.getByRole('img', { name: 'Reaction' })).toBeInTheDocument();
   });
+
+  it('draws the glyph in a green or red ring in ink, whatever colour it brings', () => {
+    render(<><SheetRow symbol={<i>helps</i>} tone="helps" title="Aid" /><SheetRow symbol={<i>harms</i>} tone="harms" title="Bane" /></>);
+    for (const glyph of ['helps', 'harms']) expect(screen.getByText(glyph).parentElement!.className).toContain('[&>*]:text-ink!');
+  });
 });

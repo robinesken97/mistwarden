@@ -54,8 +54,9 @@ export interface SheetRowProps {
 }
 
 const TONE: Record<RingKind, string> = {
-  helps: 'border-ring-help text-ink',
-  harms: 'border-ring-harm text-ink',
+  // Green and red say it: the glyph is ink, a damage type's own colour included.
+  helps: 'border-ring-help text-ink [&>*]:text-ink!',
+  harms: 'border-ring-harm text-ink [&>*]:text-ink!',
   plain: 'border-ring-plain text-ink',
   concentration: 'border-spirit-ink text-spirit-ink',
 };
@@ -63,6 +64,12 @@ const TONE: Record<RingKind, string> = {
 const MARK_LABEL: Record<ActionMark, string> = { bonus: 'Bonus action', reaction: 'Reaction', long: 'Longer casting time' };
 
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
+// The bogen sketches' second line: 8 px on each side of a hairline as tall as the capitals (the app's shared parts line has 8 and 7, 14 px).
+const PARTS = 'library-row-parts -ml-[1.0625rem]! [&>*]:pl-[1.0625rem]! [&>*]:before:left-u8! [&>*]:before:top-0! [&>*]:before:h-full!';
+// A fact's symbol is 1.6 px of line at any size; the sketches draw the casting time's clock thinner, 1.75 units scaled with it.
+const FACT = 'flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5 [&>svg]:[stroke-width:1.6] [&>svg>*]:[vector-effect:non-scaling-stroke] [&>svg.lucide-clock]:[stroke-width:1.75] [&>svg.lucide-clock>*]:[vector-effect:none]';
+// The value's capitals stand where the label's do, which is trimmed and centred on 20 px.
+const VALUE = cn(TRIM, 'block supports-[text-box:trim-both_cap_alphabetic]:py-[calc((1.25rem-1cap)/2)]');
 
 /** The row's one button: 72 px wide, 44 high (sketch .btn.w). */
 export function SheetRowButton({ className, ...rest }: ButtonProps) {
@@ -108,7 +115,7 @@ export default function SheetRow({ symbol, tone, mark, title, parts, dice, trail
         ) : title}
         line={parts?.length || dice ? (
           <>
-            {!!parts?.length && <span className="library-row-parts">{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
+            {!!parts?.length && <span className={PARTS}>{parts.map((part, i) => <span key={i}>{part}</span>)}</span>}
             {dice && <span className="mt-2.5 block text-ink">{dice}</span>}
           </>
         ) : undefined}
@@ -128,8 +135,8 @@ function Details({ id, details: { school, facts, text, higher, source } }: { id:
         <dl className="mb-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
           {facts.map((fact) => (
             <Fragment key={fact.label}>
-              <dt className="flex h-5 items-center gap-1.5 whitespace-nowrap text-ink-muted [&>svg]:size-3.5 [&>svg]:[stroke-width:1.6] [&>svg>*]:[vector-effect:non-scaling-stroke]">{fact.icon}<span className={TRIM}>{fact.label}</span></dt>
-              <dd className="text-ink">{fact.value}</dd>
+              <dt className={FACT}>{fact.icon}<span className={TRIM}>{fact.label}</span></dt>
+              <dd className="text-ink"><span className={VALUE}>{fact.value}</span></dd>
             </Fragment>
           ))}
         </dl>

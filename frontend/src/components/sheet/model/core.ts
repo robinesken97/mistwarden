@@ -5,11 +5,14 @@
  * derivations are private there); the old view goes when the new sheet is mounted.
  */
 
+import { isDead, isDying } from '@/components/character/useDeathActions';
 import { heldForm, withForm } from '@/components/character-sheets/fifth-edition/sheetForm';
 import type { SheetProps } from '../types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { EffectView } from '@/types/effects';
+import { conditionKey } from '@/utils/conditions';
 import { inspirationCount } from '@/utils/inspiration';
+import { deathSaveStatus } from '@/utils/rules/hitPoints';
 import {
   conditionsOnRollsMode,
   equipSlotsMode,
@@ -38,8 +41,22 @@ export interface Modifiers {
   leftOut: (on: RollSelector) => string[];
   /** The dice the effects add to these targets ("+1d4" of Bless), empty where none. */
   bonusDice: (...targets: StatTarget[]) => string;
-  /** The character's conditions and its token's. */
+  /** The character's conditions and its token's, one of each, with Unconscious while dying or stable. */
   conditions: string[];
+}
+
+/**
+ * The sheet's and the token's conditions as one list: the token holds a copy of the sheet's (backend
+ * utils/sheetConditions.ts), capitalised where the sheet's are not. Exhausted is left to the exhaustion level.
+ */
+function oneOfEach(names: unknown[], leveled: boolean): string[] {
+  const out = new Map<string, string>();
+  for (const name of names) {
+    if (typeof name !== 'string') continue;
+    const key = conditionKey(name);
+    if (key && !(leveled && key === 'exhausted') && !out.has(key)) out.set(key, name.trim().charAt(0).toUpperCase() + name.trim().slice(1));
+  }
+  return [...out.values()];
 }
 
 export function sheetCore({ character, form: formView, rollRules, trackEncumbrance = true }: CoreProps, tableEffects: EffectView[], ownShown = false) {
@@ -53,6 +70,11 @@ export function sheetCore({ character, form: formView, rollRules, trackEncumbran
   const exhaustionRule = exhaustionRuleOf(rollRules?.rules);
   const tableRules = tableRulesOf(rollRules?.rules);
   const strengthScore = typeof data.stats?.strength?.score === 'number' ? sheetAbilityScore(data, 'strength', data.stats.strength.score) : 0;
+  /** Down at 0 hit points; a form has hit points of its own. */
+  const down = form ? undefined
+    : isDead(data) ? 'Dead' as const
+    : isDying(data) ? 'Dying' as const
+    : data.hp?.current === 0 && deathSaveStatus(data.deathSaves).stable ? 'Stable' as const : undefined;
   const loadFeet = held ? 0 : loadSpeedPenalty(tableRules, trackEncumbrance, data.inventory, strengthScore);
   const heavy = !held && heavyLoad(tableRules, trackEncumbrance, data.inventory, strengthScore);
 
@@ -70,7 +92,10 @@ export function sheetCore({ character, form: formView, rollRules, trackEncumbran
   const mods: Modifiers = {
     table, rolled, applied, heldBack, leftOut,
     bonusDice: (...targets) => rollDiceExpression(rollDiceTerms(targets, rolled, data)),
-    conditions: [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? [])],
+    conditions: oneOfEach(
+      [...(data.conditions ?? []), ...(rollRules?.tokenConditions ?? []), ...(down === 'Dying' || down === 'Stable' ? ['Unconscious'] : [])],
+      (data.exhaustionLevel ?? 0) > 0,
+    ),
   };
 
   /** A roll's tooltip text and its hover card lines. */
@@ -87,7 +112,7 @@ export function sheetCore({ character, form: formView, rollRules, trackEncumbran
   /** Inspiration spent for Advantage (2014) goes with the roll it was armed for. */
   const spendsInspiration = (effect: SheetProps['inspirationEffect']) => effect !== 'reroll' && inspirationCount(data.inspiration) > 0;
 
-  return { stored, data, held, form, formView: form ? formView : undefined, onOwnPage, locked, restsOwn, exhaustionRule, tableRules, loadFeet, heavy, mods, byHand, notes, workings, spendsInspiration };
+  return { stored, data, held, form, formView: form ? formView : undefined, onOwnPage, down, locked, restsOwn, exhaustionRule, tableRules, loadFeet, heavy, mods, byHand, notes, workings, spendsInspiration };
 }
 
 export type SheetCore = ReturnType<typeof sheetCore>;
