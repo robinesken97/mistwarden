@@ -102,7 +102,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
       ? <><DiceTerm groups={dice} size={18} tap={false} /><Heart role="img" aria-label="Healing" className={cn(PART, 'mr-0 ml-1 text-success-ink')} /></>
       : <>{each}<DiceTerm groups={dice} size={18} tap={false} /></>);
   }
-  if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />{dc !== undefined && `DC ${dc} `}<AbilityIcon ability={save} size={18} className={PART} />{abilityCode(save)}</>);
+  if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />{dc !== undefined && `DC ${dc}`}<AbilityIcon ability={save} size={18} className={cn(PART, dc !== undefined && 'ml-1.5')} />{abilityCode(save)}</>);
   if (spell.concentration) parts.push(<><StateIcon name="concentrating" size={18} className={cn(PART, 'text-spirit-ink')} />Concentration</>);
   if (running && !prepare) parts.push('Running');
   const touch = reach === 'Touch' || reach === 'Self';
