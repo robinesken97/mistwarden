@@ -51,9 +51,9 @@ function Panel() {
 }
 
 export default function StatSkills() {
-  if (Q.has('panel')) return <main className="min-h-screen bg-canvas text-ink"><Panel /></main>;
+  if (Q.has('panel')) return <main className="min-h-page bg-canvas text-ink"><Panel /></main>;
   return (
-    <main className="flex min-h-screen flex-wrap items-start gap-6 bg-canvas text-ink">
+    <main className="flex min-h-page flex-wrap items-start gap-6 bg-canvas text-ink">
       {WIDTHS.map((width) => <Frame key={width} width={width} />)}
     </main>
   );
