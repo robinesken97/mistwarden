@@ -30,6 +30,7 @@ import { mappingName } from '@/utils/rules/effects';
 import SheetRow, { SheetRowButton } from '../SheetRow';
 import type { TabProps } from '../types';
 import { featureCount, featureHelps, RECHARGE_WORDS } from './rest/model';
+import '@/styles/note-markdown.css';
 
 const HEAD_SYMBOL = { Class: 'class', Subclass: 'class', Species: 'species', Background: 'background', Feat: 'feat' } as const;
 
