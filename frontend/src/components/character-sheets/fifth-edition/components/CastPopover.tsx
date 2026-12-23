@@ -65,7 +65,7 @@ function Floating({ anchor, title, subtitle, symbol, menu, onClose, children }: 
       {/* A press beside the window only closes it: it never reaches a Cast button under it. */}
       <div aria-hidden="true" data-cast-backdrop="" className="fixed inset-0 z-100" onClick={onClose} />
       <div ref={panel} role="dialog" aria-label={title}
-        className={cn('fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', menu ? 'w-max p-1.5' : 'w-[22rem] p-u16')}>
+        className={cn('fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', menu ? 'w-max p-1.5 has-[[role=radiogroup]]:p-1' : 'w-[22rem] p-u16')}>
         {!menu && <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'mb-u16')}><DialogHeading icon={headIcon(symbol)} title={title} subtitle={subtitle} /></div>}
         {children}
       </div>

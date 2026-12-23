@@ -9,9 +9,14 @@ import type { SheetLive } from '@/components/character-sheets/fifth-edition/shee
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import SheetRow from '@/components/sheet/SheetRow';
 import DiceTerm from '@/components/ui/DiceTerm';
+import { queryKeys } from '@/hooks/queries';
 import { queryClient } from '@/lib/queryClient';
 import part from '@/pages/dev/sheet/spells';
+import api from '@/services/api';
 import type { Character } from '@/types';
+import type { FifthEditionCharacterData } from '@/types/game-systems';
+import type { SpellSummary } from '@/types/spells';
+import { addLibrarySpells, removeSpell } from '@/utils/sheetSpells';
 import Sheet from '../../Sheet';
 
 const live = (over: Partial<SheetLive> = {}): SheetLive => ({
@@ -348,5 +353,97 @@ describe('the last round', () => {
     await open(caster('sp-paladin'), { live: live() });
     const trail = button('Cast Find Steed').closest('.row-trail')!;
     expect(trail.closest('[data-row-item]')!.innerHTML).not.toContain('opacity-[.42]');
+  });
+});
+
+/** The sheet a `changeSpells` call makes of the character's own. */
+const changed = (l: SheetLive, character: Character) => vi.mocked(l.changeSpells!).mock.lastCall![0](character.data as FifthEditionCharacterData);
+const names = (sheet: FifthEditionCharacterData) => sheet.spellcasting!.spells!.map((s) => s.name);
+
+describe('adding and removing spells', () => {
+  it('removes after a second press, and only the row that was tapped', async () => {
+    const l = live({ changeSpells: vi.fn() });
+    const aldric = caster('sp-paladin');
+    await open(aldric, { live: l });
+    await userEvent.click(button('Cure Wounds'));
+    await userEvent.click(button('Remove Cure Wounds'));
+    expect(l.changeSpells).not.toHaveBeenCalled();
+    await userEvent.click(button('Confirm removing Cure Wounds'));
+    const before = names(aldric.data as FifthEditionCharacterData);
+    expect(names(changed(l, aldric))).toEqual(before.filter((n) => n !== 'Cure Wounds'));
+  });
+
+  it('refuses a row that moved, keeps what someone else added, and leaves a running concentration', () => {
+    const sheet = caster('sp-paladin').data as FifthEditionCharacterData;
+    const at = names(sheet).indexOf('Bless');
+    expect(() => removeSpell(sheet, at + 1, 'Bless')).toThrow('changed meanwhile');
+    // The DM added a spell while the player removed one: applied to what is stored now, both count.
+    const stored = addLibrarySpells(sheet, [{ id: 'new', name: 'Guidance', level: 0, school: 'Divination' } as SpellSummary]);
+    const after = removeSpell(stored, at, 'Bless');
+    expect(names(after)).toContain('Guidance');
+    expect(names(after)).not.toContain('Bless');
+    expect(after.concentration).toEqual(sheet.concentration);
+    // An always-prepared row goes the same way; a typed cantrip goes by its name.
+    expect(names(removeSpell(sheet, names(sheet).indexOf('Sanctuary'), 'Sanctuary'))).not.toContain('Sanctuary');
+    const typed = { ...sheet, spellcasting: { ...sheet.spellcasting, cantrips: ['Light', 'Mend'] } };
+    expect(removeSpell(typed, -1, 'Light').spellcasting!.cantrips).toEqual(['Mend']);
+    expect(() => removeSpell(typed, -1, 'Spark')).toThrow('changed meanwhile');
+  });
+
+  it('adds from the library at Done, nothing at Cancel, and no spell twice', async () => {
+    const guidance = { id: 'lib-guidance', name: 'Guidance', level: 0, school: 'Divination', castingTime: '1 action', range: 'Touch' } as SpellSummary;
+    const l = live({ changeSpells: vi.fn() });
+    const aldric = caster('sp-paladin');
+    // The dev page's library plus one spell, put back afterwards: the other tests link their rows to it.
+    const key = queryKeys.campaignSpells(aldric.campaignId!);
+    const stored = queryClient.getQueryData<SpellSummary[]>(key)!;
+    const list = vi.spyOn(api, 'listCampaignSpells').mockResolvedValue([...stored, guidance]);
+    queryClient.setQueryData(key, [...stored, guidance]);
+    await open(aldric, { live: l });
+    await userEvent.click(button('Add spell'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Guidance' }));
+    await userEvent.click(button('Cancel'));
+    expect(l.changeSpells).not.toHaveBeenCalled();
+
+    await userEvent.click(button('Add spell'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Guidance' }));
+    await userEvent.click(button('Add Guidance'));
+    expect(screen.getByText('Guidance is on the sheet already.')).toBeInTheDocument();
+    await userEvent.click(button('Done'));
+    expect(l.changeSpells).toHaveBeenCalledTimes(1);
+    expect(names(changed(l, aldric)).filter((n) => n === 'Guidance')).toHaveLength(1);
+    list.mockRestore();
+    queryClient.setQueryData(key, stored);
+  });
+
+  it('adds by hand where there is no campaign', async () => {
+    const l = live({ changeSpells: vi.fn() });
+    const own = caster('sp-own');
+    await open(own, { live: l });
+    await userEvent.click(button('Add spell'));
+    expect(button('Add')).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('Name'), '  Mage Armor ');
+    await userEvent.click(button('Add'));
+    expect(changed(l, own).spellcasting!.spells).toEqual([{ name: 'Mage Armor', level: 1, prepared: false, ritual: false, concentration: false }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('offers neither to someone who only looks', async () => {
+    await open(caster('sp-view'));
+    expect(screen.queryByRole('button', { name: 'Add spell' })).toBeNull();
+    await userEvent.click(button('Cure Wounds'));
+    expect(screen.queryByRole('button', { name: /^Remove / })).toBeNull();
+  });
+});
+
+describe('Metamagic in the cast menu', () => {
+  it('offers what the sorcerer knows, and casts the picked option at the chosen level', async () => {
+    const l = live();
+    await open(caster('sp-sorcerer'), { live: l });
+    await userEvent.click(button('Cast Burning Hands'));
+    await userEvent.click(screen.getByRole('radio', { name: /^Quickened/ }));
+    expect(screen.getByRole('menu').parentElement).toHaveTextContent('Quickened: cast as a bonus action. Costs 2 of 5 sorcery points.');
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem', { name: /2nd level/ }));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 2, metamagic: ['Quickened Spell'], cost: 'bonus' }));
   });
 });

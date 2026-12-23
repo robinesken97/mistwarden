@@ -85,6 +85,15 @@ const warlock = {
     spell('Hypnotic Pattern', 3, '120 feet', conc('1 minute'), { s: 'I', saveAbility: 'wisdom' }),
   ],
 };
+const sorcerer = {
+  ability: 'charisma',
+  slots: slots(4, 3, 2),
+  spells: [
+    spell('Burning Hands', 1, 'Self', 'Instantaneous', { saveAbility: 'dexterity', damage: '3d6 fire', higherLevel: '1d6' }),
+    spell('Scorching Ray', 2, '120 feet', 'Instantaneous', { attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 }),
+    ...wizard.spells.filter((s) => ['Shield', 'Fireball', 'Counterspell'].includes(s.name)),
+  ],
+};
 spell('Thaumaturgy', 0, '30 feet', 'Up to 1 minute', { s: 'T' });
 spell('Hellish Rebuke', 1, '60 feet', 'Instantaneous', { saveAbility: 'dexterity', damage: '2d10 fire', castingTime: '1 reaction' });
 spell('Darkness', 2, '60 feet', conc('10 minutes'));
@@ -100,7 +109,7 @@ for (const lib of library) {
 }
 
 const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
-const SAVES: Record<string, string[]> = { Paladin: ['wisdom', 'charisma'], Wizard: ['intelligence', 'wisdom'], Warlock: ['wisdom', 'charisma'] };
+const SAVES: Record<string, string[]> = { Paladin: ['wisdom', 'charisma'], Wizard: ['intelligence', 'wisdom'], Warlock: ['wisdom', 'charisma'], Sorcerer: ['constitution', 'charisma'] };
 function caster(id: string, cls: string, level: number, int: number, cha: number, spellcasting: object, more: object = {}): Character {
   const data = {
     characterName: id, class: cls, level, race: 'Human', classes: [{ name: cls, level }], proficiencyBonus: 2 + Math.floor((level - 1) / 4),
@@ -137,6 +146,15 @@ const part: DevPart = {
       id: 'sp-warlock', title: 'A tiefling warlock: pact slots, innate spells, a long name',
       character: caster('Vex', 'Warlock', 5, 10, 16, warlock, { race: 'Tiefling', featuresAndTraits: [{ name: 'Infernal Legacy' }], concentration: { spell: 'Fly', duration: 'Concentration, up to 10 minutes' } }),
     },
+    {
+      id: 'sp-sorcerer', title: 'Nyx, a sorcerer with Metamagic and sorcery points',
+      character: caster('Nyx', 'Sorcerer', 5, 10, 18, sorcerer, {
+        hp: { current: 32, maximum: 32, temporary: 0 },
+        choices: ['quickened spell', 'subtle spell'].map((option) => ({ feature: 'class:sorcerer:metamagic', option })),
+        featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }],
+      }),
+    },
+    { id: 'sp-own', title: 'No campaign: a spell is added by hand', character: { ...caster('Ode', 'Wizard', 1, 16, 10, { ability: 'intelligence', slots: slots(2), spells: [] }), id: 'Own', campaignId: null } },
     { id: 'sp-view', title: 'View only', character: aldric(), props: { onRoll: undefined, live: undefined } },
     { id: 'sp-armor', title: 'A wizard in armour without proficiency', character: caster('Tamsin', 'Wizard', 17, 16, 10, wizard, { proficiencies: { armor: 'Light armor' }, inventory: [{ id: 'mail', name: 'Chain Mail', type: 'armor', quantity: 1, equipped: true }] }) },
     { id: 'sp-empty', title: 'A caster with nothing recorded', character: caster('Ode', 'Wizard', 1, 16, 10, { ability: 'intelligence' }) },

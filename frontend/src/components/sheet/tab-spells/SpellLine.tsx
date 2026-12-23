@@ -21,6 +21,7 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
+import { useAskTwice } from '@/hooks/useAskTwice';
 import api from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import { cn } from '@/utils/cn';
@@ -32,6 +33,7 @@ import { readDamageType, type SourcedModifier } from '@/utils/rules/effects';
 import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
+import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
 import { spellKind } from '@/utils/spellKinds';
 import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
@@ -90,6 +92,8 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const { button, panel, preview, offReason } = useSpellCast({
     spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel: sheet.level ?? 1, campaignId, open, onRollDamage, unprepared,
   });
+  // Asked twice: it is saved at once. A running concentration stays, under its own head (utils/sheetSpells).
+  const remove = useAskTwice(() => live?.changeSpells?.((stored) => removeSpell(stored, row.index, spell.name)));
   const full = useQuery({
     queryKey: ['campaign-spell', campaignId, linked?.id],
     queryFn: () => api.getCampaignSpell(campaignId, linked!.id),
@@ -195,6 +199,12 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
         ? <p className="text-ink-muted">Concentrating on this spell.</p>
         : <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>)}
       <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
+      {live?.changeSpells && !innate && (
+        <SheetRowButton className="w-auto! self-start px-4! text-danger-ink!" onBlur={remove.reset}
+          onClick={remove.press} aria-label={remove.asking ? `Confirm removing ${spell.name}` : `Remove ${spell.name}`}>
+          {remove.asking ? 'Confirm?' : 'Remove'}
+        </SheetRowButton>
+      )}
     </div>
   );
 

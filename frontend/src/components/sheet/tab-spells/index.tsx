@@ -28,6 +28,7 @@ import {
 } from '@/utils/rules/fifthEdition';
 import { arcaneRecovery, levelName, type SlotPool } from '@/utils/sheetMechanics';
 import { classSymbol } from '@/utils/libraryRowContent';
+import { AddSpellRow, AddSpellWindow } from './AddSpell';
 import SpellLine, { ringOf, SpellSymbol } from './SpellLine';
 import { isPreparable, isUnprepared, levelGroups, linkRows, prepareState, spellKey, spellsRows, type SlotPoolCount, type SpellFilter, type SpellsRow } from './model';
 
@@ -82,6 +83,7 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
   /** Prepare mode's choices by spell (spellKey); null outside it. Nothing is saved before Done. */
   const [draft, setDraft] = useState<ReadonlyMap<string, boolean> | null>(null);
   const [recover, setRecover] = useState<SlotPool[]>([]);
+  const [adding, setAdding] = useState(false);
   const castBlockId = useId();
   const formNoteId = useId();
   const campaignId = props.character.campaignId ?? null;
@@ -127,6 +129,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
     if (save) for (const { index, name, on } of state.changes) live?.setPrepared(index, name, on);
     setDraft(null);
   };
+
+  // Only under the whole list: under a filter the new spell might not show.
+  const add = !preparing && filtered === 'all' && live?.changeSpells ? <AddSpellRow sheet={data} onPress={() => setAdding(true)} /> : null;
 
   const line = (row: SpellsRow) => {
     const key = row.innate ? `${row.spell.name} (${row.innate.source})` : `${row.spell.name}#${row.index}`;
@@ -200,17 +205,19 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
         </div>
       )}
 
-      {groups.map((group) => (
+      {groups.map((group, k) => (
         <RowGroup key={group.title} as="div">
           <BlockHeader tone="sub" end={!preparing && group.pools.length ? <Slots level={group.level} pools={group.pools} onMark={live?.markSlot} /> : undefined}>
             {group.title}
           </BlockHeader>
           {group.rows.map(line)}
+          {k === groups.length - 1 && add}
         </RowGroup>
       ))}
       {!preparing && groups.length === 0 && !heldElsewhere && (
         <p className="mt-7 text-center text-sm text-ink-muted">{rows.length ? 'No spell matches.' : 'No spells recorded.'}</p>
       )}
+      {groups.length === 0 && add && <div className="mt-4">{add}</div>}
 
       {!preparing && heldElsewhere && (
         <RowGroup as="div">
@@ -253,6 +260,8 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
             } : undefined} />
         </RowGroup>
       )}
+
+      {adding && live?.changeSpells && <AddSpellWindow sheet={data} campaignId={campaignId} changeSpells={live.changeSpells} onClose={() => setAdding(false)} />}
 
       {preparing && !hidden && (() => {
         const bar = (

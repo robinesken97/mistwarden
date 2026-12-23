@@ -6,6 +6,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useSheetActions } from '../useSheetActions';
+import { addTypedSpell, removeSpell } from '@/utils/sheetSpells';
 
 const mocks = vi.hoisted(() => ({ getCharacter: vi.fn(), updateCharacter: vi.fn() }));
 vi.mock('@/services/api', () => ({ api: { getCharacter: mocks.getCharacter, updateCharacter: mocks.updateCharacter } }));
@@ -486,5 +487,28 @@ describe('a spell with a random table rolls it after the cast line', () => {
     act(() => { void none.hook.result.current.sheetProps.live!.cast(cast('Confusion', 4)); });
     await flush();
     expect(none.logLine).toHaveBeenLastCalledWith(expect.stringContaining('d10: 1 moves'));
+  });
+});
+
+describe('adding and removing a spell while someone else saves', () => {
+  const row = (name: string) => ({ name, level: 1, prepared: false, ritual: false, concentration: false });
+  const book = (...names: string[]) => sheet({ spellcasting: { slots: {}, spells: names.map(row) } as never });
+  const names = (data: FifthEditionCharacterData) => data.spellcasting!.spells!.map((s) => s.name);
+
+  it('applies both changes: the spell is added again on the fresh sheet after a 409', async () => {
+    const { hook, srv } = setup({ data: book('Shield') });
+    mocks.updateCharacter.mockImplementationOnce(async () => { srv.bump(book('Shield', 'Sleep')); throw Object.assign(new Error('stale'), { response: { status: 409 } }); });
+    act(() => hook.result.current.sheetProps.live!.changeSpells!((data) => addTypedSpell(data, 'Aid', 2)));
+    await flush();
+    expect(mocks.updateCharacter).toHaveBeenCalledTimes(2);
+    expect(names(srv.data())).toEqual(['Shield', 'Sleep', 'Aid']);
+  });
+  it('removes nothing where the row moved meanwhile', async () => {
+    const { hook, srv } = setup({ data: book('Shield', 'Aid') });
+    srv.bump(book('Sleep', 'Shield', 'Aid'));
+    act(() => hook.result.current.sheetProps.live!.changeSpells!((data) => removeSpell(data, 1, 'Aid')));
+    await flush();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    expect(names(srv.data())).toEqual(['Sleep', 'Shield', 'Aid']);
   });
 });

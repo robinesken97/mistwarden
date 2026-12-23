@@ -15,9 +15,11 @@ export interface CastRow {
   /** `symbol` stands before the words (healing), `after` behind them (dice: their damage type). */
   what: { symbol?: React.ReactNode; after?: React.ReactNode; text: React.ReactNode } | null;
   left: string;
+  /** Why the row cannot be pressed with what is picked over the menu (a Metamagic option that does not fit it). */
+  off?: string;
 }
 
-export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoose }: { name: string; /** What a row does with it. */ verb?: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; /** Under the rows, in their columns (a subgrid of them). */ foot?: React.ReactNode; onChoose: (choice: CastRow['choice']) => void }) {
+export default function CastMenu({ name, verb = 'Cast', head, note, rows, foot, onChoose }: { name: string; /** Over the menu, outside it: a choice for all rows. */ head?: React.ReactNode; /** What a row does with it. */ verb?: string; /** A line over the rows: why a press on the row does not cast at once. */ note?: string; rows: CastRow[]; /** Under the rows, in their columns (a subgrid of them). */ foot?: React.ReactNode; onChoose: (choice: CastRow['choice']) => void }) {
   const noteId = useId();
   // Columns only for what some row has: a symbol keeps its own, beside the words, so every symbol stands on one line down the menu. The words
   // stay on the middle (a track as wide as the symbol's mirrors it), the two 1fr tracks take the room of the phone sheet.
@@ -47,20 +49,22 @@ export default function CastMenu({ name, verb = 'Cast', note, rows, foot, onChoo
   };
   return (
     <>
+      {head}
       {/* 24 px of ink to the first row's words. */}
       {note && <p id={noteId} className={cn('px-3 pt-3 pb-2 text-sm text-warning-ink max-sm:px-0', CAP)}>{note}</p>}
       {/* One set of columns for every row (subgrid), so levels, values and counts line up down the menu; the empty outer tracks are the rows' insets. */}
       <div ref={columns}
         // In the phone sheet the row text stands on the head's lines, and the fill reaches past them. Without a note the first row's words stand 24 px of ink under the head.
-        className={cn('grid gap-x-1.5 max-sm:-mx-3', !note && 'max-sm:-mt-u16', symbols ? 'grid-cols-[0_auto_1fr_1.25rem_auto_1.25rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
+        className={cn('grid gap-x-1.5 max-sm:-mx-3', !note && !head && 'max-sm:-mt-u16', symbols ? 'grid-cols-[0_auto_1fr_1.25rem_auto_1.25rem_1fr_auto_0]' : 'grid-cols-[0_auto_1fr_auto_0]')}>
         <div ref={list} role="menu" aria-label={`${verb} ${name}`} aria-describedby={note ? noteId : undefined} data-cast-menu="" onKeyDown={onKeyDown} className="col-span-full grid grid-cols-subgrid">
         {rows.map((row, i) => {
           // "1st level": the ordinal stands in a slot of its own width; "Ritual" is one word.
           const [ordinal, word] = row.label.split(' ');
           return (
           <button key={row.choice} type="button" role="menuitem" data-autofocus={i === 0 || undefined} data-cast-row={row.choice} style={{ '--flipped': -i } as React.CSSProperties}
-            onClick={() => onChoose(row.choice)}
-            className="relative col-span-full grid min-h-11 cursor-pointer before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-hairline first:before:hidden [[data-side=top]_&]:first:before:block [[data-side=top]_&]:last:before:hidden select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) [[data-side=top]_&]:[order:var(--flipped)]">
+            // Not `disabled`: the arrows and a screen reader still reach it, and hear why.
+            aria-disabled={row.off ? true : undefined} title={row.off} onClick={() => { if (!row.off) onChoose(row.choice); }}
+            className="relative col-span-full grid min-h-11 cursor-pointer aria-disabled:cursor-default aria-disabled:opacity-[.42] aria-disabled:hover:bg-transparent before:absolute before:inset-x-3 before:top-0 before:h-px before:bg-hairline first:before:hidden [[data-side=top]_&]:first:before:block [[data-side=top]_&]:last:before:hidden select-none grid-cols-subgrid items-center rounded-lg py-1.5 text-base outline-none hover:bg-ink/[.08] focus-visible:bg-ink/[.08] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--sheet-accent) [[data-side=top]_&]:[order:var(--flipped)]">
             {/* The slot is as wide as "2nd", the widest ordinal in every theme font (the hidden line over it), so "level" starts on one x. */}
             <span className={cn('col-start-2 mx-1.5 text-start whitespace-nowrap lining-nums tabular-nums', CAP)}>{word ? <><span className="inline-block before:invisible before:block before:h-0 before:content-['2nd']">{ordinal}</span> {word}</> : row.label}</span>
             {symbols && <span className="col-start-4 flex justify-center text-ink-secondary">{row.what?.symbol}</span>}

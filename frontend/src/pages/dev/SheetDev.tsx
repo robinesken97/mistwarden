@@ -128,6 +128,10 @@ export default function SheetDev() {
     if (tab) document.querySelectorAll<HTMLElement>(`[id$="-tab-${tab}"]`).forEach((el) => el.click());
     const open = Q.get('open');
     if (open) setTimeout(() => document.querySelectorAll<HTMLElement>('[data-row-item] button[aria-expanded="false"]').forEach((el) => { if (el.textContent === open) el.click(); }));
+    // The cast menu, open with a Metamagic option picked (?cast=Fireball&pick=Quickened), after the time a new window takes no press.
+    const cast = Q.get('cast'), pick = Q.get('pick');
+    if (cast) setTimeout(() => document.querySelector<HTMLElement>(`[aria-label="Cast ${cast}"]`)?.click());
+    if (pick) setTimeout(() => document.querySelectorAll<HTMLElement>('[role="radio"]').forEach((el) => { if (el.textContent?.startsWith(pick)) el.click(); }), 500);
     setReady(true);
   }, []);
   return (

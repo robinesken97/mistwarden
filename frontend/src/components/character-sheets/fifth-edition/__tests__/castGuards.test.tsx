@@ -31,6 +31,8 @@ const tap = (on: Element) => fireEvent.click(on, { detail: 1 });
 /** Long enough for what has just appeared to take presses. */
 const pause = () => vi.setSystemTime(Date.now() + 400);
 const settled = () => act(async () => {});
+/** An option of the Metamagic segments over the cast menu, or "None". */
+const meta = (name: string) => screen.getByRole('radio', { name: new RegExp(`^${name}`) });
 
 describe('cast guards', () => {
   // Only the clock is faked: what has just appeared takes no press until it is moved on.
@@ -88,7 +90,7 @@ describe('cast guards', () => {
     expect(l.cast).toHaveBeenCalledTimes(2);
   });
 
-  it('a ritual is not offered Quickened Spell', async () => {
+  it('the ritual row is off while Quickened Spell is picked', async () => {
     const l = live();
     const sorcerer = caster([{ name: 'Detect Magic', level: 1, prepared: true, ritual: true, concentration: false, castingTime: '1 action' }], {
       choices: [{ feature: 'class:sorcerer:metamagic', option: 'quickened spell' }],
@@ -97,14 +99,16 @@ describe('cast guards', () => {
     await open(sorcerer, l);
     tap(castButton('Detect Magic'));
     pause();
-    tap(row(1));
-    expect(within(picker()).getByRole('button', { name: 'Quickened Spell' })).toBeInTheDocument();
-    pause();
-    tap(screen.getByRole('button', { name: 'Back' }));
-    pause();
+    tap(meta('Quickened'));
+    expect(row('ritual')).toHaveAttribute('aria-disabled', 'true');
+    expect(row('ritual')).toHaveAttribute('title', 'Quickened Spell needs a casting time of 1 action.');
     tap(row('ritual'));
-    expect(picker()).toBeNull();
-    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ ritual: true, slotLevel: null }));
+    expect(l.cast).not.toHaveBeenCalled();
+    expect(screen.getByRole('menu', { name: 'Cast Detect Magic' })).toBeInTheDocument();
+    tap(meta('None'));
+    tap(row('ritual'));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ ritual: true, slotLevel: null, spend: false }));
+    expect((l.cast as ReturnType<typeof vi.fn>).mock.calls[0][0].metamagic).toBeUndefined();
   });
 
   it.each([
@@ -158,10 +162,10 @@ describe('cast guards', () => {
     }, { '1': { total: 2, expended: 0 } });
     await open(sorcerer, l);
     await userEvent.click(castButton('Detect Magic'));
+    await userEvent.click(meta('Extended'));
     await userEvent.click(row('ritual'));
-    await userEvent.click(within(picker()).getByRole('button', { name: 'Extended Spell' }));
-    expect(picker()).not.toHaveTextContent('Empowered Spell may join');
-    await userEvent.click(within(picker()).getByRole('button', { name: 'Cast' }));
+    // Picked over the menu, it is not asked again: the row casts.
+    expect(picker()).toBeNull();
     expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ ritual: true, slotLevel: null, spend: true, metamagic: ['Extended Spell'] }));
   });
 
@@ -179,13 +183,14 @@ describe('cast guards', () => {
   it('the window is headed by the spell and the level, and says which slot goes and what is left', async () => {
     settle.ms = 0;
     const l = live();
-    const sorcerer = caster([fireball], { choices: [{ feature: 'class:sorcerer:metamagic', option: 'subtle spell' }], featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }] });
+    // One level: no menu, so Metamagic is asked in the window as before.
+    const sorcerer = caster([fireball], { choices: [{ feature: 'class:sorcerer:metamagic', option: 'subtle spell' }], featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }] }, { '3': { total: 2, expended: 0 } });
     await open(sorcerer, l);
     await userEvent.click(castButton());
-    await userEvent.click(row(4));
+    expect(within(picker()).getByRole('button', { name: 'Subtle Spell' })).toBeInTheDocument();
     const window = screen.getByRole('dialog', { name: 'Cast Fireball' });
     expect(within(window).getByRole('heading', { name: 'Cast Fireball' })).toBeInTheDocument();
-    expect(within(window).getByText('4th level')).toBeInTheDocument();
-    expect(picker()).toHaveTextContent('Spends one 4th-level slot of 1. Automation, Spell slots on cast.');
+    expect(within(window).getByText('3rd level')).toBeInTheDocument();
+    expect(picker()).toHaveTextContent('Spends one 3rd-level slot of 2. Automation, Spell slots on cast.');
   });
 });

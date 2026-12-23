@@ -26,13 +26,15 @@ import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevel
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
 import { NO_DAMAGE_ON_CAST, damageAddsUp, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
+import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import {
-  extendedDuration, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable,
+  METAMAGIC, namedLeft, metamagicCost, extendedDuration, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable,
   spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
 } from '@/utils/rules/effects';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
+import { cn } from '@/utils/cn';
 import { CAP } from '../sheetStyle';
 import { sheetRoll, type SheetRollHandler } from '../../useSheetRolls';
 import type { CastRequest, SheetLive } from '../sheetLive';
@@ -73,6 +75,13 @@ interface Flow { choice: Choice; step: Step | 'menu'; spend?: boolean }
 const SHORT_TEXT = 90;
 /** Not offered: their effect exists only in `combat.request`, which the sheet does not send, so the points would buy nothing. Back with target picking. */
 const NEEDS_TARGETS: ReadonlySet<Metamagic> = new Set<Metamagic>(['Careful Spell', 'Empowered Spell', 'Heightened Spell', 'Twinned Spell']);
+/** What an option does, for the line under the cast menu; only the ones offered (NEEDS_TARGETS). */
+const METAMAGIC_DOES: Partial<Record<Metamagic, string>> = {
+  'Distant Spell': 'twice the range, touch becomes 30 feet',
+  'Extended Spell': 'lasts twice as long',
+  'Quickened Spell': 'cast as a bonus action',
+  'Subtle Spell': 'no words or gestures',
+};
 const slotLevelOf = (choice: Choice) => (typeof choice === 'number' ? choice : null);
 
 const signed = (n: number) => `${n < 0 ? '-' : '+'}${Math.abs(n)}`;
@@ -428,10 +437,17 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
 
   // Casting options (castingOptions.ts): the sheet's Metamagic that fits the spell at this level, and Overchannel; only fitting ones are offered.
+  // A ritual takes 10 minutes more, so it is no casting time of 1 action (nothing for Quickened Spell).
+  const factsAt = (choice: Choice): CastFacts => ({ level: slotLevelOf(choice) ?? spell.level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area });
+  /** Why the sorcery points do not pay for these options; null where they do. */
+  const pointsShort = (options: readonly Metamagic[], level: number) => {
+    const cost = metamagicTotal(options, level);
+    const spent = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, cost, sheet) : null;
+    return spent && 'problem' in spent ? `${spent.problem}.` : null;
+  };
   const castingOptions = (choice: Choice) => {
     const level = slotLevelOf(choice) ?? spell.level;
-    // A ritual takes 10 minutes more, so it is no casting time of 1 action (nothing for Quickened Spell).
-    const facts: CastFacts = { level, range: linked?.range ?? spell.range, duration, castingTime: choice === 'ritual' ? null : castingTime, save: !!linked?.saveAbility, damage: !!linked?.damage, area: !!linked?.area };
+    const facts = factsAt(choice);
     const fitting = !slotless && sheet ? knownMetamagic(sheet).filter((o) => !NEEDS_TARGETS.has(o) && !metamagicProblem(o, facts)) : [];
     const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { level, damage: !!linked?.damage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
@@ -447,7 +463,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const { fitting, overchannels } = castingOptions(choice);
     const heal = healAt(slotLevelOf(choice));
     // Healing that does not roll with the cast is rolled here; the one that does asks only about healing oneself too.
-    return fitting.length > 0 || overchannels || (!!heal && (!auto || heal.selfTerms.length > 0));
+    // With a menu, Metamagic is picked over its rows and not asked again.
+    return (!hasMenu && fitting.length > 0) || overchannels || (!!heal && (!auto || heal.selfTerms.length > 0));
   };
   const finish = (choice: Choice, spend: boolean | undefined, keep: boolean, effect = true) => {
     // Only what is still offered at the level chosen goes with the cast (a pill hidden by a later choice is not sent).
@@ -535,8 +552,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
 
   const questions = (step: Step, choice: Choice) => {
     const { level, fitting, overchannels, picked, overchanneled } = castingOptions(choice);
-    const cost = metamagicTotal(picked, level);
-    const spent = sheet && cost > 0 ? namedCostAfter(collectSheetFeatures(sheet), SORCERY_POINTS, cost, sheet) : null;
+    const asked = hasMenu ? [] : fitting;
+    const cost = hasMenu ? 0 : metamagicTotal(picked, level);
     const selfDice = overchanneled ? overchannelSelfDamage(level, sheet?.overchannelUsed ?? 0) : null;
     const freeHere = free.find((slot) => slot.level === choice)?.left ?? 0;
     const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice));
@@ -545,20 +562,54 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
         // The pact slots go first, so where there are some the count is theirs.
         left={pactLeft(level) || freeHere}
         heal={step === 'options' ? healAt(slotLevelOf(choice)) : null}
-        options={step === 'options' && (fitting.length > 0 || overchannels) ? {
-          fitting, picked, overchannels, overchannel,
+        options={step === 'options' && (asked.length > 0 || overchannels) ? {
+          fitting: asked, picked, overchannels, overchannel,
           // One option per cast (Empowered Spell, the one that may join another, is not offered here).
           onToggle: (o) => setMetamagic((on) => (on.includes(o) ? [] : [o])),
           onOverchannel: () => setOverchannel((on) => !on),
           hint: [
-            fitting.length > 0 && 'One Metamagic option per spell.',
-            cost > 0 && (spent && 'problem' in spent ? `${spent.problem}.` : `Costs ${cost} sorcery point${cost === 1 ? '' : 's'}.`),
+            asked.length > 0 && 'One Metamagic option per spell.',
+            cost > 0 && (pointsShort(picked, level) ?? `Costs ${cost} sorcery point${cost === 1 ? '' : 's'}.`),
             overchanneled && (selfDice ? `Most damage. You take ${selfDice} necrotic damage.` : 'Most damage. The first use after a long rest does not hurt you.'),
           ].filter(Boolean).join(' '),
         } : null}
         healsOther={healsOther} onHealsOther={setHealsOther} onRollDamage={onRollDamage}
         back={before ? { label: 'Back', go: () => setFlow({ choice, step: before }) } : hasMenu ? { label: 'Back', go: toMenu } : { label: 'Cancel', go: close }}
         onAnswer={(answer) => (answer?.effect === false ? finish(choice, flow?.spend, false, false) : advance(choice, step, answer?.spend ?? flow?.spend, answer?.keep))} />
+    );
+  };
+
+  // The menu of levels, Metamagic over it (Robin 22.12.): every option that fits some row, and a row the pick does not fit is off.
+  const menu = () => {
+    const list = rows();
+    const offered = METAMAGIC.filter((o) => list.some((row) => castingOptions(row.choice).fitting.includes(o)));
+    const pick = offered.find((o) => metamagic.includes(o));
+    const short = pick ? pointsShort([pick], spell.level) : null;
+    const left = sheet && offered.length ? namedLeft(collectSheetFeatures(sheet), SORCERY_POINTS, sheet) : undefined;
+    const offAt = (choice: CastRow['choice']) => {
+      if (!pick) return undefined;
+      const problem = metamagicProblem(pick, factsAt(choice));
+      if (problem) return `${problem}.`;
+      // Too few points refuse the cast where it would spend them; a slot asked about or kept by hand may still be logged.
+      return short && (mode === 'spend' || (choice === 'ritual' && mode === 'ask')) ? short : undefined;
+    };
+    return (
+      <CastMenu name={spell.name} note={unprepared ? 'Not prepared.' : undefined} rows={list.map((row) => ({ ...row, off: offAt(row.choice) }))} onChoose={(choice) => advance(choice, null)}
+        head={offered.length > 0 && (
+          <ChoiceSegments<Metamagic | 'none'> label="Metamagic" hideLabel fit value={pick ?? 'none'} onChange={(o) => setMetamagic(o === 'none' ? [] : [o])}
+            chosenClass={Object.fromEntries(['none', ...offered].map((o) => [o, 'bg-brand-ink/22 font-semibold text-ink']))}
+            // 288 px of menu at the button (sketch bogen-offen 4-zauber A), the segments 44 high.
+            className="mb-1 sm:min-w-[17.375rem] [&_[role=radio]]:h-10! [&_[role=radio]]:px-2! [&_[role=radio]]:font-semibold"
+            options={[['none', 'None'], ...offered.map((o) => [o, <>{o.replace(' Spell', '')} <span className="ml-1 text-ink-muted">{metamagicCost(o, spell.level)}</span></>] as const)]} />
+        )}
+        foot={offered.length > 0 && (
+          // No width of its own: the sentence wraps in the menu's width and never widens it.
+          <p role="status" className={cn('col-span-full w-0 min-w-full px-3 pt-2 pb-2.5 text-sm leading-5 text-ink-muted', CAP)}>
+            {pick
+              ? `${pick.replace(' Spell', '')}: ${METAMAGIC_DOES[pick]}. ${short ?? `Costs ${metamagicCost(pick, spell.level)}${left === undefined ? '' : ` of ${left}`} sorcery point${(left ?? metamagicCost(pick, spell.level)) === 1 ? '' : 's'}.`}`
+              : `One Metamagic option per spell.${left === undefined ? '' : ` ${left} sorcery point${left === 1 ? '' : 's'} left.`}`}
+          </p>
+        )} />
     );
   };
 
@@ -577,7 +628,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
       {live && at && (
         <CastPopover anchor={trigger} title={`Cast ${spell.name}`} symbol={spellSymbol({ ...spell, ...linked, school: linked?.school ?? spell.school })} menu={at.step === 'menu'} shows={at.step} onClose={close}
           subtitle={at.step === 'menu' ? undefined : at.choice === 'ritual' ? 'Ritual' : spell.level === 0 ? 'Cantrip' : levelName(slotLevelOf(at.choice) ?? innate?.level ?? spell.level)}>
-          {at.step === 'menu' ? <CastMenu name={spell.name} note={unprepared ? 'Not prepared.' : undefined} rows={rows()} onChoose={(choice) => advance(choice, null)} /> : questions(at.step, at.choice)}
+          {at.step === 'menu' ? menu() : questions(at.step, at.choice)}
         </CastPopover>
       )}
     </>
