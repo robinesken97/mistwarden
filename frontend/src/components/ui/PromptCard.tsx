@@ -95,7 +95,7 @@ function PromptHead({ icon, title, countdown, lead, name, folded, onOpen }: Pick
           {folded && <p id={`${id}-lead`} className={cn('m-0 mt-3 text-sm leading-5 text-ink-muted [&_*]:font-normal [&_*]:text-ink-muted', CAP)}>{lead}</p>}
         </div>
         {countdown && <Countdown id={`${id}-time`} {...countdown} />}
-        {folded && <ChevronRight aria-hidden="true" className="size-5 shrink-0 text-ink-secondary" />}
+        {folded && <ChevronRight aria-hidden="true" className="-ml-1 size-5 shrink-0 text-ink-secondary" />}
       </div>
       {folded && (
         <>

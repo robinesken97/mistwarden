@@ -34,7 +34,7 @@ import TokenRoster from '@/components/campaign/TokenRoster';
 import MapCanvas from '@/components/campaign/MapCanvas';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
-import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import { TableCharacterNotices, TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
 import { useToast } from '@/contexts/ToastContext';
 import { TableTurnPrompts } from '@/components/campaign/TurnPrompts';
 import { api } from '@/services/api';
@@ -110,7 +110,8 @@ const SOCKET = new Proxy({}, {
 const stub = api as unknown as Record<string, unknown>;
 stub.getDiceRolls = async () => ({ rolls: [] });
 stub.listDiceMacros = async () => ({ macros: [] });
-stub.getCharacter = async () => ({ character: { id: 'char-aria', data: { inspiration: false }, updatedAt: '' } });
+// ?conc=1: Aria is concentrating and owes the save, so the table asks for it.
+stub.getCharacter = async () => ({ character: { id: 'char-aria', name: 'Aria', userId: 'p1', gameSystem: 'FIFTH_EDITION', data: { inspiration: false, ...(Q.has('conc') && { concentration: { spell: 'Bless', pendingSaves: [{ dc: 10, damage: 9 }] } }) }, updatedAt: '' } });
 
 // The reads the panels make that panelHarness's server does not answer yet.
 const ROSTER = [
@@ -256,6 +257,7 @@ function Inner() {
         </TableHosts>
       </SpellAreaCampaign.Provider>
       <TableNoticeHost />
+      {Q.has('conc') && <WebSocketContext.Provider value={bus as never}><TableCharacterNotices userId="p1" mine={new Set(['char-aria'])} isGm={false} /></WebSocketContext.Provider>}
       <TableTurnPrompts userId="dm" isGm automation={campaign.automation} />
     </div>
   );
