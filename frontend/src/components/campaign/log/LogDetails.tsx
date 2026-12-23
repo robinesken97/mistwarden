@@ -8,6 +8,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { Crosshair, Heart, Swords } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
+import { CONSEQUENCE_MARKS } from '@/components/ui/ConsequenceMark';
 import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import DiceTerm from '@/components/ui/DiceTerm';
 import ElementIcon from '@/components/ui/ElementIcon';
@@ -59,6 +60,9 @@ function noteText(note: LogNote): ReactNode {
         ? <>{article} <Condition name={note.reason} /> creature automatically fails <Ability ability="strength" /> and <Ability ability="dexterity" /> saves.</>
         : <>A hit from within 5 feet of {article.toLowerCase()} <Condition name={note.reason} /> creature is automatically a critical hit.</>;
     }
+    // Words alone for now: its symbols come with the drawing of the stream.
+    case 'took':
+      return `${note.rolled !== null && note.rolled !== note.amount ? `${note.rolled} rolled, takes` : 'Takes'} ${note.amount}${note.down ? (note.down === 'killed' ? ' and dies' : ' and goes down') : ''}${note.marks.length > 0 ? `: ${note.marks.map((mark) => (mark === 'half' ? 'half' : CONSEQUENCE_MARKS[mark].word)).join(', ')}` : ''}.`;
     case 'notConfirmed':
       return 'No critical hit: the rules found no reason for one.';
     case 'passedBy':

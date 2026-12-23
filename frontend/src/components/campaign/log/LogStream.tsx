@@ -11,15 +11,9 @@ import DamageTypeIcon, { damageTypeName } from '@/components/ui/DamageTypeIcon';
 import { useMinuteClock } from '@/hooks/useMinuteClock';
 import { cn } from '@/utils/cn';
 import LogRow, { Name, Status } from './LogRow';
+import { logTime } from './logTime';
 import type { LogBlock, LogEntry, LogGroup, LogSum, LogTurnHead } from './model';
 import { CAP, Cut, Hidden, LogRing } from './parts';
-
-/** As the approved log: how long ago within the hour, else the clock. `formatRelativeTime` writes "31m ago" or "31 minutes ago", not the sketch's "31 min ago". */
-function time(iso: string) {
-  const minutes = Math.floor((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes >= 0 && minutes < 60) return minutes < 1 ? 'just now' : `${minutes} min ago`;
-  return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-}
 
 function RoundHead({ round }: { round: number | null }) {
   return (
@@ -67,7 +61,7 @@ function TurnHead({ head }: { head: LogTurnHead }) {
           <span className={CAP}>DM only</span>
         </span>
       )}
-      <time dateTime={head.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{time(head.at)}</time>
+      <time dateTime={head.at} className={cn(CAP, 'ml-auto text-sm whitespace-nowrap text-ink-muted lining-nums')}>{logTime(head.at)}</time>
     </header>
   );
 }
@@ -145,6 +139,7 @@ export default function LogStream({ blocks, defaultOpen }: { blocks: readonly Lo
     <div className="@container/log [-webkit-font-smoothing:auto] [&_[data-dice-term]]:[font-variant-numeric:lining-nums]!">
       {blocks.map((block, i) => {
         if (block.kind === 'round') return <RoundHead key={block.key} round={block.round} />;
+        if (block.kind !== 'group') return null; // messages are not drawn yet
         return <Group key={block.key} group={block} open={open} onToggle={toggle} first={i === 0} afterRound={blocks[i - 1]?.kind === 'round'} />;
       })}
     </div>

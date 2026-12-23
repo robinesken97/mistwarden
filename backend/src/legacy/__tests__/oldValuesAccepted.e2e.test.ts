@@ -127,7 +127,8 @@ describe('a game system named by its old value', () => {
     const listed = await gm.get(`/api/campaigns/${campaignId}/creatures`).query({ gameSystem: old });
     expect(listed.status).toBe(200);
     expect(listed.body.creatures.map((c: { id: string }) => c.id)).toContain(made.body.id);
-    expect(new Set(listed.body.creatures.map((c: { gameSystem: string }) => c.gameSystem))).toEqual(new Set([now]));
+    // The list also holds creatures of no system (routes/creatures.ts), and another file's shared one may still be there: none of another system.
+    expect(listed.body.creatures.filter((c: { gameSystem: string | null }) => c.gameSystem !== null && c.gameSystem !== now)).toEqual([]);
   });
 });
 
