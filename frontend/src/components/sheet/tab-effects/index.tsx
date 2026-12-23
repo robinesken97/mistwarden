@@ -48,6 +48,8 @@ function SpellGlyph({ spec: { icon: Icon, src, damage } }: { spec: SpellSymbolSp
 }
 
 // A symbol in the second line: on the words' line, so it never moves their baseline.
+// shortcut: an opened first row keeps 16 px under its group head; this belongs in SheetRow, closed to this package.
+const GROUP = '[&>.group-head+[data-row-item].bg-fill-on]:mt-4';
 const IN_LINE = 'mr-1 inline size-4.5 align-[-0.28rem] [stroke-width:1.6]';
 
 const summaryParts = (summary: Summary[]): ReactNode[] => summary.map(({ heart, text, dice }) => (dice
@@ -202,7 +204,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
             const left = concentrationLeft(own, data.concentration?.duration);
             const added = self ? effectSummary(self.effect).filter((s) => s.dice) : [];
             return (
-              <RowGroup as="div">
+              <RowGroup as="div" className={GROUP}>
                 <BlockHeader tone="sub" size={16} icon={<StateIcon name={conditionState('Concentrating').icon} size={18} />}>Concentration</BlockHeader>
                 <SheetRow tone={ring} title={spellName} symbol={<SpellGlyph spec={symbolOf(spellName)} />}
                   parts={[left && <span key="left"><Hourglass aria-hidden="true" className={IN_LINE} />{left}</span>, ...summaryParts(added)].filter(Boolean)}
@@ -212,7 +214,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
             );
           })()}
           {form && (
-            <RowGroup as="div">
+            <RowGroup as="div" className={GROUP}>
               <BlockHeader tone="sub" size={16} icon={PawPrint}>{form.source?.name ?? 'Wild Shape'}</BlockHeader>
               <SheetRow title={form.name} symbol={<PawPrint aria-hidden="true" />}
                 parts={[`Your HP ${core.stored.hp?.current ?? 0} / ${core.stored.hp?.maximum ?? 0}`, props.form?.timeLeft].filter(Boolean)}
@@ -220,7 +222,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
             </RowGroup>
           )}
           {(helpingCount > 0 || live) && (
-            <RowGroup as="div">
+            <RowGroup as="div" className={GROUP}>
               <BlockHeader tone="sub" size={16} count={helpingCount}>Helping you</BlockHeader>
               {inspiration}
               {helping.map((row) => effectRow(symbolOf, row))}
@@ -230,7 +232,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
             </RowGroup>
           )}
           {(againstCount > 0 || showExhaustion) && (
-            <RowGroup as="div">
+            <RowGroup as="div" className={GROUP}>
               <BlockHeader tone="sub" size={16} count={againstCount}>Against you</BlockHeader>
               {against.map((row) => effectRow(symbolOf, row))}
               {handAgainst.map(handRow)}

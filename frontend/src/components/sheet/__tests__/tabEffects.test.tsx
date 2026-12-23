@@ -32,7 +32,8 @@ const slots = (expended: number) => ({ '3': { total: 2, expended } });
 const caster = (spellcasting: object = {}) => ({ ...aldric, class: 'Wizard', classes: [{ name: 'Wizard', level: 9 }], spellcasting: { ability: 'intelligence', slots: slots(0), spells: [DISPEL], ...spellcasting } });
 
 function show(data: object = aldric, props: Partial<SheetProps> = {}, over: object | null = live()) {
-  render(<Sheet character={character(data)} live={(over ?? undefined) as never} {...props} />);
+  // The first tab, which this does not look at, needs more around it.
+  render(<Sheet character={character(data)} live={(over ?? undefined) as never} content={{ sheet: () => null }} {...props} />);
   fireEvent.click(screen.getByRole('tab', { name: /Effects/ }));
   return within(screen.getByRole('tabpanel'));
 }
