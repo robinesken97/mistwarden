@@ -25,6 +25,7 @@ export const DEV_LIVE: Required<SheetLive> = {
   markSlot: log('markSlot'),
   cast: log('cast'),
   setInnateUsed: log('setInnateUsed'),
+  changeSpells: log('changeSpells'),
   slotsOnCast: 'auto',
   recordRiders: logTrue('recordRiders'),
   resetRider: log('resetRider'),

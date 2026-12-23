@@ -638,6 +638,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     clearDeathSaves: () => void move((sheet) => ({ ...sheet, deathSaves: { successes: 0, failures: 0 } }), 'The death save could not be saved.'),
     markSlot: (level, use) => void move((sheet) => markSlot(sheet, level, use), 'The spell slot could not be saved.'),
     setInnateUsed: (key, used) => void move((sheet) => setInnateUsed(sheet, key, used), 'The uses could not be saved.'),
+    changeSpells: (change) => void move(change, 'The spell list could not be saved.'),
     cast,
     slotsOnCast,
     recordRiders: (uses) => move((sheet) => recordRiderUses(sheet, uses), 'The spell slot could not be saved.'),
