@@ -266,6 +266,8 @@ export default function HandoutsPanel({ headSlot }: { headSlot?: HTMLElement | n
       <button
         type="button"
         data-menu={folder.name ? `f:${folder.name}` : undefined}
+        // The count is set without a space, so the name read from the content would be "Act 12" for "Act 1" with 2.
+        aria-label={`${folder.title}, ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`}
         aria-expanded={isOpen}
         onClick={() => h.toggleFolder(folder.name)}
         // A long name wraps: the button is as tall as its lines, not the 44 px the finger rules give a head's button (hit-44 keeps

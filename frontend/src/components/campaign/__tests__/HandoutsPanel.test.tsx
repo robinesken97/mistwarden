@@ -72,6 +72,11 @@ describe('the DM', () => {
   const head = () => screen.getByRole('button', { name: /^Secret Cult/ });
   const menuOpen = () => screen.queryByRole('menuitem', { name: 'Add pictures here' });
 
+  it('names a folder head with its count apart from the name', async () => {
+    await shown();
+    expect(screen.getByRole('button', { name: 'Secret Cult, 1 item' })).toBeTruthy();
+  });
+
   it('gets folder heads without a "..." button', async () => {
     await shown();
     expect(head().getAttribute('aria-expanded')).toBe('true');
