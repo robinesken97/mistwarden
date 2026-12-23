@@ -100,14 +100,16 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
   const effectRow = (symbolOf: (name: string) => SpellSymbolSpec, { view, ring }: { view: EffectView; ring: RingKind }) => {
     const { effect } = view;
     const key = `effect:${view.id}`;
+    // Open, the facts below say from whom and how long.
+    const open = openRow.key === key;
     const marked = effect.markTargetId ? actions.nameOf(effect.markTargetId) : undefined;
     const fromName = [view.sourceCharacterId, view.sourceTokenId].filter((id) => id && id !== characterId).map((id) => actions.nameOf(id!)).find(Boolean)
       ?? (effect.source.name !== effect.name ? effect.source.name : undefined);
     const rounds = view.remainingRounds !== null ? `${view.remainingRounds} ${view.remainingRounds === 1 ? 'round' : 'rounds'}` : undefined;
     const left = rounds ?? effectLeft(view);
-    const said = marked ? [marked] : [...summaryParts(effectSummary(effect)), ...(fromName ? [`from ${fromName}`] : [])];
+    const said = marked ? [marked] : [...summaryParts(effectSummary(effect)), ...(fromName && !open ? [`from ${fromName}`] : [])];
     // The clock is always in sight; only "until ended" says nothing beside another fact.
-    const clock = marked ? rounds : (left !== effectUntil({ until: 'manual' }) || !said.length) && left;
+    const clock = open ? undefined : marked ? rounds : (left !== effectUntil({ until: 'manual' }) || !said.length) && left;
     const parts = view.pending ? [`Waiting for the ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`] : [...said, clock].filter(Boolean);
     const connected = actions.connected;
     const move = movable(view);
@@ -116,7 +118,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const dispelButton = (block: boolean) => (
       <Button type="button" variant="soft" size="sm" className={block ? undefined : 'w-18 px-0! text-sm'} disabled={!!dispel.whyNot} loading={actions.pending('dispel', view.id)}
         aria-label={`Dispel Magic: ${effect.name}`}
-        onClick={() => { if (openRow.key !== key) openRow.toggle(key); actions.startDispel(view); }}>
+        onClick={() => { if (!open) openRow.toggle(key); actions.startDispel(view); }}>
         Dispel
       </Button>
     );
@@ -125,9 +127,9 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
         <ChoiceSegments label="Spell slot" hideLabel value={actions.dispelling.level} onChange={(level) => actions.setDispelling({ id: view.id, level })}
           options={dispel.levels.map(({ level }) => [String(level), levelName(level).replace(' level', '')])} />
         <Hint>{`Pick the spell slot. Left: ${dispel.levels.map(({ level, left: n }) => `${n} of ${levelName(level)}`).join(', ')}.`}</Hint>
-        <div className="flex gap-2">
-          <Button type="button" variant="soft-accent" loading={actions.pending('dispel', view.id)} onClick={() => actions.sendDispel(view, Number(actions.dispelling!.level), false)}>Dispel</Button>
+        <div className="flex gap-2 [&>button]:flex-1">
           <Button type="button" variant="soft" onClick={() => actions.setDispelling(null)}>Cancel</Button>
+          <Button type="button" variant="soft-accent" loading={actions.pending('dispel', view.id)} onClick={() => actions.sendDispel(view, Number(actions.dispelling!.level), false)}>Dispel</Button>
         </div>
       </div>
     );
@@ -135,7 +137,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
       <>
         {view.canAccept && view.canEnd && <Button type="button" variant="soft" size="sm" loading={actions.pending('end', view.id)} aria-label={`${endLabel} ${effect.name}`} onClick={() => actions.end(view)}>{endLabel}</Button>}
         {move && moveBlock(view)}
-        {canDispel && view.canEnd && <div className="self-start">{dispelButton(true)}</div>}
+        {canDispel && view.canEnd && !picker && <div className="self-start">{dispelButton(true)}</div>}
         {canDispel && dispel.whyNot && <Hint>{dispel.whyNot}</Hint>}
         {picker}
         {problemLine(view)}
@@ -148,7 +150,7 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
     const action = !connected ? idle
       : view.canAccept ? trailing('Accept', effect.name, () => actions.accept(view), actions.pending('accept', view.id))
         : view.canEnd ? trailing(endLabel, effect.name, () => actions.end(view), actions.pending('end', view.id))
-          : canDispel ? dispelButton(false) : idle;
+          : canDispel && !(open && picker) ? dispelButton(false) : idle;
     return (
       <SheetRow key={view.id} tone={ring} title={effect.name} parts={parts} trailing={action}
         symbol={effect.source.kind === 'spell' ? <SpellGlyph spec={symbolOf(effect.source.name)} /> : <StateIcon name={effectState(view).icon} />}
@@ -176,6 +178,9 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
 
   const conditions = conditionRows(mods.conditions, data.conditions ?? []);
   const level = shownExhaustion(data.exhaustionLevel, mods.conditions);
+  const hasWord = (names: readonly string[]) => names.some((name) => conditionKey(name) === 'exhausted');
+  // The token's "Exhausted" stays until it goes on the map: the sheet cannot go under level 1.
+  const tokenExhausted = hasWord(mods.conditions) && !hasWord(data.conditions ?? []);
   /** The level is one number: a plain "Exhausted" condition goes with the first change of it. */
   const setExhaustion = (next: number) => {
     const word = (data.conditions ?? []).find((name) => conditionKey(name) === 'exhausted');
@@ -272,20 +277,20 @@ const EffectsTab: FC<TabProps> = ({ data, mods, core, live, openRow, props }) =>
               {handAgainst.map((row) => handRow(symbolOf, row))}
               {conditions.map((condition) => (
                 <SheetRow key={condition.name} tone={condition.ring} title={condition.name} symbol={<StateIcon name={conditionState(condition.name).icon} />}
-                  parts={[condition.summary, !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
+                  parts={[...condition.facts, !condition.removable && !(core.down && condition.name === 'Unconscious') && 'From your token'].filter(Boolean)}
                   trailing={live && condition.removable ? trailing('Remove', condition.name, () => live.toggleCondition(condition.name)) : idle}
                   {...opening(`cond:${condition.name}`, condition.text ? { actions: <div className="prose-notes text-ink-secondary! leading-5!"><Markdown>{condition.text}</Markdown></div>, source: SOURCE } : undefined)} />
               ))}
               {showExhaustion && (
                 <SheetRow tone={level > 0 ? 'harms' : undefined} title="Exhaustion" symbol={<StateIcon name={conditionState('Exhaustion').icon} />}
-                  parts={level > 0 ? exhaustionFacts(level, core.exhaustionRule) : ['None']}
+                  parts={[...(level > 0 ? exhaustionFacts(level, core.exhaustionRule) : ['None']), ...(tokenExhausted ? ['From your token'] : [])]}
                   {...opening('exhaustion', level > 0 && core.exhaustionRule === '2014-levels' ? { text: exhaustionEffects(level).map((line) => `${line}.`).join(' '), source: SOURCE } : undefined)}
                   trailing={live ? (
                     // In a button's 44 px, so the row is as tall as its neighbours.
                     <span className="flex h-11 items-center">
                       <Select aria-label="Exhaustion level" className={LEVEL} value={String(level)} display={`Level ${level}`}
                         onChange={(e) => setExhaustion(Number(e.target.value))}>
-                        {Array.from({ length: MAX_EXHAUSTION_LEVEL + 1 }, (_, n) => <option key={n} value={n}>{`Level ${n}`}</option>)}
+                        {Array.from({ length: MAX_EXHAUSTION_LEVEL + 1 }, (_, n) => <option key={n} value={n} disabled={n === 0 && tokenExhausted}>{`Level ${n}`}</option>)}
                       </Select>
                     </span>
                   ) : <span className="text-sm text-ink-muted">{`Level ${level}`}</span>} />

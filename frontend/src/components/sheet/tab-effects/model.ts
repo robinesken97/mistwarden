@@ -59,7 +59,7 @@ export function effectSummary(effect: Pick<Effect, 'modifiers' | 'hooks'> & { so
  */
 export function splitEffects(views: readonly EffectView[], characterId: string, spell: string | undefined) {
   const own = spell ? views.filter((v) => !v.pending && concentratingOn(v, { id: '', characterId })) : [];
-  const self = own.find((v) => v.effect.source.name.toLowerCase() === spell!.toLowerCase()) ?? own[0];
+  const self = own.find((v) => v.effect.source.name.toLowerCase() === spell!.toLowerCase());
   const rest = views.filter((v) => v !== self);
   const ring = (view: EffectView): RingKind => effectRingKind(view.effect.source, effectState(view));
   return {
@@ -104,11 +104,18 @@ export function concentrationLeft(own: readonly EffectView[], duration: string |
 export interface ConditionRow {
   name: string;
   ring: RingKind;
-  summary?: string;
+  /** The second line's facts. */
+  facts: string[];
   text?: string;
   /** Held by the sheet itself, so Remove takes it off; a token's or the dying's Unconscious is not. */
   removable: boolean;
 }
+
+// The sheet's own words for a second line (bogen-zustaende); the other conditions keep the Library's.
+const FACTS: Record<string, string[]> = {
+  poisoned: ['Attacks, checks', 'Disadvantage'],
+  frightened: ['Disadvantage on attacks and checks while the source is in sight'],
+};
 
 /** The sheet's conditions (core.mods.conditions; Exhaustion has its own row). */
 export function conditionRows(conditions: readonly string[], sheet: readonly string[]): ConditionRow[] {
@@ -117,7 +124,9 @@ export function conditionRows(conditions: readonly string[], sheet: readonly str
     .filter((name) => !/^exhaust/.test(conditionKey(name)))
     .map((name) => {
       const known = CONDITION_TEXTS[Object.keys(CONDITION_TEXTS).find((key) => conditionKey(key) === conditionKey(name)) ?? ''];
-      return { name, ring: conditionState(name).ring, summary: known?.summary, text: known?.text, removable: held.has(conditionKey(name)) };
+      return { name, ring: conditionState(name).ring, facts: FACTS[conditionKey(name)] ?? (known ? [known.summary] : []),
+        // One rule alone needs no bullet.
+        text: known?.text.includes('\n- ') ? known.text : known?.text.replace(/^- /, ''), removable: held.has(conditionKey(name)) };
     });
 }
 

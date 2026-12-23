@@ -273,6 +273,38 @@ describe('what the old sheet did', () => {
     expect(cast).toEqual([{ text: '1 HP instead of 0, once' }]);
   });
 
+  it('cannot go under level 1 while the token is exhausted, and says from where', async () => {
+    const actions = live();
+    const panel = show({ ...aldric, conditions: [] }, { rollRules: { tokenConditions: ['Exhausted'] } as never }, actions);
+    expect(row(panel, 'Exhaustion').textContent).toContain('From your token');
+    await userEvent.click(panel.getByRole('combobox', { name: 'Exhaustion level' }));
+    expect(screen.getByRole('option', { name: 'Level 0' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('keeps a row for another concentration of its own when the spell itself has none', () => {
+    useGameStore.setState({ effects: [own('Second Sight')] });
+    const panel = show({ ...aldric, concentration: { spell: 'Moonbeam' } });
+    expect(row(panel, 'Moonbeam')).toBeTruthy();
+    expect(row(panel, 'Second Sight')).toBeTruthy();
+  });
+
+  it('says once from whom and how long in an opened row, and shows one Dispel while the slot is picked', async () => {
+    useGameStore.setState({ effects: [view('Shield of Faith', { remainingRounds: 8, sourceCharacterId: 'other', canEnd: false })] });
+    const panel = show(caster({ slots: { '3': { total: 1, expended: 0 }, '5': { total: 1, expended: 0 } } }));
+    expect(row(panel, 'Shield of Faith').textContent!.match(/8 rounds/g)).toHaveLength(1);
+    await press(panel, 'Shield of Faith', 'Dispel Magic: Shield of Faith');
+    expect(row(panel, 'Shield of Faith').textContent!.match(/8 rounds/g)).toHaveLength(1);
+    expect(within(row(panel, 'Shield of Faith')).getAllByRole('button', { name: /Dispel/ })).toHaveLength(1);
+  });
+
+  it('words Poisoned as key facts, and gives a rule that stands alone no bullet', async () => {
+    const panel = show({ ...aldric, conditions: ['Poisoned', 'Deafened'] });
+    expect(row(panel, 'Poisoned').textContent).toContain('Attacks, checksDisadvantage');
+    await userEvent.click(panel.getByRole('button', { name: 'Deafened' }));
+    expect(row(panel, 'Deafened').textContent).toContain('automatically fails any ability check');
+    expect(row(panel, 'Deafened').querySelector('li')).toBeNull();
+  });
+
   it('gives a row without a button the button\'s slot', () => {
     const panel = show({ ...aldric, grantedDice: [{ featureName: 'Bardic Inspiration', die: 8, from: 'Maren', until: 'long' }] });
     expect(row(panel, 'Bardic Inspiration').querySelector('span.h-11.w-18')).toBeTruthy();
