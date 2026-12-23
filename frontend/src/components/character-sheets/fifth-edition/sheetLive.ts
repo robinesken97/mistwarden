@@ -5,7 +5,7 @@
  * move saved through useSheetActions' saveSheet. Without `live` the sheet is
  * read-only, as for a player reading another's sheet.
  */
-import type { FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
+import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEditionInventoryItem } from '@/types/game-systems/fifthEdition';
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type RiderSpend, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
@@ -85,6 +85,8 @@ export interface SheetLive {
   toggleDeathSave: (kind: 'successes' | 'failures', index: number) => void;
   markSlot: (pool: SlotPool, use: boolean) => void;
   cast: (request: CastRequest) => void | Promise<unknown>;
+  /** A spell added or removed (utils/sheetSpells): saved on the sheet as stored now. */
+  changeSpells?: (change: (sheet: FifthEditionCharacterData) => FifthEditionCharacterData) => void;
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
   setInnateUsed?: (key: string, used: number) => void;
   slotsOnCast: SlotAutomation;

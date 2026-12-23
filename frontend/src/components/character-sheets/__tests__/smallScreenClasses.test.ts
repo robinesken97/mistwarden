@@ -96,10 +96,8 @@ const KEEP_ON_A_PHONE: Record<string, string> = {
     "The 5E editor's exhaustion levels, one segment row of None and 1 to 6. The labels are one digit (None takes the wider track), so on a 360 px phone each number keeps about 35 px; touch-hit gives every level a 44 px touch area.",
   '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx grid-cols-6':
     "The 5E sheet's vital tiles. Six tracks so that a row of three tiles spans two each and a row of two spans three; Hit Points takes all six, so a phone shows at most three to a row.",
-  '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0_auto_1fr_auto_0]':
-    "The Cast menu's rows. The outer two tracks are empty and 0 wide (the rows' insets), so a phone shows the level, what it does there and the slots left.",
-  '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0_auto_1fr_1.25rem_auto_1.25rem_1fr_auto_0]':
-    "The same rows with a symbol beside the words: its own 20 px track and one as wide after them, so the words stay centred. Two tracks are 0 wide, two 20 px and two take what is left, which leaves a 360 px phone the level, the words and the slots left.",
+  '/src/components/character-sheets/fifth-edition/components/castMenu.tsx grid-cols-[0.25rem_4.5rem_1fr_auto_0.25rem]':
+    "The Cast menu's rows: the level (72 px), what it does there and the slots left. The outer two tracks are 4 px (with the gap the rows' 12 px insets), so a 360 px phone keeps about 180 px for the middle one.",
   '/src/components/character-sheets/fifth-edition/components/InventoryList.tsx grid-cols-5':
     "The five coins, PP to CP. Each tile holds a two-letter disc, a number and a word up to 'electrum' (about 50 px at 12 px), which fits the 64 px a 360 px phone leaves each.",
   '/src/components/character-sheets/fifth-edition/components/SkillsList.tsx grid-cols-[0.875rem_minmax(0,1fr)_1rem_2.25rem]':

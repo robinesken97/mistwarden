@@ -167,7 +167,7 @@ function Details({ id, details: { school, facts, text, higher, actions, source }
       {text && <p>{text}</p>}
       {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><p>{higher}</p></>}
       {actions && <div className="mt-3 first:mt-0">{actions}</div>}
-      {source && <p className={cn(TRIM, 'mt-3 text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
+      {source && <p className={cn(TRIM, actions ? 'mt-4' : 'mt-3', 'text-ink-muted')}><b className="font-bold text-ink">Source:</b> {source}</p>}
     </div>
   );
 }

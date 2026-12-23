@@ -96,6 +96,12 @@ export function namedCostAfter(features: readonly FeatureEntry[], names: readonl
   return { features: features.map((f, i) => (i === payer.at ? charged : f)), spent: { from: payer.name, amount } };
 }
 
+/** What the first of `names` on the sheet has left to pay with (the sorcery points); undefined where it is not on the sheet or counts nothing. */
+export function namedLeft(features: readonly FeatureEntry[], names: readonly string[], sheet: unknown): number | undefined {
+  const payer = namedPayer(features, names);
+  return typeof payer === 'string' ? undefined : leftOf(features[payer.at], sheet);
+}
+
 /** What a feature's cost leaves to pay with, as the sheet holds it now: "2 Sorcery Points (5 left)"; undefined for a feature without a cost. */
 export function featureCostText(features: readonly FeatureEntry[], index: number, sheet: unknown): string | undefined {
   const cost = features[index]?.cost;

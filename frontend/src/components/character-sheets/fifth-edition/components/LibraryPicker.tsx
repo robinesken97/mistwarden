@@ -407,6 +407,7 @@ export function PickerDialog({ campaignId, title, icon, what, search, onSearch, 
       size={size}
       layer="overlay"
       fitContent
+      phoneSheet
       closeDisabled={toggles?.busy}
       footer={<>
         <Button type="button" variant="soft" disabled={toggles?.busy} onClick={onClose}>Cancel</Button>
