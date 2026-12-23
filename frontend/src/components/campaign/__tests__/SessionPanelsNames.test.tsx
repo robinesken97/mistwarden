@@ -7,13 +7,14 @@ import { it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 
 const nothing = vi.hoisted(() => () => ({ default: () => null }));
+let role = 'GM';
+vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: role }) }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: null }) }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } }) }));
 vi.mock('../log/LogPanel', nothing);
 vi.mock('../VibeTracker', nothing);
 vi.mock('../InitiativeTracker', nothing);
 vi.mock('../SessionControls', nothing);
-vi.mock('../SessionHistory', nothing);
 vi.mock('../PersonalNotes', nothing);
 vi.mock('../HandoutsPanel', nothing);
 
@@ -27,6 +28,14 @@ it('names each panel by its tab on the desktop', () => {
   const panels = Array.from(container.querySelectorAll('[role="tabpanel"]'));
   expect(panels.map((p) => p.getAttribute('aria-labelledby'))).toEqual(PANELS.map((tab) => `session-tab-${tab}`));
   expect(panels.every((p) => !p.hasAttribute('aria-label'))).toBe(true);
+});
+
+it.each(['PLAYER', 'SPECTATOR'])('draws a %s no Session panel', (who) => {
+  role = who;
+  const { container } = render(<SessionPanels />);
+  expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(PANELS.length - 1);
+  expect(document.getElementById('session-tabpanel-session')).toBeNull();
+  role = 'GM';
 });
 
 it('names each panel by its tab on the compact layout too, whose dock has the same tabs', () => {

@@ -70,7 +70,6 @@ vi.mock('@/components/campaign/TableRefusals', nothing);
 vi.mock('@/components/campaign/CreatureLibrary', nothing);
 vi.mock('@/components/campaign/TokenTemplateLibrary', nothing);
 vi.mock('@/components/campaign/CampaignSettingsLayer', nothing);
-vi.mock('@/components/documents/CampaignDocumentsPanel', nothing);
 vi.mock('@/components/campaign/SessionPanels', nothing);
 vi.mock('@/components/campaign/SessionToolbar', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);

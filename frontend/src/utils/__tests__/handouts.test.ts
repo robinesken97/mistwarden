@@ -1,7 +1,7 @@
 /** The Handouts list: three sources as one, newest first, folders joined by name. */
 import { describe, it, expect } from 'vitest';
 import {
-  documentAudience, galleryFolders, groupHandouts, handoutDate, handoutLead, handoutRows, pictureAudience, timeGroups, viewFolder,
+  documentAudience, galleryFolders, groupHandouts, handoutDate, handoutLead, handoutRows, pictureAudience, swapFolder, timeGroups, viewFolder,
 } from '../handouts';
 import type { CampaignDocument, GalleryPicture, PersonalNoteSummary } from '@/types';
 
@@ -87,6 +87,14 @@ describe('folders', () => {
     const named = rows({ documents: [doc('a', { folder: 'Handouts/No folder' }), doc('b')] });
     expect(groupHandouts(named, []).map((f) => [f.name, f.title])).toEqual([['', 'No folder'], ['No folder', 'No folder']]);
     expect(groupHandouts(rows({ documents: [doc('a', { folder: 'Rules' })] }), []).map((f) => f.name)).toEqual(['Rules']);
+  });
+
+  it("orders picture folders as the server does, an unknown one last, and swaps neighbours, a \"/\" in a name nesting nothing", () => {
+    const pics = ['B', 'A', 'C', ''].map((folder) => picture(folder || 'loose', { folder }));
+    expect(galleryFolders(pics, ['C', 'A'])).toEqual(['C', 'A', 'B']);
+    expect(galleryFolders(pics, undefined)).toEqual(['A', 'B', 'C']);
+    expect(swapFolder(['A/1', 'B'], 'A/1', 1)).toEqual(['B', 'A/1']);
+    expect(swapFolder(['A', 'B'], 'A', -1)).toBeNull();
   });
 
   it('gives a player no folder of any kind, even from data that names one', () => {
