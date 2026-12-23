@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CampaignLogPage, DiceRolledEvent, DiceRolledSecretEvent, Token } from '@/types';
+import { CampaignRole, type CampaignLogPage, type ChatMessageBroadcast, type ChatSystemBroadcast, type DiceRolledEvent, type DiceRolledSecretEvent, type Message, type Token } from '@/types';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
@@ -21,10 +21,15 @@ import {
   NOTHING_HELD, datedLast, drawnIn, eventArrived, historyCleared, needsRereading, newestRead, nextOf, olderRead, reaches, rollArrived, sinceOf, withinCap,
   type HeldLog,
 } from '@/components/campaign/log/held';
-import { newClientId } from '@/utils/chatMessages';
+import { saidEntry, speakerNames } from '@/components/campaign/log/saidEntry';
+import {
+  isJoinLeave, newClientId, outgoing, pendingId, pendingMessage, receivedMessage, receivedSystemMessage, withReceived, withSent, withoutKey,
+} from '@/utils/chatMessages';
+import { whisperTargets } from '@/utils/chatWhisper';
 import { LOGGED_KINDS, loggedEvents, mergeEventRolls } from '@/utils/combatEventRows';
 import { eventsWithoutSecret, rollKey } from '@/utils/diceLog';
 import { errorMessage, errorSummary } from '@/utils/errors';
+import { mergeMessages } from '@/utils/messageMerge';
 import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 import { mayDisplayRoll, visibleRolls } from '@/utils/secretRolls';
 import { controlsToken } from '@/utils/tokenOwnership';
@@ -53,8 +58,12 @@ interface LogState {
   /** Counts the older pages put in, so that the list can put the reader back where they were. */
   olderCount: number;
   latest: (LogLatest & { secret: boolean }) | null;
+  /** Why a message was not sent, by its pending id. */
+  notSent: Readonly<Record<string, string>>;
+  /** The pending id a message of ours was shown under, by its stored one: its block keeps its key. */
+  sentAs: Readonly<Record<string, string>>;
 }
-const startOf = (scope: string | null): LogState => ({ scope, held: NOTHING_HELD, loading: true, loadingOlder: false, error: null, olderCount: 0, latest: null });
+const startOf = (scope: string | null): LogState => ({ scope, held: NOTHING_HELD, loading: true, loadingOlder: false, error: null, olderCount: 0, latest: null, notSent: {}, sentAs: {} });
 
 /** All of a token but where it stands: the log shows its picture, and a drag must not build the list anew. */
 const looksSame = (a: Token, b: Token) => a === b || (Object.keys({ ...a, ...b }) as Array<keyof Token>).every((k) => k === 'position' || a[k] === b[k]);
@@ -99,6 +108,7 @@ export function useLogStream(campaignId: string | undefined) {
   epoch.current = joinedEpoch;
   /** For each read on its way, what came live since it began. */
   const arrivals = useRef(new Set<Set<string>>());
+  const came = useCallback((key: string) => arrivals.current.forEach((a) => a.add(key)), []);
   const atNewest = useRef(true);
   const rereading = useRef(false);
 
@@ -177,8 +187,7 @@ export function useLogStream(campaignId: string | undefined) {
   }, [joinedEpoch, scope, readNewest]);
 
   useEffect(() => {
-    if (!socket || scope === null) return;
-    const came = (key: string) => arrivals.current.forEach((a) => a.add(key));
+    if (!socket || !campaignId || scope === null) return;
 
     const rolled = (roll: DiceRolledEvent) => {
       // The server sends nobody another's secret roll; one that came all the same is not drawn.
@@ -203,17 +212,40 @@ export function useLogStream(campaignId: string | undefined) {
       void readNewest();
     };
 
+    const said = (data: ChatMessageBroadcast) => {
+      came(data.id);
+      const { held, latest, notSent, sentAs } = log.current;
+      const message = receivedMessage(data, campaignId);
+      const pending = data.clientId && held.messages.some((m) => m.id === pendingId(data.clientId!)) ? pendingId(data.clientId) : null;
+      const isNew = !pending && !held.messages.some((m) => m.id === data.id);
+      // Merged after it took its place, so that the server's time counts for one of ours too.
+      hold({ ...held, messages: mergeMessages(withReceived(held.messages, message, data.clientId), [message]) }, {
+        latest: isNew ? { key: data.id, own: data.userId === userId, secret: false } : latest,
+        ...(pending && { notSent: withoutKey(notSent, pending), sentAs: { ...sentAs, [data.id]: pending } }),
+      });
+    };
+    const noticed = (data: ChatSystemBroadcast) => {
+      came(data.id);
+      const { held, latest } = log.current;
+      const isNew = !held.messages.some((m) => m.id === data.id);
+      hold({ ...held, messages: mergeMessages(held.messages, [receivedSystemMessage(data, campaignId)]) }, { latest: isNew ? { key: data.id, own: false, secret: false } : latest });
+    };
+
     socket.onDiceRolled(rolled);
     socket.onDiceRolledSecret(audited);
     socket.onCombatEvent(event);
     socket.onDiceHistoryCleared(cleared);
+    socket.onChatMessage(said);
+    socket.onChatSystem(noticed);
     return () => {
       socket.off('dice.rolled', rolled);
       socket.off('dice.rolled.secret', audited);
       socket.off('combat.event', event);
       socket.off('dice.historyCleared', cleared);
+      socket.off('chat.message', said);
+      socket.off('chat.system', noticed);
     };
-  }, [socket, scope, userId, isGm, change, hold, readNewest]);
+  }, [socket, campaignId, scope, userId, isGm, came, change, hold, readNewest]);
 
   /** Read on where the oldest entry stands. A page that failed is asked for again next time. */
   const loadOlder = useCallback(async () => {
@@ -256,6 +288,63 @@ export function useLogStream(campaignId: string | undefined) {
     hold(rollArrived(held, kept), { latest: { key: kept.clientKey, own: true, secret: !!roll.secret } });
   }, [hold]);
 
+  // ── Sending ──
+
+  const targets = useMemo(() => whisperTargets(campaign?.memberships ?? [], campaign?.characters ?? []), [campaign?.memberships, campaign?.characters]);
+
+  /** Sends a copy that is shown, and waits for the answer: it takes the stored id, or is marked not sent. */
+  const deliver = useCallback(async (message: Message) => {
+    if (!socket) return;
+    const { id } = message;
+    change({ notSent: withoutKey(log.current.notSent, id) });
+    const answer = await socket.sendChatMessage(outgoing(message));
+    const { held, notSent, sentAs } = log.current;
+    // Usually the message itself has come back first and taken its place; or it was discarded, or the log is another's now.
+    if (!held.messages.some((m) => m.id === id)) return;
+    if (!answer.ok) {
+      change({ notSent: { ...notSent, [id]: answer.error } });
+      return;
+    }
+    came(answer.id);
+    change({ held: { ...held, messages: withSent(held.messages, id, answer.id) }, sentAs: { ...sentAs, [answer.id]: id } });
+  }, [socket, came, change]);
+
+  /** Say `content` to everyone, or to one member. False: nothing was sent, the box keeps its text. */
+  const send = useCallback((content: string, to: string | null): boolean => {
+    const text = content.trim();
+    if (!text || !socket || !user || !campaignId || scope === null) return false;
+    const { held } = log.current;
+    const message = pendingMessage({
+      campaignId, clientId: newClientId(), from: user, asGm: isGm, content: text,
+      to: to === null ? null : { id: to, displayName: targets.get(to)?.displayName ?? '' },
+      createdAt: datedLast(held, new Date().toISOString()),
+    });
+    hold({ ...held, messages: [...held.messages, message] }, { latest: { key: message.id, own: true, secret: false } });
+    void deliver(message);
+    return true;
+  }, [socket, user, campaignId, scope, isGm, targets, hold, deliver]);
+
+  /** Send a message marked not sent again, under the name it had, to whoever it was for. */
+  const retry = useCallback((message: Message) => void deliver(message), [deliver]);
+
+  /** Drop a message marked not sent. */
+  const discard = useCallback(({ id }: Message) => {
+    const { held, notSent } = log.current;
+    change({ held: { ...held, messages: held.messages.filter((m) => m.id !== id) }, notSent: withoutKey(notSent, id) });
+  }, [change]);
+
+  /** Delete the lines older versions wrote each time someone connected or dropped, for the whole campaign. The DM's alone. */
+  const removeJoinLeave = useCallback(async () => {
+    if (!campaignId) return;
+    try {
+      await api.clearJoinLeaveMessages(campaignId);
+      const { held } = log.current;
+      change({ held: { ...held, messages: held.messages.filter((m) => m.campaignId !== campaignId || !isJoinLeave(m)) } });
+    } catch (err) {
+      console.error('[Log] Failed to clear join/leave messages:', errorSummary(err));
+    }
+  }, [campaignId, change]);
+
   // ── What is drawn ──
 
   const [showSecret, setShowSecret] = useState(true);
@@ -273,7 +362,16 @@ export function useLogStream(campaignId: string | undefined) {
   const viewer = useMemo((): LogViewer => ({ isGm, lookup: (id) => tokens[id], controls: (token) => controlsToken(token, userId, userRole) }), [isGm, tokens, userId, userRole]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys kept belong to one scope's log
   const kept = useMemo(() => new Map<string, string>(), [scope]);
-  const blocks = useMemo(() => logBlocks(items, viewer, kept), [items, viewer, kept]);
+  const { notSent, sentAs } = state;
+  const speakers = useMemo(() => {
+    const memberships = campaign?.memberships ?? [];
+    return {
+      viewerId: userId, targets, names: speakerNames(memberships, campaign?.characters ?? [], targets),
+      dmIds: new Set(memberships.filter((m) => m.role === CampaignRole.GM).map((m) => m.userId)),
+    };
+  }, [campaign?.memberships, campaign?.characters, targets, userId]);
+  const said = useMemo(() => held.messages.map((m) => saidEntry(sentAs[m.id] ?? m.id, m, { ...speakers, notSent })), [held.messages, sentAs, speakers, notSent]);
+  const blocks = useMemo(() => logBlocks(items, viewer, kept, said), [items, viewer, kept, said]);
 
   const { latest } = state;
   return {
@@ -294,5 +392,9 @@ export function useLogStream(campaignId: string | undefined) {
     latest: latest && (showSecret || !latest.secret) ? latest : null,
     onAtNewest,
     addLocalRoll,
+    send,
+    retry,
+    discard,
+    removeJoinLeave,
   };
 }

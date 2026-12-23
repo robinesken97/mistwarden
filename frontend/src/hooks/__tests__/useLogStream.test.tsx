@@ -10,6 +10,7 @@ import type { CombatEventSent } from '@/utils/rules/effects/combatEvent';
 
 type Listener = (data: never) => void;
 const listeners = new Map<string, Set<Listener>>();
+const sendChatMessage = vi.fn();
 const listen = (name: string) => (fn: Listener) => { listeners.set(name, (listeners.get(name) ?? new Set()).add(fn)); };
 const socket = {
   onDiceRolled: listen('dice.rolled'),
@@ -18,6 +19,7 @@ const socket = {
   onCombatEvent: listen('combat.event'),
   onChatMessage: listen('chat.message'),
   onChatSystem: listen('chat.system'),
+  sendChatMessage: (...a: unknown[]) => sendChatMessage(...a),
   off: (name: string, fn: Listener) => { listeners.get(name)?.delete(fn); },
 };
 /** The server sends every page online `data`. */
@@ -27,16 +29,20 @@ const table = vi.hoisted(() => ({ campaign: 'c-1', role: 'PLAYER', epoch: 1 }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, joinedEpoch: table.epoch }) }));
 const me = { id: 'me', displayName: 'Dana' };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: me }) }));
+const member = (userId: string, displayName: string, role: string, characterIds: string[] = []) => ({ id: `ms-${userId}`, userId, role, characterIds, joinedAt: '2026-10-03T18:00:00Z', user: { id: userId, displayName } });
+const memberships = [member('gm', 'Robin', 'GM'), member('me', 'Dana', 'PLAYER'), member('them', 'Wilhelma', 'PLAYER', ['ch-brann'])];
+const characters = [{ id: 'ch-brann', userId: 'them', name: 'Brann' }];
 const campaigns = new Map<string, { id: string; memberships: unknown[]; characters: unknown[] }>();
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => {
-    if (!campaigns.has(table.campaign)) campaigns.set(table.campaign, { id: table.campaign, memberships: [], characters: [] });
+    if (!campaigns.has(table.campaign)) campaigns.set(table.campaign, { id: table.campaign, memberships, characters });
     return { campaign: campaigns.get(table.campaign), userRole: table.role };
   },
 }));
 const getCampaignLog = vi.fn();
+const clearJoinLeaveMessages = vi.fn();
 vi.mock('@/services/api', () => {
-  const api = { getCampaignLog: (...a: unknown[]) => getCampaignLog(...a) };
+  const api = { getCampaignLog: (...a: unknown[]) => getCampaignLog(...a), clearJoinLeaveMessages: (...a: unknown[]) => clearJoinLeaveMessages(...a) };
   return { api, default: api };
 });
 
@@ -103,6 +109,8 @@ beforeEach(() => {
   campaigns.clear();
   stored = [];
   getCampaignLog.mockReset().mockImplementation(async (id: string, params: { cursor?: string }) => served(id, params));
+  sendChatMessage.mockReset().mockReturnValue(new Promise(() => undefined));
+  clearJoinLeaveMessages.mockReset().mockResolvedValue({ message: '', deleted: 1 });
   useGameStore.setState({ tokens: {} });
 });
 
@@ -477,4 +485,139 @@ it('builds the list anew when a token looks different, not when it moves', async
   expect(log.now().blocks).toBe(blocks);
   await act(async () => useGameStore.setState({ tokens: { Imp: { ...token, name: 'Skarn' } } }));
   expect(log.now().blocks).not.toBe(blocks);
+});
+
+describe('messages', () => {
+  const said = (log: { now: () => Stream }) => log.now().blocks.filter((b) => b.kind === 'message');
+  const broadcast = (n: number, more: object = {}) => ({ id: `m-${no(n)}`, userId: 'them', userName: 'Wilhelma', content: `Message ${n}`, type: 'PLAYER', timestamp: at(n), ...more });
+  const say = async (log: { now: () => Stream }, text: string, to: string | null = null) => {
+    let taken: boolean | undefined;
+    await act(async () => { taken = log.now().send(text, to); });
+    return taken;
+  };
+
+  it('stand between the rolls where their time puts them, each once', async () => {
+    stored = [rollItem(1), messageItem(2), rollItem(3)];
+    const log = await open();
+    expect(keys(log.now())).toEqual(['r-0001', 'm-0002', 'r-0003']);
+    await sent('chat.message', broadcast(2));
+    expect(log.now().latest).toBeNull();
+    await sent('chat.message', broadcast(4));
+    await sent('chat.system', { id: 'm-0005', type: 'SYSTEM', content: 'Session paused', timestamp: at(5) });
+    expect(keys(log.now())).toEqual(['r-0001', 'm-0002', 'r-0003', 'm-0004', 'm-0005']);
+    expect(log.now().blocks.slice(-2)).toMatchObject([{ kind: 'message', name: 'Brann', own: false, dm: false }, { kind: 'system', text: 'Session paused' }]);
+    expect(log.now().latest).toMatchObject({ key: 'm-0005', own: false });
+  });
+
+  it('keeps one that came before the history did', async () => {
+    const answer = held();
+    const log = await open();
+    await sent('chat.message', broadcast(1));
+    await answer();
+    expect(keys(log.now())).toEqual(['m-0001']);
+  });
+
+  it('shows one as sending until the server has it, under one key, at the server\'s time', async () => {
+    stored = [rollItem(1)];
+    const log = await open();
+    expect(await say(log, '  Hello  ')).toBe(true);
+    const [{ key, at: shownAt }] = said(log);
+    expect(said(log)).toMatchObject([{ text: 'Hello', name: 'Dana', own: true, state: { kind: 'sending' } }]);
+    expect(shownAt > at(1)).toBe(true);
+    expect(log.now().latest).toMatchObject({ key, own: true });
+    const [{ clientId, ...asked }] = sendChatMessage.mock.calls[0];
+    expect(asked).toEqual({ content: 'Hello', type: 'PLAYER' });
+
+    await sent('chat.message', broadcast(2, { userId: 'me', userName: 'Dana', content: 'Hello', clientId }));
+    expect(said(log)).toMatchObject([{ key, at: at(2), state: { kind: 'sent' }, message: { id: 'm-0002' } }]);
+    expect(log.now().latest).toMatchObject({ key, own: true });
+  });
+
+  it('takes the answer where it comes before the message itself', async () => {
+    const log = await open();
+    let answer: (a: unknown) => void = () => undefined;
+    sendChatMessage.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await say(log, 'Hello');
+    const [{ key }] = said(log);
+    const [{ clientId }] = sendChatMessage.mock.calls[0];
+    // The newest is being read again meanwhile, from before the message was stored.
+    const newest = held();
+    await rejoin(log);
+    await act(async () => answer({ ok: true, id: 'm-0002' }));
+    await newest();
+    expect(said(log)).toMatchObject([{ key, state: { kind: 'sent' } }]);
+    await sent('chat.message', broadcast(2, { userId: 'me', clientId }));
+    expect(said(log)).toMatchObject([{ key, at: at(2) }]);
+  });
+
+  it('marks one the server refused, sends it again under its name to whom it was for, and drops it when asked', async () => {
+    sendChatMessage.mockResolvedValue({ ok: false, error: 'Rate limit exceeded' });
+    const log = await open();
+    await say(log, 'Psst', 'them');
+    const [refused] = said(log);
+    expect(refused).toMatchObject({ whisper: { mine: true, peer: 'Wilhelma', canReply: true }, state: { kind: 'notSent', reason: 'Rate limit exceeded' } });
+    // A rejoin keeps it.
+    await rejoin(log);
+    expect(said(log)).toHaveLength(1);
+
+    let answer: (a: unknown) => void = () => undefined;
+    sendChatMessage.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    await act(async () => log.now().retry(refused.message));
+    expect(said(log)).toMatchObject([{ state: { kind: 'sending' } }]);
+    expect(sendChatMessage.mock.calls[1]).toEqual(sendChatMessage.mock.calls[0]);
+    expect(sendChatMessage.mock.calls[1][0]).toMatchObject({ recipientId: 'them' });
+    await act(async () => answer({ ok: false, error: 'No answer from the server.' }));
+    await act(async () => log.now().discard(refused.message));
+    expect(said(log)).toEqual([]);
+  });
+
+  it('is not marked not sent where the message came back though the answer was lost', async () => {
+    let answer: (a: unknown) => void = () => undefined;
+    sendChatMessage.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+    const log = await open();
+    await say(log, 'Hello');
+    const [{ clientId }] = sendChatMessage.mock.calls[0];
+    await sent('chat.message', broadcast(2, { userId: 'me', clientId }));
+    await act(async () => answer({ ok: false, error: 'No answer from the server.' }));
+    expect(said(log)).toMatchObject([{ state: { kind: 'sent' } }]);
+  });
+
+  it('sends nothing empty', async () => {
+    const log = await open();
+    expect(await say(log, '   ')).toBe(false);
+    expect(sendChatMessage).not.toHaveBeenCalled();
+  });
+
+  it('never lets go of one that was not sent', async () => {
+    stored = range(1, 380).map((n) => rollItem(n));
+    const log = await open();
+    for (let n = 0; n < 7; n++) await act(() => log.now().loadOlder());
+    sendChatMessage.mockResolvedValue({ ok: false, error: 'No answer from the server.' });
+    await say(log, 'Hello');
+    await act(async () => { for (const n of range(381, 401)) listeners.get('dice.rolled')?.forEach((fn) => fn(roll(n) as never)); });
+    expect(log.now().rolls.length).toBeLessThan(400);
+    expect(said(log)).toHaveLength(1);
+  });
+
+  it('stay when the dice history is cleared', async () => {
+    stored = [rollItem(1), messageItem(2)];
+    const log = await open();
+    stored = [messageItem(2)];
+    const answer = held();
+    await sent('dice.historyCleared');
+    expect(keys(log.now())).toEqual(['m-0002']);
+    await answer();
+    expect(keys(log.now())).toEqual(['m-0002']);
+  });
+
+  it('lets the DM take out the old join lines', async () => {
+    table.role = 'GM';
+    stored = [messageItem(1, { type: 'SYSTEM', userId: null, content: 'Dana joined', metadata: { action: 'user.joined' } } as Partial<Message>), messageItem(2)];
+    const log = await open();
+    clearJoinLeaveMessages.mockRejectedValueOnce(new Error('offline'));
+    await act(() => log.now().removeJoinLeave());
+    expect(keys(log.now())).toEqual(['m-0001', 'm-0002']);
+    await act(() => log.now().removeJoinLeave());
+    expect(keys(log.now())).toEqual(['m-0002']);
+  });
 });
