@@ -181,9 +181,9 @@ export function ConcentrationHint({ check, live, holding }: {
           : <span className="text-ink-secondary">{dc !== undefined && <>DC {dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is DcPart's own. */}<span className="sr-only">{' '}</span></>}<AbilityWord ability="constitution" className={dc === undefined ? undefined : DC_ABILITY_GAP} /> save.</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
+        <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
         {!result && live.rollConSave && <button type="button" className={cn(SHEET_CHIP, 'border-(--sheet-accent) bg-(--sheet-accent-bg) font-semibold')} onClick={live.rollConSave}><span className={CAP}>Roll CON save</span></button>}
         {result && !result.passed && holding && live.concentrationMode !== 'auto' && <button type="button" className={SHEET_CHIP} onClick={live.endConcentration}><span className={CAP}>End concentration</span></button>}
-        <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>
       </span>
     </div>
   );
@@ -234,8 +234,8 @@ export function DeathSaveHint({ name, deathSave }: { name: string; deathSave: De
               <button type="submit" className={chip} disabled={!valid}><span className={CAP}>I rolled it</span></button>
             </form>
           )}
-          {pending?.accept && <button type="button" className={cn(chip, main)} onClick={pending.accept}><span className={CAP}>Accept</span></button>}
           {pending && <button type="button" className={cn(chip, !pending.accept && 'col-span-2')} onClick={deathSave.dismiss}><span className={CAP}>Dismiss</span></button>}
+          {pending?.accept && <button type="button" className={cn(chip, main)} onClick={pending.accept}><span className={CAP}>Accept</span></button>}
         </div>
       </div>
     </div>

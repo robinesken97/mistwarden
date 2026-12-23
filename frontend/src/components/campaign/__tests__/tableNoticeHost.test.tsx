@@ -5,8 +5,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Zap } from 'lucide-react';
-import { TableNotice, TableNoticeHost } from '../DeathSaveTurnNotice';
-import PromptCard from '@/components/ui/PromptCard';
+import { setDeathSaveNoticeSlot, TableNotice, TableNoticeHost } from '../DeathSaveTurnNotice';
+import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
 import { stackSettle } from '@/components/ui/stackSettle';
 import { NO_COVER, useTableChrome } from '@/stores/tableChromeStore';
 
@@ -66,7 +66,7 @@ describe('a press meant for one card never hits another', () => {
     // One opened by a press: the same.
     rerender(stack(card('Save', save), card('Reaction', spend)));
     wait();
-    press('Open: Save');
+    press('Open: Save, Save waits.');
     press('Use Save');
     expect(save).toHaveBeenCalledTimes(1);
     wait();
@@ -86,3 +86,36 @@ describe('a press meant for one card never hits another', () => {
     expect(roll).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('the cards as a panel opens', () => {
+  const slot = document.createElement('div');
+  afterEach(() => { act(() => { setDeathSaveNoticeSlot(null); }); slot.remove(); });
+  const card = (title: string, extra?: React.ReactNode) => (
+    <TableNotice key={title}><PromptCard title={title} icon={Zap} lead={`${title} waits.`} countdown={{ left: 24 }} primary={{ label: `Use ${title}`, onClick: vi.fn() }}>{extra}</PromptCard></TableNotice>
+  );
+
+  it('moves them into the panel with what was typed, the newest still the one that came last', () => {
+    document.body.appendChild(slot);
+    const field = <input aria-label="d20" />;
+    const { rerender } = render(<><TableNoticeHost />{[card('Save', field)]}</>);
+    fireEvent.change(screen.getByLabelText('d20'), { target: { value: '14' } });
+    rerender(<><TableNoticeHost />{[card('Save', field), card('Reaction')]}</>);
+    act(() => { setDeathSaveNoticeSlot(slot); });
+    expect(slot.textContent).toContain('Save');
+    expect(screen.getByLabelText('d20')).toHaveValue('14');
+    expect(screen.getByRole('button', { name: 'Use Reaction' })).toBeVisible();
+    expect([...slot.children].map((c) => c.textContent!.includes('Use Reaction'))).toEqual([false, true]);
+  });
+
+  it('folds a prompt that is no PromptCard, with its countdown kept on a folded PromptCard', () => {
+    render(<><TableNoticeHost />
+      <TableNotice key="death"><FoldingNotice title="Death save" icon={Zap} lead="Aria is at 0 hit points."><button type="button">Roll death save</button></FoldingNotice></TableNotice>
+      {[card('Reaction')]}</>);
+    expect(screen.queryByRole('button', { name: 'Roll death save' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Open: Death save, Aria is at 0 hit points.' }));
+    expect(screen.getByRole('button', { name: 'Roll death save' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Open: Reaction, Reaction waits. 24 seconds left' })).toBeVisible();
+    expect(screen.getByRole('timer')).toHaveTextContent('24 s');
+  });
+});
+

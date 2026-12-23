@@ -47,7 +47,7 @@ import { TableNotice } from '@/components/campaign/DeathSaveTurnNotice';
 import { TablePushPrompts } from '@/components/campaign/PushPrompts';
 import { CombatSavePrompts, GmCombatCards } from '@/components/campaign/combat/CombatPrompts';
 import { opportunityAttacks } from '@/components/character-sheets/fifth-edition/components/AttacksList';
-import PromptCard from '@/components/ui/PromptCard';
+import PromptCard, { FoldingNotice } from '@/components/ui/PromptCard';
 import ElementIcon from '@/components/ui/ElementIcon';
 import { Who, What } from '@/components/ui/FeedLine';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
@@ -154,7 +154,7 @@ export function ReactionCard({ offer, isGm }: { offer: ReactionOffer; isGm: bool
       title={title}
       // Both are reactions: the reaction's own symbol (Robin 19.12.), not the Ready action's bell.
       icon={<ElementIcon name="reaction" size={20} />}
-      countdown={left !== null && total > 0 ? { left, total } : undefined}
+      countdown={left !== null && total > 0 ? { left } : undefined}
       lead={opportunity ? <><Who>{trigger}</Who> leaves {reach}.</> : hit ? hitText : offer.text}
       note={opportunity ? 'Not asked when the creature took Disengage.' : undefined}
       row={opportunity ? (
@@ -317,36 +317,38 @@ export function ContestCard({ contest, isGm, userId, onDone }: { contest: Contes
     : [<StatusPill key="p" size="md" tone="danger">Prone</StatusPill>];
 
   return (
-    <section aria-label={name} data-contest={contest.id}
-      className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
-      <div className="flex h-11 items-center">
-        <h2 className={cn('m-0 leading-6 lining-nums', CARD_TITLE_CLASS, CAP)}>{name}</h2>
-      </div>
-      <p className="-mt-2.5 text-sm leading-5 text-ink-muted">
-        <Who>{attacker.name}</Who> {contest.kind === 'grapple' ? 'grapples' : 'shoves'} <What>{target.name}</What>, contested Athletics
-      </p>
-      {sides}
-      {!result && <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Close</Button>}
-      {result && (
-        <>
-          <Block>
-            <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
-            <div className="flex flex-wrap gap-2">{chips}</div>
-          </Block>
-          <div className={cn('grid gap-3', grappled && 'grid-cols-2')}>
-            {grappled && (
-              <Button variant="soft" icon={Hand} aria-label={`Release ${target.name}`}
-                onClick={() => { socket?.emitEffectEnd(grappled.id); onDone(); }}>Release</Button>
-            )}
-            <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Done</Button>
-          </div>
-          {grappled
-            ? <Hint>{`Release ends the grapple on both sides. It also ends when ${target.name} is moved out of reach.`}</Hint>
-            : (won && result.effect !== 'applied') && <Hint>{result.text}</Hint>}
-          {(result.effect === 'applied' || result.effect === 'pending') && <AutomationHint ruleKey="effects">The conditions are set by the app.</AutomationHint>}
-        </>
-      )}
-    </section>
+    <FoldingNotice title={name} icon={Hand} lead={`${attacker.name} ${contest.kind === 'grapple' ? 'grapples' : 'shoves'} ${target.name}.`}>
+      <section aria-label={name} data-contest={contest.id}
+        className="flex flex-col gap-4 rounded-[.875rem] border border-float-edge bg-surface p-4 text-ink shadow-[0_12px_32px_rgb(0_0_0/0.4)]">
+        <div className="flex h-11 items-center">
+          <h2 className={cn('m-0 leading-6 lining-nums', CARD_TITLE_CLASS, CAP)}>{name}</h2>
+        </div>
+        <p className="-mt-2.5 text-sm leading-5 text-ink-muted">
+          <Who>{attacker.name}</Who> {contest.kind === 'grapple' ? 'grapples' : 'shoves'} <What>{target.name}</What>, contested Athletics
+        </p>
+        {sides}
+        {!result && <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Close</Button>}
+        {result && (
+          <>
+            <Block>
+              <BlockHeader tone="sub">{`Result on ${target.name}`}</BlockHeader>
+              <div className="flex flex-wrap gap-2">{chips}</div>
+            </Block>
+            <div className={cn('grid gap-3', grappled && 'grid-cols-2')}>
+              {grappled && (
+                <Button variant="soft" icon={Hand} aria-label={`Release ${target.name}`}
+                  onClick={() => { socket?.emitEffectEnd(grappled.id); onDone(); }}>Release</Button>
+              )}
+              <Button variant="soft" onClick={onDone} aria-label={`Close the ${name.toLowerCase()} card`}>Done</Button>
+            </div>
+            {grappled
+              ? <Hint>{`Release ends the grapple on both sides. It also ends when ${target.name} is moved out of reach.`}</Hint>
+              : (won && result.effect !== 'applied') && <Hint>{result.text}</Hint>}
+            {(result.effect === 'applied' || result.effect === 'pending') && <AutomationHint ruleKey="effects">The conditions are set by the app.</AutomationHint>}
+          </>
+        )}
+      </section>
+    </FoldingNotice>
   );
 }
 

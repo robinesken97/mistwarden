@@ -23,6 +23,9 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import { useDeathSaves, useDeathSavesOnASheet } from '@/components/character/useDeathSaves';
 import FloatingLayer from '@/components/ui/FloatingLayer';
+import { FoldingNotice } from '@/components/ui/PromptCard';
+import StateIcon from '@/components/ui/StateIcon';
+import { Heart } from 'lucide-react';
 import { InTableNotice } from '@/components/ui/noticeFold';
 import { holdPressAfterMove, stackMoved } from '@/components/ui/stackSettle';
 import { useStatBlockCards } from '@/components/campaign/map/statCardSlots';
@@ -59,18 +62,33 @@ export function useNoticeSlot(): HTMLElement | null {
   return useSyncExternalStore((listener) => { slotListeners.add(listener); return () => { slotListeners.delete(listener); }; }, () => panelSlot ?? floatSlot);
 }
 
+// The order the notices came in, kept by their boxes when they move to another slot.
+let arrivals = 0;
+
 /** A notice in its slot, in the character's accent colour; `null` until the page has a slot. */
 export function TableNotice({ themeColor, children, ...data }: { themeColor?: string; children: React.ReactNode } & { [key: `data-${string}`]: boolean | undefined }) {
   const slot = useNoticeSlot();
-  // A card that comes or goes moves the others (stackSettle); noticeFold says when one unfolds.
-  useLayoutEffect(() => { if (!slot) return; stackMoved(); return stackMoved; }, [slot]);
+  // The card's own box, moved from slot to slot as a panel opens or closes, so nothing in it is drawn anew: what was typed stays.
+  const [box] = useState(() => {
+    const el = document.createElement('div');
+    // Alone in its slot, a card may be held below its height (its rows scroll); several keep theirs and the stack scrolls.
+    el.className = 'flex flex-col only:min-h-0';
+    el.dataset.arrived = String(++arrivals);
+    return el;
+  });
+  useLayoutEffect(() => {
+    if (!slot) return;
+    slot.insertBefore(box, [...slot.children].find((c) => Number((c as HTMLElement).dataset.arrived) > Number(box.dataset.arrived)) ?? null);
+    // A card that comes or goes moves the others (stackSettle); noticeFold says when one unfolds.
+    stackMoved();
+    return () => { box.remove(); stackMoved(); };
+  }, [slot, box]);
   if (!slot) return null;
-  // Alone in its slot, a card may be held below its height (its rows scroll); several keep theirs and the stack scrolls.
   return createPortal(
-    <div data-table-card="" onClickCapture={holdPressAfterMove} className={cn('flex flex-col only:min-h-0', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>
+    <div data-table-card="" onClickCapture={holdPressAfterMove} className={cn('flex min-h-0 flex-col', slot === panelSlot && 'px-3 pt-3')} style={sheetAccentVariables(themeColor)} {...data}>
       <InTableNotice.Provider value>{children}</InTableNotice.Provider>
     </div>,
-    slot,
+    box,
   );
 }
 
@@ -204,13 +222,20 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
     <>
       {(deathSaves.due || deathSaves.pending) && (
         <TableNotice themeColor={data?.themeColor} data-death-save-notice>
-          <DeathSaveHint name={shown.name} deathSave={deathSaves} />
+          <FoldingNotice title="Death save" icon={Heart} danger lead={deathSaves.due ? `${shown.name} is at 0 hit points. Roll a death save.` : deathSaves.pending?.text}>
+            <DeathSaveHint name={shown.name} deathSave={deathSaves} />
+          </FoldingNotice>
         </TableNotice>
       )}
       {save.check && (
         <TableNotice themeColor={data?.themeColor} data-concentration-notice>
-          <ConcentrationHint check={save.check} holding={!!data?.concentration}
-            live={{ concentrationMode: mode, rollConSave: save.roll, endConcentration: end, dismissConcentrationCheck: save.dismiss }} />
+          <FoldingNotice title="Concentration" icon={<StateIcon name="concentrating" size={20} />} danger
+            lead={save.check.result
+              ? `${save.check.result.passed ? 'Held' : 'Broken'} with a Constitution save of ${save.check.result.total}.`
+              : `${save.check.damage === undefined ? 'Damage' : `${save.check.damage} damage`} while concentrating on ${save.check.spell}.`}>
+            <ConcentrationHint check={save.check} holding={!!data?.concentration}
+              live={{ concentrationMode: mode, rollConSave: save.roll, endConcentration: end, dismissConcentrationCheck: save.dismiss }} />
+          </FoldingNotice>
         </TableNotice>
       )}
     </>

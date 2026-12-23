@@ -21,7 +21,8 @@ describe('the table notices', () => {
     rerender(stack(card('Shield'), card('Attack')));
     expect(hidden('Shield')).toBe(true);
     expect(hidden('Attack')).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: 'Open: Shield' }));
+    // The line says who and what to a screen reader.
+    fireEvent.click(screen.getByRole('button', { name: 'Open: Shield, Shield waits.' }));
     expect(hidden('Shield')).toBe(false);
     expect(hidden('Attack')).toBe(true);
     // A new question opens; the card that holds the keys stays open beside it.
