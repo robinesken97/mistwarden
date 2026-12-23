@@ -47,6 +47,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Internal (the new log)
 - The new log's rows as plain data, made from the combat events and rolls each viewer is sent. Nothing shows it yet.
+- The new log's rows, boxes, heads and opened details as components, to be seen on a dev page. The log in the app is unchanged.
 - `GET /api/campaigns/:id/log`: rolls, combat events and chat messages in one paged stream, each as the reader may see it, past fights included. A creature shown to a player later stays masked in the dice history of what it did before. Nothing reads the new route yet.
 
 ### Fixed (long rest and a raised maximum)
