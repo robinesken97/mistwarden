@@ -1,7 +1,7 @@
 /**
  * The small window at a Cast button (Robin 21.12.): the menu of slot levels, and after a level what still needs an answer. It hangs on the
- * button like the app's menus; on a phone it is the sheet from below (Modal's phoneSheet). It is drawn on <body>, and what happens in it
- * reaches nothing of the row it is rendered in.
+ * button like the app's menus; on a phone the menu stays one and the questions are a sheet from below (Modal's phoneSheet). It is drawn on
+ * <body>, and what happens in it reaches nothing of the row it is rendered in.
  */
 
 import { useLayoutEffect, type KeyboardEvent, type ReactNode, type SyntheticEvent } from 'react';
@@ -65,7 +65,7 @@ function Floating({ anchor, title, subtitle, symbol, menu, onClose, children }: 
       {/* A press beside the window only closes it: it never reaches a Cast button under it. */}
       <div aria-hidden="true" data-cast-backdrop="" className="fixed inset-0 z-100" onClick={onClose} />
       <div ref={panel} role="dialog" aria-label={title}
-        className={cn('fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-ink shadow-[0_12px_32px_rgba(0,0,0,.45)]', menu ? 'w-max p-1.5 has-[[role=radiogroup]]:p-1' : 'w-[22rem] p-u16')}>
+        className={cn('fixed left-0 top-0 z-100 overflow-y-auto overscroll-contain rounded-xl border border-float-edge bg-surface text-ink', menu ? 'w-max p-1 shadow-[0_12px_32px_rgba(0,0,0,.6)]' : 'w-[22rem] p-u16 shadow-[0_12px_32px_rgba(0,0,0,.45)]')}>
         {!menu && <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'mb-u16')}><DialogHeading icon={headIcon(symbol)} title={title} subtitle={subtitle} /></div>}
         {children}
       </div>
@@ -82,7 +82,7 @@ export default function CastPopover({ shows, ...props }: CastPopoverProps) {
     // Drawn on <body> itself: an element left in the row would take the row's place as the group's last.
     <FloatingLayer>
       <div className="contents" onClickCapture={holdEarlyPress} onPointerDown={keep} onMouseDown={keep} onClick={keep} onKeyDown={once}>
-        {phone
+        {phone && !props.menu
           ? <Modal open onClose={props.onClose} title={props.title} subtitle={props.subtitle} icon={headIcon(props.symbol)} size="sm" phoneSheet layer="overlay">{props.children}</Modal>
           : <Floating {...props} />}
       </div>

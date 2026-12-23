@@ -78,7 +78,7 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
     onClose();
   };
   return (
-    <Modal open onClose={onClose} title="Add spell" icon={Sparkles} size="sm"
+    <Modal open onClose={onClose} title="Add spell" icon={Sparkles} size="sm" phoneSheet
       footer={(
         <>
           <Button variant="soft" onClick={onClose}>Cancel</Button>

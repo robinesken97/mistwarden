@@ -431,8 +431,6 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   const ritual = !slotless && !!(sheet && mode !== 'leave' ? ritualCastable(sheet, spell) : spell.ritual);
   const noSlot = !slotless && !free.length && !ritual;
   const noUseLeft = !!innate?.uses && innateLeft === 0 && mode === 'spend';
-  // The menu wherever there is a choice, and where one press must not cast: only a higher slot is free, or the spell is not prepared.
-  const hasMenu = ritual || free.length > 1 || (free.length === 1 && (unprepared || free[0].level !== spell.level));
   const innateAsks = !!innate?.uses && mode === 'ask';
   const asksToEnd = !!live && !!spell.concentration && concentrationOnCast(live.concentrationMode, held, spell.name) === 'ask';
 
@@ -452,6 +450,9 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { level, damage: !!linked?.damage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
   };
+  // The menu wherever there is a choice (a level, a Metamagic option), and where one press must not cast: only a higher slot is free, or the
+  // spell is not prepared.
+  const hasMenu = ritual || free.length > 1 || (free.length === 1 && (unprepared || free[0].level !== spell.level || castingOptions(free[0].level).fitting.length > 0));
   const asks = (step: Step, choice: Choice, keep = false) => {
     if (step === 'armor') return castBlock?.mode === 'suggest';
     if (step === 'use') return innateAsks;
@@ -512,7 +513,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     const shown = preview(level);
     // Damage that is no part of casting it (Dimension Door's mishap) is not what a slot does.
     const damage = linked && NO_DAMAGE_ON_CAST.has(linked.name) ? [] : shown.damage;
-    const symbol = (type: string) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={20} named />; };
+    const symbol = (type: string) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={14} named />; };
     if (linked?.projectiles) {
       const count = linked.projectiles + (linked.projectilesPerSlot ?? 0) * (level - spell.level);
       const part = damage[0];
@@ -520,13 +521,13 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     }
     // A higher-level paragraph the app cannot reduce to dice or targets says it itself.
     if (rises && upcast && !upcast.startsWith('+')) return { text: upcast.length <= SHORT_TEXT ? upcast : 'more in its details' };
-    if (shown.heal) return { after: <Heart role="img" aria-label="Healing" className="size-5 text-success-ink" strokeWidth={1.8} />, text: dice(shown.heal.plain) };
+    if (shown.heal) return { after: <Heart role="img" aria-label="Healing" className="size-3.5 text-success-ink" strokeWidth={1.8} />, text: dice(shown.heal.plain) };
     if (damage.length === 1) return { after: symbol(damage[0].type), text: dice(damage[0].expression) };
     // Several damages: each with its symbol behind its own dice.
     if (damage.length) {
       const groups = damage.map((part) => ({ expression: rollHeadline(part.expression), type: part.type }));
-      const term = (of: typeof groups) => <DiceTerm groups={of} size={20} tap={false} />;
-      return { text: damageAddsUp(spell.name) ? term(groups) : <PartsLine center spoken className="text-base" parts={groups.map((group) => term([group]))} /> };
+      const term = (of: typeof groups) => <DiceTerm groups={of} size={14} tap={false} />;
+      return { text: damageAddsUp(spell.name) ? term(groups) : <PartsLine spoken className="text-sm" parts={groups.map((group) => term([group]))} /> };
     }
     if (targets) {
       const count = targets.base + targets.per * (level - spell.level);
@@ -600,7 +601,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
             chosenClass={Object.fromEntries(['none', ...offered].map((o) => [o, 'bg-brand-ink/22 font-semibold text-ink']))}
             // 288 px of menu at the button (sketch bogen-offen 4-zauber A), the segments 44 high.
             className="mb-1 sm:min-w-[17.375rem] [&_[role=radio]]:h-10! [&_[role=radio]]:px-2! [&_[role=radio]]:font-semibold"
-            options={[['none', 'None'], ...offered.map((o) => [o, <>{o.replace(' Spell', '')} <span className="ml-1 text-ink-muted">{metamagicCost(o, spell.level)}</span></>] as const)]} />
+            options={[['none', 'None'], ...offered.map((o) => [o, <>{o.replace(' Spell', '')} <span className="text-ink-muted">{metamagicCost(o, spell.level)}</span></>] as const)]} />
         )}
         foot={offered.length > 0 && (
           // No width of its own: the sentence wraps in the menu's width and never widens it.

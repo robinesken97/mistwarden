@@ -215,9 +215,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
         </RowGroup>
       ))}
       {!preparing && groups.length === 0 && !heldElsewhere && (
-        <p className="mt-7 text-center text-sm text-ink-muted">{rows.length ? 'No spell matches.' : 'No spells recorded.'}</p>
+        <p className="mt-7 text-center text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{rows.length ? 'No spell matches.' : 'No spells recorded.'}</p>
       )}
-      {groups.length === 0 && add && <div className="mt-4">{add}</div>}
+      {groups.length === 0 && add && <div className="mt-6">{add}</div>}
 
       {!preparing && heldElsewhere && (
         <RowGroup as="div">

@@ -196,7 +196,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
       {innate?.uses && <UsePips name={spell.name} uses={innate.uses} onSet={live?.setInnateUsed ? (used) => live.setInnateUsed!(innate.key, used) : undefined} />}
       {linked && !innate && libraryChanged(spell, linked) && <LibraryChangedNotice name={spell.name} />}
       {live && spell.concentration && (running
-        ? <p className="text-ink-muted">Concentrating on this spell.</p>
+        ? <p className={cn(TRIM, 'text-ink-muted')}>Concentrating on this spell.</p>
         : <SheetRowButton className="w-auto! self-start px-4!" onClick={() => live.concentrate({ spell: spell.name, librarySpellId: spell.librarySpellId, duration: duration ?? undefined })}>Concentrate</SheetRowButton>)}
       <PlaceSpellArea name={spell.name} spellId={spell.librarySpellId} resolved={linked} />
       {live?.changeSpells && !innate && (

@@ -182,15 +182,20 @@ describe('cast guards', () => {
 
   it('the window is headed by the spell and the level, and says which slot goes and what is left', async () => {
     settle.ms = 0;
-    const l = live();
-    // One level: no menu, so Metamagic is asked in the window as before.
+    const l = live({ slotsOnCast: 'suggest' });
+    // One level, with a Metamagic option that fits: the menu all the same, the option over its one row.
     const sorcerer = caster([fireball], { choices: [{ feature: 'class:sorcerer:metamagic', option: 'subtle spell' }], featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }] }, { '3': { total: 2, expended: 0 } });
     await open(sorcerer, l);
     await userEvent.click(castButton());
-    expect(within(picker()).getByRole('button', { name: 'Subtle Spell' })).toBeInTheDocument();
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Subtle Spell' })).toBeNull();
+    await userEvent.click(meta('Subtle'));
+    await userEvent.click(within(screen.getByRole('menu')).getByRole('menuitem'));
     const window = screen.getByRole('dialog', { name: 'Cast Fireball' });
     expect(within(window).getByRole('heading', { name: 'Cast Fireball' })).toBeInTheDocument();
     expect(within(window).getByText('3rd level')).toBeInTheDocument();
-    expect(picker()).toHaveTextContent('Spends one 3rd-level slot of 2. Automation, Spell slots on cast.');
+    expect(picker()).toHaveTextContent('Spend a 3rd-level slot?');
+    await userEvent.click(within(window).getByRole('button', { name: 'Spend slot' }));
+    expect(l.cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 3, metamagic: ['Subtle Spell'] }));
   });
 });

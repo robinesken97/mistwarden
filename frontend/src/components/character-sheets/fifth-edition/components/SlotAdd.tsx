@@ -54,16 +54,17 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
       {toggle}
     </div>
   );
-  // In the menu it stands in the levels' columns: its dice in theirs, the plus before them.
+  // In the menu it stands on the levels' lines: the words where theirs start, dice and switch at the end.
   const menuSwitch = versus && (
     <>
     {/* The line apart from the row: a margin on the row's subgrid would move its columns. */}
-    <div aria-hidden className="col-span-full mt-u6 border-t border-hairline max-sm:mx-3" />
+    <div aria-hidden className="col-span-full mt-u6 border-t border-hairline" />
     <div className="col-span-full grid min-h-11 grid-cols-subgrid items-center pt-u6">
-      <span className={`col-span-2 col-start-2 mx-1.5 text-base ${CAP}`}>{against}</span>
-      <span className={`col-start-4 justify-self-end text-sm font-medium text-ink-muted ${CAP}`}>+</span>
-      <span className={`col-start-5 justify-self-center text-base whitespace-nowrap [&_[data-dice-term]]:tabular-nums ${CAP}`}><DiceFigure dice={versus.dice} /></span>
-      <span className="col-span-2 col-start-7 mx-1.5 flex justify-self-end">{toggle}</span>
+      <span className={`col-span-2 col-start-2 text-base ${CAP}`}>{against}</span>
+      <span className="col-start-4 flex items-center justify-end gap-u12">
+        <span className={`text-base whitespace-nowrap ${CAP}`}><DiceFigure dice={versus.dice} sign="+" /></span>
+        {toggle}
+      </span>
     </div>
     </>
   );
@@ -73,7 +74,7 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
         <>
           <CastMenu name={name} verb="Add" rows={levels.map((l) => ({ choice: l.level, label: levelName(l.level), what: what(l.level), left: leftAt(l.level, l.left) }))} foot={menuSwitch}
             onChoose={(choice) => (mode === 'ask' ? setLevel(choice as number) : onAdd({ level: choice as number, spend: mode === 'spend' }))} />
-          {mode === 'spend' && <p className={`mt-u12 mb-u12 px-3 text-sm text-ink-muted max-sm:mb-u6 max-sm:px-0 ${CAP}`}>The slot is spent with the damage roll.</p>}
+          {mode === 'spend' && <p className={`mt-u12 mb-u12 px-3 text-sm text-ink-muted ${CAP}`}>The slot is spent with the damage roll.</p>}
         </>
       ) : (
         <div data-autofocus role="group" aria-label={`Add ${name}`} tabIndex={-1} className="text-sm text-ink outline-none">
