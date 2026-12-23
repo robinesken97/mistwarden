@@ -166,7 +166,7 @@ export function stamp(timestamp: string): string {
  * The roller's name after the time: a muted part behind the short hairline the rows' second lines use (index.css .library-row-parts). The hairline sits in
  * the gap before the part; the line is a clipped wrapping flex row, so a part that wraps under the name starts its line without one.
  */
-const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.53125rem] before:top-0 before:h-[1cap] before:w-px before:bg-hairline before:content-['']";
+const ROLLER = "relative whitespace-nowrap text-sm font-normal text-ink-muted [text-box:trim-both_cap_alphabetic] before:absolute before:-left-[.5625rem] before:top-0 before:h-[1cap] before:w-px before:bg-hairline before:content-['']";
 
 /** A rider's term in a damage roll's line: its name and its dice alone ("Hunter's Mark +1d6"). */
 const RIDER_TERM = /^(.+?) (\+\d*d\d+)$/;
@@ -350,7 +350,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               below (its box is the line's 1cap), so the line keeps its height and the pill's centre is the capitals'. */}
           <div data-dice-line="name" className="row-title flex items-start gap-2 text-base">
             <span className={cn('min-w-0 [overflow-wrap:anywhere]', showRoller && shownRoller ? 'flex flex-wrap content-start items-center gap-y-(--row-l2) overflow-x-clip' : CAP)}>
-              <span className={cn('min-w-0', CAP, showRoller && shownRoller && 'mr-4')}>
+              <span className={cn('min-w-0', CAP, showRoller && shownRoller && 'mr-[1.0625rem]')}>
                 <span className="font-semibold text-brand-ink">{subject}</span>
                 {hiddenMark}
                 <span className={cn('ml-2 whitespace-nowrap text-sm font-normal text-ink-muted', TIME_LINE)}>{stamp(timestamp)}</span>

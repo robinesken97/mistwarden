@@ -1385,7 +1385,7 @@ select:not([multiple], [size]) {
 }
 /* Line 2: grey, regular weight, the columns useLibraryColumns measures, one row of cells until then. The cells are
    flex items on one line (--library-l2-0, -1, ...: a flex each; a cell after the first carries
-   its 16 px gap as left padding, the hairline in it). A cell that does not fit wraps onto a
+   its gap (8 px, the hairline, 8 px) as left padding, the hairline in it). A cell that does not fit wraps onto a
    second line the row clips, so trailing columns drop whole and never run under the pills; a
    cell alone on the line truncates with an ellipsis. */
 .library-row-l2 {
@@ -1393,7 +1393,7 @@ select:not([multiple], [size]) {
   grid-row: 3;
   margin-top: var(--row-l2);
   display: flex;
-  column-gap: 16px;
+  column-gap: 17px;
   color: var(--color-ink-muted);
   line-height: var(--row-l2-lh);
 }
@@ -1410,7 +1410,8 @@ select:not([multiple], [size]) {
 /* Clipped to one line; Options' one free-text cell may wrap instead (below). */
 .library-row > .library-row-l2:not(:has(> :only-child)) { max-height: var(--row-l2-lh); overflow: hidden; padding-block: .125rem .25rem; margin-block: calc(var(--row-l2) - .125rem) -.25rem; }
 .library-row > .library-row-l2 > * { box-sizing: border-box; flex: 0 0 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.library-row > .library-row-l2 > :not(:first-child) { padding-left: 16px; }
+/* In px, as the measured column widths are (LibraryRow CELL_GAP). */
+.library-row > .library-row-l2 > :not(:first-child) { padding-left: 17px; }
 .library-row > .library-row-l2 > :nth-child(1) { flex: var(--library-l2-0, 0 0 auto); }
 .library-row > .library-row-l2 > :nth-child(2) { flex: var(--library-l2-1, 0 0 auto); }
 .library-row > .library-row-l2 > :nth-child(3) { flex: var(--library-l2-2, 0 0 auto); }
@@ -1423,20 +1424,21 @@ select:not([multiple], [size]) {
 /* Options: one line of free text (a prerequisite, skills) may wrap rather than run past the pills. */
 .library-rows-wrap .library-row > .library-row-l2 > :only-child { white-space: normal; overflow: visible; }
 .library-rows-wrap .library-row > .library-row-l2 { row-gap: 0; }
-/* A hairline, 1 x 14 px, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). */
+/* A hairline, as tall as the capitals, in the middle of the gap in front of a cell (LibraryRow marks it with data-sep, see separators). The cell's box starts 2 px over its capitals where it is trimmed. */
 .library-row-l2 > [data-sep] { position: relative; }
 .library-row-l2 > [data-sep]::before {
   content: '';
   position: absolute;
-  left: 7.5px;
-  top: 0;
+  left: 8px;
+  top: .4375rem;
   width: 1px;
-  height: 14px;
+  height: .625rem;
   background: var(--color-hairline);
 }
+@supports (text-box: trim-both cap alphabetic) { .library-row-l2 > [data-sep]::before { top: .125rem; height: 1cap; } }
 /* An Items row (ItemRow): ring (its colour the rarity) | name over meta | price. The price column is fixed, 5.75rem = 92 px, room for "1.25k gp".
-   Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in a 1rem left pad (the
-   line at .46875rem, 1 x .875rem, as .library-row-l2 draws it); the line is pulled 1rem left and clipped at the text edge, so a part that starts a line shows no hairline, and whole
+   Sizes are in rem, so the row scales with the root font size from 1920 px as the rest of the UI does. The meta line: every part carries its hairline in its left pad (8 px on each side of the
+   line, as .library-row-l2 draws it); the line is pulled left by the same and clipped at the text edge, so a part that starts a line shows no hairline, and whole
    parts wrap to the next line. */
 .library-row-item {
   grid-template-columns: var(--row-ring) minmax(0, 1fr) var(--item-price, 5.75rem);
@@ -1469,9 +1471,9 @@ select:not([multiple], [size]) {
      trim on the line would hold one baseline per line, and a two-line part rose over the name). 4 px of padding above and below
      (given back by the margins) keep accents and descenders inside the clip. */
   grid-column: 2; grid-row: 2; margin-block: calc(var(--row-l2) - .25rem) -.25rem; padding-block: .25rem; color: var(--color-ink-muted);
-  display: flex; flex-wrap: wrap; align-items: flex-start; min-width: 0; margin-left: -1.0625rem; width: calc(100% + 1.0625rem);
+  display: flex; flex-wrap: wrap; align-items: flex-start; min-width: 0; margin-left: calc(-1rem - 1px); width: calc(100% + 1rem + 1px);
   /* Only the strip left of the text column is clipped, beside the line's own height (a line-start hairline); a part's tooltip (a damage type's name) shows above it. */
-  clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, 1.0625rem 100%, 1.0625rem 0, -100vw 0);
+  clip-path: polygon(-100vw -100vh, 200vw -100vh, 200vw 200vh, -100vw 200vh, -100vw 100%, calc(1rem + 1px) 100%, calc(1rem + 1px) 0, -100vw 0);
   line-height: var(--row-l2-lh);
   font-variant-numeric: lining-nums;
 }
@@ -1482,7 +1484,7 @@ select:not([multiple], [size]) {
 /* A symbol (a die, a damage type, an item's) reaches about 1.1 px below the baseline: the last line of parts keeps 12 px of ink to what follows (rules §1). shortcut: any symbol in the parts counts, not only the last line's: a last line with none reads 0.9 px too much (cast sample, opened Longsword), upgrade to measuring the line. */
 .parts-line.parts-ink > .library-row-parts:has(svg, [style*="mask-image"]) { margin-bottom: calc(-.25rem + .0688rem); }
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > * {
-  display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: 1.0625rem; overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
+  display: block; position: relative; max-width: 100%; box-sizing: border-box; padding-left: calc(1rem + 1px); overflow-wrap: anywhere; text-box: trim-both cap alphabetic;
 }
 /* The hairline, as tall as the capitals, 8 px of air on each side (sketches); centred on the 20 px line, or on the capitals where the parts are cap-trimmed (@supports below). */
 :is(.library-row-item, .library-row-slots, .library-field, .library-picker-text, .spell-row-text, .row-line, .parts-line) > .library-row-parts > *::before {
