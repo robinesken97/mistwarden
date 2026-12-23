@@ -73,6 +73,7 @@ const PartyDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Pa
 const LogDev           = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogDev')) : null;
 const LogRowsDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogRowsDev')) : null;
 const LogStreamDev     = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogStreamDev')) : null;
+const LogFootDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LogFootDev')) : null;
 const AssetsDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Assets')) : null;
 const NotesDev         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/NotesDev')) : null;
 const HandoutsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/HandoutsDev')) : null;
@@ -271,6 +272,7 @@ function App() {
           {LogDev && <Route path="/dev/log/*" element={<LogDev />} />}
           {LogRowsDev && <Route path="/dev/log-rows" element={<LogRowsDev />} />}
           {LogStreamDev && <Route path="/dev/log/stream" element={<LogStreamDev />} />}
+          {LogFootDev && <Route path="/dev/log/foot" element={<LogFootDev />} />}
           {AssetsDev && <Route path="/dev/assets" element={<AssetsDev />} />}
           {NotesDev && <Route path="/dev/notes" element={<NotesDev />} />}
           {HandoutsDev && <Route path="/dev/handouts" element={<HandoutsDev />} />}

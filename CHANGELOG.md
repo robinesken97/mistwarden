@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Fixed (secret rolls)
+
+- A roll the server refuses (too many in a row, a mistyped formula) no longer switches "Secret Roll" off, so the next one does not go out open.
+
 ### Fixed (spell areas)
 - A concentration area placed just as an older save of the caster's sheet was still being sent out is no longer removed from the map.
 
