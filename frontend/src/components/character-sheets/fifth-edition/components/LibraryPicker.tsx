@@ -62,7 +62,7 @@ interface Row {
   /** The group the row is listed under ("Level 3", "Armor"); the caller sorts the rows by group, a group's rows come together under its first. */
   group?: string;
   /** The Library's symbol for it (kind or school, ringed in what it does). */
-  symbol?: SpellSymbolSpec;
+  symbol?: SpellSymbolSpec & { fill?: string; glyph?: string };
   /** Shown under the row behind a chevron toggle; the toggle does not add the row. */
   details?: React.ReactNode;
   /** In a picker that `toggles`: the row is picked (filled, a check button that takes it back). */

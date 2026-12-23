@@ -6,6 +6,7 @@
 // 2 buffs, 2 debuffs and 1 other state, one hidden from the players, one pointed at from the tracker, one plain.
 import { useEffect, useRef } from 'react';
 import { drawTokens, type TokenDrawState } from '@/components/campaign/map/layers/drawTokens';
+import { tokenIcon, useTokenSymbolSprites } from '@/components/campaign/map/tokenSymbols';
 import type { Viewport } from '@/components/campaign/map/layers/types';
 import { TokenDisposition, TokenLayer, TokenType, type Token } from '@/types';
 
@@ -89,7 +90,20 @@ const SCENE_DISPOSITION: Token[] = [
     token('envoy', 'Envoy', TokenDisposition.FRIENDLY, TokenType.NPC, col(0.55), row(0.45), { nameHidden: true, ...hp(10, 10) }),
   ] : []),
 ];
-const TOKENS: Token[] = DISPOSITION_SCENE ? SCENE_DISPOSITION : [
+// ?scene=sketch: letter and symbol tokens with no picture, as the approved frame sketch draws them, plus every other ring colour.
+const SKETCH_SCENE = query.get('scene') === 'sketch';
+const bare = (id: string, name: string, disposition: TokenDisposition, type: TokenType, c: number, r: number, extra: Partial<Token> = {}) =>
+  token(id, name, disposition, type, c, r, { imageUrl: undefined, ...extra });
+const SCENE_SKETCH: Token[] = [
+  bare('aldric', 'Aldric', TokenDisposition.FRIENDLY, TokenType.PLAYER, 1, 2),
+  bare('maren', 'Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, 3, 0),
+  bare('captain', 'Captain', TokenDisposition.HOSTILE, TokenType.NPC, 5, 0),
+  bare('bandit', 'Bandit', TokenDisposition.HOSTILE, TokenType.NPC, 3, 2, { icon: 'rogue' }),
+  bare('odo', 'Odo', TokenDisposition.FRIENDLY, TokenType.NPC, 1, 4),
+  bare('hob', 'Hob', TokenDisposition.NEUTRAL, TokenType.NPC, 3, 4),
+  bare('door', 'Door', TokenDisposition.NEUTRAL, TokenType.OBJECT, 5, 4, { disposition: undefined }),
+];
+const TOKENS: Token[] = SKETCH_SCENE ? SCENE_SKETCH : DISPOSITION_SCENE ? SCENE_DISPOSITION : [
   token(ACTING_ID, 'Maren', TokenDisposition.FRIENDLY, TokenType.PLAYER, ACTING_AT.col, ACTING_AT.row),
   token('tamsin', 'Tamsin', TokenDisposition.FRIENDLY, TokenType.PLAYER, col(0.3), row(0.2)),
   // A plain hostile NPC: no turn, no selection, no badge (the plate under its disposition rim, and a bar with nothing hanging over it).
@@ -152,7 +166,7 @@ function portrait(id: string): HTMLImageElement {
   g.beginPath(); g.arc(108, 118, 6, 0, Math.PI * 2); g.arc(148, 118, 6, 0, Math.PI * 2); g.fill();
   return c as unknown as HTMLImageElement;
 }
-const IMAGES = new Map(TOKENS.map((t) => [t.id, portrait(t.id)]));
+const IMAGES = new Map(TOKENS.filter((t) => t.imageUrl).map((t) => [t.id, portrait(t.id)]));
 
 function paintGround(ctx: CanvasRenderingContext2D, w: number, h: number) {
   const light = BG === 'light';
@@ -177,6 +191,7 @@ function paintGround(ctx: CanvasRenderingContext2D, w: number, h: number) {
 
 export default function TurnRing() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const sprites = useTokenSymbolSprites(TOKENS.map((t) => (t.imageUrl ? null : tokenIcon(t, {}))));
   useEffect(() => {
     const canvas = ref.current;
     const ctx = canvas?.getContext('2d');
@@ -192,15 +207,15 @@ export default function TurnRing() {
       const state: TokenDrawState = {
         tokens: TOKENS, tokenImages: IMAGES, animatingTokens: new Map(), heldAt: {}, now: Date.now(), draggedToken: null,
         heldDrawnAt: null, revealedCells: null, isGM: true, gmShowSpiritTokens: true, gmViewBothPlanes: true,
-        spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: DISPOSITION_SCENE && !EDGE ? null : ACTING_ID, pulsePhase: 0,
-        peekTokenId: DISPOSITION_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, hoverOnSelected: HOVER_ON_SELECTED, barsLevel: BARS_LEVEL, selectedTokenId: DISPOSITION_SCENE ? null : SELECT_ID ?? (ACTING_ID === 'maren' ? 'tamsin' : null), selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
-        symbolSprites: new Map(), classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, dispositionCue: DISPOSITION_SCENE && CUE,
+        spiritAccentColor: '#9370DB', characterHpCache: {}, isOwnToken: () => true, currentTurnTokenId: (DISPOSITION_SCENE && !EDGE) || SKETCH_SCENE ? null : ACTING_ID, pulsePhase: 0,
+        peekTokenId: DISPOSITION_SCENE || SKETCH_SCENE ? null : PEEK_ID, hoverTokenId: HOVER_ID, hoverOnSelected: HOVER_ON_SELECTED, barsLevel: BARS_LEVEL, selectedTokenId: DISPOSITION_SCENE || SKETCH_SCENE ? null : SELECT_ID ?? (ACTING_ID === 'maren' ? 'tamsin' : null), selectedTokenIds: ACTING_SELECTED ? new Set(ACTING_ID === 'maren' ? ['tamsin', ACTING_ID] : [ACTING_ID]) : null,
+        symbolSprites: sprites, classIcons: {}, nameMode: NAME_MODE, hpNumbers: true, dispositionCue: DISPOSITION_SCENE && CUE,
       };
       drawTokens(ctx, state, viewport);
     };
     paint();
     document.fonts?.ready.then(paint);
-  }, []);
+  }, [sprites]);
   return (
     <main className="min-h-page bg-canvas p-4 text-ink">
       <h1 className="mb-4 text-xl font-semibold">Token rings ({BG} map, cell {CELL_PX} px)</h1>

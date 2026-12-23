@@ -10,7 +10,7 @@ import { tokenIconUrl } from '@/components/campaign/map/tokenSymbols';
 import type { FormShapeActions } from '@/components/character/useSheetForm';
 import type { FormOptionsAck } from '@/services/socket';
 import { creatureTypeIcon } from '@/utils/tokenIcons';
-import { hueColour, TOKEN_HUES, tokenKind } from '@/utils/tokenColours';
+import { CREATURE_DISC, hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
 import { crText } from '@/utils/rules/transform';
 import { speedParts } from './FactList';
 import { justShown, pressIsEarly } from './justShown';
@@ -56,7 +56,7 @@ export function FormPicker({ title, icon, shape, onClose }: {
     id: o.id,
     name: o.name,
     // The creature's own picture, as its page shows it; else its type's symbol.
-    symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), picture: o.picture, ring: hueColour(TOKEN_HUES[tokenKind('npc', null)]) },
+    symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), picture: o.picture, ring: hueColour(TOKEN_RING_HUES[tokenKind('npc', null)]), ...CREATURE_DISC },
     parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : []), ...speedParts(o.speed, SYMBOL, 18)],
   }));
   return (
