@@ -27,17 +27,26 @@ function setup(start: NpcStatBlock = DRAGON) {
   return { onChange, last: () => onChange.mock.calls[onChange.mock.calls.length - 1][0] };
 }
 
+const finger = { pointerType: 'touch', pointerId: 1, clientX: 5, clientY: 5, button: 0 };
+const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+/** A finger held still on `on` until the breakdown is open, then lifted; `detail: 1` is a finger's click, a keyboard's (0) is never swallowed. */
+const longPress = (on: HTMLElement) => {
+  fireEvent.pointerDown(on, finger);
+  wait(1000);
+  fireEvent.pointerUp(on, finger);
+  fireEvent.click(on, { detail: 1 });
+};
 const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
 const type = (name: RegExp, text: string, key: 'Enter' | 'Escape' | 'blur' = 'Enter') => {
   press(name);
-  const input = screen.getByRole('textbox');
+  const input = screen.getByRole('spinbutton');
   fireEvent.change(input, { target: { value: text } });
   if (key === 'blur') fireEvent.blur(input);
   else fireEvent.keyDown(input, { key });
 };
 const workings = (name: RegExp) => JSON.parse(screen.getByRole('button', { name }).closest<HTMLElement>('[data-roll-parts]')!.dataset.rollParts!) as {
   terms: { label: string; amount: number }[];
-  hints: string[];
+  worked?: { label: string; amount: number };
 };
 
 afterEach(() => vi.useRealTimers());
@@ -64,7 +73,11 @@ describe('ProficiencyEditor', () => {
     const { onChange, last } = setup();
     type(/^History bonus/, '+2', 'blur');
     type(/^History bonus/, '19', 'Escape');
-    type(/^History bonus/, 'abc');
+    press(/^History bonus/);
+    // What the browser cannot read comes as "": that is not an emptied field.
+    const input = screen.getByRole('spinbutton');
+    Object.defineProperty(input, 'validity', { value: { badInput: true } });
+    fireEvent.blur(input);
     type(/^History bonus/, '', 'blur');
     expect(onChange).not.toHaveBeenCalled();
     type(/^History bonus/, '99');
@@ -72,6 +85,18 @@ describe('ProficiencyEditor', () => {
     expect(screen.getByRole('button', { name: 'History bonus +30, set by hand' })).toBeInTheDocument();
     type(/^History bonus/, '', 'blur');
     expect(last().skills?.history).toBeUndefined();
+  });
+
+  it('takes a minus and a plain figure, and gives Enter to nobody else', () => {
+    const { last } = setup();
+    press(/^History bonus/);
+    const input = screen.getByRole('spinbutton');
+    // No inputMode: the iPhone's pad for "numeric" has no minus.
+    expect(input).not.toHaveAttribute('inputmode');
+    expect(input).toHaveValue(2);
+    fireEvent.change(input, { target: { value: '-1' } });
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+    expect(last().skills?.history).toBe(-1);
   });
 
   it('keeps Escape from the dialog round it', () => {
@@ -122,8 +147,8 @@ describe('ProficiencyEditor', () => {
     expect(amounts(/^Perception bonus/)).toEqual([['Wisdom', 1], ['Expertise', 10]]);
     expect(amounts(/^DEX save bonus/)).toEqual([['Dexterity', 2], ['Proficiency', 5]]);
     expect(amounts(/^Arcana bonus/)).toEqual([['Set by hand', 25]]);
-    expect(workings(/^Arcana bonus/).hints).toEqual(['Worked out: +2 (INT).']);
-    expect(workings(/^Sailing bonus/).hints).toEqual([]);
+    expect(workings(/^Arcana bonus/).worked).toMatchObject({ label: 'Intelligence', amount: 2 });
+    expect(workings(/^Sailing bonus/).worked).toBeUndefined();
   });
 
   it('shows the parts under a resting mouse', () => {
@@ -137,17 +162,71 @@ describe('ProficiencyEditor', () => {
   it('shows the parts on a long press without changing the pip, until the next tap', () => {
     vi.useFakeTimers();
     const { onChange } = setup();
-    const pip = screen.getByRole('button', { name: 'Stealth: proficient' });
-    const finger = { pointerType: 'touch', pointerId: 1, clientX: 5, clientY: 5, button: 0 };
-    fireEvent.pointerDown(pip, finger);
-    act(() => { vi.advanceTimersByTime(1000); });
-    fireEvent.pointerUp(pip, finger);
-    // detail 1: a finger's click; a keyboard's (0) is never swallowed.
-    fireEvent.click(pip, { detail: 1 });
+    longPress(screen.getByRole('button', { name: 'Stealth: proficient' }));
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
-    act(() => { vi.advanceTimersByTime(1000); });
+    wait(1000);
     fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('closes a long press tooltip on a scroll', () => {
+    vi.useFakeTimers();
+    setup();
+    longPress(screen.getByRole('button', { name: 'Stealth: proficient' }));
+    fireEvent.scroll(window);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('opens no field on a long press on a number', () => {
+    vi.useFakeTimers();
+    setup();
+    longPress(screen.getByRole('button', { name: /^Stealth bonus/ }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Proficiency');
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+  });
+
+  it('opens nothing under a finger that scrolls', () => {
+    vi.useFakeTimers();
+    setup();
+    const pip = screen.getByRole('button', { name: 'Stealth: proficient' });
+    fireEvent.pointerDown(pip, finger);
+    wait(100);
+    fireEvent.pointerCancel(pip, finger);
+    wait(1000);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('shows the parts on keyboard focus, a typed number with what it would be', () => {
+    vi.useFakeTimers();
+    setup();
+    act(() => { screen.getByRole('button', { name: /^Arcana bonus/ }).focus(); });
+    wait(500);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Worked out');
+    expect(screen.getByRole('tooltip')).toHaveTextContent('INT');
+  });
+
+  it('shows no parts while a number is being typed, by focus or by hover', () => {
+    vi.useFakeTimers();
+    setup();
+    press(/^Stealth bonus/);
+    wait(1000);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.pointerOver(screen.getByText('Stealth'), { pointerType: 'mouse' });
+    wait(1000);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('moves the focus from a removed row to the next, the one before, then the editor', () => {
+    setup({ ...DRAGON, skills: { ...DRAGON.skills, Brewing: 3, Cooking: 4 }, proficiencies: { skills: { Sailing: 'custom', Brewing: 'custom', Cooking: 'custom' } } } as unknown as NpcStatBlock);
+    const names = screen.getAllByRole('button', { name: /^Remove / }).map((x) => x.getAttribute('aria-label')!.slice('Remove '.length));
+    const bonusOf = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name} bonus`) });
+    press(`Remove ${names[0]}`);
+    expect(bonusOf(names[1])).toHaveFocus();
+    press(`Remove ${names[2]}`);
+    expect(bonusOf(names[1])).toHaveFocus();
+    press(`Remove ${names[1]}`);
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toContainElement(screen.getByText('Saving throws'));
   });
 });

@@ -8,6 +8,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { readWorkings, type RollWorkings } from './RollWorkings';
 
+/** The parts an element shows; none over a field that is being typed in. */
+const partsOf = (el: HTMLElement | null) => (el && !el.querySelector('input') ? readWorkings(el.dataset.rollParts) : undefined);
+
 export function useRollPartsTip() {
   const [tip, setTip] = useState<{ el: HTMLElement; workings: RollWorkings } | null>(null);
   const tipEl = useRef<HTMLElement | null>(null);
@@ -17,13 +20,13 @@ export function useRollPartsTip() {
     const el = from instanceof Element ? from.closest<HTMLElement>('[data-roll-parts]') : null;
     if (el === tipEl.current) return;
     hideTip();
-    const workings = el && readWorkings(el.dataset.rollParts);
+    const workings = partsOf(el);
     if (!el || !workings) return;
     tipEl.current = el;
     tipTimer.current = setTimeout(() => setTip({ el, workings }), 400);
   };
   const show = useCallback((el: HTMLElement) => {
-    const workings = readWorkings(el.dataset.rollParts);
+    const workings = partsOf(el);
     if (!workings) return;
     clearTimeout(tipTimer.current);
     tipEl.current = el;

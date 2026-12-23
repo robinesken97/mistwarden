@@ -65,27 +65,26 @@ interface FigureProps {
 
 /** A number shown as text and typed in its place once pressed: Enter and leaving keep it, Escape takes it back. */
 function Figure({ name, value, min = MIN_BONUS_OVERRIDE, max = MAX_BONUS_OVERRIDE, variant = 'row', typed, warn, proficient, onCommit, onEmpty, onPress, className }: FigureProps) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const keep = useRef(false);
   const refocus = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   const shown = signed(value);
 
   useEffect(() => {
-    if (draft === null && refocus.current) {
+    if (!editing && refocus.current) {
       refocus.current = false;
       button.current?.focus();
     }
-  }, [draft]);
+  }, [editing]);
 
   // Only a changed number is written: opening and leaving a field would mark the row as typed.
-  const close = (text: string) => {
-    setDraft(null);
-    if (keep.current || text === shown) return;
-    if (text.trim() === '') { onEmpty?.(); return; }
-    const number = Number(text.trim().replace('\u2212', '-'));
-    if (!Number.isFinite(number)) return;
-    const next = Math.min(max, Math.max(min, Math.trunc(number)));
+  const close = ({ value: text, validity }: HTMLInputElement) => {
+    setEditing(false);
+    // badInput: the browser hands "" for what it cannot read ("1-"), which is not emptied.
+    if (keep.current || validity.badInput || text === String(value)) return;
+    if (text === '') { onEmpty?.(); return; }
+    const next = Math.min(max, Math.max(min, Math.trunc(Number(text))));
     if (next !== value) onCommit(next);
   };
 
@@ -93,12 +92,12 @@ function Figure({ name, value, min = MIN_BONUS_OVERRIDE, max = MAX_BONUS_OVERRID
   const Mark = warn ? TriangleAlert : typed ? Pencil : null;
   return (
     <span className={cn('relative flex shrink-0', variant === 'tile' && 'w-full', className)}>
-      {draft === null ? (
+      {!editing ? (
         <button
           ref={button}
           type="button"
           aria-label={`${name} ${shown}${typed ? ', set by hand' : ''}`}
-          onClick={() => { keep.current = false; onPress?.(); setDraft(shown); }}
+          onClick={() => { keep.current = false; onPress?.(); setEditing(true); }}
           className={cn(
             'relative flex cursor-pointer select-none items-center justify-center border text-base', variant !== 'field' && 'rounded-lg', box, Mark && variant === 'row' ? FOCUS_MARKED : FOCUS,
             // One class each for weight, ink, fill and border: nothing here may rely on the order in the style sheet.
@@ -113,13 +112,15 @@ function Figure({ name, value, min = MIN_BONUS_OVERRIDE, max = MAX_BONUS_OVERRID
       ) : (
         <input
           autoFocus
-          type="text"
+          // No inputMode: "numeric" would give an iPhone the pad without a minus.
+          type="number"
+          min={min}
+          max={max}
           autoComplete="off"
           aria-label={name}
-          value={draft}
+          defaultValue={value}
           onFocus={(e) => e.target.select()}
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={(e) => close(e.target.value)}
+          onBlur={(e) => close(e.target)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' && e.key !== 'Escape') return;
             // Escape takes the typing back, not the dialog round it; Enter submits no form.
@@ -129,7 +130,7 @@ function Figure({ name, value, min = MIN_BONUS_OVERRIDE, max = MAX_BONUS_OVERRID
             refocus.current = true;
             e.currentTarget.blur();
           }}
-          className={cn('rounded-lg border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink', box, FOCUS)}
+          className={cn('input-field-number rounded-lg border border-ink/20 bg-surface-dark text-center text-base font-bold text-ink', box, FOCUS)}
         />
       )}
     </span>
@@ -143,6 +144,7 @@ interface Props {
 
 export default function ProficiencyEditor({ statBlock, onChange }: Props) {
   const { tip, hideTip, show, tipProps } = useRollPartsTip();
+  const root = useRef<HTMLDivElement>(null);
   // A tooltip a finger opened has no pointer leaving it: the next tap or a scroll closes it.
   const [touched, setTouched] = useState(false);
   const press = useLongPress((_, on) => { show(on as HTMLElement); setTouched(true); }, { within: '[data-roll-parts]' });
@@ -174,8 +176,8 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
   const workingsOf = (kind: ProficiencyKind, row: ProficiencyRow): RollWorkings => {
     const lead = { label: rowName(kind, row), amount: row.bonus, kind: kind === 'saves' ? 'save' as const : 'skill' as const, key: row.key };
     if (row.level === 'custom') {
-      const hints = row.ability ? [`Worked out: ${signed(worked(row))} (${short(row.ability)}).`] : [];
-      return { lead, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints };
+      const untouched = row.ability ? abilityTermOf(row.ability, worked(row)) : undefined;
+      return { lead, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
     }
     const terms = row.ability ? [abilityTermOf(row.ability, modifierOf(row.ability))] : [];
     if (row.level !== 'none') {
@@ -207,6 +209,15 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
 
   const pipLevel = (row: ProficiencyRow) => (row.level === 'custom' ? 'none' : row.level);
 
+  /** The focus goes to the next row's number, else the one before, else the editor: never to the body. */
+  const remove = (key: string, x: HTMLElement) => {
+    hideTip();
+    const line = x.parentElement!;
+    const near = line.nextElementSibling ?? line.previousElementSibling;
+    (near?.querySelector('button') ?? root.current)?.focus({ preventScroll: true });
+    onChange(removeCustomSkill(statBlock, key));
+  };
+
   const skillRow = (row: ProficiencyRow) => {
     const Icon = SKILL_ICONS[row.key];
     const name = rowName('skills', row);
@@ -234,7 +245,9 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
 
   return (
     <div
-      className="@container"
+      ref={root}
+      tabIndex={-1}
+      className="@container focus:outline-hidden"
       onPointerDown={(e) => { hideTip(); press.onPointerDown(e); }}
       onPointerMove={press.onPointerMove}
       onPointerUp={press.onPointerUp}
@@ -304,7 +317,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
                   {figure('skills', row, 'row')}
                 </div>
                 {/* 44 px to hit, reaching no more than 12 px past the rows: further, a narrow host scrolls sideways. */}
-                <button type="button" aria-label={`Remove ${rowName('skills', row)}`} onClick={() => { hideTip(); onChange(removeCustomSkill(statBlock, row.key)); }}
+                <button type="button" aria-label={`Remove ${rowName('skills', row)}`} onClick={(e) => remove(row.key, e.currentTarget)}
                   className={cn('relative after:absolute after:inset-y-0 after:-left-[9px] after:-right-[3px] -mr-[9px] ml-1 grid h-11 w-8 shrink-0 cursor-pointer place-items-center rounded-[10px] text-ink-muted hover:bg-fill hover:text-ink', FOCUS)}>
                   <X aria-hidden="true" className="size-5" />
                 </button>
