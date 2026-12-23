@@ -410,6 +410,44 @@ describe('the cap', () => {
     expect(keys(log.now())[0]).toBe('r-0331');
   });
 
+  const arrive = (from: number, to: number) => act(async () => {
+    for (const n of range(from, to)) { stored.push(rollItem(n)); listeners.get('dice.rolled')?.forEach((fn) => fn(roll(n) as never)); }
+  });
+
+  it('holds at most 800 while the reader is scrolled up', async () => {
+    stored = range(1, 380).map((n) => rollItem(n));
+    const log = await open();
+    await act(async () => log.now().onAtNewest(false));
+    for (let n = 0; n < 7; n++) await act(() => log.now().loadOlder());
+    await arrive(381, 900);
+    expect(keys(log.now())).toEqual(rollKeys(...range(131, 900)));
+  });
+
+  it('holds 400 after a rejoin at the newest that read back more', async () => {
+    stored = range(1, 10).map((n) => rollItem(n));
+    const log = await open();
+    stored = range(1, 700).map((n) => rollItem(n));
+    await rejoin(log);
+    expect(keys(log.now())).toEqual(rollKeys(...range(301, 700)));
+    await act(() => log.now().loadOlder());
+    expect(keys(log.now())).toEqual(rollKeys(...range(251, 700)));
+  });
+
+  it('takes no older page that answers after the cap let go of its neighbour', async () => {
+    stored = range(1, 400).map((n) => rollItem(n));
+    const log = await open();
+    for (let n = 0; n < 6; n++) await act(() => log.now().loadOlder());
+    const answer = held();
+    let older: Promise<unknown> = Promise.resolve();
+    await act(async () => { older = Promise.resolve(log.now().loadOlder()); });
+    await arrive(401, 501);
+    await answer();
+    await act(async () => { await older; });
+    expect(keys(log.now())).toEqual(rollKeys(...range(151, 501)));
+    await act(() => log.now().loadOlder());
+    expect(keys(log.now())).toEqual(rollKeys(...range(101, 501)));
+  });
+
   it('reads the newest again where it holds one page and a long evening', async () => {
     stored = range(1, 60).map((n) => rollItem(n));
     const log = await open();
@@ -521,6 +559,12 @@ describe('messages', () => {
     expect(log.now().latest).toMatchObject({ key: 'm-0005', own: false });
   });
 
+  it('shows a whisper that arrives live as one', async () => {
+    const log = await open();
+    await sent('chat.message', broadcast(1, { type: 'WHISPER', recipientId: 'me', recipientName: 'Dana' }));
+    expect(said(log)).toMatchObject([{ whisper: { mine: false, canReply: true } }]);
+  });
+
   it('keeps one that came before the history did', async () => {
     const answer = held();
     const log = await open();
@@ -539,9 +583,12 @@ describe('messages', () => {
     expect(log.now().latest).toMatchObject({ key, own: true });
     const [{ clientId, ...asked }] = sendChatMessage.mock.calls[0];
     expect(asked).toEqual({ content: 'Hello', type: 'PLAYER' });
+    // What the server takes for a name.
+    expect(clientId).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
 
-    await sent('chat.message', broadcast(2, { userId: 'me', userName: 'Dana', content: 'Hello', clientId }));
-    expect(said(log)).toMatchObject([{ key, at: at(2), state: { kind: 'sent' }, message: { id: 'm-0002' } }]);
+    // Known by that name, not by its words.
+    await sent('chat.message', broadcast(2, { userId: 'me', userName: 'Dana', content: 'Hello, as stored', clientId }));
+    expect(said(log)).toMatchObject([{ key, at: at(2), text: 'Hello, as stored', state: { kind: 'sent' }, message: { id: 'm-0002' } }]);
     expect(log.now().latest).toMatchObject({ key, own: true });
   });
 

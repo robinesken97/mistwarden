@@ -12,9 +12,5 @@
  */
 export const MAX_CHAT_MESSAGE_LENGTH = 2000;
 
-/**
- * The most messages one page of chat history holds. The server refuses a
- * longer page, and the chat reads pages this long when it looks back for
- * where its history begins.
- */
+/** The most messages one page of chat history holds. The server refuses a longer page. */
 export const MAX_CHAT_HISTORY_PAGE = 100;

@@ -334,11 +334,8 @@ describe('the one row (ui/Row, index.css ROWS)', () => {
     expect(css).toMatch(/\.row\.row-fill::before \{[^}]*inset: \.25rem -\.5rem;[^}]*border-radius/);
   });
 
-  it('draws the chat and the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
+  it('draws the play roll log from the shared blocks (Row, PanelHeader, Hint, Who/What), no hand-built copies', () => {
     const src = (name: string) => Object.entries(SOURCES).find(([file]) => file.endsWith(`/${name}`))?.[1] ?? '';
-    const chat = src('ChatMessage.tsx') + src('ChatPanel.tsx');
-    expect(chat).not.toMatch(/italic|border-moss-green|mt-2 pt-2 border-t|space-y-2/);
-    expect(chat).toMatch(/PanelHeader/);
     const log = src('PlayRollLog.tsx');
     // Every entry is a card; a roll is the dice panel's own dense DiceResult, never a second version of its kind word.
     expect(log).toMatch(/<DiceResult\b[^>]*\bdense\b/);

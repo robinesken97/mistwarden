@@ -1,4 +1,4 @@
-// Sending a typed or preset roll: who may, the paused table's local roll, the wait for the answer and the flood cooldown. Used by the old dice panel and the log's foot.
+// Sending a typed or preset roll: who may, the paused table's local roll, the wait for the answer and the flood cooldown. Used by the log's foot.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type socketClient from '@/services/socket';
 import { diceExpressionProblem } from '@/utils/diceExpression';

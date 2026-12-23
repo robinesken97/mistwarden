@@ -809,17 +809,13 @@ describe('the chat limits', () => {
   });
 
   it('give the chat box its longest message, with no number of its own', () => {
-    const panel = read('frontend/src/components/campaign/ChatPanel.tsx');
+    const panel = read('frontend/src/components/campaign/log/foot/LogComposer.tsx');
     expect(panel).toContain("from '@/constants/chatLimits'");
     expect(panel).not.toMatch(/\b2000\b|MAX_MESSAGE_LENGTH = /);
   });
 
-  it('give the history route its longest page, which the chat reads as it looks back', () => {
+  it('give the history route its longest page', () => {
     expect(read('backend/src/routes/campaigns.ts')).toContain('limit > MAX_CHAT_HISTORY_PAGE');
-    const walk = read('frontend/src/utils/messageHistory.ts');
-    expect(walk).toContain("from '@/constants/chatLimits'");
-    expect(walk).toContain('let limit = MAX_CHAT_HISTORY_PAGE;');
-    expect(walk).toContain('read(limit, cursor)');
   });
 });
 
@@ -829,8 +825,8 @@ describe('the dice limits', () => {
   });
 
   it.each([
-    'frontend/src/components/campaign/DiceRoller.tsx',
-    'frontend/src/components/campaign/DiceMacroManager.tsx',
+    'frontend/src/components/campaign/log/foot/LogFoot.tsx',
+    'frontend/src/components/campaign/log/foot/SavedRollsWindow.tsx',
   ])('give the boxes in %s their longest, with no number of their own', (file) => {
     const source = read(file);
     expect(source).toContain("from '@/constants/diceLimits'");

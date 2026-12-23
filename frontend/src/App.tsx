@@ -65,7 +65,6 @@ const EquipmentSheet   = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Eq
 const SpellsTab        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SpellsTab')) : null;
 const SettingsDev      = import.meta.env.DEV ? lazy(() => import('@/pages/dev/SettingsDev')) : null;
 const LibraryDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/LibraryDev')) : null;
-const RailDice         = import.meta.env.DEV ? lazy(() => import('@/pages/dev/RailDice')) : null;
 const ProfileDev       = import.meta.env.DEV ? lazy(() => import('@/pages/dev/ProfileDev')) : null;
 const ScenesDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Scenes')) : null;
 const CombatDev        = import.meta.env.DEV ? lazy(() => import('@/pages/dev/Combat')) : null;
@@ -265,12 +264,11 @@ function App() {
           {SpellsTab && <Route path="/dev/spells" element={<SpellsTab />} />}
           {SettingsDev && <Route path="/dev/settings" element={<SettingsDev />} />}
           {LibraryDev && <Route path="/dev/library" element={<LibraryDev />} />}
-          {RailDice && <Route path="/dev/rail-dice" element={<RailDice />} />}
           {ProfileDev && <Route path="/dev/profile" element={<ProfileDev />} />}
           {ScenesDev && <Route path="/dev/scenes" element={<ScenesDev />} />}
           {CombatDev && <Route path="/dev/combat" element={<CombatDev />} />}
           {PartyDev && <Route path="/dev/party" element={<PartyDev />} />}
-          {LogDev && <Route path="/dev/log/*" element={<LogDev />} />}
+          {LogDev && <Route path="/dev/log" element={<LogDev />} />}
           {LogRowsDev && <Route path="/dev/log-rows" element={<LogRowsDev />} />}
           {LogStreamDev && <Route path="/dev/log/stream" element={<LogStreamDev />} />}
           {LogFootDev && <Route path="/dev/log/foot" element={<LogFootDev />} />}

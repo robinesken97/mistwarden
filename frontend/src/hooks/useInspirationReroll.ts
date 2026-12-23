@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-23.
 // "Reroll (Inspiration)" on my newest roll, for a 5E character of mine (or, for the GM, any) that holds inspiration, when the
-// campaign's inspiration effect rerolls. Moved out of the old dice panel; the log uses it too.
+// campaign's inspiration effect rerolls.
 
 import { useEffect, useRef, useState } from 'react';
 import api from '@/services/api';

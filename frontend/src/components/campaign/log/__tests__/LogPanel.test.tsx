@@ -4,11 +4,19 @@
  * and each role's head.
  */
 
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TableNoticeHost } from '@/components/campaign/DeathSaveTurnNotice';
+import DesktopTable from '@/components/campaign/DesktopTable';
+import { CombatSavePrompts } from '@/components/campaign/combat/CombatPrompts';
+import { TableHosts } from '@/components/campaign/tableHosts';
+import { LayoutProvider } from '@/contexts/LayoutContext';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
 import { useTableChrome } from '@/stores/tableChromeStore';
-import { CampaignRole, type DiceRolledEvent } from '@/types';
+import { CampaignRole, type Campaign, type DiceRolledEvent } from '@/types';
 import LogPanel from '../LogPanel';
 
 type Listener = (data: never) => void;
@@ -37,6 +45,7 @@ vi.mock('../parts', async (importOriginal) => {
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket, status: 'connected', joinedEpoch: 1 }) }));
 const me = { id: 'me', displayName: 'Dana' };
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: me }) }));
+vi.mock('@/hooks/useLeaveGuard', () => ({ useLeavePage: () => () => undefined }));
 const campaign = { id: 'c-1', status: 'ACTIVE', memberships: [], characters: [] };
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ campaign, userRole: table.role }) }));
 vi.mock('@/services/api', () => {
@@ -103,6 +112,28 @@ describe('LogPanel', () => {
     table.history = [];
   }, 30_000);
 
+  it('keeps its boxes, what is typed and the focus when the layout turns compact, where the foot then scrolls', async () => {
+    table.role = CampaignRole.PLAYER;
+    const panel = (compact: boolean) => <LayoutProvider compact={compact}><LogPanel /></LayoutProvider>;
+    const { container, rerender } = render(panel(false));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Write a roll' }));
+    const box = (name: string) => screen.getByRole<HTMLInputElement>('textbox', { name });
+    const [dice, message] = [box('Dice expression'), box('Chat message')];
+    fireEvent.change(dice, { target: { value: '2d6+' } });
+    fireEvent.change(message, { target: { value: 'half a sentence' } });
+    message.focus();
+    const foot = container.firstElementChild!.lastElementChild!;
+    expect(foot.className).not.toContain('overflow-y-auto');
+
+    rerender(panel(true));
+
+    expect([box('Dice expression'), box('Chat message')]).toEqual([dice, message]);
+    expect([dice.value, message.value]).toEqual(['2d6+', 'half a sentence']);
+    expect(document.activeElement).toBe(message);
+    expect(foot.className).toContain('overflow-y-auto');
+  });
+
   it('leaves the head alone while another tab has it', async () => {
     table.role = CampaignRole.GM;
     useTableChrome.setState({ panelHeader: { tab: 'notes', el: head } });
@@ -110,4 +141,47 @@ describe('LogPanel', () => {
     await act(async () => {});
     expect(head).toBeEmptyDOMElement();
   });
+});
+
+it('keeps a half-built roll when a save card arrives at a phone\'s table and takes the sheet down to its head', async () => {
+  table.role = CampaignRole.PLAYER;
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {} }));
+  useGameStore.setState({ sessionTab: 'initiative' });
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ToastProvider>
+        <LayoutProvider compact layout="phone">
+          <TableHosts parts={{ map: <div />, session: <LogPanel />, party: <div /> }}>
+            <DesktopTable layout="phone" campaign={campaign as unknown as Campaign} isOwner={false} onOpenTool={vi.fn()} onOpenShortcuts={vi.fn()} onLeft={vi.fn()} />
+          </TableHosts>
+          <TableNoticeHost />
+          <CombatSavePrompts socket={{ answerSave: vi.fn(), resolveCombatEvent: vi.fn(), applyCombatEvent: vi.fn() }} automation={{}} />
+        </LayoutProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('tab', { name: /^Log/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Write a roll' }));
+  const dice = screen.getByRole<HTMLInputElement>('textbox', { name: 'Dice expression' });
+  dice.focus();
+  fireEvent.change(dice, { target: { value: '2d6+' } });
+  fireEvent.click(screen.getByRole('switch', { name: 'Secret roll' }));
+  act(() => (document.activeElement as HTMLElement).blur());
+  const dock = document.getElementById('wide-panel')!;
+  expect(dock.querySelector('[inert]')).toBeNull();
+
+  act(() => useCombatEvents.getState().promptArrived({ eventId: 'e1', tokenId: 'orc', mapId: 'm1', name: 'Grak', ability: 'dex', dc: 15, by: 'Maren', spell: 'Fireball' }));
+  expect(screen.getByRole('region', { name: 'Saving throw' })).toBeInTheDocument();
+  expect(dock.querySelector('[inert]')).toContainElement(dice);
+
+  // A press on the head brings the sheet back.
+  fireEvent.click(dock);
+  expect(dock.querySelector('[inert]')).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Dice expression' })).toBe(dice);
+  expect(dice.value).toBe('2d6+');
+  expect(screen.getByRole('switch', { name: 'Secret roll' })).toBeChecked();
+
+  useCombatEvents.getState().reset();
+  vi.unstubAllGlobals();
 });

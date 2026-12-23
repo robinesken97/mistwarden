@@ -1,5 +1,5 @@
 /**
- * Reading `/w <name> <message>`, past what the chat panel's tests reach: a
+ * Reading `/w <name> <message>`, past what the message box's tests reach: a
  * `/w` with nothing after it, a name ended by a new line, a name with no
  * member, text that only looks like the command, `/whisper`, its long form,
  * and a name that is another member's with a word added. And the names the

@@ -169,7 +169,7 @@ export function byLabel(a: WhisperTarget, b: WhisperTarget): number {
   return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }) || a.userId.localeCompare(b.userId);
 }
 
-// Shared by the Chat tab and the log's message box.
+// Used by the log's message box.
 
 /** Shown under the box once a message is this close to the limit. */
 export const LENGTH_WARNING_AT = MAX_CHAT_MESSAGE_LENGTH - 200;

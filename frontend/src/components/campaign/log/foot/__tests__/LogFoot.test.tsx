@@ -95,6 +95,62 @@ it('keeps the secret switch on when the server refuses the roll', async () => {
   fireEvent.click(key('d20'));
   expect(await screen.findByRole('alert')).toHaveTextContent('Invalid dice expression.');
   expect(screen.getByRole('switch', { name: 'Secret roll' })).toBeChecked();
+  expect(key('d20')).toBeEnabled();
+});
+
+it('shows the seven dice in their order', () => {
+  foot();
+  const dice = within(screen.getByRole('group', { name: 'Dice' })).getAllByRole('button', { name: /^d\d+$/ });
+  expect(dice.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['d20', 'd4', 'd6', 'd8', 'd10', 'd12', 'd100']);
+  // A finger's 44 px.
+  for (const die of dice) expect(die).toHaveClass('h-11');
+});
+
+it('stops the calculator\'s boxes at the longest the server takes, and holds them while a roll is on its way', () => {
+  rollDice.mockReturnValue(new Promise(() => {}));
+  foot();
+  calculator();
+  const box = (name: string) => screen.getByRole('textbox', { name });
+  expect(box('Character')).toHaveAttribute('maxLength', '200');
+  expect(box('Purpose')).toHaveAttribute('maxLength', '300');
+  type('Dice expression', '1d20');
+  fireEvent.click(key('Roll'));
+  for (const name of ['Dice expression', 'Character', 'Purpose']) expect(box(name)).toHaveAttribute('readonly');
+});
+
+it.each([['4d1dl1', 3], ['1d1*2', 2], ['1d1+5*2', 11], ['7/2', 3]])('rolls %s on a paused table as the server\'s parser reads it', (expression, result) => {
+  foot({ status: CampaignStatus.PAUSED });
+  calculator();
+  type('Dice expression', expression);
+  fireEvent.click(key('Roll'));
+  expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression, result }));
+  expect(rollDice).not.toHaveBeenCalled();
+});
+
+it('says why a paused table cannot roll what the server would refuse', () => {
+  foot({ status: CampaignStatus.PAUSED });
+  calculator();
+  type('Dice expression', '1d20 5');
+  fireEvent.click(key('Roll'));
+  expect(screen.getByRole('alert')).toHaveTextContent('Invalid dice expression: Missing an operator between "1d20" and "5"');
+  expect(addLocalRoll).not.toHaveBeenCalled();
+});
+
+it('rolls a saved roll as the typed character, and a paused one on the own screen under its name', async () => {
+  const view = foot();
+  calculator();
+  type('Character', 'Grik');
+  const pick = () => {
+    fireEvent.click(screen.getByRole('combobox', { name: 'Saved rolls' }));
+    fireEvent.click(screen.getByRole('option', { name: /^Longsword/ }));
+  };
+  pick();
+  await waitFor(() => expect(sent()[0]).toMatchObject({ characterName: 'Grik', purpose: 'Longsword' }));
+  view.unmount();
+  foot({ status: CampaignStatus.PAUSED });
+  calculator();
+  pick();
+  expect(addLocalRoll).toHaveBeenCalledWith(expect.objectContaining({ expression: '1d20+5', purpose: 'Longsword' }));
 });
 
 it('keeps the message draft and the fields when the calculator opens and closes', () => {

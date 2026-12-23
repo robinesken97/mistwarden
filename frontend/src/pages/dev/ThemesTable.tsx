@@ -108,9 +108,8 @@ const SOCKET = new Proxy({}, {
   },
 });
 
-// The api reads the dice panel makes, answered here.
+// The api reads the Log makes, answered here.
 const stub = api as unknown as Record<string, unknown>;
-stub.getDiceRolls = async () => ({ rolls: [] });
 stub.listDiceMacros = async () => ({ macros: [] });
 // The Log's history: the same rolls and events, newest first, and two messages.
 stub.getCampaignLog = async () => {
@@ -237,7 +236,7 @@ function Inner() {
       if (Q.get('toast') !== '0') showToast('Someone is already standing there.', 'warning', 0);
       useCombatEvents.setState((s) => ({ offers: { ...s.offers, r3: SECOND() } }));
     }, 1200) : 0;
-    // The sample rolls (as RailDice plays them) and the areas, once the panels listen.
+    // The sample rolls (as the server sends them) and the areas, once the panels listen.
     const id = window.setTimeout(() => {
       for (const roll of sampleRolls('gm')) fire('onDiceRolled', roll);
       fire('onAreasState', { mapId: 'keep', areas: AREAS });
