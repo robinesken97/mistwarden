@@ -52,6 +52,7 @@ import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import type { TabProps } from '../types';
 import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponOf, type GroupId, type Spot } from './model';
+import '@/styles/note-markdown.css';
 
 type Linked = ItemSummary | null | undefined;
 
