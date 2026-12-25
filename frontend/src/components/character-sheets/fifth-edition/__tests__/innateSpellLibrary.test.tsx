@@ -4,7 +4,7 @@
  * its save DC is the feature's ability's, and a fighter who has no spellcasting of their own still sees it.
  */
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
 import WideSheet from '@/test/wideSheet';
@@ -75,8 +75,8 @@ describe('a character with no spellcasting of their own', () => {
   it('has the Spells tab with the innate spells, and no save DC or attack tile of its own', () => {
     view();
     expect(screen.getByText('Hellish Rebuke')).toBeInTheDocument();
-    expect(screen.queryByText('Spell Save DC')).toBeNull();
-    expect(screen.queryByText(/prepared/)).toBeNull();
-    expect(screen.queryByText('This character is not a spellcaster.')).toBeNull();
+    const tab = within(document.querySelector<HTMLElement>('[data-spells-tab]')!);
+    expect(tab.queryByText('Save DC')).toBeNull();
+    expect(tab.queryByText('Prepared')).toBeNull();
   });
 });

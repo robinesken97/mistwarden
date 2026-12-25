@@ -205,7 +205,9 @@ describe('the sheet’s Print / PDF', () => {
 
   it('is not there unless offered (a template)', () => {
     render(<WideSheet character={wizard()} />);
-    expect(screen.queryByRole('link', { name: /print \/ pdf/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sheet menu' }));
+    expect(screen.getAllByRole('menuitem').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('menuitem', { name: 'Print' })).toBeNull();
   });
 });
 

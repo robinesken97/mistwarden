@@ -42,6 +42,15 @@ describe('Sheet', () => {
     expect(screen.getByRole('button', { name: 'a' })).toBeTruthy();
   });
 
+  it('keeps an opened attack row open across a tab change', () => {
+    render(<Sheet character={character()} />);
+    const title = () => screen.getByRole('button', { name: 'Longsword' });
+    fireEvent.click(title());
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Sheet' }));
+    expect(title().getAttribute('aria-expanded')).toBe('true');
+  });
+
   it('rolls a save on a press and counts the rings past three', () => {
     const onRoll = vi.fn();
     const many = { ...aldric, conditions: ['Deafened', 'Prone', 'Poisoned'] };
