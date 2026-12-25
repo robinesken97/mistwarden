@@ -97,6 +97,24 @@ describe('POST /api/classes/import', () => {
     expect(await count()).toEqual([0, 0]);
   });
 
+  it("stores a feature's own short line apart from its text, for a class and a subclass", async () => {
+    const ownTag = `s${run}`;
+    const where = { where: { source: `custom:${ownTag}` } };
+    const cls = { ...invented, name: `Shortkeeper ${run}`, featureTexts: { Kindle: '**In short:** Light a lamp as an action.\n\nYou light a lamp.' } };
+    const sub = { ...inventedSub, className: cls.name, featureTexts: { 'Warm Hands': `**In short:** ${'Warm '.repeat(30)}hands.\n\nYour hands are warm.` } };
+    try {
+      const res = await admin.agent.post('/api/classes/import').send({ sourceTag: ownTag, edition: '2014', classes: [cls], subclasses: [sub] });
+      expect(res.body.counts).toMatchObject({ imported: 2, errors: 0 });
+      expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings)).toEqual([[], ['"Warm Hands": "In short" has 156 characters, at most 110 fit: left out']]);
+      expect(await prisma.classTemplate.findFirst(where)).toMatchObject({ featureTexts: { Kindle: 'You light a lamp.' }, shorts: { Kindle: 'Light a lamp as an action.' } });
+      expect(await prisma.subclassTemplate.findFirst(where)).toMatchObject({ featureTexts: { 'Warm Hands': 'Your hands are warm.' }, shorts: {} });
+    } finally {
+      await prisma.subclassTemplate.deleteMany(where);
+      await prisma.classTemplate.deleteMany(where);
+      await prisma.librarySource.deleteMany({ where: { tag: `custom:${ownTag}` } });
+    }
+  });
+
   it('refuses a request with no valid source tag', async () => {
     expect((await admin.agent.post('/api/classes/import').send({ sourceTag: 'Not A Tag!', edition: '2014', classes: [invented] })).status).toBe(400);
   });

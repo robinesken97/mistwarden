@@ -5,7 +5,7 @@
  * (rules/effects/srdFeatures.ts), never written here a second time; where the engine has none, the line goes without.
  *
  * Keys are the engine's (`kind:owner:name`, lower case, `*` for a feature several owners share). A feature that is not in the
- * list gets the first sentence of its own text that fits (lineFromText).
+ * list gets the short line of its library entry, or the first sentence of its own text that fits (lineFromText).
  */
 
 import { formulaValue } from './rules/effects/formula';
@@ -21,6 +21,8 @@ export interface FeatureLineOf {
   origin?: Pick<FeatureOrigin, 'kind' | 'owner'>;
   /** The level in the feature's class, for a species trait the character's. */
   level: number;
+  /** The short line its library entry brings (`shorts`, by the feature's name: featureText(row.shorts, name)), taken before its text. */
+  short?: string | null;
   /** The feature's own text, read where the list has no line for it. */
   text?: string | null;
 }
@@ -454,9 +456,9 @@ function lineOf(name: string, origin: FeatureLineOf['origin']): Line | undefined
 
 /**
  * One sentence that says what the feature does at the table: of at most FEATURE_LINE_MAX characters for one of SRD 5.1, else the
- * sentence lineFromText finds in its text. Null where there is neither.
+ * short line its library entry brings, else the sentence lineFromText finds in its text. Null where there is none.
  */
-export function featureLine(name: string, { origin, level, text }: FeatureLineOf): string | null {
+export function featureLine(name: string, { origin, level, short, text }: FeatureLineOf): string | null {
   const base = baseFeatureName(name);
   const colon = base.indexOf(': ');
   const say = (of: string): string | null => {
@@ -470,7 +472,7 @@ export function featureLine(name: string, { origin, level, text }: FeatureLineOf
     }
   };
   // "Fighting Style: Archery", "Hunter's Prey: Colossus Slayer": the option picked says more than the choice, which comes last.
-  return say(base) ?? (colon < 0 ? null : say(base.slice(colon + 2))) ?? lineFromText(text) ?? (colon < 0 ? null : say(base.slice(0, colon)));
+  return say(base) ?? (colon < 0 ? null : say(base.slice(colon + 2))) ?? (short?.trim() || null) ?? lineFromText(text) ?? (colon < 0 ? null : say(base.slice(0, colon)));
 }
 
 /** An engine formula at a level of the class it names, or at a character's level. A part that reads an ability score counts 0: the line names it. */

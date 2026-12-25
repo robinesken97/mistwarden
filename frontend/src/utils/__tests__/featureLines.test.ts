@@ -155,6 +155,13 @@ describe('featureLine: whose feature it is', () => {
     expect(at('species', 'Mossling', 'Darkvision', 1)).toBeNull();
   });
 
+  it("takes a library entry's own short line before the text, never before the list", () => {
+    const own = { short: 'You glow while you sing.', text: 'As an action, you can shed light.' };
+    expect(featureLine('Glowsong', { origin: { kind: 'subclass', owner: 'Order of the Ember' }, level: 3, ...own })).toBe(own.short);
+    expect(featureLine('Glowsong', { origin: { kind: 'subclass', owner: 'Order of the Ember' }, level: 3, text: own.text, short: null })).toBe(own.text);
+    expect(featureLine('Cunning Action', { origin: { kind: 'class', owner: 'Rogue' }, level: 2, ...own })).toBe('Dash, Disengage or Hide as a bonus action.');
+  });
+
   it('reads the text of a feature held before its first number', () => {
     expect(at('class', 'Fighter', 'Extra Attack', 3)).toBeNull();
     expect(at('class', 'Fighter', 'Extra Attack', 3, 'You can attack twice on your turn.')).toBe('You can attack twice on your turn.');

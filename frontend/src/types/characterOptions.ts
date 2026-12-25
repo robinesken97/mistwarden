@@ -66,6 +66,8 @@ export interface CharacterOptionRow<T> {
   /** Null for a reader without the right to an imported book's texts. */
   description: string | null;
   featureTexts: Record<string, string> | null;
+  /** A feature's own short line by its name (a feat's by the feat's), null where the texts are (utils/featureLines.ts). */
+  shorts?: Record<string, string> | null;
 }
 
 export type SpeciesRow = CharacterOptionRow<SpeciesData>;

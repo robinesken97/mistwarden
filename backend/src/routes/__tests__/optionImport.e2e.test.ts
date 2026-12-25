@@ -120,6 +120,46 @@ describe('POST /api/character-options/feats/import-markdown', () => {
     admin.post('/api/character-options/feats/import-markdown').send({ markdown, sourceTag: tag, edition: '2024', onlyUnderHeading: 'Feats', replaceExisting });
 });
 
+describe('a short line of its own ("In short")', () => {
+  const LONG = `You ${'glow and '.repeat(15)}shine.`;
+  const importInto = (kind: string, markdown: string, more = {}) => admin.post(`/api/character-options/${kind}/import-markdown`).send({ markdown, sourceTag: tag, edition: '2024', ...more });
+  const warningsOf = (body: { rows: Array<{ warnings?: string[] }> }) => body.rows.flatMap((r) => r.warnings ?? []);
+  afterEach(async () => {
+    const own = { where: { source, name: { startsWith: 'Short' } } };
+    await Promise.all([prisma.speciesTemplate.deleteMany(own), prisma.featTemplate.deleteMany(own)]);
+  });
+
+  it('is stored apart from a trait\'s and a feat\'s text, and importing it again changes nothing', async () => {
+    const kin = `## Shortkin ${run}\n### Shortkin ${run} Traits\n**Speed.** Your base walking speed is 25 feet.\n\n***Damp Skin.*** **In short:** You take half fire damage.\n\nYou have resistance to fire damage.\n\n**Mossy.**\n\n**In short:** You hide well in moss.\n\nYou have advantage on checks to hide in moss.`;
+    const wards = `### Short Ward ${run}\n**In short:** You keep a lamp lit.\n\n*Prerequisite: Wisdom 13 or higher*\n\nYou can keep one lamp lit without oil.`;
+    const species = await importInto('species', kin);
+    expect([species.body.counts.imported, warningsOf(species.body)]).toEqual([1, []]);
+    expect(await prisma.speciesTemplate.findFirst({ where: { source, name: `Shortkin ${run}` } })).toMatchObject({
+      data: expect.objectContaining({ traits: ['Damp Skin', 'Mossy'] }),
+      featureTexts: { 'Damp Skin': 'You have resistance to fire damage.', Mossy: 'You have advantage on checks to hide in moss.' },
+      shorts: { 'Damp Skin': 'You take half fire damage.', Mossy: 'You hide well in moss.' },
+    });
+    const feat = await importInto('feats', wards);
+    expect([feat.body.counts.imported, warningsOf(feat.body)]).toEqual([1, []]);
+    expect(await prisma.featTemplate.findFirst({ where: { source, name: `Short Ward ${run}` } })).toMatchObject({
+      description: 'You can keep one lamp lit without oil.', data: { prerequisite: 'Wisdom 13 or higher' }, shorts: { [`Short Ward ${run}`]: 'You keep a lamp lit.' },
+    });
+    expect((await importInto('species', kin)).body.counts).toMatchObject({ unchanged: 1 });
+    expect((await importInto('feats', wards)).body.counts).toMatchObject({ unchanged: 1 });
+  });
+
+  it.each([
+    ['too long', LONG, `has ${LONG.length} characters, at most 110 fit: left out`],
+    ['two sentences', 'You glow. You shine.', 'is more than one sentence: left out'],
+  ])('is left out where it is %s, and the preview says so', async (_what, line, said) => {
+    const markdown = `### Short Ward ${run}\n*Prerequisite: Wisdom 13 or higher*\n\n**In short:** ${line}\n\nYou can keep one lamp lit without oil.`;
+    const dry = await importInto('feats', markdown, { dryRun: true });
+    expect(warningsOf(dry.body)).toEqual([`"Short Ward ${run}": "In short" ${said}`]);
+    await importInto('feats', markdown);
+    expect(await prisma.featTemplate.findFirst({ where: { source, name: `Short Ward ${run}` } })).toMatchObject({ description: 'You can keep one lamp lit without oil.', shorts: {} });
+  });
+});
+
 describe('species and backgrounds', () => {
   it('never replaces a full species with a section that holds only its subraces', async () => {
     const send = (markdown: string) => admin.post('/api/character-options/species/import-markdown').send({ markdown, sourceTag: tag, edition: '2024', replaceExisting: true });

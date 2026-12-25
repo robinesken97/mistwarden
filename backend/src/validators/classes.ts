@@ -122,6 +122,13 @@ export const SubclassProgressionSchema = z.object({
 
 const name = z.string().trim().min(1).max(CLASS_LIMITS.maxNameLength);
 const description = z.string().max(CLASS_LIMITS.maxDescriptionLength).default('');
+/** The longest short line of a feature (services/shortLine.ts). */
+export const SHORT_LINE_MAX = 110;
+/** Feature name to its own short line, one sentence. */
+export const featureShorts = z.record(featureName, z.string().trim().min(1).max(SHORT_LINE_MAX))
+  .refine((shorts) => Object.keys(shorts).length <= CLASS_LIMITS.maxFeatureTexts, { message: `At most ${CLASS_LIMITS.maxFeatureTexts} short lines` })
+  .default({});
+
 /** Feature name (as a heading names it) to its text. */
 const featureTexts = z.record(featureName, z.string().max(CLASS_LIMITS.maxFeatureTextLength))
   .refine((texts) => Object.keys(texts).length <= CLASS_LIMITS.maxFeatureTexts, { message: `At most ${CLASS_LIMITS.maxFeatureTexts} feature texts` })
@@ -133,6 +140,7 @@ export const CreateClassSchema = z.object({
   description,
   progression: ClassProgressionSchema,
   featureTexts,
+  shorts: featureShorts,
 });
 
 export const CreateSubclassSchema = z.object({
@@ -143,6 +151,7 @@ export const CreateSubclassSchema = z.object({
   description,
   progression: SubclassProgressionSchema,
   featureTexts,
+  shorts: featureShorts,
 });
 
 export type ClassProgression = z.infer<typeof ClassProgressionSchema>;

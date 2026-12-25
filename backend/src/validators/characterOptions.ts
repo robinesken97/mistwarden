@@ -10,7 +10,7 @@
 
 import { z } from 'zod';
 import { GameSystemSchema } from './gameSystem';
-import { ABILITIES, CLASS_LIMITS } from './classes';
+import { ABILITIES, CLASS_LIMITS, featureShorts } from './classes';
 import { FEATURE_RECHARGES, FEATURE_USES_MAX, type FeatureRecharge } from '../utils/featureEntries';
 
 const ability = z.enum(ABILITIES);
@@ -88,6 +88,8 @@ const option = <T extends z.ZodTypeAny>(data: T) => z.object({
   description,
   data,
   featureTexts,
+  /** A feat's own is shorts[its name]. */
+  shorts: featureShorts,
 });
 
 export const CreateSpeciesSchema = option(SpeciesDataSchema);

@@ -14951,6 +14951,10 @@ paths:
         className), and species, backgrounds and feats in the character
         options' (`backend/src/validators/characterOptions.ts`: name,
         description, data, featureTexts), with no campaign, under the source `custom:<sourceTag>`.
+        A feature's text (a feat's description) that begins with a paragraph
+        `**In short:** One sentence.` of at most 110 characters has it stored
+        in `shorts` by the feature's name and taken out of the text, here and
+        in the Markdown imports; one that does not fit is a warning.
         A book's class chapters are converted to this shape outside the
         server. Each entry is checked on its own: one that does not fit is an
         `error` row and the others are stored. A class is matched by tag and
@@ -15225,7 +15229,7 @@ paths:
         Any member; a class of another campaign answers 404. With
         `subclasses`, those the campaign may use whose `className` is this
         class's name. A class or subclass imported from Markdown (`source`
-        `custom:<tag>`) comes with `description` and `featureTexts` null, its
+        `custom:<tag>`) comes with `description`, `featureTexts` and `shorts` null, its
         `progression` kept, for anyone but the campaign's GM and a platform
         admin, unless the GM lets players read imported texts
         (`playersReadImportedTexts`).
@@ -15323,7 +15327,7 @@ paths:
         name, each with `data` (numbers and names: ability bonuses, skills,
         languages, traits, subspecies; a background's skills, tools,
         equipment and feature; a feat's prerequisite), `description` and
-        `featureTexts`. An imported row (`source` `custom:<tag>`) comes with
+        `featureTexts`, and `shorts`, a feature's own short line by its name. An imported row (`source` `custom:<tag>`) comes with
         its texts null, its `data` kept, as a class does.
       operationId: listCampaignCharacterOptions
       security:
