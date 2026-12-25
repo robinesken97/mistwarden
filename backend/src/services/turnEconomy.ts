@@ -41,12 +41,12 @@
  *   effect on another creature. The target is at most one size larger than
  *   the attacker (SRD 5.1): a player is refused, the DM is answered a warning.
  *
- * - `economy.use` `standUp` stands a prone creature up: half its speed is
+ * - `economy.use` `standUp` stands a prone creature up: half its walking speed is
  *   added to the feet it moved (refused without enough left, or at speed 0;
  *   utils/movementCost.ts standUpRefusal), and prone comes off it, with any
  *   effect that gave it (a shove's Prone; effectConditions.ts takeOffCondition).
  *   With the movement rule off it costs nothing and is not refused.
- * - `economy.set` `moving` climbs or swims (services/movement.ts counts the
+ * - `economy.set` `moving` chooses the kind of move (services/movement.ts counts the
  *   cost); `surprised`, the DM's alone, marks a combatant surprised.
  * - Surprise (the campaign's `rules.surprise` 2014-skip-turn, its default): a
  *   surprised combatant takes no action, stands up from nothing and starts no
@@ -70,7 +70,7 @@ import { targetContext, tokenDistanceFt, type ContextMap, type CreatureSize } fr
 import { applyEffect, seenBy, sendEffectsState, type EffectMember } from './effects';
 import { takeOffCondition } from './effectConditions';
 import { speedsOfTokens, turnSpeed } from './creatureSpeeds';
-import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal } from '../utils/movementCost';
+import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '../utils/movementCost';
 import { rollForMember } from './dice';
 import { skillCheck } from './effectClock';
 import { resendInitiativeState } from './initiative';
@@ -343,9 +343,11 @@ async function standUp(io: Server, actor: EconomyActor, token: Token, settings: 
   const speeds = counted ? (await speedsOfTokens(prisma, actor.campaignId, [token], settings.rules)).get(token.id)! : null;
   const changed = changeEconomy(actor.campaignId, token.id, (e) => {
     if (!speeds) return null;
-    const speed = turnSpeed(speeds, e.moving);
-    if (speed === null) return 'The creature\'s speed is not known: stand it up by hand';
-    return standUpRefusal(speed, e) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
+    // Half the walking speed, out of what the best speed leaves: a flyer stands and flies on (SRD 5.1, Using Different Speeds).
+    const best = turnSpeed(speeds, undefined);
+    const speed = standUpSpeedFt(speeds.walk, best);
+    if (speed === null || best === null) return 'The creature\'s speed is not known: stand it up by hand';
+    return standUpRefusal(speed, e, best) ?? { ...e, movementFt: Math.min(10000, e.movementFt + standUpCostFt(speed)) };
   });
   if (!changed.ok) return changed;
   await resendInitiativeState(io, actor.campaignId);
@@ -411,7 +413,7 @@ export async function setEconomy(io: Server, actor: EconomyActor, data: EconomyS
     if (typeof back === 'string') return back === TAKEN_BACK ? back : stands(e, back);
     ({ ki } = back);
     const next: TurnEconomy = { ...back.economy, ...patch };
-    const speed = speeds && e.dashed ? turnSpeed(speeds, e.moving) : null;
+    const speed = speeds && e.dashed ? turnSpeed(speeds, undefined) : null;
     if (speed !== null && next.movementFt > movementBudgetFt(speed, next)) {
       ki = undefined;
       return stands(e, 'Already moved with it');

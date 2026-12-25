@@ -40,9 +40,9 @@ export interface MoveRules {
   slowed?: boolean;
 }
 
-/** How a combatant moves this turn: climbing or swimming (TurnEconomy.moving). Walking is the default and has no value. */
-export type MoveMode = 'climb' | 'swim';
-export const MOVE_MODES: readonly MoveMode[] = ['climb', 'swim'];
+/** The kind of a move, by the speed it uses (TurnEconomy.moving; SRD 5.1, Using Different Speeds). No value: not chosen, which is not the same as walking. */
+export const MOVE_MODES = ['walk', 'climb', 'swim', 'fly', 'burrow'] as const;
+export type MoveMode = (typeof MOVE_MODES)[number];
 
 /**
  * Whether each foot costs 1 extra: crawling, which is all a prone creature can do, or climbing or swimming without the
@@ -50,7 +50,7 @@ export const MOVE_MODES: readonly MoveMode[] = ['climb', 'swim'];
  */
 export function moveIsSlowed(mode: MoveMode | null | undefined, speeds: { climb?: number | null; swim?: number | null }, conditions?: readonly string[] | null): boolean {
   if (conditions?.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'prone')) return true;
-  if (!mode) return false;
+  if (mode !== 'climb' && mode !== 'swim') return false;
   const speed = speeds[mode];
   return !(typeof speed === 'number' && speed > 0);
 }
@@ -167,8 +167,16 @@ export function movementLeftFt(speedFt: number, economy: Dashed & { movementFt: 
 }
 
 /**
+ * The speed standing up is reckoned from: the walking speed, not a faster flying one. A creature with no walking speed
+ * (a printed 0, or none known) stands by its best speed, else it could never get up. `bestFt`: its largest speed.
+ */
+export function standUpSpeedFt(walkFt: number | null | undefined, bestFt: number | null): number | null {
+  return walkFt ? walkFt : bestFt;
+}
+
+/**
  * What standing up from prone costs: half the creature's speed (SRD 5.1, Being Prone), rounded down to whole feet.
- * The speed is the one the budget is made of, before Dash.
+ * The speed is standUpSpeedFt's, before Dash.
  */
 export function standUpCostFt(speedFt: number): number {
   return Math.max(0, Math.floor(speedFt / 2));
@@ -177,11 +185,12 @@ export function standUpCostFt(speedFt: number): number {
 /**
  * Why the creature cannot stand up now, or null: "You can't stand up if you don't have enough movement left, or if
  * your speed is 0" (SRD 5.1, Being Prone). A speed of 0 (grappled, restrained, exhaustion 5) leaves no movement.
+ * `bestFt`: the largest speed the creature has, which its movement is measured by (a flyer stands and flies on).
  */
-export function standUpRefusal(speedFt: number, economy: Dashed & { movementFt: number }): string | null {
+export function standUpRefusal(speedFt: number, economy: Dashed & { movementFt: number }, bestFt = speedFt): string | null {
   if (!(speedFt > 0)) return 'Speed 0: the creature cannot stand up.';
   const cost = standUpCostFt(speedFt);
-  if (movementLeftFt(speedFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn.`;
+  if (movementLeftFt(bestFt, economy) < cost) return `Standing up takes ${cost} ft of movement: not enough left this turn.`;
   return null;
 }
 

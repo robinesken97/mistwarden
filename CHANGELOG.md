@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (movement by kind of speed, other creatures' spaces, height and reach)
+- While the feet moved are counted: a creature with several speeds has what is left of each, and standing up costs half its walking speed. A move cannot end in another creature's space, which is difficult terrain on the way; a change of elevation costs its feet. The DM is told when a flying creature falls. Opportunity attacks count the reach of the character's weapon and the height, and need a creature that notices the mover.
+
 ### Added (a creature's traits count on their own)
 - Magic Resistance, Brave, Fey Ancestry and the like give their advantage on the saves the server rolls, and Undead Fortitude its save at 0 hit points. Only the DM is told which trait it was.
 

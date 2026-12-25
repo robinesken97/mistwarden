@@ -138,7 +138,7 @@ const SHARED: Record<string, string[]> = {
   'initiative.state': [
     'active', 'combatants', 'combatants[].characterId', 'combatants[].disposition', 'combatants[].economy.action',
     'combatants[].economy.bonus', 'combatants[].economy.budgetFt', 'combatants[].economy.movementFt',
-    'combatants[].economy.reaction', 'combatants[].hp', 'combatants[].imageUrl', 'combatants[].initiative',
+    'combatants[].economy.reaction', 'combatants[].economy.walkFt', 'combatants[].hp', 'combatants[].imageUrl', 'combatants[].initiative',
     'combatants[].mapId', 'combatants[].name', 'combatants[].tokenId', 'combatants[].type', 'currentTokenId', 'round', 'turnId',
   ],
   // The map as tokenForRecipient sends it: no stat block, no symbol worked out from it (the orc's; none here has one the
@@ -2550,6 +2550,80 @@ describe('the round and turn a roll carries', () => {
       for (const kept of [KEPT_NAME, HIDDEN_NAME, HIDDEN_TOKEN, 'realName', 'toldTurn', 'toldToken']) expect(text).not.toContain(kept);
     }
     expect(outsideAllowlist(heard[who].filter(([e]) => e === 'dice.rolled'), ALLOWED(false)[who as Member])).toEqual([]);
+  });
+});
+
+/**
+ * Alice walks past a hidden creature and then into its space, and a flying creature falls (services/movement.ts,
+ * services/falls.ts). The feet moved, a refusal or the walking speed would tell a player of the creature: only the GM is.
+ */
+describe('a move through and into the space of a hidden creature, and a flyer that falls', () => {
+  const steps: Array<{ x: number; y: number }> = [{ x: 6, y: 3 }, { x: 4, y: 3 }];
+  const feet: Record<Who, number[]> = { gm: [], alice: [], bob: [], carl: [], spec: [] };
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  let taken: Array<[string, unknown]> = [];
+  let before: ReturnType<typeof getState>;
+  const orders = (who: Who, list = heard[who]) => list.filter(([e]) => e === 'initiative.state').map(([, p]) => p as { combatants: Array<{ tokenId: string; economy: Record<string, unknown> }> });
+  const entry = (who: Who, tokenId: string) => orders(who).at(-1)?.combatants.find((c) => c.tokenId === tokenId);
+
+  beforeAll(async () => {
+    before = getState(campaignId);
+    const at: Record<string, object> = {
+      pc: { position: { x: 2, y: 3 } }, [HIDDEN_TOKEN]: { position: { x: 4, y: 3 } },
+      orc: { position: { x: 9, y: 9 }, elevation: 20, statBlock: { ...block, speed: '30 ft., fly 65 ft.' } },
+    };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, ...at[t.id] }))), lightingEnabled: false, wallSegments: toJson([]) } });
+    const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null, economy: undefined });
+    setState(campaignId, { ...before, active: true, round: 5, currentTokenId: 'pc', combatants: ['pc', 'bob', 'orc', HIDDEN_TOKEN].map(place) });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    let total = 0;
+    for (const to of steps) {
+      total += Math.abs(to.x - (total ? 6 : 2)) * 5;
+      sockets.alice.emit('token.move.end', { tokenId: 'pc', mapId, ...to });
+      const wanted = total;
+      await until(() => WHO.every((who) => entry(who, 'pc')?.economy.movementFt === wanted), `the ${wanted} feet moved on every socket`);
+      for (const who of WHO) feet[who].push(entry(who, 'pc')!.economy.movementFt as number);
+    }
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('gm'), password: TEST_PASSWORD })).status).toBe(200);
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/orc`).send({ conditions: ['Prone'] })).status).toBe(200);
+    await until(() => of('gm', 'effect.hook').length >= 3, 'the GM\'s three notices');
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+    // Into a creature Alice is sent: refused, and not named.
+    sockets.alice.emit('token.move.end', { tokenId: 'pc', mapId, x: 2, y: 1 });
+    await until(() => of('alice', 'error').length > 0, 'the refusal');
+    taken = heard.alice.filter(([e]) => e === 'error');
+  });
+  afterAll(async () => {
+    setState(campaignId, before);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM, so its absence below is meaningful', () => {
+    const said = live.gm.filter(([e]) => e === 'effect.hook').map(([, p]) => (p as { text: string }).text);
+    expect(said).toEqual([
+      expect.stringMatching(new RegExp(`crosses the space of ${HIDDEN_NAME}`)), expect.stringMatching(new RegExp(`ends in the space of ${HIDDEN_NAME}`)), expect.stringMatching(/^Orc falls 20 ft/),
+    ]);
+    expect(orders('gm', live.gm).at(-1)!.combatants.find((c) => c.tokenId === 'orc')!.economy).toMatchObject({ walkFt: 30, budgetFt: 65 });
+  });
+
+  it.each(MEMBERS)('%s reads the plain feet, no notice, no refusal and no speed of the orc', (who) => {
+    expect(feet[who]).toEqual([20, 30]);
+    expect(live[who].filter(([e]) => e === 'effect.hook' || e === 'error')).toEqual([]);
+    expect(found(JSON.stringify(live[who]), HIDDEN_FORMS)).toEqual([]);
+    for (const order of orders(who, live[who])) {
+      for (const c of order.combatants) {
+        const own = (who === 'alice' && c.tokenId === 'pc') || (who === 'bob' && c.tokenId === 'bob');
+        if (!own) expect(Object.keys(c.economy)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(walkFt|budgetFt)$/)]));
+      }
+    }
+    expect(outsideAllowlist(live[who].filter(([e]) => e === 'initiative.state' || e === 'token.moved'), ALLOWED(false)[who])).toEqual([]);
+  });
+
+  it('a refusal names no creature', () => {
+    expect(taken).toEqual([['error', { message: 'Another creature stands there: a move cannot end in its space' }]]);
   });
 });
 

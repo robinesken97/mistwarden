@@ -4,7 +4,7 @@
  * falling, a speed of 0 (grappled, restrained), death by exhaustion, Bloodied.
  */
 import {
-  difficultCellSet, fallingDamage, FALL_MAX_DICE, moveIsSlowed, moveMultiplier, pathCostFt, standUpCostFt, standUpRefusal, stepCosts, straightPath,
+  difficultCellSet, fallingDamage, FALL_MAX_DICE, MOVE_MODES, moveIsSlowed, moveMultiplier, pathCostFt, standUpCostFt, standUpRefusal, standUpSpeedFt, stepCosts, straightPath,
 } from '../movementCost';
 import { conditionSpeed, fifthEditionSpeed, fifthEditionSpeedBreakdown, speedZeroCondition } from '../rules/fifthEdition';
 import { bloodiedShown, deathSaveStatus, diedOfExhaustion, isBloodied, makesDeathSave } from '../rules/hitPoints';
@@ -46,7 +46,8 @@ describe('climbing and swimming', () => {
   it('the economy takes a move mode and a surprise mark by hand', () => {
     expect(EconomySetSchema.safeParse({ tokenId: 't', patch: { moving: 'climb' } }).success).toBe(true);
     expect(EconomySetSchema.safeParse({ tokenId: 't', patch: { moving: null, surprised: true } }).success).toBe(true);
-    expect(EconomySetSchema.safeParse({ tokenId: 't', patch: { moving: 'fly' } }).success).toBe(false);
+    expect(MOVE_MODES.every((moving) => EconomySetSchema.safeParse({ tokenId: 't', patch: { moving } }).success)).toBe(true);
+    expect(EconomySetSchema.safeParse({ tokenId: 't', patch: { moving: 'jump' } }).success).toBe(false);
     expect(EconomyUseSchema.safeParse({ tokenId: 't', action: 'standUp' }).success).toBe(true);
   });
 });
@@ -63,6 +64,10 @@ describe('standing up from prone', () => {
     expect(standUpRefusal(30, { movementFt: 20 })).toMatch(/15 ft/);
     expect(standUpRefusal(30, { movementFt: 20, dashed: true })).toBeNull();
     expect(standUpRefusal(0, { movementFt: 0 })).toMatch(/Speed 0/);
+    // Walk 10, fly 60, 40 feet flown: 5 for standing up, of the 20 its flight leaves.
+    expect([standUpRefusal(10, { movementFt: 40 }, 60), standUpRefusal(10, { movementFt: 56 }, 60)]).toEqual([null, 'Standing up takes 5 ft of movement: not enough left this turn.']);
+    // The walking speed, or the best one where the creature walks not at all.
+    expect([standUpSpeedFt(30, 60), standUpSpeedFt(0, 50), standUpSpeedFt(null, 50), standUpSpeedFt(undefined, null)]).toEqual([30, 50, 50, null]);
   });
 });
 

@@ -265,7 +265,7 @@ describe('several tokens', () => {
 
 describe('two drops at once', () => {
   it('cannot both pass, from two connections', async () => {
-    const answers = await Promise.all([drop(player, 'brann', { x: 5, y: 1 }), drop(gm, 'brann', { x: 1, y: 5 })]);
+    const answers = await Promise.all([drop(player, 'brann', { x: 5, y: 1 }), drop(gm, 'brann', { x: 5, y: 5 })]);
     expect(moved('brann')).toBe(20);
     expect(answers.filter((a) => a === null)).toHaveLength(1);
     expect(answers.find((a) => a !== null)).toMatch(/That is 20 ft, 10 ft left this turn/);
@@ -275,7 +275,7 @@ describe('two drops at once', () => {
     const before = await tokens();
     const after = before.map((t) => (t.id === 'brann' ? { ...t, position: { x: 3, y: 1 } } : t));
     const reserve = async () => {
-      const done = await prisma.$transaction((tx) => reserveMove(tx, campaignId, mapId, before, after));
+      const done = await prisma.$transaction((tx) => reserveMove(tx, campaignId, mapId, before, after, null));
       return 'reserved' in done ? done.reserved : null;
     };
     const first = await reserve();
