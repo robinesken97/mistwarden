@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (adventuring gear)
+- What the SRD 5.1 adventuring gear does is in the code: lights, caltrops, ball bearings, the hunting trap, manacles, rope, the net and the flasks and vials. A **Lamp** placed from the DM's light presets now reaches 45 feet (15 bright, 30 more dim); one placed before keeps its light.
+
 ### Added (SRD items)
 - The SRD 5.1 weapons, armor and magic items can be imported into the Item Library by an administrator (`POST /api/items/seed`), and a new instance imports them at setup as it does creatures and spells. An existing instance imports nothing by itself.
 

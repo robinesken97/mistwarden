@@ -9,6 +9,7 @@
 // ============================================
 
 import type { SpellSummary } from '@/types/spells';
+import { SPREAD_GEAR, type SpreadGear } from './rules/gearRules';
 import { resolveSpellByName, spellAoE, type SpellAoE } from './spells';
 
 type ItemArea =
@@ -20,8 +21,7 @@ const ITEM_AREAS: Record<string, ItemArea> = {
   'wand of web': { spell: 'Web', dc: 15 },
   'wand of fireballs': { spell: 'Fireball', dc: 15 },
   'wand of lightning bolts': { spell: 'Lightning Bolt', dc: 15 },
-  caltrops: { sizeFt: 5, dc: 15, label: 'Caltrops' },
-  'ball bearings': { sizeFt: 10, dc: 10, label: 'Ball bearings' },
+  ...Object.fromEntries(Object.entries<SpreadGear>(SPREAD_GEAR).map(([name, gear]) => [name, { sizeFt: gear.sideFt, dc: gear.save.dc, label: gear.label }])),
 };
 
 const areaOf = (name: string): ItemArea | undefined => ITEM_AREAS[name.replace(/\s*\(.*\)\s*$/, '').trim().toLowerCase()];
