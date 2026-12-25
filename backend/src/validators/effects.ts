@@ -182,6 +182,7 @@ const auraGrants = z.object({
 /** What must hold for a reaction to be offered (model.ts ReactionNeeds). */
 const reactionNeeds = {
   feet: whole(5, 1000).optional(), sees: z.literal(true).optional(), attack: z.enum(REACTION_ATTACKS).optional(), weapon: z.literal(true).optional(), shield: z.literal(true).optional(),
+  wields: z.enum(WEAPON_PROPERTIES).optional(), unlessShared: z.literal(true).optional(),
 };
 
 const modifierUnion = z.discriminatedUnion('kind', [
@@ -272,10 +273,23 @@ const modifierUnion = z.discriminatedUnion('kind', [
     kind: z.literal('kill'),
     hook: z.object({ do: z.literal('tempHp'), amount: formulaSchema, min: whole(0, 99).optional(), hostile: z.literal(true).optional() }).strict(),
   }).strict(),
+  // What a feature changes of opportunity attacks (model.ts OpportunityRule).
+  z.object({
+    kind: z.literal('opportunity'),
+    rule: z.discriminatedUnion('do', [
+      z.object({ do: z.literal('ignoreDisengage') }).strict(),
+      z.object({ do: z.literal('onEnter'), wields: z.enum(WEAPON_PROPERTIES) }).strict(),
+      z.object({ do: z.literal('spell') }).strict(),
+      z.object({ do: z.literal('notFromAttacked') }).strict(),
+    ]),
+  }).strict(),
   // A reaction (effects/reactions.ts, model.ts ReactionHook): what it does at its moment, and what must hold for it to be offered.
   z.object({
     kind: z.literal('reaction'),
     reaction: z.discriminatedUnion('do', [
+      z.object({ on: z.enum(['castSpell', 'allyAttacked']), do: z.literal('attack'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('attacked'), do: z.literal('d20'), ...reactionNeeds }).strict(),
+      z.object({ on: z.literal('saved'), do: z.literal('evade'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('ac'), amount: formulaSchema.refine((a) => typeof a !== 'number' || (a >= 1 && a <= 10), { error: 'From 1 to 10' }), rounds: whole(1, 10).optional(), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('halve'), ...reactionNeeds }).strict(),
       z.object({ on: z.literal('hit'), do: z.literal('reduce'), amount: formulaSchema.optional(), dice: diceFormula.optional(), ...reactionNeeds }).strict()
@@ -352,6 +366,7 @@ const trigger = z.object({
   duration: duration.optional(),
   hooks: z.array(turnHook).max(4).optional(),
   melee: z.literal(true).optional(),
+  opportunity: z.literal(true).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
 });
 

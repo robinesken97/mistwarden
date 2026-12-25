@@ -10,6 +10,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 
+### Added (reactions of features written as data, server only)
+- A feature written as data can change opportunity attacks, answer an attack, a spell or a saving throw near its holder with a reaction, and roll another d20 against an attack on its holder. No SRD feature uses this, so no existing sheet plays differently.
+
 ### Added (more reactions, on the server)
 - In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
 

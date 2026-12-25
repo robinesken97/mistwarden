@@ -171,6 +171,8 @@ export interface CombatReaction {
   /** GMs only: the points `less` took off, before the target's defenses. */
   reduced?: number;
   disadvantage?: true;
+  /** One more d20 was rolled for the attack: which of the two counts. */
+  d20?: 'higher' | 'lower';
   cancels?: true;
   failed?: true;
   /** The reaction's own roll. Withheld where the reactor's rolls are not the viewer's to read. */
@@ -318,7 +320,7 @@ export interface CombatHit {
 }
 
 /** The windows an attack or a cast waits in before anything of it is rolled (model.ts ReactionMoment), in their order. */
-export const ANNOUNCED_MOMENTS = ['castSpell', 'allyAttacked'] as const;
+export const ANNOUNCED_MOMENTS = ['castSpell', 'allyAttacked', 'attacked'] as const;
 
 /**
  * Server only: an attack or a cast that waits for reactions before anything of it is rolled, with what it was asked with, so
@@ -397,6 +399,8 @@ export interface CombatEvent {
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */
   attackKind?: 'melee' | 'ranged';
+  /** Server only: the attack is an opportunity attack, for what follows the hit of one. */
+  opportunity?: true;
   /** Server only: it waits before its roll. */
   announced?: CombatAnnounced;
   /** Server only: its open reaction card is the GMs' alone (a stat block's), so no player is told that one is open. */
@@ -452,7 +456,7 @@ export type CombatTargetSent = Omit<CombatTarget, 'damage' | 'heal' | 'creature'
  * Each member's copy is stored as sent (CombatEvent.told) and read again for good: a field may be added here, as an
  * optional one, but none renamed, removed or given another meaning, or old entries of the log no longer read.
  */
-export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'announced' | 'dmWindow'> & {
+export type CombatEventSent = Omit<CombatEvent, 'against' | 'targets' | 'actor' | 'turn' | 'spell' | 'onSuccess' | 'byPlayer' | 'actorTurnsBegun' | 'hit' | 'action' | 'melee' | 'offered' | 'feature' | 'attackKind' | 'opportunity' | 'announced' | 'dmWindow'> & {
   /** By its name alone, but for GMs. */
   feature?: CombatEvent['feature'];
   /** GMs only. */
