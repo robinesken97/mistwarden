@@ -83,7 +83,7 @@ function CreatureTurn({ token }: { token: Token }) {
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
   const set = (patch: Parameters<typeof socketClient.setEconomy>[0]['patch']) => void socket!.setEconomy({ tokenId: token.id, patch }).then((answer) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); });
-  const ways = useMoveMenu(token, combatant?.economy?.moving, (mode) => !!npcSpeedOf(token.statBlock?.speed, mode), set);
+  const ways = useMoveMenu(token, combatant?.economy?.moving, (mode) => !!npcSpeedOf(token.statBlock?.speed, mode), set, token.statBlock?.abilities?.str);
   if (!combatant) return null;
   const economy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const left = (spent: boolean) => ({ left: spent ? 0 : 1 });

@@ -4,7 +4,7 @@
 import HeadTurn from '@/components/sheet-head/HeadTurn';
 import type { Turn, TurnSlotId } from '@/components/sheet-head/turnState';
 import { useBonusMoves } from '@/components/character/useBonusMoves';
-import { useMoveMenu, useSheetHasSpeed } from '@/components/campaign/tokenCard/moveModes';
+import { useMoveMenu, useSheetHasSpeed, useSheetStrength } from '@/components/campaign/tokenCard/moveModes';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { useToast } from '@/contexts/ToastContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
@@ -25,7 +25,7 @@ function Markable({ turn, characterId, combatant, socket }: { turn: Turn; charac
   const economy: TurnEconomy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const moves = useBonusMoves({ characterId, tokenId, economy, socket, say: (problem) => showToast(problem, 'error') });
   const set = (patch: Parameters<typeof socket.setEconomy>[0]['patch']) => void socket.setEconomy({ tokenId, patch }).then((answer) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); });
-  const ways = useMoveMenu({ id: tokenId, characterId }, economy.moving, useSheetHasSpeed(characterId), set);
+  const ways = useMoveMenu({ id: tokenId, characterId }, economy.moving, useSheetHasSpeed(characterId), set, useSheetStrength(characterId));
   const command = (id: string, label: string, run: () => void): FlatMenuItem => ({ kind: 'command', id, label, run });
   const menu = (slot: TurnSlotId): FlatMenuItem[] => {
     if (slot === 'movement') {

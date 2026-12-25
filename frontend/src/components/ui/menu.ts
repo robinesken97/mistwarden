@@ -113,6 +113,8 @@ export interface MenuText {
   kind: 'text';
   id: string;
   label: string;
+  /** A second, muted line under it. */
+  note?: string;
 }
 
 /** A menu's rows with no submenu, for a menu that draws none (the character menu). */

@@ -152,7 +152,7 @@ export default function CharacterContextMenu({
             case 'heading':
               return <p key={item.id} className={MENU_ROW_CLASSES.heading}>{item.label}</p>;
             case 'text':
-              return <p key={item.id} className={MENU_ROW_CLASSES.text}>{item.label}</p>;
+              return <p key={item.id} className={look === 'panel' ? 'px-3 py-1.5 text-sm text-ink select-none' : MENU_ROW_CLASSES.text}>{item.label}{item.note && <span className="block text-ink-muted">{item.note}</span>}</p>;
             case 'command': {
               const Icon = item.icon;
               return (

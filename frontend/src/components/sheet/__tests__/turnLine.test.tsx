@@ -40,6 +40,13 @@ it('offers Fly while an effect gives the speed', () => {
   expect(screen.getByRole('button', { name: 'Fly' })).toBeTruthy();
 });
 
+it('says how far and how high the creature jumps, with and without a run', () => {
+  draw()();
+  // Aldric's Strength is 18.
+  expect(screen.getByText('Long jump 18 ft').textContent).toBe('Long jump 18 ft9 ft standing');
+  expect(screen.getByText('High jump 7 ft').textContent).toBe('High jump 7 ft3 ft standing');
+});
+
 it('gives a reader nothing to press', () => {
   draw(false);
   expect(screen.queryByRole('button')).toBeNull();

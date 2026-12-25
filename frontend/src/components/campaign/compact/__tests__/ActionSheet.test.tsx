@@ -79,7 +79,7 @@ function sheetRows(): string[] {
     if (row instanceof HTMLButtonElement) return describeButton(row);
     if (row.getAttribute('role') === 'separator') return '---';
     if (row instanceof HTMLParagraphElement && row.className.includes('row-sub')) return `# ${row.textContent}`;
-    if (row instanceof HTMLParagraphElement && row.className.includes('italic')) return `“${row.textContent}”`;
+    if (row instanceof HTMLParagraphElement && row.className.includes('select-none')) return `“${row.textContent}”`;
     if (row instanceof HTMLParagraphElement) return `(${row.textContent})`;
     throw new Error(`an unknown sheet row: ${row.outerHTML}`);
   });

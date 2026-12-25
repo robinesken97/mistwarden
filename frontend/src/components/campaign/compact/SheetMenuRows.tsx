@@ -70,8 +70,8 @@ export default function SheetMenuRows({ items, onClose, onOpenSubmenu, chevrons 
             );
           case 'text':
             return (
-              <p key={item.id} className="px-4 py-3 text-sm italic text-ink-muted select-none">
-                {item.label}
+              <p key={item.id} className="px-4 py-3 text-sm text-ink-muted select-none">
+                {item.label}{item.note && <span className="block">{item.note}</span>}
               </p>
             );
           case 'command': {
