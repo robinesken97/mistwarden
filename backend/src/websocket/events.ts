@@ -39,6 +39,7 @@ import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
 import { registerCombatHandlers } from './handlers/combat';
 import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
+import { registerSummonHooks } from '../services/summons';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
@@ -63,6 +64,8 @@ export function registerEventHandlers(io: Server): void {
   registerReactionHooks();
   // Zones and auras follow token moves (services/areaZones.ts).
   registerAreaZoneHooks();
+  // A summoned creature goes with the concentration that holds it (services/summons.ts).
+  registerSummonHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.

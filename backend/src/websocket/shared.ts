@@ -9,6 +9,7 @@
 
 import type { FogState, FogOperation, CarriedLight } from '../types/walls';
 import type { CreatureCombatState } from '../utils/creatureState';
+import type { TokenSummon } from '../validators/tokens';
 import type { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import type { SocketAck } from './ack';
@@ -95,6 +96,8 @@ export interface Token {
    * and written only by the server and the GM's `token.creature.update`, never by a token update.
    */
   creatureState?: CreatureCombatState | null;
+  /** Mistwarden, 2026-12-25: the spell that summoned it (services/summons.ts); its controller is sent part of it, nobody else any (utils/tokenMask.ts). GM-only on write. */
+  summon?: TokenSummon | null;
 }
 
 /** One window of a flood ceiling: at most `limit` events in any `windowMs`. */
