@@ -1697,10 +1697,11 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
   const ESCAPE = 27;
   const RULES: Forms = {
     'an attack': /"attacks?":[[{]|"kind":"attack"|1d20\+19|"rangeFt"/, 'a bonus': new RegExp(`\\+${BONUS}\\b|"bonus":${BONUS}\\b`), 'a dc': new RegExp(`"(dc|saveDc|escapeDc)":(${SAVE_DC}|${ESCAPE})\\b|DC (${SAVE_DC}|${ESCAPE})\\b`),
-    'a field of it': /"(attack|extraDamage|extraDamageType|damageOnSave|extraDamageOnSave|conditionAlways|escapeDc|escapeAbility|escape|extra)":/,
+    'a field of it': /"(attack|extraDamage|extraDamageType|damageOnSave|extraDamageOnSave|conditionAlways|escapeDc|escapeAbility|escape|extra|fallFt)":/,
   };
   const shot = {} as Record<Who, Array<[string, unknown]>>;
   let trapId = '';
+  let pitId = '';
   let history = '';
   beforeAll(async () => {
     const { automation } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
@@ -1716,6 +1717,9 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
     } });
     expect(placed).toMatchObject({ ok: true });
     trapId = placed.id!;
+    const pit = await ask('gm', 'area:add', { mapId, area: { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 25, anchorY: 25, label: `${LABEL} pit`, onceOnly: false, magical: false, fallFt: 40 } });
+    expect(pit).toMatchObject({ ok: true });
+    pitId = pit.id!;
     expect(await ask('gm', 'trigger.fire', { mapId, areaId: trapId, tokenId: null })).toMatchObject({ ok: true });
     await until(() => of('gm', 'trigger.fired').length === 1, 'the GM\'s card');
     const real = Math.random;
@@ -1739,7 +1743,7 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
     await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
   });
   afterAll(async () => {
-    await prisma.mapArea.deleteMany({ where: { id: trapId } });
+    await prisma.mapArea.deleteMany({ where: { id: { in: [trapId, pitId] } } });
     await prisma.activeEffect.deleteMany({ where: { campaignId, effect: { path: ['name'], equals: LABEL } } });
     await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
   });
@@ -1767,6 +1771,15 @@ describe('a shown trap whose darts hit a creature the players see and a hidden o
     const areas = shot[who].flatMap(([e, p]) => (e === 'area:added' ? [(p as { area: { id: string } }).area] : e === 'areas:state' ? (p as { areas: Array<{ id: string }> }).areas : [])).filter((a) => a.id === trapId);
     expect(areas.length).toBeGreaterThan(1);
     for (const area of areas) expect(area).toMatchObject({ kind: 'trigger', label: LABEL, damage: null, damageType: null, saveAbility: null, saveDc: null });
+  });
+
+  it('shows a pit beside it to the GM with its depth, and to nobody else', () => {
+    const pits = (who: Who) => shot[who].flatMap(([e, p]) => (e === 'area:added' ? [(p as { area: { id: string } }).area] : e === 'areas:state' ? (p as { areas: Array<{ id: string }> }).areas : [])).filter((a) => a.id === pitId);
+    for (const area of pits('gm')) expect(area).toMatchObject({ fallFt: 40 });
+    for (const who of MEMBERS) {
+      expect(pits(who).length).toBeGreaterThan(1);
+      for (const area of pits(who)) expect(area).not.toHaveProperty('fallFt');
+    }
   });
 
   it('is in Alice\'s dice history by the same one roll', () => {
