@@ -755,7 +755,7 @@ function HpStep({ sheet, cls, mode, roll, rolled, onMode, onRoll, gain, after, r
   const tile = (on: boolean) => cn('relative flex flex-col items-center gap-4 rounded-xl bg-fill p-4 text-base font-bold text-ink focus-visible:outline-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:text-ink-muted',
     on ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand)_50%,transparent)]' : 'enabled:hover:bg-fill-on');
   const mark = <Check className="absolute top-3 right-3 size-5 text-brand-ink" aria-hidden="true" />;
-  const face = 'flex h-[1.875rem] items-center gap-1.5';
+  const face = 'mt-auto flex h-[1.875rem] items-center gap-1.5'; // mt-auto: the two dice share a line when one title wraps.
   const closed = <span className={cn(PROSE, 'font-normal')}>Not open in this campaign.</span>;
   return (
     <StepColumns halves aside={(
@@ -887,7 +887,7 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
           })}
         </div>
       )}
-      <p className={cn(PROSE, offer.from && offer.from.length > 5 && 'mt-2')}>Optional, you can also enter it on the sheet.</p>
+      <p className={PROSE}>Optional, you can also enter it on the sheet.</p>
     </div>
   );
 }
@@ -1036,7 +1036,7 @@ function SpellsStep({ campaignId, before, after, className, preview, known, spel
               <AddRow label="Replace a spell you know" expanded={giving} onClick={() => setGiving(!giving)} />
               {giving && (
                 <div role="group" aria-label="The spell to give up">
-                  <BlockRows>
+                  <BlockRows ruleFirst>
                     {replaceable.map((s, i) => <ChoiceRow key={`${s.name}-${i}`} lead={<SymbolDisc {...spellSymbol(s)} className="size-10" />} title={s.name} line={levelInWords(s.level)} selected={false} onClick={() => onReplace(i)} />)}
                   </BlockRows>
                 </div>
@@ -1116,7 +1116,7 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
     ...(chosen.feat ? [{ title: 'Feat', line: chosen.feat, icon: Award }] : []),
     ...(proficiencies.length ? [{ title: 'Proficiencies', line: <span className="flex flex-col gap-2">{proficiencies.map((p, i) => <Fragment key={i}>{p}</Fragment>)}</span>, icon: CircleCheckBig }] : []),
     ...(chosen.spells?.length ? [{ title: 'Spells', line: parts(chosen.spells.map(spellName)), icon: Sparkles }] : []),
-    ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: parts([spellName(chosen.replacedSpell.from), <span key="to" aria-label="becomes">→</span>, spellName(chosen.replacedSpell.to)]), icon: ArrowLeftRight }] : []),
+    ...(chosen.replacedSpell ? [{ title: 'Replaced spell', line: parts([spellName(chosen.replacedSpell.from), <span key="to" className="inline-flex items-center gap-3"><span aria-label="becomes">→</span>{spellName(chosen.replacedSpell.to)}</span>]), icon: ArrowLeftRight }] : []),
     { title: 'Hit points', line: `${chosen.hp === 'average' ? 'Average' : `Rolled ${entry.hpRoll}`}, ${signed(entry.hpGain)}.`, icon: Heart },
     ...(skipped.size ? [{ title: 'Skipped', line: `${[...skipped].map((s) => STEP_TITLES[s].toLowerCase()).join(', ')}.`, icon: ClipboardList }] : []),
   ];
