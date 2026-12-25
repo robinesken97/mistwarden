@@ -200,8 +200,9 @@ const reactionNeeds = {
 };
 
 const modifierUnion = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), when: when.optional() })
-    .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' }),
+  z.object({ kind: z.literal('bonus'), target: statTarget, amount: formulaSchema.optional(), dice: diceFormula.optional(), max: whole(1, 30).optional(), onWeapon: z.enum(WEAPON_MARKS).optional(), damageType: damageType.optional(), when: when.optional() })
+    .refine((m) => m.amount !== undefined || m.dice !== undefined, { message: 'A bonus adds an amount, dice, or both' })
+    .refine((m) => !m.damageType || /^damage\.(melee|ranged|all)$/.test(m.target), { path: ['damageType'], message: 'Only a bonus to weapon damage is of a damage type' }),
   // Dice off a roll (Bane), a floor on the Armor Class (Barkskin), every speed scaled (Haste, Slow), an aura the map works out (Aura of Protection): evaluate.ts.
   z.object({ kind: z.literal('minusDice'), target: statTarget, dice: diceFormula, when: stateWhen }).strict(),
   z.object({ kind: z.literal('acFloor'), value: formulaSchema, when: stateWhen }).strict(),
@@ -319,7 +320,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
   // A critical hit from a lower d20 (Improved Critical: 19), the attacks of one Attack action (Extra Attack), magical unarmed strikes (Ki-Empowered Strikes): effects/attacks.ts.
   z.object({ kind: z.literal('critRange'), min: whole(2, 19), when: stateWhen }).strict(),
   // Extra weapon damage dice on a critical hit (Brutal Critical, Savage Attacks): effects/attacks.ts critDiceOf.
-  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), when: stateWhen }).strict(),
+  z.object({ kind: z.literal('critDice'), count: formulaSchema, on: z.enum(ATTACK_ONS), damageType: damageType.optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('attackCount'), count: formulaSchema, onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
   z.object({ kind: z.literal('magicStrikes'), onWeapon: z.enum(WEAPON_MARKS).optional(), when: stateWhen }).strict(),
   // A switch offered on a weapon attack (Reckless Attack) and a line said with one: effects/attacks.ts attackOptions, attackNotes.

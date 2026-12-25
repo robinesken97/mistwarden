@@ -492,13 +492,14 @@ export function critRangeOf(mods: readonly SourcedModifier[]): { min: number; fr
 
 /**
  * The extra weapon damage dice a critical hit with `attack` rolls, by the sheet's `critDice` modifiers that fit it
- * (Brutal Critical, Savage Attacks): every source adds its own. `from` names them, for the roll's label.
+ * (Brutal Critical, Savage Attacks): every source adds its own. `from` names them, for the roll's label. One for a damage type
+ * counts only where the attack says that its own damage is of it.
  */
 export function critDiceOf(attack: OptionAttack, mods: readonly SourcedModifier[], data: unknown): { count: number; from: string[] } {
   let count = 0;
   const from: string[] = [];
   for (const { source, modifier: m } of mods) {
-    if (m.kind !== 'critDice' || !attackFits(attack, m.on)) continue;
+    if (m.kind !== 'critDice' || !attackFits(attack, m.on) || (m.damageType && m.damageType !== readDamageType(attack.damageType))) continue;
     const n = Math.min(10, Math.max(0, formulaValue(m.count, data)));
     if (n <= 0) continue;
     count += n;
@@ -563,7 +564,7 @@ export function isCriticalHit(d20: number, critRange?: { min: number } | number)
 // ---------------------------------------------------------------------------
 
 /** An attack as the options read it: a worked-out row, or a stored one, which names no ability and no proficiency. */
-export interface OptionAttack { range?: number | null; properties?: readonly string[]; ability?: AbilityKey; proficient?: boolean; /** A melee weapon thrown: a ranged attack (SRD 5.1, Thrown), whatever its reach. */ thrown?: boolean }
+export interface OptionAttack { range?: number | null; properties?: readonly string[]; ability?: AbilityKey; proficient?: boolean; /** A melee weapon thrown: a ranged attack (SRD 5.1, Thrown), whatever its reach. */ thrown?: boolean; /** The type its own damage is of. */ damageType?: string | null }
 
 /** Whether a weapon attack fits `on` (model.ts ATTACK_ONS): melee where its reach is 10 feet or less, or none is given, as the sheet's Actions list reads it, and it is not thrown. `ranged` asks for a ranged weapon, which a thrown melee weapon within 10 feet is not. */
 export function attackFits(attack: OptionAttack, on: AttackOn): boolean {
@@ -729,7 +730,8 @@ function build(b: Build, all: readonly SourcedModifier[], data: unknown, riders:
   // A weapon with no dice (an unarmed strike, a blowgun) deals its number as a flat term, so the breakdown adds up.
   const flatBase = /d/i.test(b.dice) ? [] : [{ label: b.name, amount: Number(b.dice) }];
   // Dueling is "+2 to damage rolls with that weapon" (SRD 5.1): an unarmed strike, the base one or a feature's, is none, and neither is a spell's attack.
-  const damageMods = b.spellAttack || sameName(b.name, UNARMED_STRIKE) ? mods.filter(({ modifier: m }) => !(m.kind === 'bonus' && m.when?.includes('oneMeleeWeaponOnly'))) : mods;
+  const notDueling = b.spellAttack || sameName(b.name, UNARMED_STRIKE) ? mods.filter(({ modifier: m }) => !(m.kind === 'bonus' && m.when?.includes('oneMeleeWeaponOnly'))) : mods;
+  const damageMods = notDueling.filter(({ modifier: m }) => m.kind !== 'bonus' || !m.damageType || m.damageType === readDamageType(b.damageType));
   const damage = breakdown([...flatBase, ...abilityDamage, ...magicTerm, ...statTerms([`damage.${kind}`, 'damage.all'], damageMods, data)]);
   return {
     name: b.name,

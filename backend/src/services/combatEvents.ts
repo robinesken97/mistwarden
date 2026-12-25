@@ -1321,7 +1321,7 @@ async function resolveAttack(
     // A weapon attack's own extra dice on a critical hit (Brutal Critical, Savage Attacks), only where the request names
     // the weapon's range (up to 10 ft is melee: attacks.ts attackFits); without one nothing is read as melee.
     const weapon = request.weaponAttack;
-    const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf(weapon, mods, actorSheet.data).count : 0;
+    const extra = target.critical && actorSheet && weapon && typeof weapon.range === 'number' && request.damage.weapon && !request.spell ? critDiceOf({ ...weapon, damageType: request.damage.parts?.[0]?.type }, mods, actorSheet.data).count : 0;
     const hit: CombatHit = {
       damage, traits, ...(weapon && { weaponAttack: weapon }), ...(request.knockOut && { knockOut: true as const }),
       ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }),
@@ -1451,7 +1451,7 @@ async function gripReroll(actor: Token | null, event: CombatEvent, { damage, wea
   const rules = rerollsFor((await featuresOf(actor.characterId)).filter((f) => f.reroll?.weaponOnly), 'damage', true);
   const terms = (own.match(/\d*d\d+/gi) ?? []).length;
   if (rules.length === 0 || terms === 0) return undefined;
-  return (sides, value, at) => (at.term < terms ? rerollReason(rules, sides, value) : null);
+  return (sides, value, at) => (at.term < terms ? rerollReason(rules, sides, value, damage.parts?.[0]?.type) : null);
 }
 
 /**

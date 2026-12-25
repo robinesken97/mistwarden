@@ -128,8 +128,11 @@ export const MAGICAL_SLEEP = 'magical sleep';
 
 export type Modifier =
   | TempHitPointModifier
-  /** `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20). */
-  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; onWeapon?: WeaponMark; when?: When }
+  /**
+   * `max`: the bonus never lifts the stat above it, nor lowers one already higher (Ioun Stone of Agility: +2 to at most 20).
+   * `damageType`, on a `damage` target: only for an attack that deals that type (attacks.ts deriveAttacks).
+   */
+  | { kind: 'bonus'; target: StatTarget; amount?: Formula; dice?: DiceFormula; max?: number; onWeapon?: WeaponMark; damageType?: DamageType; when?: When }
   /** Dice taken off a roll (Bane: 1d4 off attack rolls and saving throws): rolled with it, never a number on the sheet (evaluate.ts rollDiceTerms). */
   | { kind: 'minusDice'; target: StatTarget; dice: DiceFormula; when?: StateTag[] }
   /** The Armor Class is at least `value`, whatever armor is worn (Barkskin: 16); the highest floor counts (evaluate.ts acFloor). */
@@ -211,8 +214,9 @@ export type Modifier =
   /**
    * Extra weapon damage dice on a critical hit with a weapon attack `on` fits (Brutal Critical: 1 at 9th level, 2 at 13th, 3 at 17th;
    * Savage Attacks: 1). Every source adds its own; the dice are the weapon's first die (attacks.ts critDiceOf, critExpression).
+   * `damageType`: only for a weapon that deals that type.
    */
-  | { kind: 'critDice'; count: Formula; on: AttackOn; when?: StateTag[] }
+  | { kind: 'critDice'; count: Formula; on: AttackOn; damageType?: DamageType; when?: StateTag[] }
   /** Attacks made with one Attack action (Extra Attack: 2; the Fighter's: 3 at 11th, 4 at 20th). The highest counts: they do not add up (attacks.ts). */
   | { kind: 'attackCount'; count: Formula; onWeapon?: WeaponMark; when?: StateTag[] }
   /** The holder's unarmed strikes count as magical against resistance and immunity to nonmagical damage (Ki-Empowered Strikes; attacks.ts, res.ts); with `onWeapon` the weapon marked so in their place, and none without a mark. */

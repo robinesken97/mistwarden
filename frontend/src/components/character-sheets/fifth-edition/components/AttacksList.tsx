@@ -426,7 +426,7 @@ const AttackEntry: React.FC<{
 }> = ({ symbol, attack, derived, crit = false, kill = false, hit = null, riders, heldRiders, riderContext, onRollAttack, onRollDamage, casting, mods, reckless, sheet, open = false, onToggle, hints, riderLive, turnKey, othersTurn, targetType, added: picked, setAdded }) => {
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
   const [optionOn, setOptionOn] = React.useState<Record<string, boolean>>({});
-  const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient };
+  const asOption = { range: attack.range, properties: attack.properties, ability: derived?.ability, proficient: derived?.proficient, damageType: attack.damageType };
   // Reckless is offered only where it can be put on the character.
   const offers = attackOptions(asOption, mods).filter((o) => !o.reckless || reckless);
   const isOptionOn = (o: AttackOptionOffer) => (o.reckless ? reckless!.on : !!optionOn[o.name]);

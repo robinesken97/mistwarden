@@ -4,10 +4,13 @@
  * through a test feature of no book.
  */
 
-import { collectModifiers, damageAfterDefenses, type Effect, type Modifier } from '../effects';
+import { collectModifiers, critDiceOf, damageAfterDefenses, deriveAttacks, type Effect, type Modifier } from '../effects';
 import { auraGrantEffect, auraHolderOf } from '../effects/aura';
 import { defendedDamage, sheetRollReasons, speedFactor, statTerms } from '../effects/evaluate';
+import { typesOfDice } from '../effects/damageParts';
 import { defensesAgainst } from '../effects/res';
+import { readRerollRule, rerollReason, rerollsFor } from '../fifthEdition';
+import { rerollRuleSchema } from '../../../validators/game-systems/featureEntry.schema';
 import { maximizesHealing, spellHealTerms, spellTermText, withSpellDamageMods } from '../effects/spellMods';
 import { effectSchema, modifierSchema, TokenDamageSchema } from '../../../validators/effects';
 
@@ -147,5 +150,44 @@ describe('what an aura can do besides', () => {
   it('names its holder\'s token by its row alone', () => {
     const source = (kind: 'area' | 'spell', id?: string) => ({ source: { kind, name: 'x', ...(id && { id }) } });
     expect([auraHolderOf(source('area', 'aura:m1:tok-1:g-ring')), auraHolderOf(source('area', 'a-1')), auraHolderOf(source('spell', 'aura:m1:tok-1:g-ring')), auraHolderOf(source('area'))]).toEqual(['tok-1', undefined, undefined, undefined]);
+  });
+});
+
+describe('for one damage type', () => {
+  const armed = (...modifiers: Modifier[]) => sheet(modifiers, { inventory: [{ name: 'Longsword', quantity: 1, equipped: true }, { name: 'Mace', quantity: 1, equipped: true }] });
+  const attacks = (...modifiers: Modifier[]) => { const data = armed(...modifiers); return deriveAttacks(data, collectModifiers({ sheet: data })); };
+
+  it('is accepted on a weapon damage bonus, crit dice and a damage reroll, and on nothing it means nothing for', () => {
+    const bonus = { kind: 'bonus', target: 'damage.all', amount: 2, damageType: 'slashing' };
+    expect(modifierSchema.parse(bonus)).toEqual(bonus);
+    for (const m of [{ ...bonus, target: 'ac' }, { ...bonus, target: 'attack.all' }, { ...bonus, damageType: 'sharp' }]) expect(accepts(m)).toBe(false);
+    expect(accepts({ kind: 'critDice', count: 1, on: 'melee', damageType: 'slashing' })).toBe(true);
+    expect(accepts({ kind: 'critDice', count: 1, on: 'melee', damageType: 'sharp' })).toBe(false);
+    const rule = { type: 'reroll', on: ['damage'], atMost: 1, damageType: 'fire' };
+    expect([rerollRuleSchema.parse(rule), readRerollRule(rule)]).toEqual([rule, rule]);
+    expect([rerollRuleSchema.safeParse({ ...rule, damageType: 'sharp' }).success, readRerollRule({ ...rule, damageType: 'sharp' })]).toEqual([false, undefined]);
+  });
+
+  it('adds a damage bonus to the weapon of that type alone', () => {
+    const rolls = (...m: Modifier[]) => Object.fromEntries(attacks(...m).map((a) => [a.name, a.damageRoll]));
+    const plain = rolls();
+    const slashing = rolls({ kind: 'bonus', target: 'damage.melee', amount: 2, damageType: 'slashing' });
+    expect([plain.Longsword, slashing.Longsword]).toEqual(['1d8+3', '1d8+5']);
+    expect({ ...slashing, Longsword: 0 }).toEqual({ ...plain, Longsword: 0 });
+    expect(rolls({ kind: 'bonus', target: 'damage.melee', amount: 2 })).toMatchObject({ Longsword: '1d8+5', Mace: '1d6+5' });
+  });
+
+  it('adds crit dice where the attack says its damage is of that type', () => {
+    const data = armed({ kind: 'critDice', count: 1, on: 'melee', damageType: 'slashing' }, { kind: 'critDice', count: 1, on: 'melee' });
+    const count = (damageType?: string) => critDiceOf({ range: 5, damageType }, collectModifiers({ sheet: data }), data).count;
+    expect([count('slashing'), count('Slashing'), count('fire'), count()]).toEqual([2, 2, 1, 1]);
+  });
+
+  it('rolls again only the dice of that type', () => {
+    const rules = rerollsFor([{ name: 'Test Ember', reroll: { type: 'reroll', on: ['damage'], atMost: 1, damageType: 'fire' } }], 'damage');
+    expect([rerollReason(rules, 6, 1, 'fire'), rerollReason(rules, 6, 2, 'fire'), rerollReason(rules, 6, 1, 'cold'), rerollReason(rules, 6, 1)]).toEqual(['Test Ember', null, null, null]);
+    expect(rerollReason(rerollsFor([{ name: 'Any', reroll: { type: 'reroll', on: ['damage'], atMost: 1 } }], 'damage'), 6, 1)).toBe('Any');
+    expect(typesOfDice([{ expression: '1d8+1d4+3', type: 'slashing' }, { expression: '2d6', type: 'fire' }], '1d8+1d4+3+2d6')).toEqual(['slashing', 'slashing', 'fire']);
+    expect(typesOfDice([{ expression: '1d8', type: 'fire' }], '2d6')).toEqual([]);
   });
 });
