@@ -54,6 +54,9 @@
  * - lineHit: under `areaHit: touch`, which squares a line counts: those whose
  *   centre it covers (`centre`, the default), a third or a quarter of which it
  *   covers, or any part (`touch`). A creature as any square it stands on.
+ * - wallsStopAreas: a spell's area does not reach a square with total cover from its
+ *   point of origin (SRD 5.1 "Areas of Effect"), but for a spell that spreads around
+ *   corners (utils/areaGeometry.ts areaPath). On (SRD).
  *
  * ---------------------------------------------------------------------------
  * DUPLICATED FILE — it exists in
@@ -116,13 +119,15 @@ export interface TableRules {
   areaHit: AreaHitRule;
   /** Under `areaHit: touch`, which squares a line counts: by their centre, a third or a quarter covered, or any part. */
   lineHit: LineHitRule;
+  /** True: walls and closed doors stop a spell's area (SRD). */
+  wallsStopAreas: boolean;
 }
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
   unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
   waterFire: true, longCasting: true, longRestLimit: true,
-  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre',
+  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre', wallsStopAreas: true,
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -149,6 +154,7 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.coinWeight === 'boolean') out.coinWeight = map.coinWeight;
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
+  if (typeof map.wallsStopAreas === 'boolean') out.wallsStopAreas = map.wallsStopAreas;
   return out;
 }
 

@@ -1080,6 +1080,8 @@ the most one account can. Delete one you no longer need to make room."
 }
 ```
 
+A 5E character may also send `choiceChanges`, the picks of the choices its features bring, each as the body of the sheet's choices route (`action`, `feature`, `option`): they are applied to the sheet with that route's rules, and one the rules refuse answers `400` with its reason.
+
 For a character with a game system, `name` is written into the sheet's `characterName`, and your display name into `playerName`, before the sheet is checked; a Flexible sheet (no game system) gets neither. A 5E sheet needs at least the fields above; a sheet that does not pass answers `400` with `validationErrors`, as on `PUT`.
 
 A `tokenImageUrl` naming an existing asset must name one uploaded as a token picture (type `TOKEN`), whatever folder the address gives, or the request answers `400` with `The token image must be a token picture from the asset library.` `PUT` checks a new one the same way, and accepts the address already stored, sent back unchanged.
@@ -1097,6 +1099,8 @@ Get a single character, with its sheet in `data`, its `campaign` (`{ id, name }`
 Save a character. Every field is optional, but `data` is the **whole sheet**: it replaces the stored one. For a character with a game system it is checked against that system's sheet first, and a field the sheet does not define is dropped. A Flexible character's sheet (no game system) must be an object whose `sections` are laid out as the Flexible sheet's are; keys beside `sections` are kept. Either way a sheet that does not pass answers `400` with `validationErrors`, each giving the `path` of a field and what is wrong with it, and nothing is saved. On a Horror d100 sheet, a save by anyone but the GM of the character's campaign keeps the stored `notes` (GM's Notes), whatever it sends for them.
 
 A character that had the value of an unreleased game system before 1.7.0 now has no game system, so it saves as a Flexible sheet like any other with none.
+
+A level-up's save may send `choiceChanges` as `POST` does: they are applied to the sheet of this save, and what they write is added to the level-up's entry, so that **Undo last level-up** takes it back. `choiceChanges` without a level-up answers `400`.
 
 Send `updatedAt` exactly as `GET /api/characters/:id` gave it, and the save is refused with **409 Conflict** if the character has changed since (another save, or hit points changed at the table). Nothing is written; load the character again and make the change on the new version. Leave `updatedAt` out and the save is made whatever changed in between, for clients from before the check; the server logs the first such save per route while it runs, and the web client always sends it. A successful save returns the character with its new `updatedAt`.
 
@@ -1388,6 +1392,7 @@ every write — see [Stat block validation](#stat-block-validation).
 |---|---|---|
 | `ac` | number | Optional. 0–99. None where an imported creature's Armor Class is a sentence, which stands among its traits |
 | `armorDescription` | string | Optional, at most 500 characters. What the Armor Class is from, as printed: `"natural armor"` |
+| `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula, and `owner`, a character id, which a campaign import leaves out. Without an `owner` in the campaign it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
 | `speed` | string | Required |
 | `abilities` | object | Required. `str`/`dex`/`con`/`int`/`wis`/`cha`, each 0–30, or 0–999 when `gameSystem` is `HORROR_D100`. Ability **scores** (5E's model; a Horror d100 creature keeps its characteristics here) |
 | `hpMax`, `hitDice` | number, string | Optional |

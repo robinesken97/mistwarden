@@ -132,4 +132,5 @@ export interface RuleParams {
   coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
+  wallsStopAreas?: boolean;
 }

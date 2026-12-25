@@ -12,7 +12,7 @@ vi.mock('@/hooks/queries', () => ({
 
 const typeLine = (data: Record<string, unknown>) => {
   render(<WideSheet character={fifthEditionCharacter({ alignment: '', ...data })} />);
-  return [...document.querySelectorAll('[data-head-name] .library-row-parts > *')].map((part) => part.textContent);
+  return [...document.querySelectorAll('[data-head-name] .library-row-parts > *')].map((part) => part.textContent?.replace(/\u00a0/g, ' '));
 };
 
 describe('the sheet head\'s species and class', () => {

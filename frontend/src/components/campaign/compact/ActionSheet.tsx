@@ -23,6 +23,7 @@
 // ============================================
 
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { PartsLine } from '@/components/ui/TermParts';
 import { motion } from 'framer-motion';
 import { ChevronLeft, type LucideIcon } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -43,7 +44,8 @@ export interface ActionSheetProps {
   /** Called by Cancel, the backdrop, Escape, the browser's Back and every item that does not keep the menu open. */
   onClose: () => void;
   /** A line under the title: whose it is, its hit points. */
-  subtitle?: string;
+  /** One part, or several with a short hairline between them. */
+  subtitle?: string | readonly string[];
   /** Drawn before the title, such as the token's picture. */
   leading?: ReactNode;
   /**
@@ -93,13 +95,18 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
   const [submenuId, setSubmenuId] = useState<string | null>(null);
   const submenu = items.find((item): item is MenuSubmenu => item.kind === 'command' && item.id === submenuId && item.children !== undefined);
 
-  // A new page puts the focus on its first control, as opening the sheet does.
+  // A new page puts the focus on its first control, as opening the sheet does; going back, on the entry it came from.
   const [pageTurns, setPageTurns] = useState(0);
+  const left = useRef<string | null>(null);
   useEffect(() => {
     if (pageTurns === 0) return;
-    pageRef.current?.querySelector<HTMLButtonElement>('button:not([disabled])')?.focus({ preventScroll: true });
+    const page = pageRef.current;
+    const entry = left.current === null ? null : page?.querySelector<HTMLButtonElement>(`button[data-tour="menu-${left.current}"]:not([disabled])`);
+    // In view as well: the page scrolls, and the entry may stand below its foot.
+    (entry ?? page?.querySelector<HTMLButtonElement>('button:not([disabled])'))?.focus({ preventScroll: !entry });
   }, [pageTurns]);
   const turnTo = (id: string | null) => {
+    left.current = id === null ? submenuId : null;
     setSubmenuId(id);
     setPageTurns((n) => n + 1);
   };
@@ -135,7 +142,7 @@ export default function ActionSheet({ open, title, items, onClose, subtitle, lea
                 <h2 id={titleId} className={cn('break-words leading-6 [text-box:trim-both_cap_alphabetic]', CARD_TITLE_CLASS)}>
                   {title}
                 </h2>
-                {subtitle && <p className="-my-1 truncate py-1 text-sm leading-5 text-ink-muted [text-box:trim-both_cap_alphabetic]">{subtitle}</p>}
+                {subtitle && <PartsLine spoken parts={[subtitle].flat()} className="text-ink-muted" />}
               </div>
             </div>
 

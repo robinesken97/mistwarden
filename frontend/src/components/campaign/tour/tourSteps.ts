@@ -80,7 +80,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'map',
     title: 'The map',
-    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it; zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons.',
+    body: 'Everyone at the table sees this map. Drag an empty spot or scroll to move it. Zoom with a pinch, Ctrl and the mouse wheel, or the zoom buttons.',
     task: 'Move the map a little and zoom in on the courtyard.',
     targets: ['map'],
     openers: MAP,
@@ -88,7 +88,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'grid',
     title: 'The grid',
-    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings… there opens the scene’s square size.',
+    body: 'The Grid button on the map’s right edge opens the grid’s popover: show or hide the squares on your screen, and as DM set their colour, opacity, width and snapping for everyone on the scene. On a phone the Grid button is near the top of the rail too. Grid settings there opens the scene’s square size.',
     task: 'Hide the grid, then show it again.',
     targets: ['grid'],
     openers: MAP,
@@ -96,7 +96,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'fog',
     title: 'Fog of war',
-    body: 'Fog hides parts of the map from the players. Reveal and hide it by box, by brush or all at once; you still see the map under it.',
+    body: 'Fog hides parts of the map from the players. Reveal and hide it by box, by brush or all at once. You still see the map under it.',
     task: 'Reveal the storehouse.',
     targets: ['fog'],
     openers: MAP_TOOLS,
@@ -160,7 +160,7 @@ export const GM_TOUR: readonly TourStep[] = [
   {
     id: 'session',
     title: 'Start the session',
-    body: 'Start session opens play: players move their tokens only while a session is live. Pause holds the table; End session closes it, with notes for next time.',
+    body: 'Start session opens play: players move their tokens only while a session is live. Pause holds the table. End session closes it, with notes for next time.',
     task: 'Start a session.',
     targets: ['start-session', 'panel-session'],
     openers: ['tab-session'],
@@ -187,7 +187,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'token',
     title: 'Your token',
-    body: 'Drag your token to move it; on a touch screen, press it and drag. Tokens move while the DM’s session is live.',
+    body: 'Drag your token to move it. On a touch screen, press it and drag. Tokens move while the DM’s session is live.',
     task: 'Drag your token a few squares.',
     needs: 'own-token',
     targets: ['map'],
@@ -204,7 +204,7 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'sheet',
     title: 'Your character sheet',
-    body: 'Your character’s sheet stands beside the map; press an ability, a skill or an attack to roll it. Every character opens from Party too.',
+    body: 'Your character’s sheet stands beside the map. Press an ability, a skill or an attack to roll it. Every character opens from Party too.',
     task: 'Roll a skill from your sheet.',
     targets: ['panel-sheet'],
     openers: RAIL('sheet'),
@@ -214,8 +214,8 @@ export const PLAYER_TOUR: readonly TourStep[] = [
 
 export const TOURS: Record<TourKind, readonly TourStep[]> = { gm: GM_TOUR, player: PLAYER_TOUR };
 
-export const NO_TOKEN_HINT = 'No token on this map is yours yet. The DM gives you one; skip this step until then.';
-export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session; skip this step, or try it once the session is live.';
+export const NO_TOKEN_HINT = 'No token on this map is yours yet. The DM gives you one. Skip this step until then.';
+export const NOT_LIVE_HINT = 'Tokens wait for the DM to start the session. Skip this step, or try it once the session is live.';
 
 /** The line under a step's text: what to try (in the practice campaign), or why it cannot be tried yet. */
 export function stepNote(step: TourStep, context: TourContext): { kind: 'task' | 'hint'; text: string } | null {

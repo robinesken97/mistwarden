@@ -49,7 +49,7 @@ export function useHandouts() {
   const [openKey, open] = useState<string | null>(null);
   const [flat, setFlat] = useState(() => optionalStorage.getItem(GALLERY_VIEW_KEY) === 'all');
   const [folded, setFolded] = useState<Set<string>>(new Set());
-  const [classLines, setClassLines] = useState<Record<string, string> | null>(null);
+  const [classLines, setClassLines] = useState<Record<string, string[]> | null>(null);
   const [library, setLibrary] = useState<Asset[] | null>(null);
   const classesAsked = useRef(false);
   const readNumber = useRef(0);

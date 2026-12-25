@@ -8,8 +8,8 @@ import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../ut
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
 import { FeatureSyncSchema } from '../validators/featureMappings';
-import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
-import { changeChoice, listChoices } from '../services/characterChoices';
+import { ChoiceRequestSchema, ChoicesQuerySchema, ImbueSchema, type ChoiceRequest } from '../validators/characterChoices';
+import { changeChoice, choicesOnSave, imbue, listChoices } from '../services/characterChoices';
 import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
@@ -68,7 +68,7 @@ import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollow
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
 import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
 import { listClasses } from './campaignClasses';
-import { addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
+import { addedLevelUps, addsLevelUpOrClass, levelUpRefusal, optionalFeatureRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
 import { getCharacterTemplate } from '../utils/character-templates';
@@ -94,14 +94,16 @@ function totalLevel(sheet: ReturnType<typeof readJsonObject>): number {
   return Math.max(level, sum);
 }
 
+/** Whether the incoming sheet has a level-up entry the stored one lacks. */
+const addsLevelUp = (stored: unknown, next: unknown): boolean =>
+  addedLevelUps(readJsonObject(stored as Prisma.JsonValue), readJsonObject(next as Prisma.JsonValue)).length > 0;
+
 /** How many levels the incoming sheet adds over the stored one (a new levelUps entry counts as 1). */
 function fifthEditionLevelsGained(storedData: Prisma.JsonValue, nextData: unknown): number {
   const prev = readJsonObject(storedData);
   const next = readJsonObject(nextData as Prisma.JsonValue);
-  const prevUps = Array.isArray(prev?.levelUps) ? prev.levelUps.length : 0;
-  const nextUps = Array.isArray(next?.levelUps) ? next.levelUps.length : 0;
   const gained = totalLevel(next) - totalLevel(prev);
-  return gained > 0 ? gained : nextUps > prevUps ? 1 : 0;
+  return gained > 0 ? gained : addsLevelUp(storedData, nextData) ? 1 : 0;
 }
 
 function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown): boolean {
@@ -237,7 +239,7 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, campaignId, npc } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, campaignId, npc, choiceChanges } = parsed.data;
 
     // Determine final gameSystem value
     let finalGameSystem = gameSystem;
@@ -348,6 +350,13 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
         });
       }
       sheetData = flexible.data;
+    }
+    // The builder's picks (a Fighting Style, invocations), held to the rules the sheet's picker holds them to.
+    if (choiceChanges) {
+      if (finalGameSystem !== 'FIFTH_EDITION' || data === undefined) return res.status(400).json({ error: 'Validation Error', message: 'Choices go with a 5E sheet.' });
+      const made = await choicesOnSave(campaignId || null, sheetData, choiceChanges);
+      if (!made.ok) return res.status(made.status).json({ error: 'Validation Error', message: made.error });
+      sheetData = made.sheet;
     }
 
     // Normalize tokenImageUrl to full path if provided
@@ -707,7 +716,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         message: parsed.error.issues[0]?.message ?? 'Invalid character data',
       });
     }
-    const { name, data, tokenImageUrl, gameSystem, npc, updatedAt: loadedAt } = parsed.data;
+    const { name, data, tokenImageUrl, gameSystem, npc, updatedAt: loadedAt, choiceChanges } = parsed.data;
 
     // Find character first to check authorization
     const character = await prisma.character.findUnique({
@@ -866,6 +875,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       && addsLevelUpOrClass(readJsonObject(character.data), readJsonObject(sheetData as Prisma.JsonValue))) {
       const refusal = await levelUpRuleRefusal(character.campaignId, character.data, sheetData);
       if (refusal) return res.status(403).json(refusal);
+    }
+    // The picks a level-up brings (a Fighting Style, invocations), made as the sheet's picker makes them and kept in its entry.
+    if (choiceChanges) {
+      // Written into the level's own entry: without a new one they would go to the level before, and Undo take back the wrong one.
+      if (!isLevelUp || !addsLevelUp(character.data, sheetData)) return res.status(400).json({ error: 'Validation Error', message: 'Choices are saved with a level-up, or through the choices route.' });
+      const made = await choicesOnSave(character.campaignId, sheetData, choiceChanges, true);
+      if (!made.ok) return res.status(made.status).json({ error: 'Validation Error', message: made.error });
+      sheetData = made.sheet;
     }
     // No attunement to a second copy of an item (SRD 5.1, Attunement): a player's save in a campaign is refused, the DM's never,
     // nor the owner's where there is no DM. Two stored before stay.
@@ -1623,6 +1640,7 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 /**
  * POST /api/characters/:id/choices  { action: 'pick', feature, option, detail? } | { action: 'unpick', feature, option }
  *   | { action: 'swap', feature, out, option, detail? } | { action: 'learn', feature, option, spellId } | { action: 'forget', feature, option, spell }
+ *   | { action: 'imbue', feature, option, item?: { index, name } }: a picked option put into an item, or taken out of the one it is in
  *   | { changes: [...] }: a picker's whole draft, these changes of one choice made in order and written as one, or (one refused) none.
  * Picks an option of a choice (its count, its group and its prerequisites checked), takes one back (refused while
  * another pick needs it), or replaces one known by another where the choice allows it (one per class level). The pick
@@ -1634,11 +1652,12 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
-    const parsed = ChoiceRequestSchema.safeParse(req.body ?? {});
+    const into = ImbueSchema.safeParse(req.body ?? {});
+    const parsed = into.success ? into : ChoiceRequestSchema.safeParse(req.body ?? {});
     if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell; or changes: a list of these of one choice" });
     const access = await syncAccess(req.params.id, userId, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
-    const outcome = await changeChoice(req.params.id, parsed.data);
+    const outcome = into.success ? await imbue(req.params.id, into.data) : await changeChoice(req.params.id, parsed.data as ChoiceRequest);
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
     const updated = outcome.character;
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {

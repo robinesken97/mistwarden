@@ -313,6 +313,22 @@ describe('a spell cast with Ready', () => {
     expect((await ready({ name: 'Fire Bolt' })).economy?.readied?.spell).toEqual({ name: 'Fire Bolt', slotLevel: null });
   });
 
+  it('is spoken as it is readied: not by a caster that is gagged, and not again when it is let go', async () => {
+    const spells = SHEET.spellcasting.spells.map((s) => ({ ...s, components: 'V, S' }));
+    await setSheet({ spellcasting: { ...SHEET.spellcasting, spells } });
+    await settings({}, { effects: 'auto' });
+    await place({}, { conditions: ['Gagged'] });
+    await start();
+    expect((await ready({ name: 'Rare Burst', slotLevel: 3 })).error).toBe('Rare Burst has a verbal component, and the caster cannot speak now');
+    expect(await slotsUsed(3)).toBe(0);
+    await place();
+    expect((await ready({ name: 'Rare Burst', slotLevel: 3 })).ok).toBe(true);
+    await place({}, { conditions: ['Gagged'] });
+    await next();
+    await letGo();
+    expect((await call(player, 'combat.request', { kind: 'cast', actorTokenId: 'mira', mapId, targetTokenIds: [], spell: { name: 'Rare Burst', slotLevel: 3 } })).ok).toBe(true);
+  });
+
   it('is taken once however often it is pressed', async () => {
     await start();
     const answers = await Promise.all([1, 2, 3].map(() => ready({ name: 'Rare Burst', slotLevel: 3 })));

@@ -13,6 +13,7 @@ import { logTime } from './logTime';
 import type { LogMessage, LogSystemLine } from './model';
 import { CAP, LogRing } from './parts';
 import { DM } from './saidEntry';
+import { dayText } from '@/utils/format';
 
 /** The log's own buttons: Load more, Newest, Retry, Discard. */
 export const LOG_BUTTON = 'touch-target inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-fill px-3 text-sm font-semibold text-ink [-webkit-font-smoothing:auto] hover:bg-fill-on focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60';
@@ -47,7 +48,7 @@ export function Said({ block, className, onWhisperBack, onRetry, onDiscard }: { 
         {whisper && (whisper.canReply && onWhisperBack
           ? <button type="button" onClick={() => onWhisperBack(message)} title={`Whisper to ${whisper.peer}`} className={cn(NOTE, 'touch-hit hover:text-ink')}>{note}</button>
           : <span title={`Only you and ${whisper.peer === DM ? 'the DM' : whisper.peer} can see this.`} className={NOTE}>{note}</span>)}
-        <Tooltip content={new Date(block.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })} side="bottom" flash={2500} className="ml-auto">
+        <Tooltip content={`${dayText(block.at, new Date(), true)}, ${new Date(block.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`} side="bottom" flash={2500} className="ml-auto">
           <time dateTime={block.at} className={cn(CAP, 'text-sm whitespace-nowrap text-ink-muted lining-nums')}>{state.kind === 'sending' ? 'Sending.' : logTime(block.at)}</time>
         </Tooltip>
       </header>

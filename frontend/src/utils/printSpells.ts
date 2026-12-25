@@ -265,3 +265,15 @@ export function levelCut(cuts: ReadonlyArray<{ left: number; right: number }>, l
   });
   return best;
 }
+
+/**
+ * Where a cut before the word at `index` of `node` goes, inside the paragraph `para`: before the wrappers the word opens, so that a
+ * rule term's symbol, which stands before the word in them, goes with it.
+ */
+export function wordStart(node: Node, index: number, para: Node): [Node, number] {
+  if (node.textContent!.slice(0, index).trim()) return [node, index];
+  let at = node;
+  const first = (n: Node) => { for (let p = n.previousSibling; p; p = p.previousSibling) if (p.textContent!.trim()) return false; return true; };
+  while (at.parentNode && at.parentNode !== para && first(at)) at = at.parentNode;
+  return at === node ? [node, index] : [at.parentNode!, [...at.parentNode!.childNodes].indexOf(at as ChildNode)];
+}

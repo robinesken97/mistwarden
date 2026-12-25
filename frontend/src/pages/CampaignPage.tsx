@@ -219,7 +219,7 @@ function CampaignPageContent() {
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
         <div className="text-center space-y-4">
           <Loader2 className="w-12 h-12 text-brand-ink animate-spin mx-auto" />
-          <p className="text-stone-gray">Loading campaign...</p>
+          <p className="text-stone-gray">Loading campaign.</p>
         </div>
       </div>
     );

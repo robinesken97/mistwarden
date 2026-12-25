@@ -50,6 +50,7 @@ import { registerEventPromptHandlers } from './handlers/eventPrompts';
 import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerSummonHooks } from '../services/summons';
+import { registerCompanionHooks } from '../services/companions';
 import { registerTriggerHooks } from '../services/areaTriggers';
 import { registerTrapHooks } from '../services/trapDetection';
 import { registerMovementHooks } from '../services/movement';
@@ -80,6 +81,7 @@ export function registerEventHandlers(io: Server): void {
   registerAreaZoneHooks();
   // A summoned creature goes with the concentration that holds it (services/summons.ts).
   registerSummonHooks();
+  registerCompanionHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
   registerTrapHooks();

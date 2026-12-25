@@ -25,7 +25,7 @@
 // reader may do none of it.
 // ============================================
 
-import { forwardRef, useContext, useEffect, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from 'react';
+import { forwardRef, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { ArrowUp, Plus, Upload } from 'lucide-react';
 import IconButton from '@/components/ui/IconButton';
 import ScenesMenu from './ScenesMenu';
@@ -91,8 +91,15 @@ function useHeaderCollapse(area: { current: HTMLDivElement | null }) {
   });
 }
 
-export const LibraryScroll = forwardRef<HTMLDivElement | null, { children: ReactNode; className?: string }>(function LibraryScroll(
-  { children, className },
+interface LibraryScrollProps {
+  children: ReactNode;
+  className?: string;
+  /** What the list is of (a category): another one starts at its top. */
+  of?: string;
+}
+
+export const LibraryScroll = forwardRef<HTMLDivElement | null, LibraryScrollProps>(function LibraryScroll(
+  { children, className, of },
   ref,
 ) {
   const area = useRef<HTMLDivElement>(null);
@@ -100,6 +107,10 @@ export const LibraryScroll = forwardRef<HTMLDivElement | null, { children: React
   const [away, setAway] = useState(false);
   const reduced = useReducedMotion();
   useHeaderCollapse(area);
+  // Before it is painted, so the new list never shows from where the old one was left.
+  useLayoutEffect(() => {
+    if (area.current) area.current.scrollTop = 0;
+  }, [of]);
   return (
     <div className="relative min-h-0 flex-1">
       <div

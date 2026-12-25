@@ -18,8 +18,8 @@ describe('since', () => {
 describe('a character row line', () => {
   it('names each class with its level, and leaves no gap where the sheet names none', () => {
     const { container } = render(facts(...classFacts([{ name: 'Fighter', level: 3 }, { name: 'Rogue', level: 2 }]), 'x'));
-    expect(container.textContent).toContain('Fighter 3');
-    expect(container.textContent).toContain('Rogue 2');
+    expect(container.textContent).toContain('Fighter\u00a03');
+    expect(container.textContent).toContain('Rogue\u00a02');
     expect(container.firstChild!.childNodes).toHaveLength(3);
     expect(classFacts(undefined)).toEqual([]);
     expect(render(facts(false, undefined, 'x')).container.firstChild!.childNodes).toHaveLength(1);

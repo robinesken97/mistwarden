@@ -19,7 +19,7 @@ import { TEMPLATE_PICTURE_NOT_USED } from '@/utils/templatePicture';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
-import { BlockStack } from '@/components/ui/Block';
+import { BlockHeader, BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
 import { Input, Textarea } from '@/components/ui/Input';
 import { CharacterSheetRouter } from '@/components/character-sheets/CharacterSheetRouter';
@@ -236,8 +236,8 @@ export default function CharacterTemplateEditorModal({
         </BlockStack>
         </div>
 
-        <div className="border-t border-hairline pt-4">
-          <h3 className="text-sm font-semibold text-brand-ink mb-3">Sheet</h3>
+        <div>
+          <BlockHeader as="h3" tone="sub" size={16}>Sheet</BlockHeader>
           <CharacterSheetRouter
             character={asCharacter}
             mode="edit"

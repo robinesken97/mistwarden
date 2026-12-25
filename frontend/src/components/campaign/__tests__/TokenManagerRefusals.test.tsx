@@ -63,7 +63,7 @@ it('says why Create was refused', async () => {
   render(<TokenManager isOpen onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'New token' })); // the form opens behind New token
   await waitForDialogFocus(screen.getByRole('dialog', { name: 'Add token' }));
-  await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard…'), 'Goblin');
+  await userEvent.type(screen.getByPlaceholderText('e.g. Goblin, Party Wizard'), 'Goblin');
   await userEvent.click(screen.getByRole('button', { name: 'Create' }));
   expect(await screen.findByText('A map can hold at most 1000 tokens')).toBeInTheDocument();
 });

@@ -157,6 +157,24 @@ describe('the level-up wizard', () => {
     expect(saved.proficiencies).toMatchObject({ armor: expect.stringContaining('Heavy armor') });
   });
 
+  it('puts a choice under its feature, a curly apostrophe in the library\'s name included', async () => {
+    const ranger = row('c-ranger', 'Ranger', 'srd', {});
+    const hunter = { id: 'sc-hunter', name: 'Hunter', className: 'Ranger', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '', progression: { features: [{ level: 3, name: 'Hunter’s Prey' }] }, featureTexts: {} };
+    api.listCampaignClasses.mockResolvedValue({ classes: [ranger], subclasses: [hunter] });
+    api.getCampaignClass.mockResolvedValue({ ...detail(ranger, {}), subclasses: [hunter] });
+    const c = character({ class: 'Ranger', level: 2, classes: [{ name: 'Ranger', level: 2 }] });
+    api.getCharacter.mockResolvedValue({ character: c });
+    open(c);
+    chooseOption(await screen.findByLabelText('Subclass'), 'Hunter');
+    await nextUntil('New features');
+    await screen.findByText('Colossus Slayer');
+    expect(screen.getByText('From the subclass').closest('.row-group')).toHaveTextContent('Colossus Slayer');
+    // A picked row stays in its place.
+    fireEvent.click(screen.getByText('Horde Breaker'));
+    expect(screen.getByRole('group', { name: 'Hunter\'s Prey' }).textContent).toMatch(/Colossus Slayer.*Giant Killer.*Horde Breaker/);
+    expect(screen.getAllByText(/^Hunter.s Prey$/)).toHaveLength(1);
+  });
+
   it("offers only the druid list's cantrips for Bonus Cantrip, in the spell library picker", async () => {
     const druid: ClassListRow = { ...row('c-druid', 'Druid', 'srd', { 2: ['Druid Circle'] }), progression: { ...row('c-druid', 'Druid', 'srd', {}).progression, hitDie: 8, casterKind: 'full', subclassLevel: 2, levels: levels({ 2: ['Druid Circle'] }) } };
     const land = { id: 's-land', name: 'Circle of the Land', className: 'Druid', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z', description: null, progression: { features: [{ level: 2, name: 'Bonus Cantrip' }] } };
@@ -678,9 +696,11 @@ describe('replacing a spell at the level', () => {
     await toSpells(warlock());
     expect(await screen.findByRole('button', { name: 'Add Fireball' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add Grave Whisper' })).toBeInTheDocument();
+    // Held for this class already: not offered again.
+    expect(screen.queryByRole('button', { name: 'Add Hex' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Shield' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Add Counterspell' }));
-    expect(screen.getByText('Hex → Counterspell')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Keep Hex' }).closest('[data-row-item]')).toHaveTextContent('Hex → Counterspell');
   });
 
   it('writes in no spell chosen as the replacement, and names the reason when the old one is gone at apply', async () => {
@@ -691,10 +711,68 @@ describe('replacing a spell at the level', () => {
     fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'fly' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent('fly is chosen already.');
+    fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'hex' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Already on the sheet.');
+    expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
     await nextUntil('Summary');
     api.getCharacter.mockResolvedValue({ character: { ...c, data: { ...c.data, spellcasting: { ...(c.data as FifthEditionCharacterData).spellcasting!, spells: [] } } } });
     fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
     expect(await screen.findByText('Hex cannot be replaced at this level.')).toBeInTheDocument();
     expect(api.updateCharacter).not.toHaveBeenCalled();
+  });
+});
+
+describe('what the steps before hold', () => {
+  const spell = (id: string, name: string, level: number, classes: string[]) => ({ id, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+
+  it('an exchange made for one class goes with it when another class is taken', async () => {
+    const cls = row('c-warlock', 'Warlock', 'srd', { 2: ['Eldritch Invocations'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [cls, FIGHTER], subclasses: [] });
+    api.getCampaignClass.mockImplementation(async (_: string, id: string) => detail(id === cls.id ? cls : FIGHTER, {}));
+    const feature = 'class:warlock:eldritch invocations';
+    const c = character({
+      class: 'Warlock / Fighter', level: 6, classes: [{ name: 'Warlock', level: 5 }, { name: 'Fighter', level: 1 }],
+      choices: ['beast speech', "devil's sight", 'mask of many faces'].map((option) => ({ feature, option, level: 2 })),
+      featuresAndTraits: ['Beast Speech', "Devil's Sight", 'Mask of Many Faces'].map((name) => ({ name, description: '', origin: { kind: 'class', owner: 'warlock' } })),
+    } as never);
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockResolvedValue({ character: c });
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    fireEvent.click(screen.getByRole('button', { name: /^Warlock/ }));
+    await nextUntil('New features');
+    fireEvent.click(await screen.findByRole('button', { name: /(Choose|Change) Eldritch Invocations/ }));
+    const dialog = (await screen.findAllByRole('dialog')).slice(-1)[0];
+    for (const name of ['Replace one', 'Replace Beast Speech', 'Choose Eldritch Sight']) fireEvent.click(within(dialog).getByRole('button', { name }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1));
+    await nextUntil('Summary');
+    const summary = () => document.body.textContent;
+    expect(summary()).toContain('Eldritch Sight');
+    while (stepTitle() !== 'Class') fireEvent.click(screen.getAllByRole('button', { name: /^Back/ })[0]);
+    fireEvent.click(screen.getByRole('button', { name: /^Fighter/ }));
+    await nextUntil('Summary');
+    expect(summary()).not.toContain('Eldritch Sight');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalled());
+    expect(JSON.stringify(api.updateCharacter.mock.calls[0])).not.toMatch(/choiceChanges|eldritch sight/i);
+  });
+
+  it('Magical Secrets shows spells of every level up to the highest, and none held as a cantrip', async () => {
+    const cls = row('c-bard', 'Bard', 'srd', { 10: ['Magical Secrets'] });
+    cls.progression = { ...cls.progression, hitDie: 8, casterKind: 'full', levels: cls.progression.levels.map((l, i) => ({ ...l, spellsKnown: i >= 9 ? 14 : 12 })) };
+    api.listCampaignClasses.mockResolvedValue({ classes: [cls], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(cls, {}));
+    api.listCampaignSpells.mockResolvedValue([spell('b-0', 'Light', 0, ['Bard']), spell('b-1', 'Shield', 1, ['Wizard']), spell('b-3', 'Fireball', 3, ['Wizard']), spell('b-5', 'Flame Strike', 5, ['Cleric']), spell('b-6', 'Heal', 6, ['Cleric'])]);
+    open(character({ class: 'Bard', level: 9, classes: [{ name: 'Bard', level: 9 }], spellcasting: { class: 'Bard', ability: 'Charisma', cantrips: ['Light'], slots: {} as never, spells: [] } as never }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Spells');
+    expect(screen.getByText('Magical Secrets: add 2 spells up to level 5, counted in the spells known')).toBeInTheDocument();
+    expect(screen.getByText('0 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
+    for (const name of ['Shield', 'Fireball', 'Flame Strike']) expect(await screen.findByRole('button', { name: `Add ${name}` })).toBeInTheDocument();
+    for (const name of ['Light', 'Heal']) expect(screen.queryByRole('button', { name: `Add ${name}` })).not.toBeInTheDocument();
   });
 });

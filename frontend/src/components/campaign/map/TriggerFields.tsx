@@ -14,6 +14,8 @@
 // the frozen mock drew them 16/600).
 // ============================================
 
+import { creatureTypeSymbol } from '@/components/campaign/identityParts';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
 import { useEffect, useId, useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { Row } from '@/components/ui/Row';
@@ -95,6 +97,8 @@ function DetectionFold({ choices }: { choices: AreaChoices }) {
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
+const typeOption = (type: string, closed?: boolean) => { const symbol = creatureTypeSymbol(type); return symbol ? <SymbolGlyph src={symbol.src} className={closed ? 'size-3.5' : 'size-4'} /> : null; };
+
 export default function TriggerFields({ campaignId, choices, doors }: { campaignId: string | undefined; choices: AreaChoices; doors: ReadonlyArray<{ id: string; name: string }> }) {
   const [rulesOpen, setRulesOpen] = useState(false);
   const roundsId = useId();
@@ -112,7 +116,7 @@ export default function TriggerFields({ campaignId, choices, doors }: { campaign
         onChange={(v) => v !== null && choices.setFiresOn(v as 'any' | 'kind')}
       />
       {choices.firesOn === 'kind' && (
-        <Select aria-label="Kind of creature" value={choices.creatureType} onChange={(e) => choices.setCreatureType(e.target.value)} className="-my-4 -ml-3 min-h-11! w-auto self-start text-base">
+        <Select aria-label="Kind of creature" optionIcon={typeOption} value={choices.creatureType} onChange={(e) => choices.setCreatureType(e.target.value)} className="-my-4 -ml-3 min-h-11! w-auto self-start text-base">
           {CREATURE_TYPES.map((type) => <option key={type} value={type}>{capitalised(type)}</option>)}
         </Select>
       )}

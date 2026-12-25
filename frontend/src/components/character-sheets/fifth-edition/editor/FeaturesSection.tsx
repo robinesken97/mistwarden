@@ -3,6 +3,10 @@
 
 import { useState } from 'react';
 import { Feather } from 'lucide-react';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { useOriginSymbol } from '@/hooks/useOriginSymbol';
+import { groupFeatures } from '@/utils/featureGroups';
+import { classSymbol, optionSymbol } from '@/utils/libraryRowContent';
 import { Select } from '@/components/ui/Select';
 import { RowGroup } from '@/components/ui/Row';
 import { EditorField, EditorHead } from '@/components/campaign/EditorWindow';
@@ -27,6 +31,18 @@ export default function FeaturesSection({ form }: { form: EditorForm }) {
   const [open, setOpen] = useState<number | null>(null);
   const features = readFeatureEntriesForEditing(data.featuresAndTraits);
   const groups = readProficiencyGroups(data);
+  // A feature shows where it came from, as on the sheet: its class's symbol, its species', background's or feat's.
+  const origin = useOriginSymbol(form.campaignId);
+  const from = new Map(groupFeatures(data, features).flatMap((group) => group.items.map((item) => [item.index, group] as const)));
+  const symbolOf = (index: number, name: string) => {
+    const group = from.get(index);
+    if (!group || group.kind === 'Other') return <Feather aria-hidden="true" />;
+    const src = group.kind === 'Class' || group.kind === 'Subclass' ? classSymbol({ name: (group.kind === 'Class' ? group.name : group.ofClass) ?? '' }).src
+      : group.kind === 'Species' ? origin('species', group.name).src
+      : group.kind === 'Feat' ? origin('feat', name).src
+      : optionSymbol('background').src;
+    return <SymbolGlyph src={src} />;
+  };
   type Feature = (typeof features)[number];
   const change = (index: number, next: (f: Feature) => Feature) => update('featuresAndTraits', features.map((f, i) => (i === index ? next(f) : f)));
 
@@ -38,7 +54,7 @@ export default function FeaturesSection({ form }: { form: EditorForm }) {
           const uses = feature.uses;
           return (
             <ListRow key={index}
-              symbol={<Feather aria-hidden="true" />}
+              symbol={symbolOf(index, feature.name)}
               title={feature.name || 'New feature'}
               parts={[
                 uses ? `${uses.max} ${uses.max === 1 ? 'use' : 'uses'}` : null,

@@ -54,7 +54,7 @@ export default function ChecksField({ label, value, onChange, words, maxLength, 
           menuLook={{ search: { label: `Search ${label.toLowerCase()}`, air: 12 } }}
           // A row without a symbol keeps its place, so all words stand in one column.
           // Closed, one entry's symbol is the select's own (at its left edge); of several, `display` names each with its symbol.
-          optionIcon={(v, closed) => (v === OTHER || !words.some((w) => w.icon) || (closed && entries.length > 1) ? null : wordOf(v)?.icon ?? <span aria-hidden="true" className="size-4 shrink-0" />)}
+          optionIcon={(v, closed) => (v === OTHER || !words.some((w) => w.icon) || (closed && entries.length > 1) ? null : closed ? <span className="contents [&>*]:size-3.5">{wordOf(v)?.icon}</span> : wordOf(v)?.icon ?? <span aria-hidden="true" className="size-4 shrink-0" />)}
           display={
             <span className={cn('flex flex-wrap items-center gap-y-2 [.fields-mid_&]:justify-center', words.some((w) => w.icon) ? 'gap-x-3' : 'gap-x-1')}>
               {entries.length === 0 && <span className="text-ink-muted [text-box:trim-both_cap_alphabetic]">None</span>}

@@ -187,9 +187,9 @@ export default function LogFoot({ campaign, role, user, socket, connected, addLo
               menuLook={{ align: 'end', tight: true }}
               optionLine={(value) => { const m = saved.macros.find((x) => x.id === value); return m?.purpose || m?.characterName || undefined; }}
               optionIcon={(value) => {
-                if (value === 'manage') return <List className="size-4.5 shrink-0" strokeWidth={1.6} aria-hidden="true" />;
+                if (value === 'manage') return <List className="size-4 shrink-0" strokeWidth={1.6} aria-hidden="true" />;
                 const m = value === 'ability' ? { name: '', purpose: null, expression: ABILITY.expression } : saved.macros.find((x) => x.id === value);
-                return m && <span aria-hidden="true" className="flex w-4.5 shrink-0 justify-center"><RollSymbol symbol={savedRollSymbol(m)} /></span>;
+                return m && <span aria-hidden="true" className="flex w-4 shrink-0 justify-center *:size-4!"><RollSymbol symbol={savedRollSymbol(m)} /></span>;
               }}
               optionValue={(value) => {
                 const expression = value === 'ability' ? ABILITY.expression : saved.macros.find((x) => x.id === value)?.expression;

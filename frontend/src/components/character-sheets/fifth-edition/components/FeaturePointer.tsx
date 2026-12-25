@@ -87,7 +87,7 @@ export function usePointerTexts(campaignId: string | null, features: ReadonlyArr
 export function PointerText({ sentence, ...pointer }: Pointer & { sentence: string }) {
   const { readable, found } = usePointerText(pointer, true);
   if (!readable) return <span className="text-ink-secondary">{sentence}</span>;
-  return found.isLoading ? <span className="text-ink-muted">Loading...</span>
+  return found.isLoading ? <span className="text-ink-muted">Loading.</span>
     : found.isError ? <span className="text-danger-ink">The library could not be read.</span>
       : found.data?.text ? <span className="prose-notes block"><Markdown terms>{found.data.text}</Markdown></span>
         : <span className="text-ink-muted">{found.data?.withheld ? WITHHELD : NO_TEXT}</span>;

@@ -16,12 +16,12 @@ function grown(sheet: Sheet, spells: FifthEditionSpell[]): Sheet {
 }
 
 /** The picked library spells, unprepared; one the sheet already has (added on another device) is left as it is. */
-export const addLibrarySpells = (sheet: Sheet, picks: readonly SpellSummary[]): Sheet =>
+export const addLibrarySpells = (sheet: Sheet, picks: readonly (SpellSummary & { forClass?: string })[]): Sheet =>
   grown(sheet, picks.reduce<FifthEditionSpell[]>((spells, pick) => withLibrarySpell(spells, pick, sheet), spellsOf(sheet)));
 
 /** A spell typed by hand (a character without a campaign). */
-export const addTypedSpell = (sheet: Sheet, name: string, level: number): Sheet =>
-  grown(sheet, [...spellsOf(sheet), { name, level, prepared: false, ritual: false, concentration: false }]);
+export const addTypedSpell = (sheet: Sheet, name: string, level: number, forClass?: string): Sheet =>
+  grown(sheet, [...spellsOf(sheet), { name, level, prepared: false, ritual: false, concentration: false, ...(forClass && { class: forClass }) }]);
 
 /**
  * The spell at `index`, checked to be the one the player tapped (name and library spell: two rows can share a name);

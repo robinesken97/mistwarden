@@ -32,11 +32,11 @@ import { statesOn, whileInState } from './effects/states';
 import { auraHolderOf } from './effects/aura';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
-import type { AttackReach } from './effects/attacks';
+import { sameWeaponKind, type AttackReach } from './effects/attacks';
 import { rollModeFor, sheetHasClass, type RollModeReason } from './fifthEdition';
 import { COVER_BONUS, coverFrom, coverLabel, oppositeAcross, type CoverLevel, type MapWall, type OptionalRules } from './optionalRules';
 import { TABLE_RULE_DEFAULTS, type TableRules } from './tableRules';
-import { underwaterAttack } from './worldRules';
+import { baseWeaponName, underwaterAttack } from './worldRules';
 
 export type TargetDisposition = 'friendly' | 'neutral' | 'hostile';
 /** SRD 5.1 size categories. */
@@ -435,6 +435,11 @@ function sightAreas(areas: readonly ContextArea[], tokens: readonly ContextToken
   return [...shownAreas(areas), ...areasAtTokens(borne, tokens, frame)];
 }
 
+/** SRD 5.1, Special Weapons: "You have disadvantage when you use a lance to attack a target within 5 feet of you." */
+export const LANCE_TOO_CLOSE = 'Too close for the weapon';
+export const isAwkwardLance = (weapon: string | undefined, distanceFt: number): boolean =>
+  distanceFt <= 5 && !!weapon && sameWeaponKind(baseWeaponName(weapon), 'lance');
+
 /** Whether a creature is under water: it moves by swimming, or stands, not in the air, in an area of water that no spell made. The server reads it for fire damage (services/immersion.ts). */
 export function underWater(token: Pick<ContextToken, 'id' | 'position' | 'size' | 'elevation'>, frame: AreaFrame | null, around: Pick<AttackSurroundings, 'areas' | 'moving'>): boolean {
   if (around.moving === 'swim') return true;
@@ -529,6 +534,7 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
       else reasons.push({ label: scene.label, effect: 'dis' });
     }
   }
+  if (isAwkwardLance(around?.weapon?.name, distance)) reasons.push({ label: LANCE_TOO_CLOSE, effect: 'dis' });
   // Beyond long range the attack cannot be made: nothing more is said of it.
   if (water && !outOfRange) reasons.push(water);
   if (around) reasons.push(...sightReasons(attacker, target, sees, own, shownConditions(target, effects)));

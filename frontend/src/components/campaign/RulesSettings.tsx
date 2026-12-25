@@ -362,6 +362,12 @@ export default function RulesSettings() {
               `Lines count squares by ${v === 'centre' ? 'their middle' : v === 'touch' ? 'any part touched' : `a ${v} covered`} now.`)} options={LINE_HIT_OPTIONS} className={SEG} />
           </SettingsSegRow>
           {is5e && (
+            <SettingsRow label="Walls stop spell areas" hint="An area does not reach behind a wall or a closed door, unless its spell spreads around corners.">
+              <OnOff label="Walls stop spell areas" checked={table.wallsStopAreas} onChange={(v) => saveTable({ wallsStopAreas: v },
+                v ? 'Walls stop spell areas now.' : 'Spell areas reach through walls now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
             <SettingsRow label="Cast spells in a form" hint="A character in Wild Shape or Polymorph casts as in their own shape. When off, they cannot, but for Beast Spells.">
               <OnOff label="Cast spells in a form" checked={table.castInForm} onChange={(v) => saveTable({ castInForm: v },
                 v ? 'Characters in a form may cast spells now.' : 'Characters in a form cannot cast spells now.')} />

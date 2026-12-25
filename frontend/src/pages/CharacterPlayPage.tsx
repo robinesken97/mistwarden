@@ -65,7 +65,7 @@ export default function CharacterPlayPage() {
 
   if (error) return <Notice>{error}</Notice>;
   if (!loaded || !user) {
-    return <Notice><Loader2 className="size-6 animate-spin" aria-hidden="true" /> <span>Loading character...</span></Notice>;
+    return <Notice><Loader2 className="size-6 animate-spin" aria-hidden="true" /> <span>Loading character.</span></Notice>;
   }
   if (loaded.character.gameSystem !== GameSystem.FIFTH_EDITION) return <Notice>The play page is available for 5E characters.</Notice>;
   const view = <PlayView initial={loaded.character} campaign={loaded.campaign} />;

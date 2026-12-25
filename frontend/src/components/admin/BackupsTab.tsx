@@ -217,7 +217,7 @@ export default function BackupsTab({ active, headSlot }: { active: boolean; head
             />
             {restoreError && <p role="alert" className="mb-3 text-sm text-danger-ink">{restoreError}</p>}
             <Button variant="soft" className="mt-2 h-11 w-full text-danger-ink" icon={RotateCcw} loading={restoring} disabled={!restoreFile || restoring} onClick={handleRestoreBackup}>
-              {restoring ? 'Restoring\u2026' : 'Restore instance'}
+              {restoring ? 'Restoring.' : 'Restore instance'}
             </Button>
           </>
         )}

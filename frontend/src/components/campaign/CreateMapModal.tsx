@@ -33,6 +33,7 @@ import { NUMBER_BOX } from './npcEditor/shared';
 import type { GridType } from '@/utils/tokenCentre';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { PartsLine } from '@/components/ui/TermParts';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 const FEET_CHOICES = [['5', '5 ft'], ['10', '10 ft'], ['custom', 'Custom']] as const;
@@ -380,7 +381,7 @@ export default function CreateMapModal({
                 tile
                 label="Map image"
                 type={AssetType.MAP}
-                searchPlaceholder="Search maps..."
+                searchPlaceholder="Search maps"
                 emptyMessage="No map assets found. Upload a map image to get started."
                 selectedAssetId={mapAssetId}
                 onSelect={handleMapAssetSelect}
@@ -393,7 +394,7 @@ export default function CreateMapModal({
                 label="Spirit layer image"
                 optional
                 type={AssetType.MAP}
-                searchPlaceholder="Search maps..."
+                searchPlaceholder="Search maps"
                 emptyMessage="No map assets found. Upload a map image to get started."
                 selectedAssetId={spiritAssetId}
                 onSelect={handleSpiritAssetSelect}
@@ -405,7 +406,7 @@ export default function CreateMapModal({
                   label="Night picture"
                   optional
                   type={AssetType.MAP}
-                  searchPlaceholder="Search maps..."
+                  searchPlaceholder="Search maps"
                   emptyMessage="No map assets found. Upload a map image to get started."
                   selectedAssetId={nightAssetId}
                   onSelect={(asset) => setNightAssetId(asset?.id ?? null)}
@@ -490,7 +491,7 @@ export default function CreateMapModal({
                   {/* A drawn map's colour, which the eraser paints too. */}
                   {drawing && (
                     <div>
-                      <span className="block text-sm font-medium text-stone-gray mb-2">Background colour</span>
+                      <FieldLabel as="div" className="mb-3">Background colour</FieldLabel>
                       <div className="flex flex-wrap gap-2">
                         {PAINT_COLOURS.map((colour) => (
                           <button
@@ -608,7 +609,7 @@ export default function CreateMapModal({
                     <div>
                       <SettingsRow bare label="Tokens snap to grid" hint={!squareGrid
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-create">
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. The DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-create">
                         <OnOff label="Tokens snap to grid" checked={!squareGrid || snapTokens} disabled={!squareGrid} onChange={setSnapTokens} describedBy="snap-tokens-note-create" />
                       </SettingsRow>
                     </div>
@@ -618,7 +619,7 @@ export default function CreateMapModal({
                 {/* ── Right: Grid Preview + Zoom, or the drawn map's shape and colour ── */}
                 {drawing ? (
                   <div className="space-y-3">
-                    <span className="block text-sm font-medium text-stone-gray">Preview</span>
+                    <FieldLabel as="div">Preview</FieldLabel>
                     <div
                       aria-hidden="true"
                       className="w-full max-h-72 rounded-sm border border-hairline mx-auto"
@@ -673,15 +674,12 @@ export default function CreateMapModal({
                       <Sparkles className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-medium text-warning-ink">Grid detected</p>
-                        <p className="text-xs text-warning-ink mt-0.5">
-                          {detectedGrid.width}×{detectedGrid.height} squares · {detectedGrid.gridSize}px/sq
-                          {(detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && (
-                            <> · lines start {detectedGrid.offsetX}, {detectedGrid.offsetY}px in</>
-                          )}
-                          <span className="text-warning-ink ml-1">
-                            ({Math.round(detectedGrid.confidence * 100)}% confidence)
-                          </span>
-                        </p>
+                        <PartsLine spoken className="text-xs text-warning-ink mt-0.5" parts={[
+                          `${detectedGrid.width}×${detectedGrid.height} squares`,
+                          `${detectedGrid.gridSize}px/sq`,
+                          (detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && `lines start ${detectedGrid.offsetX}, ${detectedGrid.offsetY}px in`,
+                          `${Math.round(detectedGrid.confidence * 100)}% confidence`,
+                        ].filter(Boolean)} />
                       </div>
                       <div className="flex gap-1 shrink-0">
                         <button

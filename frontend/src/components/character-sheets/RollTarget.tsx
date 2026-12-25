@@ -12,6 +12,7 @@
 // ============================================
 
 import { Fragment, useState } from 'react';
+import { Ruler } from 'lucide-react';
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useCurrentTurnTokenId, useGameStore, useSelectedTokenId, useTokenList } from '@/stores/gameStore';
@@ -19,6 +20,7 @@ import type { Token } from '@/types';
 import { Select } from '@/components/ui/Select';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
+import { nameSymbol } from '@/components/ui/nameSymbol';
 import GlyphIcon from '@/components/ui/GlyphIcon';
 import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -108,10 +110,10 @@ const SKULL: StateIconGlyph = { x: 0, y: -0.5, parts: [{ d: 'M12 3a8 8 0 0 0-5 1
 const PERSON: StateIconGlyph = { x: 0, y: 0.5, parts: [{ d: 'M8 8A4 4 0 1 0 16 8A4 4 0 1 0 8 8Z' }, { d: 'M4 21c0-4 4-6 8-6s8 2 8 6' }] };
 
 /** A token's symbol in the target menu, in its side's colour (mock ctx 5): hostile a skull in red, anyone else a person, a friend's in blue. */
-function TargetSymbol({ token }: { token: Token }) {
+function TargetSymbol({ token, size }: { token: Token; size: number }) {
   const hostile = token.disposition === 'hostile';
   const tone = hostile ? 'text-danger-ink' : token.disposition === 'friendly' || token.type === 'player' ? 'text-info-ink' : 'text-ink-muted';
-  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={16} className={tone} />;
+  return <GlyphIcon glyph={hostile ? SKULL : PERSON} size={size} className={tone} />;
 }
 
 const NO_TARGET = '';
@@ -141,7 +143,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
         aria-label="Target"
         value={chosen ? chosen.token.id : NO_TARGET}
         onChange={(e) => onTarget(e.target.value || null)}
-        optionIcon={(value) => { const token = byId.get(value); return token ? <TargetSymbol token={token} /> : null; }}
+        optionIcon={(value, closed) => { const token = byId.get(value); return token ? <TargetSymbol token={token} size={closed ? 14 : 16} /> : null; }}
         className={SELECT_BOX}
       >
         <option value={NO_TARGET}>{chosen ? 'No target' : 'Choose target'}</option>
@@ -151,7 +153,7 @@ export function RollTargetBlock({ options, targetId, onTarget, read, notes = [] 
         <>
           <div className="flex flex-wrap justify-center gap-1.5" aria-label="Read from the token">
             {read.disposition && <StatusPill size="md" tone={DISPOSITION[read.disposition].tone}>{DISPOSITION[read.disposition].word}</StatusPill>}
-            <StatusPill size="md">{`${read.distanceFt} ft`}</StatusPill>
+            <StatusPill size="md" icon={<Ruler aria-hidden="true" className="size-3.5" />}>{`${read.distanceFt} ft`}</StatusPill>
             {read.conditions.map((c) => (
               <StatusPill key={c} size="md" tone="warn" icon={c in STATE_ICON_GLYPHS ? <StateIcon name={c as StateIconName} size={14} /> : undefined}>{capital(c)}</StatusPill>
             ))}
@@ -182,7 +184,7 @@ export function RollAppliesBlock({ features }: { features: readonly FeatureOnTar
         {applying.map((f) => (
           <Fragment key={f.feature}>
             <StatusPill size="md" tone="brand" icon={<GlyphIcon glyph={FEATURE_GLYPH[f.feature]} size={14} />}>{f.feature}</StatusPill>
-            <StatusPill size="md" tone="brand">{f.reason}</StatusPill>
+            <StatusPill size="md" tone="brand" icon={nameSymbol(f.reason) ?? undefined}>{f.reason}</StatusPill>
           </Fragment>
         ))}
       </div>

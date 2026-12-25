@@ -377,6 +377,24 @@
       "hand": "off",
       "ammoSpent": 4,
       "pactWeapon": true,
+      "imbued": {
+        "feature": "imbued feature",
+        "option": "imbued option",
+        "name": "imbued name",
+        "order": 2,
+        "bonus": 1,
+        "attunement": true,
+        "effects": [
+          {
+            "name": "imbued effect",
+            "source": {
+              "kind": "item",
+              "name": "imbued source"
+            },
+            "modifiers": []
+          }
+        ]
+      },
       "sacredWeapon": true,
       "curse": {
         "text": "text 5e curse",
@@ -609,7 +627,13 @@
         }
       ],
       "listSpells": [
-        "listSpells 3310"
+        "listSpells 3310",
+        {
+          "level": 3,
+          "spells": [
+            "listSpells group"
+          ]
+        }
       ],
       "replaces": "replaces 3311",
       "origin": {

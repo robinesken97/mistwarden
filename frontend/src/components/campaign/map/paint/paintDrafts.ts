@@ -34,6 +34,7 @@ import { releaseCanvas, type MakeCanvas } from './blankPicture';
 import { optionalSessionStorage } from '@/utils/optionalStorage';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import type { WallLine } from './paintRoom';
+import { dayText } from '@/utils/format';
 
 /** The longest Paint goes without writing what is new to its draft. */
 export const DRAFT_INTERVAL_MS = 10_000;
@@ -112,7 +113,7 @@ export function draftTime(savedAt: number, now: number = Date.now()): string {
   const time = at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return at.toDateString() === new Date(now).toDateString()
     ? time
-    : `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
+    : `${dayText(at, new Date(now))}, ${time}`;
 }
 
 /** A picture's size, in pixels. */

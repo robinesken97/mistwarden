@@ -12,6 +12,7 @@ import {
 import { fifthEditionInitiativeBreakdown } from '@/utils/rules/initiative';
 import { featureSourceOf, itemKindOf } from '@/utils/termElement';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { SRD_FEATURES, mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
 
 const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
 const SHEET = {
@@ -73,7 +74,15 @@ describe('every term of a calculation has a symbol', () => {
     expect(itemKindOf('Stone of Good Luck')).toBe('wondrous');
     expect(featureSourceOf('Sneak Attack')).toBe('class:rogue');
     expect(featureSourceOf('Reliable Talent')).toBe('class:rogue');
+    expect(featureSourceOf('Disciple of Life')).toBe('class:cleric');
     expect(featureSourceOf('Nothing Of The Kind')).toBeUndefined();
+  });
+
+  it('knows the class of every subclass in the SRD tables', () => {
+    const owners = new Set(Object.keys(SRD_FEATURES).map((key) => mappingKeyParts(key)).filter((k) => k.kind === 'subclass').map((k) => k.owner));
+    const names = Object.keys(SRD_FEATURES).filter((key) => key.startsWith('subclass:')).map((key) => mappingKeyParts(key).name);
+    expect(owners.size).toBeGreaterThan(11);
+    for (const name of names) expect([name, featureSourceOf(name)]).not.toEqual([name, 'subclass']);
   });
 
   it('gives a smite its winged sword, not its class picture', () => {

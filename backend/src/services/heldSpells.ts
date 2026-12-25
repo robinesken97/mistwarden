@@ -36,7 +36,8 @@ import type { EconomyUse } from '../validators/economy';
 import { economyOf, getState, type HeldSpell, type TurnEconomy } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
-import { castComponents } from './castComponents';
+import { coveredFrame } from './areaZones';
+import { castComponents, castsWithoutComponents, spokenProblem, voiceOf } from './castComponents';
 import { preparedProblem } from './combatCosts';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { campaignEffectsMode, endConcentration, resendEffects } from './effects';
@@ -47,7 +48,9 @@ import { endSheetConcentration } from './sheetConcentration';
 import { formOf } from './transform';
 import { takeTurn } from './turnCosts';
 // Cycles (both read this file), used at call time only.
-import { castInFormRefusal, spellRowOf } from './combatEvents';
+import { castInFormRefusal, isSpoken, spellRowOf, tableMap } from './combatEvents';
+import { endHiding } from './stealth';
+import { tellGms } from './falls';
 import { changeEconomy, emitToTokenPeople, modeOf, spendsSlot, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
 
 const refuse = (error: string) => ({ ok: false as const, error });
@@ -102,6 +105,26 @@ async function knownSpell(campaignId: string, token: Token, spell: AskedSpell, d
     ritual: ritualCastable(data, { ...(own as { name: string }), ritual: own.ritual === true || row?.ritual === true }) };
 }
 
+/**
+ * The voice a spell with a verbal component takes as it is readied or its casting begins, as any cast does (SRD 5.1, Verbal;
+ * services/castComponents.ts). `cast` is what follows once it is held: the hiding place is given away.
+ */
+async function voiceFor(actor: EconomyActor, token: Token, known: Known, spell: AskedSpell): Promise<Outcome<{ warning?: string; cast?: () => Promise<void> }>> {
+  const { campaignId } = actor;
+  const gm = actor.role === 'GM';
+  if (!known.sheet && castsWithoutComponents(token.statBlock, spell.name)) return { ok: true };
+  const entry = entryOf(campaignId, token.id);
+  const table = entry && await isSpoken(campaignId, spell, known.sheet?.data) ? await tableMap(campaignId, entry.mapId) : null;
+  if (!table) return { ok: true };
+  const voice = await voiceOf(campaignId, table.map.id, token, known.sheet?.data, await coveredFrame(prisma, table.map), gm ? null : actor.userId);
+  const { refusal, warning, forDm } = spokenProblem(spell.name, voice, { effects: await campaignEffectsMode(campaignId), gm });
+  if (refusal) return refuse(refusal);
+  return { ok: true, ...(warning && { warning }), cast: async () => {
+    if (forDm) void tellGms(campaignId, spell.name, `${token.name} cast ${spell.name} aloud where it cannot speak, by something its player does not know of.`, token.id);
+    if (!voice.shown && !voice.kept) await bestEffort('stealth.spell', () => endHiding(campaignId, token, 'spell'));
+  } };
+}
+
 type Pay = (tx: Parameters<typeof takeSpellSlot>[0]) => Promise<Character | null>;
 
 /** Take what the spell costs now and begin its concentration, in one step under the sheet's lock. */
@@ -145,7 +168,7 @@ function asksToEnd(known: Known, data: EconomyUse, does: string): string | null 
  * Hold a spell: the economy first, at once, so two presses cannot take one action twice; then the sheet. Where the sheet
  * refuses (no slot left), the turn is given back.
  */
-async function begin(io: Server, actor: EconomyActor, token: Token, known: Known, spell: HeldSpell, holding: Holding, settings: CampaignSettings, data: EconomyUse, put: (e: TurnEconomy) => TurnEconomy | string, more: { slot: number | null; warnings: Array<string | undefined | null>; pay?: Pay }): Promise<Held> {
+async function begin(io: Server, actor: EconomyActor, token: Token, known: Known, spell: HeldSpell, holding: Holding, settings: CampaignSettings, data: EconomyUse, put: (e: TurnEconomy) => TurnEconomy | string, more: { slot: number | null; warnings: Array<string | undefined | null>; pay?: Pay; cast?: () => Promise<void> }): Promise<Held> {
   const { campaignId } = actor;
   const mode = modeOf(settings.automation, 'standardActions');
   const warnings = more.warnings.flatMap((w) => w?.replace(/\.$/, '') ?? []);
@@ -172,6 +195,7 @@ async function begin(io: Server, actor: EconomyActor, token: Token, known: Known
     }
     if (written) await emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: actor.userId, tokensChanged: false });
     await resendInitiativeState(io, campaignId);
+    await more.cast?.();
     return { ...changed, ...(warnings.length > 0 && { warning: warnings.join('. ') }) };
   } finally {
     beginning.delete(key);
@@ -192,6 +216,8 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   if (unprepared && strict) return refuse(unprepared);
   const ends = asksToEnd(known, data, 'Readying a spell');
   if (ends) return refuse(ends);
+  const voice = await voiceFor(actor, token, known, asked);
+  if (!voice.ok) return voice;
   // Cast as any spell, so its material is asked for and used up now.
   const materials = sheet ? castComponents({ sheet, spell: asked, row, rules: settings.rules, effects: await campaignEffectsMode(actor.campaignId), gm: actor.role === 'GM', anyway: data.anyway === true }) : null;
   if (materials && !materials.ok) return materials;
@@ -200,7 +226,7 @@ export async function readySpell(io: Server, actor: EconomyActor, token: Token, 
   const byHand = slotLevel !== null && (!sheet || known.unlisted || slots === 'manual') ? `Mark the level ${slotLevel} slot by hand` : known.innate ? `Mark the use of ${asked.name} by hand` : null;
   return begin(io, actor, token, known, spell, 'readied', settings, data,
     (e) => (e.reaction ? 'The reaction is used this round: nothing to ready it with' : { ...withoutHeld(e, 'casting'), readied: { trigger: data.trigger!, spell } }),
-    { slot: sheet && !known.unlisted && slotLevel !== null && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? slotLevel : null, warnings: [warning, unprepared, materials?.warning, byHand], pay: materials?.pay });
+    { slot: sheet && !known.unlisted && slotLevel !== null && (slots === 'auto' || (slots === 'suggest' && data.spendSlot !== false)) ? slotLevel : null, warnings: [warning, unprepared, voice.warning, materials?.warning, byHand], pay: materials?.pay, cast: voice.cast });
 }
 
 /** Begin a casting time of a minute or more, or go on with it (the head of this file). */
@@ -230,9 +256,11 @@ export async function castLong(io: Server, actor: EconomyActor, token: Token, se
   if (data.ritual && !known.ritual) return refuse(`${asked.name} cannot be cast as a ritual here`);
   const ends = asksToEnd(known, data, 'A long casting');
   if (ends) return refuse(ends);
+  const voice = await voiceFor(actor, token, known, asked);
+  if (!voice.ok) return voice;
   const slotLevel = known.level === 0 || known.innate || data.ritual ? null : asked.slotLevel ?? known.level;
   const spell: HeldSpell = { ...(known.row?.id && { id: known.row.id }), name: known.row?.name ?? asked.name, slotLevel };
-  return begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning] });
+  return begin(io, actor, token, known, spell, 'casting', settings, data, (e) => ({ ...withoutHeld(e, 'readied'), casting: { spell, rounds, done: 1, at: now } }), { slot: null, warnings: [warning, voice.warning], cast: voice.cast });
 }
 
 // ── Going off ──

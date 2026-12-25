@@ -95,9 +95,18 @@ const kept = new WeakMap<object, { key: string; loops: Loop[] }>();
 /** What of the map's grid and the campaign's rule changes which squares an outline hits. */
 const frameKey = (f: AreaFrame): string => `${f.gridSize}|${f.gridType}|${f.gridOffsetX}|${f.gridOffsetY}|${f.width}|${f.height}|${f.feetPerSquare}|${f.coneRule}|${f.areaHit}|${f.lineHit}`;
 
+/** A number for each set of walls, new with every change of them. */
+const wallSets = new WeakMap<object, number>();
+let wallSetsSeen = 0;
+function coverKey({ cover }: AreaFrame): number {
+  if (!cover) return 0;
+  if (!wallSets.has(cover)) wallSets.set(cover, ++wallSetsSeen);
+  return wallSets.get(cover)!;
+}
+
 /** What changes an area's squares: its place, its size, the map's grid and the campaign's rule for who is hit. */
 const keyOf = (a: MapArea, f: AreaFrame): string =>
-  `${frameKey(f)}|${a.shape}|${a.anchorX}|${a.anchorY}|${a.angle}|${a.sizeFt}|${a.widthFt}|${a.exact}|${a.damageWhen}|${a.followTokenId}`;
+  `${frameKey(f)}|${coverKey(f)}|${a.spellId}|${a.label}|${a.shape}|${a.anchorX}|${a.anchorY}|${a.angle}|${a.sizeFt}|${a.widthFt}|${a.exact}|${a.damageWhen}|${a.followTokenId}`;
 
 /** The loops round an area's lit squares, kept until the area or the frame changes. `hit` is the outline that decides who is in (placedAreaPath's `hit`). */
 export function areaHitLoops(area: MapArea, hit: AreaOutline, frame: AreaFrame): Loop[] {

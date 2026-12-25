@@ -467,7 +467,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               <p className="text-xs text-stone-gray">Token image (optional)</p>
               <IconButton
                 icon={isUploading ? Loader2 : Upload}
-                label={isUploading ? 'Uploading…' : 'Upload'}
+                label={isUploading ? 'Uploading.' : 'Upload'}
                 showLabel
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isUploading}
@@ -523,7 +523,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               type="text"
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
-              placeholder="e.g. Goblin, Party Wizard…"
+              placeholder="e.g. Goblin, Party Wizard"
               className={cn(FIELD_BOX, 'w-full')}
             />
           </Block>
@@ -587,7 +587,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
-                  placeholder="Guard post, key holder…"
+                  placeholder="Guard post, key holder"
                   rows={2}
                   className={AREA_BOX}
                 />
@@ -644,7 +644,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                 <textarea
                   value={tokenNotes}
                   onChange={(e) => setTokenNotes(e.target.value)}
-                  placeholder="Locked with iron key…"
+                  placeholder="Locked with iron key"
                   rows={2}
                   className={AREA_BOX}
                 />
@@ -825,7 +825,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                         {isMovingTokenMap ? (
                           <div className="flex items-center gap-u8 text-stone-gray text-xs py-u4">
                             <Loader2 className="w-3 h-3 animate-spin" />
-                            Moving token…
+                            Moving token.
                           </div>
                         ) : (
                           <div className="space-y-u4">

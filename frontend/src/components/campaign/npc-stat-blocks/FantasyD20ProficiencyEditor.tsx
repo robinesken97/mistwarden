@@ -137,7 +137,7 @@ export default function FantasyD20ProficiencyEditor({
             }}
             className="flex-1 text-xs"
           >
-            <option value="">Add a trained skill…</option>
+            <option value="">Add a trained skill</option>
             {availableSkills.map((skill) => (
               <option key={skill} value={skill}>
                 {skill}
