@@ -42,6 +42,18 @@ describe('the Spell area card\'s choices for a placed area', () => {
     expect(result.current.zone('sphere', false)).toMatchObject({ effect: 'none', damage: null, damageType: null, saveAbility: null, saveDc: null });
   });
 
+  it('sends a typed DC, or a wand\'s, for an area that gives a condition and deals no dice', () => {
+    const web = { id: 'web', name: 'Web', level: 2, area: { shape: 'cube' as const, sizeFt: 20 }, element: 'none' as const, duration: 'Concentration, up to 1 hour', saveAbility: 'dexterity', concentration: true };
+    const { result } = renderHook(() => useAreaChoices());
+    act(() => result.current.applySpell(spellAoE(web)!));
+    expect(result.current.conditionSave).toBe('dex');
+    expect(result.current.zone('cube', true)).toMatchObject({ damage: null, saveAbility: null, saveDc: null });
+    act(() => result.current.setSaveDc(13));
+    expect(result.current.zone('cube', true)).toMatchObject({ damage: null, saveAbility: 'dex', saveDc: 13 });
+    act(() => result.current.applySpell(itemAreaAoE('Wand of Web', [web as unknown as SpellSummary], { src: '', ring: '' })!.aoe));
+    expect(result.current.zone('cube', true)).toMatchObject({ damage: null, saveAbility: 'dex', saveDc: 15 });
+  });
+
   it('sends an instantaneous spell\'s area with no dice, save or clock, and a lasting one\'s with them', () => {
     const { result } = renderHook(() => useAreaChoices());
     act(() => result.current.applySpell(spellAoE({ id: 'fb', name: 'Fireball', level: 3, area: { shape: 'sphere', sizeFt: 20 }, element: 'fire', duration: 'Instantaneous', damage: '8d6 fire', saveAbility: 'dexterity' })!));

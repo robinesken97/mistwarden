@@ -10,7 +10,8 @@
  *   caster's concentration ending does); `cond:free:<area>` neither: its rounds, its save or the creature does.
  *   services/areaZones.ts syncZones ends the first two. The DM may end any of them by hand (a creature breaks free).
  * - Where the DM decides (`suggest`, or a save with no DC to meet) the row is pending, to accept or decline.
- * - A creature that has the spell's effect already, from its cast or from an area, gets no second one.
+ * - A creature that has the spell's effect already, from its cast or from an area, gets no second one. It has it while
+ *   the effect is in force and it has the condition: one that waits for the DM, or whose condition the DM unticked, is not.
  */
 
 import { randomUUID } from 'crypto';
@@ -38,6 +39,8 @@ interface SpellAreaCondition {
   damage?: { dice: string; type: DamageType };
   /** What an action buys against the caster's spell save DC to get free. */
   escape?: string;
+  /** Entering it asks only on the creature's own turn (Web: "enters them during its turn"). */
+  ownTurnOnly?: true;
   /** One already held takes the damage at a turn's start, without a save (Black Tentacles). */
   heldTakesDamage?: true;
 }
@@ -45,7 +48,7 @@ interface SpellAreaCondition {
 /** The SRD 5.1 spells whose area gives a condition on a failed save, by name. */
 export const SPELL_AREA_CONDITIONS: Readonly<Record<string, SpellAreaCondition>> = {
   entangle: { condition: 'restrained', lasts: 'area', save: 'str', when: 'appear', escape: 'Strength check' },
-  web: { condition: 'restrained', lasts: 'inside', save: 'dex', when: 'enter', escape: 'Strength check' },
+  web: { condition: 'restrained', lasts: 'inside', save: 'dex', when: 'enter', escape: 'Strength check', ownTurnOnly: true },
   grease: { condition: 'prone', lasts: 'removed', save: 'dex', when: 'appearEnterTurnEnd' },
   'sleet storm': { condition: 'prone', lasts: 'removed', save: 'dex', when: 'enter' },
   'black tentacles': { condition: 'restrained', lasts: 'area', save: 'dex', when: 'enter', damage: { dice: '3d6', type: 'bludgeoning' }, escape: 'Strength or Dexterity check', heldTakesDamage: true },
@@ -114,33 +117,36 @@ async function hasCondition(db: Prisma.TransactionClient, campaignId: string, ro
 }
 
 /**
- * The rows that stand in the way of this area's condition on this creature (`held`), and those of its kind that a
- * creature has got rid of since (`stale`: prone no more, the row left behind).
+ * Whether the creature has this area's condition from it or from its spell (`held`): an effect in force, and the
+ * condition on it still. `waiting`: the rows of this area that wait for the DM, which hold nothing yet. `stale`: rows
+ * of an area whose condition the creature has got rid of since (stood up from prone, unticked by the DM).
  */
-export async function conditionHeld(db: Prisma.TransactionClient, campaignId: string, area: MapArea, row: ConditionTarget, token: Token, name: string): Promise<{ held: boolean; stale: string[] }> {
+export async function conditionHeld(db: Prisma.TransactionClient, campaignId: string, area: MapArea, row: ConditionTarget, token: Token, name: string): Promise<{ held: boolean; waiting: string[]; stale: string[] }> {
   const spell = (await areaSpellName(db, area))?.trim().toLowerCase();
   const rows = await db.activeEffect.findMany({ where: { campaignId, ...onTarget(row) }, select: { id: true, pending: true, effect: true } });
+  const has = await hasCondition(db, campaignId, row, token, area.condition!);
+  const waiting: string[] = [];
   const stale: string[] = [];
   let held = false;
   for (const r of rows) {
     const effect = readEffects([r.effect])?.[0];
     if (!effect) continue;
     if (effect.source.kind === 'spell') {
-      if (!!spell && [effect.name, effect.source.name].some((n) => n.trim().toLowerCase() === spell)) held = true;
+      if (!r.pending && has && !!spell && [effect.name, effect.source.name].some((n) => n.trim().toLowerCase() === spell)) held = true;
       continue;
     }
     const from = effect.source.kind === 'area' ? readConditionSource(effect.source.id) : null;
     if (!from || (from.areaId !== area.id && effect.name !== name)) continue;
-    // What nothing but the creature ends counts only while it has the condition still.
-    if (from.bond === 'free' && !r.pending && area.conditionLasts === 'removed' && !(await hasCondition(db, campaignId, row, token, area.condition!))) stale.push(r.id);
-    else held = true;
+    if (r.pending) waiting.push(r.id);
+    else if (has) held = true;
+    else stale.push(r.id);
   }
-  return { held, stale };
+  return { held, waiting, stale };
 }
 
 /**
  * Put the area's condition on the creature: in force, or `pending` for the DM to accept. Nothing where it holds one
- * already (conditionHeld). `dc`: of the save that ends it, the caster's spell save DC where null. Answers whether a row
+ * already (conditionHeld), nor a second proposal beside one that waits; one in force takes a waiting one's place. `dc`: of the save that ends it, the caster's spell save DC where null. Answers whether a row
  * was made. Under the map's lock, so two moves at once make one.
  */
 export async function giveAreaCondition(
@@ -161,9 +167,10 @@ export async function giveAreaCondition(
   };
   const id = randomUUID();
   const made = await withMapsLocked([area.mapId], async (tx) => {
-    const { held, stale } = await conditionHeld(tx, campaignId, area, row, token, name);
-    if (held) return false;
-    if (stale.length) await tx.activeEffect.deleteMany({ where: { id: { in: stale } } });
+    const { held, waiting, stale } = await conditionHeld(tx, campaignId, area, row, token, name);
+    if (held || (pending && waiting.length > 0)) return false;
+    const replaced = [...stale, ...waiting];
+    if (replaced.length) await tx.activeEffect.deleteMany({ where: { id: { in: replaced } } });
     // A token deleted meanwhile takes nothing.
     const map = await tx.map.findUnique({ where: { id: area.mapId }, select: { tokens: true } });
     if (!readTokens(map?.tokens).some((t) => t.id === token.id)) return false;

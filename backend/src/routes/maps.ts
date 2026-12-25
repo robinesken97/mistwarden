@@ -61,7 +61,7 @@ import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
 import { releaseMove, reserveMove, type ReservedMove } from '../services/movement';
-import { withAreaWalls } from '../services/areaZones';
+import { syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
 import { afterLifecycle, clearEffectConditions, endEffectsOfTokens, type EndedRow } from '../services/effects';
 import { controlSavesOnDamage } from '../services/effectControl';
@@ -2891,6 +2891,8 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     const ended: EndedRow[] = [];
     await afterLifecycle(campaignId, 'token deleted', await endEffectsOfTokens(campaignId, [tokenId], undefined, ended));
     await clearEffectConditions(ended);
+    // A character's token that leaves takes it out of the zones it stood in (a condition held only while inside).
+    await bestEffort('zones after a token was deleted', () => syncZones(getSocketInstance(), campaignId, mapId));
 
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a

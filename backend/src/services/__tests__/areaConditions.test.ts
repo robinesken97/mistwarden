@@ -8,6 +8,7 @@ import type { MapArea } from '@prisma/client';
 import { SPELL_AREA_CONDITIONS, conditionBond, readConditionSource, conditionSourceId, withSpellCondition } from '../areaConditions';
 import { areaForArchive } from '../mapAreas';
 import { zoneEffect } from '../areaZones';
+import { CONDITION_AREA_SAVES } from '../../validators/areaLimits';
 import { AREA_CONDITION_FIELDS_REFUSAL, AREA_CONDITION_WITHOUT_SAVE_REFUSAL, NewAreaSchema } from '../../validators/areas';
 
 const placed = (over: Record<string, unknown> = {}) => ({ shape: 'cube', anchorX: 100, anchorY: 100, sizeFt: 20, ...over });
@@ -24,6 +25,10 @@ describe('the SRD spells whose area gives a condition', () => {
       ['sleet storm', 'prone', 'dex', 'enter', 'removed', null],
       ['black tentacles', 'restrained', 'dex', 'enter', 'area', '3d6'],
     ]);
+  });
+
+  it('tells the card the same save for each (constants/areaLimits.ts)', () => {
+    expect(CONDITION_AREA_SAVES).toEqual(Object.fromEntries(Object.entries(SPELL_AREA_CONDITIONS).map(([name, s]) => [name, s.save])));
   });
 
   it('fills an area of one of them that names no condition, and the dice it has none of', () => {

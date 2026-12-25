@@ -391,10 +391,10 @@ export async function syncZones(io: Server, campaignId: string, mapId: string): 
       if (!campaignAreas.has(areaId)) return true;
       const area = bond === 'inside' ? [...areas, ...triggers].find((a) => a.id === areaId) : undefined;
       if (!area) return false;
-      // Its creature's tokens on this map: none here, and this map cannot say it left.
+      // Its creature's tokens on this map: with none here any more, it has left.
       const its = tokens.filter((t) => (r.targetCharacterId ? t.characterId === r.targetCharacterId : t.id === r.targetTokenId));
       const outline = areaPath(area, frame).outline;
-      return its.length > 0 && !its.some((t) => areaHitsToken(outline, frame, t, areaHitFor(area, frame)));
+      return !its.some((t) => areaHitsToken(outline, frame, t, areaHitFor(area, frame)));
     });
     const over = [...stale, ...lost];
     const count = over.length ? await endRows(tx, { id: { in: over.map((r) => r.id) } }, ended) : 0;
@@ -545,6 +545,11 @@ function firstSave(campaignId: string, areaId: string, tokenId: string, when: Ar
   if (record.saved.has(key)) return false;
   record.saved.add(key);
   return true;
+}
+
+/** A turn has ended and its saves are judged: its record goes, so no later turn of the same creature is read from it. */
+function forgetEndedTurn(campaignId: string): void {
+  if (savedThisTurn.get(campaignId)?.turn !== turnKey(getCombatState(campaignId))) savedThisTurn.delete(campaignId);
 }
 
 /** What the DMs read of a save against a condition, as the line of a turn hook (`effect.hook`, a toast). */
@@ -799,7 +804,13 @@ async function enterDamage(io: Server, event: TokenMovedEvent): Promise<void> {
   const turn = turnKey(getCombatState(event.campaignId));
   const landing = turn === null || event.kind === 'teleport' || event.kind === 'put';
   const pathKnown = (event.path?.length ?? 0) > 0;
-  const entered = areas.flatMap((area) => {
+  // Web asks a creature that enters during its own turn: a shove on another's turn asks nothing.
+  const othersTurn = turn !== null && getCombatState(event.campaignId).currentTokenId !== token.id;
+  const unasked = new Set<string>();
+  for (const area of othersTurn ? areas.filter((a) => a.condition) : []) {
+    if (spellAreaCondition(await areaSpellName(prisma, area))?.ownTurnOnly) unasked.add(area.id);
+  }
+  const entered = areas.filter((a) => !unasked.has(a.id)).flatMap((area) => {
     const { outline } = areaPath(area, frame);
     const hit = areaHitFor(area, frame);
     if (!zoneTouches(area, token, tokens.find((t) => t.id === area.followTokenId))) return [];
@@ -865,6 +876,7 @@ export async function onAreaTurn(io: Server, campaignId: string, change: TurnCha
     const ending = map && change.prev ? readTokens(map.tokens).find((t) => t.id === change.prev) : undefined;
     if (map && ending) await turnEndDamage(io, campaignId, map.id, ending);
     if (map && ending) await burningTurnEnd(io, campaignId, map.id, ending);
+    forgetEndedTurn(campaignId);
     const token = map && change.next ? readTokens(map.tokens).find((t) => t.id === change.next) : undefined;
     if (!map || !token) return;
     // A Wall of Fire deals at a turn's end, not its start.

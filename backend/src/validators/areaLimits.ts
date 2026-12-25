@@ -67,6 +67,14 @@ export type AreaDamageWhen = (typeof AREA_DAMAGE_WHEN)[number];
 export const AREA_CONDITION_LASTS = ['inside', 'area', 'rounds', 'save', 'removed'] as const;
 export type AreaConditionLasts = (typeof AREA_CONDITION_LASTS)[number];
 
+/**
+ * The SRD spells whose area gives a condition on a failed save, with that save: the card sends a typed DC for one though
+ * it deals no dice. What each gives is the server's table (backend services/areaConditions.ts).
+ */
+export const CONDITION_AREA_SAVES: Readonly<Record<string, 'str' | 'dex'>> = {
+  entangle: 'str', web: 'dex', grease: 'dex', 'sleet storm': 'dex', 'black tentacles': 'dex',
+};
+
 /** Whom a trigger fires for: any creature, or one kind (its `triggerCreatureType`). */
 export const TRIGGER_FIRES_ON = ['any', 'kind'] as const;
 export type TriggerFiresOn = (typeof TRIGGER_FIRES_ON)[number];
