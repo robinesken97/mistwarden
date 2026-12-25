@@ -61,7 +61,7 @@ The table shots show the built-in practice campaign, whose maps and pictures are
 
 ### Characters and library
 - Character sheets for 5E (SRD 5.1), Fantasy d20 (ORC), Horror d100 and a free-form system. The 5E sheet has an Overview tab, a portrait, and inventory and spell rows linked to the library.
-- **Library › Tokens · Creatures · Spells · Items**: SRD creatures and spells (an admin imports them from Open5e), the campaign's own creatures, spells and items (items can be hidden from players), and token templates.
+- **Library › Tokens · Creatures · Spells · Items**: SRD creatures, spells and items (imported from Open5e at setup or by an admin), the campaign's own creatures, spells and items (items can be hidden from players), and token templates.
 - Stat block cards with roll buttons; a roll for a hidden token stays secret.
 - Admins can import creatures, spells and items from Markdown, with a dry run first.
 - Dice notation (`1d20+5`, `4d6kh3`, advantage/disadvantage), secret rolls, saved rolls, a roll log and 3D dice.
