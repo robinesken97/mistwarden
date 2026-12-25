@@ -5,7 +5,7 @@
  * no spirit layer picture, the dialog showed none and sent
  * `spiritLayerUrl: null` with every save, so changing only a map's name
  * removed its spirit layer. It sends only what the GM changed; and since the
- * GM's list carries the picture, it shows it without reading the whole map,
+ * GM's list carries the picture, it shows it without waiting for the whole map,
  * tokens, walls and fog included, for that one field.
  */
 
@@ -80,10 +80,11 @@ beforeEach(() => {
 });
 
 describe('Edit Map and the spirit layer', () => {
-  it('shows the stored spirit layer picture of a map opened from the list, without reading the whole map', async () => {
+  it('shows the stored spirit layer picture of a map opened from the list, without waiting for the whole map', async () => {
+    // The scene's conditions read it once; nothing above them waits.
+    getMap.mockReturnValue(new Promise(() => {}));
     open();
     expect(await screen.findByText(`${SPIRIT}: spirit-asset`)).toBeInTheDocument();
-    expect(getMap).not.toHaveBeenCalled();
   });
 
   it('leaves the spirit layer out of a save that only renames the map', async () => {

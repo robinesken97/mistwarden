@@ -91,6 +91,10 @@ const sketchMaps = (): CampaignMap[] => [
   sketchMap('a', 'Harbour office', 20, 20), sketchMap('b', 'Old well', 20, 20),
   map('t1', 'Roadside inn', { isTemplate: true }), map('t2', 'Cave network', { isTemplate: true }),
 ];
+const CONDITIONS: CampaignMap['sceneConditions'] = [
+  { id: 'rain', label: 'Heavy rain', shown: true, effects: ['sightPerceptionDisadvantage', 'hearingPerceptionDisadvantage'] },
+  { id: 'cold', label: 'Cold of the deep', shown: false, effects: [], save: { ability: 'con', dc: 10, everyMinutes: 60 } },
+];
 const MAPS = sketch ? sketchMaps() : STATE === 'empty' ? [] : STATE === 'long' ? longMaps() : filledMaps();
 export const FOLDERS = sketch ? ['Act I'] : STATE === 'empty' ? [] : ['Act I', 'Act I/Arc C', 'Act II'];
 export const ACTIVE_MAP = MAPS.find((m) => !m.isTemplate) ?? null;
@@ -125,7 +129,8 @@ const adapter: AxiosAdapter = (config) => {
   // /dev/themes-table: the theme in the query is the instance's, so ThemeProvider's own fetch paints it again, not Mistwarden.
   if (url === '/api/auth/appearance') return answer({ themeId: query.get('theme') ?? 'mistwarden', fontId: query.get('font') ?? 'mistwarden', customThemeColors: null, customLogoUrl: null, customMascotUrl: null, customFaviconUrl: null, instanceName: 'Mistwarden' });
   if (url === `/api/campaigns/${CAMPAIGN_ID}/maps` && method === 'get') return STATE === 'error' ? fail(500, 'Failed to load scenes.') : answer({ maps: MAPS, folders: FOLDERS });
-  if (/\/maps\/[^/]+$/.test(url) && method === 'get') return answer({ map: MAPS.find((m) => url.endsWith(`/${m.id}`)) ?? MAPS[0] });
+  // The scene Edit scene opens has two conditions (?sketch has none: the sketch draws none).
+  if (/\/maps\/[^/]+$/.test(url) && method === 'get') return answer({ map: { ...(MAPS.find((m) => url.endsWith(`/${m.id}`)) ?? MAPS[0]), ...(!sketch && { sceneConditions: CONDITIONS }) } });
   if (url === `/api/campaigns/${CAMPAIGN_ID}/sessions` && method === 'get') return STATE === 'error' ? fail(500, 'Could not load past sessions.') : answer({ sessions: SESSIONS });
   if (url.endsWith('/characters/overview') && method === 'get') return STATE === 'error' ? fail(500, 'Could not load the party overview') : answer({ characters: OVERVIEW() });
   if (url.startsWith('/api/assets') && method === 'get') return answer({ assets: [], total: 0, page: 1, pageSize: 20, hasMore: false });

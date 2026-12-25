@@ -12,7 +12,7 @@ import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
 
 const updateMap = vi.fn();
 vi.mock('@/services/map.service', () => ({
-  default: { getMap: vi.fn(), updateMap: (...a: unknown[]) => updateMap(...a) },
+  default: { getMap: () => Promise.resolve({}), updateMap: (...a: unknown[]) => updateMap(...a) },
 }));
 vi.mock('@/services/api', () => {
   const client = { getAssetUrl: (id: string) => `/api/assets/maps/${id}`, getAssetThumbnailUrl: (id: string) => `/api/assets/maps/${id}/thumbnail` };

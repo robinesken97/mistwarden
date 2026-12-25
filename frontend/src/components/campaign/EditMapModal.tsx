@@ -16,6 +16,7 @@ import { MAP_LIMITS } from '@/constants/mapLimits';
 import { detectedGridForMap, feetPerSquareWithinLimits } from '@/utils/mapSize';
 import MapGridShapeFields from './MapGridShapeFields';
 import { NUMBER_BOX } from './npcEditor/shared';
+import SceneConditions from './SceneConditions';
 import type { GridType } from '@/utils/tokenCentre';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
@@ -652,6 +653,8 @@ export default function EditMapModal({
                   </Block>
                 </div>
               </div>
+
+              <SceneConditions campaignId={campaignId} map={map} />
 
             </div>
 
