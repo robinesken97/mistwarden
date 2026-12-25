@@ -4474,6 +4474,8 @@ describe('a character\'s token whose name is hidden, and an NPC sheet\'s beside 
 
     // Bob's hit drops her, as an applied attack tells it.
     await onReducedToZero(getSocketInstance(), campaignId, bobPcId, { tokenId: 'pc', characterId: wizardId, name: 'Aldra', hostile: false });
+    // Heard before the sockets close.
+    await barrier();
 
     // Everyone reloads.
     for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
