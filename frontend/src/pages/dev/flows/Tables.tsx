@@ -52,7 +52,7 @@ function Panel({ state, onRoll }: { state: string; onRoll: () => void }) {
                 <FilterSelect plain aria-label="Category" widest={['Backgrounds', 'Conditions']} short="Tables" value="Tables" onChange={nothing}>
                   {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
                 </FilterSelect>
-                <SourceFilter scopes={['srd']} sources={['srd']} picks={picks} onPicks={setPicks as never} />
+                <SourceFilter campaignId={null} scopes={['srd']} sources={['srd']} picks={picks} onPicks={setPicks as never} />
               </LibraryFilterRow>
             )}
           />
