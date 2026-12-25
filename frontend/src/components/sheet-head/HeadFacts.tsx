@@ -9,7 +9,7 @@ import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip
 import { cn } from '@/utils/cn';
 import { INK, PRESS, type HeadButtonProps } from './types';
 import InkIcon from './InkIcon';
-import { endOnInk } from './bearing';
+import { bearing, endOnInk } from './bearing';
 
 export interface HeadFact {
   id: string;
@@ -23,12 +23,17 @@ export interface HeadFact {
   buttonProps?: HeadButtonProps;
   /** What the figure of a fact that is no button is made of: shown on hover, keyboard focus and a press and hold. */
   parts?: RollWorkings;
-  /** Small marks at the figure's upper right; they take no room. */
+  /** Small marks right of the figure, on the middle of its capitals; they take no room. */
   mark?: ReactNode;
 }
 
 /** A fact that tells but does nothing: no fill under a mouse, a focus ring, and a held finger selects no text. */
 const PARTS = '-mx-1.5 -my-1.5 rounded-lg px-1.5 py-1.5 outline-hidden select-none [-webkit-touch-callout:none] focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-brand';
+
+/** 6 px of ink between a figure and its marks: the last glyph's side bearing is taken off the margin. */
+const besideFigure = (el: HTMLSpanElement | null) => {
+  if (el?.previousElementSibling) el.style.marginLeft = `${6 - bearing(el.previousElementSibling).right}px`;
+};
 
 export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
   const { tip, props } = usePartsTipByHand();
@@ -52,7 +57,7 @@ export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
               {workings && <span id={describedBy} className="sr-only">{workingsText(workings)}</span>}
               <span className="relative">
                 <span className={cn('block text-2xl font-bold text-ink', INK)}>{figure}</span>
-                {mark && <span className="absolute top-0 left-full ml-0.5 flex items-center gap-1">{mark}</span>}
+                {mark && <span ref={besideFigure} className="absolute inset-y-0 left-full flex items-center gap-1.5">{mark}</span>}
               </span>
               {/* As high as its symbol, which sets the air between figure and word. */}
               <span className="flex h-3 items-center gap-1.5 text-sm whitespace-nowrap text-ink-muted">

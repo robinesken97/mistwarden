@@ -29,7 +29,7 @@ import type { DieRow, DieUse, HeldDie } from '@/utils/featureBlocks';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { SheetRollPopup, type RollPoint, type RollRules } from './SheetRollPopup';
-import { readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
+import { cardTitle, readWorkings, workingsAttribute, type RollWorkings } from './RollWorkings';
 import { RollPartsTip } from './RollPartsTip';
 import { useRollPartsTip } from './useRollPartsTip';
 
@@ -58,7 +58,8 @@ export function rollTarget(expression: string, purpose: string, gameSystem: stri
     // How the bonus is made up, for the menu a press opens (no hover on touch).
     ...(breakdown ? { 'data-roll-breakdown': breakdown } : {}),
     // The same numbers as parts with their symbols, which the menu draws in place of the sentence.
-    ...(workings ? { 'data-roll-parts': workingsAttribute(workings) } : {}),
+    // The card's head: the roll's name and its flat modifier, the dice left out.
+    ...(workings ? { 'data-roll-parts': workingsAttribute({ title: cardTitle(purpose), total: expression.replace(/[+-]?\d*d\d+(k[hl]\d+)?/gi, '') || '+0', ...workings }) } : {}),
     // Where the parts are given, a styled tooltip draws them on hover (useSheetRolls); no plain title beside it.
     title: workings ? undefined : breakdown ? `${breakdown}\n${hint}` : hint,
   };
@@ -252,11 +253,10 @@ export function useSheetRolls(
     />
   ) : null;
 
-  const labels = getModeLabels(gameSystem);
   const withTip = (
     <>
       {menu}
-      {tip && !open && <RollPartsTip anchor={tip.el} workings={tip.workings} hint={`Click to roll. Right-click or press and hold for ${labels.advantage.toLowerCase()} or ${labels.disadvantage.toLowerCase()}.`} />}
+      {tip && !open && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
     </>
   );
   return { roll, rollTest, rootProps, menu: withTip };

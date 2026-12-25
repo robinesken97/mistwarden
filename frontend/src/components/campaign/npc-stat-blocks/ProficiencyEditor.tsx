@@ -164,15 +164,16 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
 
   const workingsOf = (kind: ProficiencyKind, row: ProficiencyRow): RollWorkings => {
     const lead = { label: rowName(kind, row), amount: row.bonus, kind: kind === 'saves' ? 'save' as const : 'skill' as const, key: row.key };
+    const head = { lead, title: lead.label, total: formatModifier(row.bonus) };
     if (row.level === 'custom') {
       const untouched = row.ability ? abilityTermOf(row.ability, worked(row)) : undefined;
-      return { lead, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
+      return { ...head, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
     }
     const terms = row.ability ? [abilityTermOf(row.ability, modifierOf(row.ability))] : [];
     if (row.level !== 'none') {
       terms.push({ label: row.level === 'expertise' ? 'Expertise' : 'Proficiency', amount: derivedBonus(0, pb, row.level), kind: row.level === 'expertise' ? 'expertise' : 'proficiency' });
     }
-    return { lead, terms, notes: [], hints: [] };
+    return { ...head, terms, notes: [], hints: [] };
   };
 
   const pipPress = (kind: ProficiencyKind, row: ProficiencyRow) => () => {

@@ -9,6 +9,7 @@ import { ArrowBigUp, CircleCheckBig, Footprints, Pencil, Shield, Star, Sparkles,
 import HeadAbilities from '@/components/sheet-head/HeadAbilities';
 import HeadFacts from '@/components/sheet-head/HeadFacts';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
+import InkIcon from '@/components/sheet-head/InkIcon';
 import HeadName from '@/components/sheet-head/HeadName';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import HeadState from '@/components/sheet-head/HeadState';
@@ -181,10 +182,11 @@ function FactMarks({ mark, faster }: HeadStat) {
   const Mark = mark && MARKS[mark];
   return (
     <>
-      {Mark && <span data-fact-mark={mark} className="flex"><Mark.Icon aria-hidden="true" className={cn('size-3', Mark.className)} /></span>}
+      {/* Each symbol cut to its ink at the sides, so that the gaps are the ones the eye sees. */}
+      {Mark && <span data-fact-mark={mark} className="flex"><InkIcon size={12} line={false}><Mark.Icon aria-hidden="true" className={cn('size-3', Mark.className)} /></InkIcon></span>}
       {faster && (
-        <span data-fact-mark={faster.kind} aria-hidden="true" className="flex items-center gap-0.5 text-xs font-semibold text-ink-muted">
-          {faster.kind === 'burrow' ? <Footprints className="size-3" /> : <ActionIcon name={faster.kind} size={14} />}
+        <span data-fact-mark={faster.kind} aria-hidden="true" className="flex items-center gap-1 text-sm font-semibold text-ink-muted">
+          <InkIcon size={18} line={false}>{faster.kind === 'burrow' ? <Footprints className="size-4.5" /> : <ActionIcon name={faster.kind} size={18} />}</InkIcon>
           <span className={INK}>{faster.feet}</span>
         </span>
       )}

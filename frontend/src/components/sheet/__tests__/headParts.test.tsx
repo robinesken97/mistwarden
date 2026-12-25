@@ -33,17 +33,15 @@ afterEach(() => { cleanup(); vi.useRealTimers(); useGameStore.setState({ effects
 describe('what the head tells of its figures', () => {
   it('shows the parts of AC, Speed and Initiative on a hover, one tooltip without the roll hint on a value that does not roll', () => {
     render(<Sheet character={character(computed)} onRoll={vi.fn()} />);
-    expect(hover('AC')).toContain('Chain Mail 16 + Shield +2');
+    expect(hover('AC')).toBe('AC 18Chain Mail 16Shield +2');
     expect(tips()).toHaveLength(1);
-    expect(tips()[0]!.textContent).not.toContain('Click to roll');
     leave('AC');
     expect(tips()).toHaveLength(0);
     expect(hover('Speed')).toContain('Base 30');
     leave('Speed');
-    // Initiative rolls: the sheet's own tooltip, once, with its hint.
-    expect(hover('Initiative')).toContain('Dexterity +0');
+    // Initiative rolls: the sheet's own card, once.
+    expect(hover('Initiative')).toBe('Initiative +0Dexterity +0');
     expect(tips()).toHaveLength(1);
-    expect(tips()[0]!.textContent).toContain('Click to roll');
   });
 
   it('gives a reader who cannot roll the same parts, Initiative included', () => {
@@ -51,7 +49,6 @@ describe('what the head tells of its figures', () => {
     expect(hover('AC')).toContain('Chain Mail 16');
     leave('AC');
     expect(hover('Initiative')).toContain('Dexterity +0');
-    expect(tips()[0]!.textContent).not.toContain('Click to roll');
   });
 
   it('opens them on a long press and keeps them after the finger lifts, without opening the head menu', () => {
@@ -75,7 +72,7 @@ describe('what the head tells of its figures', () => {
     const view = render(<Sheet character={character({ ...computed, acMode: undefined, armorClass: 15 })} />);
     expect(fact('AC').getAttribute('aria-label')).toBe('AC 15, typed by hand');
     expect(fact('AC').querySelector('[data-fact-mark="typed"]')).toBeTruthy();
-    expect(hover('AC')).toMatch(/Set by hand 15.*Worked out.*AC 18/);
+    expect(hover('AC')).toMatch(/Set by hand 15Worked out 18/);
     view.unmount();
 
     const bare = [{ name: 'Mithral Armor', equipped: true, notes: 'AC 16, Heavy Armor' }];
@@ -95,15 +92,15 @@ describe('what the head tells of its figures', () => {
     expect(fact('Speed').getAttribute('aria-label')).toBe('Speed 30, fly 60 ft');
     expect(fact('Speed').querySelector('[data-fact-mark="fly"]')!.textContent).toBe('60');
     const tip = hover('Speed');
-    expect(tip).toContain('Fly60 ft');
-    expect(tip).toContain('Swim20 ft');
+    expect(tip).toContain('Fly 60 ft');
+    expect(tip).toContain('Swim 20 ft');
   });
 
   it('keeps a slower speed in the tooltip only', () => {
     speeds(['swim', 20]);
     render(<Sheet character={character(computed)} />);
     expect(fact('Speed').querySelector('[data-fact-mark]')).toBeNull();
-    expect(hover('Speed')).toContain('Swim20 ft');
+    expect(hover('Speed')).toContain('Swim 20 ft');
   });
 
   it('tells a form\'s own Armor Class and ways to move, and marks nothing typed there', () => {
@@ -112,7 +109,7 @@ describe('what the head tells of its figures', () => {
     expect(hover('AC')).toContain('Natural armor 11');
     expect(tips()[0]!.textContent).toContain('natural armor');
     leave('AC');
-    expect(hover('Speed')).toContain('Swim40 ft');
+    expect(hover('Speed')).toContain('Swim 40 ft');
     expect(fact('Speed').querySelector('[data-fact-mark="swim"]')!.textContent).toBe('40');
     expect(fact('AC').querySelector('[data-fact-mark]')).toBeNull();
   });
@@ -141,7 +138,7 @@ describe('what the head tells of its figures', () => {
       expect(fact('Speed').querySelector('[data-fact-mark]')).toBeNull();
       const tip = hover('Speed');
       expect(tip).toContain('Grappled');
-      expect(tip).toContain('Fly0 ft');
+      expect(tip).toContain('Fly 0 ft');
       expect(document.getElementById(fact('Speed').getAttribute('aria-describedby')!)!.textContent!.match(/Grappled/g)).toHaveLength(1);
       cleanup();
     }
@@ -152,14 +149,14 @@ describe('what the head tells of its figures', () => {
     render(<Sheet character={inForm()} form={form} rollRules={{ tokenConditions: ['Restrained'] } as never} />);
     expect(figures()).toMatchObject({ Walk: '0', Climb: '0' });
     expect(fact('Walk').querySelector('[data-fact-mark]')).toBeNull();
-    expect(hover('Walk')).toContain('Swim0 ft');
+    expect(hover('Walk')).toContain('Swim 0 ft');
   });
 
   it('takes the load off a typed speed and says so', () => {
     const loaded = { ...aldric, speed: 30, inventory: [{ name: 'Anvil', weight: 200, quantity: 1 }] };
     render(<Sheet character={character(loaded)} rollRules={{ rules: { encumbrance: 'variant' } } as never} />);
     expect(figures().Speed).toBe('10');
-    expect(hover('Speed')).toMatch(/Set by hand 30 . Heavily encumbered . ?20/);
+    expect(hover('Speed')).toMatch(/Set by hand 30Heavily encumbered -20/);
   });
 
   it('shows a speed of 0 as a figure with its parts', () => {
@@ -208,4 +205,22 @@ describe('what the head tells of its figures', () => {
     expect(onRoll.mock.calls[0]![0]).toBe(rolled);
     expect(onRoll.mock.calls[1]).toEqual(onRoll.mock.calls[0]);
   });
+});
+
+describe('the card of a roll (bogen-final/saves-3x.png)', () => {
+  it('names the roll with its figure, then one part a row, the dice an effect adds under its source', () => {
+    useGameStore.setState({ effects: [effect('Bless', { effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'save.all', dice: { count: 1, sides: 4 } }] } } as never)] });
+    render(<Sheet character={character(computed)} onRoll={vi.fn()} />);
+    fireEvent.pointerOver(document.querySelector('[aria-label^="Wisdom saving throw"]')!, { pointerType: 'mouse' });
+    wait();
+    const [card] = tips();
+    expect(card!.textContent).toMatch(/^WIS save [+-]\d+Wisdom [+-]\d+.*Bless \+1d4$/);
+    expect(card!.textContent).not.toContain('Click to roll');
+  });
+});
+
+it('gives the head\'s buttons a focus ring a keyboard can see', () => {
+  render(<Sheet character={character(computed)} onRoll={vi.fn()} />);
+  // An outline colour and width alone draw nothing here: the button starts out without an outline style.
+  expect(fact('Initiative').className).toContain('focus-visible:outline-solid');
 });

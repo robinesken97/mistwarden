@@ -265,7 +265,8 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
     });
   }
   out.push({ id: 'prof', figure: shown(data.proficiencyBonus), word: 'Prof.' });
-  return out;
+  // The card's head: the fact's name in full and its figure, a speed's in feet.
+  return out.map((s) => (s.parts ? { ...s, parts: { title: s.id === 'init' ? 'Initiative' : s.word, total: s.id === 'speed' ? `${s.figure} ft` : s.figure, ...s.parts } } : s));
 }
 
 function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, 'abilities' | 'saves'> {
@@ -281,12 +282,13 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     const rolls = !!input.onRoll && !(restsOwn(abilityKey) && locked);
     const checkOn = { kind: 'check' as const, ability: abilityKey };
     const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, mods.rolled)]);
+    const checkDice = [`check.${abilityKey}`, 'check.all'] as const;
     const check: RollSpec = {
-      expression: `1d20${mods.bonusDice(`check.${abilityKey}`, 'check.all')}${formatModifier(checkWorked.total)}`,
+      expression: `1d20${mods.bonusDice(...checkDice)}${formatModifier(checkWorked.total)}`,
       purpose: `${fullName} Check`,
       test: { kind: 'check', ability: key },
       notes: notes(checkWorked.terms.length > 1 ? breakdownText(checkWorked) : '', checkOn),
-      workings: workings(checkWorked, checkOn),
+      workings: workings(checkWorked, checkOn, undefined, checkDice),
     };
     abilities.push({ ability: key, modifier: shown(stat.modifier), score: stat.score, ...(rolls && { check }) });
 
@@ -294,12 +296,13 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     const save = data.savingThrows?.[key];
     const saveOn = { kind: 'save' as const, ability: abilityKey };
     const worked = fifthEditionSaveBreakdown(data, key, mods.rolled);
+    const saveDice = [`save.${abilityKey}`, 'save.all'] as const;
     const spec: RollSpec = {
-      expression: `1d20${mods.bonusDice(`save.${abilityKey}`, 'save.all')}${formatModifier(worked.total)}`,
+      expression: `1d20${mods.bonusDice(...saveDice)}${formatModifier(worked.total)}`,
       purpose: `${fullName} Save`,
       test: { kind: 'save', ability: key },
       notes: notes(breakdownText(worked), saveOn),
-      workings: workings(worked, saveOn, { label: 'Saving throw', amount: 0, kind: 'save' }),
+      workings: workings(worked, saveOn, { label: 'Saving throw', amount: 0, kind: 'save' }, saveDice),
     };
     saves.push({
       ability: key,
