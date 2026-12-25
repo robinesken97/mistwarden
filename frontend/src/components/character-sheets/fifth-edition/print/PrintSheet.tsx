@@ -8,7 +8,7 @@
  */
 
 import { Fragment, createElement, type CSSProperties } from 'react';
-import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Smile, Star, Trophy, X, Zap } from 'lucide-react';
+import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Skull, Smile, Star, Trophy, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -173,7 +173,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
       // A condition the app has no symbol for (magical sleep) stands as words.
       ...(level === 'immunity' ? immune : []).map((name) => <span key={name} className="pp-one">{conditionState(name).icon !== conditionState('').icon && <Ico><StateIcon name={conditionState(name).icon} /></Ico>}{name}</span>),
     ];
-    return names.length ? [{ word, names }] : [];
+    return names.length ? [{ word, symbol: level === 'resistance' ? <Shield /> : <ElementIcon name={level === 'immunity' ? 'immune' : 'vulnerable'} />, names }] : [];
   });
   const perAction = attacksPerActionOf(mods, data)?.count ?? 1;
   const speeds = fifthEditionOtherSpeeds(data, undefined, mods).map(({ kind, feet }) => `${kind} ${feet}`).join(', ');
@@ -197,9 +197,11 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const trainedBlock = trained.length > 0 ? (
     <>
       <h2 className="pp-h print-heading">{said(proficiencies.languages) ? 'Proficiencies and languages' : 'Proficiencies'}</h2>
-      {trained.map(({ label, symbol, value }) => (
-        <div key={label} className="pp-crow"><strong>{label}</strong><span>{symbol}{value}</span></div>
-      ))}
+      <div className="pp-crows">
+        {trained.map(({ label, symbol, value }) => (
+          <div key={label} className="pp-crow">{symbol}<strong>{label}</strong><span>{value}</span></div>
+        ))}
+      </div>
     </>
   ) : null;
 
@@ -314,29 +316,29 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const combatColumn = (
     <>
             <h2 className="pp-h print-heading">Combat</h2>
-            {/* A grid: the labels on one line, their symbols and dice on a second, every circle on a third; rows as high as the Skills'. */}
-            <div className="print-keep">
+            {/* As the Skills beside it: symbol, name, then every circle from one line; rows as high as the Skills'. */}
+            <div className="print-keep pp-crows">
               {hitDiceRows(data, classNames.length).map(({ die, max, of }, i, rows) => {
                 const size = hitDieSize(die);
                 const face = ([4, 6, 8, 10, 12, 20] as const).find((n) => n === size);
                 return (
                   <div key={i} className="pp-crow">
-                    <strong>{i === 0 && 'Hit dice'}</strong>
-                    <span>{face && <Ico><DieIcon face={face} /></Ico>}{die}</span>
+                    <Ico>{face && <DieIcon face={face} />}</Ico>
+                    <span><strong>Hit dice</strong> {die}</span>
                     <Circles count={max} label="hit dice" />
-                    {rows.length > 1 && of && <span className="pp-muted">{of}</span>}
+                    {rows.length > 1 && of && <span className="pp-muted"><PrintPicture src={classPicture({ name: of })} />{of}</span>}
                   </div>
                 );
               })}
               <div className="pp-crow">
+                <Ico><Skull /></Ico>
                 <strong>Death saves</strong>
-                <Ico><Check /></Ico>
-                <span><Circles count={3} label="successes" /><span className="pp-cross"><Ico><X /></Ico></span><Circles count={3} label="failures" /></span>
+                <span className="pp-marked"><Circles count={3} label="successes" /><Ico><Check /></Ico><Circles count={3} label="failures" /><Ico><X /></Ico></span>
               </div>
-              <div className="pp-crow"><strong>Exhaustion</strong><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><Circles count={6} label="levels of exhaustion" /></div>
-              <div className="pp-crow"><strong>Inspiration</strong><Ico><Star /></Ico><Circles count={1} label="inspiration" /></div>
-              {defences.map(({ word, names }) => (
-                <div key={word} className="pp-crow"><strong>{word}</strong><span>{names.map((name, i) => <Fragment key={i}>{i > 0 && ', '}{name}</Fragment>)}</span></div>
+              <div className="pp-crow"><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><strong>Exhaustion</strong><Circles count={6} label="levels of exhaustion" /></div>
+              <div className="pp-crow"><Ico><Star /></Ico><strong>Inspiration</strong><Circles count={1} label="inspiration" /></div>
+              {defences.map(({ word, symbol, names }) => (
+                <div key={word} className="pp-crow"><Ico>{symbol}</Ico><strong>{word}</strong><span>{names.map((name, i) => <Fragment key={i}>{i > 0 && ', '}{name}</Fragment>)}</span></div>
               ))}
             </div>
             <h2 className="pp-h print-heading">{perAction > 1 ? <span>Attacks <span className="pp-muted pp-small">{perAction} per action</span></span> : 'Attacks'}</h2>
