@@ -236,7 +236,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, announced: _announced, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, announced: _announced, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).

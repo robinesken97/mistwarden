@@ -351,7 +351,7 @@ export function resolveCharacterInitiative(
         exhaustion: d?.exhaustionLevel,
         exhaustionRule: exhaustionRuleOf(table.rules),
         // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
-        heavyLoad: typeof (d?.hp as { form?: { current?: unknown } } | undefined)?.form?.current !== 'number' && heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(sheet, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0),
+        heavyLoad: typeof (d?.hp as { form?: { current?: unknown } } | undefined)?.form?.current !== 'number' && heavyLoad(tableRulesOf(table.rules), table.trackEncumbrance ?? true, d?.inventory, typeof (d?.stats as { strength?: { score?: unknown } } | undefined)?.strength?.score === 'number' ? sheetAbilityScore(sheet, 'strength', (d!.stats as { strength: { score: number } }).strength.score) : 0, d?.currency),
         chosenMode: d?.initiativeAdvantage === true ? 'advantage' : undefined,
         extra: sheetRollReasons(sheet, INITIATIVE_ROLL, mods),
       });

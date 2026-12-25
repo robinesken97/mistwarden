@@ -2,7 +2,7 @@ import { readFileSync } from 'fs';
 import path from 'path';
 import {
   baseWeaponName, chokingRounds, chokingState, forcedMarchSaves, highJump, holdBreathSeconds, immersionResistances, longJump, objectArmorClass,
-  objectDamage, objectHitPoints, OBJECT_ARMOR_CLASS, travelDistance, travelPace, underwaterAttack, type ObjectSubstance,
+  objectDamage, objectFailsSave, objectHit, objectHitPoints, objectOf, suggestedObject, OBJECT_ARMOR_CLASS, travelDistance, travelPace, underwaterAttack, type ObjectSubstance,
 } from '../worldRules';
 
 // Values worked out by hand from SRD 5.1.
@@ -182,5 +182,27 @@ describe('objects', () => {
     expect(objectDamage([{ amount: 6, type: 'piercing' }, { amount: 4, type: 'fire' }, { amount: 20, type: 'poison' }], 10)).toEqual({ amount: 10, reason: null });
     expect(objectDamage([{ amount: 7 }])).toEqual({ amount: 7, reason: null });
     expect(objectDamage([])).toEqual({ amount: 0, reason: null });
+  });
+
+  it('suggests AC and hit points, none above Large', () => {
+    expect(suggestedObject('Medium', 'wood', 'resilient')).toEqual({ ac: 15, hitPoints: { average: 18, dice: '4d8' } });
+    expect(suggestedObject('Tiny', 'glass', 'fragile')).toEqual({ ac: 13, hitPoints: { average: 2, dice: '1d4' } });
+    for (const size of ['Huge', 'Gargantuan'] as const) expect(suggestedObject(size, 'stone', 'resilient')).toEqual({ ac: 17, hitPoints: null });
+  });
+
+  it('marks each part of a hit that does nothing, with why', () => {
+    const part = (amount: number, type: 'slashing' | 'fire' | 'poison') => ({ amount, type });
+    expect(objectHit([part(9, 'slashing')], 10)).toEqual({ amount: 0, reason: 'Below damage threshold', parts: [{ amount: 0, type: 'slashing', level: 'immunity', sources: ['Below damage threshold'] }] });
+    expect(objectHit([part(6, 'slashing'), part(4, 'fire')], 10)).toEqual({ amount: 10, reason: null, parts: [part(6, 'slashing'), part(4, 'fire')] });
+    expect(objectHit([part(8, 'slashing'), part(5, 'poison')])).toEqual({ amount: 8, reason: null, parts: [part(8, 'slashing'), { amount: 0, type: 'poison', level: 'immunity', sources: ['Objects are immune'] }] });
+    // SRD 5.1: only what the object takes counts towards the threshold.
+    expect(objectHit([part(8, 'slashing'), part(5, 'poison')], 10).amount).toBe(0);
+  });
+
+  it('holds only for an object token with a substance', () => {
+    const object = { substance: 'wood', sturdiness: 'fragile' } as const;
+    expect(objectOf({ type: 'object', object })).toBe(object);
+    for (const token of [{ type: 'npc', object }, { type: 'object' }, { type: 'object', object: null }, { type: 'object', object, characterId: 'c' }, undefined]) expect(objectOf(token)).toBeNull();
+    expect(['str', 'dex', 'con', 'int', 'wis', 'cha'].filter(objectFailsSave)).toEqual(['str', 'dex']);
   });
 });

@@ -47,6 +47,7 @@ import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilitySc
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { traitReasons } from '../utils/rules/creatureTraits';
+import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { formDefenses, formSaveReasons } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
@@ -331,7 +332,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
   if (row.targetCharacterId) {
     const character = await prisma.character.findFirst({ where: { id: row.targetCharacterId, campaignId }, select: { id: true, userId: true, name: true, data: true, gameSystem: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return null;
-    const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | null;
+    const sheet = sheetAsRead(character.gameSystem, character.data) as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; currency?: unknown; stats?: { strength?: { score?: unknown } } } | null;
     const inForm = formOf(sheet);
     const mods = collectModifiers({ sheet, applied: live, mind: inForm?.mind });
     // A heavy load under the campaign's encumbrance variant (utils/rules/tableRules.ts): disadvantage on Strength, Dexterity and Constitution saves.
@@ -343,7 +344,7 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
     const mode = rollModeFor({
       kind: 'save', ability: abilityName(ability), conditions: Array.isArray(sheet?.conditions) ? sheet.conditions : [], exhaustion: sheet?.exhaustionLevel,
       // In a form (Wild Shape, Polymorph) the gear merges or falls: no load.
-      heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
+      heavyLoad: !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet?.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0, sheet?.currency),
       extra: [...given, ...byTrait],
     });
     const dice = rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], mods, sheet));
@@ -362,6 +363,14 @@ export async function saveRoller(campaignId: string, row: Pick<ActiveEffect, 'ta
   for (const map of maps) {
     const token = readTokens(map.tokens).find((t) => t.id === row.targetTokenId);
     if (!token) continue;
+    // An object with a substance: no roll either way (utils/rules/worldRules.ts). A success here means unaffected.
+    if (objectOf(token)) {
+      const fails = objectFailsSave(ability);
+      return {
+        traits: [], bonus: 0, dice: '', characterName: token.name ?? 'Object', tokenId: token.id, mapId: map.id, statBlock: { controlledBy: null },
+        mode: { mode: 'normal', modifier: 0, autoFail: fails, autoSuccess: !fails, reasons: [{ label: 'Object', effect: fails ? 'fail' : 'success' }] },
+      };
+    }
     const mods = collectModifiers({ applied: live });
     const value = npcStatValue(token.statBlock, `save.${ability}`, mods);
     if (!value) return null;
@@ -411,7 +420,7 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
   if (!picked) return { expression };
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
-  const sheet = character?.data as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | undefined;
+  const sheet = character?.data as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; currency?: unknown; stats?: { strength?: { score?: unknown } } } | undefined;
   const [applied, table] = await Promise.all([
     effectsOn(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, hiddenToo),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true, trackEncumbrance: true } }),
@@ -432,7 +441,7 @@ export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | '
   const ruled = rollModeInSituation({
     kind: 'check', ability: abilityName(ability), conditions: fear === false ? held.filter((c) => !afraid(c)) : held, exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
     chosenMode: /kh/i.test(picked) ? 'advantage' : /kl/i.test(picked) ? 'disadvantage' : 'normal',
-    heavyLoad: !!sheet && !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
+    heavyLoad: !!sheet && !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0, sheet?.currency),
     extra: [...reasons, ...more],
   }, { fearSourceInSight: fear === true });
   const { mode, modifier } = ruled;

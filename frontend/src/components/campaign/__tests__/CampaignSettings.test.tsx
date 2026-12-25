@@ -220,11 +220,11 @@ describe('the Campaign settings page', () => {
     current = campaign();
     render(<CampaignSettings onClose={onClose} onDeleted={() => undefined} />);
     fireEvent.click(screen.getByRole('button', { name: /Invite player/ }));
-    const invite = await screen.findByRole('dialog', { name: 'Invite Player' });
+    const invite = await screen.findByRole('dialog', { name: 'Invite player' });
 
     fireEvent.keyDown(invite, { key: 'Escape' });
 
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Invite Player' })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Invite player' })).toBeNull());
     expect(screen.getByRole('heading', { level: 2, name: 'Campaign settings' })).toBeInTheDocument();
   });
 

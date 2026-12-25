@@ -22,6 +22,17 @@ const refused = (body: Record<string, unknown>) => {
 };
 
 describe('validateTokenShapes', () => {
+  // Mistwarden, 2026-12-25.
+  it('takes what an object is made of, each value within its bounds and nothing else', () => {
+    const object = { substance: 'stone', sturdiness: 'resilient', ac: 18, damageThreshold: 10, breakDc: 25, takesAreas: true };
+    expect(validateTokenShapes({ object })).toMatchObject({ ok: true, value: { object } });
+    expect(validateTokenShapes({ object: null })).toMatchObject({ ok: true, value: { object: null } });
+    expect(validateTokenShapes({})).not.toHaveProperty('value.object');
+    for (const bad of [{ substance: 'cheese' }, { sturdiness: 'firm' }, { ac: 0 }, { damageThreshold: 101 }, { damageThreshold: -1 }, { breakDc: 0 }, { breakDc: 31 }, { takesAreas: 'yes' }, { hp: 5 }]) {
+      expect(validateTokenShapes({ object: { ...object, ...bad } })).toMatchObject({ ok: false, message: expect.stringMatching(/object/) });
+    }
+  });
+
   describe('position', () => {
     it('is rebuilt from x and y, so nothing sent alongside them is stored', () => {
       expect(ok({ position: { x: 1, y: 2, junk: 'x'.repeat(2000), nested: { a: [1] } } }).position).toEqual({ x: 1, y: 2 });

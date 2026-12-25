@@ -14,6 +14,7 @@
 import api from '@/services/api';
 import type { DiceRollEvent } from '@/types';
 import { dieRollKind, grantedDieFields, type DieUse } from '@/utils/featureBlocks';
+import { MISS_HITS } from '@/utils/rules/effects/dice';
 import { withForetoldD20 } from '@/utils/foretold';
 import { dieRollsNone, extraD20Expression } from '@/utils/rules/fifthEdition';
 
@@ -50,6 +51,11 @@ export async function offTableDieRoll(characterId: string, use: DieUse, expressi
     if (!given) throw new Error('A d20 that counts as 20 is for a plain d20 test, not one with advantage or disadvantage');
     await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
     return { expression: given, purpose: `${purpose} (The d20 counts as 20: ${use.name})` };
+  }
+  if (use.do === 'hit') {
+    await api.spendFeatureDie(characterId, 'die', use.index, use.name, kind);
+    // No die is thrown: the attack was, and a d20 here could read as a critical hit.
+    return { expression: '0', purpose: `${purpose} (${MISS_HITS}: ${use.name})` };
   }
   if (use.do === 'reroll') {
     if (!extraD20Expression(expression)) throw new Error('A reroll is for a d20 test, with the d20 first');

@@ -37,7 +37,7 @@ import {
   type RiderDamage,
 } from '@/utils/rules/fifthEdition';
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
-import { dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
+import { MISS_HITS, dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
 import { holds, sheetStates, sheetTags } from '@/utils/rules/effects/evaluate';
 import { settleStates } from '@/utils/rules/effects/states';
 import type { Effect } from '@/utils/rules/effects/model';
@@ -186,7 +186,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   const plainD20 = FORETOLD_D20.test(expression.trim());
   const actions = dieChoices(sheet, kind, 'own').flatMap((c): DieRow[] => {
     if (c.problem || (c.action.do === 'set20' && !plainD20) || (c.action.do === 'reroll' && extraD20Expression(expression) === null)) return [];
-    const text = c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? rerollText(c.action) : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
+    const text = c.action.do === 'hit' ? MISS_HITS : c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? rerollText(c.action) : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({

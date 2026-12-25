@@ -49,12 +49,15 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Channel Divinity: Sacred Weapon (Oath of Devotion, 3rd level): for 1 minute the Charisma modifier (at least +1) on attack rolls with
   // one weapon, not on its damage. Over early where the paladin falls unconscious; the use of Channel Divinity is that feature's.
   // The library lists it only as "Channel Divinity", so the oath at 3rd level gives it too.
-  // shortcut: every weapon attack gets it, not only the imbued weapon's, and the player ends it when the weapon is let go; name the weapon once an effect can.
+  // The weapon marked for it (`sacredWeapon`) alone, which is magical meanwhile; every weapon while none is marked. It ends as the marked weapon is let go (services/weaponStates.ts). Its light is the table's.
   'subclass:oath of devotion:channel divinity: sacred weapon': {
     effects: [{
       name: 'Sacred Weapon', source: { kind: 'feature', name: 'Sacred Weapon' }, tone: 'beneficial',
       state: { key: 'sacred-weapon', duration: { rounds: 10 }, ends: ['unconscious'] },
-      modifiers: (['attack.melee', 'attack.ranged'] as const).map((target) => ({ kind: 'bonus' as const, target, amount: { ability: 'cha' as const, min: 1 }, when: ['state:sacred-weapon' as const] })),
+      modifiers: [
+        ...(['attack.melee', 'attack.ranged'] as const).map((target) => ({ kind: 'bonus' as const, target, amount: { ability: 'cha' as const, min: 1 }, onWeapon: 'sacredWeapon' as const, when: ['state:sacred-weapon' as const] })),
+        { kind: 'magicStrikes', onWeapon: 'sacredWeapon', when: ['state:sacred-weapon'] },
+      ],
     }],
   },
   // Aura of Devotion (Oath of Devotion, 7th level): the paladin and friendly creatures within 10 feet (30 from 18th) can't be charmed,
@@ -96,9 +99,17 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
     effects: [{ name: 'Dragon Wings', source: { kind: 'feature', name: 'Dragon Wings' }, modifiers: [{ kind: 'set', target: 'speed.fly', value: 0, asWalk: true, when: ['noBodyArmor'] }] }],
   },
   // Elemental Affinity (Draconic Bloodline, 6th level): the Charisma modifier on one damage roll of a spell of the ancestry's damage type.
-  // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The resistance it can buy with a sorcery point is the player's to add.
+  // The type is read from a listed "Dragon Ancestor (Red)" or "Elemental Affinity (Fire)"; without one the bonus is not counted. The sorcery
+  // point that buys resistance to that type for 1 hour is spent on the counter; the state is switched on as Rage is.
   'subclass:draconic bloodline:elemental affinity': {
-    effects: [{ name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, type: 'ancestry' } }] }],
+    effects: [{
+      name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, tone: 'beneficial',
+      state: { key: 'elemental-affinity', duration: { rounds: 600 } },
+      modifiers: [
+        { kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, type: 'ancestry' } },
+        { kind: 'resist', damage: [], ofAncestry: true, level: 'resistance', when: ['state:elemental-affinity'] },
+      ],
+    }],
   },
   // Potent Cantrip (School of Evocation, 6th level): a creature that makes its save against any cantrip of the wizard takes half its damage, "but suffers no additional effect".
   'subclass:school of evocation:potent cantrip': {

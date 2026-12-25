@@ -16,7 +16,7 @@ import { EditionSchema } from './librarySources';
 import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
-import { TokenElevationSchema, TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
+import { TokenElevationSchema, TokenHpSchema, TokenObjectSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
 import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS, SceneConditionsSchema } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
@@ -262,6 +262,8 @@ export const ImportTokenSchema = z.object({
   truesightRadius: TokenSightRadiusSchema.nullable().optional().catch(undefined),
   seesInvisible: z.boolean().optional().catch(undefined),
   ignoresMagicalDarkness: z.boolean().optional().catch(undefined),
+  // Mistwarden, 2026-12-25. What an object is made of; one that is not well formed is left off.
+  object: TokenObjectSchema.nullable().optional().catch(undefined),
 }).strip();
 
 // ── Fog ─────────────────────────────────────────────────────────────────────

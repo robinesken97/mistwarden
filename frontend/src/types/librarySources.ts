@@ -120,6 +120,9 @@ export interface RuleParams {
   playersPushFreely?: boolean;
   castInForm?: boolean;
   waterCombat?: boolean;
+  instantDeath?: boolean;
+  materialComponents?: 'off' | 'costly' | 'all';
+  coinWeight?: boolean;
   areaHit?: 'touch' | 'centre';
   lineHit?: 'centre' | 'third' | 'quarter' | 'touch';
 }

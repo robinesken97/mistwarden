@@ -31,6 +31,14 @@
  *   for what a cast already made goes on doing and the druid's Beast Spells.
  * - waterCombat: what water does to a weapon attack (SRD 5.1 "Underwater
  *   Combat", rules/worldRules.ts underwaterAttack) is suggested. On (SRD).
+ * - instantDeath: damage that takes a character to 0 hit points with at least
+ *   its hit point maximum left over, or as much at 0, kills it (SRD 5.1 "Instant
+ *   Death", effects/relentless.ts killsOutright). Off, the DM decides.
+ * - materialComponents: what a cast asks of the caster's inventory
+ *   (rules/spellComponents.ts): nothing (`off`), priced and consumed materials
+ *   (`costly`) or every material (`all`, the SRD).
+ * - coinWeight: fifty coins weigh a pound (SRD 5.1 "Coinage"). Off, coins weigh
+ *   nothing. Counts only where weight does (Campaign.trackEncumbrance).
  * - areaHit: who is in a spell's area (utils/areaGeometry.ts areaHitFor).
  *   `touch`: a square is hit when the area covers any part of it, a creature
  *   when any square it stands on is (a line counts each square's centre,
@@ -52,6 +60,8 @@
  * ---------------------------------------------------------------------------
  */
 
+import type { ComponentMode } from './spellComponents';
+
 export const REST_VARIANTS = ['normal', 'gritty', 'epic'] as const;
 export type RestVariant = (typeof REST_VARIANTS)[number];
 export const LONG_REST_HEALINGS = ['full', 'slow'] as const;
@@ -64,6 +74,8 @@ export const AREA_HITS = ['touch', 'centre'] as const;
 export type AreaHitRule = (typeof AREA_HITS)[number];
 export const LINE_HITS = ['centre', 'third', 'quarter', 'touch'] as const;
 export type LineHitRule = (typeof LINE_HITS)[number];
+
+export const MATERIAL_COMPONENTS = ['off', 'costly', 'all'] as const satisfies readonly ComponentMode[];
 
 export interface TableRules {
   restVariant: RestVariant;
@@ -81,6 +93,12 @@ export interface TableRules {
   castInForm: boolean;
   /** True: an attack under water has its disadvantage or its miss suggested (SRD). */
   waterCombat: boolean;
+  /** True: damage with the hit point maximum left over at 0 kills a character (SRD). */
+  instantDeath: boolean;
+  /** Which material components a cast asks for. */
+  materialComponents: ComponentMode;
+  /** True: coins count in the carried weight (SRD). */
+  coinWeight: boolean;
   /** Who is in a spell's area: any square touched (`touch`), or the centre of the whole footprint (`centre`). */
   areaHit: AreaHitRule;
   /** Under `areaHit: touch`, which squares a line counts: by their centre, a third or a quarter covered, or any part. */
@@ -89,7 +107,8 @@ export interface TableRules {
 
 export const TABLE_RULE_DEFAULTS: Readonly<TableRules> = {
   restVariant: 'normal', longRestHealing: 'full', levelUpHp: 'choose', freeFeatAtLevel1: false, multiclassMinimums: true, encumbrance: 'simple',
-  unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true, areaHit: 'touch', lineHit: 'centre',
+  unseenKillFeatures: true, playersPushFreely: false, castInForm: false, waterCombat: true,
+  instantDeath: false, materialComponents: 'off', coinWeight: false, areaHit: 'touch', lineHit: 'centre',
 };
 export const TABLE_RULE_KEYS = Object.keys(TABLE_RULE_DEFAULTS) as readonly (keyof TableRules)[];
 
@@ -108,6 +127,9 @@ export function tableRulesOf(stored: unknown): TableRules {
   if (typeof map.playersPushFreely === 'boolean') out.playersPushFreely = map.playersPushFreely;
   if (typeof map.castInForm === 'boolean') out.castInForm = map.castInForm;
   if (typeof map.waterCombat === 'boolean') out.waterCombat = map.waterCombat;
+  if (typeof map.instantDeath === 'boolean') out.instantDeath = map.instantDeath;
+  if ((MATERIAL_COMPONENTS as readonly unknown[]).includes(map.materialComponents)) out.materialComponents = map.materialComponents as ComponentMode;
+  if (typeof map.coinWeight === 'boolean') out.coinWeight = map.coinWeight;
   if ((AREA_HITS as readonly unknown[]).includes(map.areaHit)) out.areaHit = map.areaHit as AreaHitRule;
   if ((LINE_HITS as readonly unknown[]).includes(map.lineHit)) out.lineHit = map.lineHit as LineHitRule;
   return out;
@@ -232,10 +254,23 @@ export const HEAVY_PER_STRENGTH = 10;
 /** Feet the speed drops at each level. */
 export const LOAD_SPEED_PENALTY: Readonly<Record<LoadLevel, number>> = { light: 0, encumbered: 10, heavy: 20 };
 
-/** The weight an inventory adds up to: an item with no weight counts nothing, one with no quantity is one, one used up (0) nothing. */
-export function carriedWeight(inventory: unknown): number {
-  if (!Array.isArray(inventory)) return 0;
-  return inventory.reduce((sum: number, raw) => {
+/** SRD 5.1, "Coinage": fifty coins, of whatever metal, weigh a pound. */
+export const COINS_PER_POUND = 50;
+
+/** The weight of a sheet's coins (its `currency`, a count for each metal), in pounds. */
+export function coinsWeight(currency: unknown): number {
+  const counts = currency && typeof currency === 'object' && !Array.isArray(currency) ? Object.values(currency) : [];
+  return counts.reduce((sum: number, n) => sum + (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0), 0) / COINS_PER_POUND;
+}
+
+/** What the coins add to the carried weight under the campaign's rule. */
+type CoinRule = Partial<Pick<TableRules, 'coinWeight'>>;
+
+/** The weight an inventory adds up to: an item with no weight counts nothing, one with no quantity is one, one used up (0) nothing. With `rules.coinWeight` the coins of `currency` count too. */
+export function carriedWeight(inventory: unknown, rules: CoinRule = {}, currency?: unknown): number {
+  const coins = rules.coinWeight ? coinsWeight(currency) : 0;
+  if (!Array.isArray(inventory)) return coins;
+  return coins + inventory.reduce((sum: number, raw) => {
     const row = raw && typeof raw === 'object' ? (raw as { weight?: unknown; quantity?: unknown }) : {};
     const weight = typeof row.weight === 'number' && Number.isFinite(row.weight) && row.weight > 0 ? row.weight : 0;
     const quantity = typeof row.quantity === 'number' && Number.isFinite(row.quantity) && row.quantity >= 0 ? row.quantity : 1;
@@ -253,13 +288,13 @@ export function loadLevel(weight: number, strengthScore: number): LoadLevel {
 
 /**
  * The feet a load takes off the speed: nothing unless the table plays the variant and tracks weight.
- * `tracks` is Campaign.trackEncumbrance.
+ * `tracks` is Campaign.trackEncumbrance, `currency` the sheet's coins.
  */
-export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, inventory: unknown, strengthScore: number): number {
-  return rules.encumbrance === 'variant' && tracks ? LOAD_SPEED_PENALTY[loadLevel(carriedWeight(inventory), strengthScore)] : 0;
+export function loadSpeedPenalty(rules: Pick<TableRules, 'encumbrance'> & CoinRule, tracks: boolean, inventory: unknown, strengthScore: number, currency?: unknown): number {
+  return rules.encumbrance === 'variant' && tracks ? LOAD_SPEED_PENALTY[loadLevel(carriedWeight(inventory, rules, currency), strengthScore)] : 0;
 }
 
 /** Whether the load gives disadvantage on Strength, Dexterity and Constitution checks, attacks and saves (heavily encumbered, variant only). */
-export function heavyLoad(rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, inventory: unknown, strengthScore: number): boolean {
-  return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory), strengthScore) === 'heavy';
+export function heavyLoad(rules: Pick<TableRules, 'encumbrance'> & CoinRule, tracks: boolean, inventory: unknown, strengthScore: number, currency?: unknown): boolean {
+  return rules.encumbrance === 'variant' && tracks && loadLevel(carriedWeight(inventory, rules, currency), strengthScore) === 'heavy';
 }

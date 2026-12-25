@@ -170,7 +170,7 @@ describe('ErrorBoundary', () => {
 });
 
 describe('ErrorBoundary offline', () => {
-  it('does not reload while offline and offers the manual Reload Page button', async () => {
+  it('does not reload while offline and offers the manual Reload page button', async () => {
     const { render, screen } = await import('@testing-library/react');
     const { default: ErrorBoundary } = await import('@/components/common/ErrorBoundary');
     const reload = vi.fn();
@@ -185,7 +185,7 @@ describe('ErrorBoundary offline', () => {
       expect(reload).not.toHaveBeenCalled();
       expect(window.sessionStorage.getItem(STALE_CHUNK_RELOAD_KEY)).toBeNull();
       expect(screen.getByText(/you are offline/)).toBeTruthy();
-      screen.getByRole('button', { name: /Reload Page/ }).click();
+      screen.getByRole('button', { name: /Reload page/ }).click();
       expect(reload).toHaveBeenCalledTimes(1);
     } finally {
       quiet.mockRestore();

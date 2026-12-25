@@ -255,6 +255,8 @@ export interface CombatTarget {
    * everyone else as any other success (combatEventView.ts): that it was left out would tell what it is.
    */
   leftOut?: (typeof SAVE_LEFT_OUT)[number];
+  /** GMs only: the hit on it was made to knock out (`knockOut` of the request), which a character's hit points read as the damage lands. */
+  knockOut?: true;
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
   traitsNotRolled?: string[];
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
@@ -379,6 +381,10 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** A hit whose damage is still to be rolled: it waits for `combat.damage` (CombatDamageAnswer) or the GM's `combat.resolve`. */
   awaitsDamage?: true;
+  /** Server only: what a missed attack would have dealt, kept where its attacker's sheet can turn the miss into a hit (Stroke of Luck; services/combatEvents.ts missToHit), or a reaction made a hit that waited for its damage a miss. */
+  missed?: CombatHit;
+  /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
+  missedDown?: true;
   /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
   hit?: CombatHit;
   /** GM only: what was added to the damage after the hit. */
