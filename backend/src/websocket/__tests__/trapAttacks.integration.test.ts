@@ -218,13 +218,13 @@ describe('an attack roll', () => {
   });
 
   it('proposes in suggest, and rolls nothing in manual', async () => {
-    const id = await blade();
+    const id = await blade({ magical: false });
     await setMode('suggest');
     const card = await fire(id, 'goblin');
     dice(pick(0, 1), d(20, 15), d(8, 4));
     await resolve(card);
     await until(() => dealt().length === 1, 'the proposal');
-    expect(dealt()[0]).toMatchObject({ mode: 'suggest', amount: 9, applied: false, damageType: null });
+    expect(dealt()[0]).toMatchObject({ mode: 'suggest', amount: 9, applied: false, damageType: null, magical: false });
     expect(await hpOf('goblin')).toBe(60);
     await setMode('manual');
     const rolls = await prisma.diceRoll.count({ where: { campaignId } });

@@ -235,6 +235,8 @@ export interface AreaDamageEvent {
   condition?: EffectCondition;
   /** A trap's damage part by part, where it has two or a save leaves one of them otherwise; `damageType` is then null where they differ, and `amount` (absent in `manual`) what each comes to. */
   parts?: Array<{ dice: string; type: DamageType | null; onSave?: DamageOnSave; amount?: number }>;
+  /** Only where a trap's damage is not magical, for the DM who applies it (`suggest`, `manual`); any other's is. */
+  magical?: false;
 }
 
 /**

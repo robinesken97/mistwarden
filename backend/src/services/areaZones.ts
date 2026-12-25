@@ -493,6 +493,8 @@ export interface AreaDamageEvent {
   condition?: EffectCondition;
   /** A trap's damage part by part, where it has two or a save leaves one of them otherwise; `damageType` is then null where they differ, and `amount` (absent in `manual`) what each comes to. */
   parts?: Array<{ dice: string; type: DamageType | null; onSave?: DamageOnSave; amount?: number }>;
+  /** Only where a trap's damage is not magical, for the DM who applies it (`suggest`, `manual`); any other's is. */
+  magical?: false;
 }
 
 /** The save DC of an area: its own, else the followed character's for the area's spell; a condition's, else its caster's. */
@@ -613,7 +615,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const gives = condition && !held ? condition : null;
   const base: AreaDamageEvent = {
     areaId: area.id, mapId: area.mapId, tokenId: token.id, ...(row.targetCharacterId && { characterId: row.targetCharacterId }),
-    name, when, mode, dice: rolls ?? '', damageType: type, ...partsTold(), ...(ability && { save: { ability, dc } }), applied: false, ...(gives && { condition: gives }),
+    name, when, mode, dice: rolls ?? '', damageType: type, ...partsTold(), ...(ability && { save: { ability, dc } }), applied: false, ...(parts.length > 0 && area.magical === false && { magical: false as const }), ...(gives && { condition: gives }),
   };
   const owed = ability && `${ABILITY_LABELS[ability]} saving throw${dc === null ? ' against the spell save DC' : `, DC ${dc}`}`;
   const byHand = async () => {
