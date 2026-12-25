@@ -1818,6 +1818,14 @@ export function sheetClassLevels(data: unknown): ClassLevel[] {
   });
 }
 
+/** SRD 5.1, their tables: no spells at 1st level. */
+const CASTS_FROM_SECOND: ReadonlySet<string> = new Set(['paladin', 'ranger']);
+
+/** Whether a class of the sheet has no spells yet at its level: by the caster kind the sheet keeps for it (a `half-up` class casts from its 1st), else by its name. */
+export const castsNotYet = ({ name, level, casting }: ClassLevel): boolean => (casting
+  ? casting.casterKind !== 'pact' && !hasSpellcastingFeature({ kind: casting.casterKind, level }, '2014')
+  : level < 2 && CASTS_FROM_SECOND.has(name.trim().toLowerCase()));
+
 /** The levels the sheet has in a class, by name; 0 for none. */
 function levelIn(data: unknown, className: string): number {
   return sheetClassLevels(data).filter((c) => c.name.toLowerCase() === className).reduce((total, c) => total + c.level, 0);
@@ -2070,7 +2078,7 @@ export function srdArmorByName(name: string): ItemArmor | undefined {
  * SRD 5.1, "Preparing and Casting Spells" in each class: the number of spells
  * a prepared caster may prepare. Cleric and Druid: Wisdom modifier + class
  * level; Wizard: Intelligence modifier + wizard level; Paladin: Charisma
- * modifier + half the paladin level, rounded down. Each "(minimum of one
+ * modifier + half the paladin level, rounded down, from 2nd level. Each "(minimum of one
  * spell)". Domain, oath and other always-prepared spells "don't count against"
  * it, and a cantrip is never prepared. A class with a prepared count of its
  * own (ClassCasting) goes by that, whatever its name.
@@ -2130,10 +2138,10 @@ function preparedByClass(data: unknown, rule: PreparedRule & { name: string }, l
 export function fifthEditionPreparedMax(data: unknown, edition?: string): PreparedMax {
   const sheet = recOf(data);
   const classes = sheetClassLevels(data);
-  const prepared = classes.flatMap((c) => { const rule = preparedRule(c); return rule ? [{ ...c, rule }] : []; });
+  const prepared = classes.flatMap((c) => { const rule = castsNotYet(c) ? undefined : preparedRule(c); return rule ? [{ name: c.name, terms: preparedByClass(data, rule, c.level) }] : []; });
   const known = classes.some((c) => KNOWN_CASTERS.includes(c.name.toLowerCase()));
   const second = edition === '2024';
-  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.rule, c.level))) : null;
+  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => c.terms)) : null;
   const mode: StatMode = sheet.preparedMaxMode === 'manual' || !computed ? 'manual' : 'computed';
   const typed = typeof sheet.preparedMax === 'number' && Number.isFinite(sheet.preparedMax) ? sheet.preparedMax : undefined;
   // SRD 5.1 and 5.2, "Multiclassing", Spellcasting: "for each class individually, as if you were a single-classed member of that class".
@@ -2141,7 +2149,7 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   const byClass = computed && rows.some((r) => typeof r.class === 'string' && r.class.trim())
     ? prepared.map((c) => ({
       name: c.name,
-      max: sum(preparedByClass(data, c.rule, c.level)),
+      max: sum(c.terms),
       prepared: rows.filter((r) => typeof r.class === 'string' && r.class.trim().toLowerCase() === c.name.toLowerCase()
         && countsAsPrepared(r as { level: number; prepared?: boolean; alwaysPrepared?: boolean })).length,
     }))
@@ -2162,7 +2170,7 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
 export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
   if (edition === '2024') return true;
   const own = rowClass?.trim().toLowerCase();
-  const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data);
+  const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data).filter((c) => !castsNotYet(c));
   const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c.name.toLowerCase()));
   const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : classes;
   return from.length > 0 && from.every((c) => !!preparedRule(c));
