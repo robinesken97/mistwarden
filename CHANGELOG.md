@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the stat block editor)
+- The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
+
 ### Changed (one field style in the newer windows)
 - Ask for a check, Identify item, Curse, the weapon and target choice of an item in the inventory, and healing by a feature use the same framed fields and switches. Compare Stealth lists who notices whom as rows under each hiding creature.
 

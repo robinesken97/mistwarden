@@ -26,6 +26,7 @@ import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenIcon } from './map/tokenSymbols';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
+import type { StatSection } from './npc-stat-blocks/StatBlockEditor';
 import RemoveTokenDialog from './RemoveTokenDialog';
 import ConditionsGroup, { applyConditionChoices } from './npcEditor/Conditions';
 import EditorHead from './npcEditor/EditorHead';
@@ -145,6 +146,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
   const [statBlockDraft, setStatBlockDraft] = useState<{ value: NpcStatBlock | null } | null>(null);
   const statBlock = statBlockDraft ? statBlockDraft.value : ((current.statBlock as NpcStatBlock | null | undefined) ?? null);
   const [statOpen, setStatOpen] = useState<StatBlockOpen>(null);
+  const statSection = useState<StatSection>('stats');
   const editingStatBlock = statOpen === 'edit';
   // The library creature the token was placed from: its name stands in the stat block's row, and a token placed before
   // the library had a description shows its description, until it has its own.
@@ -508,7 +510,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 onLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) flushStatBlock(); }}
               >
                 {statBlock && (editingStatBlock ? (
-                  <StatBlockEditor statBlock={statBlock} onChange={handleStatBlockChange} gameSystem={campaignSystem} inheritedDescription={creature?.description} />
+                  <StatBlockEditor statBlock={statBlock} onChange={handleStatBlockChange} gameSystem={campaignSystem} inheritedDescription={creature?.description} sectionState={statSection} />
                 ) : (
                   <StatBlockViewer statBlock={statBlock} tokenName={current.name} gameSystem={campaignSystem} />
                 ))}

@@ -1,0 +1,33 @@
+// Added for Mistwarden on 2026-12-25.
+// What a creature's entry shows in a row, shared by the creature block and the stat block editor: its symbol and the
+// facts of its second line.
+
+import type { ReactNode } from 'react';
+import { Eye, ScrollText, ShieldCheck, Skull, Waves, Wind } from 'lucide-react';
+import { abilityCode } from '@/utils/libraryRowMeta';
+import { cn } from '@/utils/cn';
+import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import AbilityIcon from '@/components/ui/AbilityIcon';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
+import { ABILITY_OF, saveOf } from './model';
+
+/** The sketch's 18 px symbols within a line of parts: inline, so the part keeps its cap trim and stands 12 px under the name. */
+export const INLINE = cn('mr-1 inline-block size-4.5 text-ink-secondary', ICON_ON_CAPS_18);
+/** The sketch's arrow is narrower than the icon's box: it starts on the text line and its word follows closer. */
+export const REACH = cn(INLINE, '-ml-[0.09375rem] mr-[0.21875rem]');
+
+/** A creature's entries have no symbols of their own; an attack shows its weapon's. */
+export function entrySymbol(name: string, attack: boolean): ReactNode {
+  if (attack || /^multiattack\b/i.test(name)) return <SymbolGlyph src={attackGlyph(name, undefined, [], [], [])} />;
+  const Icon = /breath/i.test(name) ? Wind : /presence/i.test(name) ? Skull : /resistance/i.test(name) ? ShieldCheck : /amphibious/i.test(name) ? Waves : /^detect/i.test(name) ? Eye : ScrollText;
+  return <Icon aria-hidden="true" />;
+}
+
+/** "DC 18 DEX" with its symbols. */
+export function saveMark(save: NonNullable<ReturnType<typeof saveOf>>): ReactNode {
+  return (
+    <><ShieldCheck aria-hidden="true" className={cn(INLINE, '-ml-0.5 mr-[0.125rem]')} />DC {save.dc}
+      <AbilityIcon ability={ABILITY_OF[save.ability]} size={15} className={cn('mr-1.5 ml-1.5 inline-block text-ink-secondary', ICON_ON_CAPS_14)} />{abilityCode(ABILITY_OF[save.ability])}</>
+  );
+}
