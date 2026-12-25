@@ -99,7 +99,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
       {state.method === 'manual' && <p className={cn(PROSE, 'mt-3')}>Enter the scores your table agreed on.</p>}
       {state.method === 'roll' && (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <p className={cn(PROSE, 'mt-0 min-w-0 flex-1')}>Rolled: {rolls.join(', ')}. Give each score one of them.</p>
+          <p className={cn(PROSE, 'min-w-0 flex-1')}>Rolled: {rolls.join(', ')}. Give each score one of them.</p>
           <Button type="button" variant="soft" icon={Dices} onClick={onRoll} className="whitespace-nowrap">Roll again</Button>
         </div>
       )}
@@ -190,7 +190,7 @@ export function AbilitiesStep({ state, set, numbers, speciesName, speciesBase, s
             })}
           </div>
         )}
-        {numbers.flexibleAbilities && <p className={PROSE}>Your species places its bonuses freely: +2 and +1 to two scores, or +1 to three.</p>}
+        {numbers.flexibleAbilities && <p className={cn(PROSE, 'mt-4')}>Your species places its bonuses freely: +2 and +1 to two scores, or +1 to three.</p>}
         {/* Kept while on, so a custom origin set before a flexible subspecies was chosen can still be turned off. */}
         {(!numbers.flexibleAbilities || state.customOrigin) && (
           <SettingsRow label="Custom origin" hint="Place +2 and +1 where you like." className="mt-2">
@@ -248,7 +248,7 @@ function GrantOfferRows({ offer, onPick }: { offer: GrantOffer; onPick: (names: 
   }
   return (
     <div>
-      <p className={cn(PROSE, 'mt-0 mb-1')}>{offer.feature}, choose {offerLabel(offer)}, {offer.chosen.length} of {offer.count} chosen.</p>
+      <p className={cn(PROSE, 'mb-1')}>{offer.feature}, choose {offerLabel(offer)}, {offer.chosen.length} of {offer.count} chosen.</p>
       <div role="group" aria-label={label}>
         <ChoiceList>
           {offer.from.map((name) => <ChoiceRow key={name} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />)}
@@ -326,7 +326,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
     <>
       <RowGroup title="Languages">
         {fixedLanguages.length > 0 && <Marks>{fixedLanguages}</Marks>}
-        {fixedLanguages.length === 0 && free.length === 0 && <p className={cn(PROSE, 'mt-0')}>None yet.</p>}
+        {fixedLanguages.length === 0 && free.length === 0 && <p className={PROSE}>None yet.</p>}
         {shownFree.map(({ from, i }) => (
           <div key={i} className="mt-6">
             <EditorField label={`Free choice from ${from}`} htmlFor={`builder-language-${i}`}>
@@ -340,7 +340,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
         ))}
       </RowGroup>
       <RowGroup title="Tools and weapons">
-        <p className={cn(PROSE, 'mt-0')}>{tools.length ? tools.join(', ') : 'None yet.'}</p>
+        <p className={PROSE}>{tools.length ? tools.join(', ') : 'None yet.'}</p>
       </RowGroup>
       {offers.length > 0 && (
         <RowGroup title="Given by features">
@@ -380,10 +380,10 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
 
   return (
     <StepColumns aside={aside}>
-      <p className={cn(PROSE, 'mt-0')}>
+      <p className={PROSE}>
         {toPick ? `Pick ${toPick} from ${list}, ${picked} of ${toPick} picked. Any other skill can be added as an extra.` : 'Any skill can be added as an extra.'}
       </p>
-      <div role="group" aria-label="Skills" onKeyDown={moveFocus} className={TWO_COLUMNS}>
+      <div role="group" aria-label="Skills" onKeyDown={moveFocus} className={cn(TWO_COLUMNS, 'max-sm:mt-1')}>
         {[SKILL_GROUPS.slice(0, 3), SKILL_GROUPS.slice(3)].map((column, i) => (
           <div key={i}>
             {column.map(([ability, defs]) => (

@@ -76,7 +76,7 @@ export function EquipmentStep({ state, set, campaignId, prog, className, backgro
     <StepColumns aside={aside}>
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-6 lg:[&>.row-group>.group-head]:[--sub-above:1rem]">
         <div>
-          {lines.length === 0 && <p className={cn(PROSE, 'mt-0')}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
+          {lines.length === 0 && <p className={PROSE}>{className ? `${className} lists no starting equipment here. Add what you carry under More equipment.` : 'Choose a class for its starting equipment, or add items under More equipment.'}</p>}
           {lines.map((options, i) => {
             if (options.length === 1) return null;
             const chosen = Math.min(state.equipmentChoices[i] ?? 0, options.length - 1);
@@ -176,8 +176,8 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   const known = [row?.cantripsKnown ? `${row.cantripsKnown} cantrips known` : '', row?.spellsKnown ? `${row.spellsKnown} spells known` : '', highest ? `slots up to ${levelInWords(highest)}` : ''].filter(Boolean);
   const aside = (
     <>
-      {caster ? <p className={cn(PROSE, 'mt-0')}>{known.join(', ')}. A check takes a pick back.</p>
-        : <p className={cn(PROSE, 'mt-0')}>{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
+      {caster ? <p className={PROSE}>{known.join(', ')}. A check takes a pick back.</p>
+        : <p className={PROSE}>{className ? `Not needed: ${className} casts no spells at level ${classLevel}. Spells from elsewhere can still be added.` : 'No class chosen. Spells can still be added.'}</p>}
       <RowGroup title="Add spells">
         <BlockRows>
           <Ruled><AddRow label="From the Spell Library" onClick={() => setBefore(state.spells)} /></Ruled>
@@ -199,7 +199,7 @@ export function SpellsStep({ state, set, campaignId, prog, className, edition, l
   );
   return (
     <StepColumns aside={aside}>
-      {state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0) && <p className={cn(PROSE, 'mt-0')}>None chosen yet.</p>}
+      {state.spells.length === 0 && !lessons.some((l) => lessonSpells(l, state).length > 0) && <p className={PROSE}>None chosen yet.</p>}
       {lessons.flatMap((l) => lessonSpells(l, state)
         .filter((t) => state.spells.some((s) => s.name.trim().toLowerCase() === t.name.trim().toLowerCase()))
         .map((t) => <p key={`${l.key}:${t.name}`} className="text-sm leading-5 text-warning-ink">{l.feature} teaches {t.name} already. It counts there, so choose another for the class.</p>))}
@@ -237,8 +237,8 @@ export function DetailsStep({ state, set, campaignId, picture, onPicture, summar
           {summary.map((g) => <div key={g.key} data-row-item=""><Row lead={g.lead} title={g.title} line={g.text} /></div>)}
         </BlockRows>
       )}
-      {!summary.length && <p className={cn(PROSE, 'mt-0')}>Nothing chosen yet: a blank sheet with this name.</p>}
-      <p className={PROSE}>Everything stays editable on the sheet afterwards.</p>
+      {!summary.length && <p className={PROSE}>Nothing chosen yet: a blank sheet with this name.</p>}
+      <p className={cn(PROSE, 'mt-4')}>Everything stays editable on the sheet afterwards.</p>
     </RowGroup>
   );
   return (

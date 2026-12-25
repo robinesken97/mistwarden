@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-08.
 /** The abilities step's improvements and feats: one slot per Ability Score Improvement of the class up to the chosen level, the species' feats and extra feats. */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { PickerDialog, pickerSubtitle } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { SymbolGlyph } from '@/components/campaign/OptionIcon';
@@ -23,7 +23,9 @@ import { featStanding } from '@/utils/featPrerequisite';
 import { SHORT } from './originSteps';
 import { AddRow, PROSE } from './lists';
 
-const MODES: Array<[Improvement['mode'], string]> = [['one', '+2 to one score'], ['two', '+1 to two scores'], ['feat', 'A feat instead']];
+// Where the sketch's words would take a second line (a phone, two columns on an iPad), the last word goes.
+const more = (word: string) => <span className="@max-[29rem]:hidden">{word}</span>;
+const MODES: Array<[Improvement['mode'], ReactNode]> = [['one', <>+2 to one {more('score')}</>], ['two', <>+1 to two {more('scores')}</>], ['feat', <>A feat {more('instead')}</>]];
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const DONE_QUERY = { isLoading: false, isError: false, error: null };
@@ -150,7 +152,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
     return (
       <div key={level} role="group" aria-label={`Level ${level}`} className="flex flex-col gap-6">
         {/* One slot needs no caption of its own: the group head names the class and its level. */}
-        <ChoiceSegments label={`Level ${level}`} hideLabel={levels.length === 1} wraps options={modes} value={chosen.mode} onChange={(mode) => change({ mode })} />
+        <ChoiceSegments label={`Level ${level}`} className="@container" hideLabel={levels.length === 1} wraps options={modes} value={chosen.mode} onChange={(mode) => change({ mode })} />
         {chosen.mode === 'feat' ? featField('Feat', chosen.feat, (feat) => change({ feat }))
           : chosen.mode === 'one' ? abilitySelect(0, '+2', '+2 to', '+2 to')
             : <div className="fields-mid field-row grid grid-cols-2 gap-2">{abilitySelect(0, '+1', '+1 to', 'first +1 to')}{abilitySelect(1, '+1', 'and +1 to', 'second +1 to')}</div>}
@@ -165,9 +167,9 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, facts, feat
 
   return (
     <RowGroup title="Improvements and feats" count={state.cls ? `${state.cls.name} ${state.cls.level}` : undefined}>
-      {note && <p className={cn(PROSE, 'mt-0')}>{note}</p>}
-      {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={PROSE}>Your species gives a feat: add it as an extra feat.</p>}
-      <div className="flex flex-col gap-6 [&:not(:first-child)]:mt-6">
+      {note && <p className={PROSE}>{note}</p>}
+      {!numbers.featChoices && numbers.traits.some((t) => /(^|: )feat$/i.test(t)) && <p className={cn(PROSE, 'mt-4')}>Your species gives a feat: add it as an extra feat.</p>}
+      <div className="flex flex-col gap-6 [&:not(:first-child,.group-head+*)]:mt-6">
         {Array.from({ length: numbers.featChoices ?? 0 }, (_, i) => (
           <div key={`s${i}`} role="group" aria-label={`Species feat ${i + 1}`} className="flex flex-col gap-3">
             {featField('Species feat', state.speciesFeats[i] ?? null, (f) => setSpecies(i, f))}

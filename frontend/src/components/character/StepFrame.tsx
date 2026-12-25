@@ -63,8 +63,9 @@ const FADE = '[mask-image:linear-gradient(#000_calc(100%_-_32px),transparent)] m
 function Column({ children }: { children: ReactNode }) {
   const { ref, more } = useScrollMore<HTMLDivElement>(undefined, 'y', 8);
   return (
-    // A head that opens the column stands 28 px under the line above, the column's own 16 counted.
-    <div ref={ref} className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem]', (more === 'end' || more === 'both') && FADE)}>
+    // A head or note that opens the column stands 28 px under the line above, the column's own 16 counted.
+    // A head after an add row (phone, stacked columns) has 16 px over it, as sketched: the row's own 12 are under its ring.
+    <div ref={ref} className={cn('min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 -mx-3 pt-4 pb-4 [&>.row-group:first-child>.group-head]:[--sub-above:1rem] [&>:first-child_.row-group:first-child>.group-head]:[--sub-above:1rem] [&_.row-group:has(>button:last-child)+.row-group>.group-head]:[--sub-above:0.75rem] sm:[&>p:first-child]:mt-3 sm:[&>:first-child>p:first-child]:mt-3', (more === 'end' || more === 'both') && FADE)}>
       {children}
     </div>
   );
@@ -148,16 +149,16 @@ export default function StepFrame({ title, icon, steps, index, marks, open = {},
             <TitleTile icon={icon} className="rounded-lg max-sm:hidden" />
             <div className="flex min-w-0 flex-1 flex-col gap-3">
               <h1 className={cn(CAP, CARD_TITLE_CLASS, 'leading-5')}>{title}</h1>
-              <p data-facts className="flex min-w-0 items-center overflow-hidden text-sm leading-5 whitespace-nowrap text-ink-muted">
+              <p data-facts className="flex min-w-0 items-center overflow-x-clip text-sm leading-5 whitespace-nowrap text-ink-muted">
                 {facts.map((fact, i) => (
-                  <span key={i} className={cn(CAP, 'overflow-hidden text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2', i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
+                  <span key={i} className={cn(CAP, 'overflow-x-clip text-ellipsis', i > 0 && 'sm:ml-2 sm:border-l sm:border-hairline sm:pl-2', i !== phoneFact && 'max-sm:hidden')}>{fact}</span>
                 ))}
               </p>
             </div>
-            <Button type="button" variant="soft" className="!px-2 -my-0.5 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
+            <Button type="button" variant="soft" className="!px-2 sm:hidden" aria-expanded={stepsOpen} aria-label="Steps" onClick={() => setStepsOpen((o) => !o)}>
               <List className="size-4" aria-hidden="true" /><span className={CAP}>Steps</span>
             </Button>
-            <div className="-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
+            <div className="sm:-my-0.5 flex shrink-0 items-center gap-3 sm:gap-3.5">
               {onDraft && <Button type="button" variant="soft-ghost" className="max-sm:hidden" disabled={busy} onClick={onDraft}>Save as draft</Button>}
               {onDraft && <IconButton ghost size="hit" icon={MoreHorizontal} label="More" aria-haspopup="menu" aria-expanded={menuOpen} className="sm:hidden [&>svg]:size-5" onClick={() => setMenuOpen((o) => !o)} />}
               <IconButton ghost size="hit" icon={X} label="Close" disabled={busy} onClick={onClose} className="-mr-[2px] sm:-mr-[7px] [&>svg]:size-5" />

@@ -15,13 +15,14 @@ import { cn } from '@/utils/cn';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 
 /** A running line of a step: 14/20 in the second ink, 16 px of ink under what stands above it. */
-export const PROSE = 'mt-4 text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
+export const PROSE = 'text-sm leading-5 text-ink-secondary [text-box:trim-both_cap_alphabetic]';
 
 /** No hairline on an opened row, nor under it. */
 export const AROUND_OPEN = '[&>[data-open]>:first-child]:border-t-0 [&>[data-open]+*>:first-child]:border-t-0';
 
 /** The opened row and what stands under it: the lighter surface with the lilac edge, past the text line. */
-export const OPENED = '-mx-2 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]';
+// First under a head its surface keeps 8 px to the word.
+export const OPENED = '-mx-2 first:mt-1 rounded-xl bg-fill-on px-2 pb-3 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_45%,transparent)]';
 
 /** A row that is pressed. Spread, as Row's props name no `type`. */
 export const BUTTON_ROW = { as: 'button', type: 'button' } as const;
@@ -61,8 +62,9 @@ export function ChoiceRow({ lead, title, line, selected, onClick, onDoubleClick,
 /** A dashed ring with a plus, and what it adds. */
 export function AddRow({ label, onClick, expanded }: { label: string; onClick: () => void; expanded?: boolean }) {
   return (
+    // Directly under a group head its 12 px of row air are not added to the head's 16.
     <button type="button" onClick={onClick} aria-expanded={expanded}
-      className="flex min-h-16 w-full items-center gap-3 text-left font-semibold text-ink-secondary hover:text-ink focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand">
+      className="flex min-h-16 w-full items-center gap-3 text-left text-sm font-semibold text-ink-secondary hover:text-ink focus-visible:rounded-lg focus-visible:outline-2 focus-visible:outline-brand [.group-head+&]:-mt-3 [.group-head+*>&:first-child]:-mt-3">
       <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-ink/22"><Plus className="size-5" /></span>
       <span className={CAP}>{label}</span>
     </button>

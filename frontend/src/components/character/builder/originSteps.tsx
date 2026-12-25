@@ -122,7 +122,7 @@ function ChooseColumn({ noun, plural, group, search, onSearch, count, own, onOwn
 
 /** What is chosen, beside the list; nothing chosen says what to do. */
 const Detail = ({ label, empty, children }: { label: string; empty: string; children: ReactNode }) => (
-  <aside aria-label={label} className="flex flex-col gap-4">
+  <aside aria-label={label} className="flex flex-col gap-4 [&>.row-group>.group-head]:[--sub-above:1rem]">
     {children || <p className="text-sm text-ink-muted">{empty}</p>}
   </aside>
 );

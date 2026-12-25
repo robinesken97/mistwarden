@@ -183,7 +183,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
         open={{ 4: open.skills, 6: open.spells }} facts={facts} phoneFact={0} onStep={go} onNext={next} onSkip={skip}
         finish="Create character" finishing="Creating" busy={saving} onDraft={() => void create()} onClose={close}>
         {loadProblem ? <p role="alert" className="pt-4 text-sm text-danger-ink">{loadProblem}</p>
-          : loading ? <p className={PROSE}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
+          : loading ? <p className={cn(PROSE, 'mt-4')}>Loading the {campaign ? 'campaign' : 'library'}&apos;s options.</p>
             : (
               <>
                 {step.id === 'species' && <SpeciesStep state={state} set={set} species={speciesRows} />}
@@ -211,7 +211,7 @@ export default function CharacterBuilder({ campaign, join = true, onClose, onCre
               <Button type="button" variant="soft" onClick={() => setLeaving(false)}>Keep editing</Button>
             </div>
           )}>
-          <p className={cn(PROSE, 'mt-0')}>{state.name.trim() || 'This character'} is not saved. A draft keeps your choices for later.</p>
+          <p className={PROSE}>{state.name.trim() || 'This character'} is not saved. A draft keeps your choices for later.</p>
         </Modal>
       )}
     </>
