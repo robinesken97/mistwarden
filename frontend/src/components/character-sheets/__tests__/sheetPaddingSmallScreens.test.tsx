@@ -10,7 +10,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import type { Character } from '@/types';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
 import { HorrorD100CharacterView } from '../horror-d100/HorrorD100CharacterView';
