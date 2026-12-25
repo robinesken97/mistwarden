@@ -17,10 +17,10 @@ import { cn } from '@/utils/cn';
 import { said, hitDie } from './model';
 
 /** The library's creature this token was placed from: its description and where it comes from. */
-function useLibraryCreature(token: Token) {
+function useLibraryCreature(token?: Token) {
   const campaignId = useOptionalCampaign()?.campaign?.id;
   const [found, setFound] = useState<{ id: string; description?: string; source?: string } | null>(null);
-  const id = token.creatureTemplateId;
+  const id = token?.creatureTemplateId;
   useEffect(() => {
     if (!id || !campaignId) return;
     let stale = false;
@@ -39,12 +39,13 @@ const SYMBOL = 'size-3.5 shrink-0 [stroke-width:1.6] [&_*]:[vector-effect:non-sc
 /** Text in 20 px line boxes, measured by ink as the sketch: the half leading takes no room over or under it. */
 const TRIMMED = 'my-[calc((1cap-1.25rem)/2)] text-sm leading-5';
 
-export default function InfoTab({ token, statBlock }: { token: Token; statBlock: NpcStatBlock }) {
+/** Without a `token` it is the library's creature itself; its source is the opened row's to say. */
+export default function InfoTab({ token, statBlock }: { token?: Token; statBlock: NpcStatBlock }) {
   const library = useLibraryCreature(token);
   // The token's own text wins over the library's.
   const description = said(statBlock.description ?? library?.description);
   // The stat block's own notes and the token's, the same text once.
-  const notes = [...new Set([said(statBlock.notes), said(token.notes ?? undefined)])].filter(Boolean).join('\n\n');
+  const notes = [...new Set([said(statBlock.notes), said(token?.notes ?? undefined)])].filter(Boolean).join('\n\n');
   const facts = [
     { label: 'Alignment', icon: <Scale className={SYMBOL} aria-hidden="true" />, value: said(statBlock.alignment) },
     { label: 'Armor', icon: <Shield className={SYMBOL} aria-hidden="true" />, value: said(statBlock.armorDescription) },

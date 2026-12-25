@@ -12,7 +12,7 @@
 // (a right click, a long press, the context menu key, a row's own "...").
 // ============================================
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, useImperativeHandle, type Ref } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { moveFocus, type MenuItem, type MenuSubmenu } from '@/components/ui/menu';
@@ -54,13 +54,15 @@ interface ScenesMenuProps {
   subCaption?: string;
   /** The action sheet's title; `label` by default. */
   sheetTitle?: string;
+  /** The menu's own button, for a caller that hands focus back to it. */
+  buttonRef?: Ref<HTMLButtonElement>;
   /** Drawn before the action sheet's title, such as what the menu is on. */
   sheetLead?: ReactNode;
   /** The popover as the app's other open menus draw it (MenuPanel): 264 px, rows of 32 with 16 px words. */
   asPanel?: boolean;
 }
 
-export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, sheetLead, asPanel, opened: given, onClose }: ScenesMenuProps) {
+export default function ScenesMenu({ label, items, buttonClassName, children, title, align = 'right', caption, subCaption, sheetTitle, sheetLead, asPanel, opened: given, onClose, buttonRef }: ScenesMenuProps) {
   const compact = useCompactLayout();
   const coarse = useCoarsePointer();
   const sheet = compact || coarse;
@@ -71,6 +73,7 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  useImperativeHandle(buttonRef, () => button.current!);
   const subList = useRef<HTMLDivElement>(null);
   // With `opened` the menu mounts as it opens: this is read before its first row takes the focus.
   const [hadFocus] = useState(() => document.activeElement as HTMLElement | null);
@@ -201,15 +204,15 @@ export default function ScenesMenu({ label, items, buttonClassName, children, ti
                 if (e.key === 'ArrowLeft') { e.preventDefault(); setSub(null); list.current?.querySelector<HTMLElement>('[aria-expanded="true"]')?.focus(); }
               }}
               style={{
-                width: MENU_W,
-                left: at.left + MENU_W + 4 + MENU_W > window.innerWidth ? Math.max(8, at.left - MENU_W - 4) : at.left + MENU_W + 4,
+                width,
+                left: at.left + 2 * width + 4 > window.innerWidth ? Math.max(8, at.left - width - 4) : at.left + width + 4,
                 top: Math.max(8, sub.top),
               }}
-              className={cn(LIST, LIST_LOOK)}
+              className={cn(LIST, asPanel ? PANEL_LIST_LOOK : LIST_LOOK)}
             >
               <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{subCaption ?? sub.item.label}</div>
               {sub.item.children.map((choice) => (
-                <button key={choice.id} type="button" role="menuitem" onClick={() => run(choice.run)} className={cn(ROW, ROW_SIZE)}>
+                <button key={choice.id} type="button" role="menuitem" onClick={() => run(choice.run)} className={cn(ROW, asPanel ? PANEL_ROW_SIZE : ROW_SIZE)}>
                   <span className="flex-1 truncate">{choice.label}</span>
                 </button>
               ))}

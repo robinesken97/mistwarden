@@ -15,6 +15,13 @@ import '@/styles/note-markdown.css';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Clock, Hand, Hourglass, Pencil, Ruler, Sparkles, Trash2, type LucideIcon } from 'lucide-react';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
+import SheetRow, { type SheetDetails } from '@/components/sheet/SheetRow';
+import { ringOf, SpellSymbol } from '@/components/sheet/tab-spells/SpellLine';
+import { markOf, type SpellsRow } from '@/components/sheet/tab-spells/model';
+import { RowGroup } from '@/components/ui/Row';
+import ScenesMenu from './ScenesMenu';
+import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
@@ -27,11 +34,10 @@ import CheckChip from '@/components/ui/CheckChip';
 import NoticeText from '@/components/common/NoticeText';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 import { areaInWords, levelInWords, spellRangeKind, spellScope, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
-import { fromSources, LEVEL_WORDS, SCHOOL_WORDS, sortLibrary, spellLine, spellSource, spellSymbol, spellType } from '@/utils/libraryRowContent';
-import LibraryRow, { FilterSelect, LibrarySortButton, SourceFilter, SourceHint, useLibraryColumns, useLibrarySort } from './LibraryRow';
-import { SymbolDisc } from './TokenSymbol';
+import { fromSources, itemSourceTitle, rangeInBrief, sortLibrary } from '@/utils/libraryRowContent';
+import { FilterSelect, LibrarySortSelect, SourceFilter, useLibrarySort, useLibrarySources } from './LibraryRow';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
 import type { SpellInput, SpellSummary } from '@/types/spells';
 import { cn } from '@/utils/cn';
@@ -45,7 +51,6 @@ interface SpellLibraryProps {
 const LEVELS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SHAPE_LABELS: Record<AreaShape, string> = { sphere: 'Circle', cylinder: 'Cylinder', cone: 'Cone', line: 'Line', cube: 'Cube' };
 export const ROW = 'touch-target min-h-11 w-full flex items-center gap-2 px-4 py-2 text-left hover:bg-moss-green/5 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand';
-const SMALL_ACTION = 'touch-target inline-flex items-center gap-1 text-xs text-brand-ink hover:underline transition-colors';
 
 /** The form's state: text fields as typed, numbers as text until saved. */
 interface Draft {
@@ -109,10 +114,11 @@ function SpellLibraryContent() {
   const [sources, setSources] = useState<string[]>([]);
   /** 'touch', 'ranged', or '' for all (Self spells show only there). */
   const [range, setRange] = useState('');
-  const [sort, nextSort] = useLibrarySort('spells');
+  const [sort, , pickSort] = useLibrarySort('spells');
   const [openId, setOpenId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [deleteArmed, setDeleteArmed] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<SpellSummary | null>(null);
+  const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -124,10 +130,6 @@ function SpellLibraryContent() {
 
   const spells = useMemo(() => spellsQuery.data ?? [], [spellsQuery.data]);
   // Every value the columns may show, so a search leaves them where they are.
-  const rowsRef = useLibraryColumns<HTMLDivElement>({
-    line2: [LEVEL_WORDS],
-    types: [...new Set([...SCHOOL_WORDS, ...spells.flatMap((s) => spellType(s.school)?.label ?? [])])],
-  });
   const shown = useMemo(() => {
     const wanted = search.trim().toLowerCase();
     return sortLibrary(spells.filter((s) =>
@@ -145,6 +147,8 @@ function SpellLibraryContent() {
   ] : [];
 
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);
+  // The menu also opens by right click, long press and key, on rows that show no "...".
+  const menuSpell = menu ? spells.find((s) => s.id === menu.key && mayEdit(s)) : undefined;
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
 
   async function run(action: () => Promise<string>) {
@@ -187,8 +191,7 @@ function SpellLibraryContent() {
   };
 
   const remove = (s: SpellSummary) => {
-    if (deleteArmed !== s.id) { setDeleteArmed(s.id); return; }
-    setDeleteArmed(null);
+    setDeleting(null);
     void run(async () => {
       if (spellScope(s) === 'instance') await api.deleteInstanceSpell(s.id); else await api.deleteCampaignSpell(campaignId!, s.id);
       return `Deleted ${s.name}.`;
@@ -215,75 +218,58 @@ function SpellLibraryContent() {
 
   return (
     <>
-      <SlideOverHeader icon={Sparkles} title="Spell Library" count={shown.length} countLabel={`${shown.length} spell${shown.length === 1 ? '' : 's'}`} />
+      <SlideOverHeader icon={Sparkles} title="Spell Library" />
 
-      {message && (
-        <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
-      )}
+      <LibraryStatus message={message} />
       {draft ? (
         <SpellForm draft={draft} setDraft={setDraft} onSubmit={save} busy={busy} isAdmin={isAdmin} isGM={isGM} />
       ) : (
         <>
-          <LibrarySearchRow
+          <LibrarySearch
             noun="spells"
             value={search}
             onChange={setSearch}
-            lead={<LibrarySortButton sort={sort} onNext={nextSort} value="level" />}
             add={isGM || isAdmin ? { label: 'New spell', run: () => setDraft({ ...EMPTY_DRAFT, scope: isGM ? 'campaign' : 'instance' }) } : undefined}
             imports={imports}
+            filters={(
+              <LibraryFilterRow>
+                <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
+                  <option value="">All levels</option>
+                  {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
+                </FilterSelect>
+                <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
+                  <option value="">All ranges</option>
+                  <option value="touch">Touch</option>
+                  <option value="ranged">Ranged</option>
+                </FilterSelect>
+                <SourceFilter sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
+              </LibraryFilterRow>
+            )}
           />
 
-          <LibraryScroll ref={scrollRef}>
-            <LibraryFilterRow>
-              <FilterSelect aria-label="Level" widest={['Level', 'Lv 9', 'Cantrip']} short={level === '' ? 'Level' : level === '0' ? 'Cantrip' : `Lv ${level}`} value={level} onChange={(e) => setLevel(e.target.value)}>
-                <option value="">All levels</option>
-                {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
-              </FilterSelect>
-              <FilterSelect aria-label="Range" widest={['Range', 'Touch', 'Ranged']} short={range === '' ? 'Range' : range === 'touch' ? 'Touch' : 'Ranged'} value={range} onChange={(e) => setRange(e.target.value)}>
-                <option value="">All ranges</option>
-                <option value="touch">Touch</option>
-                <option value="ranged">Ranged</option>
-              </FilterSelect>
-              <SourceFilter sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
-            </LibraryFilterRow>
-
-
-          <div ref={rowsRef} className="library-rows-typed">
-            {spellsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading spells...</p>}
-            {spellsQuery.isError && <p className="px-4 py-6 text-sm text-danger-ink">{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
+          <LibraryScroll ref={scrollRef} className={LIST_SCROLL}>
+            <div {...menuHandlers}>
+            {spellsQuery.isLoading && <p className={NONE}>Loading spells.</p>}
+            {spellsQuery.isError && <p className={cn(NONE, 'text-danger-ink')}>{apiErrorMessage(spellsQuery.error) ?? 'Could not load the spells.'}</p>}
             {spellsQuery.isSuccess && spells.length === 0 && (
-              <LibraryEmpty icon={Sparkles} title={isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'} />
+              <p className={NONE}>{isAdmin ? 'No spells yet. Import the SRD spells or add one of your own.' : 'No spells yet. An administrator can import the SRD spells.'}</p>
             )}
-            {spellsQuery.isSuccess && spells.length > 0 && shown.length === 0 && <LibraryEmpty icon={Sparkles} title="No spells match." />}
-            <ul>
-              {shown.map((s) => (
-                <LibraryRow
-                  key={s.id}
-                  name={s.name}
-                  source={spellSource(s)}
-                  type={spellType(s.school)}
-                  line={spellLine(s)}
-                  expanded={openId === s.id}
-                  onToggle={() => setOpenId(openId === s.id ? null : s.id)}
-                  symbol={<SymbolDisc {...spellSymbol(s)} className="size-10" />}
-                >
-                  {openId === s.id && campaignId && (
-                    <SpellDetails campaignId={campaignId} spell={s}>
-                      {mayEdit(s) && (
-                        <div className="flex gap-4">
-                          <button type="button" className={SMALL_ACTION} onClick={() => void edit(s)}><Pencil className="w-3 h-3" aria-hidden="true" /> Edit</button>
-                          <button type="button" className={cn(SMALL_ACTION, 'text-danger-ink hover:text-danger-ink')} onClick={() => remove(s)} onBlur={() => setDeleteArmed(null)} disabled={busy}>
-                            <Trash2 className="w-3 h-3" aria-hidden="true" /> {deleteArmed === s.id ? 'Tap again to delete' : 'Delete'}
-                          </button>
-                        </div>
-                      )}
-                      <SourceHint from={s} />
-                    </SpellDetails>
-                  )}
-                </LibraryRow>
-              ))}
-            </ul>
-          </div>
+            {spellsQuery.isSuccess && spells.length > 0 && shown.length === 0 && <p className={NONE}>No spells match.</p>}
+            {shown.length > 0 && (
+              <RowGroup as="div" title={search.trim() ? 'Results' : 'All spells'} count={shown.length} end={<LibrarySortSelect sort={sort} onPick={pickSort} value="Level" />}>
+                {shown.map((s) => (
+                  <SpellEntry
+                    key={s.id}
+                    campaignId={campaignId}
+                    spell={s}
+                    open={openId === s.id}
+                    onToggle={() => setOpenId(openId === s.id ? null : s.id)}
+                    more={mayEdit(s) ? <RowMore name={s.name} menuKey={s.id} open={menu?.key === s.id} onPress={toggleMenu} /> : undefined}
+                  />
+                ))}
+              </RowGroup>
+            )}
+            </div>
           {mayListSrd && (
             // The credit the SRD's CC BY 4.0 licence asks for wherever its material is shown: under the list it credits.
             <div className="space-y-1 px-4 py-2 border-t border-hairline">
@@ -294,7 +280,81 @@ function SpellLibraryContent() {
           </LibraryScroll>
         </>
       )}
+      {menu && menuSpell && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label={`More for ${menuSpell.name}`}
+          sheetTitle={menuSpell.name}
+          asPanel
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+          items={[
+            { kind: 'command', id: 'edit', label: 'Edit', icon: Pencil, run: () => void edit(menuSpell) },
+            { kind: 'separator', id: 'sep' },
+            { kind: 'command', id: 'delete', label: 'Delete', icon: Trash2, tone: 'danger', disabled: busy, run: () => setDeleting(menuSpell) },
+          ]}
+        />
+      )}
+      <ConfirmDialog
+        isOpen={deleting !== null}
+        title="Delete spell"
+        message={`Delete ${deleting?.name ?? ''}${deleting && spellScope(deleting) === 'instance' ? ' from every campaign on this server' : ' from this campaign'}? This cannot be undone.`}
+        confirmLabel="Delete"
+        variant="danger"
+        onConfirm={() => deleting && remove(deleting)}
+        onCancel={() => setDeleting(null)}
+      />
     </>
+  );
+}
+
+/** A listed spell: the sheet's row, ringed by what it does; opened it reads its description. */
+function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: string | null; spell: SpellSummary; open: boolean; onToggle: () => void; more?: ReactNode }) {
+  const full = useQuery({
+    queryKey: ['campaign-spell', campaignId, spell.id],
+    queryFn: () => api.getCampaignSpell(campaignId!, spell.id),
+    enabled: open && !!campaignId,
+  });
+  const { titles } = useLibrarySources(campaignId);
+  const source = spell.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(spell, titles);
+  const school = spell.school ? spell.school.charAt(0).toUpperCase() + spell.school.slice(1) : null;
+  const also = [spell.concentration && !/concentration/i.test(spell.duration ?? '') && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ');
+  const none = <span className="size-3.5" />;
+  const facts: NonNullable<SheetDetails['facts']> = [
+    ...SPELL_FACTS.flatMap(([label, Icon, read]) => { const value = read(spell); return value ? [{ icon: <Icon aria-hidden="true" />, label, value }] : []; }),
+    ...(also ? [{ icon: none, label: 'Also', value: also }] : []),
+    // The spell's map template (shape and look), the app's own setting, not a fact of the entry.
+    { icon: none, label: 'Map area', value: spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area' },
+  ];
+  const description = full.data?.description;
+  const higher = description ? higherLevelsText(description) : null;
+  const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
+  return (
+    <SheetRow
+      menuKey={spell.id}
+      symbol={<SpellSymbol row={{ spell, linked: spell } as unknown as SpellsRow} />}
+      tone={ringOf(spell)}
+      mark={markOf(spell.castingTime)}
+      title={spell.name}
+      // Opened, the facts below say the range.
+      parts={[levelInWords(spell.level), ...(school ? [school] : []), ...(open ? [] : [rangeInBrief(spell.range)])].filter(Boolean)}
+      trailing={open && more ? <OpenedRowActions>{more}</OpenedRowActions> : undefined}
+      open={open}
+      onToggle={onToggle}
+      details={{
+        facts,
+        actions: (
+          <>
+            {full.isLoading && <p>Loading description.</p>}
+            {description && <div className={prose} data-spell-description=""><Markdown>{higher ? withoutHigherLevels(description) : description}</Markdown></div>}
+            {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></>}
+            {full.data && description === null && <p>{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
+          </>
+        ),
+        source: source === 'SRD' ? 'SRD 5.1' : source === 'Campaign' ? 'This campaign' : source,
+      }}
+    />
   );
 }
 
@@ -304,7 +364,7 @@ function SpellLibraryContent() {
  * shortcut: the symbols are lucide icons the app already uses (Clock, Ruler, Hand, Hourglass), until Robin has picked them.
  */
 const SPELL_FACTS: ReadonlyArray<readonly [string, LucideIcon, (s: SpellSummary) => string | null | undefined]> = [
-  ['Casting time', Clock, (s) => s.castingTime], ['Range', Ruler, (s) => s.range], ['Components', Hand, (s) => s.components], ['Duration', Hourglass, (s) => s.duration],
+  ['Casting Time', Clock, (s) => s.castingTime], ['Range', Ruler, (s) => s.range], ['Components', Hand, (s) => s.components], ['Duration', Hourglass, (s) => s.duration],
 ];
 
 /** Whether SpellDetails leaves the higher-level paragraph of `description` out (its withoutHigherLevelText). */

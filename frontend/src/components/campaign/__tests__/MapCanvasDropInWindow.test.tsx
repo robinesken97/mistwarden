@@ -1,19 +1,17 @@
 /**
- * A drag inside a character sheet opened from a token is the sheet's.
+ * A drag inside a window opened from a token is the window's.
  *
  * The map takes a character dragged from the roster: its root accepts the
- * drag (dragover, with the copy cursor) and takes the drop. The sheet a
- * token's View Character Sheet opens, and its editor, are drawn on the body
- * but are React children of the map, and React's events reach a portal's
- * React parents, so a drag of text from one of the editor's boxes to another
- * showed the copy cursor and the drop put nothing in the box. The map now
+ * drag (dragover, with the copy cursor) and takes the drop. A window a token's
+ * menu opens is drawn on the body but is a React child of the map, and React's
+ * events reach a portal's React parents, so a drag of text from one box to
+ * another showed the copy cursor and the drop put nothing in the box. The map
  * takes only drags on its own element.
  *
- * The sheet here is a stand-in drawn on the body, as the real one is
- * (sheetShellsSmallScreens.test.tsx); jsdom inserts no dropped text, so what
- * is checked is that the map leaves the browser's own handling of the drag
- * alone (the events are not cancelled). The stand-ins for the page are those
- * of MapCanvasMenus.test.tsx.
+ * The window here, the roll picker's, is a stand-in drawn on the body; jsdom
+ * inserts no dropped text, so what is checked is that the map leaves the
+ * browser's own handling of the drag alone (the events are not cancelled).
+ * The stand-ins for the page are those of MapCanvasMenus.test.tsx.
  */
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
@@ -82,15 +80,9 @@ vi.mock('@/services/api', () => {
   const client = new Proxy({}, { get: (_target, prop: string) => h.api[prop] ?? vi.fn().mockResolvedValue({}) });
   return { api: client, default: client };
 });
-// The sheet, drawn on the body as the real one is, with a box to drop text in.
-vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
-  default: ({ character }: { character: { name: string } }) =>
-    createPortal(
-      <div role="dialog" aria-label={character.name}>
-        <input aria-label="Name" defaultValue={character.name} />
-      </div>,
-      document.body
-    ),
+// The window, drawn on the body as the real one is, with a box to drop text in.
+vi.mock('@/components/campaign/CharacterRollPicker', () => ({
+  default: () => createPortal(<div role="dialog" aria-label="Roll"><input aria-label="Name" /></div>, document.body),
 }));
 
 import MapCanvas from '../MapCanvas';
@@ -127,25 +119,24 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  h.api.getCharacter.mockReset().mockResolvedValue({ character: { id: 'char-alice', userId: 'alice', name: 'Brannoc', gameSystem: 'FIFTH_EDITION', data: {} } });
   h.api.addToken.mockReset().mockResolvedValue({ token: hero });
   act(() => { useGameStore.getState().clearGameState(); });
   h.set({ currentMap: map });
 });
 
-async function openSheetFromToken() {
+async function openWindowFromToken() {
   render(<MapCanvas />);
   act(() => { useGameStore.getState().setTokens([hero]); });
   fireEvent.contextMenu(surface(), { clientX: 2 * 50 + 10, clientY: 10 });
-  await act(async () => { fireEvent.click(screen.getByText('View Character Sheet')); });
-  return screen.findByRole('dialog', { name: 'Brannoc' });
+  await act(async () => { fireEvent.click(screen.getByText('Roll...')); });
+  return screen.findByRole('dialog', { name: 'Roll' });
 }
 
-describe('a drag in a character sheet opened from a token', () => {
-  it("is left to the sheet's box: the map neither accepts it nor takes the drop", async () => {
-    const sheet = await openSheetFromToken();
+describe('a drag in a window opened from a token', () => {
+  it("is left to the window's box: the map neither accepts it nor takes the drop", async () => {
+    const opened = await openWindowFromToken();
     const box = screen.getByRole('textbox', { name: 'Name' });
-    expect(document.querySelector('[role="application"]')).not.toContainElement(sheet);
+    expect(document.querySelector('[role="application"]')).not.toContainElement(opened);
 
     expect(dragAt(box, 'dragOver')).toBe(false);
     expect(dragAt(box, 'drop')).toBe(false);
@@ -153,7 +144,7 @@ describe('a drag in a character sheet opened from a token', () => {
   });
 
   it('leaves a drag on the map itself to the map, which accepts it', async () => {
-    await openSheetFromToken();
+    await openWindowFromToken();
     expect(dragAt(surface(), 'dragOver')).toBe(true);
     expect(dragAt(surface(), 'drop')).toBe(true);
   });

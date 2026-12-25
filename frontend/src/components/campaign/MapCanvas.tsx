@@ -39,7 +39,6 @@ import type {
   SpiritLayerToggledBroadcast,
   SpiritLayerTokenToggledBroadcast,
   VibeUpdatedBroadcast,
-  Character,
   MapPingedBroadcast,
 } from '@/types';
 import { GameSystem, TokenLayer, TokenType } from '@/types';
@@ -162,11 +161,11 @@ import { GRID_SWATCHES, GRID_WIDTHS, placeFreelyShown, RULER_COLOURS, shownRailC
 import { BesideRail, Binary, CardTabs, ColourGrid, GroupHeading, RailCard, Seg, Slider } from './map/cardParts';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { tokenCopyRequest, trueTokenSize, clampTokenPosition, copyController, mayPlaceFreely, snapStepOf } from '@/utils/tokenCopy';
-import { apiErrorMessage, errorSummary } from '@/utils/errors';
+import { apiErrorMessage } from '@/utils/errors';
 import { useRenderLoop, type MapLayer } from './map/useRenderLoop';
 import { applyViewport, clearLayer, drawSaved, effectiveDpr, resetLayer, sizeBackingStore } from './map/layerCanvas';
 import api from '@/services/api';
-import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
+import { openSheet } from '@/stores/openSheetStore';
 import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import RemoveTokenDialog from '@/components/campaign/RemoveTokenDialog';
@@ -583,10 +582,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The tokens Remove asks about, one dialog for all: the menu's on one, the bar's on a selection.
   const [removingTokens, setRemovingTokens] = useState<Token[]>([]);
   const [isMoveToMapLoading, setIsMoveToMapLoading] = useState(false);
-
-  // Character sheet viewer state
-  // The sheet opened from a token's menu, with the token it was opened from.
-  const [viewingSheet, setViewingSheet] = useState<{ character: Character; tokenId: string } | null>(null);
 
   // Roll picker (right-click token → Roll...). Carries the token as well as the
   // character because initiative belongs to the token on the map, not to the
@@ -4757,15 +4752,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const tokenMenuActions: TokenMenuActions = {
     teleport: (token) => { putRailCardsAway('teleport'); teleport.open(token.id); },
     push: (token) => setPushTokenId(token.id),
-    viewSheet: async (token) => {
-      if (!token.characterId) return;
-      try {
-        const { character } = await api.getCharacter(token.characterId);
-        setViewingSheet({ character, tokenId: token.id });
-      } catch (err) {
-        console.error('Failed to load character sheet:', errorSummary(err));
-        showToast(apiErrorMessage(err) || 'Could not open that character sheet.', 'error');
-      }
+    // Its rolls go out under this token's name, from this map: the GM's alone while the map is being prepared (SheetHost).
+    viewSheet: (token) => {
+      if (token.characterId) openSheet({ characterId: token.characterId, tokenId: token.id, mapId: currentMap?.id });
     },
     rollCharacter: (token) => {
       if (!token.characterId) return;
@@ -6671,25 +6660,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         if (!token) return null;
         const origins = tokens.filter((t) => t.type !== 'object' && t.layer === token.layer && (isGM || isOwnToken(t)));
         return <PushDialog token={token} mapId={currentMap.id} origins={origins} push={pushToken} onClose={() => setPushTokenId(null)} />;
-      })()}
-
-      {/* Character Sheet Viewer (opened from token context menu) */}
-      {viewingSheet && campaign && (() => {
-        const membership = campaign.memberships?.find((m) => m.userId === user?.id);
-        if (!membership) return null;
-        return (
-          <CharacterSheetViewerModal
-            character={viewingSheet.character}
-            campaignId={campaign.id}
-            membership={membership}
-            // Rolls from it reach the whole table, as from Roll... below,
-            // or the GM alone from a map being prepared.
-            publicName={characterRollPublicName(tokens.find((t) => t.id === viewingSheet.tokenId), user?.id)}
-            secretRolls={isPreparing}
-            rollToken={tokenRollFields(viewingSheet.tokenId, currentMap?.id)}
-            onClose={() => setViewingSheet(null)}
-          />
-        );
       })()}
 
       {/* Roll Picker (opened from token context menu) */}

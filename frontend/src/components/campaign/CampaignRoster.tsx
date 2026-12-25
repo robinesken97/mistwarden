@@ -28,7 +28,7 @@ import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } 
 import { Crown, Gamepad2, Eye, Edit, X, Dices, MapPin, GripVertical, ShieldPlus, LayoutGrid } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { hpInPlay, type CharacterHpInfo } from '@/utils/characterHp';
-import CharacterSheetViewerModal from '../character/CharacterSheetViewerModal';
+import { openSheet } from '@/stores/openSheetStore';
 import CharacterSheetEditorModal from '../character/CharacterSheetEditorModal';
 import GmCharacterOverviewModal from './GmCharacterOverviewModal';
 import Button from '@/components/ui/Button';
@@ -73,10 +73,8 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
   const [loading, setLoading] = useState(true);
   // The last load failed, so an empty list is not an empty campaign.
   const [loadFailed, setLoadFailed] = useState(false);
-  const [selectedCharacter, setSelectedCharacter] = useState<Character | null>(null);
   const [editorCharacter, setEditorCharacter] = useState<Character | null>(null);
   const [overviewOpen, setOverviewOpen] = useState(false);
-  const [_viewerLoading, setViewerLoading] = useState(false);
   // `opening` counts the menus opened, so each is a menu of its own, placed
   // at its point: a long-press on another row brings no mousedown to close
   // the one open.
@@ -153,23 +151,7 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
     };
   }, [socket, campaign?.id]);
 
-  // Handle character click - fetch full character and open viewer
-  const handleCharacterClick = async (characterId: string) => {
-    try {
-      setViewerLoading(true);
-      const { character } = await api.getCharacter(characterId);
-      setSelectedCharacter(character);
-    } catch (error) {
-      showToast(apiErrorMessage(error) || 'Could not open that character sheet.', 'error');
-    } finally {
-      setViewerLoading(false);
-    }
-  };
-
-  // Close character viewer
-  const handleCloseViewer = () => {
-    setSelectedCharacter(null);
-  };
+  const handleCharacterClick = (characterId: string) => openSheet({ characterId });
 
   // Get user's membership in campaign
   const userMembership = campaign?.memberships?.find(m => m.userId === user?.id);
@@ -195,9 +177,9 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
   };
 
   // Handle context menu actions
-  const handleViewCharacterSheet = async () => {
+  const handleViewCharacterSheet = () => {
     if (contextMenu) {
-      await handleCharacterClick(contextMenu.characterId);
+      handleCharacterClick(contextMenu.characterId);
     }
   };
 
@@ -442,17 +424,6 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
       )}
     </div>
 
-      {/* Character Viewer Modal */}
-      {selectedCharacter && userMembership && campaign && (
-        <CharacterSheetViewerModal
-          character={selectedCharacter}
-          campaignId={campaign.id}
-          campaign={campaign}
-          membership={userMembership}
-          onClose={handleCloseViewer}
-        />
-      )}
-
       {/* GM Character Overview Modal */}
       {userRole === 'GM' && campaign && (
         <GmCharacterOverviewModal
@@ -465,7 +436,7 @@ export default function CampaignRoster({ onLeft }: { /** Told when the member ha
           onClose={() => setOverviewOpen(false)}
           onOpenCharacter={(characterId) => {
             setOverviewOpen(false);
-            void handleCharacterClick(characterId);
+            handleCharacterClick(characterId);
           }}
         />
       )}

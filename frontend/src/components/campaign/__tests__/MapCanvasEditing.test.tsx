@@ -568,8 +568,7 @@ describe("the token menu's Remove from Map", () => {
  * The token menu offers View Character Sheet only for a character of this
  * campaign, which every member may read. A token keeps its character when
  * the character leaves the campaign, and the item used to be offered for it
- * anyway: the refusal reached only the console, so the click did nothing.
- * A sheet that cannot be loaded now says why.
+ * anyway. A sheet that cannot be loaded says why (SheetHost.test.tsx).
  */
 describe("the token menu's View Character Sheet", () => {
   const aldra = (characterId: string) => ({
@@ -591,18 +590,11 @@ describe("the token menu's View Character Sheet", () => {
     expect(screen.queryByText('View Character Sheet')).not.toBeInTheDocument();
   });
 
-  it('is offered for a character of this campaign, and says why when the sheet cannot be loaded', async () => {
+  it('is offered for a character of this campaign', () => {
     h.set({ characters: [{ id: 'char-here', userId: 'player-1', name: 'Aldra' }] });
-    h.getCharacter.mockRejectedValue({
-      isAxiosError: true,
-      response: { status: 403, data: { error: 'Forbidden', message: 'You do not have permission to view this character' } },
-    });
     render(<MapCanvas />);
     openMenuOn(aldra('char-here'));
-    await act(async () => { fireEvent.click(screen.getByText('View Character Sheet')); });
-
-    expect(h.getCharacter).toHaveBeenCalledWith('char-here');
-    expect(await screen.findByText('You do not have permission to view this character')).toBeInTheDocument();
+    expect(screen.getByText('View Character Sheet')).toBeInTheDocument();
   });
 });
 

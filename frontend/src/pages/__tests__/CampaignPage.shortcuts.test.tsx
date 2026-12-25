@@ -46,6 +46,7 @@ const nothing = vi.hoisted(() => () => ({ default: () => null }));
 // The banner over a map being prepared: none here, no map is.
 vi.mock('@/components/campaign/PreparingBanner', nothing);
 vi.mock('@/components/campaign/CampaignInfo', () => ({ default: () => null, InvitePlayerButton: () => null }));
+vi.mock('@/components/sheet/SheetHost', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignRoster', nothing);
 vi.mock('@/components/campaign/AtmospherePlayer', nothing);
 vi.mock('@/components/campaign/TableRefusals', nothing);
@@ -73,8 +74,8 @@ describe('the keyboard shortcuts window on the campaign page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
 
     expect(shortcutsWindow()).not.toBeNull();
-    expect(screen.getByText('Move the selected token one square')).toBeInTheDocument();
-    expect(screen.queryByText('Undo the last wall change')).not.toBeInTheDocument();
+    expect(screen.getByText('Move the selected token one square.')).toBeInTheDocument();
+    expect(screen.queryByText('Undo the last wall change.')).not.toBeInTheDocument();
   });
 
   it("opens when the map hears ?, and closes again", async () => {

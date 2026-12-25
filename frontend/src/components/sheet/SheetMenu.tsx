@@ -12,6 +12,7 @@ import { placeByAnchor } from '@/components/ui/anchorPanel';
 import { moveFocus } from '@/components/ui/menu';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
+import { getModeLabels } from '@/utils/rollModes';
 import { INSPIRATION_MAX, inspirationCount } from '@/utils/inspiration';
 import type { HeadModel } from './model/head';
 import type { SheetCore } from './model/core';
@@ -37,6 +38,7 @@ interface Props {
   head: HeadModel;
   onWindow: (window: SheetWindow) => void;
   onOpenLarge?: () => void;
+  switchTo?: ReadonlyArray<{ name: string; run: () => void }>;
 }
 
 const CAP = '[text-box:trim-both_cap_alphabetic]';
@@ -45,10 +47,10 @@ const ROW = 'flex w-full cursor-pointer select-none items-center gap-2 rounded-l
   + ' disabled:cursor-default disabled:hover:bg-transparent';
 
 /** The menu's groups; an empty one is left out. */
-function groups({ props, core, head, onWindow, onOpenLarge }: Props): Entry[][] {
-  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable } = props;
+function groups({ props, core, head, onWindow, onOpenLarge, switchTo = [] }: Props): Entry[][] {
+  const { character, live, onLevelUp, levelUpDisabled, levelUpHint, onUndoLevelUp, onAdjustInspiration, inspirationAsPoints, advancement, onEdit, printable, rollMode = 'normal', onRollModeChange } = props;
   const { data } = core;
-  // In a form only Notes, Edit, Print and Open large: the rest is the own sheet's, which waits.
+  // In a form only Notes, Roll mode, Edit, Print and Open large: the rest is the own sheet's, which waits.
   const own = !core.held;
   const points = inspirationCount(data.inspiration);
   const give: Entry[] = !own || !onAdjustInspiration ? [] : inspirationAsPoints
@@ -74,7 +76,11 @@ function groups({ props, core, head, onWindow, onOpenLarge }: Props): Entry[][] 
     ...(printable ? [{ label: 'Print', href: `/characters/${character.id}/print` }] : []),
     ...(onOpenLarge ? [{ label: 'Open large', run: onOpenLarge }] : []),
   ];
-  return [[{ label: 'Notes', run: () => onWindow('notes') }], changes, numbers, sheet].filter((group) => group.length > 0);
+  const always: Entry[] = [
+    { label: 'Notes', run: () => onWindow('notes') },
+    ...(onRollModeChange ? [{ label: 'Roll mode', value: getModeLabels(character.gameSystem)[rollMode], run: () => onWindow('rollMode') }] : []),
+  ];
+  return [switchTo.map(({ name, run }) => ({ label: `Switch to ${name}`, run })), always, changes, numbers, sheet].filter((group) => group.length > 0);
 }
 
 export default function SheetMenu(props: Props) {

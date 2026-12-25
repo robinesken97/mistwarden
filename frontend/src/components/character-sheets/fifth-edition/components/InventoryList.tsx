@@ -160,9 +160,9 @@ const ChargesEditor: React.FC<{ name: string; index: number; uses: { max: number
   </div>
 );
 
-const MARK_NAMES: Record<WeaponMark, string> = { pactWeapon: 'Pact weapon', sacredWeapon: 'Sacred Weapon' };
+export const MARK_NAMES: Record<WeaponMark, string> = { pactWeapon: 'Pact weapon', sacredWeapon: 'Sacred Weapon' };
 /** Whether a row can be the weapon a feature names: a weapon, and for the pact weapon a melee one (SRD 5.1, Pact of the Blade). */
-function canCarryMark(item: InventoryItem, linked: ItemSummary | null, mark: WeaponMark): boolean {
+export function canCarryMark(item: InventoryItem, linked: ItemSummary | null, mark: WeaponMark): boolean {
   const stats = (linked ? libraryWeaponStats(linked) : undefined) ?? rowWeaponStats(item) ?? srdWeaponByName(item.name);
   return !!stats && (mark !== 'pactWeapon' || !stats.ranged);
 }
