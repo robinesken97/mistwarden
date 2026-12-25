@@ -126,14 +126,10 @@ describe("the GM's controls on a stat block card", () => {
     expect(row('Healing Touch')).toHaveTextContent('0 of 3 today');
   });
 
-  it('Multiattack has a button for each attack, and none for a step without a roll', async () => {
+  it('Multiattack says its attacks in its second line', async () => {
     open();
     await screen.findByRole('button', { name: 'Use: Fire Breath' });
-    const claws = within(row('Multiattack')).getAllByRole('button', { name: 'Claw' });
-    expect(claws).toHaveLength(2);
-    expect(screen.queryByText('Frightful Presence', { selector: 'span.text-ink-secondary' })).toBeNull();
-    fireEvent.click(claws[1]);
-    expect(onRoll.mock.calls.map(([t, e, p]) => [t.id, e, p])).toEqual([['dragon', '1d20+14', 'Claw Attack']]);
+    for (const step of ['Frightful Presence', '1 Bite', '2 Claws']) expect(row('Multiattack')).toHaveTextContent(step);
   });
 
   it("rolling the breath's damage spends it", async () => {

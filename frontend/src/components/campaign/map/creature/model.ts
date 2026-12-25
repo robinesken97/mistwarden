@@ -30,7 +30,11 @@ export function speedFacts(speed: string | undefined): Array<{ kind: SpeedKind; 
 export function reachParts(description: string): { reach?: string; range?: string } {
   const reach = /\breach (\d+) ?(?:ft|feet)/i.exec(description)?.[1];
   const range = /\brange (\d+(?:\/\d+)?) ?(?:ft|feet)/i.exec(description)?.[1];
-  return { ...(reach && { reach: `${reach} ft` }), ...(range && { range: `${range} ft` }) };
+  // An area or how far a presence reaches stands where a range would.
+  const area = /\b(\d+)-foot(?:-radius)?[ -](line|cone|cube|sphere)/i.exec(description);
+  const within = /\bwithin (\d+) (?:ft|feet)/i.exec(description)?.[1];
+  const far = range ? `${range} ft` : reach ? undefined : area ? `${area[1]} ft ${area[2]!.toLowerCase()}` : within ? `${within} ft` : undefined;
+  return { ...(reach && { reach: `${reach} ft` }), ...(far && { range: far }) };
 }
 
 export const ABILITY_OF: Record<AbilityKey, Ability> = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' };
