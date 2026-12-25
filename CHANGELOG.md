@@ -7,6 +7,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (creatures' traits that act by themselves)
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 
+### Added (the net and suffocating, server only)
+- A hit with a net restrains a creature of Large size or smaller, with the DC 10 Strength check to get free; the DM ends the effect when the net is cut (AC 10, 5 slashing damage). Huge and formless creatures are left alone.
+- The DM can mark a creature as out of breath. Its last rounds are counted and said at its turns, and then it drops to 0 hit points, by itself or by the DM's hand as the campaign's effects are set. No button for it yet.
+
 ### Fixed (attacks keep their weapon)
 - When the last antitoxin or a Spell Scroll is used up on the server, stored attacks of the items below it stay with their own item. Before, a club's attack could end up on the dagger, whose own attack then vanished.
 

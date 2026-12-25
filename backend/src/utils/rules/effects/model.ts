@@ -30,6 +30,7 @@
 import type { FeatureAttack } from './attacks';
 import type { BonusActionMove, BonusAttackHook, WeaponProperty } from './bonusAttacks';
 import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
+import type { CreatureSize } from '../targetContext';
 
 export type { AbilityKey };
 
@@ -512,6 +513,8 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit. `opportunity`: only an opportunity attack's.
  * `cost`: what another feature pays for it (Stunning Strike: 1 of Ki). Such a trigger is offered to the attacker after the hit,
  * where that feature has enough left, and happens and costs only on a yes.
+ * `maxSize`: nothing for a larger creature; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
+ * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
  */
 export interface Trigger {
   on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
@@ -524,6 +527,9 @@ export interface Trigger {
   melee?: true;
   opportunity?: true;
   cost?: FeatureCost;
+  maxSize?: CreatureSize;
+  needsForm?: true;
+  escape?: Effect['escape'];
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */
@@ -579,6 +585,8 @@ export interface Effect {
   onEnd?: Effect;
   /** Instances only: the row that times a character's form (Wild Shape, Polymorph); its end, by any path, ends the form (services/transform.ts). */
   form?: true;
+  /** Instances only, set by the server alone: the creature is out of breath, and drops to 0 hit points as the rounds run out (services/suffocating.ts). */
+  suffocating?: true;
   /** Definitions: the state this feature can switch on (states.ts stateEffect). */
   state?: FeatureState;
   /** Instances: the creature is in this state while the effect is on it. */

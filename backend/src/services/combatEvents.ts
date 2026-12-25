@@ -380,7 +380,7 @@ function creatureOf(token: Token, mapId: string): CombatCreature {
 }
 
 /** A token's sheet (5E, this campaign) and the table's effects on it; null for a creature without one. */
-export async function sheetOf(campaignId: string, token: Token): Promise<{ id: string; userId: string; npc: boolean | null; data: unknown } | null> {
+export async function sheetOf(campaignId: string, token: Pick<Token, 'characterId'>): Promise<{ id: string; userId: string; npc: boolean | null; data: unknown } | null> {
   if (!token.characterId) return null;
   const c = await prisma.character.findFirst({ where: { id: token.characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true } });
   return c && c.gameSystem === 'FIFTH_EDITION' ? { id: c.id, userId: c.userId, npc: c.npc, data: sheetAsRead(c.gameSystem, c.data) } : null;
@@ -422,7 +422,7 @@ export async function armorClassOf(campaignId: string, token: Token): Promise<nu
  * A target's hit points now: its sheet's, by the maximum in force and no higher than it, as the change itself counts them
  * (sheetHp.ts withinMaximum), with the form it is in (formHpOf); else its token's.
  */
-export async function hitPointsOf(campaignId: string, token: Token): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
+export async function hitPointsOf(campaignId: string, token: Pick<Token, 'characterId' | 'hp'>): Promise<{ hp: HitPoints; form: FormHitPoints | null } | null> {
   const sheet = await sheetOf(campaignId, token);
   if (sheet) {
     const bonus = (await hpMaxBonuses(prisma, campaignId, [{ id: sheet.id, gameSystem: 'FIFTH_EDITION', data: sheet.data }])).get(sheet.id)?.all ?? 0;

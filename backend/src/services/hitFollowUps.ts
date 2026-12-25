@@ -35,7 +35,9 @@ import { toJson } from '../utils/prisma-json';
 import { emitCharacterUpdated } from '../websocket/utils';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { FOLLOW_UPS_MAX, actionFollowUps, costText, missingPlainDamage, triggerFollowUps, type PlannedFollowUp } from '../utils/hitFollowUps';
-import { collectModifiers, collectTriggers, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, collectTriggers, type SourcedModifier, type SourcedTrigger } from '../utils/rules/effects/evaluate';
+import { SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
+import { isNet } from '../utils/rules/worldRules';
 import { critExpression } from '../utils/rules/effects/attacks';
 import { namedLeft } from '../utils/rules/effects/dice';
 import { damageByType, MAX_PARTS, type DamageRollPart } from '../utils/rules/effects/damageParts';
@@ -73,6 +75,14 @@ export async function attackerModifiers(campaignId: string, actor: Token | undef
   return collectModifiers({ sheet, applied: await heldBy(campaignId, actor), mind: formOf(sheet)?.mind });
 }
 
+/** A net's own trigger (srdFeatures.ts), for an attack named after one that no equipped row of the sheet answers to: thrown and put down, "+1 Net", a creature without a sheet. */
+const NET_TRIGGERS: SourcedTrigger[] = SRD_FEATURES['item:*:net'].effects!.map((e) => ({ source: e.source, effectName: e.name, trigger: e.trigger! }));
+/** Whether the sheet's net has its effects switched off. */
+const netSwitchedOff = (sheet: unknown): boolean => {
+  const { inventory } = (sheet ?? {}) as { inventory?: unknown };
+  return Array.isArray(inventory) && inventory.some((row) => typeof row?.name === 'string' && isNet(row.name) && row.effectsOff === true);
+};
+
 /** What may follow this event: a hit's from the actor's entry and its triggers, a save's from the entry that asked for it. A spell has its own effect: no entry then. */
 async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; melee?: boolean; opportunity?: boolean; entry?: string; spell: boolean; save?: Parameters<typeof actionFollowUps>[2] }): Promise<PlannedFollowUp[]> {
   const sheet = (await sheetOf(campaignId, actor))?.data;
@@ -81,6 +91,7 @@ async function plansOf(campaignId: string, actor: Token, by: { hit: boolean; mel
   const block = by.spell ? null : sheet ? (form && (await formCreatureOf(sheet))?.statBlock) : actor.statBlock;
   const entry = block ? actionFollowUps(block, by.entry, by.save ?? 'hit') : [];
   const triggers = by.hit ? triggerFollowUps(collectTriggers({ sheet, applied: await heldBy(campaignId, actor), mind: form?.mind }, 'hit'), sheet, by.spell ? undefined : by.entry, by.melee, by.opportunity) : [];
+  if (by.hit && !by.spell && entry.length === 0 && by.entry && isNet(by.entry) && !triggers.some((t) => t.name === 'Net') && !netSwitchedOff(sheet)) triggers.push(...triggerFollowUps(NET_TRIGGERS, sheet, undefined));
   return [...entry, ...triggers].slice(0, FOLLOW_UPS_MAX);
 }
 
@@ -104,7 +115,9 @@ const SIZE_ORDER: readonly CreatureSize[] = ['Tiny', 'Small', 'Medium', 'Large',
 async function fits(plan: PlannedFollowUp, event: CombatEvent, actor: Token, target: Token, sheet: unknown): Promise<boolean | 'size' | 'type'> {
   const { maxSize, targetFilter: who } = plan;
   const form = sheet ? await formCreatureOf(sheet) : null;
-  const block = (form?.statBlock ?? target.statBlock) as { creatureType?: unknown } | null | undefined;
+  const block = (form?.statBlock ?? target.statBlock) as { creatureType?: unknown; traits?: unknown } | null | undefined;
+  // "Formless" is no word of a stat block: the SRD's creatures without a form have the trait Amorphous.
+  if (plan.needsForm && (target.type === 'object' || (Array.isArray(block?.traits) && block.traits.some((t) => typeof t?.name === 'string' && /^\s*amorphous\b/i.test(t.name))))) return false;
   const line = String(form?.creatureType ?? block?.creatureType ?? '');
   if (maxSize) {
     const map = await prisma.map.findUnique({ where: { id: event.targets[0].creature.mapId } });

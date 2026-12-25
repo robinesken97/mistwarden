@@ -66,6 +66,8 @@ import type { AuthenticatedFields } from '../websocket/auth';
 import { clearEffectConditions, ENDED_ROW_SELECT, endsWithWork, setEffectConditions, type EndedRow } from './effectConditions';
 // A cycle (summons.ts imports this file), used at call time only.
 import { isSummonClock } from './summons';
+// As above.
+import { isSuffocating } from './suffocating';
 import { readControl, takeControl } from './effectControl';
 import { canHoldTokens } from './permissions';
 import { holdOwnerCreates } from '../utils/ownerLimit';
@@ -310,7 +312,7 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const sourceKnown = sourceKnownTo(row, viewer, seen, owners);
     // Help's `source.id` is the ally's token (services/turnEconomy.ts): named only to who is sent it.
     const allyHidden = effect.source.name === 'Help' && !!effect.source.id && !seen.tokenIds.has(effect.source.id);
-    const canEnd = player && !byArea && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
+    const canEnd = player && !byArea && !isSuffocating(row) && (mine || owns(row.sourceCharacterId) || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
     const { hooks: _hooks, trigger: _trigger, markTargetId, spellLevel, escape, ...shown } = effect;
     // The DC of an escape: their own creature's, else as any target number.
     const escapeTold = !!escape && (levels.numbers || owns(row.targetCharacterId) || (!!row.targetTokenId && seen.controlled.has(row.targetTokenId)));
@@ -844,8 +846,8 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   if (!row) return refuse('Effect not found');
   const effect = readEffects([row.effect])?.[0];
   if (effect?.source.kind === 'area' && !(member.role === 'GM' && readConditionSource(effect.source.id))) return refuse('It ends when the creature leaves the area, or the area ends');
-  // The clock of a summoned creature takes its token with it (services/summons.ts): the DM's alone, whoever controls the creature.
-  if (!(await mayEnd(member, row)) || (member.role !== 'GM' && isSummonClock(row))) return refuse('You cannot end that effect');
+  // The clock of a summoned creature takes its token with it (services/summons.ts): the DM's alone, whoever controls the creature. So is who can breathe (services/suffocating.ts).
+  if (!(await mayEnd(member, row)) || (member.role !== 'GM' && (isSummonClock(row) || isSuffocating(row)))) return refuse('You cannot end that effect');
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);
   if (count > 0) await clearEffectConditions([row]);

@@ -368,6 +368,9 @@ const trigger = z.object({
   melee: z.literal(true).optional(),
   opportunity: z.literal(true).optional(),
   cost: fromReader(readFeatureCost, 'feature cost').optional(),
+  maxSize: z.enum(['Tiny', 'Small', 'Medium', 'Large', 'Huge', 'Gargantuan']).optional(),
+  needsForm: z.literal(true).optional(),
+  escape: z.object({ dc: whole(1, 40), ability: abilityKey.optional() }).strict().optional(),
 });
 
 /** The most characters one effect may take as JSON, so a sheet cannot grow without bound through its effects. */
