@@ -67,7 +67,7 @@ interface Shared {
   foretold: TabProps['props']['foretold'];
   onSetUses: TabProps['props']['onSetFeatureUses'];
   poolActions?: FeaturePoolActions;
-  onHealByHand?: ((index: number) => void) | undefined;
+  onHealByHand?: ((index: number, icon: ReactElement) => void) | undefined;
   choices?: SheetChoices;
   spellcasting: TabProps['data']['spellcasting'];
   openRow: TabProps['openRow'];
@@ -122,7 +122,7 @@ function FeatureRow({ feature, index, group, pool, gift, pooledAbove, campaignId
   const ownHeal = onHealByHand ? featureHealOf(data, feature) : undefined;
   if (ownHeal?.dice && ownHeal.to === 'self') {
     const off = !ownHeal.cost && spentOut;
-    control = { node: <SheetRowButton disabled={off} aria-label={`Use ${feature.name}`} onClick={() => onHealByHand!(index)}>Use</SheetRowButton>, part: off ? 'No uses left' : undefined };
+    control = { node: <SheetRowButton disabled={off} aria-label={`Use ${feature.name}`} onClick={() => onHealByHand!(index, glyph)}>Use</SheetRowButton>, part: off ? 'No uses left' : undefined };
   } else if (points && poolActions && isSorcery(feature.name)) {
     control = { node: <span className="block w-18"><SlotMenu view={points} spellcasting={spellcasting} actions={poolActions} /></span> };
   } else if (choice) {

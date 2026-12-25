@@ -236,7 +236,7 @@ function CharacterNotices({ characterId, userId, isGm }: { characterId: string; 
     local: realDice && shown && data ? {
       roll: async ({ dc }) => {
         const { expression, purpose } = concentrationSaveRoll(data, 'normal', shown.gameSystem);
-        const total = await asked.total(expression, purpose);
+        const total = await asked.total(expression, purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
         if (total === null) return null;
         const passed = total >= dc;
         const ends = !passed && mode === 'auto';

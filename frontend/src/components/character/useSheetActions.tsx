@@ -13,7 +13,15 @@
  */
 
 import type { HitDieRoll } from '@/utils/hitDice';
-import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useRef, useState, type Dispatch, type ReactElement, type SetStateAction } from 'react';
+import { Heart } from 'lucide-react';
+import { SymbolGlyph } from '@/components/campaign/OptionIcon';
+import { DieIcon } from '@/components/ui';
+import StateIcon from '@/components/ui/StateIcon';
+import type { AskLook } from '@/components/sheet/useAskRoll';
+import { carriedGlyph } from '@/utils/libraryRowContent';
+import { choiceSymbol } from '@/utils/optionIcons';
+import { dieForExpression } from '@/utils/rollFormula';
 import { useToast } from '@/contexts/ToastContext';
 import { api } from '@/services/api';
 import type { Campaign, Character, CharacterHpUpdateEvent, InspirationEffect } from '@/types';
@@ -68,7 +76,6 @@ import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useAttackTarget } from '../character-sheets/fifth-edition/components/AttacksList';
 import { castsThisTurn, castTurnKey, DISPEL_MAGIC, noteCast, noteDispelCast, spellTurnWarning } from '@/utils/spellTurn';
 import { collectSheetFeatures } from '@/utils/featureEntries';
-import { formulaValue } from '@/utils/rules/effects/formula';
 import { featureHealOf, healExpression, healSpent } from '@/utils/rules/effects/heal';
 import { hitDieHealing } from '@/utils/rules/effects/rest';
 import { equipChangeOf, equipFootOf } from '@/utils/equipChange';
@@ -99,7 +106,7 @@ export interface SheetActionsOptions {
   /** Rolls at the table (or the page's own log) and gives the total; null when it was not made or not heard. Omitted where the sheet cannot roll. */
   rollTotal?: (expression: string, purpose: string, damageParts?: DamageRollPart[]) => Promise<number | null>;
   /** Real dice: the player's own total for a roll the sheet acts on; null where they cancel. */
-  askTotal?: (expression: string, purpose: string) => Promise<number | null>;
+  askTotal?: (expression: string, purpose: string, look: AskLook) => Promise<number | null>;
   /**
    * Rolls a d20 test with foretold d20 `value` as its d20 (utils/foretold.ts) and spends the value, both checked by the server (at a table in the
    * roll itself, elsewhere by `POST /characters/:id/foretold/spend` before the page rolls); true when it was spent and rolled, false when not. Omitted where the sheet cannot roll.
@@ -399,7 +406,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   /** The total of a roll the log names, or null where nothing can be rolled. */
   const rolled = (...given: Parameters<NonNullable<typeof rollTotal>>) => (rollTotal ? rollTotal(...given).catch(() => null) : Promise.resolve(null));
   /** A total the sheet acts on: with real dice asked for, else rolled. */
-  const needed = (expression: string, purpose: string) => (askTotal ? askTotal(expression, purpose) : rolled(expression, purpose));
+  const needed = (expression: string, purpose: string, look: AskLook) => (askTotal ? askTotal(expression, purpose, look) : rolled(expression, purpose));
 
   // Foretold d20s (utils/foretold.ts). The server spends a value, under the character's row lock; the sheet shows it gone at once.
   const foretelling = foretoldFeature(sheetNow);
@@ -545,7 +552,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
         // damage that cannot be saved does not count the use either. By hand, only said.
         const selfDice = request.overchannel ? overchannelSelfDamage(castLevel, overchannelBefore) : null;
         if (request.overchannel && counts) {
-          const selfTotal = selfDice ? await needed(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`) : null;
+          const selfTotal = selfDice ? await needed(selfDice, `${OVERCHANNEL} (necrotic, to the caster)`, { title: OVERCHANNEL, icon: <SymbolGlyph src={choiceSymbol('wizard').src} /> }) : null;
           const untyped = { type: undefined, applied: inForce, rule: exhaustionRule };
           const byServer = hpByServer();
           const hurt = byServer ? 0 : selfTotal ?? 0;
@@ -592,7 +599,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     local: {
       roll: (rollTotal || askTotal) && (async (save) => {
         const inMode = concentrationSaveRoll(sheetNow, rollMode, character.gameSystem);
-        const total = await needed(inMode.expression, inMode.purpose);
+        const total = await needed(inMode.expression, inMode.purpose, { title: 'Concentration', icon: <StateIcon name="concentrating" size={20} /> });
         if (total === null) return null;
         const passed = total >= save.dc;
         const ends = !passed && concentrationRule === 'auto';
@@ -622,7 +629,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     const purpose = `${name}${n > 1 ? `, ${n} charges` : ''}${row?.useRollType ? ` (${row.useRollType})` : ''}`;
     void (async () => {
       // With real dice only a total the sheet acts on is asked for, and before anything is spent: Cancel leaves the potion.
-      const typed = askTotal && expression && (row!.heals || verb === 'drinks') ? await askTotal(expression, purpose) : undefined;
+      const typed = askTotal && expression && (row!.heals || verb === 'drinks')
+        ? await askTotal(expression, purpose, { title: `${name}${n > 1 ? `, ${n} charges` : ''}`, icon: <SymbolGlyph src={carriedGlyph(row!)} /> }) : undefined;
       if (typed === null) return;
       const done = spend ? await move(change, 'The item could not be saved.') : true;
       if (!done || !row) return;
@@ -641,14 +649,13 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
   };
 
   // Real dice: the server throws a heal's dice and takes none typed, so one's own is asked here and written with the sheet.
-  const healByHand = async (index: number) => {
+  const healByHand = async (index: number, icon: ReactElement) => {
     const entry = collectSheetFeatures(sheetNow)[index];
     const heal = entry && featureHealOf(sheetNow, entry);
     if (!heal?.dice || !askTotal || deadToHealing()) return;
     if (inForm) return setSheetProblem('A creature in that form does not have its own features.');
-    const flat = heal.amount === undefined ? 0 : formulaValue(heal.amount, sheetNow);
-    const expression = healExpression({ ...heal, amount: undefined }, sheetNow)!;
-    const total = await askTotal(expression, flat ? `${entry.name}, +${flat} added` : entry.name);
+    const expression = healExpression(heal, sheetNow)!;
+    const total = await askTotal(expression, entry.name, { icon });
     if (total === null) return;
     const done = await move((sheet) => {
       const after = healSpent(collectSheetFeatures(sheet), index, heal, 1, sheet);
@@ -658,9 +665,9 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     }, 'The use could not be saved.');
     if (!done) return;
     if (combatant && campaign?.automation?.standardActions !== 'manual') void socket?.setEconomy({ tokenId: combatant.tokenId, patch: { [heal.action]: true } }).then((answer) => { if (!answer.ok) setSheetProblem(answer.error); });
-    const { sent, regained } = await regain(total + flat);
-    if (sent === 'refused') setPendingHeal({ item: entry.name, amount: total + flat });
-    else if (sent === 'taken') await say(lineText('uses', entry.name, `healed ${regained}`, rollText(healExpression(heal, sheetNow)!, total + flat)));
+    const { sent, regained } = await regain(total);
+    if (sent === 'refused') setPendingHeal({ item: entry.name, amount: total });
+    else if (sent === 'taken') await say(lineText('uses', entry.name, `healed ${regained}`, rollText(expression, total)));
   };
 
   const addEffectByHand = (name: string, until: HandEffectUntil) => {
@@ -714,7 +721,7 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     ...(table.materialComponents !== 'off' && { materials: { asked: table.materialComponents, rule: effectsRule, dm: isGm } }),
     recordRiders: (uses) => move((sheet) => recordRiderUses(sheet, uses), 'The spell slot could not be saved.'),
     resetRider: (name, turn) => void move((sheet) => resetRiderUse(sheet, name, turn), 'The sheet could not be saved.'),
-    healByHand: askTotal ? (index) => void healByHand(index) : undefined,
+    healByHand: askTotal ? (index, icon) => void healByHand(index, icon) : undefined,
     takeBackRider: (id, pool) => void move((sheet) => takeBackRiderUse(sheet, id, pool), 'The spell slot could not be given back.'),
     concentrationMode: concentrationRule,
     effectAsks: (request) => !!socket && effectsRule === 'suggest' && !!effectOf(request),
@@ -811,7 +818,8 @@ export function useSheetActions({ character, setCharacter, campaign, canEdit, is
     onSpendHitDie: spendHitDie ?? (hitDiceBySave && canEdit && (rollTotal || askTotal) && (!inForm || askTotal)
       ? async (index, roll) => {
         if (inForm && (!atTable() || deadToHealing())) return;
-        const total = await needed(roll.expression, roll.purpose);
+        const die = dieForExpression(roll.expression);
+        const total = await needed(roll.expression, roll.purpose, { title: 'Hit Die', icon: die ? <DieIcon face={die} size={20} /> : Heart });
         if (total === null) return;
         if (!inForm) await move((sheet) => spendHitDieAndHeal(sheet, index, total, exhaustionRule, isGm), 'The hit die could not be saved.');
         else if (await move((sheet) => countHitDie(sheet, index), 'The hit die could not be saved.')) await regain(hitDieHealing(sheetNow, Math.max(0, total)));

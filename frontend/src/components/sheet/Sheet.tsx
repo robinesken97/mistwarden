@@ -134,7 +134,7 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   const isGm = useOptionalCampaign()?.userRole === 'GM';
   const initiativeByHand = async (spec: NonNullable<HeadStat['roll']>) => {
     const inMode = applyRollMode(spec.expression, spec.purpose, spec.rollMode, props.character.gameSystem, spec.test);
-    const total = await asked.total(inMode.expression, inMode.purpose);
+    const total = await asked.total(inMode.expression, inMode.purpose, { title: 'Initiative', icon: Zap });
     if (total === null) return;
     if (isGm && socket && combatant) socket.emitInitiativeSet({ tokenId: combatant.tokenId, mapId: combatant.mapId, value: total });
     else showToast?.(`Tell your DM: ${total}.`, 'info');

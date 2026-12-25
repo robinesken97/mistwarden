@@ -190,7 +190,8 @@ describe('real dice at a table', () => {
     renderPage();
     await screen.findByText('Hit Dice');
     await user.click(screen.getByRole('button', { name: 'Use Second Wind' }));
-    expect(dialog().getByRole('heading', { name: 'Second Wind, +5 added' })).toBeInTheDocument();
+    expect(dialog().getByRole('heading', { name: 'Second Wind' })).toBeInTheDocument();
+    expect(dialog().getByText('Roll the die and type what it shows. 5 is added.')).toBeInTheDocument();
     await user.click(dialog().getByRole('button', { name: 'Cancel' }));
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Use Second Wind' }));
@@ -215,7 +216,8 @@ describe('real dice at a table', () => {
     await user.click(dialog().getByRole('button', { name: 'Cancel' }));
     expect(mocks.updateCharacter).not.toHaveBeenCalled();
     await drink();
-    await type('7');
+    // What the two d4 show; the potion's 2 is added.
+    await type('5');
     await waitFor(() => expect(stored().hp.current).toBe(27));
     expect(stored().inventory[1]!.quantity).toBe(1);
     expect(rolled()).toEqual([]);
