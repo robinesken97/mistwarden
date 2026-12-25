@@ -447,6 +447,10 @@ describe('the sheet in one column, with real dice', () => {
     await screen.findByText('Hit Dice');
     const rolls = () => screen.queryAllByRole('button', { name: /(Strength|Intelligence) saving throw|^Roll (?!log)/ });
     expect(rolls()).toEqual([]);
+    // The boxes of the normal sheet stay, as plain elements that say what to roll.
+    for (const box of [screen.getByRole('group', { name: /^STR save, d20 / }), screen.getAllByRole('img', { name: /: to hit / })[0]!]) {
+      expect(box.className).toMatch(/\bbg-(fill|brand-ink\/22)\b/);
+    }
     await user.click(screen.getByRole('tab', { name: /^Spells/ }));
     await screen.findByText('Fire Bolt');
     expect(rolls()).toEqual([]);

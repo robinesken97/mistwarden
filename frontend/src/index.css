@@ -1203,6 +1203,11 @@ select:not([multiple], [size]) {
 :not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + * > .group-head:first-child { --sub-air: var(--row-air); }
+/* The sheet in one column: a tab's body under another is no sibling of its last row, and the spells' numbers bring their own air. */
+[data-sheet-block] + [data-sheet-block] > .row-group:first-child > .group-head:first-child,
+[data-sheet-block] + [data-sheet-block] > :first-child > .row-group:first-child > .group-head:first-child { --sub-air: var(--row-air); }
+[data-sheet-block='spells'] > .row-group > .group-head:first-child { --sub-has: .125rem; }
+[data-sheet-block='spells'] [data-spells-tab] > .grid:first-child { margin-top: 0; }
 /* The sub-header owns the gap to what it heads, --sub-gap of ink, in a group and in a column that has a gap of its own (a Block,
    a rail card's body). --sub-has: what is there already, the column's gap and the air of a first row (a .row-list gives its own
    back). A menu's group head has the menu's row height and stands in none of these. */

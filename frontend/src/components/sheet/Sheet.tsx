@@ -73,7 +73,8 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
   const { core, head, tabs } = useSheetModel(props, !!formKey && ownShownIn === formKey);
   const showPage = (own: boolean) => { setOwnShownIn(own ? formKey : null); setHpOpen(false); };
   const view = useSheetView(props.character.id);
-  const realDice = !!view.realDice;
+  // Someone who only looks has no switch for it, whatever this browser stored.
+  const realDice = !!view.realDice && !!props.onRoll;
   const column = !wide && (view.oneColumn ?? !!props.oneColumnByDefault);
   const sheetRoll = useSheetRoll({ ...props, realDice }, core);
   const [picked, setTab] = useState<SheetTabId>('sheet');
@@ -157,9 +158,9 @@ export default function Sheet({ content, onOpenLarge, switchTo, end, wide = fals
           ...(f.parts && { parts: f.parts }), ...(f.roll && !realDice && { buttonProps: initiative(sheetRoll, f.roll, props) }),
         };
       })} />
-      <HeadAbilities quiet={!props.onRoll || realDice}
+      <HeadAbilities quiet={!props.onRoll}
         abilities={head.abilities.map((a) => ({ ability: a.ability, modifier: a.modifier, score: a.score, dim: a.dim, ...(a.check && !realDice && { buttonProps: press(sheetRoll, a.check, props) }) }))}
-        saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && !realDice && { buttonProps: press(sheetRoll, save, props) }) }))}
+        saves={head.saves.map(({ save, ...s }) => ({ ...s, ...(save && (realDice ? { still: true } : { buttonProps: press(sheetRoll, save, props) })) }))}
       />
       {head.turn && <TurnLine turn={head.turn} characterId={props.character.id} canAct={!!props.onRoll} />}
     </div>
