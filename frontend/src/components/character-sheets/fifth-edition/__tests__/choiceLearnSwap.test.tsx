@@ -183,12 +183,12 @@ describe('Replace one (a swap on a class level)', () => {
     // One Cancel, the footer's: none beside the hint.
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
     // The known ones first, each to replace; the others wait for that, with the line as their reason.
-    expect(within(screen.getByRole('region', { name: 'Chosen' })).getAllByRole('button').map((x) => x.getAttribute('aria-label'))).toEqual(['Replace Agonizing Blast', 'Replace Armor of Shadows', 'Replace Beast Speech']);
+    expect(within(screen.getByRole('region', { name: 'Chosen' })).getAllByRole('button', { name: /^Replace (?!one)/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Replace Agonizing Blast', 'Replace Armor of Shadows', 'Replace Beast Speech']);
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toHaveAccessibleDescription('Choose one to replace.');
     fireEvent.click(screen.getByRole('button', { name: 'Replace Beast Speech' }));
     expect(within(screen.getByRole('region', { name: 'Others' })).getByText('Choose its replacement.')).toBeInTheDocument();
-    expect(screen.getByText('Beast Speech')).toHaveClass('line-through');
+    expect(screen.getByText('Beast Speech').closest('li')).toHaveClass('[&_.row-title]:line-through');
     expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled();
     // The count is full, yet a replacement can be chosen; an unmet prerequisite still keeps one off.
     expect(screen.getByRole('button', { name: 'Choose Mire the Mind' })).toBeEnabled();

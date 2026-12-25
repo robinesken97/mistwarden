@@ -242,7 +242,7 @@ function SpellLibraryContent() {
                   <option value="touch">Touch</option>
                   <option value="ranged">Ranged</option>
                 </FilterSelect>
-                <SourceFilter sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
+                <SourceFilter campaignId={campaignId} sources={spells.map((s) => s.source)} picks={sources} onPicks={setSources} />
               </LibraryFilterRow>
             )}
           />
@@ -309,27 +309,46 @@ function SpellLibraryContent() {
   );
 }
 
-/** A listed spell: the sheet's row, ringed by what it does; opened it reads its description. */
-function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: string | null; spell: SpellSummary; open: boolean; onToggle: () => void; more?: ReactNode }) {
-  const full = useQuery({
-    queryKey: ['campaign-spell', campaignId, spell.id],
-    queryFn: () => api.getCampaignSpell(campaignId!, spell.id),
-    enabled: open && !!campaignId,
-  });
-  const { titles } = useLibrarySources(campaignId);
-  const source = spell.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(spell, titles);
-  const school = spell.school ? spell.school.charAt(0).toUpperCase() + spell.school.slice(1) : null;
+/** An opened spell's calm list, as the official entry gives it, in a row of the Library or the picker. */
+export function spellFacts(spell: SpellSummary): NonNullable<SheetDetails['facts']> {
   const also = [spell.concentration && !/concentration/i.test(spell.duration ?? '') && 'Concentration', spell.ritual && 'Ritual'].filter(Boolean).join(', ');
-  const none = <span className="size-3.5" />;
-  const facts: NonNullable<SheetDetails['facts']> = [
+  return [
     ...SPELL_FACTS.flatMap(([label, Icon, read]) => { const value = read(spell); return value ? [{ icon: <Icon aria-hidden="true" />, label, value }] : []; }),
-    ...(also ? [{ icon: none, label: 'Also', value: also }] : []),
-    // The spell's map template (shape and look), the app's own setting, not a fact of the entry.
-    { icon: none, label: 'Map area', value: spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area' },
+    ...(also ? [{ icon: <span className="size-3.5" />, label: 'Also', value: also }] : []),
   ];
+}
+
+/** An opened row's "Source:" line. */
+export function spellSourceLine(spell: SpellSummary, titles: Parameters<typeof itemSourceTitle>[1]): string {
+  const source = spell.source === 'srd' ? 'SRD 5.1' : itemSourceTitle(spell, titles);
+  return source === 'SRD' ? 'SRD 5.1' : source === 'Campaign' ? 'This campaign' : source;
+}
+
+/** An opened row's description and its "At Higher Levels", read from the server when the row opens. */
+export function SpellText({ campaignId, spell }: { campaignId: string | null; spell: SpellSummary }) {
+  const full = useQuery({ queryKey: ['campaign-spell', campaignId, spell.id], queryFn: () => api.getCampaignSpell(campaignId, spell.id) });
   const description = full.data?.description;
   const higher = description ? higherLevelsText(description) : null;
   const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
+  return (
+    <>
+      {full.isLoading && <p>Loading description.</p>}
+      {description && <div className={prose} data-spell-description=""><Markdown>{higher ? withoutHigherLevels(description) : description}</Markdown></div>}
+      {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></>}
+      {full.data && description === null && <p>{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
+    </>
+  );
+}
+
+/** A listed spell: the sheet's row, ringed by what it does; opened it reads its description. */
+function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: string | null; spell: SpellSummary; open: boolean; onToggle: () => void; more?: ReactNode }) {
+  const { titles } = useLibrarySources(campaignId);
+  const school = spell.school ? spell.school.charAt(0).toUpperCase() + spell.school.slice(1) : null;
+  const facts: NonNullable<SheetDetails['facts']> = [
+    ...spellFacts(spell),
+    // The spell's map template (shape and look), the app's own setting, not a fact of the entry.
+    { icon: <span className="size-3.5" />, label: 'Map area', value: spell.area ? `${areaInWords(spell.area)}, ${AREA_ELEMENT_STYLES[spell.element].name}` : 'No area' },
+  ];
   return (
     <SheetRow
       menuKey={spell.id}
@@ -344,15 +363,8 @@ function SpellEntry({ campaignId, spell, open, onToggle, more }: { campaignId: s
       onToggle={onToggle}
       details={{
         facts,
-        actions: (
-          <>
-            {full.isLoading && <p>Loading description.</p>}
-            {description && <div className={prose} data-spell-description=""><Markdown>{higher ? withoutHigherLevels(description) : description}</Markdown></div>}
-            {higher && <><h4 className="mt-3 mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown>{higher}</Markdown></div></>}
-            {full.data && description === null && <p>{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
-          </>
-        ),
-        source: source === 'SRD' ? 'SRD 5.1' : source === 'Campaign' ? 'This campaign' : source,
+        actions: <SpellText campaignId={campaignId} spell={spell} />,
+        source: spellSourceLine(spell, titles),
       }}
     />
   );
