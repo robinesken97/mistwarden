@@ -2911,7 +2911,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                             'featuresAndTraits',
                             featureRows.map((f, i) => {
                               if (i !== index) return f;
-                              const { uses, ...rest } = f;
+                              const { uses, ...other } = f;
+                              // Typed by hand: "Update features" leaves it.
+                              const rest = { ...other, blocksMode: { ...f.blocksMode, uses: 'manual' as const } };
                               return max > 0
                                 ? { ...rest, uses: { max, used: Math.min(uses?.used ?? 0, max), recharge: uses?.recharge ?? 'long' } }
                                 : rest;
@@ -2931,7 +2933,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                           updateField(
                             'featuresAndTraits',
                             featureRows.map((f, i) =>
-                              i === index && f.uses ? { ...f, uses: { ...f.uses, recharge: e.target.value as FeatureRecharge } } : f
+                              i === index && f.uses ? { ...f, uses: { ...f.uses, recharge: e.target.value as FeatureRecharge }, blocksMode: { ...f.blocksMode, uses: 'manual' as const } } : f
                             )
                           )
                         }

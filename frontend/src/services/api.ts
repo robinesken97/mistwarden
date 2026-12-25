@@ -16,7 +16,7 @@ import type { AdminFeatureMapping, FeatureMappingInput, LibraryTablesReport, Sto
 import type { EventPrompt, EventPromptInput } from '@/types/eventPrompts';
 import type { EncounterRating, XpAwardRequest, XpAwarded, XpPreview } from '@/types/initiativeTools';
 import type { SpellImportReport, SpellInput, SpellSeedStatus, SpellSummary, SpellTemplate } from '@/types/spells';
-import type { ChoiceView, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
+import type { ChoiceView, ResyncResult, LearnSpells, MappingRow, OriginLibrary } from '@/utils/rules/effects';
 import type { OriginNames } from '@/utils/featureGroups';
 import type { ItemInput, ItemSummary, ItemTemplate } from '@/types/items';
 import type { AiDraftResult, AiDraftSummary, AiHelpStatus, BackstoryRequest } from '@/types/aiHelp';
@@ -93,6 +93,9 @@ import type {
 } from '@/types';
 import { withKnownCreatureChoices, withKnownTemplateChoices } from '@/utils/knownChoices';
 import { saveBlob } from '@/utils/download';
+
+/** The answer of POST /api/characters/:id/feature-sync (utils/rules/effects/resync.ts). */
+export type FeatureSync = Omit<ResyncResult, 'sheet'> & { dryRun: boolean; character?: Character };
 
 /** One change of POST /api/characters/:id/choices (backend validators/characterChoices.ts); the app sends a picker's whole draft as a list of them. */
 export type ChoiceChange =
@@ -1192,6 +1195,12 @@ class ApiClient {
   /** Mistwarden: a picker's changes to one choice (picks, picks taken back, a swap, spells a pick lets the character learn), made in order as one: the server checks the count, the group and the prerequisites and writes them all, or refuses and writes none. Answers the character and the choice as it now stands (`learn`: spells a pick lets the character learn). */
   async changeCharacterChoice(id: string, changes: readonly ChoiceChange[]): Promise<{ character: Character; choice: ChoiceView; learn?: LearnSpells }> {
     const response = await this.client.post<{ character: Character; choice: ChoiceView; learn?: LearnSpells }>(`/api/characters/${id}/choices`, { changes });
+    return response.data;
+  }
+
+  /** Mistwarden: a 5E character's features brought up to the instance's and the SRD's mappings; a `dryRun` only says what would change. The owner's and the GM's. Answers the character where it changed. */
+  async syncFeatures(id: string, dryRun: boolean): Promise<FeatureSync> {
+    const response = await this.client.post<FeatureSync>(`/api/characters/${id}/feature-sync`, { dryRun });
     return response.data;
   }
 

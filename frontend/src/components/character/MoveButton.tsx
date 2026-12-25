@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-22.
 /**
  * The one "Use" of a move that has two ways (the turn card, the token card): as the action, or as the bonus action of
- * Cunning Action or Step of the Wind. It opens a menu with what each costs; a way that cannot be taken is grey with why.
+ * Cunning Action, Fast Hands, Step of the Wind or Patient Defense. It opens a menu with what each costs; a way that cannot be taken is grey with why.
  * The last one taken is taken back from the menu's last row.
  */
 import { useLayoutEffect, useRef } from 'react';
@@ -38,7 +38,7 @@ export default function MoveButton({ name, move, actionOff, bonusOff, back, onTa
   return (
     <Select asButton aria-label={`Use ${name}`} display={<span ref={word} className={display ? undefined : CAP}>{display ?? 'Use'}</span>} value="" className={className}
       disabled={actionOff && bonusOff === 'Used' && !back}
-      optionLine={(way) => (way === 'bonus' && move.ki ? 'Jump distance doubled' : undefined)}
+      optionLine={(way) => (way === 'bonus' && move.ki && name !== 'Dodge' ? 'Jump distance doubled' : undefined)}
       // At a row's right end: the menu's right edge on the button's.
       menuLook={{ align: 'end' }}
       optionValue={(way) => values[way] && <span className={CAP}>{values[way]}</span>}

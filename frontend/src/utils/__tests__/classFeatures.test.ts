@@ -122,12 +122,12 @@ describe('bonus actions', () => {
     const written = { name: 'Test Trait', effects: [{ name: 'Test Trait', source: { kind: 'feature', name: 'Test Trait' }, modifiers: [{ kind: 'bonusAction', does: ['disengage', 'hide'] }] }] };
     expect(list(sheet('Fighter', 1, features(written)))).toEqual([['Test Trait', ['disengage', 'hide'], undefined]]);
     expect(bonusMoves(sheet('Fighter', 1, features(written)))).toEqual({ disengage: {}, hide: {} });
-    expect(bonusMoves(sheet('Monk', 14, features(written, ki())))).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: {}, hide: {} });
+    expect(bonusMoves(sheet('Monk', 14, features(written, ki())))).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: {}, hide: {}, dodge: { ki: { left: 5, max: 5 } } });
   });
 
   it('the free way goes before the one that costs ki, each action on its own', () => {
     const both = bonusMoves(sheet('Monk', 14, features({ name: 'Vanish' }, ki())));
-    expect(both).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: { ki: { left: 5, max: 5 } }, hide: {} });
+    expect(both).toEqual({ dash: { ki: { left: 5, max: 5 } }, disengage: { ki: { left: 5, max: 5 } }, hide: {}, dodge: { ki: { left: 5, max: 5 } } });
     expect(bonusActions(undefined)).toEqual([]);
   });
 });

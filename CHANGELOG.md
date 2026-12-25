@@ -45,6 +45,12 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Any item can carry effects**, as a feature does: they count while it is equipped (and attuned, where it asks), and an instance's mapping for an item reaches it when it is given or added, or with a feature re-sync. An unidentified item has none until it is identified. **Gauntlets of Ogre Power, Headband of Intellect, Amulet of Health, the Belts of Giant Strength** (named with their giant) and the **Belt of Dwarvenkind** change their score, on the ability tiles, checks, carrying capacity, Hit Dice and the printed sheet too; reading one of the six **Manuals and Tomes** raises its score by 2 and uses it up. No screen offers the reading yet.
 - On a sheet from before the boxes for other bonuses, an item that raises a score no longer cancels itself in saves, skills and initiative, and the editor no longer saves it as a penalty.
 
+### Added (what features do, on the sheet)
+- At a table, **Use** on a feature now does what it says. Lay on Hands and Preserve Life ask whom and how many points, Second Wind and Wholeness of Body heal, Stillness of Mind ends a charm or a fear. Turn Undead and Turn the Unholy go to the server, and in a fight Action Surge frees the action. Each use is spent once. Away from a table, and with **Use one** in the opened row, a use is still spent by hand.
+- **Hide** rolls Stealth in secret and keeps the total until **Stop hiding**, in a fight and out of one. Fast Hands offers Use an Object as a bonus action, Patient Defense offers Dodge for 1 ki.
+- Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
+- **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 

@@ -23,8 +23,14 @@ const ONLY = Q.get('only')?.split(',');
 const theme = getThemeById(Q.get('theme') ?? '');
 if (theme) applyThemeColors(theme.colors);
 
-// A socket that takes every turn mark, so the turn line stands as a player's in a fight.
-const FAKE_SOCKET = { socket: { on: () => {}, off: () => {}, setEconomy: async () => ({ ok: true }) }, status: 'connected' } as unknown as React.ContextType<typeof WebSocketContext>;
+// A socket that takes every turn mark, so the turn line stands as a player's in a fight, and every use of a feature. A heal
+// without a target (Stillness of Mind) is asked back, so that the question can be seen.
+const FAKE_SOCKET = { socket: {
+  on: () => {}, off: () => {}, isConnected: () => true, setEconomy: async () => ({ ok: true }),
+  takeStandardAction: async () => ({ ok: true, spent: true, economy: { action: true, bonus: false, reaction: false, movementFt: 0 } }), rollStealth: async ({ tokenId }: { tokenId: string }) => ({ ok: true, tokenId, total: 17, rollId: 'r' }), clearStealth: async () => ({ ok: true }),
+  turnUndead: async () => ({ ok: true }),
+  healByFeature: async ({ targets, anyway }: { targets?: unknown; anyway?: true }) => (targets || anyway ? { ok: true, total: 5, healed: [] } : { ok: false, ask: 'cures', error: 'Nothing to be seen makes the character charmed or frightened' }),
+}, status: 'connected' } as unknown as React.ContextType<typeof WebSocketContext>;
 
 const score = (value: number) => ({ score: value, modifier: Math.floor((value - 10) / 2) });
 // A Brown Bear's own numbers, as the server would work them out of the sheet's `hp.form`.
