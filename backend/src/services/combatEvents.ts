@@ -129,6 +129,7 @@ import { COVER_BONUS, coverLabel } from '../utils/rules/optionalRules';
 import { attackDamageMode } from '../utils/rules/attackAutomation';
 import { allyNearTarget, autoCritReason, targetContext, tokenDistanceFt } from '../utils/rules/targetContext';
 import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
+import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
@@ -405,9 +406,11 @@ export async function evadesSave(campaignId: string, token: Token, ability: Abil
  * A target's Armor Class: its sheet's, else its stat block's, each with the table's effects on it; null where neither
  * gives one. A sheet in a form has the form's, with the table's effects and what of the sheet still counts
  * (formSheetModifiers) as bonuses on a stat block: the sheet's armor, shield and items do not (null where the form's
- * creature is gone from the library: the GM's call).
+ * creature is gone from the library: the GM's call). An object with a substance has its own, else the substance's.
  */
 export async function armorClassOf(campaignId: string, token: Token): Promise<number | null> {
+  const object = objectOf(token);
+  if (object) return object.ac ?? objectArmorClass(object.substance);
   const held = (await heldOn(campaignId, token)).map((h) => h.effect);
   const sheet = await sheetOf(campaignId, token);
   if (sheet && formOf(sheet.data)) return (await formViewOf(sheet.data, held))?.ac ?? null;
@@ -451,7 +454,7 @@ export async function defend(campaignId: string, token: Token, parts: HitPart[],
   const sheet = await sheetOf(campaignId, token);
   const form = sheet && formOf(sheet.data) ? await formCreatureOf(sheet.data) : null;
   const printed = form ? statBlockDefenses(form.statBlock) : null;
-  const hit = form && printed
+  const defended = form && printed
     ? {
       ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, [
         ...printed.modifiers, ...formSheetModifiers(sheet!.data, form.mind, held.map((h) => h.effect)),
@@ -461,9 +464,12 @@ export async function defend(campaignId: string, token: Token, parts: HitPart[],
     : sheet
       ? { ...hitAfterDefenses(parts, traits, defensesAgainst(attacker, collectModifiers({ sheet: sheet.data, applied: held.map((h) => h.effect) }))), unread: [] as string[] }
       : defendedNpcHit(token.statBlock, held.map((h) => h.effect), parts, traits, { attacker, conditions: token.conditions });
+  // An object with a substance: its immunities and damage threshold after the rest, for the GM to read alone (as handlers/damage.ts).
+  const object = objectOf(token);
+  const hit = object ? { ...defended, ...objectHit(defended.parts, object.damageThreshold) } : defended;
   // A GM-only effect among the sources is never told to the table (handlers/damage.ts does the same).
   const hidden = secretSources(held, token.hiddenConditions);
-  const secret = hit.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((n) => hidden.has(n)));
+  const secret = hit.amount !== defended.amount || hit.parts.some((p) => [...p.sources, ...(p.bypassed?.sources ?? [])].some((n) => hidden.has(n)));
   const raw = parts.reduce((sum, p) => sum + p.amount, 0);
   return { amount: acts ? hit.amount : raw, parts: hit.parts, unread: hit.unread, secret };
 }
@@ -790,7 +796,8 @@ async function damageTarget(campaignId: string, event: CombatEvent, token: Token
     defenses: acts ? defenseLevels(hit.parts) : [], parts: hit.parts,
     ...(hit.unread.length > 0 && { unread: hit.unread }), ...(hit.secret && { secret: true }),
   };
-  const zero = zeroOf(await hitPointsOf(campaignId, token), hit.amount, await zeroRuleOf(campaignId, token), knockOut);
+  // An object is neither down nor killed.
+  const zero = objectOf(token) ? null : zeroOf(await hitPointsOf(campaignId, token), hit.amount, await zeroRuleOf(campaignId, token), knockOut);
   if (zero) target.consequences = [...(target.consequences ?? []), { kind: zero, status: 'proposed' }];
 }
 
@@ -1396,7 +1403,7 @@ async function askSaves(io: Server, asked: Asked, event: CombatEvent, request: C
     else if (target.passedBy) {
       target.outcome = 'success';
       await saveDamage(campaignId, event, target, token);
-    } else if (token.controlledBy && players.has(token.controlledBy) && !event.secret) target.pending = true;
+    } else if (token.controlledBy && players.has(token.controlledBy) && !event.secret && !objectOf(token)) target.pending = true;
     else await rollSave(io, campaignId, event, target, token, undefined, audience.target(token.id));
   }
   await storeEvent(campaignId, event);
@@ -1445,10 +1452,13 @@ async function autoFailOf(campaignId: string, event: CombatEvent, token: Token, 
 
 async function saveDamage(campaignId: string, event: CombatEvent, target: CombatTarget, token: Token): Promise<void> {
   if (!event.damage) return;
+  // An object is unaffected where the save is another than Strength or Dexterity (its success: effectClock.ts saveRoller).
+  const ability = target.ability ?? (event.against?.kind === 'dc' ? event.against.ability : null);
+  if (objectOf(token) && ability && !objectFailsSave(ability)) return;
   const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
   // Sculpt Spells: the creatures it names take nothing on their success, whatever the spell does on one.
   const onSuccess = target.passedBy === SCULPT_SPELLS ? 'none' : event.onSuccess?.damage ?? 'half';
-  await damageTarget(campaignId, event, token, target, event.damage.parts, onSuccess, event.damage.traits ?? { magical: !!event.spell }, acts, false, await evadesSave(campaignId, token, target.ability ?? (event.against?.kind === 'dc' ? event.against.ability : null)));
+  await damageTarget(campaignId, event, token, target, event.damage.parts, onSuccess, event.damage.traits ?? { magical: !!event.spell }, acts, false, await evadesSave(campaignId, token, ability));
 }
 
 /** The prompt card of a pending save, to the creature's player and the GMs, each as they may read it. */
@@ -1574,7 +1584,7 @@ async function dealDamage(io: Server, campaignId: string, event: CombatEvent, in
   // Its hit points now, not at the roll: a target hurt or healed while the event waited drops, or does not.
   const before = token ? await hitPointsOf(campaignId, token) : null;
   // Read before the change: its transaction holds one connection and must not wait for another.
-  const rule = token && (await zeroRuleOf(campaignId, token));
+  const rule = token && !objectOf(token) && (await zeroRuleOf(campaignId, token));
   const dealt = (tx: Prisma.TransactionClient, amount: number, told = amount, keptBy: string | null = null) => landed(tx, event.id, (stored) => {
     const t = stored.targets[index];
     if (t.damage?.applied !== false) throw new Error('that damage is dealt already');

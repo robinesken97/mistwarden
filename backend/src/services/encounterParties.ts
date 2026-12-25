@@ -10,6 +10,7 @@ import { ownerStillIn } from '../utils/characterCampaign';
 import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { xpOfStatBlock } from '../utils/xpAward';
+import { objectOf } from '../utils/rules/worldRules';
 import { sheetReadRule } from './sheetHp';
 
 export interface Skipped { characterId: string; name?: string; reason: string }
@@ -55,8 +56,8 @@ export async function pricedTokens(campaignId: string, tokenIds: readonly string
     tokenId: t.id,
     name: tokenDisplayName(t),
     characterId: t.characterId ?? null,
-    // A token bound to a character is that sheet, not a stat block (services/creatureCombat.ts).
-    points: t.characterId ? null : xpOfStatBlock(t.statBlock, t.creatureTemplateId ? library.get(t.creatureTemplateId) : null),
+    // A token bound to a character is that sheet, not a stat block (services/creatureCombat.ts); an object is worth nothing.
+    points: t.characterId || objectOf(t) ? null : xpOfStatBlock(t.statBlock, t.creatureTemplateId ? library.get(t.creatureTemplateId) : null),
   }));
   return { tokens, unknownTokenIds: tokenIds.filter((id) => !onMaps.has(id)) };
 }

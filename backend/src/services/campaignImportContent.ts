@@ -370,6 +370,8 @@ function prepareTokens(
 
     tokens.push({
       ...token,
+      // A substance is an object's alone, as the token routes hold it.
+      object: token.type === 'object' ? token.object : undefined,
       id: randomUUID(),
       imageUrl,
       position,

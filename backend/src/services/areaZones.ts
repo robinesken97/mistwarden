@@ -12,7 +12,8 @@
  *   or moves. Leaving ends it at once (p04 Q1 a); nobody ends it by hand.
  * - Who: an area that follows a creature spares it and its side (Spirit
  *   Guardians: the caster designates its allies); Aura of Protection and Aura
- *   of Courage are for its creature and its side alone. Objects are never in a zone.
+ *   of Courage are for its creature and its side alone. Objects are never in a zone, but one
+ *   the DM gave a substance and `takesAreas` (utils/rules/worldRules.ts): areas that deal damage and follow nobody hit it.
  * - Feature auras: a character whose sheet gives an `aura` modifier (the
  *   Paladin's Aura of Protection and Aura of Courage, effects/srdFeatures.class.ts)
  *   carries one as an area that is never stored nor drawn (featureAuraAreas): a
@@ -115,6 +116,7 @@ import { withMapsLocked } from '../utils/mapTokens';
 import { ABILITY_LABELS, fifthEditionSpellSaveDC } from '../utils/rules/fifthEdition';
 import { formulaValue } from '../utils/rules/effects/formula';
 import { fallingDamage } from '../utils/movementCost';
+import { objectFailsSave, objectOf } from '../utils/rules/worldRules';
 import { COVER_BONUS, coverFrom, coverLabel, optionalRulesOf } from '../utils/rules/optionalRules';
 import { readEffects, type AbilityKey, type AuraReach, type DamageType, type Effect, type EffectCondition } from '../utils/rules/effects/model';
 import { sheetAsRead } from '../legacy/sheetConversion';
@@ -183,10 +185,11 @@ export function sideOf(t: Pick<Token, 'type' | 'disposition' | 'characterId'>): 
 
 /**
  * Whether the area acts on this token: Aura of Protection on its creature's side, a generic aura as its `reach` says (effects/aura.ts
- * auraReaches), an area that follows a creature on all but that side, any other on everyone.
+ * auraReaches), an area that follows a creature on all but that side, any other on everyone. An object is hit only by damage that is no aura's, and only
+ * where the DM says so.
  */
-export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & { reach?: AuraReach }, token: Token, follow: Token | undefined): boolean {
-  if (token.type === 'object') return false;
+export function zoneTouches(area: Pick<MapArea, 'effect' | 'followTokenId'> & Partial<Pick<MapArea, 'damage'>> & { reach?: AuraReach }, token: Token, follow: Token | undefined): boolean {
+  if (token.type === 'object') return objectOf(token)?.takesAreas === true && !!area.damage && !area.followTokenId;
   if (area.effect === 'aura') return !!follow && auraReaches(area.reach, sideOf(token) === sideOf(follow), token.id === follow.id);
   if (area.effect === 'protection' || area.effect === 'courage') return !!follow && sideOf(token) === sideOf(follow);
   if (area.followTokenId) return !!follow && token.id !== follow.id && sideOf(token) !== sideOf(follow);
@@ -595,6 +598,9 @@ async function sayCondition(io: Server, campaignId: string, row: ZoneRow, token:
  * own, which no save lessens, and leaves whoever took any of it prone (SRD 5.1, Falling). `critical`: its attack roll was a 20 (services/trapAttacks.ts), so all its dice are doubled.
  */
 export async function zoneDamage(io: Server, campaignId: string, area: MapArea, row: ZoneRow, token: Token, follow: Token | undefined, when: AreaDamageEvent['when'], given?: AreaDamageEvent['mode'], dice?: string, critical = false): Promise<void> {
+  if (objectOf(token) && (area.condition || area.conditionAlways)) return zoneDamage(io, campaignId, { ...area, condition: null, conditionAlways: null }, row, token, follow, when, given, dice, critical);
+  // An object is unaffected by what asks another save than Strength or Dexterity.
+  if (objectOf(token) && area.saveAbility && !objectFailsSave(area.saveAbility)) return;
   const parts = damagePartsOf(area, dice, critical);
   const rolls = parts.length ? parts.map((p) => p.dice).join('+') : null;
   const always = area.conditionAlways as EffectCondition | null;
@@ -630,7 +636,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   const byHand = async () => {
     if (rolls || condition || ability) await tellGms(io, campaignId, { ...base, mode: 'manual' });
     if (always) await sayCondition(io, campaignId, row, token, name, `${always}, whatever the save says.${escapeText(area, always)}`);
-    if (area.fallFt) await sayCondition(io, campaignId, row, token, name, `falls ${area.fallFt} feet: prone, unless it takes no damage from the fall.`);
+    if (area.fallFt && !objectOf(token)) await sayCondition(io, campaignId, row, token, name, `falls ${area.fallFt} feet: prone, unless it takes no damage from the fall.`);
     if (gives && owed) await sayCondition(io, campaignId, row, token, name, `${owed}: ${gives} on a failure.${escapeText(area, gives)}`);
   };
   if (mode === 'manual') return byHand();
@@ -672,7 +678,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
     const acts = (await campaignEffectsMode(campaignId)) !== 'manual';
     // Whether the fall itself hurts, asked before the hit: an immunity, or half of 1, leaves the creature standing.
     const fell = parts.findIndex((p) => p.fall);
-    prone = fell >= 0 && amounts[fell] > 0 && (await defend(campaignId, token, [{ amount: amounts[fell], type: 'bludgeoning' }], traits, acts, [])).amount > 0;
+    prone = !objectOf(token) && fell >= 0 && amounts[fell] > 0 && (await defend(campaignId, token, [{ amount: amounts[fell], type: 'bludgeoning' }], traits, acts, [])).amount > 0;
     let applied = false;
     if (mode === 'auto' && amount > 0) {
       if (row.targetCharacterId) {
@@ -1243,7 +1249,7 @@ export function withinAreaReach(area: Pick<MapArea, 'anchorX' | 'anchorY' | 'siz
 
 /** A creature's turn ended: each `turnEnd` area it stands within reach of deals its dice (Flaming Sphere), and each `appearEnterTurnEnd` area it stands in (Grease). */
 async function turnEndDamage(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
-  if (token.type === 'object') return;
+  if (token.type === 'object' && !objectOf(token)?.takesAreas) return;
   const areas = await prisma.mapArea.findMany({ where: { mapId, kind: 'area', damageWhen: { in: ['turnEnd', 'appearEnterTurnEnd'] }, ...DEALS } });
   if (areas.length === 0) return;
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
@@ -1324,7 +1330,7 @@ async function fireWallsOn(mapId: string, frame: AreaFrame): Promise<ReturnType<
 
 /** A creature's turn ended: each Wall of Fire it stands in, or in whose burning side, deals its dice once (the wall's, else the side's). */
 async function burningTurnEnd(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {
-  if (token.type === 'object') return;
+  if (token.type === 'object' && !objectOf(token)?.takesAreas) return;
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: MAP_FRAME });
   if (!map) return;
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);

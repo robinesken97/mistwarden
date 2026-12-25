@@ -25,7 +25,7 @@ import { storedFilePath } from '../utils/storedPath';
 import { inBackgroundAfter } from '../utils/backgroundWork';
 import { canReadAssetById, canReferenceAsset, isMapPicture, isTokenPicture, canControlToken, canHoldTokens, playersAmong, canMoveTokensNow, canReadMap, PAUSED_MOVE_REFUSAL } from '../services/permissions';
 import { WallSegmentSchema, WallSegmentsArraySchema, FogOperationSchema, LightSourceSchema, LightSourcesArraySchema, LightSourceUpdateSchema, DUPLICATE_WALL_ID_MESSAGE, DUPLICATE_LIGHT_ID_MESSAGE, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES, TOO_MANY_WALLS_MESSAGE, TOO_MANY_LIGHTS_MESSAGE } from '../validators/walls';
-import { validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, type TokenHpChange } from '../validators/tokens';
+import { validateTokenShapes, keptHiddenConditions, withHiddenConditions, TokenMetadataSchema, MoveTokensSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES, TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, WHOLE_SQUARES_MESSAGE, TokenHpChangeSchema, OBJECT_ON_A_CREATURE_MESSAGE, type TokenHpChange } from '../validators/tokens';
 import { applyTokenHpChange } from '../utils/rules/hitPoints';
 import { remapFog } from '../utils/remapFog';
 import { withMapsLocked, clampTokenPosition, regridTokens, roundTokenPosition, mayPlaceFreely, isOnSnapStep, snapTokenPositions, tokensSnap, rescaleTokenAround } from '../utils/mapTokens';
@@ -2113,6 +2113,9 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
     if (!VALID_TOKEN_TYPES.includes(tokenType)) {
       return res.status(400).json({ error: 'Validation Error', message: 'Invalid token type' });
     }
+    if (shapes.value.object && tokenType !== 'object') {
+      return res.status(400).json({ error: 'Validation Error', message: OBJECT_ON_A_CREATURE_MESSAGE });
+    }
     const disposition = tokenData.disposition !== undefined ? tokenData.disposition : null;
     if (disposition !== null && !VALID_TOKEN_DISPOSITIONS.includes(disposition)) {
       return res.status(400).json({ error: 'Validation Error', message: 'Invalid token disposition' });
@@ -2232,6 +2235,7 @@ router.post('/:id/tokens', campaignGM, async (req: AuthenticatedRequest, res: Re
       ...(shapes.value.seesInvisible && { seesInvisible: true }),
       ...(shapes.value.ignoresMagicalDarkness && { ignoresMagicalDarkness: true }),
       ...(newHidden.length > 0 && { hiddenConditions: newHidden }),
+      ...(shapes.value.object && { object: shapes.value.object }),
     };
 
     // A token coupled to its character's sheet carries the sheet's
@@ -2448,7 +2452,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // `size`, `sightRadius` and `light` are here because each decides what
       // the server sends this player: a token always sees half its own footprint, so a
       // player who could enlarge their token would enlarge their sight.
-      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon'];
+      const restrictedFields = ['hp', 'hpChange', 'notes', 'showHpBar', 'type', 'disposition', 'initiative', 'visible', 'name', 'imageUrl', 'layer', 'controlledBy', 'displayMode', 'statBlock', 'creatureTemplateId', 'metadata', 'sightRadius', 'light', 'size', 'obscured', 'icon', 'nameHidden', 'visionEnabled', 'revealedTo', 'hiddenConditions', 'blindsightRadius', 'truesightRadius', 'seesInvisible', 'ignoresMagicalDarkness', 'summon', 'object'];
       for (const field of restrictedFields) {
         if (updates[field] !== undefined) {
           return res.status(403).json({ error: 'Forbidden', message: `Only the DM can update token field: ${field}` });
@@ -2562,6 +2566,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       ...(updates.truesightRadius !== undefined && { truesightRadius: shapes.value.truesightRadius ?? 0 }),
       ...(shapes.value.seesInvisible !== undefined && { seesInvisible: shapes.value.seesInvisible }),
       ...(shapes.value.ignoresMagicalDarkness !== undefined && { ignoresMagicalDarkness: shapes.value.ignoresMagicalDarkness }),
+      ...(shapes.value.object !== undefined && { object: shapes.value.object }),
     };
 
     // Merged into the token as it is under the map's lock, so a move that
@@ -2655,6 +2660,11 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       }
 
       tokens[index] = { ...current, ...changes, ...(conditions && { conditions }), ...(metadata && { metadata }) };
+      // A substance is an object's alone: a token made a creature loses it (utils/rules/worldRules.ts).
+      if (tokens[index].object && tokens[index].type !== 'object') {
+        if (changes.object) return { status: 400, error: 'Validation Error', message: OBJECT_ON_A_CREATURE_MESSAGE };
+        delete tokens[index].object;
+      }
       // The change goes on the hit points as stored now, under the lock.
       if (hpChange) {
         if (current.characterId) return { status: 400, error: 'Validation Error', message: 'A character\'s hit points are its sheet\'s: change them on the sheet' };
