@@ -742,16 +742,26 @@ describe('page one of the printed sheet', () => {
 });
 
 describe('the printed equipment', () => {
-  it('sorts the carried things into groups and counts what is attuned', () => {
+  it('sorts the carried things into groups, with a circle to tick for what can be attuned to', () => {
     const character = { ...wizard(), data: { treasure: 'A silver locket.', inventory: [
       { name: 'Longsword', kind: 'weapon', equipped: true },
+      { name: 'Dagger', equippable: true },
       { name: 'Ring of Jumping', kind: 'ring', attuned: true },
+      { name: 'Cloak of Protection', requiresAttunement: true },
       { name: 'Potion of Healing', quantity: 6 },
       { name: 'Rope' },
       { name: 'Gold bar', kind: 'trade' },
     ] } } as unknown as Character;
-    const text = render(<>{equipmentSection(character, undefined).blocks}</>).container.textContent!;
-    const order = ['Attuned 1 / 3', 'Worn and held', 'Longsword', 'Ring of Jumping', 'Potions and scrolls', 'x 6', 'Gear', 'Rope', 'Treasure', 'Gold bar', 'A silver locket.'];
+    const { container } = render(<>{equipmentSection(character, undefined).blocks}</>);
+    const text = container.textContent!;
+    // The same empty circle whether the sheet has it attuned now or not.
+    const marks = [...container.querySelectorAll('.pp-item .pp-attune')].map((mark) => mark.innerHTML);
+    expect(marks).toHaveLength(2);
+    expect(marks[0]).toBe(marks[1]);
+    const worn = [...container.querySelectorAll('.pp-item')].filter((row) => row.querySelector('[aria-label="1 equipped"]')).map((row) => row.textContent);
+    expect(worn).toHaveLength(4);
+    expect(worn.join()).toContain('Dagger');
+    const order = ['Up to 3 attuned', 'Worn and held', 'Longsword', 'Dagger', 'Ring of Jumping', 'Cloak of Protection', 'Equipped', 'Potions and scrolls', 'x 6', 'Gear', 'Rope', 'Treasure', 'Gold bar', 'A silver locket.'];
     expect([...order].sort((a, b) => text.indexOf(a) - text.indexOf(b))).toEqual(order);
     expect(order.filter((part) => !text.includes(part))).toEqual([]);
     expect(text).not.toContain('x 1');

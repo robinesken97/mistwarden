@@ -849,7 +849,10 @@ p.pp-marks-grid {
   font-variant-numeric: tabular-nums;
 }
 .pp-item-qty {
-  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 1lh;
 }
 .pp-item [role='img'] {
   margin-left: 1.5mm;
@@ -857,16 +860,13 @@ p.pp-marks-grid {
 .pp-item [role='img'] > .pp-ico {
   margin-right: 0;
 }
-/* Equipped: a full circle, a border as a browser leaves backgrounds out. */
-.pp-equipped {
-  display: inline-block;
-  width: 0;
-  height: 0;
-  border: 1.3mm solid var(--pp-ink);
-  border-radius: 50%;
+.pp-attune {
+  margin-left: 1.5mm;
 }
-.pp-marks .pp-equipped {
-  margin: 0;
+/* What is ticked by hand stands on its column's line. */
+.pp-item-qty [role='img'],
+.pp-attune [role='img'] {
+  margin-left: 0;
 }
 /* Personality: four tiles, two by two. */
 .pp-quad {

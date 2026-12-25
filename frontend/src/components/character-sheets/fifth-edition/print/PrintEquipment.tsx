@@ -4,7 +4,7 @@
  * (worn and held, potions and scrolls, gear, treasure), the treasure text under Treasure (styles/print.css).
  */
 
-import { isValidElement, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import { FlameKindling } from 'lucide-react';
 import { UnitCoin } from '@/components/ui/Price';
 import { carriedGlyph, itemDisplayName } from '@/utils/libraryRowContent';
@@ -18,6 +18,7 @@ import type { ItemSummary } from '@/types/items';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems';
 import { section, type Section } from './PrintPages';
+import { canEquip } from '@/utils/libraryRows';
 import { Circles, Ico, PrintPicture } from './PrintSymbol';
 import { Flow } from './PrintFlow';
 
@@ -26,30 +27,33 @@ type Entry = { item: FifthEditionInventoryItem; linked: ItemSummary | null };
 const GROUPS = ['Worn and held', 'Potions and scrolls', 'Gear', 'Treasure'] as const;
 type Group = (typeof GROUPS)[number];
 
+/** What is worn, held or attuned to changes at the table: ticked by hand, as Prepared is, never printed. */
+const attunes = ({ item, linked }: Entry) => !!(item.attuned || item.requiresAttunement || linked?.requiresAttunement);
+const wearable = ({ item, linked }: Entry) => !!item.equipped || canEquip(item, linked ?? undefined);
+
 function groupOf(entry: Entry): Group {
   const kind = entryKind(entry);
-  if (entry.item.equipped || entry.item.attuned) return 'Worn and held';
+  if (wearable(entry) || attunes(entry)) return 'Worn and held';
   if (kind === 'potion' || kind === 'scroll' || (!kind && /\b(potion|scroll)\b/i.test(entry.item.name))) return 'Potions and scrolls';
   return kind === 'trade' ? 'Treasure' : 'Gear';
 }
 
-const EQUIPPED = <i className="pp-equipped" role="img" aria-label="Equipped" />;
-const ATTUNED = <span role="img" aria-label="Attuned"><Ico><FlameKindling /></Ico></span>;
+const ATTUNED = <span aria-hidden="true"><Ico><FlameKindling /></Ico></span>;
 
 /** A wand's charges to tick off, as a feature's uses: circles, a box to write in for many. */
 function Charges({ max }: { max: number }) {
   return max > 10 ? <span className="pp-one"><i className="pp-write" />of {max}</span> : <Circles count={max} label="charges" />;
 }
 
-function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boolean }) {
+function Item({ entry, weighs }: { entry: Entry; weighs: boolean }) {
+  const { item, linked } = entry;
   return (
     <div className="pp-item" data-weighs={weighs || undefined}>
-      <span className="pp-item-qty">{(item.quantity ?? 1) !== 1 && `x ${item.quantity}`}</span>
+      <span className="pp-item-qty"><span>{(item.quantity ?? 1) !== 1 && `x ${item.quantity}`}</span>{wearable(entry) && <Circles count={1} label="equipped" />}</span>
       <span>
         <PrintPicture src={carriedGlyph(item, linked)} />
         {itemDisplayName(item.name)}
-        {item.equipped && EQUIPPED}
-        {item.attuned && ATTUNED}
+        {attunes(entry) && <span className="pp-one pp-attune">{ATTUNED}<Circles count={1} label="attuned" /></span>}
         {!!item.charges?.max && <> <Charges max={item.charges.max} /></>}
         {item.notes && <div className="pp-muted pp-small"><Flow text={item.notes} /></div>}
       </span>
@@ -64,18 +68,24 @@ export function equipmentSection(character: Character, linked: ReadonlyArray<Ite
   const entries = (data.inventory ?? []).flatMap((item, at): Entry[] => (item && item.name && item.quantity !== 0 ? [{ item, linked: linked?.[at] ?? null }] : []));
   const treasure = data.treasure?.trim();
   const mods = standingModifiers(data);
-  const attuned = entries.filter((e) => e.item.attuned).length;
-  const attunes = attuned > 0 || entries.some((e) => e.item.requiresAttunement);
+  const toAttune = entries.some(attunes);
   const strength = data.stats?.strength?.score;
   const larger = statTerms(['carry'], mods, data).reduce((n, t) => n + Math.max(0, t.amount), 0);
   const load = weighs && typeof strength === 'number'
     ? `${Number(carriedWeight(data.inventory, tableRulesOf(character.campaign?.rules), data.currency).toFixed(2))} / ${carryingCapacity(sheetAbilityScore(data, 'strength', strength), larger).carry} lb`
     : null;
 
-  const money = (data.currency || attunes) && (
+  const money = (data.currency || toAttune) && (
     <p key="coins" className="print-keep pp-coins">
       {data.currency && (['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => <span key={coin} className="pp-one"><UnitCoin coin={coin} size={24} />{data.currency![coin] ?? 0}</span>)}
-      {attunes && <span className="pp-one">{ATTUNED}Attuned {attuned} / {fifthEditionAttunementMax(data, mods)}</span>}
+      {toAttune && <span className="pp-one">{ATTUNED}Up to {fifthEditionAttunementMax(data, mods)} attuned</span>}
+    </p>
+  );
+  const toWear = entries.some(wearable);
+  const legend = (
+    <p key="legend" className="pp-marks" aria-hidden="true">
+      {toWear && <span><Circles count={1} label="equipped" />Equipped</span>}
+      {toAttune && <span>{ATTUNED}<Circles count={1} label="attuned" />Attuned</span>}
     </p>
   );
   const groups = GROUPS.flatMap((name) => {
@@ -87,13 +97,10 @@ export function equipmentSection(character: Character, linked: ReadonlyArray<Ite
       if (treasure.length <= 90 && !treasure.includes('\n')) rows.push(<p key="treasure" className="print-keep pp-center">{treasure}</p>);
       else treasure.split(/\n{2,}/).forEach((part, i) => rows.push(<div key={`treasure-${i}`} className="pp-box print-keep"><p className="pp-text">{part}</p></div>));
     }
+    if (name === 'Worn and held' && own.length > 0) rows.push(legend);
     // A group's line never stands without its first row.
     return rows.map((row, i) => (i > 0 ? row : <div key={name} className="print-keep pp-flowroot"><h3 className="pp-sub print-heading">{name}</h3>{row}</div>));
   });
-  const legend = entries.some((e) => e.item.equipped) && <p key="legend" className="pp-marks" aria-hidden="true"><span>{EQUIPPED}Equipped</span></p>;
-  // The legend belongs to the items, so it stands over Treasure.
-  const at = groups.findIndex((row) => isValidElement(row) && row.key === 'Treasure');
-  groups.splice(at < 0 ? groups.length : at, 0, ...(legend ? [legend] : []));
   const rows = entries.length > 0 || treasure ? [money, ...groups] : [<p key="none" className="pp-muted">None recorded</p>, money];
   // A short list is never cut: a page break would leave one row of it alone on the next page.
   const whole = entries.length <= 8 && (treasure?.length ?? 0) < 300;
