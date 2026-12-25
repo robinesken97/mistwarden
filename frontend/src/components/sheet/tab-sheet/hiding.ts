@@ -34,7 +34,7 @@ export function useHiding({ tokenId, mapId, socket, rollMode = 'normal', say }: 
   };
   return {
     /** The Stealth total while it hides, else null. */
-    total: kept?.mapId === mapId ? kept.total : null,
+    total: kept && kept.mapId === mapId ? kept.total : null,
     roll: () => once(async () => {
       const answer = await socket.rollStealth({ tokenId, ...(rollMode !== 'normal' && { mode: rollMode }) });
       if (answer.ok) useHidden.setState({ [tokenId]: { mapId, total: answer.total } });
