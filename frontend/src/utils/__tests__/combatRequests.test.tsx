@@ -156,13 +156,13 @@ describe('weaponAttackRequest carries what the attack list rolls', () => {
     expect(weaponAttackRequest(ctx, 't', club, { situation: { cover: 'total' } })).toEqual({ ok: false, reason: 'Total cover: it cannot be targeted' });
   });
 
-  it('says what it leaves out: dice an effect adds to the roll, a feature\'s rider added from the roll menu', () => {
+  it('says what it leaves out, a feature\'s rider added from the roll menu, but not the dice the server adds by itself (Bless)', () => {
     const club = {
       name: 'Club', attackBonus: 4, damageRoll: '1d4+2', damageType: 'bludgeoning', range: 5, toHitDice: [{ label: 'Bless', dice: '+1d4' }],
       riders: [{ name: 'Sneak Attack', damage: { expression: '+3d6', dice: 3, sides: 6, bonus: 0, label: 'Sneak Attack' }, effectName: 'Sneak Attack', on: false, type: null }],
     };
     const built = weaponAttackRequest(ctx, 't', club, { on: { 'Sneak Attack': true } });
-    expect(built.ok && built.notCarried).toEqual(['Bless +1d4 is not added to the roll', 'Sneak Attack is added from the roll menu, which spends its use']);
+    expect(built.ok && built.notCarried).toEqual(['Sneak Attack is added from the roll menu, which spends its use']);
     expect(built.ok && built.request.damage?.expression).toBe('1d4+2');
   });
 });

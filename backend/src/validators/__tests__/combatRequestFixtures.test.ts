@@ -9,16 +9,21 @@ import fs from 'fs';
 import path from 'path';
 import { CombatRequestSchema } from '../combatEvent';
 
-const fixtures: Record<string, unknown> = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/utils/__tests__/fixtures/combatRequests.json'), 'utf8'));
+const read = (file: string): Record<string, unknown> => JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../frontend/src/utils/__tests__/fixtures', file), 'utf8'));
+const fixtures = read('combatRequests.json');
+// What a pressed row sends (frontend components/sheet/target/request.ts), written by its own test the same way.
+const pressed = read('pressRequests.json');
 
-const requests = Object.entries(fixtures).flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((request, i) => [`${name}[${i}]`, request] as const));
+const listed = (from: Record<string, unknown>) => Object.entries(from).flatMap(([name, value]) => (Array.isArray(value) ? value : [value]).map((request, i) => [`${name}[${i}]`, request] as const));
+const requests = listed(fixtures);
 
 describe('combat requests built by the client', () => {
   it('has requests to check', () => {
     expect(requests.length).toBeGreaterThanOrEqual(6);
+    expect(listed(pressed).length).toBeGreaterThanOrEqual(12);
   });
 
-  it.each(requests)('%s is a request the server\'s schema takes whole', (_name, request) => {
+  it.each([...requests, ...listed(pressed)])('%s is a request the server\'s schema takes whole', (_name, request) => {
     const parsed = CombatRequestSchema.safeParse(request);
     expect(parsed.error?.issues ?? []).toEqual([]);
     // Nothing dropped or added: the strict schema has no field the builder invented, and none was defaulted.

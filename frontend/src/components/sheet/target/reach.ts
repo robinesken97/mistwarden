@@ -1,0 +1,161 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * What the map says of a target an action could be used on: whether it is in reach, the mode its attack is rolled in, its
+ * cover. Pure.
+ *
+ * `table.map.tokens` are the creatures drawn for this viewer (MapCanvas drawnTokens), never the game store's: that holds
+ * tokens under fog, and for the DM in Player Preview all of them, and a hostile nobody sees would show in the mode. No
+ * distance is given back: for a masked creature the viewer reads "Out of reach" and nothing more.
+ */
+
+import type { RollTable } from '@/components/character-sheets/RollTarget';
+import type { AttackSituation } from '@/utils/combatRequests';
+import type { SpellArea } from '@/types/spells';
+import { targetModeFor, type RollMode } from '@/utils/rollModes';
+import { rangeInFeet, spellRangeKind } from '@/utils/spells';
+import { attackReach, type AttackReach, type SourcedModifier } from '@/utils/rules/effects';
+import { distantRange } from '@/utils/rules/effects/castingOptions';
+import { sheetRollReasons } from '@/utils/rules/effects/evaluate';
+import { conditionsOnRollsMode, exhaustionRuleOf, rollModeFor, type RollModeReason } from '@/utils/rules/fifthEdition';
+import { OPTIONAL_RULE_DEFAULTS } from '@/utils/rules/optionalRules';
+import { attackSituation, autoCritReason, coverOnAttack, targetContext, tokenDistanceFt, type AttackSurroundings } from '@/utils/rules/targetContext';
+
+/** `far`: as far as it goes at all, with disadvantage past `near`. */
+export interface ReachFt { near: number; far?: number }
+
+/** The feet a reach counts as in reach, for TargetChoice.reachFt; a melee weapon that can be thrown as far as its throw. Null: not known. */
+export function reachFtOf(reach: AttackReach | null): ReachFt | null {
+  if (!reach) return null;
+  const { range } = reach;
+  if (!range) return reach.reach === undefined ? null : { near: reach.reach };
+  const near = Math.max(reach.reach ?? 0, range.normal);
+  return { near, ...(range.long > near && { far: range.long }) };
+}
+
+/** A spell's reach from its library range: Touch is 5 feet, feet and miles are a range without a long one; `self` for Self, null for one not known ("Sight"). `distant`: with Distant Spell. */
+export function spellReach(range: string | null | undefined, distant = false): AttackReach | 'self' | null {
+  const text = (distant && distantRange(range)) || range;
+  const kind = spellRangeKind(text);
+  if (kind === 'self') return 'self';
+  if (kind === 'touch') return { reach: 5 };
+  const feet = rangeInFeet(text);
+  return feet === undefined ? null : { range: { normal: feet, long: feet } };
+}
+
+/** The reach a creature's action names in its text ("reach 10 ft.", "range 80/320 ft.", both for a thrown weapon); null where it names none. */
+export function actionReach(description: string): AttackReach | null {
+  const reach = /\breach\s+(\d+)\s*(?:ft|feet)/i.exec(description);
+  const range = /\brange\s+(\d+)(?:\s*\/\s*(\d+))?\s*(?:ft|feet)/i.exec(description);
+  if (!reach && !range) return null;
+  return { ...(reach && { reach: Number(reach[1]) }), ...(range && { range: { normal: Number(range[1]), long: Number(range[2] ?? range[1]) } }) };
+}
+
+/** The one area a creature's action names ("a 60-foot cone", "a 100-foot line that is 5 feet wide", "a 20-foot-radius sphere"); null for none, or several. */
+export function actionArea(description: string): SpellArea | null {
+  const found = [...description.matchAll(/\b(\d+)-foot(?:-radius)?[\s,-]+(cone|line|cube|sphere|cylinder)\b/gi)];
+  if (found.length !== 1) return null;
+  const shape = found[0][2].toLowerCase() as SpellArea['shape'];
+  const width = shape === 'line' ? /\b(\d+)\s+(?:feet|foot|ft\.?)\s+wide\b/i.exec(description) : null;
+  return { shape, sizeFt: Number(found[0][1]), ...(shape === 'line' && { widthFt: Number(width?.[1] ?? 5) }) };
+}
+
+/** A weapon row's reach, as its roll menu reads it. */
+export { attackReach };
+
+/** What the attacker's sheet gives its attack rolls beside what its token shows, for `judgeTarget`. */
+export interface OwnRoll {
+  sheet: unknown;
+  mods: readonly SourcedModifier[];
+  conditions?: readonly string[];
+  exhaustion?: unknown;
+  /** Campaign.rules. */
+  rules?: unknown;
+  heavyLoad?: boolean;
+  /** A heavy load does not hinder one. */
+  spellAttack?: boolean;
+}
+
+export interface JudgeInput {
+  /** The attack's reach; null for one not known: reach is not judged then. */
+  reach: AttackReach | null;
+  /** Campaign.automation. */
+  automation?: unknown;
+  /** The mode picked by hand: it stands. */
+  picked?: RollMode;
+  own?: OwnRoll;
+  /** Water and sight (useRollSurroundings), its `effects` and `attackerConditions` as the roll menu gives them. */
+  around?: AttackSurroundings;
+}
+
+export interface Judged {
+  /** Null: not judged. */
+  reach: 'in' | 'long' | 'out' | null;
+  /** The mode it is rolled in, and under "suggest" the one the rules give where it differs. */
+  mode: RollMode;
+  highlight: RollMode | null;
+  reasons: RollModeReason[];
+  /** Total cover: it cannot be targeted. */
+  blocked: boolean;
+  /** Why it misses by itself (under water), counted where the campaign does. */
+  fails: string | null;
+  /** For the builders. */
+  situation: AttackSituation;
+}
+
+const unique = (reasons: readonly RollModeReason[]) => reasons.filter((r, i) => reasons.findIndex((o) => o.label === r.label && o.effect === r.effect) === i);
+
+/** Whether a target `distanceFt` away is in reach. */
+export function inReach(distanceFt: number, reach: AttackReach | null): Judged['reach'] {
+  const feet = reachFtOf(reach);
+  if (!feet) return null;
+  return distanceFt <= feet.near ? 'in' : distanceFt <= (feet.far ?? feet.near) ? 'long' : 'out';
+}
+
+/** Where every creature drawn stands, for the map's rings: its reach by token id, the actor and objects left out. */
+export function reachOfAll(table: Pick<RollTable, 'attacker' | 'map'>, reach: AttackReach | null): Map<string, Judged['reach']> {
+  return new Map(table.map.tokens.filter((t) => t.id !== table.attacker.id && t.type !== 'object')
+    .map((t) => [t.id, inReach(tokenDistanceFt(table.attacker, t, table.map), reach)]));
+}
+
+/**
+ * An attack by `table.attacker` on a drawn creature; null for one that is not drawn.
+ *
+ * What the server adds by itself is not counted (AttackSituation `settled`): a stat block's traits (Pack Tactics), a
+ * frightened attacker's disadvantage, a heavy weapon's for a Small creature. The conditions of the two, which it does not
+ * add, are. Where an advantage and a disadvantage cancelled here the d20 is `settled`, or the server would count its own on top.
+ */
+export function judgeTarget(table: RollTable, targetId: string, { reach, automation, picked, own, around }: JudgeInput): Judged | null {
+  const target = table.map.tokens.find((t) => t.id === targetId);
+  if (!target) return null;
+  const { map, effects } = table;
+  const attacker = { ...table.attacker, statBlock: undefined, formStatBlock: undefined };
+  const ctx = targetContext(attacker, target, map, effects);
+  const placed = attackSituation(attacker, target, map, reach ?? undefined, table.optionalRules ?? OPTIONAL_RULE_DEFAULTS, around);
+  const told = Object.fromEntries(ctx.tags.map((tag) => [tag, true]));
+  const sheet = own && rollModeFor({
+    kind: 'attack', conditions: own.conditions, exhaustion: own.exhaustion, exhaustionRule: exhaustionRuleOf(own.rules), heavyLoad: own.heavyLoad && !own.spellAttack,
+    extra: sheetRollReasons(own.sheet, { kind: 'attack' }, own.mods, told),
+  });
+  const reasons = unique([...ctx.reasons, ...(sheet?.reasons ?? []), ...placed.reasons]);
+  const ruled = targetModeFor({ reasons }, automation);
+  const auto = conditionsOnRollsMode(automation) === 'auto';
+  const mode = picked ?? ruled.mode;
+  const counted = (effect: RollModeReason['effect']) => ruled.reasons.some((r) => !r.conditional && r.effect === effect);
+  const settled = picked !== undefined || (auto && mode === 'normal' && counted('adv') && counted('dis'));
+  const ignoresCover = reach?.ignore?.includes('cover') === true;
+  const fails = auto ? reasons.filter((r) => r.effect === 'fail' && !r.conditional).map((r) => r.label) : [];
+  return {
+    reach: inReach(ctx.distanceFt, reach),
+    mode, highlight: picked ? null : ruled.highlight, reasons: ruled.reasons,
+    blocked: !!placed.cover && coverOnAttack(placed.cover, ignoresCover).blocks,
+    fails: fails.length > 0 ? fails.join(', ') : null,
+    situation: {
+      mode,
+      ...(settled && { settled }),
+      ...(auto && sheet?.modifier && { modifier: sheet.modifier }),
+      ...(placed.cover && { cover: placed.cover, ignoresCover }),
+      ...(autoCritReason(ctx) && { autoCrit: true }),
+      ...(placed.ranged && reach?.reach !== undefined && reach.range && { thrownRange: reach.range.normal }),
+    },
+  };
+}

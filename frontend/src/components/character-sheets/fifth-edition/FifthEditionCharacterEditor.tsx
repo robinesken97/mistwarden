@@ -86,7 +86,7 @@ import Button from '@/components/ui/Button';
 import CheckChip from '@/components/ui/CheckChip';
 import { SheetTabs, sheetTabPanel, type SheetTab } from '../SheetTabs';
 import { SHEET_BOX, SHEET_BOX_HEADING, SHEET_BOX_TITLE, sheetAccentVariables } from './sheetStyle';
-import { ItemPicker, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
+import { ItemPicker, pickerSubtitle, RefreshLibraryLists, SpellPicker } from './components/LibraryPicker';
 import { LinkedSpell } from './components/LibraryLink';
 import ItemFields, { NEW_ITEM } from './components/ItemFields';
 import { WorkedOutAttacks } from './components/AttacksList';
@@ -3241,6 +3241,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       {campaignId && picker?.what === 'items' && (
         <ItemPicker
           campaignId={campaignId}
+          subtitle={pickerSubtitle(formData.characterName || '', formData)}
           onClose={() => { setFormData((prev) => ({ ...prev, inventory: picker.before.inventory })); setPicker(null); }}
           onDone={() => setPicker(null)}
           onPick={(item) => {
@@ -3255,6 +3256,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
       {campaignId && picker?.what === 'spells' && (
         <SpellPicker
           campaignId={campaignId}
+          subtitle={pickerSubtitle(formData.characterName || '', formData)}
           onClose={() => { setFormData((prev) => ({ ...prev, spellcasting: picker.before.spellcasting })); setPicker(null); }}
           onDone={() => setPicker(null)}
           onPick={(spell) => {

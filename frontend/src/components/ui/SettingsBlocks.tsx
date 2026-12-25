@@ -55,6 +55,8 @@ export const TRACK = cn('bg-fill! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED, 
 export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-fill [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
 /** A segment control in a settings row: the row's width, under its label (the settings board's columns are narrow). */
 export const SEG = cn('w-full', TRACK_SEG, SEG_LILAC);
+/** The segments of the scene windows as sketched: a 44 px track, the chosen one lilac. */
+export const SCENE_SEG = cn(SEG, '[&_[role=radio]]:h-10! [&_[role=radio]]:font-semibold pointer-coarse:[&_[role=radio]]:h-11!');
 /** A text box in the settings board: 44 px high, on the darker well. */
 export const FIELD = 'min-h-11 w-full px-3! bg-surface-dark! text-base';
 

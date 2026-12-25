@@ -99,7 +99,7 @@ export default function Tooltip({ content, delay = 400, side = 'top', tap = fals
       aria-describedby={visible ? id : undefined}
     >
       {children}
-      {visible && (
+      {visible && content && (
         <span
           ref={bubbleRef}
           id={id}

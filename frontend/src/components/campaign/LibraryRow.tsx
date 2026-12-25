@@ -314,7 +314,8 @@ const SEARCH_FROM = 8;
  * `states` after them), each under a head that checks or clears all of it. Nothing checked is every source. Closed: "Source",
  * the one pick's short word, else "Source" and the count.
  */
-export function SourceFilter({ scopes = FILTER_SCOPES, sources, states, picks, onPicks }: {
+export function SourceFilter({ campaignId, scopes = FILTER_SCOPES, sources, states, picks, onPicks }: {
+  campaignId: string | null;
   scopes?: readonly SpellScopeName[];
   /** The rows' sources, as stored; the imports among them are the books. */
   sources: Iterable<string>;
@@ -322,7 +323,7 @@ export function SourceFilter({ scopes = FILTER_SCOPES, sources, states, picks, o
   picks: readonly string[];
   onPicks: (picks: string[]) => void;
 }) {
-  const { titles, editions } = useLibrarySources(useCampaign().campaign?.id ?? null);
+  const { titles, editions } = useLibrarySources(campaignId);
   const groups = [...sourceGroups(scopes, sources, titles, editions), ...(states ? [states] : [])];
   const books = groups.filter((g) => !g.state && g.label !== 'Origin').flatMap((g) => g.choices);
   // What the menu shows checked: the picks, the heads of full groups, and All sources while no source is picked.
