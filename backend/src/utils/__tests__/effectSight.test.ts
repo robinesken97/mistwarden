@@ -12,6 +12,7 @@ import { filterTokensByLighting } from '../spirit-layer';
 import { sightSquares } from '../visibilityRule';
 import { tokenSentTo } from '../tokenMask';
 import { srdSpellEffect } from '../rules/effects/srdSpells';
+import type { Effect } from '../rules/effects/model';
 import { cappedCurrentHitPoints } from '../../services/effectFollow';
 
 jest.mock('../../config/database', () => ({ prisma: {} }));
@@ -40,6 +41,29 @@ describe('effectSightSquares', () => {
   it('nothing without a sense', () => {
     expect(effectSightSquares([aid], 5)).toBe(0);
     expect(effectSightSquares([], 5)).toBe(0);
+  });
+});
+
+describe('a sense that waits for a state', () => {
+  const eyes: Effect = { name: 'Test Eyes', source: { kind: 'spell', name: 'Test Eyes' }, modifiers: [{ kind: 'sense', sense: 'darkvision', feet: 60, when: ['state:test-eyes'] }] };
+  const on: Effect = { name: 'Test Glow', source: { kind: 'manual', name: 'Test Glow' }, modifiers: [], inState: { key: 'test-eyes', ends: ['unconscious'] } };
+
+  it('gives sight only while another effect carries the state and its bearer is up', () => {
+    expect(effectSightSquares([eyes], 5)).toBe(0);
+    expect(effectSightSquares([eyes, on], 5)).toBe(12);
+    expect(effectSightSquares([eyes, { ...on, off: true }], 5)).toBe(0);
+    expect(effectSightSquares([eyes, on], 5, { conditions: ['Unconscious'] })).toBe(0);
+    expect(effectSightSquares([eyes, on], 5, { hp: { current: 0, maximum: 9 } })).toBe(0);
+    expect(effectSightSquares([eyes, on, darkvision], 10, { conditions: ['Unconscious'] })).toBe(6);
+  });
+
+  it('the token follows: on, run out, unconscious by its condition or its hit points', () => {
+    const rows = (...effects: Effect[]) => effectTargets(effects.map((effect) => ({ targetCharacterId: 'char-1', effect })));
+    const sight = (targets: ReturnType<typeof rows>, more: object = {}) => tokensWithEffectSight([{ ...token('pc', 1, 1, { characterId: 'char-1', effectSightRadius: 12 }), ...more }], targets, 5).tokens[0].effectSightRadius;
+    expect(sight(rows(eyes, on))).toBe(12);
+    expect(sight(rows(eyes))).toBeUndefined();
+    expect(sight(rows(eyes, on), { conditions: ['Unconscious'] })).toBeUndefined();
+    expect(sight(rows(eyes, on), { hp: { current: 0, max: 9, temp: 0 } })).toBeUndefined();
   });
 });
 

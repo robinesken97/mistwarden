@@ -56,6 +56,8 @@ export const TRAP_EXTRA_REFUSAL = 'A damage type and what a save leaves need the
 export const TRAP_ATTACK_REFUSAL = `A trap's attack has a bonus from ${AREA_LIMITS.minAttackBonus} to ${AREA_LIMITS.maxAttackBonus}, makes 1 to ${AREA_LIMITS.maxAttacks} rolls, and picks its targets as one of: ${TRAP_ATTACK_TARGETS.join(', ')}`;
 export const TRAP_ATTACK_RANGE_REFUSAL = 'An attack on random creatures names its range in feet, any other none, and a trigger has it in place of a burst';
 export const TRAP_ALWAYS_REFUSAL = 'A trap\'s condition that no save prevents is another than the one a failed save gives';
+export const TRAP_FALL_REFUSAL = `A trap drops a creature a whole number of feet from ${AREA_LIMITS.minFallFt} to ${AREA_LIMITS.maxFallFt}`;
+export const TRAP_FALL_ATTACK_REFUSAL = 'A trap that attacks drops nobody: place the pit as a trap of its own';
 export const TRAP_ESCAPE_REFUSAL = 'Getting free takes an ability and a DC, and a condition to get free from';
 export const TRIGGER_SHAPE_REFUSAL = 'A trigger neither follows a token, nor blocks sight or movement, nor acts as a zone';
 export const AREA_OUTSIDE_MAP_MESSAGE = 'An area must be placed on the map.';
@@ -93,9 +95,9 @@ export const hasTrapFields = (a: { detectDc: number | null; disableDc: number | 
   a.detectDc !== null || a.disableDc !== null || a.magical !== null || a.dispelDc !== null || a.disabled;
 
 /** Whether an area says anything of what a trap alone does as it goes off. */
-export const hasAttackFields = (a: Record<'attack' | 'extraDamage' | 'extraDamageType' | 'damageOnSave' | 'extraDamageOnSave' | 'conditionAlways' | 'escapeDc' | 'escapeAbility', unknown>): boolean =>
+export const hasAttackFields = (a: Record<'attack' | 'extraDamage' | 'extraDamageType' | 'damageOnSave' | 'extraDamageOnSave' | 'conditionAlways' | 'escapeDc' | 'escapeAbility' | 'fallFt', unknown>): boolean =>
   a.attack !== null || a.extraDamage !== null || a.extraDamageType !== null || a.damageOnSave !== null || a.extraDamageOnSave !== null
-  || a.conditionAlways !== null || a.escapeDc !== null || a.escapeAbility !== null;
+  || a.conditionAlways !== null || a.escapeDc !== null || a.escapeAbility !== null || a.fallFt !== null;
 
 /** An area as it is placed: everything but its id, author and time, which the server sets. */
 export const NewAreaSchema = z
@@ -188,6 +190,8 @@ export const NewAreaSchema = z
       conditionAlways: z.enum(EFFECT_CONDITIONS, { error: AREA_CONDITION_REFUSAL }).nullable().default(null),
       escapeDc: trapDc,
       escapeAbility: z.enum(ABILITY_KEYS, { error: AREA_SAVE_REFUSAL }).nullable().default(null),
+      fallFt: z.number({ error: TRAP_FALL_REFUSAL }).int({ error: TRAP_FALL_REFUSAL })
+        .min(AREA_LIMITS.minFallFt, { error: TRAP_FALL_REFUSAL }).max(AREA_LIMITS.maxFallFt, { error: TRAP_FALL_REFUSAL }).nullable().default(null),
     },
     { error: 'Invalid area' }
   )
@@ -202,6 +206,7 @@ export const NewAreaSchema = z
   .refine((a) => a.kind === 'trigger' || a.damage === null || AREA_DICE.test(a.damage), { error: AREA_DAMAGE_REFUSAL })
   .refine((a) => (a.extraDamage !== null || (a.extraDamageType === null && a.extraDamageOnSave === null)) && (a.damage !== null || a.damageOnSave === null), { error: TRAP_EXTRA_REFUSAL })
   .refine((a) => a.attack?.targets !== 'random' || a.burstFt === null, { error: TRAP_ATTACK_RANGE_REFUSAL })
+  .refine((a) => a.fallFt === null || a.attack === null, { error: TRAP_FALL_ATTACK_REFUSAL })
   .refine((a) => a.conditionAlways === null || a.conditionAlways !== a.condition, { error: TRAP_ALWAYS_REFUSAL })
   .refine((a) => (a.escapeDc !== null) === (a.escapeAbility !== null) && (a.escapeDc === null || a.condition !== null || a.conditionAlways !== null), { error: TRAP_ESCAPE_REFUSAL })
   .refine((a) => a.dispelDc === null || a.magical === true, { error: TRAP_DISPEL_REFUSAL })

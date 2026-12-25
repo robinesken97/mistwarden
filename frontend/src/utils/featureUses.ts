@@ -20,6 +20,7 @@ import { foretoldFeature } from '@/utils/foretold';
 import { changeFeaturePool, vanishCreatedSlots } from '@/utils/featureBlocks';
 import { restInnate } from '@/utils/innateSpells';
 import { longRestHeals, type LongRestHealing } from '@/utils/rules/tableRules';
+import type { Effect } from '@/utils/rules/effects/model';
 import { withFeatureTempHp } from '@/utils/rules/effects/featureTempHp';
 
 /** One die rolled in the browser, 1 to `sides`. */
@@ -29,8 +30,8 @@ const rollOneDie = (sides: number): number => 1 + Math.floor(Math.random() * sid
  * The temporary hit points the sheet's features give as the rest ends (rules/effects/featureTempHp.ts): written in `auto`,
  * said for the hand otherwise, never added to what the sheet holds (the higher counts).
  */
-function restTempHp(out: FifthEditionCharacterData, kind: RestKind, automatic: boolean, changes: string[], rollDie: (sides: number) => number): FifthEditionCharacterData {
-  const given = withFeatureTempHp(out, kind === 'long' ? 'longRest' : 'rest', rollDie);
+function restTempHp(out: FifthEditionCharacterData, kind: RestKind, automatic: boolean, changes: string[], rollDie: (sides: number) => number, applied?: readonly Effect[]): FifthEditionCharacterData {
+  const given = withFeatureTempHp(out, kind === 'long' ? 'longRest' : 'rest', rollDie, applied);
   if (given.taken) {
     if (!automatic) { changes.push(`By hand: ${given.taken.name} gives ${given.taken.amount} temporary hit points`); return out; }
     changes.push(`${given.taken.name}: ${given.taken.amount} temporary hit points`);
@@ -162,6 +163,8 @@ export interface RestTable {
   maximum?: (rested: FifthEditionCharacterData) => number;
   /** The DM takes the rest: told what the rules say, never refused. */
   byDm?: boolean;
+  /** The table's effects in force on the character: temporary hit points may wait for a state one of them carries. */
+  applied?: readonly Effect[];
 }
 
 /**
@@ -327,7 +330,7 @@ export function takeRest(
       delete (out as unknown as Record<string, unknown>).features; // folded into featuresAndTraits, as the editor saves them
       changes.push(`${name}: ${features[at].name} back ${amount}`);
     }
-    return { sheet: restTempHp(out, kind, automatic, changes, rollDie), changes };
+    return { sheet: restTempHp(out, kind, automatic, changes, rollDie, table?.applied), changes };
   }
 
   const concentration = endConcentration(out);
@@ -397,5 +400,5 @@ export function takeRest(
 
   const created = createdSlots(out);
   if (created.vanished > 0) changes.push(`Created spell slots vanished: ${created.vanished}`);
-  return { sheet: restTempHp(created.sheet, kind, effectClockMode(automation) === 'auto', changes, rollDie), changes };
+  return { sheet: restTempHp(created.sheet, kind, effectClockMode(automation) === 'auto', changes, rollDie, table?.applied), changes };
 }

@@ -9,10 +9,16 @@ import {
   collectModifiers, conditionImmunities, defendedNpcHit, defensesAgainst, deriveAttacks, hitAfterDefenses, isStateTag, readEffects, SRD_FEATURES, sheetRollReasons,
   stateEffect, statesOn, switchableStates, weaponHitTraits, type Effect, type Modifier, type SourcedModifier,
 } from '../effects';
+import { effectGivesAura, effectTouchesAura } from '../effects/aura';
+import { featureAuras, sheetSenses, sheetStates } from '../effects/evaluate';
+import { featureTempHpGrants } from '../effects/featureTempHp';
+import { settleStates, whileInState } from '../effects/states';
+import { ridersOf } from '../effects/attacks';
+import { withSpellDamageMods } from '../effects/spellMods';
 import { isRaging, rageEndHint } from '../effects/turn';
 import { fifthEditionArmorClassBreakdown, fifthEditionSaveBreakdown } from '../fifthEdition';
 import { immuneConditions } from '../../sheetConditions';
-import { effectSchema } from '../../../validators/effects';
+import { effectSchema, modifierSchema } from '../../../validators/effects';
 
 const scores = (charisma = 16) => ({ strength: { score: 14 }, dexterity: { score: 14 }, constitution: { score: 12 }, intelligence: { score: 10 }, wisdom: { score: 10 }, charisma: { score: charisma } });
 const sheet = (extra: Record<string, unknown> = {}) => ({ level: 6, proficiencyBonus: 3, stats: scores(), hp: { current: 20, maximum: 20, temporary: 0 }, ...extra });
@@ -122,6 +128,71 @@ describe('a feature with a state of its own', () => {
     expect(readEffects([STANCE, ON])).toEqual([STANCE, ON]);
     const odd = [{ ...ON, inState: 'test-stance' }, { ...ON, inState: { key: 7 } }, { ...ON, inState: null }] as unknown as Effect[];
     expect([...statesOn({ sheet: { activeEffects: [null, 3, { name: {} }], hp: 'x', conditions: 'y' }, applied: odd })]).toEqual([]);
+  });
+});
+
+describe('the other kinds that wait for a state', () => {
+  const when: ['state:test-stance'] = ['state:test-stance'];
+  const having = (...modifiers: Modifier[]) => sheet({ featuresAndTraits: [{ name: 'Test Stance', description: '', effects: [{ ...STANCE, modifiers }] }] });
+  const mods = (data: unknown, ...applied: Effect[]) => collectModifiers({ sheet: data, applied });
+
+  it('a rider is offered only while the state is on, whether the modifier waits or the rider itself', () => {
+    const rider = { dice: { count: 1, sides: 6 }, type: 'fire' as const };
+    for (const data of [having({ kind: 'rider', rider, when }), having({ kind: 'rider', rider: { ...rider, when } })]) {
+      expect(ridersOf(mods(data), data)).toEqual([]);
+      expect(ridersOf(mods(data, ON), data)).toEqual([expect.objectContaining({ name: 'Test Stance', type: 'fire' })]);
+    }
+  });
+
+  it('an attack row comes and goes with it', () => {
+    const data = having({ kind: 'attack', attack: { name: 'Test Claw', abilities: ['str'], die: { count: 1, sides: 6 }, damageType: 'slashing' }, when });
+    const names = (...applied: Effect[]) => deriveAttacks(data, mods(data, ...applied)).map((a) => a.name);
+    expect(names()).not.toContain('Test Claw');
+    expect(names(ON)).toContain('Test Claw');
+  });
+
+  it('a sense comes and goes with it', () => {
+    const data = having({ kind: 'sense', sense: 'blindsight', feet: 30, when });
+    expect(sheetSenses(data).blindsight).toBe(0);
+    expect(sheetSenses(data, [ON]).blindsight).toBe(30);
+  });
+
+  it('a spell modifier comes and goes with it', () => {
+    const data = having({ kind: 'spellMod', mod: { do: 'damage', amount: 3 }, when });
+    const roll = (...applied: Effect[]) => withSpellDamageMods([{ expression: '8d6', type: 'fire' }], data, mods(data, ...applied), { level: 3 })[0].expression;
+    expect([roll(), roll(ON)]).toEqual(['8d6', '8d6+3']);
+  });
+
+  it('temporary hit points on a turn start: only with the state, and never what an effect of the table carries itself', () => {
+    const data = having({ kind: 'tempHp', amount: 4, on: 'turnStart', when });
+    const grants = (...applied: Effect[]) => featureTempHpGrants(data, 'turnStart', () => 1, applied);
+    expect(grants()).toEqual([]);
+    expect(grants(ON)).toEqual([{ name: 'Test Stance', amount: 4 }]);
+    expect(grants({ ...ON, inState: undefined, modifiers: [{ kind: 'tempHp', amount: 9, on: 'turnStart' }] })).toEqual([]);
+  });
+
+  it('an aura comes and goes with it, and the effect that carries the state is known to touch auras', () => {
+    const data = having({ kind: 'aura', feet: 10, grants: { resist: ['fire'] }, when });
+    expect(featureAuras(mods(data), data)).toEqual([]);
+    expect(featureAuras(mods(data, ON), data)).toEqual([expect.objectContaining({ name: 'Test Stance', feet: 10 })]);
+    expect([effectGivesAura(ON), effectTouchesAura(ON), effectTouchesAura({ modifiers: [] })]).toEqual([false, true, false]);
+  });
+
+  it('a rider block is settled against the sheet\'s states', () => {
+    const block = { bonus: 2, when: ['noHeavyArmor' as const, ...when] };
+    expect(settleStates(block, sheetStates(withStance()))).toBeUndefined();
+    expect(settleStates(block, sheetStates(withStance(), [ON]))).toEqual({ bonus: 2, when: ['noHeavyArmor'] });
+    expect(settleStates(block, sheetStates(withStance({ activeEffects: hand('Test Stance') })))).toEqual({ bonus: 2, when: ['noHeavyArmor'] });
+  });
+
+  it('leaves every SRD modifier without a state as it is, and stores each as it stands', () => {
+    const all = Object.values(SRD_FEATURES).flatMap((f) => f.effects ?? []).flatMap((e) => e.modifiers.map((modifier) => ({ source: e.source, effectName: e.name, modifier })));
+    const plain = all.filter(({ modifier }) => !((modifier as { when?: unknown[] }).when ?? []).some(isStateTag));
+    expect(plain.length).toBeGreaterThan(100);
+    const settled = whileInState(plain, new Set());
+    expect(settled).toHaveLength(plain.length);
+    settled.forEach((s, i) => expect(s).toBe(plain[i]));
+    for (const { modifier } of all) expect(modifierSchema.parse(modifier)).toEqual(modifier);
   });
 });
 

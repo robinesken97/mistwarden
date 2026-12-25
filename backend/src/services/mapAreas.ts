@@ -116,6 +116,8 @@ export interface AreaSent {
   conditionAlways?: string | null;
   escapeDc?: number | null;
   escapeAbility?: string | null;
+  /** Feet it drops a creature. */
+  fallFt?: number | null;
   createdAt: string;
 }
 
@@ -167,7 +169,7 @@ export const AREA_FOLLOW_NOT_YOURS = 'You can only have an area follow a token y
 export const AREA_WALL_GM_ONLY = 'Only the DM can place a wall that blocks sight or movement';
 export const AREA_TRIGGER_GM_ONLY = 'Only the DM can place a trigger';
 export const AREA_TRAP_GM_ONLY = 'Only the DM can say how hard a trigger is to find and disarm';
-export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trigger attacks, a second kind of damage, or a condition no save prevents';
+export const AREA_ATTACK_GM_ONLY = 'Only the DM can give a trigger attacks, a fall, a second kind of damage, or a condition no save prevents';
 export const AREA_HIDDEN_GLYPHS_FULL = `This map holds ${AREA_LIMITS.perShare} glyphs players have hidden already. Ask the DM to clear some.`;
 export const AREA_TRIGGER_DOOR_NOT_FOUND = 'The door that sets the trigger off is not on this map';
 
@@ -263,9 +265,9 @@ const TRAP_UNSENT = {
 function withoutTrapRules<A extends object>(area: A, userId: string | undefined): A {
   const {
     detectDc: _find, disableDc: _disable, magical: _magical, dispelDc: _dispel, disabled: _disabled, attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave,
-    conditionAlways, escapeDc, escapeAbility, ...kept
+    conditionAlways, escapeDc, escapeAbility, fallFt, ...kept
   } = area as Partial<AreaSent>;
-  const deals = [attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility].some((v) => v != null);
+  const deals = [attack, extraDamage, extraDamageType, damageOnSave, extraDamageOnSave, conditionAlways, escapeDc, escapeAbility, fallFt].some((v) => v != null);
   const asPlayersPlace = kept.onceOnly === true && _find == null && _disable == null && _magical == null && _dispel == null && !deals;
   if (kept.kind !== 'trigger' || (!!userId && kept.authorId === userId && asPlayersPlace)) return kept as A;
   const { condition: _c, conditionLasts: _l, conditionRounds: _r, conditionSave: _s, ...shown } = kept;
@@ -319,7 +321,7 @@ export function areaSent(row: MapArea): AreaSent {
     ...(row.kind === 'trigger' && { detectDc: row.detectDc, disableDc: row.disableDc, magical: row.magical, dispelDc: row.dispelDc, disabled: row.disabled }),
     ...(row.kind === 'trigger' && {
       attack: (row.attack as TrapAttack | null) ?? null, extraDamage: row.extraDamage, extraDamageType: row.extraDamageType, damageOnSave: row.damageOnSave, extraDamageOnSave: row.extraDamageOnSave,
-      conditionAlways: row.conditionAlways, escapeDc: row.escapeDc, escapeAbility: row.escapeAbility,
+      conditionAlways: row.conditionAlways, escapeDc: row.escapeDc, escapeAbility: row.escapeAbility, fallFt: row.fallFt,
     }),
     createdAt: row.createdAt.toISOString(),
   };

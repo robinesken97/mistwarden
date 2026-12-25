@@ -17,7 +17,8 @@ import type {
 } from '@/types/game-systems/fifthEdition';
 import { deathSavesAfterHitPoints, deathSavesMode, stabilize, type DeathSaveChange } from '@/utils/rules/hitPoints';
 import { collectSheetFeatures, readFeatureUses } from '@/utils/featureEntries';
-import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX } from '@/constants/sheetLimits';
+import { FIFTH_EDITION_ACTIVE_EFFECTS_MAX, SHEET_LIST_MAX } from '@/constants/sheetLimits';
+import { listChangeAllowed, listFullMessage } from '@/components/character-sheets/ListLimitNote';
 import { applyHitPointChange, DEAD_NOT_HEALED, effectiveMaxHitPoints, sheetIsDead } from '@/utils/rules/hitPoints';
 import { damageThroughBuffers } from '@/utils/rules/effects/buffers';
 import { collectModifiers, defendedDamage, hpMaxBonus, metamagicTotal, namedCostAfter, SORCERY_POINTS, type DamageType, type DefenseResult, type Effect, type HitTraits, type Metamagic } from '@/utils/rules/effects';
@@ -165,7 +166,52 @@ export function consumeItem(sheet: Sheet, index: number, { overrule }: OverruleO
   const row = item(sheet, index);
   const left = (row.quantity ?? 1) - 1;
   if (left > 0) return withItem(sheet, index, { ...row, quantity: left });
-  return curseKept(sheet, { ...sheet, inventory: sheet.inventory!.filter((_, i) => i !== index) }, overrule);
+  return curseKept(sheet, withoutItem(sheet, index), overrule);
+}
+
+/** The sheet without one inventory row. Stored attacks name their row by its place: those past it move down with it, and one made from the row itself stays as a row typed by hand. */
+export function withoutItem<T extends { inventory?: Sheet['inventory']; attacks?: Sheet['attacks'] }>(sheet: T, index: number): T {
+  const inventory = (sheet.inventory ?? []).filter((_, i) => i !== index);
+  if (!sheet.attacks) return { ...sheet, inventory };
+  const attacks = sheet.attacks.map((attack) => {
+    const from = attack.derivedFrom?.inventoryIndex;
+    if (from === undefined || from < index) return attack;
+    if (from > index) return { ...attack, derivedFrom: { ...attack.derivedFrom, inventoryIndex: from - 1 } };
+    const { derivedFrom: _, ...typed } = attack;
+    return typed;
+  });
+  return { ...sheet, inventory, attacks };
+}
+
+/** A row taken off the sheet, checked by its name. */
+export function removeItem(sheet: Sheet, index: number, name: string, { overrule }: OverruleOptions = {}): Sheet {
+  itemNamed(sheet, index, name);
+  return curseKept(sheet, withoutItem(sheet, index), overrule);
+}
+
+/**
+ * A row edited: only what differs between the row as it was opened (`was`) and as it was left is laid over the row as
+ * stored now, so that someone else's change to another field stays (the same field: the last one wins). The row is found
+ * by its place and old name; attuning and curses as every other move.
+ */
+export function changeItem(sheet: Sheet, index: number, was: FifthEditionInventoryItem, edited: FifthEditionInventoryItem, options: OverruleOptions = {}): Sheet {
+  const next: Record<string, unknown> = { ...itemNamed(sheet, index, was.name) };
+  const before: Record<string, unknown> = { ...was };
+  const after: Record<string, unknown> = { ...edited };
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
+    if (after[key] === undefined) delete next[key];
+    else next[key] = after[key];
+  }
+  return attunementAllowed(sheet, withItem(sheet, index, next as unknown as FifthEditionInventoryItem), options);
+}
+
+/** Rows added, or counted up, by `add`, within the rows a sheet may hold. */
+export function addItems(sheet: Sheet, add: (inventory: FifthEditionInventoryItem[]) => FifthEditionInventoryItem[]): Sheet {
+  const before = sheet.inventory ?? [];
+  const inventory = add(before);
+  if (!listChangeAllowed(inventory.length, before.length)) throw new Error(listFullMessage(SHEET_LIST_MAX));
+  return { ...sheet, inventory };
 }
 
 /** The sheet with the item equipped, or taken off; in no hand of its choosing either way (rules/fifthEdition.ts equipPlaces). */
@@ -793,10 +839,11 @@ const KNOWN_EFFECTS: Record<string, Pick<FifthEditionActiveEffect, 'acBase' | 'a
  * raging yet takes the temporary hit points its features give as a rage starts (featureTempHp.ts), the
  * higher of those and what it holds, and ends the concentration held where `concentration` (the campaign's
  * concentrationMode) is `auto`: "you can't cast [spells] or concentrate on them while raging" (SRD 5.1).
+ * `applied`: the table's effects in force, for hit points that wait for a state one of them carries.
  */
 export function addEffect(
   sheet: Sheet, effect: FifthEditionActiveEffect, rollDie: (sides: number) => number = (sides) => 1 + Math.floor(Math.random() * sides),
-  concentration: SlotAutomation = 'suggest',
+  concentration: SlotAutomation = 'suggest', applied?: readonly Effect[],
 ): Sheet {
   if (!effect.name.trim()) throw new Error('Give the effect a name.');
   const held = sheet.activeEffects ?? [];
@@ -808,7 +855,7 @@ export function addEffect(
   const revived = penalty && !effect.modifiers ? { until: 'manual' as const, note: revivalPenaltyNote(penalty), modifiers: revivalPenaltyModifiers(penalty), fades: true as const } : null;
   const added: Sheet = { ...sheet, activeEffects: [...held, { ...known, ...effect, ...revived, name }] };
   if (isRaging(sheet) || !isRaging(added)) return added;
-  const raging = withFeatureTempHp(added, 'rageStart', rollDie).sheet;
+  const raging = withFeatureTempHp(added, 'rageStart', rollDie, applied).sheet;
   return concentration === 'auto' ? endConcentration(raging).sheet : raging;
 }
 

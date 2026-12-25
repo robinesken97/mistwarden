@@ -153,6 +153,28 @@ describe('who would notice a trap', () => {
     expect([behind.west.inSight, behind.east.inSight]).toEqual([false, true]);
   });
 
+  it('counts the scene\'s conditions on sight once with dim light, by name, but not in darkness or within blindsight', async () => {
+    const id = await trap();
+    const tokens = toJson([pc('mira', 8, 10, 25), pc('bat', 8, 9, 16, { blindsightRadius: 12 })]);
+    const sceneConditions = toJson([{ id: 'a', label: 'Ashfall', shown: false, effects: ['sightPerceptionDisadvantage'] }]);
+    try {
+      const dim = { lightingEnabled: true, lights: toJson([{ id: 'l', ...centre(11, 10), brightRadius: 0, dimRadius: 3, color: '#ffffff', enabled: true }]) };
+      for (const light of [{ lightingEnabled: false }, dim]) {
+        await setMap({ ...light, tokens, sceneConditions });
+        const got = await ask(id);
+        expect(got.mira).toMatchObject({ passive: 20, reasons: ['Ashfall'] });
+        expect(got.bat).toMatchObject({ passive: 16, light: 'clear' });
+        expect(got.bat).not.toHaveProperty('reasons');
+      }
+      await setMap({ lightingEnabled: true, globalIllumination: false, lights: toJson([]), tokens, sceneConditions });
+      const { mira } = await ask(id);
+      expect(mira).toMatchObject({ passive: 25, light: 'dark' });
+      expect(mira).not.toHaveProperty('reasons');
+    } finally {
+      await setMap({ sceneConditions: toJson([]) });
+    }
+  });
+
   it('is dark to a blinded creature in bright light and on a map without lighting, but where its blindsight reaches', async () => {
     for (const lightingEnabled of [true, false]) {
       await setMap({ lightingEnabled, globalIllumination: true, tokens: toJson([pc('mira', 8, 10, 25, { conditions: ['blinded'] }), pc('bat', 8, 9, 16, { conditions: ['blinded'], blindsightRadius: 4 }), pc('tarn', 8, 11, 16)]) });

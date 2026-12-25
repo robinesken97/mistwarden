@@ -32,6 +32,7 @@ import { knownStateIcon } from '@/utils/tokenStates';
 import { classPicture, optionSymbol, smiteIcon, spellSymbol, type OptionKind } from '@/utils/libraryRowContent';
 import { EXPERTISE_ICON, PROFICIENCY_ICON, SAVE_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityWord, { ICON_ON_CAPS_14 } from './AbilityWord';
+import ActionIcon from './ActionIcon';
 import DamageTypeIcon from './DamageTypeIcon';
 import DiceTerm from './DiceTerm';
 import StateIcon from './StateIcon';
@@ -77,7 +78,8 @@ type LineSpec = { line: ComponentType<{ className?: string; strokeWidth?: number
 /** What a term's symbol is, before it is drawn; null where it has none. */
 export type SymbolSpec =
   | { lucide: LucideIcon } | LineSpec | PictureSpec
-  | { ability: string } | { damage: DamageType } | { state: StateIconName } | { item: ItemKindSymbol };
+  | { ability: string } | { damage: DamageType } | { state: StateIconName } | { item: ItemKindSymbol }
+  | { action: 'fly' | 'swim' | 'climb' };
 
 const PICTURE_KINDS: readonly OptionKind[] = ['species', 'background', 'feat', 'class'];
 
@@ -99,6 +101,8 @@ export function symbolSpec(term: BreakdownTerm): SymbolSpec | null {
   }
   if (kind === 'damage') return key && (DAMAGE_TYPES as readonly string[]).includes(key) ? { damage: key as DamageType } : null;
   if (kind === 'item') return { item: (key as ItemKindSymbol | undefined) ?? 'wondrous' };
+  // Another way to move has its own symbol; a burrow speed keeps the footprints.
+  if (kind === 'speed' && (key === 'fly' || key === 'swim' || key === 'climb')) return { action: key };
   const state = knownStateIcon(label);
   if (kind === 'feature') {
     if (state) return { state };
@@ -132,6 +136,7 @@ export function symbolOf(term: BreakdownTerm, dim?: boolean): ReactNode {
   if ('line' in spec) { const Icon = spec.line; return <Icon aria-hidden="true" strokeWidth={1.6} className={cn('size-3.5', SYMBOL)} />; }
   if ('picture' in spec) return <PictureIcon src={spec.picture} />;
   if ('damage' in spec) return <DamageTypeIcon type={spec.damage} size={14} className={SYMBOL} />;
+  if ('action' in spec) return <ActionIcon name={spec.action} size={14} className={SYMBOL} />;
   if ('state' in spec) return <StateIcon name={spec.state} size={14} className={SYMBOL} />;
   if ('item' in spec) return <ItemKindIcon kind={spec.item} size={14} className={SYMBOL} />;
   return null;

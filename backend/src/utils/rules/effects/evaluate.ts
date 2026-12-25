@@ -215,6 +215,10 @@ export function switchableStates(data: unknown): Array<{ key: string; name: stri
   return [...out.values()];
 }
 
+/** The states a creature with this sheet is in: what a feature's own block (a damage rider) that waits for one is asked against. */
+export const sheetStates = (data: unknown, applied?: readonly Effect[]): ReadonlySet<string> =>
+  statesOn({ sheet: data, applied: counting(applied), defined: featureEffects(data, listedFeatures(data)) });
+
 /** The table's effects without a rage, or another state that ends so, on a holder who fell unconscious: over, also before the row is gone. */
 const stillOn = (data: unknown, applied: readonly Effect[]): Effect[] => {
   const down = unconscious(data);
@@ -249,8 +253,9 @@ function settledResists(mods: readonly SourcedModifier[], data: unknown): Source
  *
  * A modifier that waits for a state (`when: ['state:rage']`) is in the list only while the creature is in it (states.ts),
  * and a resistance that waits for the sheet (Rage: no heavy armor) only while that holds. A form wears none of the sheet's armor.
+ * `noStates`: as if the creature were in none.
  */
-export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[]; mind?: 'own' | 'form' }): SourcedModifier[] {
+export function collectModifiers(input: { sheet?: unknown; applied?: readonly Effect[]; mind?: 'own' | 'form'; noStates?: true }): SourcedModifier[] {
   const data = input.sheet;
   const sheet = rec(data);
   const entries = listedFeatures(data);
@@ -272,7 +277,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
   if (dragonborn && !ownEffects(entries.get('damage resistance'))) out.push(...sourced([dragonborn]));
   const counts = ({ source: { kind } }: SourcedModifier) => !input.mind || kind === 'manual' || (input.mind === 'own' && kind !== 'item');
-  return settledResists(whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], statesOn({ sheet: data, applied, defined: features })), input.mind ? undefined : data);
+  return settledResists(whileInState([...out.filter(counts), ...petrifiedDefenses(sheet.conditions), ...sourced(applied)], input.noStates ? new Set() : statesOn({ sheet: data, applied, defined: features })), input.mind ? undefined : data);
 }
 
 /** A trigger with the effect and source it comes from. `weapon`: carried by a weapon in use, whose name this is. `applied`: from an effect of the table. */
@@ -680,10 +685,13 @@ export function hpMaxBonus(data: unknown, mods: readonly SourcedModifier[] = she
 /**
  * The farthest reach in feet of a sense among these effects (Darkvision: 60),
  * 0 for none. Senses do not add up: the strongest counts, as a creature with
- * darkvision of its own gains nothing from a shorter one.
+ * darkvision of its own gains nothing from a shorter one. One that waits for a
+ * state counts only while another of these effects carries the state; one kept
+ * on a sheet is not known here, and the sense is off. `holder`: what is known of
+ * the creature (`conditions`, `hp`), for a state that ends when it is unconscious.
  */
-export function strongestSense(effects: readonly Effect[] | undefined, sense: Extract<Modifier, { kind: 'sense' }>['sense']): number {
-  return sourced(effects).reduce((best, { modifier: m }) => (m.kind === 'sense' && m.sense === sense && Number.isFinite(m.feet) && m.feet > best ? m.feet : best), 0);
+export function strongestSense(effects: readonly Effect[] | undefined, sense: Extract<Modifier, { kind: 'sense' }>['sense'], holder?: unknown): number {
+  return whileInState(sourced(effects), statesOn({ sheet: holder, applied: effects })).reduce((best, { modifier: m }) => (m.kind === 'sense' && m.sense === sense && Number.isFinite(m.feet) && m.feet > best ? m.feet : best), 0);
 }
 
 /**
@@ -691,12 +699,13 @@ export function strongestSense(effects: readonly Effect[] | undefined, sense: Ex
  * in use and active effects (`sense` modifiers), the effects `applied` from
  * outside, and for darkvision the sheet's own `darkvisionFeet` (the species'
  * number, or typed). Senses do not add up: the farthest counts. 0 for none.
+ * `noStates` leaves out what waits for a state: what a token keeps a copy of, which no state's end would take back.
  */
-export function sheetSenses(sheet: unknown, applied?: readonly Effect[]): Record<(typeof SENSES)[number], number> {
+export function sheetSenses(sheet: unknown, applied?: readonly Effect[], noStates?: true): Record<(typeof SENSES)[number], number> {
   const own = rec(sheet).darkvisionFeet;
   const out = Object.fromEntries(SENSES.map((s) => [s, 0])) as Record<(typeof SENSES)[number], number>;
   if (typeof own === 'number' && Number.isFinite(own) && own > 0) out.darkvision = own;
-  for (const { modifier: m } of collectModifiers({ sheet, applied })) {
+  for (const { modifier: m } of collectModifiers({ sheet, applied, noStates })) {
     if (m.kind === 'sense' && (SENSES as readonly string[]).includes(m.sense) && Number.isFinite(m.feet) && m.feet > out[m.sense]) out[m.sense] = m.feet;
   }
   return out;
