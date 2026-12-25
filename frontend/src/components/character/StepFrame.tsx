@@ -94,7 +94,7 @@ export function StepColumns({ children, aside, top, halves }: { children: ReactN
   return (
     <div ref={body.ref} data-step-body="" className={cn('-mx-3 flex min-h-0 flex-1 flex-col px-3', !!top && LOW.body, (body.more === 'end' || body.more === 'both') && FADE)}>
       {top && <div className="shrink-0 pt-4">{top}</div>}
-      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_1px_300px] lg:grid-cols-[minmax(0,1fr)_1px_360px]') : '', !!top && LOW.columns)}>
+      <div className={cn('grid min-h-0 flex-1 grid-cols-1', aside ? cn('gap-x-6', halves ? 'grid-cols-[minmax(0,1fr)_1px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)_1px_312px] lg:grid-cols-[minmax(0,1fr)_1px_360px]') : '', !!top && LOW.columns)}>
         <Column>{children}</Column>
         {/* Two columns with different jobs are parted by a hairline in the middle of the gap. */}
         {aside && <span aria-hidden="true" data-divider="" className="my-6 bg-hairline" />}

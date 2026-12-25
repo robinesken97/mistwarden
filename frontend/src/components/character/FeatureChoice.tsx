@@ -5,7 +5,7 @@
  * with the sheet's own picker for the long lists.
  */
 import { useRef, useState } from 'react';
-import { RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { BlockRows } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
@@ -13,6 +13,7 @@ import { PartsLine } from '@/components/ui/TermParts';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import { choiceDisc } from '@/components/campaign/OptionIcon';
 import { ChoiceRow, grantIcon, TwoUp } from '@/components/character/builder/lists';
+import { ClassRing } from '@/components/character/builder/originSteps';
 import { EXPERTISE_ICON, PROFICIENCY_ICON } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { ChoicePicker, optionParts } from '@/components/character-sheets/fifth-edition/components/ChoicePicker';
 import { changeChoices, type ChoiceOptionView, type ChoiceStep, type ChoiceView, type MappingRow } from '@/utils/rules/effects';
@@ -129,8 +130,16 @@ export function ChoicePart({ choice, sheet, rows, swapOffered, campaignId, onSte
         </div>
       ) : (
         <>
-          {choice.picked.length > 0 && <BlockRows>{choice.picked.map((p) => <ChoiceRow key={p.option} lead={lead(p.option)} title={p.name} line={line(p.option)} selected onClick={() => setPicking(true)} />)}</BlockRows>}
-          <Button type="button" variant="soft" aria-label={`${choice.open > 0 ? 'Choose' : 'Change'} ${choice.name}`} className={cn('mt-2', choice.picked.length === 0 && 'mt-0')} onClick={() => setPicking(true)}>{choice.open > 0 ? 'Choose' : 'Change'}</Button>
+          {choice.picked.length > 0 ? (
+            <>
+              <BlockRows>{choice.picked.map((p) => <ChoiceRow key={p.option} lead={lead(p.option)} title={p.name} line={line(p.option)} selected onClick={() => setPicking(true)} />)}</BlockRows>
+              <Button type="button" variant="soft" aria-label={`${choice.open > 0 ? 'Choose' : 'Change'} ${choice.name}`} className="mt-2" onClick={() => setPicking(true)}>{choice.open > 0 ? 'Choose' : 'Change'}</Button>
+            </>
+          ) : (
+            // Nothing picked: a row like the short lists', never a lone button.
+            <Row lead={<ClassRing name={choice.className ?? ''} plain />} title={choice.name} line="None chosen"
+              trailing={<Button type="button" variant="soft" aria-label={`Choose ${choice.name}`} onClick={() => setPicking(true)}>Choose</Button>} />
+          )}
         </>
       )}
       {problem && <p role="alert" className="mt-2 text-sm text-danger-ink">{problem}</p>}

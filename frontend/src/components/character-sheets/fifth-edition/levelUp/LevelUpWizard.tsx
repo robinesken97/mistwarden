@@ -198,7 +198,7 @@ const LevelIcon = cut(ChevronsUp, '4.9 4.9 14.2 14.2', 1.2);
 const PlusIcon = cut(Plus, '3.6 3.6 16.8 16.8', 1.4);
 const SwapIcon = cut(ArrowLeftRight, '1.2 1.2 21.6 21.6', 1.8);
 /** "1st level slots", the ordinals in one slot, as wide as the widest, so the words stand under each other. */
-const slotsLabel = (level: number) => <><span className="inline-block w-[1.75rem] tabular-nums">{ORDINAL[level - 1]}</span> level slots</>;
+const slotsLabel = (level: number) => `${ORDINAL[level - 1]} level slots`;
 
 export interface LevelUpWizardProps {
   character: Character;

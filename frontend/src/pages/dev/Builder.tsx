@@ -8,9 +8,12 @@
 //   ?c=chooser  the question before the builder
 //   ?c=error    the options do not load
 //   ?c=grants   a rogue dwarf: choices that features give, on the skills step
+//   ?cls=X&lv=N a human of that class; ?cls=Bard&lv=10 has Magical Secrets on the spells step
+// The page marks <html data-ready> once nothing loads any more.
 // Names are invented.
 // ============================================
 
+import { useEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import api from '@/services/api';
 import { CHOICE_FEATURES } from './choiceClasses';
@@ -82,6 +85,23 @@ const WIZARD_TEXTS: Record<string, string> = {
   'Ability Score Improvement': 'You can increase one ability score of your choice by 2, or two ability scores of your choice by 1.',
 };
 const levels = (at: Record<number, string[]>) => Array.from({ length: 20 }, (_, i) => ({ features: at[i + 1] ?? [] }));
+const BARD_KNOWN = [4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15, 15, 16, 18, 19, 19, 20, 22, 22, 22];
+const BARD = levels({ 1: ['Spellcasting', 'Bardic Inspiration'], 4: ['Ability Score Improvement'], 10: ['Magical Secrets'] }).map((l, i) => ({ ...l, cantripsKnown: i < 3 ? 2 : i < 9 ? 3 : 4, spellsKnown: BARD_KNOWN[i] }));
+// The class's own skills (SRD 5.1); an empty list is any skill.
+const skills = (count: number, ...from: string[]) => ({ count, from });
+const CLASS_SKILLS: Record<string, { count: number; from: string[] }> = {
+  Barbarian: skills(2, 'Animal Handling', 'Athletics', 'Intimidation', 'Nature', 'Perception', 'Survival'),
+  Bard: skills(3),
+  Cleric: skills(2, 'History', 'Insight', 'Medicine', 'Persuasion', 'Religion'),
+  Druid: skills(2, 'Arcana', 'Animal Handling', 'Insight', 'Medicine', 'Nature', 'Perception', 'Religion', 'Survival'),
+  Fighter: skills(2, 'Acrobatics', 'Animal Handling', 'Athletics', 'History', 'Insight', 'Intimidation', 'Perception', 'Survival'),
+  Monk: skills(2, 'Acrobatics', 'Athletics', 'History', 'Insight', 'Religion', 'Stealth'),
+  Paladin: skills(2, 'Athletics', 'Insight', 'Intimidation', 'Medicine', 'Persuasion', 'Religion'),
+  Ranger: skills(3, 'Animal Handling', 'Athletics', 'Insight', 'Investigation', 'Nature', 'Perception', 'Stealth', 'Survival'),
+  Rogue: skills(4, 'Acrobatics', 'Athletics', 'Deception', 'Insight', 'Intimidation', 'Investigation', 'Perception', 'Performance', 'Persuasion', 'Sleight of Hand', 'Stealth'),
+  Sorcerer: skills(2, 'Arcana', 'Deception', 'Insight', 'Intimidation', 'Persuasion', 'Religion'),
+  Warlock: skills(2, 'Arcana', 'Deception', 'History', 'Intimidation', 'Investigation', 'Nature', 'Religion'),
+};
 const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
   id: `cl-${name.toLowerCase()}`, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z',
   progression: name === 'Wizard'
@@ -92,7 +112,7 @@ const CLASSES: ClassListRow[] = Object.entries(DICE).map(([name, hitDie]) => ({
       proficiencies: { weapons: 'Daggers, darts, slings, quarterstaffs and light crossbows' },
       startingEquipment: [['Quarterstaff', 'Dagger'], ['Component pouch', 'Arcane focus'], ['Scholar’s pack', 'Explorer’s pack'], ['Spellbook']],
     }
-    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, levels: levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : name === q.get('cls') ? CHOICE_FEATURES[name] ?? {} : {}) },
+    : { hitDie, savingThrows: ['strength', 'constitution'], casterKind: CASTERS[name] ? 'full' : 'none', spellcastingAbility: CASTERS[name], subclassLevel: 3, skillChoices: CLASS_SKILLS[name], levels: name === 'Bard' && name === q.get('cls') ? BARD : levels(GRANTS && name === 'Rogue' ? { 1: ['Expertise'] } : name === q.get('cls') ? CHOICE_FEATURES[name] ?? {} : {}) },
 }));
 const EVOCATION = {
   id: 'sc-evocation', name: 'School of Evocation', className: 'Wizard', source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '1', description: '',
@@ -100,13 +120,18 @@ const EVOCATION = {
 };
 
 const spell = (name: string, level: number, school: string, range: string, more: Partial<SpellSummary> = {}) =>
-  ({ id: name.toLowerCase().replace(/ /g, '-'), name, level, school, range, source: 'srd', campaignId: null, ritual: false, concentration: false, ...more }) as SpellSummary;
+  ({ id: name.toLowerCase().replace(/ /g, '-'), name, level, school, range, classes: ['Wizard'], source: 'srd', campaignId: null, ritual: false, concentration: false, ...more }) as SpellSummary;
 const SPELLS = [
   spell('Fire Bolt', 0, 'Evocation', '120 ft.'), spell('Mage Hand', 0, 'Conjuration', '30 ft.'), spell('Prestidigitation', 0, 'Transmutation', '10 ft.'), spell('Light', 0, 'Evocation', 'Touch'),
   spell('Magic Missile', 1, 'Evocation', '120 ft.'), spell('Shield', 1, 'Abjuration', 'Self'), spell('Mage Armor', 1, 'Abjuration', 'Touch'), spell('Detect Magic', 1, 'Divination', 'Self', { ritual: true }),
   spell('Sleep', 1, 'Enchantment', '90 ft.'), spell('Find Familiar', 1, 'Conjuration', '10 ft.', { ritual: true }),
   spell('Scorching Ray', 2, 'Evocation', '120 ft.'), spell('Invisibility', 2, 'Illusion', 'Touch'),
 ];
+// Other classes' spells, for a bard's Magical Secrets.
+const OTHERS = q.get('cls') === 'Bard' ? [
+  spell('Spiritual Weapon', 2, 'Evocation', '60 ft.', { classes: ['Cleric'] }), spell('Counterspell', 3, 'Abjuration', '60 ft.', { classes: ['Wizard'] }),
+  spell('Aura of Life', 4, 'Abjuration', 'Self', { classes: ['Paladin'] }), spell('Swift Quiver', 5, 'Transmutation', 'Touch', { classes: ['Ranger'] }),
+] : [];
 
 const CHOSEN: BuilderState = {
   ...emptyBuilderState(),
@@ -155,8 +180,8 @@ Object.assign(api, {
   },
   listCampaignCharacterOptions: q.get('c') === 'error' ? fail : async () => OPTIONS,
   listFeatureMappings: async () => [],
-  listCampaignSpells: async () => SPELLS,
-  getCampaignSpell: async (_campaignId: string | null, id: string) => ({ ...SPELLS.find((s) => s.id === id)!, description: 'A sample spell.' }),
+  listCampaignSpells: async () => [...SPELLS, ...OTHERS],
+  getCampaignSpell: async (_campaignId: string | null, id: string) => ({ ...[...SPELLS, ...OTHERS].find((s) => s.id === id)!, description: 'A sample spell.' }),
   listCampaignItems: async () => [],
   getAiHelpStatus: async () => ({ serverEnabled: true, allowed: true, limit: 5, used: 0, left: 5 }),
 });
@@ -165,6 +190,14 @@ const CLIENT = new QueryClient({ defaultOptions: { queries: { retry: false } } }
 const noop = () => {};
 
 export default function Builder() {
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (CLIENT.isFetching() || !document.querySelector('[role="dialog"]')) return;
+      document.documentElement.dataset.ready = 'true';
+      clearInterval(timer);
+    }, 300);
+    return () => clearInterval(timer);
+  }, []);
   return (
     <QueryClientProvider client={CLIENT}>
       {q.get('c') === 'chooser'

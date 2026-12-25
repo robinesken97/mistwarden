@@ -2,7 +2,7 @@
 /** The builder's ability scores and skills steps (sketch nacht/skizzen/bauen): tiles, ruled rows and group heads. */
 
 import { useState } from 'react';
-import { Check, Dices, Lock, Minus, Plus, Star, X } from 'lucide-react';
+import { Check, Dices, Languages, Lock, Minus, Plus, Star, X, type LucideIcon } from 'lucide-react';
 import { Input, Select } from '@/components/ui/Input';
 import Button from '@/components/ui/Button';
 import IconButton from '@/components/ui/IconButton';
@@ -34,7 +34,7 @@ import { Entry } from './libraryEntries';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { ClassRing, SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
-import { AddRow, BARE_ROW, bareSymbol, Marks, PROSE, BUTTON_ROW } from './lists';
+import { AddRow, BARE_ROW, bareSymbol, grantIcon, Marks, PROSE, BUTTON_ROW } from './lists';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -276,9 +276,16 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
   const backgroundFree = background?.data.languageChoices ?? 0;
   const shownFree = [...free.slice(backgroundFree), ...free.slice(0, backgroundFree)];
   const fixedLanguages = [...new Set([...numbers.languages, ...(background?.data.languages ?? [])])];
-  const tools = [
-    prog?.proficiencies?.armor, prog?.proficiencies?.weapons, prog?.proficiencies?.tools, ...numbers.proficiencies, ...(background?.data.tools ?? []),
-  ].filter(Boolean);
+  const tools = ([
+    ['armor', prog?.proficiencies?.armor], ['weapon', prog?.proficiencies?.weapons], ['tool', prog?.proficiencies?.tools],
+    ...numbers.proficiencies.map((name) => ['weapon', name] as const), ...(background?.data.tools ?? []).map((name) => ['tool', name] as const),
+  ] as const).filter((t): t is readonly ['armor' | 'weapon' | 'tool', string] => !!t[1]);
+  // A fixed proficiency, not a choice: a row like a skill's, with nothing to press.
+  const given = (names: ReadonlyArray<readonly [LucideIcon, string]>) => (
+    <BlockRows>
+      {names.map(([Icon, name]) => <div key={name} data-row-item=""><Row lead={bareSymbol(Icon)} title={name} className={BARE_ROW} /></div>)}
+    </BlockRows>
+  );
   const picked = state.classSkills.length + state.speciesSkills.length;
   const classCount = choice?.count ?? 0;
   const speciesCount = numbers.skillChoices ?? 0;
@@ -310,11 +317,10 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
 
   const aside = (
     <>
-      <RowGroup title="Languages">
-        {fixedLanguages.length > 0 && <Marks>{fixedLanguages}</Marks>}
-        {fixedLanguages.length === 0 && free.length === 0 && <p className={PROSE}>None yet.</p>}
+      <RowGroup title="Languages" icon={Languages}>
+        {fixedLanguages.length > 0 ? given(fixedLanguages.map((l) => [Languages, l] as const)) : free.length === 0 && given([[Languages, 'None yet.']])}
         {shownFree.map(({ from, i }) => (
-          <div key={i} className="mt-6">
+          <div key={i} className="mt-6 [.row-list+&]:mt-5">
             <EditorField label={`Free choice from ${from}`} htmlFor={`builder-language-${i}`}>
               <Select id={`builder-language-${i}`} aria-label={`Free choice from ${from}`} value={state.languages[i] ?? ''} className={SELECT}
                 onChange={(e) => { const next = [...state.languages]; next[i] = e.target.value; set({ languages: next }); }}>
@@ -325,8 +331,8 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
           </div>
         ))}
       </RowGroup>
-      <RowGroup title="Tools and weapons">
-        <p className={PROSE}>{tools.length ? tools.join(', ') : 'None yet.'}</p>
+      <RowGroup title="Tools and weapons" icon={grantIcon('tool', '')}>
+        {given(tools.length ? tools.map(([kind, name]) => [grantIcon(kind, name), name] as const) : [[grantIcon('tool', ''), 'None yet.']])}
       </RowGroup>
       {(offers.length > 0 || choices.length > 0) && (
         <RowGroup title="Features" icon={Star}>
@@ -373,11 +379,12 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
       <p className={PROSE}>
         {toPick ? `Pick ${toPick} from ${list}, ${picked} of ${toPick} picked. Any other skill can be added as an extra.` : 'Any skill can be added as an extra.'}
       </p>
-      <div role="group" aria-label="Skills" onKeyDown={moveFocus} className={cn(TWO_COLUMNS, 'max-sm:mt-1')}>
+      {/* 24 px of ink from the note to the first head (the group head's 28 less its note's trim). */}
+      <div role="group" aria-label="Skills" onKeyDown={moveFocus} className={cn(TWO_COLUMNS, '[&>div>:first-child>.group-head]:[--sub-above:0.25rem]')}>
         {[SKILL_GROUPS.slice(0, 3), SKILL_GROUPS.slice(3)].map((column, i) => (
           <div key={i}>
             {column.map(([ability, defs]) => (
-              <RowGroup key={ability} title={SHORT[ability]}>
+              <RowGroup key={ability} title={SHORT[ability]} icon={ABILITY_ICONS[ability] as LucideIcon}>
                 <BlockRows>{defs.map(skillRow)}</BlockRows>
               </RowGroup>
             ))}
