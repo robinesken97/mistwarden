@@ -18,7 +18,7 @@ import { cn } from '@/utils/cn';
 import { UNARMED_STRIKE, attackFits, canSneakAttack, srdWeaponByName, collectModifiers, countsForWeapon, markedWeapons, critExpression, ridersOf, type AttackTarget, type DamageType, type DerivedAttack } from '@/utils/rules/effects';
 import { baseFeatureName } from '@/utils/rules/effects/srdFeatures';
 import { spellKey, srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { fifthEditionPreparedMax, isPrepared, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { awaitsPreparing, type BreakdownTerm } from '@/utils/rules/fifthEdition';
 
 /** Dice an effect or a rider adds to a roll: no number, so no term ("Bless +1d4"). */
 export interface ExtraDice { label: string; dice: string; type?: string | null }
@@ -105,18 +105,17 @@ export const typedWeaponAttack = (name: string) => {
 export interface CastableExtra { name: string; /** The sheet's own row of it. */ spell: FifthEditionSpell; /** The dice it adds, without the sign. */ dice: string; type: DamageType | null }
 
 /**
- * The spells the character can cast (a cantrip, a prepared spell, any known spell for a caster that does not prepare) whose effect carries a damage rider,
+ * The spells the character can cast (a cantrip, a prepared spell, any known spell of a class that does not prepare) whose effect carries a damage rider,
  * left out where one is `running` (by name). The dice are the rider's as it would be worked out now, against `target`. `edition` as the Spells tab's
  * prepared maximum reads it.
  */
 export function castableExtras(sheet: FifthEditionCharacterData | undefined, running: readonly string[], edition?: string, target?: AttackTarget): CastableExtra[] {
   if (!sheet) return [];
-  const prepares = fifthEditionPreparedMax(sheet, edition).prepares;
   const names = new Set(running.map(spellKey));
   const seen = new Set<string>();
   return (sheet.spellcasting?.spells ?? []).flatMap((spell) => {
     const key = spell.name && spellKey(spell.name);
-    if (!key || seen.has(key) || names.has(key) || !((spell.level ?? 0) === 0 || !prepares || isPrepared(spell))) return [];
+    if (!key || seen.has(key) || names.has(key) || awaitsPreparing(sheet, spell, undefined, edition)) return [];
     seen.add(key);
     const effect = srdSpellEffect(spell.name);
     const rider = effect && ridersOf(collectModifiers({ sheet, applied: [effect] }), sheet, target).find((r) => r.effectName === effect.name && 'expression' in r.damage);

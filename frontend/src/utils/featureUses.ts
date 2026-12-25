@@ -101,19 +101,24 @@ export function addFeaturesWithUses(
   existing: Entry[], added: Array<{ name: string; description: string; uses?: FeatureUses }>, before: UsesContext, after: UsesContext,
 ): Entry[] {
   const counted = new Map<string, number>();
+  // What the rules count under a tracker: the most that any of its entries gives ("Indomitable (one use)" beside "Indomitable (two uses)").
+  const names = existing.map((entry) => (typeof entry === 'string' ? entry : entry.name));
+  const most = (of: readonly string[], base: string, ctx: UsesContext): number | undefined => {
+    const counts = of.filter((name) => trackerKey(name) === base).map((name) => knownFeatureUses(name, ctx)?.max).filter((n): n is number => !!n);
+    return counts.length ? Math.max(...counts) : undefined;
+  };
   const out: Entry[] = existing.map((entry, i) => {
     const uses = typeof entry === 'object' ? readFeatureUses(entry.uses) : undefined;
     if (typeof entry !== 'object' || !uses) return entry;
     const base = trackerKey(entry.name);
     if (!counted.has(base)) counted.set(base, i);
-    const was = knownFeatureUses(entry.name, before)?.max;
-    const superseding = added.filter((f) => trackerKey(f.name) === base).map((f) => knownFeatureUses(f.name, after)?.max).filter((n): n is number => !!n);
+    const was = most(names, base, before);
     // Counted no more (Rage at 20th level), where the count is still the rules'.
     if (was !== undefined && uses.max === was && usesUnlimited(knownUses(entry.name), contextSheet(after))) {
       const { uses: _counted, ...rest } = entry;
       return rest;
     }
-    const now = superseding.length ? Math.max(...superseding) : knownFeatureUses(entry.name, after)?.max;
+    const now = most([...names, ...added.map((f) => f.name)], base, after);
     if (was === undefined || now === undefined || uses.max !== was || now === was) return entry;
     return { ...entry, uses: { ...uses, max: now, used: Math.min(uses.used, now) } };
   });
