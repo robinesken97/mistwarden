@@ -5,6 +5,7 @@
  * The behaviour is AttacksList's AttackEntry; the roll menu, the hit offer and the slot window are the old ones.
  */
 
+import { BlockHeader } from '@/components/ui/Block';
 import { createElement, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useHoldToOpen } from '@/components/sheet/target/useHoldToOpen';
 import { useTargets } from '@/stores/targetStore';
@@ -475,7 +476,7 @@ function KindAsk({ anchor, option, extra, onAnswer, onClose }: { anchor: RefObje
   return (
     <CastPopover anchor={anchor} title={option.name} symbol={spellSymbol({ name: option.name })} menu={false} shows="kind" onClose={onClose}>
       <div data-autofocus role="group" aria-label={`${kinds}?`} tabIndex={-1} className="text-sm text-ink outline-none">
-        <p className="text-base/5 font-semibold text-accent-ink [text-box:trim-both_cap_alphabetic]">{kinds}?</p>
+        <BlockHeader tone="sub" size={16}>{kinds}?</BlockHeader>
         <div className={`mt-u16 ${WINDOW_ACTIONS}`}>
           <Button variant="soft" onClick={() => onAnswer(false)}>No</Button>
           <Button variant="soft" onClick={() => onAnswer(true)}>Yes, {extra}</Button>
