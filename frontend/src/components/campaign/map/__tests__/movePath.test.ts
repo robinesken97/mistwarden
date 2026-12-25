@@ -2,7 +2,8 @@
 import { describe, it, expect } from 'vitest';
 import { planMovePath, planTips } from '../layers/drawMovePath';
 import { paintCell } from '../tools/useDifficultTool';
-import { rangeInFeet, nextTo } from '../TeleportCard';
+import { rangeInFeet } from '@/utils/spells';
+import { nextTo } from '../TeleportCard';
 import { leftChip } from '../../tokenCard/MovementSlot';
 
 const rules = (difficult: string[] = []) => ({ feetPerSquare: 5, difficult: new Set(difficult) });

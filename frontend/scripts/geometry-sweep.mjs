@@ -496,10 +496,8 @@ const SURFACES = {
     roles: ['gm'],
     open: async (page) => {
       const scenes = await libraryPanel(page, 'tool-maps', 'Scenes');
-      const title = page.getByRole('heading', { name: BLANK_SCENE, exact: true });
-      const prepare = page.getByRole('button', { name: 'Open to prepare' });
-      // The innermost box holding both is the scene's card.
-      await scenes.locator('div').filter({ has: title }).filter({ has: prepare }).last().getByRole('button', { name: 'Open to prepare' }).click();
+      // The scene's row: its tap is the "Open to prepare" button.
+      await scenes.locator('[data-menu]').filter({ hasText: BLANK_SCENE }).getByRole('button', { name: 'Open to prepare' }).first().click();
       await page.getByRole('button', { name: 'More', exact: true }).click();
       await page.getByRole('button', { name: 'Mapmaker', exact: true }).click();
       const panel = page.getByRole('region', { name: 'Mapmaker' });

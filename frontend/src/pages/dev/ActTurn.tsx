@@ -5,7 +5,8 @@
 // build). The sheet's Actions section in a fight (the turn card: Bonus
 // action used, Dodge active), the Grapple contest before and after the
 // target's roll, the opportunity attack card, and the Rules tab's
-// Automation with the Time to react row. ?choice=a | b: the draft of a reaction card with several reactions (ReactionChoice.tsx). Names are SRD 5.1 or invented.
+// Automation with the Time to react row. ?choice=a | b: the draft of a reaction card with several reactions (ReactionChoice.tsx).
+// ?cards, ?cards=<state>: the table's cards alone (TableCardsSample.tsx). Names are SRD 5.1 or invented.
 // ============================================
 
 import { useState } from 'react';
@@ -19,6 +20,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { AttacksList } from '@/components/character-sheets/fifth-edition/components/AttacksList';
 import { SHEET_COLUMN, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import ReactionChoice from './ReactionChoice';
+import TableCardsSample from './TableCardsSample';
 import { ContestCard, ReactionCard } from '@/components/campaign/TurnPrompts';
 import { turnSheetKey } from '@/hooks/useSheetOf';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
@@ -84,6 +86,7 @@ const HIT_OFFER: ReactionOffer = {
 };
 
 const CHOICE = new URLSearchParams(window.location.search).get('choice');
+const CARDS = new URLSearchParams(window.location.search).get('cards');
 
 const card = 'rounded-xl border border-ink/12 bg-surface p-4';
 
@@ -111,7 +114,7 @@ export default function ActTurn() {
       <CampaignContext.Provider value={{ campaign: { id: 'dev', automation }, userRole: 'GM' } as unknown as React.ContextType<typeof CampaignContext>}>
       <main className="min-h-page bg-canvas p-4 text-ink" style={sheetAccentVariables(undefined)}>
         <h1 className="mb-4 text-xl font-semibold">Act (dev): turn card, contest, reaction, automation</h1>
-        <div className="grid items-start gap-6 min-[820px]:grid-cols-2 min-[1440px]:grid-cols-3">
+        {CARDS !== null ? <TableCardsSample only={CARDS} /> : <div className="grid items-start gap-6 min-[820px]:grid-cols-2 min-[1440px]:grid-cols-3">
           {/* The sheet's column (SHEET_COLUMN) */}
           <div className={`${card} ${SHEET_COLUMN}`} data-act="turn">
             {new URLSearchParams(window.location.search).get('flat') === 'plain' && <style>{'[data-act="turn"] [data-attack-entry]:last-of-type .text-ink-secondary svg { display: none; }'}</style>}
@@ -129,7 +132,7 @@ export default function ActTurn() {
               <AutomationGroups values={automation} onChange={setAutomation} />
             </SettingsCard>
           </div>
-        </div>
+        </div>}
       </main>
       </CampaignContext.Provider>
     </WebSocketContext.Provider>

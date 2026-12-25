@@ -86,22 +86,22 @@ afterEach(() => {
 
 function open(onCreated = vi.fn(), onClose = vi.fn()) {
   render(<CreateMapModal isOpen campaignId="campaign-1" onClose={onClose} onCreated={onCreated} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Draw a map' }));
+  fireEvent.click(screen.getByRole('radio', { name: 'Draw a map' }));
   return { onCreated, onClose };
 }
 
-const setSlider = (name: string, value: number) => {
-  fireEvent.change(screen.getByRole('slider', { name }), { target: { value: String(value) } });
+const setSize = (name: string, value: number) => {
+  fireEvent.change(screen.getByRole('spinbutton', { name }), { target: { value: String(value) } });
 };
-const name = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Tavern Interior/), { target: { value: text } });
+const name = (text: string) => fireEvent.change(screen.getByPlaceholderText(/Tavern interior/), { target: { value: text } });
 const create = async () => {
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create scene' })); });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Create' })); });
 };
 
 describe('Draw a map', () => {
   it('starts at 70 px a square on parchment, with no picture to choose', () => {
     open();
-    expect(screen.getByRole('slider', { name: 'Detail (pixels per square) slider' })).toHaveValue('70');
+    expect(screen.getByRole('spinbutton', { name: 'Detail (pixels per square)' })).toHaveValue(70);
     expect(screen.getByRole('button', { name: 'Parchment' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByText('It is painted at 1,400 × 1,400 px.')).toBeInTheDocument();
     expect(screen.queryByText(/Drawn at/)).toBeNull();
@@ -109,8 +109,8 @@ describe('Draw a map', () => {
 
   it('says when it draws the picture at fewer pixels a square, so it can be edited on any device', () => {
     open();
-    setSlider('Width (grid squares) slider', 100);
-    setSlider('Height (grid squares) slider', 100);
+    setSize('Width (squares)', 100);
+    setSize('Height (squares)', 100);
     expect(screen.getByText('Drawn at 40 px a square so it can be edited on any device.')).toBeInTheDocument();
     expect(screen.getByText('It is painted at 4,000 × 4,000 px.')).toBeInTheDocument();
   });
@@ -118,17 +118,17 @@ describe('Draw a map', () => {
   it('refuses a map too large to draw even at the smallest grid size', () => {
     open();
     name('Sprawl');
-    setSlider('Width (grid squares) slider', 410);
-    setSlider('Height (grid squares) slider', 410);
+    setSize('Width (squares)', 410);
+    setSize('Height (squares)', 410);
     expect(screen.getByText('A drawn map can have at most 167,772 squares, such as 409 by 409. Choose fewer squares.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Create scene' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled();
   });
 
   it('makes the blank picture one pixel a square, uploads it to the campaign tagged with DRAWN_MAP_TAG, then creates the map at the pixels per square it is painted at', async () => {
     const { onCreated, onClose } = open();
     name('  The Crypt ');
-    setSlider('Width (grid squares) slider', 100);
-    setSlider('Height (grid squares) slider', 50);
+    setSize('Width (squares)', 100);
+    setSize('Height (squares)', 50);
     fireEvent.click(screen.getByRole('button', { name: 'Stone' }));
     await create();
 
@@ -195,8 +195,8 @@ describe('Draw a map', () => {
 
   it('keeps the picture choice as it was for an uploaded map', () => {
     render(<CreateMapModal isOpen campaignId="campaign-1" onClose={vi.fn()} onCreated={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Use a picture' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('slider', { name: 'Grid Size (px/square) slider' })).toHaveValue('50');
+    expect(screen.getByRole('radio', { name: 'Use a picture' })).toBeChecked();
+    expect(screen.getByRole('spinbutton', { name: 'Grid size (px)' })).toHaveValue(50);
   });
 });
 
@@ -205,10 +205,10 @@ describe('Create scene\'s buttons', () => {
   // sides, so on a phone the Grid Size box showed through and around them.
   it('stand under the scrolling form, in the dialog\'s own footer', () => {
     open();
-    const form = screen.getByText('Map Dimensions').closest('.overflow-y-auto');
+    const form = screen.getByText('Size').closest('.overflow-y-auto');
     expect(form).not.toBeNull();
     const dialog = screen.getByRole('dialog', { name: 'Create scene' });
-    for (const button of ['Cancel', 'Create scene']) {
+    for (const button of ['Cancel', 'Create']) {
       expect(dialog).toContainElement(screen.getByRole('button', { name: button }));
       expect(form).not.toContainElement(screen.getByRole('button', { name: button }));
     }
@@ -219,7 +219,7 @@ describe('Create scene\'s size boxes', () => {
   // Their labels were tied to nothing, so a screen reader named the boxes nothing.
   it('are named by their labels', () => {
     open();
-    for (const name of ['Width (grid squares)', 'Height (grid squares)', 'Detail (pixels per square)']) {
+    for (const name of ['Width (squares)', 'Height (squares)', 'Detail (pixels per square)']) {
       expect(screen.getByRole('spinbutton', { name })).toBeInTheDocument();
     }
   });

@@ -8,6 +8,7 @@
 // scene dialogs (?c=manager&open=create | edit), as in the app.
 //
 //   ?c=manager&state=empty|filled|long|error   the panel
+//   ?c=manager&sketch[&open=fold|sketchCreate|sketchEdit]   the sketch's content (vergleich.mjs)
 //   ?c=manager&open=templates | search | duplicate | template | create | edit | move | delete
 //   ?c=copy&open=duplicate | template | duplicateTemplate   the copy dialog (state=error: the server refuses)
 //   ?c=align[&state=error]                       Align on map, in the Edit scene dialog
@@ -21,7 +22,7 @@ import SceneCopyDialog, { type SceneCopyKind } from '@/components/campaign/Scene
 import GridAlign from '@/components/campaign/GridAlign';
 import { Modal } from '@/components/ui';
 import { InPanelContext, PanelCloseContext } from '@/components/ui/SlideOver';
-import { OPEN, ONLY, PLAYER, Page, Rail, STATE, Table, noop, usePress } from './panelHarness';
+import { OPEN, ONLY, PLAYER, Page, Rail, STATE, Table, noop, sketch, usePress } from './panelHarness';
 
 /** A picture with a grid printed on it, 70 px cells on 1400 x 980, for Align on map. */
 const PICTURE = (() => {
@@ -33,20 +34,30 @@ const PICTURE = (() => {
 const COPY_KINDS: Record<string, SceneCopyKind> = { duplicate: 'duplicate', template: 'saveAsTemplate', duplicateTemplate: 'duplicateTemplate' };
 
 /** What a state presses once the panel is drawn. */
-const STEPS: Record<string, Array<{ name: string; row?: string }>> = {
-  templates: [{ name: 'Templates2' }],  // the tab's text is its label and its count
-  duplicate: [{ name: 'More for Crypt', row: 'Duplicate…' }],
-  template: [{ name: 'More for Crypt', row: 'Save as template…' }],
-  create: [{ name: 'New scene' }],
-  edit: [{ name: 'More for Crypt', row: 'Edit…' }],
-  move: [{ name: 'More for Crypt', row: 'Move to folder…' }],
-  delete: [{ name: 'More for Crypt', row: 'Delete…' }],
+const STEPS: Record<string, Array<{ name: string; row?: string; value?: string }>> = {
+  templates: [{ name: 'Templates, 2' }],
+  duplicate: [{ name: 'More for Crypt', row: 'Duplicate' }],
+  template: [{ name: 'More for Crypt', row: 'Save as template' }],
+  create: [{ name: 'New scene', row: 'New scene' }],
+  edit: [{ name: 'More for Crypt', row: 'Edit' }],
+  move: [{ name: 'More for Crypt', row: 'Move to folder' }],
+  delete: [{ name: 'More for Crypt', row: 'Delete' }],
+  // With ?sketch: the sketch's states.
+  fold: [{ name: 'No folder, 3 scenes' }],
+  sketchCreate: [
+    { name: 'New scene', row: 'New scene' },
+    { name: 'Name', value: 'Flooded crypt' },
+    { name: 'Width (squares)', value: '18' },
+    { name: 'Height (squares)', value: '18' },
+    { name: 'Grid size (px)', value: '70' },
+  ],
+  sketchEdit: [{ name: 'More for Lighthouse, lower floor', row: 'Edit' }],
 };
 
 function Manager() {
   usePress(OPEN && STEPS[OPEN] ? STEPS[OPEN] : null);
   return (
-    <Rail label={`Scenes panel, ${PLAYER ? 'player (GM only, nothing is drawn)' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`}>
+    <Rail label={`Scenes panel, ${PLAYER ? 'player (GM only, nothing is drawn)' : 'GM'}, state ${STATE}${OPEN ? `, ${OPEN}` : ''}`} height={sketch ? 'h-[51.625rem]' : undefined}>
       <InPanelContext.Provider value>
         <PanelCloseContext.Provider value="fold">
           <div className="absolute inset-0 flex flex-col overflow-y-auto">{!PLAYER && <MapManager isOpen onClose={noop} />}</div>

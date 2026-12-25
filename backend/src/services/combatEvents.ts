@@ -117,7 +117,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { effectImmunities, heldEffectsOn, immunityRefusal } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { checkTerms, collectModifiers, defendedNpcHit, replacedFeatures, rollDiceTerms, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
@@ -132,7 +132,7 @@ import { traitModifiers, traitReasons } from '../utils/rules/creatureTraits';
 import { objectArmorClass, objectFailsSave, objectHit, objectOf } from '../utils/rules/worldRules';
 import { formDefenses } from '../utils/creatureForms';
 import { formOfToken } from '../utils/creatureState';
-import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
+import { attackResult, d20Mode, damageForOutcome, defenseLevels, keptD20, partsAfterReactions, saveResult, withDisadvantage, withEffectDice, withExtraD20, zeroConsequence, type ZeroRule } from '../utils/rules/combatResolve';
 import { DEAD_HEALS_NOTHING, effectiveMaxHitPoints, type HitPoints } from '../utils/rules/hitPoints';
 import { formDamage, type FormHitPoints } from '../utils/rules/transform';
 import { dieChoices } from '../utils/rules/effects/dice';
@@ -141,10 +141,10 @@ import { featuresOf, slotsOnCastMode, takeNamedCost, takeSpellSlot } from '../ut
 import { conditionsOnRollsMode, formatModifier, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
   CombatAnnounced, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatEvent, CombatEventSent, CombatHit,
-  CombatOnSuccess, CombatReaction, CombatRequest, CombatSaveAnswer, CombatSavePrompt, CombatSaveRequest, CombatTarget,
+  CombatOnSuccess, CombatReaction, CombatRequest, CombatRollDice, CombatSaveAnswer, CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
 import { ANNOUNCED_MOMENTS, NOT_CONFIRMED, TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
-import { CombatEventSchema, CombatRequestSchema, type TurnFields } from '../validators/combatEvent';
+import { CombatEventSchema, CombatRequestSchema, EFFECT_DICE_MAX, type TurnFields } from '../validators/combatEvent';
 import {
   charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
 } from '../utils/rules/effects/castingOptions';
@@ -1294,14 +1294,19 @@ async function resolveAttack(
   const cancelled = !!request.roll.settled || !!byTrait || /k[hl]1/i.test(request.roll.expression);
   const hindered = withDisadvantage(ruled, cancelled);
   const heavy = hindered !== ruled && (await heavyForSmall(asked, token, request));
+  const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
+  const d20s = heavy || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
   const roll = await rollFor(io, asked, event.id, audience.event, {
-    expression: heavy || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled, kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
+    expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
   const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : [])];
   if (counted.length > 0) target.byTraits = counted;
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
+  // They stand last in the expression, in their order.
+  const added = dice.length > 0 ? roll.breakdown.rolls.filter((r) => r.type === 'dice').slice(-dice.length) : [];
+  if (added.length > 0) event.roll.dice = dice.map((d, i) => ({ ...d, total: (added[i].total ?? 0) * (d.dice.startsWith('-') ? -1 : 1) }));
   await rollExtraD20(io, asked, event, token);
   const base = await armorClassOf(campaignId, token);
   const cover = request.cover ? { label: coverLabel(request.cover), amount: COVER_BONUS[request.cover] } : undefined;
@@ -1347,6 +1352,29 @@ async function resolveAttack(
   if (atOnce) await settle(io, campaignId, event);
   else if (!(await openReactionWindow(io, campaignId, event, at))) await settleHit(io, campaignId, event);
   return true;
+}
+
+/**
+ * The dice effects on the attacker add to its attack roll or take off it (Bless, Bane), from its sheet and the table's effects
+ * on it. As a save counts them (effectClock.ts rollRowSave): a roll any player reads leaves a GM-only effect out whole, one the
+ * GMs alone read counts it.
+ * shortcut: the name of an aura's die is the GMs' alone, as its row names it only to who is sent its holder (effects.ts
+ * projectEffects); read the row's source here if a player ever has to read it.
+ */
+async function effectDice(asked: Asked, event: CombatEvent, request: CombatAttackRequest, target: Token, actorSheet: { data: unknown } | null, audience: CombatRoll['audience']): Promise<Array<Omit<CombatRollDice, 'total'>>> {
+  const { actor, member, table } = asked;
+  if (!actor) return [];
+  const held = await heldOn(member.campaignId, actor);
+  const read = held.some((h) => h.hidden) && (await prisma.campaignMembership.findMany({ where: { campaignId: member.campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } })).some((m) => audience(m.userId, m.role));
+  const counted = held.filter((h) => !h.hidden || !read);
+  const sheet = actorSheet?.data;
+  const mods = collectModifiers({ sheet, applied: counted.map((h) => h.effect), mind: formOf(sheet)?.mind });
+  const kind = request.spell ? 'spell' : event.attackKind ?? await attackKindOf(member.campaignId, table, request, actor, target, sheet);
+  return mods.flatMap((m) => rollDiceTerms([...(kind ? [`attack.${kind}` as const] : []), 'attack.all'], [m], sheet).map(({ dice }) => {
+    const row = counted.find((h) => h.effect.modifiers?.includes(m.modifier));
+    const from = !row ? 'sheet' as const : row.hidden || row.effect.source.kind === 'area' ? 'dm' as const : 'table' as const;
+    return { name: m.effectName, dice, from };
+  })).slice(0, EFFECT_DICE_MAX);
 }
 
 /**

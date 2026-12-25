@@ -31,11 +31,12 @@ export const ACTION_ICON_GLYPHS = {
   fall: { x: 0, y: 0, parts: [{ d: 'm7 6 5 5 5-5' }, { d: 'm7 13 5 5 5-5' }] },
   dodge: STATE_ICON_GLYPHS.dodging,
   fly: STATE_ICON_GLYPHS.wing,
+  burrow: { x: 0, y: 0, parts: [{ d: 'M21.56 4.56a1.5 1.5 0 0 1 0 2.122l-.47.47a3 3 0 0 1-4.212-.03 3 3 0 0 1 0-4.243l.44-.44a1.5 1.5 0 0 1 2.121 0z' }, { d: 'M3 22a1 1 0 0 1-1-1v-3.586a1 1 0 0 1 .293-.707l3.355-3.355a1.205 1.205 0 0 1 1.704 0l3.296 3.296a1.205 1.205 0 0 1 0 1.704l-3.355 3.355a1 1 0 0 1-.707.293z' }, { d: 'm9 15 7.879-7.878' }] },
 } satisfies Record<string, StateIconGlyph>;
 
 export type ActionIconName = keyof typeof ACTION_ICON_GLYPHS;
 
 /** Symbol size in the grey ring (px, 20 to 24): a glyph with less ink in its box is drawn larger, so every symbol weighs the same down a column. */
 export const ACTION_ICON_SIZE: Record<ActionIconName, number> = {
-  dash: 21, disengage: 22, help: 21, hide: 24, ready: 20, search: 21, useObject: 20, grapple: 21, shove: 24, standUp: 23, climb: 21, swim: 22, surprised: 20, fall: 24, dodge: 22, fly: 24,
+  dash: 21, disengage: 22, help: 21, hide: 24, ready: 20, search: 21, useObject: 20, grapple: 21, shove: 24, standUp: 23, climb: 21, swim: 22, surprised: 20, fall: 24, dodge: 22, fly: 24, burrow: 21,
 };

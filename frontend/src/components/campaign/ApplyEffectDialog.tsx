@@ -15,9 +15,9 @@
 // ============================================
 
 import { useId, useState } from 'react';
-import { WandSparkles, Plus, X, CircleUserRound } from 'lucide-react';
-import { CampaignRole, TokenType, type Token } from '@/types';
-import type { EffectApplyRequest, CreatureRef } from '@/types/effects';
+import { WandSparkles } from 'lucide-react';
+import { CampaignRole, type Token } from '@/types';
+import type { EffectApplyRequest } from '@/types/effects';
 import type { SpellSummary } from '@/types/spells';
 import type { Effect, EffectCondition } from '@/utils/rules/effects/model';
 import { spellEffectFor, srdSpellVariants, type SpellMappingRow } from '@/utils/rules/effects/srdSpells';
@@ -39,8 +39,9 @@ import LibraryField from '@/components/ui/LibraryField';
 import { Row } from '@/components/ui/Row';
 import StatusPill from '@/components/ui/StatusPill';
 import StateIcon from '@/components/ui/StateIcon';
-import { CAP, FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { PickerDialog, SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
+import EffectTargets, { targetRefs } from './EffectTargets';
 import { SymbolDisc } from './TokenSymbol';
 import { GHOST_IN_BLOCK, NUMBER_BOX } from './map/SpellAreaCard';
 
@@ -49,7 +50,6 @@ export interface Span { unit: DurationUnit; count: number }
 const PER: Record<Exclude<DurationUnit, 'none'>, number> = { rounds: 1, minutes: 10, hours: 600 };
 /** The longest clock `effect.apply` takes (validators/effects.ts): a day. */
 const ROUNDS_MAX = 14400;
-const TARGETS_MAX = 20;
 
 /** Rounds in the unit that reads best: whole hours, whole minutes from 10 minutes up, else rounds. Null: until ended. */
 export function spanOf(rounds: number | null): Span {
@@ -97,16 +97,9 @@ export interface ApplyChoices {
 export function applyRequest(c: ApplyChoices): EffectApplyRequest {
   const rounds = roundsOf(c.duration);
   const { concentration: _spells, duration: _theirs, ...base } = c.effect;
-  const seen = new Set<string>();
-  const targets: CreatureRef[] = [];
-  for (const t of c.targets) {
-    const ref: CreatureRef = t.characterId ? { characterId: t.characterId } : { tokenId: t.id };
-    const key = 'characterId' in ref ? `c:${ref.characterId}` : `t:${ref.tokenId}`;
-    if (!seen.has(key) && targets.length < TARGETS_MAX) { seen.add(key); targets.push(ref); }
-  }
   const controlRounds = c.control && roundsOf(c.control.time);
   return {
-    targets,
+    targets: targetRefs(c.targets),
     effect: { ...base, duration: rounds === null ? { until: 'manual' } : { rounds }, ...(c.concentration && { concentration: true }) },
     sourceTokenId: c.source.id,
     ...(c.concentration && { concentration: true }),
@@ -125,7 +118,6 @@ export function applyRequest(c: ApplyChoices): EffectApplyRequest {
 /** A spell's duration as the hint says where it came from: "1 minute" for "Concentration, up to 1 minute". */
 const spellDuration = (duration: string | null) => (duration ?? '').replace(/^concentration,\s*up to\s*/i, '').trim();
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const DONE_QUERY = { isLoading: false, isError: false, error: null };
 
 /** A number and its unit (rounds, minutes, hours) or Until ended / As long as the effect; the number box hides for the last. */
 function SpanField({ id, span, onChange, none, label }: { id: string; span: Span; onChange: (span: Span) => void; none: string; label: string }) {
@@ -153,9 +145,6 @@ function SpanField({ id, span, onChange, none, label }: { id: string; span: Span
     </div>
   );
 }
-
-/** A target: its name and a remove button, 44 px; Add target is the same chip with a plus. */
-const CHIP = 'inline-flex h-11 shrink-0 items-center gap-2 rounded-full border border-ink/30 text-base text-ink transition-colors hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
 export interface ApplyEffectDialogProps {
   /** The token whose card opened it: the effect's source. */
@@ -192,10 +181,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
   const [returnsTo, setReturnsTo] = useState<string | null>(null);
   const [controlTime, setControlTime] = useState<Span>({ unit: 'none', count: 3 });
   const [endsOnDamage, setEndsOnDamage] = useState(!!initialSpell && HANDS_OVER.test(initialSpell.name));
-  const [picking, setPicking] = useState<'spell' | 'targets' | null>(null);
-  /** The targets as their picker opened, which its Cancel gives back. */
-  const [targetsBefore, setTargetsBefore] = useState<string[]>([]);
-  const [search, setSearch] = useState('');
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const ids = { duration: useId(), hint: useId(), control: useId(), slot: useId(), variant: useId() };
@@ -220,7 +206,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
     const hands = HANDS_OVER.test(picked.name);
     setControl(hands);
     setEndsOnDamage(hands);
-    setPicking(null);
+    setPicking(false);
     return '';
   };
 
@@ -252,9 +238,6 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
     else setError(answer.error);
   };
 
-  const others = Object.values(tokens).filter((t) => t.type !== TokenType.OBJECT && !targetIds.includes(t.id));
-  const wanted = search.trim().toLowerCase();
-  const found = others.filter((t) => tokenDisplayName(t).toLowerCase().includes(wanted));
   const durationHint = [
     spell && spellDuration(spell.duration) && `${capital(spellDuration(spell.duration))}, from the spell`,
     duration.unit !== 'none' && `Counts down at the start of ${sourceName}'s turn`,
@@ -286,7 +269,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
             name={spell?.name}
             symbol={spell && <SymbolDisc {...spellSymbol(spell)} className="size-10" />}
             parts={spell ? [levelInWords(spell.level), spell.saveAbility && `${capital(spell.saveAbility)} save`].filter((p): p is string => !!p) : []}
-            onClick={() => setPicking('spell')}
+            onClick={() => setPicking(true)}
           />
           <Hint id={ids.hint}>Opens the shared spell picker. The spell fills duration, condition and control.</Hint>
         </Block>
@@ -317,28 +300,7 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
           </Block>
         )}
 
-        <Block>
-          <BlockHeader tone="sub" as="div" count={targets.length}>Targets</BlockHeader>
-          <ul aria-label="Targets" className="flex flex-wrap gap-2">
-            {targets.map((t) => (
-              <li key={t.id} className={`${CHIP} pr-1.5 pl-4`}>
-                <span className={CAP}>{tokenDisplayName(t)}</span>
-                <button type="button" aria-label={`Remove ${tokenDisplayName(t)}`} onClick={() => setTargetIds((list) => list.filter((id) => id !== t.id))}
-                  className="grid size-8 place-items-center rounded-full text-ink-muted hover:bg-ink/10 hover:text-ink focus-visible:outline-2 focus-visible:outline-brand">
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-            {targets.length < TARGETS_MAX && (
-              <li>
-                <button type="button" onClick={() => { setTargetsBefore(targetIds); setPicking('targets'); }} aria-haspopup="dialog" className={`${CHIP} pr-4 pl-3`}>
-                  <Plus className="size-3.5 text-ink-muted" aria-hidden="true" />
-                  <span className={CAP}>Add target</span>
-                </button>
-              </li>
-            )}
-          </ul>
-        </Block>
+        <EffectTargets targetIds={targetIds} onChange={setTargetIds} />
 
         <Block>
           <FieldLabel htmlFor={ids.duration}>Duration</FieldLabel>
@@ -411,32 +373,8 @@ export default function ApplyEffectDialog({ source, onClose, initialSpell, initi
         {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
       </BlockStack>
 
-      {picking === 'spell' && (
-        <SpellPicker campaignId={campaign?.id ?? null} title="Choose a spell" action="Use" chosenId={spell?.id} onPick={pickSpell} onClose={() => setPicking(null)} />
-      )}
-      {picking === 'targets' && (
-        <PickerDialog
-          title="Add targets"
-          icon={CircleUserRound}
-          what="creatures"
-          search={search}
-          onSearch={setSearch}
-          filters={null}
-          query={DONE_QUERY}
-          total={others.length}
-          rows={found.map((t) => ({ id: t.id, name: tokenDisplayName(t), group: t.type === TokenType.PLAYER ? 'Players' : 'Creatures' }))
-            .sort((a, b) => a.group.localeCompare(b.group) || a.name.localeCompare(b.name))}
-          onPick={(id) => {
-            const name = tokenDisplayName(tokens[id]);
-            // Said only when it happened: a target already in the list, or the list full, is no "Added".
-            if (targetIds.includes(id)) return { refused: `${name} is a target already.` };
-            if (targetIds.length >= TARGETS_MAX) return { refused: `A cast takes at most ${TARGETS_MAX} targets.` };
-            setTargetIds((list) => [...list, id]);
-            return `Added ${name}.`;
-          }}
-          onClose={() => { setTargetIds(targetsBefore); setPicking(null); setSearch(''); }}
-          onDone={() => { setPicking(null); setSearch(''); }}
-        />
+      {picking && (
+        <SpellPicker campaignId={campaign?.id ?? null} title="Choose a spell" action="Use" chosenId={spell?.id} onPick={pickSpell} onClose={() => setPicking(false)} />
       )}
     </Modal>
   );

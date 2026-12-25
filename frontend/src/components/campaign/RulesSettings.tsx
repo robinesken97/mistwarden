@@ -20,12 +20,14 @@ import { Row, RowGroup } from '@/components/ui/Row';
 import { useCampaignSave } from './useCampaignSave';
 import { RuleParameterRows, RulesetSegments } from '@/components/campaign/RulesetControls';
 import { AutomationGroups, AutomationPresetControl } from '@/components/campaign/AutomationTiles';
+import EventPrompts from '@/components/campaign/EventPrompts';
 import { withAutomationDefaults } from '@/constants/automation';
 import type { AutomationValues } from '@/constants/automation';
 import { CONTENT_POLICY_NOTES, CONTENT_POLICY_OPTIONS, RULESET_PRESETS, derivePreset, withDefaults } from '@/constants/ruleset';
 import { sourceName } from '@/components/character/builder/NewCharacterChooser';
 import { equipRulesOf, type EquipRules, type EquipSlotCost } from '@/utils/rules/equipCosts';
 import { optionalRulesOf, type OptionalRule } from '@/utils/rules/optionalRules';
+import type { ComponentMode } from '@/utils/rules/spellComponents';
 import { durationWords, restMinutes, tableRulesOf, type AreaHitRule, type Encumbrance, type LineHitRule, type LevelUpHp, type LongRestHealing, type RestVariant } from '@/utils/rules/tableRules';
 import { apiErrorMessage } from '@/utils/errors';
 import { cn } from '@/utils/cn';
@@ -69,6 +71,12 @@ const LINE_HIT_HINTS: Record<LineHitRule, string> = {
   quarter: 'A line counts a square when it covers at least a quarter of it.',
   touch: 'A line counts every square it covers any part of.',
 };
+const MATERIAL_OPTIONS = [['off', 'Off'], ['costly', 'Costly'], ['all', 'All']] as const;
+const MATERIAL_HINTS: Record<ComponentMode, string> = {
+  off: 'A spell asks for no materials from the inventory.',
+  costly: 'A spell needs its materials that have a price or are used up.',
+  all: 'A spell needs every material. A component pouch or focus stands in for those without a price.',
+};
 const CARRY_HINTS: Record<CarryChoice, string> = {
   off: 'Weights and the carry line stay hidden.',
   simple: 'Weights, and a carry limit of Strength × 15 lb.',
@@ -81,6 +89,7 @@ const OPTIONAL_RULE_ROWS: ReadonlyArray<{ rule: OptionalRule; label: string; hin
   { rule: 'flanking', label: 'Flanking', hint: 'Variant: melee advantage with an ally opposite the target.', on: 'Flanking gives advantage now', off: 'Flanking gives nothing now' },
   { rule: 'feats', label: 'Feats', hint: 'A feat in place of an ability score improvement.', on: 'Characters may take feats now.', off: 'Characters take no feats now.' },
   { rule: 'multiclassing', label: 'Multiclassing', hint: 'A new class at level-up.', on: 'Characters may multiclass now.', off: 'Characters keep to their classes now.' },
+  { rule: 'optionalFeatures', label: 'Optional class features', hint: 'Features a book offers a class beside its own or in their place, taken at level-up.', on: 'Characters may take optional class features now.', off: 'Characters take no optional class features now.' },
 ];
 
 
@@ -332,6 +341,18 @@ export default function RulesSettings() {
             <OnOff label="Players may push or pull creatures" checked={table.playersPushFreely} onChange={(v) => saveTable({ playersPushFreely: v },
               v ? 'Players may push or pull creatures now.' : 'Players push or pull only when a spell lets them now.')} />
           </SettingsRow>
+          {is5e && (
+            <SettingsRow label="Instant death" hint="Damage that takes a character to 0 hit points with their maximum or more left over kills them. When off, you decide.">
+              <OnOff label="Instant death" checked={table.instantDeath} onChange={(v) => saveTable({ instantDeath: v },
+                v ? 'Massive damage kills characters now.' : 'You decide about massive damage now.')} />
+            </SettingsRow>
+          )}
+          {is5e && (
+            <SettingsSegRow label="Material components" hint={MATERIAL_HINTS[table.materialComponents]}>
+              <ChoiceSegments label="Material components" hideLabel value={table.materialComponents} onChange={(v: ComponentMode) => saveTable({ materialComponents: v },
+                v === 'off' ? 'Spells ask for no materials now.' : v === 'costly' ? 'Spells need their costly materials now.' : 'Spells need all their materials now.')} options={MATERIAL_OPTIONS} className={SEG} />
+            </SettingsSegRow>
+          )}
           <SettingsSegRow label="Who is in an area" hint={AREA_HIT_HINTS[table.areaHit]}>
             <ChoiceSegments label="Who is in an area" hideLabel fit value={table.areaHit} onChange={(v: AreaHitRule) => saveTable({ areaHit: v },
               v === 'touch' ? 'Areas count every square they touch now.' : 'Areas count a creature\'s centre now.')} options={AREA_HIT_OPTIONS} className={SEG} />
@@ -365,6 +386,10 @@ export default function RulesSettings() {
                   className={SEG}
                 />
               </SettingsSegRow>
+              <SettingsRow label="Coins have weight" hint={carry === 'off' ? 'Needs Encumbrance on.' : 'Fifty coins weigh a pound.'}>
+                <OnOff label="Coins have weight" checked={table.coinWeight && carry !== 'off'} disabled={carry === 'off'} onChange={(v) => saveTable({ coinWeight: v },
+                  v ? 'Coins count as weight now.' : 'Coins weigh nothing now.')} />
+              </SettingsRow>
             </RowGroup>
           )}
           {is5e && (
@@ -402,6 +427,8 @@ export default function RulesSettings() {
             </RowGroup>
           )}
         </RowGroup>
+
+        <EventPrompts saves={is5e} />
 
         <RowGroup title="Character builder" icon={UserRound} note="How players create and level their characters in this campaign. Without a campaign, every way is open.">
           <SettingsSegRow label="Leveling">

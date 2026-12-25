@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { additionSpends, castWithTargets, damageWithAdditions, usesCombatEvents, type HitAddition } from '@/utils/combatCast';
+import { CAST_OVER, additionSpends, castWithTargets, damageWithAdditions, usesCombatEvents, type HitAddition } from '@/utils/combatCast';
 import { recordRiderUses } from '@/utils/sheetMechanics';
 import type { CastRequest } from '@/components/character-sheets/fifth-edition/sheetLive';
 import type { CombatRequest } from '@/utils/rules/effects/combatEvent';
@@ -101,11 +101,24 @@ describe('castWithTargets at its edges (pinned as they are: request first, sheet
     expect(cast).toHaveBeenCalledTimes(1);
   });
 
+  it('a cast that is over stops the rays still to come, and says so once', async () => {
+    const { cast } = sheetPath();
+    const answers: CombatRequestAck[] = [{ ok: true, eventId: 'e1', groupId: 'g1', warning: 'Not prepared' }, { ok: false, error: CAST_OVER }];
+    const send = vi.fn(async (_request: CombatRequest): Promise<CombatRequestAck> => answers.shift()!);
+    expect(await castWithTargets(send, cast, spell, [ray('orc'), ray('goblin'), ray('orc')])).toEqual({ ok: true, eventIds: ['e1'], warning: 'Not prepared', refused: CAST_OVER });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('a sheet that says it did not take the spend', async () => {
+    const send = vi.fn(async (): Promise<CombatRequestAck> => ({ ok: true, eventId: 'e1', groupId: 'g1' }));
+    expect(await castWithTargets(send, async () => false, spell, [ray('orc')])).toEqual({ ok: true, eventIds: ['e1'], unspent: true });
+  });
+
   it('a middle ray the server refuses is left out; the third is still sent, in the group, and the slot is spent once', async () => {
     const { sheet, cast } = sheetPath();
-    const answers: CombatRequestAck[] = [{ ok: true, eventId: 'e1', groupId: 'g1' }, { ok: false, error: 'That cast is over' }, { ok: true, eventId: 'e3', groupId: 'g1' }];
+    const answers: CombatRequestAck[] = [{ ok: true, eventId: 'e1', groupId: 'g1' }, { ok: false, error: 'No such creature' }, { ok: true, eventId: 'e3', groupId: 'g1' }];
     const send = vi.fn(async (_request: CombatRequest): Promise<CombatRequestAck> => answers.shift()!);
-    expect(await castWithTargets(send, cast, spell, [ray('orc'), ray('goblin'), ray('orc')])).toEqual({ ok: true, eventIds: ['e1', 'e3'] });
+    expect(await castWithTargets(send, cast, spell, [ray('orc'), ray('goblin'), ray('orc')])).toEqual({ ok: true, eventIds: ['e1', 'e3'], refused: 'No such creature' });
     expect(send.mock.calls.map(([r]) => (r.kind === 'attack' ? r.groupId : 'save'))).toEqual([undefined, 'g1', 'g1']);
     expect(sheet).toEqual({ slots: 2, sorceryPoints: 4 });
   });
