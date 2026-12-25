@@ -78,6 +78,15 @@ describe('AfflictionDialog', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('sends more than a request holds in two, and says the number it sends', async () => {
+    const many = Array.from({ length: 25 }, (_, i) => token(`t${i}`, `Rat ${i}`));
+    useGameStore.getState().setTokens(many);
+    open(many.map((t) => t.id));
+    expect(screen.getByRole('button', { name: /^Apply / })).toHaveTextContent('Apply to 25');
+    await apply();
+    expect(io.applyAffliction.mock.calls.map(([sent]) => sent.targets.length)).toEqual([20, 5]);
+  });
+
   it('cannot be applied to nobody: the last target removed, or gone from the map', async () => {
     open();
     await userEvent.click(screen.getByRole('button', { name: 'Remove Ogre' }));
