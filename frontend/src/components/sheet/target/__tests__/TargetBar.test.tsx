@@ -255,6 +255,125 @@ describe('what a hit may use, and only a hit', () => {
     expect(smiteOn()).toBe(true);
   });
 
+  // The last slot taken off by hand ("Keep slot" too): the hit still asks for the kind, and only for the kind.
+  const lastSlot = (expended: number) => ({ ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended } } as never } });
+  /** Smite on with a slot left, that slot then marked off on the sheet. */
+  const smiteThenNoSlot = async (mode = 'manual') => {
+    slots.mode = mode;
+    sheet.now = lastSlot(3);
+    const view = draw();
+    await smiteInRow();
+    if (mode === 'suggest') await userEvent.click(button(/Keep slot/));
+    sheet.now = lastSlot(4);
+    view.rerender(<Sheet />);
+  };
+  const smiteSent = (expression: string, answer: boolean) => ({ eventId: 'e1', additions: [{ name: 'Divine Smite', expression, type: 'radiant', versus: { types: ['undead', 'fiend'], answer } }] });
+
+  it.each([
+    ['manual', 'No', '2d8', false],
+    ['manual', /^Yes, \+1d8/, '3d8', true],
+    ['suggest', 'No', '2d8', false],
+    ['suggest', /^Yes, \+1d8/, '3d8', true],
+  ])('no slot left (%s): the kind is asked once at the hit, no level, nothing spent (%s)', async (mode, press, dice, answer) => {
+    await smiteThenNoSlot(mode);
+    await attackOrc();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(socket.requestCombat).toHaveBeenCalledWith(expect.objectContaining({ stopAfterHit: true, damage: expect.objectContaining({ expression: '1d8+3' }) }), true);
+    arrives(hit());
+    expect(screen.getByText('Is Orc undead or a fiend?')).toBeInTheDocument();
+    expect(screen.queryByText(/level slot/)).toBeNull();
+    await userEvent.click(button(press));
+    expect(socket.answerDamage).toHaveBeenCalledTimes(1);
+    expect(socket.answerDamage).toHaveBeenCalledWith(smiteSent(dice, answer));
+    expect(spent).toEqual([]);
+    expect(smiteOn()).toBe(false);
+  });
+
+  it('switched on with every slot already marked off: asked at the hit, not at the switch', async () => {
+    slots.mode = 'manual';
+    sheet.now = lastSlot(4);
+    draw();
+    await smiteInRow();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await attackOrc();
+    arrives(hit());
+    await userEvent.click(button(/^Yes, \+1d8/));
+    expect(socket.answerDamage).toHaveBeenCalledWith(smiteSent('3d8', true));
+  });
+
+  it('no slot left, a kind the server says: the die without a question', async () => {
+    await smiteThenNoSlot();
+    await attackOrc();
+    arrives(hit({ damageQuestion: { targetType: 'undead' } }));
+    expect(screen.queryByText(/undead or a fiend/)).toBeNull();
+    await userEvent.click(button('Roll damage'));
+    expect(socket.answerDamage).toHaveBeenCalledWith(smiteSent('3d8', true));
+  });
+
+  it('no slot left, a kind the viewer sees: the die goes with the attack', async () => {
+    campaign.userRole = 'GM';
+    useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { disposition: 'hostile', statBlock: { creatureType: 'Medium undead' } }) } });
+    await smiteThenNoSlot();
+    await attackOrc();
+    expect(asked()).toMatchObject({ damage: { expression: '1d8+3+3d8' } });
+    expect(asked()).not.toHaveProperty('stopAfterHit', true);
+  });
+
+  it('no slot left: a miss asks nothing, the next attack is asked afresh', async () => {
+    await smiteThenNoSlot();
+    await attackOrc();
+    arrives(hit({ stage: 'resolved', awaitsDamage: undefined, damageQuestion: undefined, targets: [{ creature: { tokenId: 'orc', mapId: 'm', name: 'Orc' }, outcome: 'miss' }] }));
+    expect(screen.queryByText(/undead or a fiend/)).toBeNull();
+    expect(smiteOn()).toBe(true);
+    socket.requestCombat.mockResolvedValueOnce({ ok: true, eventId: 'e2' });
+    await attackOrc();
+    arrives(hit({ id: 'e2' }));
+    expect(screen.getByText('Is Orc undead or a fiend?')).toBeInTheDocument();
+  });
+
+  it('no slot left: a covered creature changes nothing, an NPC with a sheet is asked about', async () => {
+    useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 3, { characterId: 'npc' }), lurker: token('lurker', 1) }, tokenOrder: ['pc', 'orc', 'lurker'] });
+    useTargets.setState({ drawn: new Set(['pc', 'orc']) });
+    await smiteThenNoSlot();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(useTargets.getState().choice).not.toBeNull();
+    await act(async () => pressTarget('orc'));
+    arrives(hit());
+    expect(screen.getByText('Is Orc undead or a fiend?')).toBeInTheDocument();
+  });
+
+  it('switching it on asks nothing about undead while a target can still be chosen', async () => {
+    draw();
+    await smiteInRow();
+    expect(smiteOn()).toBe(true);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    cleanup();
+    sheet.now = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } } as never } };
+    draw();
+    await smiteInRow();
+    expect(screen.getByRole('dialog', { name: 'Divine Smite' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Undead or fiend' })).toBeNull();
+  });
+
+  it.each([
+    ['No', 'No', '1d8+3+2d8'],
+    ['Yes', 'Yes, +1d8', '1d8+3+3d8'],
+  ])('Without target: the kind is asked at the damage roll, one roll and one slot: %s', async (_, answer, dice) => {
+    draw();
+    await smiteInRow();
+    await userEvent.click(button(/^Roll Longsword: to hit/));
+    await userEvent.click(button('Without target'));
+    await userEvent.click(button(/^Roll Longsword: damage/));
+    expect(roll.damage).not.toHaveBeenCalled();
+    expect(spent).toEqual([]);
+    await userEvent.click(button(answer));
+    expect(roll.damage).toHaveBeenCalledTimes(1);
+    expect(roll.damage.mock.lastCall![0]).toBe(dice);
+    expect(spent).toEqual([expect.objectContaining({ name: 'Divine Smite', spend: 1 })]);
+    expect(smiteOn()).toBe(false);
+  });
+
   it('a refusal costs nothing', async () => {
     socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'Total cover' } as never);
     draw();

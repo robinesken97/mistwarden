@@ -24,8 +24,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn(), getCharacter: () => Promise.resolve({ character: stored }) },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onEdit }: { onEdit?: () => void }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onEdit }: { onEdit?: () => void }) => (
     <button type="button" onClick={onEdit}>Edit</button>
   ),
 }));

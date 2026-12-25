@@ -39,8 +39,10 @@ const FootStrips: FC<{ props: SheetProps; core: SheetCore; roll: SheetRoll }> = 
           parts={check.result
             ? [check.result.passed ? 'Held' : 'Broken', ...(check.dc ? [<span key="vs">{check.result.total} against <DcPart save dc={check.dc} /></span>] : []), ...(failed && live.concentrationMode === 'auto' ? ['concentration ended'] : [])]
             : [check.dc ? <span key="dc"><ShieldCheck aria-hidden="true" className={cn('-ml-[2.5px] mr-[3px] inline-block size-4.5 [&>*]:[vector-effect:non-scaling-stroke]', ICON_ON_CAPS_18)} strokeWidth={1.6} />{`DC ${check.dc} to keep ${check.spell}`}</span> : `Concentrating on ${check.spell}`, ...(check.damage ? [`${check.damage} damage taken`] : [])]}
-          // Where the table rolls its own dice (manual), and for a result read, there is no button that closes: this does.
-          {...((check.result || live.concentrationMode === 'manual') && { onClose: live.dismissConcentrationCheck })}>
+          // Real dice against a hidden DC: the page cannot judge the total.
+          line={props.realDice && !check.result && check.dc === undefined ? 'Tell the DM your total.' : undefined}
+          // In every mode: a save rolled with real dice is closed here, also where the page cannot roll.
+          onClose={live.dismissConcentrationCheck}>
           {!check.result && live.rollConSave && (
             <Button variant="soft-accent" onClick={live.rollConSave}><DieIcon face={20} size={22} className="text-accent-text" /><span className={INK}>{`Roll ${conBonus}`}</span></Button>
           )}

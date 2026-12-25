@@ -15,11 +15,14 @@ const show = (offers: GrantOffer[], set = vi.fn()) => {
 describe('the skills step', () => {
   it('has no card for features that offer nothing', () => {
     show([]);
-    expect(screen.queryByText('Given by features')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Expertise/ })).not.toBeInTheDocument();
   });
 
   it('offers the pills of a feature and records a pick by its offer id', () => {
     const set = show([offer]);
+    // The app's group head names the feature and counts; the note says what to choose.
+    expect(screen.getByRole('heading', { name: /Expertise.*1 of 2/ })).toBeInTheDocument();
+    expect(screen.getByText('Choose two skills to double.')).toBeInTheDocument();
     const group = screen.getByRole('group', { name: 'Expertise: choose two skills to double' });
     expect(within(group).getByRole('button', { name: 'Stealth' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(within(group).getByRole('button', { name: 'Insight' }));
