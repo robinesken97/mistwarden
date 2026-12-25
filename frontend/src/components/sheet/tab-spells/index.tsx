@@ -275,8 +275,9 @@ export default function SpellsTab({ data, live, core, roll, openRow, props }: Ta
             {over && <p data-over-max="" role="status" className="mb-3 text-sm text-warning-ink">{OVER_MAX}</p>}
             <div className="grid grid-cols-2 gap-2">
               <Button type="button" variant="soft" className="bg-fill-on!" onClick={() => close(false)}>Cancel</Button>
-              <Button type="button" variant={state.complete ? 'primary' : 'soft'} className={state.complete ? undefined : 'bg-fill-on!'} disabled={!state.complete} onClick={() => close(true)}>
-                {state.complete ? 'Done' : `${state.count} of ${limit.max} chosen`}
+              <Button type="button" variant={state.complete ? 'primary' : 'soft'} className={state.complete ? undefined : 'bg-fill-on!'} onClick={() => close(true)}>
+                {/* The rules allow fewer than the maximum, so a swap at 6 of 8 saves too. */}
+                {state.complete ? 'Done' : `Save ${state.count} of ${limit.max}`}
               </Button>
             </div>
           </div>

@@ -192,20 +192,30 @@ describe('preparing', () => {
   const prepare = () => userEvent.click(button(/Prepared/));
   const toggle = (name: string) => userEvent.click(screen.getByRole('switch', { name: `Prepare ${name}` }));
 
-  it('saves nothing until Done, which stays off and counts until the choice is full', async () => {
+  it('saves nothing until the closing button, which says the count below the maximum and Done at it', async () => {
     const l = live();
     await open(caster('sp-paladin'), { live: l });
     await prepare();
     expect(screen.queryByRole('switch', { name: 'Prepare Sanctuary' })).toBeNull();
     expect(screen.getAllByRole('img', { name: 'Always prepared' }).length).toBe(4);
     await toggle('Bless');
-    expect(button('4 of 5 chosen')).toBeDisabled();
+    expect(button('Save 4 of 5')).toBeEnabled();
     await toggle('Find Steed');
     expect(l.setPrepared).not.toHaveBeenCalled();
     await userEvent.click(button('Done'));
     expect(l.setPrepared).toHaveBeenCalledTimes(2);
     expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Bless', false);
     expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Find Steed', true);
+  });
+
+  it('saves fewer than the maximum', async () => {
+    const l = live();
+    await open(caster('sp-paladin'), { live: l });
+    await prepare();
+    await toggle('Bless');
+    await userEvent.click(button('Save 4 of 5'));
+    expect(l.setPrepared).toHaveBeenCalledWith(expect.any(Number), 'Bless', false);
+    expect(screen.queryByRole('switch', { name: 'Prepare Bless' })).toBeNull();
   });
 
   it('takes everything back with Cancel', async () => {
