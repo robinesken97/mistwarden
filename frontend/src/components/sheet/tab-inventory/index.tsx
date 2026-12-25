@@ -825,6 +825,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
                   value=""
                   note={groups.attuned.length >= attunementMax ? 'Limit reached.' : undefined}
                   onOpen={() => { opened.current = { rows: inventory }; }}
+                  optionIcon={(v) => (v === '' ? null : <SymbolGlyph src={carriedGlyph(inventory[Number(v)]!, linked[Number(v)] ?? null)} className="size-4" />)}
                   onChange={(e) => { if (e.target.value === '') return; const index = Number(e.target.value); live!.pickEquipment('attuned', null, refSeen({ index, name: (opened.current?.rows ?? inventory)[index].name })); }}
                   display={(
                     <span className="flex items-center gap-3 text-base font-semibold text-ink-secondary">

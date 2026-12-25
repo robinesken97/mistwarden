@@ -22,6 +22,7 @@ import { ELEMENT_LUCIDE } from './ElementIcon';
 import ItemKindIcon from './ItemKindIcon';
 import StateIcon from './StateIcon';
 import { CAP } from './SettingsBlocks';
+import { ICON_ON_CAPS_18 } from './AbilityWord';
 
 /** What the name is, where the caller knows: it settles names that two kinds share. */
 export type NameKind = 'skill' | 'expertise' | 'save' | 'ability' | 'tool' | 'weapon' | 'armor' | 'language';
@@ -82,4 +83,10 @@ export const nameOption = (what?: NameKind) => (value: string, closed?: boolean)
 export function withSymbol(name: string, words: ReactNode, what?: NameKind): ReactNode {
   const symbol = nameSymbol(name, { what });
   return symbol ? <span className="flex items-center justify-center gap-1">{symbol}<span className={CAP}>{words}</span></span> : words;
+}
+
+/** A part of a row's second line: the element's 18 px symbol on the words' capitals, the words; the words alone where it has none. */
+export function symbolPart(name: string, words: ReactNode, what?: NameKind): ReactNode {
+  const symbol = nameSymbol(name, { what, size: 18, className: cn('mr-1 inline-block', ICON_ON_CAPS_18) });
+  return symbol ? <>{symbol}{words}</> : words;
 }
