@@ -11,6 +11,7 @@
 //   /dev/item-editor?cutlass  New item with the sketch's content (bibliothek, ed-item)
 //   /dev/item-editor?spell    New spell with the sketch's content (bibliothek, ed-spell)
 //   /dev/item-editor?creature    New creature with the sketch's content (bibliothek, ed-creature)
+//   /dev/item-editor?give        the Give dialog with the sketch's party (bibliothek, dlg-give)
 //   /dev/item-editor?template    New token template with the sketch's content (bibliothek, ed-tpl)
 // Item names are SRD 5.1.
 // ============================================
@@ -19,6 +20,8 @@ import { ItemForm } from '@/components/campaign/ItemEditor';
 import { SpellForm, type SpellDraft } from '@/components/campaign/SpellLibrary';
 import { CreatureForm } from '@/components/campaign/CreatureLibrary';
 import { GameSystem } from '@/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { GiveDialog } from '@/components/campaign/ItemLibrary';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { TemplateForm } from '@/components/campaign/TokenTemplateLibrary';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
@@ -70,6 +73,18 @@ const SPELL: SpellDraft = {
   shape: 'sphere', sizeFt: '20', widthFt: '5', element: 'cold',
 };
 
+function Give() {
+  const queryClient = useQueryClient();
+  queryClient.setQueryData(['campaign-roster', 'dev'], { roster: ['Sam', 'Kim', 'Alex'].map((userName, i) => ({
+    userName, characters: [{ id: `c${i}`, name: ['Aldric', 'Mira', 'Odo'][i], tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' }],
+  })) });
+  return (
+    <main className="min-h-page bg-canvas">
+      <GiveDialog campaignId="dev" giving={{ item: { id: 'potion', name: 'Potion of Healing', kind: 'potion' } as never, variant: {} as never }} onClose={() => {}} onGiven={() => {}} />
+    </main>
+  );
+}
+
 export default function ItemEditorPage() {
   if (query.has('creature')) {
     return (
@@ -78,6 +93,7 @@ export default function ItemEditorPage() {
       </main>
     );
   }
+  if (query.has('give')) return <Give />;
   if (query.has('template')) {
     return (
       <main className="min-h-page bg-canvas">
