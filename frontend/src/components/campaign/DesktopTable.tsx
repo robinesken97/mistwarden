@@ -512,8 +512,8 @@ export default function DesktopTable({
       if (drag.current) return;
       const next = { ...NO_COVER };
       const sheet = docked && dock.open ? dockPanel.current : null;
-      // A choice's bar over the tabs covers the map as a sheet does.
-      const foot = docked ? targetCard.current : null;
+      // A choice's bar over the tabs covers the map as a sheet does; empty, it is hidden and covers nothing.
+      const foot = docked && targetCard.current?.offsetHeight ? targetCard.current : null;
       const lying = sheet ?? foot;
       // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
