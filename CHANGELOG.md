@@ -23,7 +23,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - A subspecies' own darkvision ("Superior Darkvision" too) is stored and used, an ability increase written with "the" is read, and where a file has a "Feat Descriptions" heading only the entries under it become feats. Rows already in the library need a re-import; sheets keep what they have.
 
 ### Added (conditions of a scene, on the server)
-- The DM can give a map up to five conditions in their own words, such as rain or a hot day, and say what each does: disadvantage on ranged attacks, disadvantage on Perception by sight, a note on hearing, or the heat a day of travel counts. Rolls name them as a reason. One kept from the players counts in the DM's secret rolls alone. No screen sets them yet.
+- The DM can give a map up to five conditions in their own words, such as rain or a hot day, and say what each does: disadvantage on ranged attacks, disadvantage on Perception by sight, a note on hearing, or the heat a day of travel counts. Rolls name them as a reason. One kept from the players counts in the DM's secret rolls alone, and in who would notice a hider, a trap or a secret door. What a creature's blindsight reaches is not affected in the DM's rolls. No screen sets them yet.
 
 ### Added (classes and level in the list of your characters, server only)
 - The server's list of your own characters names each 5E character's classes and level. No screen shows them yet.

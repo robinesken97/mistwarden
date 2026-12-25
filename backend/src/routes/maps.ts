@@ -260,6 +260,18 @@ async function tellGmsPinned(campaignId: string, mapId: string, pinnedAt: Date |
 }
 
 /**
+ * MAP:SCENE:UPDATED — the conditions of a scene after a save that changed them, whole, to the campaign's GM sockets alone:
+ * every save replaces the list, so another GM page must not keep an older one. Players get the shown ones with the map.
+ */
+async function tellGmsScene(campaignId: string, mapId: string, sceneConditions: Prisma.JsonValue): Promise<void> {
+  await bestEffort('map:scene:updated', async () => {
+    for (const s of await campaignSockets(getSocketInstance(), campaignId)) {
+      if ((s as unknown as AuthenticatedSocket).role === 'GM') s.emit('map:scene:updated', { mapId, sceneConditions });
+    }
+  });
+}
+
+/**
  * tellMapReaders, with what each reader is told decided from their role
  * (emitToMapReadersAs): a locked door and a light that is off are the GM's.
  */
@@ -1598,6 +1610,9 @@ router.put('/:id', campaignGM, async (req: AuthenticatedRequest, res: Response) 
 
     if (existingMap.pinnedAt?.getTime() !== updatedMap.pinnedAt?.getTime()) {
       await tellGmsPinned(campaignId, id, updatedMap.pinnedAt);
+    }
+    if (updateData.sceneConditions !== undefined && JSON.stringify(before.sceneConditions) !== JSON.stringify(updatedMap.sceneConditions)) {
+      await tellGmsScene(campaignId, id, updatedMap.sceneConditions);
     }
 
     // Any per-map flag or grid look change reaches every connected client at

@@ -18,10 +18,13 @@
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
+import request from 'supertest';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { toJson } from '../../utils/prisma-json';
+import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
@@ -472,6 +475,32 @@ describe('what only the DM is sent of an item its player does not know', () => {
 
     for (const client of [gm, player, spectator]) client.disconnect();
     await prisma.character.delete({ where: { id: hero.id } });
+  });
+});
+
+/** After a save of a scene's conditions (routes/maps.ts tellGmsScene). */
+describe('what only the DM is sent of the conditions of a scene', () => {
+  it('a changed list with an entry kept from the players reaches the DM, and neither the player nor a spectator', async () => {
+    // Members of their own, as above.
+    const [dmId, ...others] = await Promise.all((['GM', 'PLAYER', 'SPECTATOR'] as const).map(async (role) => {
+      const { id } = await createTestUser({ email: `sceneonly-${role.toLowerCase()}-${runId}@test.mistwarden.local`, displayName: role });
+      userIds.push(id);
+      await prisma.campaignMembership.create({ data: { userId: id, campaignId, role, characterIds: [] } });
+      return id;
+    }));
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: `sceneonly-gm-${runId}@test.mistwarden.local`, password: TEST_PASSWORD })).status).toBe(200);
+    const gm = await server.connectAndAuth(await server.loginAs(dmId), campaignId);
+    const members = await Promise.all(others.map(async (id) => server.connectAndAuth(await server.loginAs(id), campaignId)));
+    const heard = members.map(record);
+    const sceneConditions = [{ id: 'a', label: 'Ashfall', shown: false, effects: ['hotWeather'] }];
+    const told = waitForEvent(gm, 'map:scene:updated');
+    expect((await agent.put(`/api/campaigns/${campaignId}/maps/${mapId}`).send({ sceneConditions })).status).toBe(200);
+    expect(await told).toEqual({ mapId, sceneConditions });
+    await expectNoEvent(members[0], 'never-sent', 300);
+    expect(heard).toEqual([[], []]);
+    await prisma.map.update({ where: { id: mapId }, data: { sceneConditions: [] } });
+    for (const client of [gm, ...members]) client.disconnect();
   });
 });
 

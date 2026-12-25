@@ -11418,7 +11418,7 @@ paths:
                 sceneConditions:
                   type: array
                   maxItems: 5
-                  description: The scene's conditions, the whole list (replaces the stored one), in the DM's own words. One with `shown` false is never sent to a player, and no public roll counts it; the map goes to the table again only when what players are sent of the list changes.
+                  description: The scene's conditions, the whole list (replaces the stored one), in the DM's own words. One with `shown` false is never sent to a player, and no public roll counts it; the map goes to the table again only when what players are sent of the list changes, and the campaign's GM pages get every changed list as `map:scene:updated` (`{ mapId, sceneConditions }`).
                   items:
                     type: object
                     required: [id, label, shown, effects]
