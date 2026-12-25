@@ -24,6 +24,7 @@ import { waitsOnContext } from '@/utils/rules/effects/evaluate';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { conditionsOnRollsMode } from '@/utils/rules/fifthEdition';
 import { FORETOLD_D20 } from '@/utils/foretold';
+import { INITIATIVE_ROLL } from '@/utils/rules/initiative';
 import type { DieRow, DieUse, HeldDie } from '@/utils/featureBlocks';
 import type { AttackReach } from '@/utils/rules/effects/attacks';
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
@@ -44,12 +45,14 @@ const ROLL_TARGET = '[data-roll]';
  * row adds `select-none [-webkit-touch-callout:none]` to its classes, so a
  * held finger selects no text and iOS shows no callout.
  */
-export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string, attack?: AttackReach, workings?: RollWorkings) {
+export function rollTarget(expression: string, purpose: string, gameSystem: string | null, breakdown?: string, attack?: AttackReach, workings?: RollWorkings, mode?: RollMode) {
   const labels = getModeLabels(gameSystem);
   const hint = `Click: roll  |  Right-click or press and hold: ${labels.advantage} / ${labels.disadvantage}`;
   return {
     'data-roll': expression,
     'data-roll-purpose': purpose,
+    // The mode a click rolls in before the conditions (Initiative's advantage): the menu starts from it.
+    ...(mode && mode !== 'normal' ? { 'data-roll-mode': mode } : {}),
     // A weapon attack's reach and range, for the menu's range, cover and flanking (rules/targetContext.ts attackSituation).
     ...(attack ? { 'data-roll-attack': JSON.stringify(attack) } : {}),
     // How the bonus is made up, for the menu a press opens (no hover on touch).
@@ -97,7 +100,10 @@ export type SheetRollConditions = Omit<RollConditions, 'kind' | 'ability' | 'ski
   testOf?: (purpose: string) => RollTest | undefined;
 };
 
-interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string; workings?: RollWorkings; attack?: AttackReach }
+interface OpenMenu { at: RollPoint; expression: string; purpose: string; breakdown?: string; workings?: RollWorkings; attack?: AttackReach; mode?: RollMode }
+
+/** Initiative is a Dexterity check, though its purpose names no kind. */
+const INITIATIVE: RollTest = { kind: 'check', ability: 'dexterity', skill: INITIATIVE_ROLL.skill };
 
 /** The reach and range `rollTarget` wrote on a row; undefined where it wrote none or it does not read. */
 function readAttack(json: string | undefined): AttackReach | undefined {
@@ -176,11 +182,11 @@ export function useSheetRolls(
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
     hideTip();
-    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack, rollParts } = target.dataset;
+    const { roll: expression, rollPurpose: purpose, rollBreakdown: breakdown, rollAttack, rollParts, rollMode: mode } = target.dataset;
     if (expression === undefined || purpose === undefined) return;
     const attack = readAttack(rollAttack);
     const workings = readWorkings(rollParts);
-    setOpen({ at, expression, purpose, breakdown, ...(workings && { workings }), ...(attack && { attack }) });
+    setOpen({ at, expression, purpose, breakdown, ...(workings && { workings }), ...(attack && { attack }), ...(mode && { mode: mode as RollMode }) });
   };
 
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
@@ -205,10 +211,11 @@ export function useSheetRolls(
   // The rules on the menu's roll (5E, an attack or a check, as the purpose names it): the mode the app sets and why, what the table tells.
   const rules: RollRules | undefined = (() => {
     if (!open || !conditions || gameSystem !== 'FIFTH_EDITION') return undefined;
-    const { kind } = rollKindLabel({ purpose: open.purpose });
+    const initiative = open.purpose === 'Initiative';
+    const { kind } = initiative ? INITIATIVE : rollKindLabel({ purpose: open.purpose });
     if (kind !== 'attack' && kind !== 'check') return undefined;
     const { characterId, testOf, ...counted } = conditions;
-    const test = testOf?.(open.purpose);
+    const test = initiative ? INITIATIVE : testOf?.(open.purpose);
     return {
       kind,
       automation: conditionsOnRollsMode(conditions.automation),
@@ -229,6 +236,7 @@ export function useSheetRolls(
       purpose={open.purpose}
       breakdown={open.breakdown}
       workings={open.workings}
+      mode={open.mode}
       gameSystem={gameSystem}
       onRoll={(expression, purpose) => { void roll(expression, purpose); }}
       rules={rules}

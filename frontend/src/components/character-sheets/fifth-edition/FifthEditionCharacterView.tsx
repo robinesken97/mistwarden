@@ -807,7 +807,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const test = { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: rolledMods, conditions: rollConditions, exhaustion: data.exhaustionLevel, automation: rollRules?.automation, rules: rollRules?.rules, heavyLoad: heavy };
               // The hover shows the parts (RollPartsTip); the tile's own flag (advantage cancelled and the like) is said in them.
               const worked = workingsOf(bonus, INITIATIVE_ROLL);
-              const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL), undefined, t.flagText ? { ...worked, hints: [...worked.hints, t.flagText] } : worked);
+              const target = rollTarget(expr, 'Initiative', character.gameSystem, withNotes(breakdownText(bonus), INITIATIVE_ROLL), undefined, t.flagText ? { ...worked, hints: [...worked.hints, t.flagText] } : worked, mode);
               return press(t, null, 'Roll initiative', (props) => (
                 <button type="button" {...props} {...target} title={undefined}
                   onClick={() => { const inMode = applyRollMode(expr, 'Initiative', mode, character.gameSystem, test); void handleRoll(inMode.expression, inMode.purpose); }}>

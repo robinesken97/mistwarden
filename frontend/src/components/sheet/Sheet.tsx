@@ -195,7 +195,7 @@ function FactMarks({ mark, faster }: HeadStat) {
 /** Initiative rolls a plain d20 in the initiative's mode, which the conditions of a check do not know. */
 function initiative(roll: SheetRoll, spec: NonNullable<HeadStat['roll']>, { character }: SheetProps) {
   return {
-    ...rollTarget(spec.expression, spec.purpose, character.gameSystem, spec.notes, undefined, spec.workings),
+    ...rollTarget(spec.expression, spec.purpose, character.gameSystem, spec.notes, undefined, spec.workings, spec.rollMode),
     onClick: () => {
       const inMode = applyRollMode(spec.expression, spec.purpose, spec.rollMode, character.gameSystem, spec.test);
       void roll.roll(inMode.expression, inMode.purpose);

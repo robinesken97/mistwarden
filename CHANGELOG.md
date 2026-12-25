@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Added (sheet head: how AC, Speed and Initiative add up)
 - On the new sheet's head, hovering, focusing or holding Armor Class, Speed or Initiative shows the parts of the figure with their symbols. A figure typed by hand and missing armor data carry a small mark, Initiative says when it has advantage (or that it was cancelled), and fly, swim, climb and burrow speeds are in Speed's parts; a faster one also stands beside the figure.
+- A condition that stops the speed (Grappled, Restrained) stops flying, swimming, climbing and burrowing too. A screen reader hears the parts, Initiative's roll menu keeps its advantage, and the head's buttons show a keyboard focus ring.
 
 ### Added (cursed items, server only) and changed (attunement limit)
 - The DM can put a curse on an item that its player does not know of. It shows itself when the item is attuned or put on, or when the DM says so, and may then keep the item attuned or worn until the DM lifts it (Remove Curse). No screen sets one yet.

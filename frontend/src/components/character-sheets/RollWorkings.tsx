@@ -10,6 +10,7 @@ import { Hint } from '@/components/ui/Block';
 import { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import { DieIcon } from '@/components/ui/DieButton';
 import TermParts, { PartsLine, TermName, TermPart } from '@/components/ui/TermParts';
+import { termsText } from '@/utils/breakdownText';
 import { cn } from '@/utils/cn';
 import type { RollNote } from '@/utils/rules/effects/evaluate';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
@@ -36,6 +37,14 @@ export function readWorkings(text: string | undefined): RollWorkings | undefined
     return undefined;
   }
 }
+
+/** The whole breakdown as sentences, for a reader who sees no card. */
+export const workingsText = ({ lead, terms, worked, notes, hints }: RollWorkings): string => [
+  [lead?.label, termsText(terms)].filter(Boolean).join(': '),
+  worked && `Worked out: ${termsText([worked])}`,
+  ...notes.map((note) => `${note.term.label} ${note.text}`),
+  ...hints,
+].flatMap((line) => (line ? [`${line.replace(/\.$/, '')}.`] : [])).join(' ');
 
 export function RollWorkingsView({ workings: { lead, terms, notes, hints, worked } }: { workings: RollWorkings }) {
   return (

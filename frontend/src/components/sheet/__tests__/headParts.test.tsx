@@ -128,4 +128,84 @@ describe('what the head tells of its figures', () => {
     expect(fact('Initiative').querySelector('[data-fact-mark]')).toBeNull();
     expect(hover('Initiative')).toContain('Advantage cancelled.');
   });
+
+  const figures = () => Object.fromEntries(Array.from(document.querySelectorAll('[data-head-facts] > *')).map((el) => [
+    el.getAttribute('aria-label')!.split(' ')[0], el.querySelector('.text-2xl')!.textContent]));
+
+  it('stops every way to move under a condition that stops the speed, the sheet\'s or the token\'s', () => {
+    speeds(['fly', 60]);
+    for (const extra of [{ character: character({ ...computed, conditions: ['Grappled'] }) }, { character: character(computed), rollRules: { tokenConditions: ['Grappled'] } as never }]) {
+      render(<Sheet {...extra} />);
+      expect(figures().Speed).toBe('0');
+      expect(fact('Speed').getAttribute('aria-label')).toBe('Speed 0');
+      expect(fact('Speed').querySelector('[data-fact-mark]')).toBeNull();
+      const tip = hover('Speed');
+      expect(tip).toContain('Grappled');
+      expect(tip).toContain('Fly0 ft');
+      expect(document.getElementById(fact('Speed').getAttribute('aria-describedby')!)!.textContent!.match(/Grappled/g)).toHaveLength(1);
+      cleanup();
+    }
+  });
+
+  it('stops a form\'s walking, climbing and swimming too', () => {
+    const form = { ...bear, speeds: { walk: 40, swim: 60, climb: 30 } } as typeof bear;
+    render(<Sheet character={inForm()} form={form} rollRules={{ tokenConditions: ['Restrained'] } as never} />);
+    expect(figures()).toMatchObject({ Walk: '0', Climb: '0' });
+    expect(fact('Walk').querySelector('[data-fact-mark]')).toBeNull();
+    expect(hover('Walk')).toContain('Swim0 ft');
+  });
+
+  it('takes the load off a typed speed and says so', () => {
+    const loaded = { ...aldric, speed: 30, inventory: [{ name: 'Anvil', weight: 200, quantity: 1 }] };
+    render(<Sheet character={character(loaded)} rollRules={{ rules: { encumbrance: 'variant' } } as never} />);
+    expect(figures().Speed).toBe('10');
+    expect(hover('Speed')).toMatch(/Set by hand 30 . Heavily encumbered . ?20/);
+  });
+
+  it('shows a speed of 0 as a figure with its parts', () => {
+    render(<Sheet character={character({ ...aldric, speed: 0 })} />);
+    expect(figures().Speed).toBe('0');
+    expect(hover('Speed')).toContain('Set by hand 0');
+  });
+
+  it('opens the parts of a fact the keyboard reaches', () => {
+    render(<Sheet character={character(computed)} />);
+    act(() => { fact('AC').focus(); });
+    wait();
+    expect(tips()[0]!.textContent).toContain('Chain Mail 16');
+    act(() => { fact('AC').blur(); });
+    expect(tips()).toHaveLength(0);
+  });
+
+  it('tells a screen reader the parts, what was worked out, the other speeds and the notes', () => {
+    speeds(['swim', 20]);
+    render(<Sheet character={character({ ...computed, acMode: undefined, armorClass: 15, initiativeAdvantage: true, conditions: [] })} onRoll={vi.fn()} />);
+    const described = (word: string) => document.getElementById(fact(word).getAttribute('aria-describedby')!)!;
+    expect(described('AC').textContent).toBe('Set by hand 15. Worked out: AC 18.');
+    expect(described('Speed').textContent).toBe('30. Swim 20 ft.');
+    expect(described('Initiative').textContent).toBe('Dexterity +0. With advantage.');
+    expect(described('AC').className).toBe('sr-only');
+    expect(fact('Prof.').getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('counts a token\'s condition against Initiative\'s advantage', () => {
+    render(<Sheet character={character({ ...computed, initiativeAdvantage: true, conditions: [] })} rollRules={{ tokenConditions: ['Poisoned'] } as never} onRoll={vi.fn()} />);
+    expect(fact('Initiative').querySelector('[data-fact-mark]')).toBeNull();
+    expect(fact('Initiative').getAttribute('aria-label')).toBe('Initiative +0, advantage cancelled');
+  });
+
+  it.each([
+    ['with advantage', true, [], 'Advantage', '2d20kh1+0'],
+    ['with advantage and Poisoned, which cancel', true, ['Poisoned'], 'Normal', '1d20+0'],
+    ['Poisoned', false, ['Poisoned'], 'Disadvantage', '2d20kl1+0'],
+  ])('opens Initiative\'s roll menu in the mode a click rolls (%s)', (_, initiativeAdvantage, conditions, mode, rolled) => {
+    const onRoll = vi.fn();
+    render(<Sheet character={character({ ...computed, initiativeAdvantage, conditions })} onRoll={onRoll} />);
+    fireEvent.click(fact('Initiative'));
+    fireEvent.contextMenu(fact('Initiative'));
+    expect(screen.getByRole('radio', { checked: true }).textContent).toBe(mode);
+    fireEvent.click(screen.getByRole('button', { name: /^Roll 1d20/ }));
+    expect(onRoll.mock.calls[0]![0]).toBe(rolled);
+    expect(onRoll.mock.calls[1]).toEqual(onRoll.mock.calls[0]);
+  });
 });

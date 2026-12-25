@@ -2,9 +2,9 @@
 /** Up to five facts in one row (AC, Speed or Walk, Fly, Swim, Initiative, Proficiency): figure over symbol and word, flush left and right. Of exactly three, the middle one stands on the row's middle. */
 
 import type React from 'react';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
-import { workingsAttribute, type RollWorkings } from '@/components/character-sheets/RollWorkings';
+import { readWorkings, workingsAttribute, workingsText, type RollWorkings } from '@/components/character-sheets/RollWorkings';
 import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import { cn } from '@/utils/cn';
 import { INK, PRESS, type HeadButtonProps } from './types';
@@ -32,6 +32,7 @@ const PARTS = '-mx-1.5 -my-1.5 rounded-lg px-1.5 py-1.5 outline-hidden select-no
 
 export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
   const { tip, props } = usePartsTipByHand();
+  const described = useId();
   // The sheet's root shows the same tooltip for its rolls: what a fact here tells stops here, or there would be two.
   const told = {
     ...props,
@@ -43,8 +44,12 @@ export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
       <div data-head-facts className={cn('mt-[1.0125rem] gap-2', facts.length === 3 ? 'grid grid-cols-[1fr_auto_1fr] [&>:first-child]:justify-self-start [&>:last-child]:justify-self-end' : 'flex justify-between')}>
         {facts.map(({ id, figure, word, icon, label, buttonProps, parts, mark }, index) => {
           const said = label ?? `${word} ${figure}`;
+          // A rolling fact carries its parts on the button. Heard after the name, as the card is seen on a hover.
+          const workings = parts ?? readWorkings(buttonProps?.['data-roll-parts']);
+          const describedBy = workings ? `${described}-${id}` : undefined;
           const content = (
             <>
+              {workings && <span id={describedBy} className="sr-only">{workingsText(workings)}</span>}
               <span className="relative">
                 <span className={cn('block text-2xl font-bold text-ink', INK)}>{figure}</span>
                 {mark && <span className="absolute top-0 left-full ml-0.5 flex items-center gap-1">{mark}</span>}
@@ -58,9 +63,9 @@ export default function HeadFacts({ facts }: { facts: HeadFact[] }) {
           );
           const column = 'flex flex-col items-center gap-[0.53125rem]';
           return buttonProps ? (
-            <button key={id} type="button" aria-label={said} {...buttonProps} className={cn(column, PRESS, '-mx-1.5 -my-1.5 px-1.5 py-1.5')}>{content}</button>
+            <button key={id} type="button" aria-label={said} aria-describedby={describedBy} {...buttonProps} className={cn(column, PRESS, '-mx-1.5 -my-1.5 px-1.5 py-1.5')}>{content}</button>
           ) : (
-            <div key={id} role="group" aria-label={said} className={cn(column, parts && PARTS)}
+            <div key={id} role="group" aria-label={said} aria-describedby={describedBy} className={cn(column, parts && PARTS)}
               {...(parts && { tabIndex: 0, 'data-roll-parts': workingsAttribute(parts), ...told })}>{content}</div>
           );
         })}

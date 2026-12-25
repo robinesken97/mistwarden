@@ -19,6 +19,7 @@ import {
   FIFTH_EDITION_ABILITY_NAMES,
   OTHER_SPEED_KINDS,
   breakdown,
+  conditionSpeed,
   conditionsOnRollsMode,
   exhaustionHitPointMaximum,
   fifthEditionArmorClass,
@@ -28,6 +29,7 @@ import {
   loadedSpeed,
   formatModifier,
   rollModeFor,
+  speedZeroCondition,
   type BreakdownTerm,
   type EffectiveStat,
   type OtherSpeedKind,
@@ -192,8 +194,9 @@ function statParts({ computed, mode, incomplete }: EffectiveStat, kind: 'ac' | '
 
 /** The speeds besides walking, in Speed's parts; the fastest at the figure where it beats walking. A form's climb is a fact of its own. */
 function otherSpeeds({ data, form, formView, mods, exhaustionRule, load }: SheetCore, walk: number, told: Pick<HeadStat, 'parts' | 'note'>): Pick<HeadStat, 'parts' | 'note' | 'faster'> {
-  const others = !form ? fifthEditionOtherSpeeds(data, exhaustionRule, mods.table, load)
+  const given = !form ? fifthEditionOtherSpeeds(data, exhaustionRule, mods.table, load)
     : OTHER_SPEED_KINDS.filter((kind) => kind !== 'climb').flatMap((kind) => (formView?.speeds[kind] ? [{ kind, feet: formView.speeds[kind] }] : []));
+  const others = given.map(({ kind, feet }) => ({ kind, feet: conditionSpeed(feet, mods.conditions) }));
   if (!others.length || !told.parts) return told;
   const fastest = others.reduce((best, next) => (next.feet > best.feet ? next : best));
   const notes = others.map(({ kind, feet }) => ({ term: { label: kind.charAt(0).toUpperCase() + kind.slice(1), amount: 0, kind: 'speed' as const, key: kind }, text: `${feet} ft` }));
@@ -209,6 +212,7 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
   const { data, form, formView, mods, exhaustionRule, load, heavy, locked, notes, workings } = core;
   // A form that climbs has five figures, so its words are the short ones (bogen-zustaende, "Tiergestalt").
   const climb = form ? formView?.speeds.climb : undefined;
+  const stop = speedZeroCondition(mods.conditions);
   const out: HeadStat[] = [];
   const acStat = fifthEditionArmorClass(data, mods.table);
   const ac = form ? formView?.ac : acStat.value;
@@ -228,11 +232,15 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
     const typed = worked.value ?? speed;
     const told = form ? { parts: parts([{ label: form.name, amount: speed, base: true }]) }
       : statParts(worked, 'speed', [{ label: 'Set by hand', amount: typed, base: true }, ...(speed !== typed ? [{ label: loaded, amount: speed - typed }] : [])]);
-    out.push({ id: 'speed', figure: String(speed), word: climb ? 'Walk' : 'Speed', ...told, ...otherSpeeds(core, speed, told) });
+    // A typed or a form's speed does not know the conditions, nor does the sum one that only the token carries.
+    const left = conditionSpeed(speed, mods.conditions);
+    if (stop && speed > left && told.parts) told.parts = { ...told.parts, terms: [...told.parts.terms, { label: stop, amount: left - speed, kind: 'condition' }] };
+    out.push({ id: 'speed', figure: String(left), word: climb ? 'Walk' : 'Speed', ...told, ...otherSpeeds(core, left, told) });
   }
-  if (climb) out.push({ id: 'climb', figure: String(climb), word: 'Climb' });
+  if (climb) out.push({ id: 'climb', figure: String(conditionSpeed(climb, mods.conditions)), word: 'Climb' });
   if (data.stats?.dexterity !== undefined) {
-    const advantage = fifthEditionInitiativeAdvantage(data);
+    // The token's conditions cancel it too, as the roll counts them.
+    const advantage = fifthEditionInitiativeAdvantage({ ...data, conditions: mods.conditions });
     const bonus = fifthEditionInitiativeBreakdown(data, mods.rolled);
     const { automation, rules } = input.rollRules ?? {};
     const counted = conditionsOnRollsMode(automation) === 'auto';
