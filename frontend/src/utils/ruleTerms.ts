@@ -9,6 +9,7 @@
 
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { Ability } from '@/utils/levelUp';
+import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 
 export type RuleAction = 'action' | 'bonus' | 'reaction' | 'dash' | 'disengage' | 'dodge' | 'help' | 'hide' | 'ready' | 'search' | 'attack';
 
@@ -21,9 +22,23 @@ export type RuleTerm =
   /** `heal`: its sentence says "regain". */
   | { kind: 'hitPoints'; key: 'heal' | 'plain' }
   | { kind: 'rest'; key: 'short' | 'long' }
+  /** Words a figure of the sheet stands behind (RuleFigures), no symbol of their own. */
+  | { kind: 'castingModifier' | 'spellAttack'; key?: undefined }
   | { kind: 'dice' | 'distance' | 'save' | 'armorClass' | 'spellSlot' | 'concentration'; key?: undefined };
 
-export type RuleTextPart = { text: string; term?: RuleTerm };
+/** The sheet's numbers for what a spell's text only names: said once each, right behind the words (Robin 25.12.: the calculation in the description). */
+export interface RuleFigures {
+  /** "your spellcasting ability modifier": the ability's modifier, and what features add to a heal. */
+  modifier?: readonly BreakdownTerm[];
+  /** "a ranged spell attack". */
+  attack?: readonly BreakdownTerm[];
+  /** "a Dexterity saving throw": "DC 14". */
+  save?: string;
+  /** "8d6 fire damage", where a feature adds to it. */
+  damage?: Partial<Record<DamageType, readonly BreakdownTerm[]>>;
+}
+
+export type RuleTextPart = { text: string; term?: RuleTerm; figure?: string | readonly BreakdownTerm[] };
 
 interface Found { start: number; end: number; term: RuleTerm }
 
@@ -94,19 +109,40 @@ const RULES: ReadonlyArray<(text: string) => Found[]> = [
   rule(/(?<!\ban?\s+\w+\s+)\bconcentration\b(?!\s+of\b)/gi, () => ({ kind: 'concentration' })),
 ];
 
+const FIGURE_RULES: typeof RULES = [
+  rule(/\byour\s+spellcasting\s+(?:ability\s+)?modifier\b/gi, () => ({ kind: 'castingModifier' })),
+  rule(/\b(?:ranged|melee)\s+spell\s+attacks?\b/gi, () => ({ kind: 'spellAttack' })),
+];
+
+/** The figure behind a term, taken out of `left`: each is said once in a text. */
+function takeFigure({ text, term }: RuleTextPart, left: RuleFigures): RuleTextPart['figure'] {
+  const take = <K extends keyof RuleFigures>(key: K): RuleFigures[K] => { const value = left[key]; delete left[key]; return value; };
+  if (term?.kind === 'castingModifier') return take('modifier');
+  if (term?.kind === 'spellAttack') return take('attack');
+  if ((term?.kind === 'ability' || term?.kind === 'save') && /saving\s+throws?$/i.test(text)) return take('save');
+  if (term?.kind === 'damage' && left.damage?.[term.key]) {
+    const { [term.key]: found, ...rest } = left.damage;
+    left.damage = rest;
+    return found;
+  }
+  return undefined;
+}
+
 /** Part of a longer word ("accident-prone", "action-packed"): no term. Dice have no symbol and keep theirs ("1d8-1d4"). */
 const inCompound = (text: string, { start, end, term }: Found) => term.kind !== 'dice' && (/[-\u2010\u2011]/.test(text[start - 1] ?? '') || /^[-\u2010\u2011]\w/.test(text.slice(end, end + 2)));
 
-/** `text` in parts, in order; joined they are `text`. */
-export function cutRuleTerms(text: string): RuleTextPart[] {
+/** `text` in parts, in order; joined they are `text`. `figures`: what is still to be said of the sheet's numbers; what is said leaves it. */
+export function cutRuleTerms(text: string, figures?: RuleFigures): RuleTextPart[] {
   // Where two overlap the earlier one holds: "Dexterity saving throw" is the ability's, not the save's as well.
-  const found = RULES.flatMap((find) => find(text)).filter((f) => !inCompound(text, f)).sort((a, b) => a.start - b.start || b.end - a.end);
+  const found = (figures ? [...RULES, ...FIGURE_RULES] : RULES).flatMap((find) => find(text)).filter((f) => !inCompound(text, f)).sort((a, b) => a.start - b.start || b.end - a.end);
   const parts: RuleTextPart[] = [];
   let at = 0;
   for (const { start, end, term } of found) {
     if (start < at) continue;
     if (start > at) parts.push({ text: text.slice(at, start) });
-    parts.push({ text: text.slice(start, end), term });
+    const part: RuleTextPart = { text: text.slice(start, end), term };
+    const figure = figures && takeFigure(part, figures);
+    parts.push(figure ? { ...part, figure } : part);
     at = end;
   }
   if (at < text.length) parts.push({ text: text.slice(at) });

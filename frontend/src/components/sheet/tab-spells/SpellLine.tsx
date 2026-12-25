@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** One spell of the Spells tab: its SheetRow, with Cast or End, and in prepare mode a switch. */
 
-import { cloneElement } from 'react';
+import { cloneElement, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRightFromLine, Clock, Hand, Heart, Hourglass, Lock, Ruler, ShieldCheck } from 'lucide-react';
 import { PlaceSpellArea } from '@/components/character-sheets/fifth-edition/components/PlaceSpellArea';
@@ -24,6 +24,7 @@ import { useTargets } from '@/stores/targetStore';
 import { RING_TONE } from '@/utils/spellKinds';
 import StateIcon from '@/components/ui/StateIcon';
 import RuleText from '@/components/ui/RuleText';
+import type { RuleFigures } from '@/utils/ruleTerms';
 import { useAskTwice } from '@/hooks/useAskTwice';
 import api from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -37,7 +38,7 @@ import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
+import { fifthEditionSpellAttackBonus, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
 import { spellKind } from '@/utils/spellKinds';
 import { higherLevelLine, higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { ClassMark } from './ClassHead';
@@ -120,7 +121,7 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const duration = linked?.duration ?? spell.duration;
   const cast = preview(innate?.level ?? null);
   const fixed = /^(\d+) ([a-z]+)$/i.exec(linked?.damage ?? '');
-  const dice = cast.heal ? [{ expression: cast.heal.expression }]
+  const dice = cast.heal ? [{ expression: rollHeadline(cast.heal.expression) }]
     : cast.damage.length ? cast.damage.map(({ expression, type }) => ({ expression, type }))
       : fixed ? [{ expression: fixed[1]!, type: fixed[2]! }] : null;
   const dc = fifthEditionSpellSaveDC(castSheet);
@@ -206,6 +207,15 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
   const text = description && paragraph ? withoutHigherLevels(description) : description;
   const bonus = fifthEditionSpellAttackBonus(castSheet);
   const d20 = `1d20${bonus >= 0 ? '+' : ''}${bonus}`;
+  // The description says "your spellcasting ability modifier": the sheet's own numbers stand behind such words (Robin 25.12.).
+  const attackTerms = fifthEditionSpellAttackBreakdown(castSheet).terms.filter((t) => t.amount !== 0);
+  const figuresKey = JSON.stringify({
+    modifier: [...attackTerms.filter((t) => t.kind === 'ability'), ...(cast.heal?.terms ?? [])],
+    ...(linked?.attackType && { attack: attackTerms }),
+    ...(save && { save: `DC ${dc}` }),
+    damage: Object.fromEntries(cast.damage.flatMap((part) => (part.terms.length ? [[part.type.toLowerCase(), part.terms]] : []))),
+  } satisfies RuleFigures);
+  const figures = useMemo(() => JSON.parse(figuresKey) as RuleFigures, [figuresKey]);
   const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
   // While it runs, the same button ends it (so the focus stays on it), and casting again stands in the opened row.
   const end = running && live && button ? cloneElement(button, {
@@ -218,13 +228,20 @@ export default function SpellLine({ row, rowKey, aim, sheet, live, mods, castBlo
     <div className="flex flex-col gap-3">
       {offReason && <p data-cast-off="" className="text-ink-muted">{offReason}</p>}
       {linked && full.isLoading && <p className="text-ink-muted">Loading description...</p>}
-      {text && <div className={prose}><Markdown terms>{text}</Markdown></div>}
+      {text && <div className={prose}><Markdown terms figures={figures}>{text}</Markdown></div>}
       {linked && spell.description && <p className="whitespace-pre-wrap"><RuleText text={spell.description} /></p>}
       {linked && full.data?.description === null && <p className="text-ink-muted">{campaignId ? 'Description available to the DM.' : 'Description available to an administrator.'}</p>}
       {higher && <div><h4 className="mb-1 font-body font-bold text-ink">At Higher Levels</h4><div className={prose}><Markdown terms>{higher}</Markdown></div></div>}
       {linked?.attackType && (
         <RollEntry expression={d20} headline={formatFormula(d20)} label={`Roll spell attack for ${spell.name}, ${d20.slice(4)}`}
           onRoll={onRollAttack && (() => void onRollAttack(d20, attackPurpose(spell.name)))} dieAttrs={sheetRoll} className={ROLL}>Spell attack</RollEntry>
+      )}
+      {cast.heal && (
+        <RollEntry expression={cast.heal.plain} headline={rollHeadline(cast.heal.plain)} label={`Roll healing ${cast.heal.expression} for ${spell.name}`}
+          at={<Heart aria-hidden="true" className="size-5 text-success-ink" />}
+          onRoll={onRollDamage && (() => void onRollDamage(cast.heal!.expression, cast.heal!.purpose))} dieAttrs={sheetRoll} className={ROLL}>
+          Healing
+        </RollEntry>
       )}
       {cast.damage.map((part) => (
         <RollEntry key={part.expression + part.type} expression={part.expression} headline={rollHeadline(part.expression)} damageType={readDamageType(part.type)}
