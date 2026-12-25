@@ -48,7 +48,7 @@ export interface EscapeSaid { text: string; refused?: true; free?: true }
 export function useEscape(tokenId: string | undefined, say: (said: EscapeSaid, view: EffectView) => void) {
   const socket = useOptionalWebSocket()?.socket;
   const inFlight = usePending();
-  // The try whose answer never came: pressed again it is the same one, so it is rolled and paid once.
+  // The try whose answer never came: pressed again it is the same one, so it is rolled once and takes one action.
   const open = useRef<{ effectId: string; requestId: string } | null>(null);
   const escape = (view: EffectView) => {
     if (!socket || !tokenId) return;
