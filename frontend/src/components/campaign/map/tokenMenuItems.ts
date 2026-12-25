@@ -17,6 +17,10 @@ import { TOKEN_SIZES, sizeLabel } from './tokenResize';
 /** What the menu's items do, each given the token the menu is open on. */
 export interface TokenMenuActions {
   viewSheet: (token: Token) => void;
+  /** Opens the stat block of a creature without a sheet; left out in Player Preview, where no block is drawn. */
+  statBlock?: (token: Token) => void;
+  /** Opens Apply effect with the token as the source (ApplyEffectDialog.tsx). */
+  applyEffect?: (token: Token) => void;
   /** Rolls from the token's character's sheet. */
   rollCharacter: (token: Token) => void;
   /** Temporary hit points, for its character or for the creature itself. */
@@ -116,6 +120,15 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     if (ctx.mayViewSheet) items.push(command('view-sheet', 'View Character Sheet', () => act.viewSheet(token)));
     if (ctx.mayRoll) items.push(command('roll', 'Roll...', () => act.rollCharacter(token)));
     if (ctx.mayGrantTemporaryHp) items.push(command('temporary-hp', 'Temporary HP...', () => act.grantTemporaryHp(token)));
+  }
+  // As a press does (tokenPress.ts): the block of a creature without a sheet to open.
+  if (ctx.role === CampaignRole.GM && token.statBlock && !(token.characterId && ctx.mayViewSheet) && act.statBlock) {
+    const statBlock = act.statBlock;
+    items.push(command('stat-block', 'Stat block', () => statBlock(token)));
+  }
+  if (ctx.role === CampaignRole.GM && act.applyEffect) {
+    const applyEffect = act.applyEffect;
+    items.push(command('apply-effect', 'Apply effect', () => applyEffect(token)));
   }
 
   // The menu stays open so presses add up.

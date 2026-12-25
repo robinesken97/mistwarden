@@ -18,4 +18,6 @@ export interface TokenCardSlotProps {
   mayMove?: boolean;
   /** The climbing and swimming speeds of the form the token is in, in feet; the movement block shows them in place of the double cost. */
   formSpeeds?: { climb?: number | null; swim?: number | null };
+  /** A roll of a creature the viewer plays, into the dice log under the token's name. */
+  onRoll?: (expression: string, purpose: string) => void;
 }

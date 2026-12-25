@@ -253,11 +253,10 @@ interface CombatantRowProps {
   onMove: (tokenId: string, step: -1 | 1, from: MoveControl) => void;
   /** Right-clicking the row, or a finger's long-press on it, offers this viewer something: the sheet, rolls, or the GM's actions. */
   hasMenu: boolean;
-  /** Double-clicking the row opens the combatant's character sheet. */
+  /** The menu offers the combatant's character sheet. */
   hasSheet: boolean;
   /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
   onOpenMenu: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
-  onOpenSheet: (tokenId: string) => void;
   /** Who controls the creature now through an effect (Dominate Person). */
   controller?: string;
   states: TokenState[];
@@ -287,7 +286,7 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 function CombatantRow({
   token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
-  hasMenu, hasSheet, onOpenMenu, onOpenSheet, controller, states, open, onToggle, more, editRequested, onEditStarted,
+  hasMenu, hasSheet, onOpenMenu, controller, states, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
@@ -407,11 +406,6 @@ function CombatantRow({
         const at = menuPoint(e);
         onOpenMenu(entry.tokenId, at.x, at.y, at.byKeyboard);
       } : undefined}
-      // The value, the die and the grip keep their own clicks.
-      onDoubleClick={hasSheet ? (e) => {
-        if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
-        onOpenSheet(entry.tokenId);
-      } : undefined}
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
       className={cn(
@@ -442,9 +436,9 @@ function CombatantRow({
             ? nameButton({ 'aria-expanded': open, onClick: onToggle })
             : hasMenu
               // From the keyboard (a click with no mouse button count) the cursor goes into the menu. The second click of a
-              // double-click opens nothing: the double-click opens the sheet.
+              // double-click does nothing more.
               ? nameButton({
-                title: hasSheet ? 'Click for the sheet and rolls, or double-click to open the sheet.' : 'Click for rolls.',
+                title: hasSheet ? 'Click for the sheet and rolls.' : 'Click for rolls.',
                 onClick: (e) => {
                   if (e.detail > 1) return;
                   const rect = e.currentTarget.getBoundingClientRect();
@@ -967,11 +961,6 @@ export default function InitiativeTracker() {
           setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
         }}
         controller={controllerOf(entry)}
-        onOpenSheet={(tokenId) => {
-          // A double-click on the name: its first click opened the menu.
-          setMenu(null);
-          viewSheet(tokenId);
-        }}
         states={token ? tokenStates(token, effects) : []}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
