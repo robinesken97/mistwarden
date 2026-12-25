@@ -493,7 +493,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
       <Switch name={option.name} quiet={quiet} dim={dim} symbol={<Glyph name={option.name} />}
         line={[
           ...(state.dice && !slot ? [<DiceTerm key="dice" groups={[{ expression: state.dice, type: state.type }]} size={18} tap={false} />] : []),
-          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : !slot && state.fact ? [state.fact] : []),
+          ...(warning ? [<span key="warning" className="text-warning-ink">{warning}</span>] : !slot && state.fact ? [state.fact] : state.spent ? ['Slot already spent'] : []),
         ]}>
         <span className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
           {slot && state.level !== undefined && !used && (

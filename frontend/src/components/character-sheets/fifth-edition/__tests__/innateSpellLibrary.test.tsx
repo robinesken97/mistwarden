@@ -7,19 +7,20 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SpellcastingBlock } from '../components/SpellcastingBlock';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import type { SheetLive } from '../sheetLive';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 
 const SRD: Record<string, unknown> = {
-  'hellish rebuke': { id: 'hr', name: 'Hellish Rebuke', level: 1, school: 'Evocation', castingTime: '1 reaction', damage: '2d10 fire', higherLevel: '1d10', saveAbility: 'dexterity', concentration: false, classes: ['Warlock'] },
-  darkness: { id: 'dk', name: 'Darkness', level: 2, school: 'Evocation', castingTime: '1 action', concentration: true, classes: ['Sorcerer', 'Wizard'] },
+  'hellish rebuke': { id: 'hr', source: 'srd', name: 'Hellish Rebuke', level: 1, school: 'Evocation', castingTime: '1 reaction', damage: '2d10 fire', higherLevel: '1d10', saveAbility: 'dexterity', concentration: false, classes: ['Warlock'] },
+  darkness: { id: 'dk', source: 'srd', name: 'Darkness', level: 2, school: 'Evocation', castingTime: '1 action', concentration: true, classes: ['Sorcerer', 'Wizard'] },
 };
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('../components/LibraryLink', () => ({
   LibraryChangedNotice: () => <p>Library changed notice</p>,
   useLibraryReadable: () => true,
+  useLinkedItems: () => ({ linked: [] }),
   SpellSymbols: ({ children }: { children: (symbolOf: () => undefined) => unknown }) => children(() => undefined),
   useLinkedSpells: (_campaign: unknown, rows: Array<{ byName?: string }>) => ({ linked: rows.map((row) => (row.byName ? SRD[row.byName.toLowerCase()] ?? null : null)) }),
 }));
@@ -68,12 +69,11 @@ describe('innate spells read from the library', () => {
 describe('a character with no spellcasting of their own', () => {
   const view = () => render(
     <QueryClientProvider client={client()}>
-      <FifthEditionCharacterView character={fifthEditionCharacter({ ...tiefling, spellcasting: { spells: [], slots: {} } })} />
+      <WideSheet character={fifthEditionCharacter({ ...tiefling, spellcasting: { spells: [], slots: {} } })} />
     </QueryClientProvider>,
   );
   it('has the Spells tab with the innate spells, and no save DC or attack tile of its own', () => {
     view();
-    fireEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
     expect(screen.getByText('Hellish Rebuke')).toBeInTheDocument();
     expect(screen.queryByText('Spell Save DC')).toBeNull();
     expect(screen.queryByText(/prepared/)).toBeNull();
