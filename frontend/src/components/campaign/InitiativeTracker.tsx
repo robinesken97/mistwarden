@@ -41,6 +41,7 @@ import { hpInPlay } from '@/utils/characterHp';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { TURN_CARDS_OPEN, type TurnPassAnswer } from '@/services/socket';
 import { useToast } from '@/contexts/ToastContext';
@@ -642,7 +643,13 @@ export default function InitiativeTracker({ realDice = false }: { realDice?: boo
   const tokenOf = (tokenId: string): Token | undefined => tokens.find((t) => t.id === tokenId);
   // A creature an effect hands over (Dominate Person): the badge names who controls it now, the DM or a player.
   const effects = useGameStore((s) => s.effects);
+  // The page holds creatures under the fog too: of one the map does not draw a row says no more than the order does.
+  // As the map says who is drawn (stores/targetStore.ts tableSeen); a string, so that a move of a token draws no row again.
+  const drawn = useTargets((s) => JSON.stringify(combatState.combatants.map((c) => c.tokenId).filter((id) => s.drawn?.has(id))));
+  const asPlayer = useTableChrome((s) => s.playerPreview);
+  const isDrawn = (tokenId: string): boolean => (isGM && !asPlayer) || (JSON.parse(drawn) as string[]).includes(tokenId);
   const controllerOf = (entry: CombatantEntry): string | undefined => {
+    if (!isDrawn(entry.tokenId)) return undefined;
     const held = effects.find((e) => e.control && !e.pending && (entry.characterId ? e.targetCharacterId === entry.characterId : e.targetTokenId === entry.tokenId));
     if (!held?.control) return undefined;
     return held.control.controlledBy === null ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : campaign?.memberships?.find((m) => m.userId === held.control!.controlledBy)?.user?.displayName ?? 'A player';
@@ -1066,7 +1073,7 @@ export default function InitiativeTracker({ realDice = false }: { realDice?: boo
           setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
         }}
         controller={controllerOf(entry)}
-        states={token ? tokenStates(token, effects) : []}
+        states={token && isDrawn(token.id) ? tokenStates(token, effects) : []}
         open={opens && openRow === entry.tokenId}
         onToggle={opens ? () => setOpenRow((now) => (now === entry.tokenId ? null : entry.tokenId)) : undefined}
         more={items}

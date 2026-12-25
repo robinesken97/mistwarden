@@ -18,7 +18,7 @@ import type { ItemSummary } from '@/types/items';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems';
 import { section, type Section } from './PrintPages';
-import { Ico, PrintPicture } from './PrintSymbol';
+import { Circles, Ico, PrintPicture } from './PrintSymbol';
 import { Flow } from './PrintFlow';
 
 type Entry = { item: FifthEditionInventoryItem; linked: ItemSummary | null };
@@ -36,6 +36,11 @@ function groupOf(entry: Entry): Group {
 const EQUIPPED = <i className="pp-equipped" role="img" aria-label="Equipped" />;
 const ATTUNED = <span role="img" aria-label="Attuned"><Ico><FlameKindling /></Ico></span>;
 
+/** A wand's charges to tick off, as a feature's uses: circles, a box to write in for many. */
+function Charges({ max }: { max: number }) {
+  return max > 10 ? <span className="pp-one"><i className="pp-write" />of {max}</span> : <Circles count={max} label="charges" />;
+}
+
 function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boolean }) {
   return (
     <div className="pp-item" data-weighs={weighs || undefined}>
@@ -45,6 +50,7 @@ function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boole
         {itemDisplayName(item.name)}
         {item.equipped && EQUIPPED}
         {item.attuned && ATTUNED}
+        {!!item.charges?.max && <> <Charges max={item.charges.max} /></>}
         {item.notes && <div className="pp-muted pp-small"><Flow text={item.notes} /></div>}
       </span>
       {weighs && <span className="pp-item-weight">{item.weight != null ? `${item.weight} lb` : ''}</span>}
@@ -55,7 +61,7 @@ function Item({ entry: { item, linked }, weighs }: { entry: Entry; weighs: boole
 export function equipmentSection(character: Character, linked: ReadonlyArray<ItemSummary | null> | undefined): Section<ReactNode> {
   const data = character.data as FifthEditionCharacterData;
   const weighs = showsItemWeight(character.campaign);
-  const entries = (data.inventory ?? []).flatMap((item, at): Entry[] => (item && item.name ? [{ item, linked: linked?.[at] ?? null }] : []));
+  const entries = (data.inventory ?? []).flatMap((item, at): Entry[] => (item && item.name && item.quantity !== 0 ? [{ item, linked: linked?.[at] ?? null }] : []));
   const treasure = data.treasure?.trim();
   const mods = standingModifiers(data);
   const attuned = entries.filter((e) => e.item.attuned).length;

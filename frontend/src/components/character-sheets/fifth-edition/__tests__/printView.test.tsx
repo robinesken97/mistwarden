@@ -239,7 +239,7 @@ describe('the print view', () => {
 
   it('says nothing of Spellcasting twice and repeats no bare name under Features & Traits', async () => {
     const base = wizard();
-    renderPage('?show=sheet', { ...base, campaignId: 'c1', data: { ...(base.data as object), featuresAndTraits: [{ name: 'Spellcasting', description: 'A long rules text on casting.' }, { name: 'Bare thing' }] } });
+    renderPage('?show=sheet', { ...base, campaignId: 'c1', data: { ...(base.data as object), featuresAndTraits: [{ name: 'Spellcasting', description: 'A long rules text on casting.', origin: { kind: 'class', owner: 'Wizard' } }, { name: 'Bare thing' }] } });
     expect(await screen.findByText('Bare thing')).toBeInTheDocument();
     expect(screen.queryByText('Bare thing.')).toBeNull();
     expect(screen.queryByText('Spellcasting.')).toBeNull();
@@ -304,6 +304,10 @@ describe('the print view', () => {
     expect(third.parentElement).toHaveClass('pp-bare');
     expect(document.body.textContent).not.toContain('Slots for spells');
     expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('.pp-pact')).toBeNull();
+    const levels = screen.getAllByRole('heading').map((h) => /^\d\w\w level/.exec(h.textContent!)?.[0]).filter(Boolean);
+    expect(levels).toEqual(['1st level', '3rd level']);
+    // The ability with its modifier, as the Spells tab has it.
+    expect(screen.getByRole('heading', { name: 'Spellcasting' }).parentElement!.textContent).toMatch(/Ability CHA [+−-]\d/);
   });
 
   it('says on every card what it is cast with, once the spells have more than one source', async () => {
@@ -372,6 +376,7 @@ describe('the print view', () => {
     expect(card('Hellish Rebuke').querySelector('.pp-card-cast')!.textContent).toContain('Infernal Legacy');
     expect(card('Hellish Rebuke').querySelector('[aria-label="1 uses"]')).not.toBeNull();
     expect(card('Hellish Rebuke').querySelector('.pp-tick')).toBeNull();
+    expect(card('Hellish Rebuke').querySelector('.pp-card-cast')!.textContent).toContain('long');
   });
 
   it('prints a text the server keeps from this reader as a hint, with name and stats, and marks in bold', async () => {
@@ -484,8 +489,8 @@ describe('the print view’s Form PDF', () => {
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
     // With no spells printed the slots stand here, once over both classes.
-    expect(container).toHaveTextContent(/Slots 1st Wizard INT Save DC 15 Attack \+7 Prepare 7/);
-    expect(container).toHaveTextContent('Cleric WIS Save DC 14 Attack +6 Prepare 6');
+    expect(container).toHaveTextContent(/Slots 1st Wizard INT \+4 Save DC 15 Attack \+7 Prepare 7/);
+    expect(container).toHaveTextContent('Cleric WIS +3 Save DC 14 Attack +6 Prepare 6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });
@@ -583,6 +588,65 @@ describe('page one of the printed sheet', () => {
     const parts = [...container.querySelectorAll('.pp-subtitle .pp-parts > span')].filter((part) => /Paladin|Sorcerer/.test(part.textContent!));
     expect(parts.map((part) => part.textContent!.trim())).toEqual(['Paladin 7', 'Sorcerer 5']);
     expect(parts.map((part) => part.querySelectorAll('img, svg').length)).toEqual([1, 1]);
+  });
+
+  it('sets the fight’s lines as the Skills: a row each, its symbol first, then the name', () => {
+    const container = printed({
+      classes: [{ name: 'Paladin', level: 7 }, { name: 'Sorcerer', level: 5 }],
+      hitDice: [{ die: 'd10', maximum: 7, remaining: 7, class: 'Paladin' }, { die: 'd6', maximum: 5, remaining: 5, class: 'Sorcerer' }],
+    });
+    const rows = [...container.querySelector('.pp-crow')!.parentElement!.children];
+    expect(rows.slice(0, 5).map((row) => row.children[1]!.textContent)).toEqual(['Hit dice d10', 'Hit dice d6', 'Death saves', 'Exhaustion', 'Inspiration']);
+    expect(rows.every((row) => row.children[0]!.matches('img, svg, :has(img, svg)'))).toBe(true);
+    // Whose dice they are, with the class's symbol.
+    expect(rows.slice(0, 2).map((row) => [row.lastElementChild!.textContent, row.lastElementChild!.querySelectorAll('img, svg').length])).toEqual([['Paladin', 1], ['Sorcerer', 1]]);
+  });
+
+  it('sets several traits of a tile as a list, a single one from the left once it is long', () => {
+    const container = printed({ personality: { traits: '- I hum.\n\n• I count steps.', ideals: 'Charity.', bonds: 'x '.repeat(80), flaws: '' } });
+    const [traits, ideals, bonds] = [...container.querySelectorAll('.pp-quad .pp-text')];
+    expect([...traits!.children].map((entry) => [entry.tagName, entry.textContent])).toEqual([['LI', 'I hum.'], ['LI', 'I count steps.']]);
+    expect(ideals!.querySelector('li')).toBeNull();
+    expect(ideals).not.toHaveAttribute('data-long');
+    expect(bonds).toHaveAttribute('data-long');
+  });
+
+  it('keeps a text in another script, though its short line says no more of it in Latin letters', () => {
+    const container = printed({ featuresAndTraits: [{ name: 'Old Oath', description: 'Первое слово. Второе предложение длиннее.' }] });
+    expect([...container.querySelectorAll('.pp-text')].map((p) => p.textContent).join()).toContain('Второе предложение');
+  });
+
+  it('lists a species’ spells under Feats and traits where no spellbook prints, with the rest that gives the use back', () => {
+    const container = printed({ race: 'Tiefling', featuresAndTraits: [{ name: 'Infernal Legacy', description: '', origin: { kind: 'species', owner: 'Tiefling' } }] });
+    const field = rows(container);
+    expect(field['Hellish Rebuke']!.querySelectorAll('.pp-circles i')).toHaveLength(1);
+    expect(field['Hellish Rebuke']).toHaveTextContent('long');
+    expect(field['Thaumaturgy']).toBeEmptyDOMElement();
+  });
+
+  it('keeps a Spellcasting text the player typed', () => {
+    const container = printed({ class: 'Wizard', classes: [{ name: 'Wizard', level: 5 }], featuresAndTraits: [{ name: 'Spellcasting', description: 'My own way with the weave.' }], spellcasting: { class: 'Wizard', ability: 'intelligence', spells: [] } as unknown as FifthEditionCharacterData['spellcasting'] });
+    expect(container.textContent).toContain('My own way with the weave.');
+  });
+
+  it('prints the speed without the conditions and exhaustion of the day, which paper leaves blank', () => {
+    const container = printed({ speed: 30, baseSpeed: 30, speedMode: 'computed', race: 'Human', conditions: ['Grappled', 'Restrained', 'Prone'], exhaustionLevel: 5 });
+    const speed = [...container.querySelectorAll('.pp-tile')].find((tile) => tile.querySelector('.pp-label')!.textContent === 'Speed')!;
+    expect(speed.querySelector('.pp-tile-value')!.textContent).toBe('30 ft');
+  });
+
+  it('gives an item with charges its circles and leaves out what is used up', () => {
+    const container = printed({
+      inventory: [
+        { name: 'Wand of Sparks', quantity: 1, charges: { max: 7, used: 3, recharge: 'dawn' } },
+        { name: 'Staff of Many', quantity: 1, charges: { max: 50, used: 0, recharge: 'dawn' } },
+        { name: 'Empty Flask', quantity: 0 },
+      ] as FifthEditionCharacterData['inventory'],
+    });
+    expect(container.querySelector('[aria-label="7 charges"]')!.children).toHaveLength(7);
+    expect(container.textContent).toContain('of 50');
+    expect(container.textContent).not.toContain('Empty Flask');
+    expect(container.textContent).not.toContain('x 0');
   });
 
   it('puts race, class and the rest on one line and leaves fields to write into', () => {

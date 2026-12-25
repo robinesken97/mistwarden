@@ -92,8 +92,8 @@ export function featureLists({ own, other }: { own: PrintFeature[]; other: Print
 }
 
 /**
- * What stands under the attacks where it makes page one's columns no taller (`extra`); with many attacks it goes
- * under them at full width. The heights come from `probe`, a copy laid out unseen, so the answer cannot loop.
+ * What stands under the attacks (`extra`) wherever that takes no more of the page than under both columns at full
+ * width, where a long text wraps less. The heights come from `probe`, a copy laid out unseen, so the answer cannot loop.
  */
 export function useBeside({ skills, combat, extra }: { skills: ReactNode; combat: ReactNode; extra: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -104,14 +104,20 @@ export function useBeside({ skills, combat, extra }: { skills: ReactNode; combat
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const height = (part: string) => ref.current?.querySelector<HTMLElement>(`[data-probe="${part}"]`)?.offsetHeight ?? 0;
-    setBeside(height('with') <= height('skills'));
+    setBeside(Math.max(height('skills'), height('combat') + height('extra')) <= Math.max(height('skills'), height('combat')) + height('wide'));
   });
   useEffect(() => { void document.fonts?.ready.then(() => setLoaded(true)); }, []);
 
   const probe = (
-    <div ref={ref} className="pp-columns pp-fight">
-      <div><div className="pp-flowroot" data-probe="skills">{skills}</div></div>
-      <div><div className="pp-flowroot" data-probe="with">{combat}{extra}</div></div>
+    <div ref={ref}>
+      <div className="pp-columns pp-fight">
+        <div><div className="pp-flowroot" data-probe="skills">{skills}</div></div>
+        <div>
+          <div className="pp-flowroot" data-probe="combat">{combat}</div>
+          <div className="pp-flowroot" data-probe="extra">{extra}</div>
+        </div>
+      </div>
+      <div className="pp-flowroot" data-probe="wide">{extra}</div>
     </div>
   );
   return { probe, beside };

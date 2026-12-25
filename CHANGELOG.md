@@ -4,6 +4,19 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (class features up to 10th level)
+- **Divine Intervention** has **Use**: it rolls the percentile dice against the cleric level, the log says the result, and after a success it rests for seven days of the campaign's time.
+- **Land's Stride**: nonmagical difficult ground costs no extra movement in a fight, and saves against Entangle and Wall of Thorns have advantage.
+- **Fast Hands**: a thrown flask and a poison put on a weapon take the bonus action once the action is used.
+- **Magical Secrets** and **Additional Magical Secrets**: the level-up offers two spells of any class, up to the highest level the bard can cast, and they are cast as bard spells.
+- **Escape the Horde**: opportunity attacks against the ranger are rolled with disadvantage.
+
+### Fixed (small server points)
+- A player can choose as a target only a creature the map shows them: one under the fog of war is answered as if it were not there, for attacks, spells, effects, items, healing, Help, grapples, shoves and pushes. A Perception check at it says nothing of the light there, and the chat names a pushed creature only where every player is shown it. Their own characters stay free to choose, and so does everything for the DM.
+- The turn order shows a player no state symbols, and not who controls it, for a creature under the fog.
+- A travel day whose answer was lost survives a reload of the page and still counts once. Sent again with other hours, the window says that the day is already rolled.
+- Deleting an item no longer brings back effects that were taken off an item below it, and no longer gives one item the effects of another with the same name. Where two items differ in nothing but their effects and one is deleted by a page that does not know of effects, the other is left without any, to be set again.
+
 ### Fixed (more shapes of text in a book import)
 - A creature whose hit points, challenge or Armor Class are a sentence is imported with the sentence among its traits and no number; the check names it. One without actions or hit points, and a spell without classes, is named too.
 - Read as they are printed: names ending in "?" or "!" or with a comma, "Juggler Actions" as ordinary actions, a bonus action with its options, "Reaction" in the singular, challenge and proficiency bonus on one line, lore above the size line, and an object with its fields on one line.

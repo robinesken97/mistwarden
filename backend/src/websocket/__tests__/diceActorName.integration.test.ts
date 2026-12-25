@@ -173,7 +173,7 @@ beforeAll(async () => {
   ];
   mapId = (await prisma.map.create({
     data: {
-      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: FRAME.width, height: FRAME.height, gridSize: FRAME.gridSize, annotations: [],
+      campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: FRAME.width, height: FRAME.height, gridSize: FRAME.gridSize, fogEnabled: false, annotations: [],
       tokens: toJson(tokens), lightingEnabled: true, globalIllumination: true, wallSegments: toJson([{ id: 'wall', x1: 300, y1: 0, x2: 300, y2: 600, type: 'wall' }]),
     },
   })).id;

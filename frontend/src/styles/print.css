@@ -229,6 +229,9 @@
 
 /* Type: the app's own, in black. */
 .pp-title {
+  /* A very long single word as a name breaks rather than leaving the frame. */
+  overflow-wrap: anywhere;
+  min-width: 0;
   font-size: 18pt;
   line-height: 1.1;
   font-weight: 700;
@@ -282,6 +285,10 @@
   color: #444;
   /* 12 px of ink to the first line under it; boxes and two-line rows start at another height. */
   margin: 4mm 0 1.3mm;
+}
+/* The small words of a head stand on the middle of its capitals: half of 11 pt less 8 pt, at 0.727 em a capital. */
+.pp-h .pp-small {
+  vertical-align: 1.1pt;
 }
 .pp-h:has(+ .pp-abilities) {
   margin-bottom: 2mm;
@@ -341,6 +348,32 @@
 }
 .pp-mid .pp-parts > :first-child {
   border-left: 0;
+}
+/* Page one's Combat and Proficiencies, as the Skills: symbol | name | circles or words | whose. */
+.pp-crows {
+  display: grid;
+  grid-template-columns: auto 7em 1fr auto;
+}
+.pp-crow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  /* The Skills' row step, so the two columns' lines stand level. */
+  min-height: 1.35em;
+}
+/* Where nobody is named, the words run into that column. */
+.pp-crow > :nth-child(3):last-child {
+  grid-column: 3 / -1;
+}
+.pp-crow .pp-circles {
+  flex-wrap: wrap;
+  justify-self: start;
+}
+.pp-crow .pp-marked {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
 }
 /* The class and its slots on one line. */
 .pp-castline {
@@ -461,6 +494,10 @@ p.pp-marks.pp-marks-left {
 .pp-md p:first-of-type {
   display: inline;
 }
+/* A boxed story has nothing before its words: every paragraph a block, so that a column's first one keeps its gap too. */
+.pp-box.pp-md p:first-of-type {
+  display: block;
+}
 .pp-md :is(ul, ol) {
   margin: 0 0 1mm;
   padding-left: 5mm;
@@ -541,6 +578,22 @@ p > strong + .pp-parts {
   white-space: pre-line;
 }
 
+.pp-entries {
+  margin: 0;
+  padding-left: 3.5mm;
+  list-style: disc;
+  text-align: left;
+}
+.pp-entries li + li {
+  margin-top: 1mm;
+}
+.pp-entries li::marker {
+  color: var(--pp-head);
+}
+.pp-quad .pp-text[data-long] {
+  text-align: left;
+}
+
 /* Boxes and grids. */
 .pp-box {
   border: 0.75pt solid var(--pp-rule);
@@ -569,9 +622,26 @@ p > strong + .pp-parts {
   height: 8pt !important;
   margin-right: 4px;
 }
+.pp-tiles .pp-tile {
+  display: flex;
+  flex-direction: column;
+}
+/* The row is as high as the hit points' fields: a figure, or a figure with its note, stands in the middle of the room under the label. */
+.pp-tile-mid {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1mm;
+  /* The box's own air below, once more above. */
+  padding-top: 1.5mm;
+}
+/* As large as an ability's score. */
 .pp-tile-value {
-  font-size: 14pt;
+  font-size: 16pt;
   font-weight: 700;
+  line-height: 0.8;
+  text-box: trim-both cap alphabetic;
 }
 .pp-abilities {
   display: grid;
@@ -800,6 +870,12 @@ p.pp-marks-grid {
   grid-template-columns: 1fr 1fr;
   gap: 2mm;
 }
+.pp-framed .pp-quad .pp-tile {
+  padding-inline: 2mm;
+}
+.pp-quad .pp-text {
+  margin-top: 1mm;
+}
 .pp-box > :last-child {
   margin-bottom: 0;
 }
@@ -909,12 +985,14 @@ p.pp-marks-grid {
   vertical-align: top;
 }
 /* Levels with slots and no spell: their heads side by side. */
+/* Two a row, so that the lines beside a word never shrink to stubs; an odd last one takes the row. */
 .pp-bare {
-  display: flex;
-  gap: 6mm;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6mm;
 }
-.pp-bare > .pp-h {
-  flex: 1;
+.pp-bare > .pp-h:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
 }
 .pp-card-text :is(p, ul, ol, table) {
   margin: 0 0 1mm;

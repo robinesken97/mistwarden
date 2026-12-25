@@ -61,7 +61,8 @@ const CHARACTERS: Record<string, Character> = {
     proficiencies: { armor: 'All armor, shields', weapons: 'Simple weapons, martial weapons', tools: 'None', languages: 'Common, Elvish, Celestial' },
     appearance: { age: '34', height: '5 ft 10 in', weight: '160 lb', eyes: 'Grey', skin: 'Tan', hair: 'Black' },
     personality: { traits: 'I quote old river sayings in every situation.', ideals: 'Charity. I always try to help those in need.', bonds: 'I owe my life to the priest who took me in.', flaws: 'I judge others harshly, and myself even more.' },
-    backstory: LONG.repeat(14),
+    // About 1500 words: the extreme the backstory's frame and columns must hold.
+    backstory: Array.from({ length: 16 }, () => LONG.repeat(5).trim()).join('\n\n'),
     alliesAndOrganizations: { name: 'The Lantern Keepers', description: LONG },
     treasure: 'A silver lantern that never needs oil.',
   }),
@@ -114,7 +115,7 @@ const CLASSES: Record<string, { die: number; scores: number[]; saves: number[]; 
   Warlock: { die: 8, scores: [8, 14, 14, 10, 12, 18], saves: [4, 5], race: 'Tiefling', species: ['Hellish Resistance', 'Infernal Legacy'], cast: ['pact', 'charisma'], own: [[1, 'Pact Magic'], [2, 'Eldritch Invocations'], [2, 'Agonizing Blast'], [3, 'Pact of the Blade'], [11, 'Mystic Arcanum']], sub: ['The Fiend', [[1, "Dark One's Blessing"], [6, "Dark One's Own Luck"], [10, 'Fiendish Resilience']]] },
   Wizard: { die: 6, scores: [8, 14, 14, 18, 12, 10], saves: [3, 4], race: 'High Elf', species: ['Fey Ancestry', 'Trance'], cast: ['full', 'intelligence'], own: [[1, 'Spellcasting'], [1, 'Arcane Recovery']], sub: ['School of Evocation', [[2, 'Sculpt Spells'], [6, 'Potent Cantrip'], [10, 'Empowered Evocation']]] },
 };
-const SLOTS = { full: { 5: [4, 3, 2], 11: [4, 3, 3, 3, 2, 1] }, half: { 5: [4, 2], 11: [4, 3, 3] }, pact: { 5: [0, 0, 2], 11: [0, 0, 0, 0, 3] } };
+const SLOTS = { full: { 5: [4, 3, 2], 11: [4, 3, 3, 3, 2, 1] }, half: { 5: [4, 2], 11: [4, 3, 3] } };
 const slots = (totals: number[]) => Object.fromEntries(totals.flatMap((total, i) => (total ? [[String(i + 1), { total, expended: 0 }]] : [])));
 
 for (const [cls, c] of Object.entries(CLASSES)) {
@@ -126,7 +127,7 @@ for (const [cls, c] of Object.entries(CLASSES)) {
       // A subspecies's traits are its species' ("High Elf": Elf).
       ...c.species.map((title): [string, FeatureOrigin['kind'], string] => [title, 'species', c.race.split(' ').pop()!]),
       ['Shelter of the Faithful', 'background', 'Acolyte'],
-    ], c.scores, c.saves, c.die, { classes: [{ name: cls, level, ...(level >= 3 && { subclass: c.sub[0] }) }], ...(c.cast && { spellcasting: { class: cls, ability: c.cast[1], slots: slots(SLOTS[c.cast[0]][level]), spells: [] } }) });
+    ], c.scores, c.saves, c.die, { classes: [{ name: cls, level, ...(level >= 3 && { subclass: c.sub[0] }) }], ...(c.cast && { spellcasting: { class: cls, ability: c.cast[1], spells: [], ...(c.cast[0] === 'pact' ? { slots: {}, pactSlots: { level: level === 5 ? 3 : 5, total: level === 5 ? 2 : 3, expended: 0 } } : { slots: slots(SLOTS[c.cast[0]][level]) }) } }) });
   }
 }
 
@@ -137,7 +138,7 @@ CHARACTERS.everyone = classSample('everyone', 'Ode the Many', 'Human', EVERY, [
   ['Shelter of the Faithful', 'background', 'Acolyte'],
 ], [13, 13, 14, 13, 14, 14], [0, 2], 12, {
   spellcasting: {
-    class: 'Bard', ability: 'charisma', slots: slots([4, 3, 3, 3, 2]),
+    class: 'Bard', ability: 'charisma', slots: slots([4, 3, 3, 3, 2]), pactSlots: { level: 1, total: 1, expended: 0 },
     spells: ([['Bard', 'Healing Word'], ['Cleric', 'Guidance'], ['Cleric', 'Bless'], ['Druid', 'Cure Wounds'], ['Paladin', 'Divine Favor'], ['Ranger', 'Detect Magic'], ['Sorcerer', 'Fire Bolt'], ['Sorcerer', 'Magic Missile'], ['Warlock', 'Expeditious Retreat'], ['Wizard', 'Mage Hand'], ['Wizard', 'Shield']] as const)
       .map(([cls, name]) => srdRow(name, { class: cls })),
   },
@@ -188,8 +189,20 @@ const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['P
     item('Ring of Jumping', { kind: 'ring', weight: 0, requiresAttunement: true, attuned: true, notes: 'Warm to the touch near water.' })],
   currency: { pp: 2, gp: 145, ep: 0, sp: 30, cp: 12 },
   appearance: { age: 34, height: '3 ft 2', weight: '42 lb', eyes: 'green', hair: 'brown' },
-  personality: { traits: 'I keep a list of every debt.', ideals: 'Nobody is left behind.', bonds: 'The lantern of my temple.', flaws: 'I trust too fast.' },
-  backstory: 'Tamsin grew up in a river town and served its temple as a lamplighter.\n\nWhen the river took the lower streets, she swore her oath on the last lantern still burning.\n\nShe has walked the roads since, looking for those the water carried off.',
+  personality: {
+    traits: 'I keep a list of every debt, owed to me or by me, and I read it over before I sleep.\nI quote old river sayings at the worst possible moment and then explain them.',
+    ideals: 'Nobody is left behind, not even someone who has earned it.\nA promise made by lantern light binds me until the flame goes out or the deed is done.',
+    bonds: 'The lantern of my temple is the only thing I saved from the flood, and I will carry it home.\nOld Perrin taught me to trim a wick and hold my tongue. I owe him both lessons.',
+    flaws: 'I trust too fast, and I am hurt and surprised every time it goes wrong.\nI cannot walk past a locked chapel door without wanting to know who locked it.',
+  },
+  alliesAndOrganizations: { name: 'The Lantern Keepers', description: 'A small order of ferry priests and lamplighters along the river. Their houses give her a bed, a meal and the news of the road, and expect the same from her in return.' },
+  backstory: [
+    'Tamsin Reed grew up in Alderford, a river town where the houses stand on stilts and every child can pole a boat before it can spell its own name. Her parents mended nets. She was the fifth of six, small even for a halfling, and quick enough to be forgotten at supper unless she shouted.',
+    'When she was nine she began carrying oil for the temple lamplighter, an old man named Perrin who kept the lanterns along the flood walls. He paid her in bread and stories. From him she learned that a lamp is a promise to whoever is still out on the water, and that a keeper does not go to bed while one boat is missing.',
+    'The winter she turned thirty the river rose in a single night. It took the lower streets, the net sheds and the house she was born in. Perrin went out with the ferry to fetch the families on the roofs and did not come back. Tamsin stood on the wall until morning with the last lantern still burning, and there she swore her oath: to go looking for whoever the water carries off, however far it takes them.',
+    'Something answered. She has never been sure whether it was the river goddess, the old man or only her own stubbornness, but since that night her blade shines when she means what she says. The sorcery came later and frightened her more, a warmth under the skin that lights candles when she is angry and once set a tablecloth on fire at a wedding.',
+    'She has walked the roads for four years now. Some of the people she searched for she has brought home. Some she has only been able to name to their families. She writes every one of them in the back of her prayer book, and she has not yet found Perrin.',
+  ].join('\n\n'),
   treasure: 'A silver locket with a river stone in it.',
 });
 (veteran.data as { featuresAndTraits: unknown[] }).featuresAndTraits.push(

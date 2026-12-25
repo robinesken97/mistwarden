@@ -4,8 +4,8 @@
  * (travel/preview) as its fields change, rolls it (travel/apply) and writes it, at once or, as the campaign's effects say,
  * once the DM presses Apply (travel/confirm). Nothing here is counted by the client: the rows are the server's numbers.
  *
- * A day keeps its id and its fields (TravelDayState, held by PassTime) until the server has answered that it is done with: a second
- * press, or a lost answer and the window opened again, never counts it twice.
+ * A day keeps its id and its fields (TravelDayState, held by PassTime, and by the tab once it was sent) until the server has
+ * answered that it is done with: a second press, or a lost answer and the window or the page opened again, never counts it twice.
  */
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -31,6 +31,7 @@ import { CampaignRole } from '@/types';
 import type { Ration, TravelAfter, TravelApplied, TravelForecast, TravelPace, TravelPreview, TravelRequest, TravelResult, TravelSave } from '@/types/travel';
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { useCampaignCharacters } from '@/hooks/useCampaignCharacters';
+import { optionalSessionStorage } from '@/utils/optionalStorage';
 import { randomId } from '@/utils/uuid';
 
 /** As the server's (backend validators/travel.ts, rollRequests.ts). */
@@ -64,6 +65,24 @@ const USUAL: TravelDraft = { pace: 'normal', hours: 8, terrain: false, each: { p
 /** The day the window is on. `unsure`: it was sent, and the group may have it on some of its sheets, so its id must not change by itself. */
 export interface TravelDayState { id: string; draft: TravelDraft; unsure: boolean }
 export const newTravelDay = (draft?: Partial<TravelDraft>): TravelDayState => ({ id: randomId(), draft: { ...USUAL, ...draft }, unsure: false });
+
+/** Whose day and of which campaign: the next one to sign in here has none of it. */
+export interface TravelDayOwner { campaignId: string; userId: string }
+const keptUnder = ({ campaignId, userId }: TravelDayOwner) => `mistwarden.travelDay.${campaignId}.${userId}`;
+/** Keep a day that was sent and not answered in this tab, for a reload; forget the one kept with any other. */
+export function keepTravelDay(owner: TravelDayOwner, day: TravelDayState): void {
+  if (day.unsure) optionalSessionStorage.setItem(keptUnder(owner), JSON.stringify(day));
+  else optionalSessionStorage.removeItem(keptUnder(owner));
+}
+/** The day kept, or null. */
+export function keptTravelDay(owner: TravelDayOwner): TravelDayState | null {
+  try {
+    const kept = JSON.parse(optionalSessionStorage.getItem(keptUnder(owner)) ?? 'null') as Partial<TravelDayState> | null;
+    return typeof kept?.id === 'string' && kept.draft ? { id: kept.id, draft: { ...USUAL, ...kept.draft }, unsure: true } : null;
+  } catch {
+    return null;
+  }
+}
 interface DayProps { day: TravelDayState; onDay: (change: (was: TravelDayState) => TravelDayState) => void; onClose: () => void }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -200,7 +219,7 @@ function TravelWindow({ campaignId, day, onDay, onClose }: DayProps & { campaign
       // What was previewed, the weather it was counted with included.
       applied = await api.applyTravel(campaignId, { ...request, hotWeather: preview.hotWeather, dayId: day.id, passTime: draft.passTime, announce: draft.announce });
     } catch (err) {
-      setProblem((apiErrorStatus(err) === 409 ? 'This day is already written. Start a new one for other hours.' : apiErrorMessage(err)) ?? 'No answer from the server. Press Travel again, the day counts once.');
+      setProblem((apiErrorStatus(err) === 409 ? 'This day is already rolled. Start a new one for other hours.' : apiErrorMessage(err)) ?? 'No answer from the server. Press Travel again, the day counts once.');
       return;
     }
     setUnsure(partlyWritten(applied.characters));

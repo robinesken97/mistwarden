@@ -24,8 +24,6 @@ const KI = { from: ['Ki', 'Ki Points'], amount: 1 } as const;
 /** The SRD's: the free ones are had by their name on the sheet, Ki gives its two (from 2nd level) and a sheet need not list them. */
 const BONUS_ACTIONS: ReadonlyArray<{ feature: string; does: readonly BonusUse[]; cost?: BonusCost }> = [
   { feature: 'Cunning Action', does: ['dash', 'disengage', 'hide'] },
-  // "You can use the bonus action granted by your Cunning Action".
-  { feature: 'Fast Hands', does: ['useObject', 'sleightOfHand', 'thievesTools'] },
   { feature: 'Vanish', does: ['hide'] },
   { feature: 'Patient Defense', does: ['dodge'], cost: KI },
   { feature: 'Step of the Wind', does: ['disengage', 'dash'], cost: KI },
@@ -39,12 +37,12 @@ export function bonusActions(sheet: Sheet | undefined): BonusActionOption[] {
   if (!sheet) return [];
   const listed = new Set(collectSheetFeatures(sheet).map((f) => baseFeatureName(f.name)));
   const pool = kiPool(sheet);
-  // Those a species or a feature gives as data (`bonusAction`), as free as the listed ones.
+  // Those a feature or a species gives as data (`bonusAction`: Fast Hands), as free as the listed ones.
   const written = bonusActionMoves(collectModifiers({ sheet }));
-  return [...written, ...BONUS_ACTIONS.flatMap(({ cost, ...action }): BonusActionOption[] => {
+  return [...BONUS_ACTIONS.flatMap(({ cost, ...action }): BonusActionOption[] => {
     if (!cost) return listed.has(baseFeatureName(action.feature)) ? [action] : [];
     return pool ? [{ ...action, cost: { ...cost, left: pool.remaining, max: pool.max } }] : [];
-  })];
+  }), ...written];
 }
 
 export function bonusMoves(sheet: Sheet | undefined): Partial<Record<BonusAction, BonusMove>> {

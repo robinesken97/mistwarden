@@ -100,7 +100,7 @@ beforeAll(async () => {
     { userId: gmId, campaignId, role: 'GM', characterIds: [] },
     { userId: playerId, campaignId, role: 'PLAYER', characterIds: [cleric, fighter] },
   ] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 12, height: 12, gridSize: 50, annotations: [], tokens: toJson(tokens()) } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Hall', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 12, height: 12, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson(tokens()) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);

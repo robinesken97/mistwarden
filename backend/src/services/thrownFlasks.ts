@@ -6,7 +6,7 @@
  * - `throwOf`: an attack of a character's sheet whose weapon is named as a flask it carries throws that flask
  *   (rules/effects/attacks.ts carriedFlask), whatever numbers the request holds: the flask's dice, nonmagical, at range. A stored
  *   attack row of the name is the table's own and no flask. In a form (Wild Shape) nothing carried is thrown.
- * - It takes the whole action (combatCosts.ts slotClaim) and one piece, on a hit or a miss (services/itemUse.ts takeThrown, by
+ * - It takes the whole action, or the bonus action of who may use an object with it (combatCosts.ts objectSlot; `bonus` 'feature'), and one piece, on a hit or a miss (services/itemUse.ts takeThrown, by
  *   `automation.ammoCharges`); a throw that could not be rolled gives both back.
  * - `spared`: holy water hurts a fiend or an undead alone. Any other creature, and one whose type nobody wrote down, takes
  *   nothing of its radiant damage, as an immune one does; the follow-up says to the DMs why.
@@ -44,7 +44,7 @@ export function throwOf(request: CombatAttackRequest & TurnFields, sheet: unknow
   const name = request.weapon?.name;
   const carried = name && !request.spell && !formOf(sheet) ? carriedFlask(sheet, name) : null;
   if (!carried) return null;
-  if (request.reaction || request.bonus || request.haste) return `Throwing ${name} takes an action`;
+  if (request.reaction || (request.bonus && request.bonus !== 'feature') || request.haste) return `Throwing ${name} takes an action`;
   const { flask } = carried;
   const { throwFt } = GEAR_VIALS[flask];
   // Measured on what the player is sent: of a creature sent obscured, not how high it is.

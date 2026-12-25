@@ -30,7 +30,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { ORDINAL } from '@/utils/featureUses';
 import {
   classPreparedMax, fifthEditionPreparedMax, fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, formatModifier,
-  hasSpellcasting, slotChips, spellIsToPrepare,
+  hasSpellcasting, sheetAbilityModifier, slotChips, spellcastingAbilityKey, spellIsToPrepare,
 } from '@/utils/rules/fifthEdition';
 import { classPicture, spellSymbol } from '@/utils/libraryRowContent';
 import { collectSheetFeatures } from '@/utils/featureEntries';
@@ -65,6 +65,8 @@ export interface PrintSpell {
     attack?: number;
     /** How often it can be cast without a slot. */
     uses?: number;
+    /** The rest that gives the uses back ("long", "short"). */
+    per?: string;
   };
 }
 
@@ -96,9 +98,9 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
   const own = collectPrintSpells(data);
   // The spells a feature gives without a slot, at the level they are cast at; the library knows them by name.
   const innate = innateEntries(data);
-  const rows: Array<PrintSpellRow & { byName?: string; from?: string; uses?: number }> = [...own, ...innate.map((i) => ({
+  const rows: Array<PrintSpellRow & { byName?: string; from?: string; uses?: number; per?: string }> = [...own, ...innate.map((i) => ({
     name: i.spell!, level: i.level, prepared: true, alwaysPrepared: false, ritual: false, concentration: i.concentration, byName: i.spell!,
-    ability: i.ability, class: i.class, from: i.class ?? i.source, uses: i.uses?.max,
+    ability: i.ability, class: i.class, from: i.class ?? i.source, uses: i.uses?.max, per: i.uses?.recharge,
   }))].sort((a, b) => a.level - b.level);
   const { linked: resolved, loading } = useLinkedSpells(campaignId, rows);
   const ids = [...new Set(resolved.flatMap((s) => (s ? [s.id] : [])))];
@@ -135,6 +137,7 @@ export function usePrintSpells(character: Character): { spells: PrintSpell[]; re
         dc: library?.saveAbility ? fifthEditionSpellSaveDC(sheet) : undefined,
         attack: library?.attackType ? fifthEditionSpellAttackBonus(sheet) : undefined,
         uses: row.uses,
+        per: row.per,
       } : undefined,
     };
   });
@@ -198,6 +201,7 @@ function CastLine({ cast }: { cast: NonNullable<PrintSpell['cast']> }) {
         cast.dc !== undefined && <><Ico><ShieldCheck /></Ico>DC {cast.dc}</>,
         cast.attack !== undefined && <><Ico><Crosshair /></Ico>{formatModifier(cast.attack)}</>,
         cast.uses !== undefined && <Circles count={Math.min(cast.uses, 9)} label="uses" />,
+        cast.uses !== undefined && cast.per,
       ]} />
     </div>
   );
@@ -271,7 +275,7 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
             <p key={name ?? ''}>
               {name && <span className="pp-castline"><strong><PrintPicture src={classPicture({ name })} />{name}</strong></span>}{' '}
               <Parts parts={[
-                <>{classes.length === 1 && 'Ability '}<Ability name={ability} /></>,
+                <>{classes.length === 1 && 'Ability '}<CastAbility sheet={sheet} ability={ability} /></>,
                 <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
                 <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
                 prepare(name, at) !== undefined && `Prepare ${prepare(name, at)}`,
@@ -285,6 +289,12 @@ function Casting({ data, spells }: { data: FifthEditionCharacterData; spells: Pr
   );
 }
 
+/** The casting ability with its modifier ("CHA +4"), as the Spells tab says it. */
+function CastAbility({ sheet, ability }: { sheet: FifthEditionCharacterData; ability: string }) {
+  const key = spellcastingAbilityKey(ability);
+  return <><Ability name={ability} />{key && ` ${formatModifier(sheetAbilityModifier(sheet, key))}`}</>;
+}
+
 /** Three casting classes and more: one row each, the figures in columns. */
 function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: string; ability: string; sheet: FifthEditionCharacterData }>; prepare: (name: string | undefined, at: number) => number | undefined }) {
   const prepared = classes.map(({ name }, at) => prepare(name, at));
@@ -296,7 +306,7 @@ function CastingTable({ classes, prepare }: { classes: ReadonlyArray<{ name?: st
         {classes.map(({ name, ability, sheet }, at) => (
           <tr key={name ?? ''}>
             <td className="pp-weapon">{name && <PrintPicture src={classPicture({ name })} />}<strong>{name}</strong></td>
-            <td><Ability name={ability} /></td>
+            <td><CastAbility sheet={sheet} ability={ability} /></td>
             <td>{fifthEditionSpellSaveDC(sheet)}</td>
             <td>{formatModifier(fifthEditionSpellAttackBonus(sheet))}</td>
             {some && <td>{prepared[at]}</td>}
