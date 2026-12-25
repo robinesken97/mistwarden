@@ -35,9 +35,9 @@ import {
 import { TWO_HANDED_LINE, twoHandedMelee } from '@/utils/combatRequests';
 import { spellKey } from '@/utils/rules/effects/srdSpells';
 import { castTurnKey } from '@/utils/spellTurn';
-import { attackDamageRoll, attackFacts, attackRollDice, sheetAttackModifiers, sheetDerivedAttacks, sheetRiders } from '@/utils/sheetAttacks';
+import { attackDamageRoll, attackFacts, attackRollDice, sheetDerivedAttacks, sheetRiders } from '@/utils/sheetAttacks';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { SpellSymbols, useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
+import { useLibraryReadable, useLinkedItems, useLinkedSpells } from './LibraryLink';
 import { ArmorNoCasting, DamageTypeName, castBlockOf, useSpellCast, type CastBlock } from './useSpellCast';
 import type { SheetLive } from '../sheetLive';
 import type { SpellSummary } from '@/types/spells';
@@ -108,7 +108,7 @@ interface AttacksListProps {
   /** The attack whose damage last brought a creature to 0 hit points, by name: its `after: 'critOrKill'` notes are said now. */
   killFor?: string | null;
   /**
-   * The attack whose last roll the campaign's Attack and damage rule follows (FifthEditionCharacterView, utils/rules/attackAutomation.ts):
+   * The attack whose last roll the campaign's Attack and damage rule follows (sheet/useSheetRoll, utils/rules/attackAutomation.ts):
    * `roll` rolls its first damage line once with the riders that are on (auto, a hit), `offer` says to roll it (suggest, or a hit the
    * sheet cannot tell). `at` tells one roll from the next.
    */
@@ -237,7 +237,7 @@ const RiderRow: React.FC<{ rider: AttackRider; on: boolean; held: boolean; attac
 const slotNote = (damage: RiderOption['damage']) => ('label' in damage ? /\(([^)]*slot)\b/.exec(damage.label)?.[1] : undefined);
 
 /** A rider Add put on the next roll: `id` names the use, so that a save tried again spends nothing twice; `level` and `spend` the slot a smite takes. */
-interface RiderPick { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; /** The smite's switch, set by hand (rider.versus). */ versus?: boolean; /** The switch was shown with the kind unknown: the roll does not ask again. */ versusShown?: boolean; /** Taken back with Undo; kept for its id (the slot may be spent already). */ undone?: boolean }
+interface RiderPick { name: string; id: string; level?: number; spend?: boolean; /** Which kind of slot, where the sheet has both. */ pool?: SlotPool; /** The smite's switch, set by hand (rider.versus). */ versus?: boolean; /** The switch was shown with the kind unknown: the roll does not ask again. */ versusShown?: boolean; /** Taken back with Undo; kept for its id (the slot may be spent already). */ undone?: boolean; /** Real dice on the new sheet: the turn its switch spent it in. */ turn?: string | null }
 /** The picks of each attack's next damage roll, as useState holds them: the sheet keeps it across a tab or a form page. */
 export type RiderPicks = [Record<string, RiderPick[]>, React.Dispatch<React.SetStateAction<Record<string, RiderPick[]>>>];
 /** Where a damage roll's uses are saved. */
@@ -857,26 +857,6 @@ export function attackTargetOf(token: Token | null | undefined, characterId: str
   };
 }
 
-/** The standard actions as a section of their own, beside a form's stat block. */
-export const StandardActionsSection: React.FC<{ characterId: string }> = ({ characterId }) => {
-  const target = useAttackTarget(characterId);
-  return (
-    <section>
-      <SheetHead icon={Play}>Standard actions</SheetHead>
-      <StandardActions characterId={characterId} target={target} fallback={<StandardActionParts />} />
-    </section>
-  );
-};
-
-type SheetAttacksProps = Omit<AttacksListProps, 'derived'> & { data: FifthEditionCharacterData; campaignId: string | null; characterId?: string | null };
-
-const LinkedAttacks: React.FC<SheetAttacksProps> = ({ data, campaignId, characterId, ...props }) => {
-  const { linked } = useLinkedItems(campaignId, data.inventory ?? []);
-  const target = useAttackTarget(characterId);
-  return <AttacksList {...props} linkedItems={linked} derived={sheetDerivedAttacks(data, linked, { applied: props.applied, target })}
-    riders={sheetRiders(data, { applied: props.applied, target })} turn={{ data, characterId, target }}
-    mods={sheetAttackModifiers(data, props.applied)} characterId={characterId} />;
-};
 
 /** Draws nothing: reads the library items of a sheet's linked weapons and reports its worked-out attacks (for the roll picker, which holds no list of its own). */
 export const LinkedDerivedAttacks: React.FC<{ data: FifthEditionCharacterData; campaignId: string | null; applied?: readonly EffectView[]; target?: AttackTarget; onChange: (attacks: DerivedAttack[]) => void }> = ({ data, campaignId, applied, target, onChange }) => {
@@ -899,21 +879,4 @@ export const WorkedOutAttacks: React.FC<{ data: FifthEditionCharacterData; campa
   return useLibraryReadable(campaignId) && rows.some((row) => row.libraryItemId || row.libraryAppliedId)
     ? <LinkedWorkedOut data={data} campaignId={campaignId} children={children} />
     : <>{children(sheetDerivedAttacks(data, rows.map(() => null)))}</>;
-};
-
-/** The list with the sheet's worked-out attacks, the table's riders on them against the map's target. Reads the library links only where there are some, as the Inventory does, so a sheet without a campaign never asks the server. */
-export const SheetAttacksList: React.FC<SheetAttacksProps> = (props) => {
-  const { data, campaignId, characterId, ...list } = props;
-  const rows = data.inventory ?? [];
-  const target = useAttackTarget(characterId);
-  const itemsLinked = useLibraryReadable(campaignId) && rows.some((row) => row.libraryItemId || row.libraryAppliedId);
-  return (
-    <SpellSymbols campaignId={campaignId} data={data}>
-      {(symbolOf) => (itemsLinked
-        ? <LinkedAttacks {...props} symbolOf={symbolOf} />
-        : <AttacksList {...list} derived={sheetDerivedAttacks(data, rows.map(() => null), { applied: list.applied, target })}
-          riders={sheetRiders(data, { applied: list.applied, target })} symbolOf={symbolOf} turn={{ data, characterId, target }}
-          mods={sheetAttackModifiers(data, list.applied)} characterId={characterId} />)}
-    </SpellSymbols>
-  );
 };

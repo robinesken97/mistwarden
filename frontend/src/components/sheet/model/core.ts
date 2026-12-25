@@ -1,8 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /**
  * What every part of the sheet derives from: the data shown (the form's while the sheet holds one), the table's rules and
- * what the effects on the character do to numbers and rolls. Copied from FifthEditionCharacterView (the component
- * derivations are private there); the old view goes when the new sheet is mounted.
+ * what the effects on the character do to numbers and rolls.
  */
 
 import { isDead, isDying } from '@/components/character/useDeathActions';

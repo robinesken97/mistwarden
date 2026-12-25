@@ -17,7 +17,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { Character } from '@/types';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
 import { FifthEditionCharacterEditor } from '../fifth-edition/FifthEditionCharacterEditor';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
@@ -51,27 +50,6 @@ const stacksOnAPhone = (row: Element) => {
   else expect(wide).toBe('sm:flex-row');
 };
 
-describe('the 5E read-only header', () => {
-  it('puts its buttons under the name on a phone and beside it once the header has room, never over it', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onEdit={vi.fn()} printable />);
-    const edit = screen.getByRole('button', { name: 'Edit' });
-    // Edit and Print / PDF share a grid (three to a row, the last row filled), in the flow.
-    const grid = edit.parentElement!;
-    expect(screen.getByRole('link', { name: /Print \/ PDF/ }).parentElement).toBe(grid);
-    expect(classes(grid)).toEqual(expect.arrayContaining(['grid', 'grid-cols-6']));
-    expect(classes(grid).some((c) => c.includes('absolute'))).toBe(false);
-    expect(classes(edit)).toContain('pointer-coarse:min-h-11');
-    stacksOnAPhone(around(screen.getByRole('heading', { level: 2 }), edit));
-    expect(classes(screen.getByRole('heading', { level: 2 }))).toContain('wrap-break-word');
-  });
-
-  it('centres a portrait against the name and numbers', () => {
-    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ portraitUrl: '/api/assets/tokens/p' })} />);
-    const row = around(container.querySelector('img[src="/api/assets/tokens/p"]')!, screen.getByRole('heading', { level: 2 }));
-    expect(classes(row)).toEqual(expect.arrayContaining(['flex', 'items-center']));
-  });
-});
-
 describe.each([
   ['Fantasy d20', () => render(<FantasyD20CharacterView character={fantasyD20Character()} onEdit={vi.fn()} />), 'Experience Points'],
   ['Horror d100', () => render(<HorrorD100CharacterView character={horrorD100Character({ playerName: 'Mara' })} onEdit={vi.fn()} />), 'Player'],
@@ -93,13 +71,6 @@ describe.each([
 });
 
 describe('the read-only headers\' lines of details', () => {
-  it('wrap on the 5E sheet, as one run of text', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter({ alignment: 'Lawful Good', background: 'Acolyte' })} />);
-    const line = screen.getByText('Acolyte').parentElement!;
-    expect(line.tagName).toBe('P');
-    expect(classes(line).some((c) => /nowrap|truncate/.test(c))).toBe(false);
-  });
-
   it('wrap on the Horror d100 sheet', () => {
     render(<HorrorD100CharacterView character={horrorD100Character({ profession: 'Archivist', era: '1920s', age: 41, sex: 'F', birthplace: 'Fallowmere' })} />);
     expect(classes(screen.getByText('• 1920s').parentElement)).toContain('flex-wrap');

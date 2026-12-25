@@ -1,7 +1,7 @@
 /**
  * The read-only sheets' header text reads on the header colour.
  *
- * The 5E, Fantasy d20 and Horror d100 sheets drew their header text
+ * The Fantasy d20 and Horror d100 sheets (and the old 5E one) drew their header text
  * white on any colour, so on a pale custom colour such as white, or a pale
  * preset such as Amber Gold, the name could not be read. Their editors chose
  * dark text there, so the Fantasy d20 sheet and its editor disagreed on Golden.
@@ -9,11 +9,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { FifthEditionCharacterView } from '../fifth-edition/FifthEditionCharacterView';
 import { FantasyD20CharacterView } from '../fantasy-d20/FantasyD20CharacterView';
 import { FantasyD20CharacterEditor } from '../fantasy-d20/FantasyD20CharacterEditor';
 import { HorrorD100CharacterView } from '../horror-d100/HorrorD100CharacterView';
-import { fifthEditionCharacter } from '../fifth-edition/__tests__/fifthEditionFixture';
 import { fantasyD20Character } from '../fantasy-d20/__tests__/fantasyD20Fixture';
 import { horrorD100Character } from '../horror-d100/__tests__/sheetFixture';
 import { headerInk, shouldUseWhiteText } from '@/utils/themeColor';
@@ -28,28 +26,6 @@ const header = (container: HTMLElement) => {
 };
 const textColour = (element: HTMLElement) =>
   element.className.split(/\s+/).find((name) => name === 'text-white' || name === 'text-black');
-
-// The 5E header sits on the page, not on a fill of the colour: its name is
-// ink and its buttons are chips on the page, the colour only in the section
-// rules and the open tab (sheetAccent), so there is no text colour to pick.
-describe('the 5E read-only header', () => {
-  it('draws its name in ink and Edit as a chip on the page, never white or black on a fill', () => {
-    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor: '#ffffff' })} onEdit={vi.fn()} />);
-    const top = header(container);
-    expect(top.querySelector('h2')).toHaveClass('text-ink');
-    const edit = screen.getByRole('button', { name: 'Edit' });
-    expect(edit.className).not.toMatch(/\btext-(white|black)\b/);
-    expect(edit).toHaveClass('text-ink');
-    expect(textColour(top)).toBeUndefined();
-  });
-
-  it('keeps the sheet accent where the colour belongs: section headings, labels, the root variables', () => {
-    const { container } = render(<FifthEditionCharacterView character={fifthEditionCharacter({ themeColor: '#2f7d4a' })} onEdit={vi.fn()} />);
-    expect((container.querySelector('[data-sheet-root]') as HTMLElement).style.getPropertyValue('--sheet-accent')).not.toBe('');
-    expect(container.querySelector('.sheet-title[class*="border-(--sheet-accent)"]')).not.toBeNull();
-    expect(container.querySelector('[role="tab"][aria-selected="true"]')).toHaveClass('border-(--sheet-accent)');
-  });
-});
 
 describe.each([
   ['Fantasy d20', (themeColor: string) => <FantasyD20CharacterView character={fantasyD20Character({ themeColor })} onEdit={vi.fn()} />],

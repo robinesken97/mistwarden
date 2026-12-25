@@ -2,7 +2,7 @@
 /**
  * The Inventory tab (5d S3): worn and held, attuned, carried and the purse, as the approved sheet sketches draw them
  * (nacht/skizzen/bogen-offen, "3 inventory"). A row opens to its facts, its place, its actions and its source.
- * What each control does is the old sheet's (InventoryList.tsx, EquipmentPlaces.tsx), through the same `live`.
+ * Every control writes through `live`.
  * "Add item" ends Carried; a row's menu ("..." on the opened row, right click, long press, the context menu key) edits or
  * removes it (ItemWindows.tsx). An opened row shows at most three buttons, the others stand in that menu.
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
@@ -46,6 +46,7 @@ import { useLongPress } from '@/hooks/useLongPress';
 import { api } from '@/services/api';
 import { cn } from '@/utils/cn';
 import { equipProficiency } from '@/utils/equipProficiency';
+import { equipKindOf } from '@/utils/equipChange';
 import { readFeatureUses, type FeatureUses } from '@/utils/featureEntries';
 import { effectiveSort, groupInventory, INVENTORY_SORTS, useInventorySort, type InventorySort } from '@/utils/inventorySort';
 import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
@@ -318,7 +319,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     .flatMap((group) => group.entries.map((entry) => entry.index));
   const mainHand = equipPlaces(inventory).main;
   const slotWarnings = equipSlotWarnings(inventory);
-  const onAttack = props.onRoll && !core.locked ? roll.rollItemAttack : undefined;
+  const onAttack = props.onRoll && !props.realDice && !core.locked ? roll.rollItemAttack : undefined;
 
   const warningsOf = (group: GroupId, index: number): string[] => {
     if (group === 'attuned') return groups.attuned.indexOf(index) >= attunementMax ? [`${groups.attuned.length} of ${attunementMax} attuned.`] : [];
@@ -823,7 +824,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
                   row
                   aria-label="Attune an item"
                   value=""
-                  note={groups.attuned.length >= attunementMax ? 'Limit reached.' : undefined}
+                  note={groups.attuned.length >= attunementMax ? 'Limit reached.' : live!.equipFoot?.(attunable.map((i) => equipKindOf(inventory[i])).filter((kind) => kind === 'worn'))}
                   onOpen={() => { opened.current = { rows: inventory }; }}
                   onChange={(e) => { if (e.target.value === '') return; const index = Number(e.target.value); live!.pickEquipment('attuned', null, refSeen({ index, name: (opened.current?.rows ?? inventory)[index].name })); }}
                   display={(

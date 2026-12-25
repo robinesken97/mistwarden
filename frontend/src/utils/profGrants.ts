@@ -187,7 +187,16 @@ export const grantOffers = (sheet: FifthEditionCharacterData, sources: readonly 
 
 /** What an offer asks for, as a phrase after "Choose": "two skills to double", "one tool". */
 export function offerLabel(o: GrantOffer): string {
-  const noun = { skill: 'skill', save: 'saving throw', tool: 'tool', weapon: 'weapon', armor: 'armor', language: 'language' }[o.what];
   const words = ['', 'one', 'two', 'three', 'four', 'five', 'six'];
-  return `${words[o.count] ?? o.count} ${noun}${o.count > 1 && o.what !== 'armor' ? 's' : ''}${o.expertise ? ' to double' : ''}`;
+  return `${words[o.count] ?? o.count} ${offerNoun(o)}`;
+}
+
+/** The group head over an offer's options, the count beside it saying how many: "Skills to double", "Tool". */
+export function offerHead(o: GrantOffer): string {
+  return offerNoun(o).replace(/^./, (c) => c.toUpperCase());
+}
+
+function offerNoun(o: GrantOffer): string {
+  const noun = { skill: 'skill', save: 'saving throw', tool: 'tool', weapon: 'weapon', armor: 'armor', language: 'language' }[o.what];
+  return `${noun}${o.count > 1 && o.what !== 'armor' ? 's' : ''}${o.expertise ? ' to double' : ''}`;
 }

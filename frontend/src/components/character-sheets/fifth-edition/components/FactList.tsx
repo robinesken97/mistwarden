@@ -13,14 +13,9 @@ import { Footprints, Ruler } from 'lucide-react';
 import ActionIcon from '@/components/ui/ActionIcon';
 import { npcSpeedOf, npcWalkSpeed } from '@/utils/rules/effects/npcStat';
 import { cn } from '@/utils/cn';
-import { conditionKey } from '@/utils/conditions';
-import { conditionState, type StateKind } from '@/utils/tokenStates';
-import { CONDITION_TEXTS } from '@/constants/conditionTexts';
 import { ICON_ON_CAPS_14, ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
-import StateIcon from '@/components/ui/StateIcon';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
-import Tooltip from '@/components/ui/Tooltip';
 import { SKILL_ICONS } from './skillIcons';
 
 /** A fact's label symbol, 14 px before the label (the spell facts' look). */
@@ -49,7 +44,6 @@ export function Fact({ icon, label, children, parts = false, bare = false }: { i
 }
 
 /** A value that says nothing ("None"): muted. */
-export const NoFact = ({ children = 'None' }: { children?: ReactNode }) => <span className="text-ink-muted">{children}</span>;
 
 // ── Speeds ──
 
@@ -118,42 +112,6 @@ export function SenseParts({ senses }: { senses: readonly Sense[] }) {
     </p>
   );
 }
-
-// ── Conditions ──
-
-const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-ink', beneficial: 'text-success-ink', neutral: 'text-info-ink' };
-const SUMMARIES = new Map(Object.entries(CONDITION_TEXTS).map(([name, { summary }]) => [conditionKey(name), summary]));
-
-/** The conditions as a line of parts: each its state symbol in its kind's colour, a tooltip with its few words. */
-export function ConditionParts({ conditions }: { conditions: readonly string[] }) {
-  const states = conditions.map((name, index) => ({ ...conditionState(name), key: `${index}:${name}`, name }));
-  if (states.length === 0) return <p className={TRIM}><NoFact /></p>;
-  return (
-    <p className="parts-line">
-      <span className="library-row-parts">
-        {states.map((state) => {
-          const summary = SUMMARIES.get(conditionKey(state.name));
-          const part = (
-            <>
-              <StateIcon name={state.icon} size={14} className={cn(PART_ICON, KIND_INK[state.kind])} />
-              <span className="capitalize">{state.name}</span>
-            </>
-          );
-          // The tooltip's own box is the part (index.css .parts-line > *), so its words trim as the other parts' do.
-          return summary
-            ? <Tooltip key={state.key} content={summary} tap className="whitespace-nowrap text-ink">{part}</Tooltip>
-            : <span key={state.key} className="whitespace-nowrap text-ink">{part}</span>;
-        })}
-      </span>
-    </p>
-  );
-}
-
-/** The exhaustion level: its state symbol before the label (a tooltip says what it is), "0" muted, the level in ink. */
-export const exhaustionIcon = () => <StateIcon name={conditionState('Exhaustion').icon} size={14} className={FACT_ICON} />;
-export const ExhaustionValue = ({ level }: { level: number }) => (level > 0
-  ? <span className="font-semibold lining-nums tabular-nums">{level}</span>
-  : <NoFact><span className="lining-nums tabular-nums">0</span></NoFact>);
 
 // ── Damage types in running words ──
 

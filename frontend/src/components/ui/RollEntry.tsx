@@ -75,7 +75,7 @@ export default function RollEntry({ expression, headline, dice, at, label, onRol
   return (
     <div className={cn('grid items-center gap-x-3', className ?? 'grid-cols-[2.75rem_minmax(0,1fr)]')}>
       {hasDie || damageType
-        ? <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default" symbol={damageType ? <Tooltip content={damageTypeName(damageType)} tap={false}><span><DamageTypeIcon type={damageType} size={24} /></span></Tooltip> : undefined} {...dieAttrs} />
+        ? <DieButton expression={expression} mode={mode} aria-label={label} disabled={!onRoll} onClick={onRoll} className="disabled:cursor-default disabled:hover:bg-accent/15" symbol={damageType ? <Tooltip content={damageTypeName(damageType)} tap={false}><span><DamageTypeIcon type={damageType} size={24} /></span></Tooltip> : undefined} {...dieAttrs} />
         : <span aria-hidden />}
       {text}
     </div>
