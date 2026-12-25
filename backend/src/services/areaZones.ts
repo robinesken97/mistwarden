@@ -719,7 +719,7 @@ export async function zoneDamage(io: Server, campaignId: string, area: MapArea, 
   if (rolled && !rolled.ok) return byHand();
   const cover = ability === 'dex' ? await coverFromArea(campaignId, area, token, follow) : null;
   const saved = ability ? await rollRowSave(io, campaignId, row, ability, name, dc, cover ?? undefined, {
-    tags: saveTags({ spell: !!area.spellId, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
+    tags: saveTags({ spell: !!area.spellId, named: name, damage: [...new Set(parts.flatMap((p) => (p.fall ? [] : [p.type])))], effect: condition ? { modifiers: [{ kind: 'condition', condition }] } : readEffects([row.effect])?.[0] }),
     ...(kept ? { keptTo: keeper, ...(audience && { audience }) } : { namedTo: sightNamed(sight) }),
   }) : null;
   if (saved) judged?.(saved.passed);

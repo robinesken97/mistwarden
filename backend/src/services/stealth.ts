@@ -55,7 +55,7 @@ import { charmReason } from './bindingSources';
 import { tellGms } from './falls';
 import { rolledToken, rollForMember } from './dice';
 import { skillCheck } from './effectClock';
-import { inForce } from './effects';
+import { inForce, mayName } from './effects';
 import { canControlToken } from './permissions';
 import { formCreatureOf, formOf, formViewOf } from './transform';
 import { campaignSettings, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
@@ -550,8 +550,10 @@ export async function rollCheck(io: Server, actor: EconomyActor, data: CheckRoll
   if (gm && data.targetTokenId !== undefined && !(await ownToken(actor, data.targetTokenId)).ok) return refuse('That target is not on the map the table is on');
   // As services/dice.ts: a hidden token's roll is secret unless the DM says otherwise.
   const secret = data.secret ?? (found.token.visible === false ? true : undefined);
-  const more = data.skill === 'perception' && data.targetTokenId !== undefined ? await sightReasons(actor, found.mapId, found.token, data.targetTokenId, secret === true)
-    : data.targetTokenId !== undefined ? await charmReason(actor, found.mapId, found.token, data.targetTokenId, data.skill) : [];
+  // One a player cannot name, under the manual fog too, counts as one that is not there: the light on its square would tell of it.
+  const target = data.targetTokenId === undefined || (await mayName(actor, data.targetTokenId)) ? data.targetTokenId : '';
+  const more = data.skill === 'perception' && target !== undefined ? await sightReasons(actor, found.mapId, found.token, target, secret === true)
+    : target !== undefined ? await charmReason(actor, found.mapId, found.token, target, data.skill) : [];
   const rolled = await rollSkill(io, actor, found, skillOf(data.skill), data, { secret, hiddenToo: gm && secret === true, more });
   if (!rolled.ok) return rolled;
   return { ok: true, tokenId: data.tokenId, skill: data.skill, total: rolled.total, rollId: rolled.rollId, mode: rolled.mode, reasons: gm ? rolled.reasons : more };

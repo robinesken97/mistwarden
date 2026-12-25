@@ -160,7 +160,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
-import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
+import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -173,7 +173,7 @@ import { giveBack } from './turnCosts';
 import { giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear } from './bindingSources';
 import { tellGms } from './falls';
-import { endHelp, entryList, helpStands, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
+import { endHelp, entryList, helpStands, objectSlot, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
 import { castComponents, castsWithoutComponents, isVerbal, spokenProblem, voiceOf } from './castComponents';
 import { endHiding } from './stealth';
@@ -723,8 +723,12 @@ type EventRoller = Omit<Asked, 'seen'>;
 /** What of a cast's options touches its dice. */
 type CastDice = Partial<Pick<Casting, 'empowered' | 'overchannel'>>;
 
-/** Check who asks: the map they may read, an actor they control (the GM any), targets they are sent (the GM any). */
-async function checkAsker(member: CombatMember, request: CombatRequest): Promise<CombatOutcomeOf<Asked & { named: Token[] }>> {
+/**
+ * Check who asks: the map they may read, an actor they control (the GM any), targets drawn for them: sent, and not under the
+ * manual fog (the GM any, and anyone their own). A target the server named to them on a reaction's card stays one, though it
+ * walked into the fog: `offered` for the card's own attack, and the mover of an opportunity attack still to make.
+ */
+async function checkAsker(member: CombatMember, request: CombatRequest, offered = false): Promise<CombatOutcomeOf<Asked & { named: Token[] }>> {
   const table = await tableMap(member.campaignId, request.mapId);
   if (!table || !canReadMap(member.role, table.map.id, table.map.campaign.currentMapId)) return refuse('Map not found');
   const gm = member.role === 'GM';
@@ -739,7 +743,9 @@ async function checkAsker(member: CombatMember, request: CombatRequest): Promise
   if (actor && !canControlToken(member.role, actor.controlledBy, member.userId)) return refuse('Only the creature\'s player or the DM can act with it');
   if (!gm && request.kind === 'save' && (request.dc !== undefined || request.onSuccess !== undefined)) return refuse('Only the DM sets a DC or what a passed save does');
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
-  const named = ids.map(find);
+  const drawn = gm || offered ? () => true : await drawnFor(member, seen);
+  const mover = actorId === null ? undefined : opportunityOf(member.campaignId, actorId)?.moverId;
+  const named = ids.map((id) => (id === mover || drawn(id) ? find(id) : undefined));
   if (named.some((t) => !t)) return refuse(NOT_FOUND);
   return { ok: true, member, table, actor, named: named as Token[], seen };
 }
@@ -837,7 +843,7 @@ interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 
 /** Resolve an attack or a save request: refused, or the event as stored (the asker's ack carries only its id and group). */
 async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequest & TurnFields, asReaction?: AsReaction): Promise<RequestAnswer> {
   let request = sent;
-  const checked = await checkAsker(member, request);
+  const checked = await checkAsker(member, request, !!asReaction);
   if (!checked.ok) return checked;
   const { table, actor } = checked;
   const campaignId = member.campaignId;
@@ -939,6 +945,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(thrown && { flask: thrown.flask }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
     ...(attackKind && { attackKind }),
+    ...(request.kind === 'attack' && request.bonus && { bonusAttack: request.bonus }),
     ...turnOf(campaignId, table.tokens, mapId),
     ...(actor && now.active && { actorTurnsBegun: now.turnsBegun?.[actor.id] ?? 0 }),
     ...(request.kind === 'attack' && request.breakdown && { breakdown: request.breakdown }),
@@ -960,7 +967,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   const legendary = !!chance && request.kind === 'attack' && !request.spell && entryList(actorSheet ? (await formCreatureOf(actorSheet.data))?.statBlock : actor!.statBlock, request.weapon?.name) === 'legendaryActions';
   const onMover = request.kind === 'attack' && !legendary && chance?.moverId === request.targetTokenId;
   if (request.kind === 'attack' && !request.spell && (request.reaction || onMover)) event.opportunity = true;
-  const claim = asReaction ? null : ask ? slotClaim(member.role, table.map.campaign.gameSystem, settings, ask.slot, request.spend) : thrown ? slotClaim(member.role, table.map.campaign.gameSystem, settings, 'action', request.spend) : actor && await turnClaim({ campaignId, role: member.role, gameSystem: table.map.campaign.gameSystem }, request, actor, {
+  const thrownBy = thrown ? await objectSlot(campaignId, actor!, request.kind === 'attack' && request.bonus ? 'bonus' : undefined) : 'action';
+  if (typeof thrownBy === 'object') return refuse(thrownBy.error);
+  const claim = asReaction ? null : ask ? slotClaim(member.role, table.map.campaign.gameSystem, settings, ask.slot, request.spend) : thrown ? slotClaim(member.role, table.map.campaign.gameSystem, settings, thrownBy, request.spend) : actor && await turnClaim({ campaignId, role: member.role, gameSystem: table.map.campaign.gameSystem }, request, actor, {
     sheet: actorSheet?.data ?? null, spellRow: () => spellRowOf(campaignId, request.spell!), groupId, rayOfThisTurn, settings,
   });
   // The slot goes to every player who is sent the creature: a DM's secret attack or cast marks nothing.
@@ -1321,13 +1330,15 @@ async function resolveAttack(
   const hindered = withDisadvantage(ruled, cancelled);
   const heavy = hindered !== ruled && (await heavyForSmall(asked, token, request));
   const close = hindered !== ruled && lanceTooClose(asked, token, request);
+  const escapes = hindered !== ruled && event.opportunity === true && !request.roll.settled && conditionsOnRollsMode(asked.table.map.campaign.automation) === 'auto'
+    && (await opportunityRules(campaignId, token)).some((r) => r.do === 'hindered');
   const dice = await effectDice(asked, event, request, token, actorSheet, audience.event);
-  const d20s = heavy || close || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
+  const d20s = heavy || close || escapes || target.reactions?.some((r) => r.disadvantage) ? hindered : ruled;
   const roll = await rollFor(io, asked, event.id, audience.event, {
     expression: withEffectDice(d20s, dice.map((d) => d.dice)), kind: 'attack', purpose: named ? `${named} Attack` : 'Attack', label: name, ...(event.secret && { secret: true }),
   });
   if (!roll) return false;
-  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(close ? [LANCE_TOO_CLOSE] : [])];
+  const counted = [...(byTrait?.traits ?? []), ...(heavy ? [HEAVY_FOR_SMALL] : []), ...(close ? [LANCE_TOO_CLOSE] : []), ...(escapes ? ["The target's feature: disadvantage on opportunity attacks"] : [])];
   if (counted.length > 0) target.byTraits = counted;
   const rolledMode = d20Mode(roll.breakdown);
   event.roll = { rollId: roll.id, total: roll.result, face: keptD20(roll.breakdown), ...(rolledMode && { mode: rolledMode }), ...(roll.secret && { secret: true as const }) };
@@ -1559,7 +1570,7 @@ async function rollSave(io: Server, campaignId: string, event: CombatEvent, targ
   if (event.against?.kind !== 'dc') return;
   const { dc, abilities } = event.against;
   const row = { targetCharacterId: token.characterId ?? null, targetTokenId: token.id, hidden: event.secret };
-  const tags = saveTags({ spell: !!event.spell, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
+  const tags = saveTags({ spell: !!event.spell, named: event.spell?.name, damage: event.damage?.parts.map((p) => p.type), effect: event.spell ? spellEffectFor(event.spell.name, await mappingRows()) : readEffects([event.feature?.effect])?.[0] });
   // A choice of ability: the pick (checked by answerSave), else the best bonus.
   const ability = abilities ? answer?.ability ?? await bestSaveAbility(campaignId, row, abilities, target.disadvantage, tags) : event.against.ability;
   if (abilities) target.ability = ability;

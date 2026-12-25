@@ -27,7 +27,7 @@ import { heldEffectsOn } from '../utils/sheetConditions';
 import { isNet } from '../utils/rules/worldRules';
 import { baseFeatureName } from '../utils/rules/effects/srdFeatures';
 import { collectModifiers, type SourcedModifier } from '../utils/rules/effects/evaluate';
-import { bonusHooks, opensBonus, type AttackFacts } from '../utils/rules/effects/bonusAttacks';
+import { bonusActionMoves, bonusHooks, opensBonus, type AttackFacts, type BonusActionMove } from '../utils/rules/effects/bonusAttacks';
 import { attacksPerActionOf, markedWeapons, modsForWeapon, OFF_HAND, srdWeaponByName, UNARMED_STRIKE } from '../utils/rules/effects/attacks';
 import { hasFeature, ritualCastable } from '../utils/rules/effects/castingOptions';
 import type { CombatAttackRequest, CombatRequest } from '../utils/rules/effects/combatEvent';
@@ -45,7 +45,7 @@ import { playerController } from './effectClock';
 import { RUNNING_SPELLS } from './runningSpells';
 import { formCreatureOf, formOf, formSheetModifiers } from './transform';
 import { giveBack, giveRayBack, NET_ALONE, NOT_OPEN, takeTurn, type BonusAttack, type TurnCost } from './turnCosts';
-import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, type AutomationMode, type CampaignSettings } from './turnEconomy';
+import { campaignSettings, changeEconomy, HELPED_AGAINST, modeOf, spendsSlot, tokenSheet, type AutomationMode, type CampaignSettings } from './turnEconomy';
 
 /** What of a spell's library row a cost is read from. */
 export interface CostRow { id: string; name: string; level: number; castingTime: string | null; classes: string[]; ritual: boolean; projectiles: number | null; projectilesPerSlot: number | null }
@@ -331,6 +331,25 @@ export async function turnClaim(
     ...(!!sheet && !block && facts.properties.some((p) => p.startsWith('loading')) && { loading: { weapon: lower(facts.name), shots: carriedCount(sheet, facts.name) } }),
   };
   return claim;
+}
+
+/** Why this creature's sheet does not let it do `what` as a bonus action (Fast Hands), or null; a creature without a sheet has the DM's word. */
+export async function lacksBonusAction(campaignId: string, token: Token, what: BonusActionMove): Promise<string | null> {
+  const sheet = await tokenSheet(campaignId, token);
+  if (!sheet || bonusActionMoves(modifiersOf(sheet, await effectsKnownOn(campaignId, token))).some((m) => m.does.includes(what))) return null;
+  return 'This character has no feature that makes that a bonus action';
+}
+
+/**
+ * What using an object takes of the turn (SRD 5.1, Use an Object): the action, or the bonus action for whom a feature lets (Fast
+ * Hands), where it is asked for or the action is used already. A refusal where it is asked for and no feature gives it.
+ */
+export async function objectSlot(campaignId: string, token: Token, asked?: 'action' | 'bonus'): Promise<'action' | 'bonus' | { error: string }> {
+  if (asked === 'action') return 'action';
+  const economy = getState(campaignId).combatants.find((c) => c.tokenId === token.id)?.economy;
+  if (!asked && (!economy?.action || economy.bonus)) return 'action';
+  const lacks = await lacksBonusAction(campaignId, token, 'useObject');
+  return !lacks && token.characterId ? 'bonus' : asked ? { error: lacks ?? 'This creature has no feature that makes that a bonus action' } : 'action';
 }
 
 /** What a feature used on the turn asks of it (services/featureHeal.ts): its action or bonus action. Null as turnClaim's. */

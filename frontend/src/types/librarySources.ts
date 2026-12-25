@@ -75,6 +75,8 @@ export interface BookImportReport {
   /** `descriptions`: creatures only, for how many the file holds a description. */
   counts: { imported: number; updated: number; unchanged?: number; kept?: number; skipped: number; errors: number; descriptions?: number };
   rows?: BookImportRow[];
+  /** Feats only: the file marks each feat with a line of its own, so none of them is another kind's heading. */
+  marked?: boolean;
 }
 
 export interface AdminLibrary {

@@ -62,7 +62,7 @@ beforeAll(async () => {
   ] });
   const spell = (name: string, components: string) => ({ campaignId, name: `${name} ${runId}`, level: 1, castingTime: '1 action', classes: ['Sorcerer'], components });
   await prisma.spellTemplate.createMany({ data: [spell('Shout', 'V, S'), spell('Gesture', 'S, M (a vial of voices)')] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Vault', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, annotations: [], tokens: toJson([]) } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Vault', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: toJson([]) } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   const connect = async (to: string, id: string) => {

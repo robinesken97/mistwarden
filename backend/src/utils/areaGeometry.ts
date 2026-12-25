@@ -31,6 +31,7 @@
  * bottom-left flip is involved.
  */
 
+import { SRD_SPELL_NAMES } from './rules/effects/srdSpellNames';
 import { cellAt, cellCentre, cellOnMap, isHexGrid, squareOrigin, tokenCentre, type CentredToken, type GridFrame } from './tokenCentre';
 import type { DarkFn } from './visibilityRule';
 
@@ -965,6 +966,10 @@ export function areaMovementCosts(
   }
   return costs;
 }
+
+/** Whether an area was made by magic: cast from a spell of the library, or named after one of the SRD's. What else the table draws is the ground itself. */
+export const areaIsMagical = (area: { spellId?: string | null; label?: string | null }): boolean =>
+  !!area.spellId || SRD_SPELL_NAMES.has((area.label ?? '').trim().toLowerCase());
 
 /** A wall area's middle line, in map pixels: what it blocks. */
 export interface AreaWall {

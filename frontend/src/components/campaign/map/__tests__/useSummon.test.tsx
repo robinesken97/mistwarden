@@ -59,6 +59,15 @@ describe('placing summoned creatures', () => {
     expect(usePlacedSummons.getState().placed).toEqual(['line']);
   });
 
+  it('gives a creature without a hit point number 10, never 0', async () => {
+    const h = hook();
+    act(() => h.result.current.open(cast));
+    act(() => h.result.current.choose({ ...pick, creature: { ...wolf, statBlock: {} } as never }));
+    press(h, 6, 5);
+    await act(() => h.result.current.send());
+    expect(api.placeSummons.mock.calls[0][2].tokens[0]).toMatchObject({ hp: { current: 10, max: 10, temp: 0 } });
+  });
+
   it('keeps the secrecy of a hidden caster', async () => {
     useGameStore.getState().setTokens([{ ...caster, visible: false, disposition: 'hostile' } as Token], 'm');
     const h = start();

@@ -16,11 +16,10 @@
  */
 
 import type { CountedAct, OpenBonus, StraightWalk, TurnEconomy } from '../websocket/initiativeState';
-import { isUnlockedAttack, STRAIGHT_FT, type AttackFacts, type BonusUnlock } from '../utils/rules/effects/bonusAttacks';
+import { BONUS_ATTACKS, isUnlockedAttack, STRAIGHT_FT, type AttackFacts, type BonusAttackBy, type BonusUnlock } from '../utils/rules/effects/bonusAttacks';
 
-/** What gives a bonus attack: two-weapon fighting, or a feature; `unlocked`: one that something done this turn opened (openBonuses). */
-export const BONUS_ATTACKS = ['offHand', 'martialArts', 'flurry', 'frenzy', 'feature', 'unlocked'] as const;
-export type BonusAttack = (typeof BONUS_ATTACKS)[number];
+export { BONUS_ATTACKS };
+export type BonusAttack = BonusAttackBy;
 
 /** What a request takes of the turn. */
 export type TurnCost =
