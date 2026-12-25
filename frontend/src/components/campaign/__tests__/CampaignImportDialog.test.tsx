@@ -108,6 +108,8 @@ describe('CampaignImportDialog done screen', () => {
 
     expect(screen.getByText('Left out')).toBeTruthy();
     const leftOut = screen.getByRole('list', { name: 'Left out' });
+    // The note stands under the head of the first group it explains, once.
+    expect(leftOut.closest('section')).toContainElement(screen.getByText('Some of the archive could not be imported as it was.'));
     // The row: the name, then its kind and the reason as the second line's parts.
     expect(leftOut.textContent).toBe('VastMapMap width must be a whole number from 1 to 500 squares');
     expect(screen.getByRole('list', { name: 'Changed to fit' }).textContent).toBe(

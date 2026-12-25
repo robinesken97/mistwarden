@@ -28,6 +28,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM can put a curse on an item that its player does not know of. It shows itself when the item is attuned or put on, or when the DM says so, and may then keep the item attuned or worn until the DM lifts it (Remove Curse). No screen sets one yet.
 - **A player attunes to three items at most** (more where a feature or an effect says so): the sheet and the server refuse the next one and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. A sheet that holds more already keeps them.
 
+### Added (secret doors, on the server)
+- The DM can make a door secret, with a DC to find it: while it is shut, players are sent a plain wall and it answers them as one. The DM is told when a character's passive Perception finds it. A door can also be stuck or barred, which Knock ends, and have its own DC to force it. A wall split in two keeps its lock and what it holds.
+
 ### Added (traps can be found and disarmed, on the server)
 - A trigger can hold a DC to notice it, one to disarm it and, for a magical one, one to dispel it. The server tells the DM who would notice a trap by passive Perception, with the light on it counted, and says so unasked when a character passes within 30 feet. The DM marks a trap found or hidden, records a check to disarm or dispel it, and gets what **Find Traps** senses as a line to read out. No screen uses it yet.
 
@@ -90,6 +93,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (dialogs that list things)
 - Questions that list what happens or changes (remove several tokens, leave or hand over a campaign, reset, switch rules, import a map with walls outside its picture, undo a level-up, delete a file in use or a character, save over a shared map picture, ZIP import results) show it as grouped rows with symbols and pictures instead of long sentences and bullet lists.
 - Undoing a level-up also lists current hit points, removed proficiencies, expertise and the subclass, and a refused save stays in view. The character import and campaign import results use the same rows. The reset question says the sample character's sheet is put back, the handover question that the NPC sheets move to the new DM, and object tokens are drawn in the grey object ring everywhere, not in a disposition's colour.
+- The admin panel's questions (delete a book, restore a backup, give or take admin rights, clear a sign-in lock, delete an asset) and the book import's check show what happens as the same grouped rows, with the check's warnings as their own group above fixed buttons. The role questions now say that the person is signed out.
+- Behind a shown handout picture the map is darkened to 70 %; every other window stays at 50 %.
 
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.

@@ -78,7 +78,7 @@ const SKIPPED_SYMBOL: Record<CampaignImportSkipped['kind'], ReactNode> = {
 function countRows(rows: readonly (readonly [string, ReactNode, number | string, string?])[]): ListRow[] {
   return rows.map(([title, symbol, value, part]) => ({
     id: title, symbol, title, parts: part ? [part] : undefined,
-    trailing: <Value words>{typeof value === 'number' ? groupThousands(value) : value}</Value>,
+    trailing: <Value>{typeof value === 'number' ? groupThousands(value) : value}</Value>,
   }));
 }
 
@@ -372,19 +372,23 @@ export default function CampaignImportDialog({
 // ── What the import left out or changed ────────
 function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[]; warnings: string[] }) {
   if (skipped.length === 0 && warnings.length === 0) return null;
+  // Said once, under the head of the first group it explains.
+  const note = 'Some of the archive could not be imported as it was.';
+  // A fragment: both groups stand in the dialog's stack themselves, so their heads keep the one head gap.
   return (
-    <div>
-      <Hint>Some of the archive could not be imported as it was.</Hint>
+    <>
       <ListGroup
         name="Left out"
         count={skipped.length}
+        note={note}
         rows={skipped.map((item, i) => ({ id: String(i), symbol: SKIPPED_SYMBOL[item.kind], title: item.name, parts: [SKIPPED_KIND[item.kind], item.reason] }))}
       />
       <PictureGroup
         name="Changed to fit"
         count={warnings.length}
+        note={skipped.length === 0 ? note : undefined}
         rows={warnings.map((warning, i) => ({ id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: warning }))}
       />
-    </div>
+    </>
   );
 }

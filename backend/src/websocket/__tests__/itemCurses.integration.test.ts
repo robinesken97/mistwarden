@@ -515,6 +515,38 @@ describe('the cursed items of SRD 5.1', () => {
     expect((await plain({ bindsWearing: true })).status).toBe(400);
   });
 
+  it('are known under the name a campaign gave its version too', async () => {
+    const base_ = await prisma.itemTemplate.create({ data: { name: 'Armor of Vulnerability', source: `test-${randomUUID()}`, kind: 'wondrous' } });
+    const own = await prisma.itemTemplate.create({ data: { campaignId, baseItemId: base_.id, name: 'Old Faithful', kind: 'wondrous' } });
+    const send = (more: object) => gm.agent.post(`${base()}/inventory`).send({ itemId: own.id, ...more });
+    expect((await send({})).status).toBe(400);
+    const { secret } = (await send({ unidentified: { name: 'Odd mail' } })).body;
+    expect(secret.trueRow).toMatchObject({ name: 'Old Faithful', curse: { bindsAttunement: true } });
+    // And its curse is told by the Identify spell, as that armor's text says.
+    const told = await gm.agent.post(`${base()}/item-secrets/${secret.id}/identify`).send({ how: 'spell', inventoryIndex: 0, expectedName: 'Odd mail' });
+    expect(told.body.curse.revealed).toBe(true);
+    await prisma.itemTemplate.deleteMany({ where: { id: { in: [own.id, base_.id] } } });
+  });
+
+  it('take their curse when a row the sheet has is made unidentified, unless one is there or the DM says otherwise', async () => {
+    const hide = async (row: Row, curse?: unknown, before?: () => Promise<unknown>) => {
+      await prisma.itemSecret.deleteMany({ where: { characterId: heroId } });
+      await setSheet([row]);
+      await before?.();
+      const res = await gm.agent.post(`${base()}/inventory`).send({ inventoryIndex: 0, expectedName: row.name, unidentified: { name: 'Odd thing', ...(curse !== undefined && { curse }) } });
+      expect(res.status).toBe(200);
+      return res.body.secret.trueRow.curse;
+    };
+    const demon = { name: 'Demon Armor (Plate)' };
+    expect(await hide(demon)).toMatchObject({ bindsWearing: true, revealOn: 'equip' });
+    expect(await hide({ name: 'My mail', libraryItemId: ids['Demon Armor'] })).toMatchObject({ bindsWearing: true });
+    expect(await hide(demon, false)).toBeUndefined();
+    expect(await hide(demon, { text: 'Mine' })).toMatchObject({ text: 'Mine', bindsWearing: true });
+    expect(await hide(demon, undefined, () => cursed(0, CURSE, demon.name))).toEqual(CURSE);
+    expect(await list()).toHaveLength(1);
+    expect(await hide(axe())).toBeUndefined();
+  });
+
   it('are refused without unidentified, which the answer names', async () => {
     for (const more of [{}, { curse: CURSE }]) {
       const res = await give('Berserker Axe', more);

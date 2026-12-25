@@ -8,7 +8,7 @@
 
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Ellipsis, Pencil } from 'lucide-react';
+import { Castle, ChevronDown, Ellipsis, Pencil, Trash2, UserRound } from 'lucide-react';
 import api from '@/services/api';
 import { adminService } from '@/services/admin.service';
 import { useToast } from '@/contexts/ToastContext';
@@ -21,6 +21,7 @@ import Button from '@/components/ui/Button';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Modal from '@/components/ui/Modal';
+import { ListGroup, Value } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
 import type { LibraryEdition, LibrarySource, LibrarySourceCounts } from '@/types/librarySources';
@@ -28,7 +29,7 @@ import type { ClassListRow } from '@/types/classes';
 import ImportBookDialog from './ImportBookDialog';
 import ClassIconDialog from './ClassIconDialog';
 import {
-  KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, duplicateRows, importedDay, sortSources, sourceName, tagLabel, totalCounts,
+  KIND_ICONS, KIND_LABELS, LIBRARY_KINDS, afterDuplicates, countOf, duplicateRows, importedDay, sortSources, sourceName, tagLabel, totalCounts,
 } from './adminLibrary';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
 
@@ -96,10 +97,21 @@ function bookMeta(s: LibrarySource, phone: boolean): string {
   return `${tagLabel(s.tag)} · ${s.edition} · ${when}`;
 }
 
-/** The book's rows a Delete removes, in words. */
-function countsInWords(counts: LibrarySourceCounts): string {
-  const parts = LIBRARY_KINDS.filter((k) => counts[k] > 0).map((k) => countOf(k, counts[k]));
-  return parts.length ? parts.join(', ') : 'no rows';
+/** What deleting a book does (services/librarySources.ts deleteLibrarySource), as the groups of its question. */
+function BookLoses({ counts }: { counts: LibrarySourceCounts }) {
+  return (
+    <>
+      <ListGroup
+        name="Deleted"
+        rows={LIBRARY_KINDS.filter((k) => counts[k] > 0).map((k) => {
+          const Icon = KIND_ICONS[k];
+          return { id: k, symbol: <Icon aria-hidden="true" />, title: KIND_LABELS[k], trailing: <Value>{counts[k]}</Value> };
+        })}
+      />
+      <ListGroup name="Changes" rows={[{ id: 'campaigns', symbol: <Castle aria-hidden="true" />, title: 'Campaigns', parts: ['Book no longer listed'] }]} />
+      <ListGroup name="Stays" rows={[{ id: 'copies', symbol: <UserRound aria-hidden="true" />, title: 'Sheets and tokens', parts: ['Copied content kept'] }]} />
+    </>
+  );
 }
 
 export default function AdminLibraryTab() {
@@ -168,7 +180,7 @@ export default function AdminLibraryTab() {
           <h2 className={CARD_TITLE_CLASS}>Library</h2>
           <p className={SUB}>Books on this server. Every campaign and the builder without a campaign read from here.</p>
         </div>
-        <Button onClick={() => setImportOpen(true)} className="flex h-11 items-center justify-center px-4! py-0! font-bold whitespace-nowrap">Import book</Button>
+        <Button onClick={() => setImportOpen(true)} className="flex h-11 shrink-0 items-center justify-center px-4! py-0! font-bold whitespace-nowrap">Import book</Button>
       </div>
 
       {library.isError && <p role="alert" className="text-sm text-danger-ink">{apiErrorMessage(library.error) ?? 'The library could not be loaded.'}</p>}
@@ -341,14 +353,16 @@ export default function AdminLibraryTab() {
       <ConfirmDialog
         isOpen={deleting !== null}
         title={deleting ? `Delete ${sourceName(deleting)}` : 'Delete book'}
-        message={deleting
-          ? `Delete ${sourceName(deleting)} (${tagLabel(deleting.tag)}) and everything it brought: ${countsInWords(deleting.counts)}. Campaigns no longer list it; sheets and tokens keep what they copied. This cannot be undone.`
-          : ''}
+        icon={Trash2}
+        message={deleting ? `Deletes the book ${tagLabel(deleting.tag)} and everything it brought. This cannot be undone.` : ''}
         confirmLabel="Delete"
         isLoading={deleteBusy}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeleting(null)}
-      />
+        list
+      >
+        {deleting && <BookLoses counts={deleting.counts} />}
+      </ConfirmDialog>
     </div>
   );
 }
