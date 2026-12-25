@@ -7,8 +7,8 @@
  * black. Styles: styles/print.css.
  */
 
-import { Fragment, createElement, type CSSProperties, type ReactNode } from 'react';
-import { Check, Circle, CircleCheckBig, Coins, Eye, Footprints, Heart, Shield, ShieldCheck, Star, X, Zap } from 'lucide-react';
+import { Fragment, createElement, type CSSProperties } from 'react';
+import { Check, Circle, CircleCheckBig, Eye, Footprints, Heart, HeartCrack, Link, Scale, Shield, ShieldCheck, Smile, Star, X, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { originSymbol } from '@/utils/optionIcons';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -17,6 +17,7 @@ import { FeatureSymbol, usePageOne } from './PrintFeatures';
 import Markdown from '@/components/common/Markdown';
 import { paperText, type Found } from '../components/FeaturePointer';
 import { joinSections, PrintPages, section } from './PrintPages';
+import { equipmentSection } from './PrintEquipment';
 import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { WEAPON_FACTS, weaponFactIcon } from '@/components/ui/TermParts';
@@ -30,10 +31,9 @@ import { conditionState } from '@/utils/tokenStates';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { groupFeatures } from '@/utils/featureGroups';
 import { hitDieSize } from '@/utils/hitDice';
-import { carriedGlyph, classPicture, itemSymbol } from '@/utils/libraryRowContent';
+import { classPicture, itemSymbol } from '@/utils/libraryRowContent';
 import { readDamageType } from '@/utils/rules/effects/res';
 import type { ItemSummary } from '@/types/items';
-import { showsItemWeight } from '@/utils/encumbrance';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import {
@@ -113,11 +113,21 @@ function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
 /** Seven tiles (darkvision) are too narrow for these words. */
 const SHORT_LABELS: Record<string, string> = { 'Armor Class': 'AC', Proficiency: 'Prof.' };
 
+const TRAITS = [['traits', 'Traits', Smile], ['ideals', 'Ideals', Scale], ['bonds', 'Bonds', Link], ['flaws', 'Flaws', HeartCrack]] as const;
+
+/** Whole paragraphs gathered up to about a third of a page each. */
+function chunks(text: string): string[] {
+  return text.trim().split(/\n{2,}/).reduce<string[]>((done, part) => {
+    const last = done[done.length - 1];
+    if (last !== undefined && last.length + part.length < 2500) done[done.length - 1] = `${last}\n\n${part}`;
+    else done.push(part);
+    return done;
+  }, []);
+}
+
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. `art`: the frame and night scene behind the pages. */
 export function PrintSheet({ character, derived, linked, texts = [], art = true, paper = 'a4', spells }: { character: Character; derived?: DerivedAttack[]; linked?: ReadonlyArray<ItemSummary | null>; texts?: ReadonlyArray<Found | null | undefined>; art?: boolean; paper?: PaperSize; spells?: PrintSpell[] }) {
   const data = character.data as FifthEditionCharacterData;
-  // Weight only where the character's campaign tracks encumbrance (p12).
-  const weighs = showsItemWeight(character.campaign);
   const stats = data.stats;
   const proficiencies = readProficiencyGroups(data);
   const features = collectSheetFeatures(data);
@@ -135,13 +145,11 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   });
   const types = [...new Set(attacks.flatMap((row) => [symbolType(row.damageRoll, row.damageType), ...(row.additionalDamage ?? []).map((extra) => symbolType(extra.damageRoll, extra.damageType))]).filter((type) => type !== undefined))];
   const named = [...new Set(printed.flatMap((row) => row.symbols))];
-  const inventory = (data.inventory ?? []).flatMap((item, at) => (item && item.name ? [{ item, linked: linked?.[at] }] : []));
-  const currency = data.currency;
   const casting = spellPart(data, spells ?? []);
   const looks = (['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const)
     .filter((key) => data.appearance?.[key] != null && String(data.appearance[key]).trim() !== '')
     .map((key) => `${key.charAt(0).toUpperCase()}${key.slice(1)}: ${data.appearance![key]}`);
-  const traits = (['traits', 'ideals', 'bonds', 'flaws'] as const).filter((key) => data.personality?.[key]?.trim());
+  const traits = TRAITS.filter(([key]) => data.personality?.[key]?.trim());
   const allies = data.alliesAndOrganizations?.name?.trim() || data.alliesAndOrganizations?.description?.trim();
 
   const mods = standingModifiers(data);
@@ -159,7 +167,12 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const perAction = attacksPerActionOf(mods, data)?.count ?? 1;
   const speeds = fifthEditionOtherSpeeds(data, undefined, mods).map(({ kind, feet }) => `${kind} ${feet}`).join(', ');
   const feats = printFeatures(data, texts);
-  const lines = [['Languages', proficiencies.languages], ['Tools', proficiencies.tools]].filter(([, value]) => !/^(none)?$/i.test(value!.trim()));
+  const said = (value: string) => !/^(none)?$/i.test(value.trim());
+  // Armor, weapons and tools in one line; the languages stand on page one only.
+  const trained = ([['Armor', 'shield', proficiencies.armor], ['Weapons', 'weapon', proficiencies.weapons], ['Tools', 'tool', proficiencies.tools]] as const).filter(([, , value]) => said(value));
+  const trainedLine = trained.length > 0 ? (
+    <div className="pp-center"><Parts parts={trained.map(([label, kind, value]) => <><PrintPicture src={itemSymbol(kind).src} /><strong>{label} </strong>{value}</>)} /></div>
+  ) : null;
 
   // [label, symbol, value, note]; no value: the field is written in by hand.
   const tiles: Array<[string, typeof Shield, string | null, string?]> = [];
@@ -238,7 +251,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const skillsColumn = (
     <>
             <h2 className="pp-h print-heading">Skills</h2>
-            <ul className="pp-checklist print-keep" style={{ columns: 1 }}>
+            <ul className="pp-checklist print-keep">
               {FIFTH_EDITION_SKILLS.map((skill) => {
                 const own = data.skills?.[skill.key as keyof NonNullable<typeof data.skills>];
                 const Glyph = SKILL_ICONS[skill.key] ?? Circle;
@@ -260,7 +273,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
               ))}
             </ul>
             <p className="pp-marks" aria-hidden="true"><span><Mark on />Proficient</span><span><Mark on expert />Expertise</span></p>
-            {lines.map(([label, value]) => <p key={label} className="pp-line-mid"><strong>{label} </strong>{value}</p>)}
+            {said(proficiencies.languages) && <p className="pp-line-mid"><Ico><ElementIcon name="languages" /></Ico><strong>Languages </strong>{proficiencies.languages}</p>}
     </>
   );
   const combatColumn = (
@@ -321,7 +334,8 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
             )}
     </>
   );
-  const pageOne = usePageOne({ lists: feats, fallback: classNames.length === 1 ? classNames[0] : undefined, lead: [headBlock, abilitiesBlock], skills: skillsColumn, combat: combatColumn });
+  const trainedBlock = trainedLine && <><h2 className="pp-h print-heading">Proficiencies</h2>{trainedLine}</>;
+  const pageOne = usePageOne({ lists: feats, fallback: classNames.length === 1 ? classNames[0] : undefined, lead: [headBlock, abilitiesBlock], skills: skillsColumn, combat: combatColumn, extra: trainedBlock });
   const first = [
         headBlock,
         abilitiesBlock,
@@ -331,7 +345,9 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   const onPageOne = new Map([...feats.own, ...feats.other].map((f) => [f.index, f]));
   const toldOnPageOne = (idx: number, text: string) => {
     const row = onPageOne.get(idx);
-    return !!row && (!text.trim() || text.trim() === row.line);
+    // A short line that only writes the feet short says it all.
+    const bare = (words: string) => words.toLowerCase().replace(/\b(feet|foot)\b/g, 'ft').replace(/[^a-z0-9]+/g, ' ').trim();
+    return !!row && (!text.trim() || bare(text) === bare(row.line ?? ''));
   };
   const featureText = features.flatMap((feature, idx) => {
     const text = paperText(texts[idx], feature.description ?? '');
@@ -345,64 +361,24 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
   });
   if (data.additionalFeaturesAndTraits) featureText.push(<p key="more" className="pp-text">{data.additionalFeaturesAndTraits}</p>);
   if (featureText.length === 0 && features.length === 0) featureText.push(<p key="none" className="pp-muted">None recorded</p>);
-  // A table a row, so that a long one runs on between two: fixed widths keep the columns one under another.
-  const table = (part: 'thead' | 'tbody', key: number | string, row: ReactNode) => (
-    <table key={key} className="pp-table pp-items">
-      <colgroup>
-        <col style={{ width: '9%' }} />
-        <col style={{ width: weighs ? '43%' : '46%' }} />
-        {weighs && <col style={{ width: '12%' }} />}
-        <col />
-      </colgroup>
-      {part === 'thead' ? <thead>{row}</thead> : <tbody>{row}</tbody>}
-    </table>
-  );
-  const items = inventory.map(({ item, linked: entry }, idx) => table('tbody', idx, (
-    <tr>
-      <td>{item.quantity ?? 1}</td>
-      <td>
-        <PrintPicture src={carriedGlyph(item, entry)} />
-        {itemDisplayName(item.name)}
-        {item.equipped && <span className="pp-tag">equipped</span>}
-        {item.requiresAttunement && <span className="pp-tag">{item.attuned ? 'attuned' : 'attunement'}</span>}
-      </td>
-      {weighs && <td>{item.weight != null ? `${item.weight} lb` : ''}</td>}
-      <td className="pp-text">{item.notes ?? ''}</td>
-    </tr>
-  )));
-  const coins = currency && (
-    <p key="coins" className="print-keep" style={{ marginTop: '2mm' }}>
-      <Ico><Coins /></Ico><strong>Coins </strong>
-      <Parts parts={(['pp', 'gp', 'ep', 'sp', 'cp'] as const).map((coin) => `${currency[coin] ?? 0} ${coin}`)} />
-    </p>
-  );
   const paragraphs = (text: string) => text.split(/\n{2,}/).map((part, i) => <p key={i} className="pp-text">{part}</p>);
+  // A long backstory in pieces of whole paragraphs, so that each holds on a page.
+  const framed = (text: string) => chunks(text).map((chunk, i) => <div key={i} className="pp-box print-keep">{paragraphs(chunk)}</div>);
   const later = joinSections([
     pageOne,
-    section('proficiencies', 'Proficiencies & Languages', [
-      <dl key="list" className="pp-dl print-keep">
-        {([['Armor', proficiencies.armor], ['Weapons', proficiencies.weapons], ['Tools', proficiencies.tools], ['Languages', proficiencies.languages]] as const).map(([label, value]) => (
-          <div key={label} style={{ display: 'contents' }}>
-            <dt>{label === 'Languages' ? <Ico><ElementIcon name="languages" /></Ico> : <PrintPicture src={itemSymbol(label === 'Armor' ? 'shield' : label === 'Weapons' ? 'weapon' : 'tool').src} />}{label}</dt>
-            <dd>{value.trim() || '—'}</dd>
-          </div>
-        ))}
-      </dl>,
-    ]),
+    section('proficiencies', 'Proficiencies', pageOne.extraOnPage ? [] : [trainedLine]),
     section('features', 'Features & Traits', featureText),
-    section('equipment', 'Equipment', inventory.length > 0 ? [...items, coins] : [<p key="none" className="pp-muted">None recorded</p>, coins],
-      inventory.length > 0 ? table('thead', 'head', <tr><th>Qty</th><th>Item</th>{weighs && <th>Weight</th>}<th>Notes</th></tr>) : undefined),
-    section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep"><Parts parts={looks} /></p>] : []),
+    equipmentSection(character, linked),
+    section('looks', 'Appearance', looks.length > 0 ? [<p key="looks" className="print-keep pp-center"><Parts parts={looks} /></p>] : []),
     section('traits', 'Personality', traits.length > 0 ? [
-      <dl key="traits" className="pp-dl print-keep">
-        {traits.map((key) => (
-          <div key={key} style={{ display: 'contents' }}><dt>{key.charAt(0).toUpperCase() + key.slice(1)}</dt><dd className="pp-text">{data.personality![key]}</dd></div>
+      <div key="traits" className="pp-quad print-keep">
+        {traits.map(([key, label, Glyph]) => (
+          <div key={key} className="pp-box pp-tile"><div className="pp-label"><Glyph aria-hidden="true" />{label}</div><div className="pp-text">{data.personality![key]}</div></div>
         ))}
-      </dl>,
+      </div>,
     ] : []),
-    section('backstory', 'Backstory', data.backstory?.trim() ? paragraphs(data.backstory) : []),
-    section('allies', 'Allies & Organizations', allies ? [<p key="allies" className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p>] : []),
-    section('treasure', 'Treasure', data.treasure?.trim() ? paragraphs(data.treasure) : []),
+    section('backstory', 'Backstory', data.backstory?.trim() ? framed(data.backstory) : []),
+    section('allies', 'Allies & Organizations', allies ? [<div key="allies" className="pp-box print-keep"><p className="pp-text"><strong>{data.alliesAndOrganizations!.name}</strong> {data.alliesAndOrganizations!.description}</p></div>] : []),
     // Spellcasting stands directly over the spells, never on page one.
     casting,
   ]);

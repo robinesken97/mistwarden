@@ -346,14 +346,6 @@
 }
 
 /* What is ticked or written in by hand: circles, boxes, the two fields of the hit points. */
-.pp-tag {
-  display: inline-block;
-  border: 0.75pt solid var(--pp-rule);
-  border-radius: 1mm;
-  padding: 0 1mm;
-  font-size: 7pt;
-  margin-left: 1mm;
-}
 .pp-circles {
   display: inline-flex;
   gap: 0.7mm;
@@ -593,13 +585,10 @@ p > strong + .pp-parts {
   list-style: none;
   margin: 0;
   padding: 0;
-  columns: 2;
-  column-gap: 6mm;
 }
 .pp-checklist li {
   display: flex;
   gap: 1.5mm;
-  break-inside: avoid;
 }
 .pp-checklist .pp-num {
   margin-left: auto;
@@ -683,21 +672,96 @@ p.pp-marks-grid {
 .pp-table tr {
   break-inside: avoid;
 }
-/* The inventory's rows are a table each. */
-.pp-items {
-  table-layout: fixed;
+/* Equipment: coins at the head, then small group lines over rows of two things each. */
+.pp-coins {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 1mm 5mm;
 }
-.pp-dl {
+.pp-coins > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1.5mm;
+}
+.pp-coins > span > .pp-ico,
+.pp-coins [role='img'] > .pp-ico {
+  margin-right: 0;
+}
+/* A browser leaves backgrounds out by default, and a coin is nothing else. */
+.pp-coins span {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+.pp-sub {
+  display: flex;
+  align-items: center;
+  gap: 3mm;
+  margin: 2.5mm 0 1mm;
+  font-family: var(--font-body);
+  font-size: 9pt;
+  font-weight: 600;
+  color: #444;
+}
+.pp-sub::before,
+.pp-sub::after {
+  content: '';
+  flex: 1;
+  border-top: 0.5pt solid var(--pp-rule);
+}
+.pp-item-row {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.5mm 3mm;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 6mm;
+}
+.pp-item {
+  display: grid;
+  grid-template-columns: 8mm 1fr;
+  align-content: start;
+  gap: 0 1.5mm;
+  padding-block: 0.6mm;
+  border-bottom: 0.5pt solid #ddd;
+  font-size: 9pt;
+}
+.pp-item[data-weighs] {
+  grid-template-columns: 8mm 1fr auto;
+}
+.pp-item-qty,
+.pp-item-weight {
+  color: var(--pp-muted);
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pp-item-qty {
+  text-align: left;
+}
+.pp-item [role='img'] {
+  margin-left: 1.5mm;
+}
+.pp-item [role='img'] > .pp-ico {
+  margin-right: 0;
+}
+/* Equipped: a full circle, a border as a browser leaves backgrounds out. */
+.pp-equipped {
+  display: inline-block;
+  width: 0;
+  height: 0;
+  border: 1.3mm solid var(--pp-ink);
+  border-radius: 50%;
+}
+.pp-marks .pp-equipped {
   margin: 0;
 }
-.pp-dl dt {
-  font-weight: 700;
+/* Personality: four tiles, two by two. */
+.pp-quad {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2mm;
 }
-.pp-dl dd {
-  margin: 0;
+.pp-box > :last-child {
+  margin-bottom: 0;
 }
 
 /*
@@ -798,6 +862,7 @@ p.pp-marks-grid {
   margin-right: 0;
 }
 /* Centred as a whole, its parts from the left: the hairline a line starts with stays clipped off (.pp-parts). */
+.pp-center,
 .pp-card-cast {
   display: flex;
   justify-content: center;

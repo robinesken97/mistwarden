@@ -132,16 +132,18 @@ function List({ title, rows, fallback, part, continued }: { title: string; rows:
 }
 
 type Fit = { left: number; other: number; over: number } | null;
+type Found = { flow: Fit; extra: boolean };
 
 /**
  * Where page one's features stand. Side by side under the two columns where all of them fit on the page; else they
  * start in the columns themselves (utils/printFeatures flowRows) and what is left runs on as blocks. The heights
  * come from `probe`, a copy laid out unseen that depends on nothing measured, so the answer cannot loop.
  */
-export function usePageOne({ lists, fallback, lead, skills, combat }: { lists: Lists; fallback: string | undefined; lead: ReactNode[]; skills: ReactNode; combat: ReactNode }) {
+export function usePageOne({ lists, fallback, lead, skills, combat, extra }: { lists: Lists; fallback: string | undefined; lead: ReactNode[]; skills: ReactNode; combat: ReactNode; extra?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [paged, setPaged] = useState(false);
-  const [fit, setFit] = useState<Fit>(null);
+  const [found, setFit] = useState<Found>({ flow: null, extra: false });
+  const fit = found.flow;
   const marks = marksOf([...lists.own, ...lists.other]);
   const all = featureBlocks(lists, fallback, marks);
 
@@ -158,26 +160,33 @@ export function usePageOne({ lists, fallback, lead, skills, combat }: { lists: L
     const rows = (part: string) => [...probe.querySelectorAll<HTMLElement>(`[data-probe="${part}"] li`)].map((li) => li.offsetHeight);
     const top = height('lead');
     const columns = height('columns');
-    let next: Fit = null;
-    if (top + columns + height('paired') > room) {
-      const [left, right] = [height('skills'), height('combat')];
-      // What the columns' block takes besides its taller column, and 1 px against rounding.
-      const rest = room - top - (columns - Math.max(left, right)) - 1;
-      // What a head takes over its rows, its margin included.
-      const list = probe.querySelector<HTMLElement>('[data-probe="own"], [data-probe="other"]');
-      const head = list ? list.querySelector('ul')!.offsetTop - list.offsetTop : 0;
-      next = flowRows({ left: rest - left, right: rest - right - height('marks') }, head, rows('own'), rows('own-right'), rows('other'));
-    }
+    const [left, right] = [height('skills'), height('combat')];
+    const more = height('extra');
+    // What the columns' block takes besides its taller column, and 1 px against rounding.
+    const rest = room - top - (columns - Math.max(left, right)) - 1;
+    // What a head takes over its rows, its margin included.
+    const list = probe.querySelector<HTMLElement>('[data-probe="own"], [data-probe="other"]');
+    const head = list ? list.querySelector('ul')!.offsetTop - list.offsetTop : 0;
+    const paired = height('paired');
+    // `extra` under Combat only where it pushes no feature off the page.
+    const fits = (with_: number): Fit | false => {
+      if (top + columns - Math.max(left, right) + Math.max(left, right + with_) + paired <= room) return null;
+      if (top + columns + paired <= room && with_ > 0) return false;
+      const flow = flowRows({ left: rest - left, right: rest - right - with_ - height('marks') }, head, rows('own'), rows('own-right'), rows('other'));
+      return with_ > 0 && (flow.left + flow.over < lists.own.length || flow.other < lists.other.length) ? false : flow;
+    };
+    const taken = more > 0 ? fits(more) : false;
+    const next: Found = taken !== false ? { flow: taken, extra: true } : { flow: fits(0) as Fit, extra: false };
     setFit((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
   });
 
   // The page's room is measured by the pages around this one, after their first render.
   useEffect(() => { void document.fonts?.ready.then(() => setPaged((ref.current?.closest('.pp-pages')?.querySelector<HTMLElement>('.pp-room')?.offsetHeight ?? 0) > 0)); }, []);
 
-  const columns = (left: ReactNode, right: ReactNode) => (
+  const columns = (left: ReactNode, right: ReactNode, under?: ReactNode) => (
     <div className="pp-columns pp-fight">
       <div><div className="pp-flowroot" data-probe="skills">{skills}</div>{left}</div>
-      <div><div className="pp-flowroot" data-probe="combat">{combat}</div>{right}</div>
+      <div><div className="pp-flowroot" data-probe="combat">{combat}</div>{under}{right}</div>
     </div>
   );
   const probe = (
@@ -188,6 +197,7 @@ export function usePageOne({ lists, fallback, lead, skills, combat }: { lists: L
           <div className="pp-block" data-probe="columns">
             <div className="pp-columns pp-fight"><div><div className="pp-flowroot">{skills}</div></div><div><div className="pp-flowroot">{combat}</div></div></div>
           </div>
+          <div className="pp-columns pp-fight"><div /><div><div className="pp-flowroot" data-probe="extra">{extra}</div></div></div>
           <div data-probe="paired">{all.blocks.map((block, i) => <div key={i} className="pp-block">{block}</div>)}</div>
           {columns(
             <List title="Class features" rows={lists.own} fallback={fallback} part="own" />,
@@ -202,11 +212,13 @@ export function usePageOne({ lists, fallback, lead, skills, combat }: { lists: L
     </div>
   );
 
-  if (!fit) return { probe, columns: columns(null, null), ...all };
+  const under = found.extra ? <div className="pp-flowroot">{extra}</div> : null;
+  if (!fit) return { probe, columns: columns(null, null, under), extraOnPage: found.extra, ...all };
   const rest = { own: lists.own.slice(fit.left + fit.over), other: lists.other.slice(fit.other) };
   const done = rest.own.length + rest.other.length === 0;
   return {
     probe,
+    extraOnPage: found.extra,
     columns: columns(
       <List title="Class features" rows={lists.own.slice(0, fit.left)} fallback={fallback} />,
       <>
@@ -214,6 +226,7 @@ export function usePageOne({ lists, fallback, lead, skills, combat }: { lists: L
         <List title="Class features" rows={lists.own.slice(fit.left, fit.left + fit.over)} fallback={fallback} continued={fit.left > 0} />
         {done && <Legend marks={marks} />}
       </>,
+      under,
     ),
     ...joinSections(apart(rest).map((part, i, parts) => featureBlocks(part, fallback, i === parts.length - 1 ? marks : [], { own: fit.left + fit.over > 0, other: fit.other > 0 }))),
   };

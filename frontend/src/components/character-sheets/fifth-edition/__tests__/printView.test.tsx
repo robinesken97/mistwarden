@@ -13,6 +13,7 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { PrintSheet } from '../print/PrintSheet';
+import { equipmentSection } from '../print/PrintEquipment';
 import { collectPrintSpells, deckRows, textColumns, defaultPaper, packPages } from '@/utils/printSpells';
 import { flowRows } from '@/utils/printFeatures';
 import { section } from '../print/PrintPages';
@@ -585,6 +586,22 @@ describe('page one of the printed sheet', () => {
     expect(container.querySelector('[aria-label="6 levels of exhaustion"]')!.children).toHaveLength(6);
     expect(container.querySelector('[aria-label="1 inspiration"]')).not.toBeNull();
     expect(container.textContent).not.toContain('Blinded');
+  });
+});
+
+describe('the printed equipment', () => {
+  it('sorts the carried things into groups and counts what is attuned', () => {
+    const character = { ...wizard(), data: { treasure: 'A silver locket.', inventory: [
+      { name: 'Longsword', kind: 'weapon', equipped: true },
+      { name: 'Ring of Jumping', kind: 'ring', attuned: true },
+      { name: 'Potion of Healing', quantity: 6 },
+      { name: 'Rope' },
+      { name: 'Gold bar', kind: 'trade' },
+    ] } } as unknown as Character;
+    const text = render(<>{equipmentSection(character, undefined).blocks}</>).container.textContent!;
+    const order = ['Attuned 1 / 3', 'Worn and held', 'Longsword', 'Ring of Jumping', 'Potions and scrolls', 'x 6', 'Gear', 'Rope', 'Treasure', 'Gold bar', 'A silver locket.'];
+    expect([...order].sort((a, b) => text.indexOf(a) - text.indexOf(b))).toEqual(order);
+    expect(order.filter((part) => !text.includes(part))).toEqual([]);
   });
 });
 

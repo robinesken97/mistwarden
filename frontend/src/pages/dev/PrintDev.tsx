@@ -159,8 +159,9 @@ const veteran = classSample('veteran', 'Tamsin Reed', 'Lightfoot Halfling', [['P
     spells: ['Fire Bolt', 'Light', 'Mage Hand', 'Prestidigitation', 'Bless', 'Cure Wounds', 'Divine Favor', 'Magic Missile', 'Shield', 'Aid', 'Lesser Restoration', 'Misty Step', 'Scorching Ray', 'Fireball', 'Revivify']
       .map((name) => srdRow(name, { prepared: ['Bless', 'Cure Wounds', 'Aid', 'Lesser Restoration'].includes(name) })),
   },
-  inventory: ['Longsword', 'Javelin', 'Chain Mail', 'Shield', 'Holy Symbol', 'Backpack', 'Bedroll', 'Mess Kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Potion of Healing']
-    .map((name, i) => item(name, { quantity: i > 8 ? i - 7 : 1, ...(i < 4 && { equippable: true, equipped: true }) })),
+  inventory: [...['Longsword', 'Javelin', 'Chain Mail', 'Shield', 'Holy Symbol', 'Backpack', 'Bedroll', 'Mess Kit', 'Tinderbox', 'Torch', 'Rations', 'Waterskin', 'Hempen Rope', 'Potion of Healing']
+    .map((name, i) => item(name, { kind: { ...KINDS, 'Potion of Healing': 'potion' }[name] ?? 'gear', quantity: i > 8 ? i - 7 : 1, ...(i < 4 && { equippable: true, equipped: true }) })),
+    item('Ring of Jumping', { kind: 'ring', weight: 0, requiresAttunement: true, attuned: true, notes: 'Warm to the touch near water.' })],
   currency: { pp: 2, gp: 145, ep: 0, sp: 30, cp: 12 },
   appearance: { age: 34, height: '3 ft 2', weight: '42 lb', eyes: 'green', hair: 'brown' },
   personality: { traits: 'I keep a list of every debt.', ideals: 'Nobody is left behind.', bonds: 'The lantern of my temple.', flaws: 'I trust too fast.' },
