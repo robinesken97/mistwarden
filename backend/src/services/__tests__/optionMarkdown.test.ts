@@ -223,10 +223,10 @@ describe('feats', () => {
   });
 
   it.each([
-    ['*Prerequisite: Elf (high)*', 'Elf (high)'],
-    ['**Prerequisite:** Elf (high)', 'Elf (high)'],
-    ['*(Prerequisite: Elf)*', 'Elf'],
-    ['*(Prerequisite: Elf (high))*', 'Elf (high)'],
+    ['*Prerequisite: Lamplighter (guild)*', 'Lamplighter (guild)'],
+    ['**Prerequisite:** Lamplighter (guild)', 'Lamplighter (guild)'],
+    ['*(Prerequisite: Lamplighter)*', 'Lamplighter'],
+    ['*(Prerequisite: Lamplighter (guild))*', 'Lamplighter (guild)'],
   ])('keeps the bracket a prerequisite ends in: %s', (line, prerequisite) => {
     const [feat] = entries(readOptionMarkdown('feat', `## Lantern Ward\n${line}\nYou keep a lamp lit.`));
     expect(CreateFeatSchema.parse(feat.entry).data).toEqual({ prerequisite });

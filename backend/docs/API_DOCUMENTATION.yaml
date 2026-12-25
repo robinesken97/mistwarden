@@ -19561,7 +19561,7 @@ components:
         higherLevel:
           type: string
           nullable: true
-          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10", "cantrip:die" for one more of the entry''s own die), or uneven steps from a slot level on ("steps:3=1d8,5=2d8"); a healing spell may give a flat step ("10"); read from the description when left out.'
+          description: 'Dice added per slot level above the base ("1d6"), per two ("1d8/2"), or a cantrip''s step ("cantrip:1d10", "cantrip:die" for one more of the entry''s own die), or uneven steps from a slot level on ("steps:4=1d4,6=2d4"); a healing spell may give a flat step ("10"); read from the description when left out.'
         healing:
           type: string
           nullable: true

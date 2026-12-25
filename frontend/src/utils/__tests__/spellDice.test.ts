@@ -107,11 +107,11 @@ describe('which of several entries grow', () => {
   });
   it('grows every alternative where the row says all', () => {
     expect(grown({ scaledDamage: 'all' })).toEqual(['4d8', '4d6+2d8']);
-    expect(grown({ damage: '1d8 necrotic; 1d12 necrotic', higherLevel: 'cantrip:die', spellLevel: 0, scaledDamage: 'all' })).toEqual(['2d8', '2d12']);
+    expect(grown({ damage: '1d4 cold; 1d6 cold', higherLevel: 'cantrip:die', spellLevel: 0, scaledDamage: 'all' })).toEqual(['2d4', '2d6']);
   });
   it('adds uneven steps from their slot level on', () => {
-    const at = (slotLevel: number) => grown({ damage: '2d8 force', higherLevel: 'steps:3=1d8,5=2d8,7=3d8', slotLevel })[0];
-    expect([2, 3, 4, 5, 7, 9].map(at)).toEqual(['2d8', '3d8', '3d8', '4d8', '5d8', '5d8']);
+    const at = (slotLevel: number) => grown({ damage: '3d4 force', higherLevel: 'steps:4=1d4,6=2d4', slotLevel })[0];
+    expect([3, 4, 5, 6, 9].map(at)).toEqual(['3d4', '4d4', '4d4', '5d4', '5d4']);
   });
 });
 

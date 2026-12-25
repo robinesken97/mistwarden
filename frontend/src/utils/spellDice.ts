@@ -8,7 +8,7 @@
  *   higherLevel  "1d6" per slot level above the spell's, "1d8/2" per two
  *                levels (rounded down), "cantrip:1d10" per cantrip step
  *                ("cantrip:die": one more of each entry's own die),
- *                "steps:3=1d8,5=2d8" that much more from each slot level on.
+ *                "steps:4=1d4,6=2d4" that much more from each slot level on.
  *                Anything else is text, and changes no dice.
  *   scaledDamage which of several damage entries grow: "all", or damage
  *                types; without it the first.

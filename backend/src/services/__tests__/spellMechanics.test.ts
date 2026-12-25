@@ -121,48 +121,56 @@ describe('missingSpellMechanics', () => {
   });
 });
 
-// 7-B (2026-12-25): wordings of the owner's books, restated with words of our own.
+// 7-B (2026-12-25): wordings beyond the SRD's, in invented sentences.
 describe('cantrip growth and uneven slot steps', () => {
   const read = (text: string) => parseSpellMechanics(text);
   it.each([
-    ['A mote deals 1d6 psychic damage. The damage increases by 1d6 when you reach certain levels: 5th level (2d6).', 'cantrip:1d6'],
-    ['A toll: the target takes 1d8 necrotic damage, or 1d12 necrotic damage if wounded. The damage increases by one die when you reach 5th level.', 'cantrip:die'],
-    ['A target that moves takes 1d8 thunder damage. At 5th level, the damage for moving increases to 2d8.', 'cantrip:1d8'],
-    ['A second creature takes 1d8 fire damage. At 5th level, that damage increases to 1d8 + your spellcasting ability modifier.', null],
-    ['It deals 2d8 psychic damage. With a 3rd- or 4th-level spell slot, the damage increases to 3d8. Using a spell slot of 7th level or higher, the damage increases to 5d8.', 'steps:3=1d8,7=3d8'],
-    ['It deals 3d8 cold damage, and the damage increases by 1d8, for each slot level above 1st.', '1d8'],
+    ['A pebble deals 1d4 force damage. The damage increases by 1d4 when you reach certain levels: 5th level (2d4).', 'cantrip:1d4'],
+    ['A chime: the target takes 1d4 cold damage, or 1d6 cold damage if it is prone. The damage increases by one die when you reach 5th level.', 'cantrip:die'],
+    ['A creature that stands up takes 1d4 lightning damage. At 5th level, the damage for standing increases to 2d4.', 'cantrip:1d4'],
+    ['A nearby ally takes 1d4 acid damage. At 5th level, that damage increases to 1d4 + your spellcasting ability modifier.', null],
+    ['It deals 3d4 force damage. With a 4th- or 5th-level spell slot, the damage increases to 4d4. Using a spell slot of 8th level or higher, the damage increases to 7d4.', 'steps:4=1d4,8=4d4'],
+    ['It deals 5d4 force damage, and the damage increases by 1d4, for each slot level above 2nd.', '1d4'],
   ])('%s', (text, higherLevel) => expect(read(text).higherLevel).toBe(higherLevel));
 });
 
 describe('damage with no type of its own', () => {
   it.each([
-    'A creature takes 3d8 damage of the type you chose.',
-    'Each creature takes 3d8 damage on a failed save, or half as much damage on a successful one.',
-    'On a hit, the target takes an extra 3d8 damage of the triggering type.',
-  ])('%s', (text) => expect(parseSpellMechanics(text).damage).toBe('3d8'));
+    'A creature takes 5d4 damage of the type you chose.',
+    'Each creature takes 5d4 damage on a failed save, or half as much damage on a successful one.',
+    'On a hit, the target takes an extra 5d4 damage of the triggering type.',
+  ])('%s', (text) => expect(parseSpellMechanics(text).damage).toBe('5d4'));
   it('is not read beside a typed one, nor from a weapon\'s bonus', () => {
-    expect(parseSpellMechanics('It takes 2d6 fire damage, and takes 1d6 damage of the chosen type later.').damage).toBe('2d6 fire');
-    expect(parseSpellMechanics('Attacks with the weapon deal 1d4 extra damage.').damage).toBeNull();
+    expect(parseSpellMechanics('It takes 3d4 cold damage, and takes 1d4 damage of the chosen type later.').damage).toBe('3d4 cold');
+    expect(parseSpellMechanics('Blows with the club deal 1d6 extra damage.').damage).toBeNull();
   });
 });
 
 describe('what casting does not roll', () => {
   const flag = (text: string) => parseSpellMechanics(text).noCastDamage;
   it.each([
-    'The next time you hit with a weapon attack, it takes 1d6 fire damage.',
-    'Until it ends, you deal an extra 1d6 necrotic damage to the target.',
-    'Brandishing it, make a melee attack with a weapon. A target that moves takes 1d8 thunder damage.',
-    'A blade of shadow with the finesse and thrown properties deals 2d8 psychic damage.',
-    'Whenever a creature hits you with a melee attack, it takes 2d8 cold damage.',
-    'You can use a bonus action to send a mote, which deals 4d12 radiant damage.',
-    'You can cause the spirit to restore 1d6 hit points.',
-    'It must succeed on a Dexterity saving throw or be covered in slime. A creature covered in the slime takes 2d4 acid damage.',
+    'The next time you hit with a weapon attack, it takes 2d4 cold damage.',
+    'Your next weapon attack is charged: the next time it lands, it takes 2d4 cold damage.',
+    'Until it ends, you deal an extra 1d4 psychic damage to the target.',
+    'Holding it, make a melee attack with a weapon. A creature that stands up takes 1d4 lightning damage.',
+    'A hook of bone deals 3d4 piercing damage. It has the finesse and light properties.',
+    'Whenever a creature hits you with a melee attack, it takes 3d4 acid damage.',
+    'You can use a bonus action to send a moth, which deals 5d6 force damage.',
+    'You can cause the lantern to restore 2d4 hit points.',
+    'It must succeed on a Wisdom saving throw or be marked. A creature marked in this way takes 3d4 cold damage.',
   ])('%s', (text) => expect(flag(text)).toBe(true));
+  // An amount named before those words is dealt by the cast itself: in doubt the damage rolls with it.
   it.each([
-    'A beam: each creature in it takes 2d10 radiant damage. You can use your action to make another.',
-    'A sphere appears. You can use your action to move it. A creature takes 2d6 fire damage.',
-    'A creature restrained by it can use an action to break free. A creature takes 4d8 bludgeoning damage.',
-    'A creature takes 8d6 fire damage.',
+    'A beam: each creature in it takes 2d6 force damage. You can use your action to make another.',
+    'A globe appears. You can use your action to move it. A creature takes 3d4 cold damage.',
+    'A creature restrained by it can use an action to break free. A creature takes 5d4 piercing damage.',
+    'A creature takes 7d4 cold damage.',
+    'A sphere sheds dim light and has the property of floating. Each creature takes 4d6 radiant damage.',
+    'You can use an action to dismiss it. Each creature takes 4d6 radiant damage.',
+    'A creature takes 3d6 fire damage. Until the spell ends, you gain the following benefits.',
+    'On a hit, the target takes 3d10 necrotic damage. If it is undead, that attack deals an extra 1d10.',
+    'Each creature in the area takes 6d6 fire damage and must succeed on a Constitution saving throw or be poisoned. While poisoned, a creature takes 1d4 poison damage.',
+    'Each creature in the area takes 6d6 fire damage on a failed save, or half as much damage on a successful one, and must succeed on a Constitution saving throw or be poisoned. While poisoned, a creature takes 1d4 poison damage.',
   ])('not: %s', (text) => expect(flag(text)).toBeUndefined());
 });
 
@@ -175,7 +183,7 @@ describe('several entries: one sum, and which grow', () => {
   it.each([
     ['the fire damage or the radiant damage (your choice) increases by 1d6', 'fire, radiant'],
     ['the damage increases by 1d6', 'all'],
-    ['the damage for each of its effects increases by 1d6', 'all'],
+    ['the damage for each of its effects increases by 1d4', 'all'],
     ['the damage it deals when it appears increases by 1d6', undefined],
   ])('%s', (words, scaled) => {
     const read = parseSpellMechanics(`It takes 2d8 fire damage, or 2d8 radiant damage.${higher}When cast higher, ${words} for each slot level above 1st.`);
@@ -188,17 +196,25 @@ describe('a save that decides the damage', () => {
   const effect = (text: string) => parseSpellMechanics(text).saveEffect;
   it.each([
     'Make an Intelligence saving throw. On a failure, you take 6d6 psychic damage.',
-    'The target must succeed on a Constitution saving throw, or it takes 1d6 poison damage.',
-    'It must succeed on a Strength saving throw or be pulled toward you and then take 1d8 lightning damage.',
-    'It must make a Dexterity saving throw. On a failed save, the stone strikes the target. It takes 3d8 bludgeoning damage.',
-    'It must succeed on a Strength saving throw or be snared. While snared, it takes 1d6 piercing damage.',
+    'The target must succeed on a Wisdom saving throw, or it takes 1d4 cold damage.',
+    'It must succeed on a Dexterity saving throw or be pushed away from you and then take 2d4 force damage.',
+    'It must make a Constitution saving throw. On a failed save, the icicle strikes the target. It takes 2d4 piercing damage.',
+    'It must succeed on a Wisdom saving throw or be cursed. While cursed, it takes 1d4 necrotic damage.',
+    // A summary in front of the full text hangs its damage on the failed save too.
+    'The target must succeed on a Wisdom saving throw or take 1d4 cold damage.\n\nYou point at it. It must succeed on a Wisdom saving throw or take 1d4 cold damage.',
   ])('%s', (text) => expect(effect(text)).toBe('none'));
-  it('says nothing where the damage is dealt regardless', () => {
-    expect(effect('It takes 4d6 psychic damage and must make an Intelligence saving throw. On a failed save, its mind breaks.')).toBeUndefined();
-    expect(effect('The attack deals 3d8 radiant damage. The target must succeed on a Constitution saving throw or be blinded.')).toBeUndefined();
+  it.each([
+    'It takes 4d6 psychic damage and must make an Intelligence saving throw. On a failed save, it takes 2d4 psychic damage each turn.',
+    'The attack deals 2d4 force damage. The target must succeed on a Wisdom saving throw or be dazed and take 1d4 psychic damage.',
+    'The target takes 4d6 cold damage. It must then succeed on a Constitution saving throw, or it takes 2d6 necrotic damage.',
+    'On a hit, the target takes 4d6 piercing damage. It must succeed on a Constitution saving throw or be poisoned and take 2d6 poison damage.',
+    'Each creature in the area takes 6d6 fire damage and must succeed on a Constitution saving throw or be poisoned. While poisoned, a creature takes 1d4 poison damage.',
+  ])('says nothing where damage is dealt regardless: %s', (text) => expect(effect(text)).toBeUndefined());
+  it('keeps a half on a success beside a later damage over time', () => {
+    expect(effect('Each creature takes 6d6 fire damage on a failed save, or half as much damage on a successful one, and must succeed on a Constitution saving throw or be poisoned. While poisoned, a creature takes 1d4 poison damage.')).toBe('half');
   });
   it('asks for no save where you make your saves with advantage', () => {
-    expect(parseSpellMechanics('Your attacks deal an extra 1d6 force damage. You make Constitution saving throws with advantage.').saveAbility).toBeNull();
+    expect(parseSpellMechanics('Each swing deals an extra 1d4 cold damage. You make Wisdom saving throws with advantage.').saveAbility).toBeNull();
   });
   it('keeps damage at the end of the target\'s next turn apart', () => {
     expect(parseSpellMechanics('It takes 4d4 acid damage and 2d4 acid damage at the end of the target\'s next turn.')).toMatchObject({ damage: '4d4 acid', delayedDamage: '2d4 acid' });

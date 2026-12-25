@@ -8,7 +8,7 @@
  * outright (an import's, a GM's) is never replaced.
  *
  *   damage       "takes 8d6 fire damage" → "8d6 fire"; several, in order, joined by "; "; with no type named anywhere,
- *                "takes 3d8 damage of the type you chose" or "… on a failed save" → "3d8"
+ *                "takes 5d4 damage of the type you chose" or "… on a failed save" → "5d4"
  *   saveAbility  "make a Dexterity saving throw" → "dexterity" (the first asked for)
  *   attackType   "ranged spell attack" → "ranged", "melee spell attack" → "melee"
  *   healing      "regains hit points equal to 1d8 + your spellcasting ability modifier" → "1d8+mod",
@@ -17,7 +17,7 @@
  *                "… by 1d8 for every two slot levels above …" → "1d8/2",
  *                "this spell's damage increases by 1d10 when you reach 5th level" → "cantrip:1d10",
  *                "… by one die when you reach 5th level" → "cantrip:die",
- *                "using a 3rd- or 4th-level spell slot, the damage increases to 3d8" → "steps:3=1d8" (from a 2d8 base);
+ *                "using a 4th- or 5th-level spell slot, the damage increases to 5d4" → "steps:4=2d4" (from a 3d4 base);
  *                a healing spell's flat step too: "the healing increases by 10 for each slot level above 6th" → "10"
  *
  * Added 2026-12-18 (A4): fields set only where the text gives them, absent otherwise, so a
@@ -33,11 +33,14 @@
  *   saveEffect          "half as much damage on a successful one" → "half";
  *                       "must succeed on a … saving throw or take 1d8 radiant damage",
  *                       "On a failed save, the target takes 10d6 + 40 force damage" (and no half) → "none";
- *                       only with saveAbility. Absent keeps today's reading: half on a success.
+ *                       only with saveAbility. Absent keeps today's reading: half on a success. No "none" where an amount
+ *                       not hung on a failed save is named before those words: it is dealt whatever the save says.
  *
  * Added 2026-12-25 (7-B), absent where the text does not say so:
  *
- *   noCastDamage  the damage or healing is no part of casting: a rider on an attack, retaliation, a later action or turn
+ *   noCastDamage  the damage or healing is no part of casting: a rider on an attack, retaliation, a later action or turn;
+ *                 absent where an amount is named before the words that say so (in doubt it rolls with the cast),
+ *                 except for a weapon the spell makes
  *   damageAddsUp  "takes 4d6 fire damage and 4d6 radiant damage": several entries, one sum
  *   scaledDamage  which of several entries higherLevel grows: "the cold damage increases" → "cold",
  *                 "the damage increases" → "all"
@@ -89,9 +92,9 @@ const HEAL_FLAT = new RegExp(String.raw`\b${HEAL_VERB}\s+(\d+)\s+hit\s+points\b`
 const HEAL_PER_SLOT = /(?:healing|amount\s+of\s+healing)\s+increases?\s+by\s+(\d+)\s+for\s+(each|every\s+two)\s+(?:spell\s+)?slot\s+levels?\s+above/i;
 const CANTRIP = new RegExp(String.raw`increases\s+by\s+(${DICE})\s+when\s+you\s+reach\s+(?:certain\s+levels:\s*)?(?:5th\s+level|levels?\s+5\b)`, 'i');
 const CANTRIP_DIE = /\bincreases\s+by\s+one\s+die\s+when\s+you\s+reach\s+5th\s+level/i;
-// A cantrip that names the total instead of the step: "At 5th level, … increases to 2d8" (a modifier added to it is no die more).
+// A cantrip that names the total instead of the step: "At 5th level, … increases to 2d4" (a modifier added to it is no die more).
 const CANTRIP_TOTAL = /\bat\s+5th\s+level,[^.]*?\bincreases\s+to\s+(\d+)d(\d+)(?!\d|\s*\+)/i;
-// Uneven slot steps, each a total: "using a 5th- or 6th-level spell slot, the damage increases to 4d8".
+// Uneven slot steps, each a total: "using a 6th- or 7th-level spell slot, the damage increases to 6d4".
 const SLOT_TOTAL = /\b(\d)(?:st|nd|rd|th)\b[^.]{0,40}?\b(?:spell\s+slot|level\s+or\s+higher),\s+the\s+damage\s+increases\s+to\s+(\d+)d(\d+)/gi;
 // Projectiles: "You create three glowing darts of magical force", "You create three rays of fire"; per slot, "one more dart", "one additional ray".
 const COUNT_WORDS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
@@ -108,7 +111,7 @@ const HP_POOL = /\broll\s+(\d+d\d+)\s*[;,]\s*the\s+total\s+is\s+how\s+many\s+hit
 // A success halves: "or half as much damage on a successful one", "On a successful save, the creature takes half as much damage", "takes half damage".
 const SAVE_HALF = /\bhalf\s+(?:as\s+much\s+)?damage\b[^.]*\bsuccessful\b|\bsuccessful\s+(?:save|one|saving\s+throw)\b[^.]*\bhalf\s+(?:as\s+much\s+)?damage\b/i;
 // A success takes nothing: the damage is named only for a failure.
-// "or be restrained … While restrained, it takes" / "or be covered in acid … A creature covered … takes": damage for those who failed.
+// "or be <marked> … While <marked>, it takes" / "… A creature <marked> … takes": damage for those who failed.
 const ONLY_THE_FAILED = String.raw`\bsaving\s+throw\s+or\s+be\s+([a-z]+ed)\b[\s\S]*?\b(?:while|a\s+creature)\s+\1\b[^.]*?\btakes?\s+${DICE}`;
 const SAVE_NONE = new RegExp([
   String.raw`\bsucceed\s+on\s+an?\s+(?:${ABILITY})\s+saving\s+throw,?\s+or\s+(?:it\s+takes|take|be\s+[^.]*?\band\s+(?:then\s+)?takes?)\s+${DICE}\s+(?:points\s+of\s+)?(?:${DAMAGE_TYPES})\s+damage\b`,
@@ -117,15 +120,15 @@ const SAVE_NONE = new RegExp([
   ONLY_THE_FAILED,
 ].join('|'), 'i');
 // Damage or healing that casting does not roll.
+const HARMS_OR_HEALS = String.raw`(?:attack|strike|deal|exhale|breathe|restore|regain|heal)`;
 const NOT_ON_CAST = new RegExp([
   // A rider on attacks to come.
   String.raw`\bthe\s+(?:next|first)\s+time\s+you\s+(?:hit|make)\b`,
+  String.raw`\byour\s+next\s+(?:melee\s+|ranged\s+)?weapon\s+attack\b`,
   String.raw`\b(?:your\s+(?:melee\s+)?weapon\s+attacks|weapon\s+attacks\s+made\s+with\s+it|you|that\s+attack)\s+deals?\s+an\s+extra\b`,
   String.raw`\bdeals\s+an\s+extra\s+${DICE}[^.]*\bwhen\s+it\s+hits\b`,
   String.raw`\bwhen\s+(?:you\s+hit\s+a\s+(?:target|creature)|a\s+target\s+is\s+hit)\b[^.]*\bweapon\s+attack\b[^.]*\btakes?\s+an\s+extra\b`,
   String.raw`\bmake\s+a\s+melee\s+attack\s+with\s+(?:a\s+weapon|it)\b`,
-  // A weapon the spell makes.
-  String.raw`\b(?:finesse|light|thrown)\b[^.]*\bpropert(?:y|ies)\b`,
   // Retaliation, a trap, a price, a form, an illusion's later harm, a creature's own bite.
   String.raw`\b(?:whenever|when|if)\s+a\s+creature\b[^.]*\bhits\s+you\s+with\s+an?\s+(?:melee\s+)?attack\b`,
   String.raw`\bwhenever\s+a\s+creature\s+other\s+than\s+you\s+comes\s+within\b`,
@@ -136,10 +139,17 @@ const NOT_ON_CAST = new RegExp([
   // Healing each time someone enters.
   String.raw`\buntil\s+the\s+spell\s+ends,\s+whenever\b[^.]*\bmoves\s+into\b`,
   ONLY_THE_FAILED,
+  // A later action that attacks, breathes or heals. Moving an area or dismissing it is none (Flaming Sphere).
+  String.raw`\byou\s+can\s+use\s+(?:an|a|your)\s+(?:bonus\s+)?action\s+to\s+(?:send|drain|exhale|breathe|make\s+(?:a|an|another)\s+(?:[a-z]+\s+){0,2}attack|create\s+a\b[^.]*?\b(?:cone|cube|line)|cause\b[^.]*?\bto\s+${HARMS_OR_HEALS})\b`,
+  String.raw`\byou\s+can\s+cause\s+(?:it|the\s+[a-z]+)\s+to\s+${HARMS_OR_HEALS}\b`,
+  String.raw`\bcan\s+use\s+(?:an|its)\s+action\s+to\s+(?:exhale|breathe)\b`,
 ].join('|'), 'i');
-// A later action's damage ("you can use a bonus action to …", "you can cause it to"), where no damage is named before it.
-// Moving an area is no such action: its damage is rolled with the cast (Flaming Sphere).
-const LATER_ACTION = /\byou\s+can\s+use\s+(?:an|a|your)\s+(?:bonus\s+)?action\s+to\s+(?!move\b)|\bcan\s+use\s+(?:an|its)\s+action\s+to\s+(?:exhale|breathe)\b|\byou\s+can\s+cause\s+(?:it|the\s+[a-z]+)\s+to\b/i;
+// A weapon the spell makes: rolled with its attacks, wherever the text names the damage.
+const WEAPON_MADE = /\b(?:finesse|light|thrown)\s+propert(?:y|ies)\b/i;
+// An amount named before the words that take damage away (no roll with the cast, nothing on a passed save) is dealt all the same.
+// For the save, one whose own sentence hangs it on a failed one does not count (a summary in front of the full text).
+const IF_FAILED = /\bon\s+a\s+(?:failed\s+(?:[a-z]+\s+)?(?:save|saving\s+throw)|failure)\b|\bsucceed\s+on\s+an?\s+[a-z]+\s+(?:save|saving\s+throw),?\s+or\b/i;
+const AMOUNT = /\d+d\d+|\d+\s+hit\s+points\b/i;
 const ONE_SUM = new RegExp(String.raw`\btakes?\s+${DICE}\s+(?:${DAMAGE_TYPES})\s+damage\s+and\s+${DICE}\s+(?:${DAMAGE_TYPES})\s+damage\b`, 'i');
 const SCALED_ALL = /\bthe\s+damage\s+(?:\(both\s+initial\s+and\s+later\)\s+)?increases\b|\bboth\s+types\s+of\s+damage\s+increase|\bdamage\s+for\s+(?:both|each\s+of\s+its)\s+effects\b|\bspell['’]s\s+damage\s+increases\b/i;
 const SCALED_TYPE = new RegExp(String.raw`\b(${DAMAGE_TYPES})\s+damage\s+(?:or\s+the\s+(${DAMAGE_TYPES})\s+damage\s+(?:\(your\s+choice\)\s+)?)?increases\b`, 'i');
@@ -227,9 +237,9 @@ export function parseSpellMechanics(description: string, higherLevelText?: strin
   const pool = HP_POOL.exec(body);
   if (pool) read.hpPool = pool[1].toLowerCase();
   if (damages.length || delayedDamage || healing) {
-    const firstDice = body.search(/\d+d\d+/);
-    const later = LATER_ACTION.exec(body);
-    if (NOT_ON_CAST.test(body) || (later && later.index < firstDice)) read.noCastDamage = true;
+    const at = body.search(NOT_ON_CAST);
+    const amount = body.search(AMOUNT);
+    if (WEAPON_MADE.test(body) || (at >= 0 && (amount < 0 || at <= amount))) read.noCastDamage = true;
   }
   if (damages.length > 1) {
     if (ONE_SUM.test(body)) read.damageAddsUp = true;
@@ -239,7 +249,11 @@ export function parseSpellMechanics(description: string, higherLevelText?: strin
   }
   if (read.saveAbility) {
     if (SAVE_HALF.test(body)) read.saveEffect = 'half';
-    else if (SAVE_NONE.test(body)) read.saveEffect = 'none';
+    else {
+      const at = body.search(SAVE_NONE);
+      const regardless = body.slice(0, at).split(/(?<=[.!?])\s+/).some((sentence) => AMOUNT.test(sentence) && !IF_FAILED.test(sentence));
+      if (at >= 0 && !regardless) read.saveEffect = 'none';
+    }
   }
   return read;
 }
