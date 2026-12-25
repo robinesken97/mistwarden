@@ -139,6 +139,13 @@
 .pp-block {
   display: flow-root;
 }
+/* Margins do not collapse from one block into the next: a text's gap stands above the next text, not above a head. */
+.pp-block > p:first-child {
+  margin-top: 1.5mm;
+}
+.pp-block > p:last-child {
+  margin-bottom: 0;
+}
 /* Framed pages are narrower: seven tiles stay in one row, so that page one holds on one sheet. */
 .pp-framed .pp-tiles:has(> :nth-child(7)) {
   grid-template-columns: repeat(7, 1fr);
