@@ -160,7 +160,7 @@ import { creatureTypeOf } from './areaTriggers';
 import { answeredOnce, type Repeated } from './answeredOnce';
 import { typedRefusal } from './typedRolls';
 import type { TypedRoll } from '../validators/typedRoll';
-import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
+import { applyEffect, campaignEffectsMode, drawnFor, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
 import { say } from './featureTurn';
@@ -722,8 +722,12 @@ type EventRoller = Omit<Asked, 'seen'>;
 /** What of a cast's options touches its dice. */
 type CastDice = Partial<Pick<Casting, 'empowered' | 'overchannel'>>;
 
-/** Check who asks: the map they may read, an actor they control (the GM any), targets they are sent (the GM any). */
-async function checkAsker(member: CombatMember, request: CombatRequest): Promise<CombatOutcomeOf<Asked & { named: Token[] }>> {
+/**
+ * Check who asks: the map they may read, an actor they control (the GM any), targets drawn for them: sent, and not under the
+ * manual fog (the GM any, and anyone their own). A target the server named to them on a reaction's card stays one, though it
+ * walked into the fog: `offered` for the card's own attack, and the mover of an opportunity attack still to make.
+ */
+async function checkAsker(member: CombatMember, request: CombatRequest, offered = false): Promise<CombatOutcomeOf<Asked & { named: Token[] }>> {
   const table = await tableMap(member.campaignId, request.mapId);
   if (!table || !canReadMap(member.role, table.map.id, table.map.campaign.currentMapId)) return refuse('Map not found');
   const gm = member.role === 'GM';
@@ -738,7 +742,9 @@ async function checkAsker(member: CombatMember, request: CombatRequest): Promise
   if (actor && !canControlToken(member.role, actor.controlledBy, member.userId)) return refuse('Only the creature\'s player or the DM can act with it');
   if (!gm && request.kind === 'save' && (request.dc !== undefined || request.onSuccess !== undefined)) return refuse('Only the DM sets a DC or what a passed save does');
   const ids = request.kind === 'attack' ? [request.targetTokenId] : request.targetTokenIds;
-  const named = ids.map(find);
+  const drawn = gm || offered ? () => true : await drawnFor(member, seen);
+  const mover = actorId === null ? undefined : opportunityOf(member.campaignId, actorId)?.moverId;
+  const named = ids.map((id) => (id === mover || drawn(id) ? find(id) : undefined));
   if (named.some((t) => !t)) return refuse(NOT_FOUND);
   return { ok: true, member, table, actor, named: named as Token[], seen };
 }
@@ -836,7 +842,7 @@ interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 
 /** Resolve an attack or a save request: refused, or the event as stored (the asker's ack carries only its id and group). */
 async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequest & TurnFields, asReaction?: AsReaction): Promise<RequestAnswer> {
   let request = sent;
-  const checked = await checkAsker(member, request);
+  const checked = await checkAsker(member, request, !!asReaction);
   if (!checked.ok) return checked;
   const { table, actor } = checked;
   const campaignId = member.campaignId;

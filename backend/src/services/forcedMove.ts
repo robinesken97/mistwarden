@@ -64,7 +64,7 @@ import { tableRulesOf } from '../utils/rules/tableRules';
 import { frameOf } from './areaZones';
 import { broadcastMapData, type Token } from '../websocket/shared';
 import { sendSystemMessage } from '../websocket/utils';
-import { nameKept, seenBy, type Seen } from './effects';
+import { drawnFor, mayName, nameKept, seenBy, type Seen } from './effects';
 import type { NamedTo } from './dice';
 import type { RollAudience } from '../utils/logVisibility';
 import type { ForcedMoveRequest } from '../validators/movement';
@@ -189,10 +189,11 @@ const STOPPED_WORDS: Record<Exclude<PushStop, null | 'early'>, string> = {
   edge: 'the edge of the map', wall: 'a wall', creature: 'another creature', origin: 'where it was pulled to',
 };
 
-/** Whether this member is sent the token on the table's map (seenBy): the GM always. */
+/** Whether this member is sent the token on the table's map (seenBy) and has it drawn (not under the manual fog): the GM always. */
 export async function memberSees(campaignId: string, member: { userId: string; role?: string }, tokenId: string): Promise<boolean> {
   if (member.role === 'GM') return true;
-  return (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId)?.tokenIds.has(tokenId) ?? false;
+  const seen = (await seenBy(campaignId, [{ userId: member.userId, role: member.role ?? 'SPECTATOR' }])).get(member.userId);
+  return seen?.tokenIds.has(tokenId) === true && (await drawnFor({ campaignId, userId: member.userId }, seen))(tokenId);
 }
 
 /** Whether this member is sent the token at all, as a shape if it is obscured (seenBy `sent`, the rule combatEvents.ts finds tokens by): the GM always. */
@@ -223,9 +224,11 @@ export function sightAudience(sight: { full: string[]; unnamed: string[]; shape:
 export const sightNamed = (sight: { full: string[]; unnamed: string[] } | null): NamedTo | undefined =>
   (sight && sight.unnamed.length > 0 ? { list: sight.full.filter((id) => !sight.unnamed.includes(id)), all: false } : undefined);
 
-/** Whether every player of the campaign, connected or not, is sent the token on the table's map: a stored chat line is read later too. */
+/** Whether every player of the campaign, connected or not, is sent the token on the table's map and has it drawn: a stored chat line is read later too. */
 export async function everyPlayerSees(campaignId: string, tokenId: string): Promise<boolean> {
-  return (await playersSeeing(campaignId, tokenId)).every;
+  const { every, seen } = await playersSeeing(campaignId, tokenId);
+  if (!every) return false;
+  return (await Promise.all([...seen].map(async ([userId, s]) => (await drawnFor({ campaignId, userId }, s))(tokenId)))).every(Boolean);
 }
 
 /** A walk as a reader is sent it: no blocker, and a creature the reader is not sent stops it `'early'`. */
@@ -245,8 +248,9 @@ export async function forceMove(io: Server, actor: EconomyActor, data: ForcedMov
   if (isHexGrid(map)) return refuse('Forced movement is counted on square grids: move the token by hand on a hex map');
   const tokens = readTokens(map.tokens);
   const token = tokens.find((t) => t.id === data.tokenId);
-  // A token the player is not sent (hidden, or out of their sight on a lit map) is one that is not there: no preview, no push.
-  if (!token || (!gm && (token.visible === false || !(await memberSent(actor.campaignId, actor, token.id))))) return refuse('Token not found');
+  // A token the player is not sent (hidden, or out of their sight on a lit map) or not drawn (the manual fog) is one that is not there: no preview, no push.
+  const nameable = await mayName(actor, data.tokenId);
+  if (!token || !nameable) return refuse('Token not found');
   if (!(await canActOnTokenPlane(actor.role, token, actor.campaignId, actor.userId))) return refuse('You cannot interact with spirit layer tokens');
   const source = data.fromTokenId ? tokens.find((t) => t.id === data.fromTokenId) : undefined;
   if (data.fromTokenId && (!source || (!gm && source.visible === false))) return refuse('The creature it is pushed from is not on this map');

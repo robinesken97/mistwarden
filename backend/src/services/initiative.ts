@@ -18,6 +18,7 @@
  */
 
 import { createHash, randomUUID } from 'crypto';
+import { Prisma } from '@prisma/client';
 import { Server } from 'socket.io';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { prisma } from '../config/database';
@@ -34,6 +35,7 @@ import { readEffects } from '../utils/rules/effects/model';
 import { collectSheetFeatures } from '../utils/featureEntries';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
+import { formOfToken } from '../utils/creatureState';
 import { withMapsLocked } from '../utils/mapTokens';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { withMagicalDarkness } from './areaZones';
@@ -78,7 +80,7 @@ import { onCreatureCombatStart } from './creatureCombat';
 import { clearSurpriseAfterTurn, promptSurprise } from './surprise';
 import { clearStealth } from './stealth';
 import { budgetsOf } from './movement';
-import { sheetHpRule, sheetIdsSentTo, sheetReadByAll } from './sheetHp';
+import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
@@ -135,6 +137,26 @@ function tokensForOrder(map: MapTokenSight | undefined, role: string, spiritVisi
   const forRole = filterTokensByRole(readTokens(map.tokens), role, spiritVisible, userId, sheetIdSent);
   const sent = new Set(tokensSentTo(map, role, spiritVisible, userId).map((t) => t.id));
   return forRole.map((t) => (sent.has(t.id) ? t : { ...t, characterId: null }));
+}
+
+/**
+ * The forms among these combatants, as `reader` may know them. A character's goes with its sheet read whole, as
+ * `character.form.started` names it (services/transform.ts), and only where the order names them that character. A
+ * creature's is the DM's alone (utils/creatureForms.ts).
+ */
+async function formsIn(campaignId: string, state: CombatState, readers: readonly Recipient[]): Promise<(reader: Recipient, tokens: CombatantSource[]) => CombatantSource[]> {
+  const ids = [...new Set(state.combatants.flatMap((c) => c.characterId ?? []))];
+  // The name alone: a sheet may be large, and the order is sent often.
+  const rows = ids.length === 0 ? [] : await prisma.$queryRaw<Array<{ id: string; userId: string; npc: boolean | null; form: string }>>`
+    SELECT id, "userId", npc, data #>> '{hp,form,name}' AS form FROM "Character"
+    WHERE id IN (${Prisma.join(ids)}) AND "campaignId" = ${campaignId} AND data #>> '{hp,form,name}' IS NOT NULL`;
+  const whole = rows.length === 0 ? null : (await sheetReadRule(campaignId, rows, readers)).whole;
+  const formOf = (reader: Recipient, token: CombatantSource): string | undefined => {
+    if (!token.characterId) return reader.role === 'GM' ? formOfToken(token)?.name : undefined;
+    const row = rows.find((r) => r.id === token.characterId);
+    return row && whole!(reader, row) ? row.form : undefined;
+  };
+  return (reader, tokens) => tokens.map((token) => ({ ...token, form: formOf(reader, token) }));
 }
 
 /** Campaigns with a send started and not yet made: one that is overtaken leaves what it had to say to the send that overtook it, a `changed` one too. */
@@ -226,10 +248,10 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const playerIds = recipients.filter((r) => r.role !== 'GM' && r.userId).map((r) => r.userId as string);
   const spiritVisibility = await getSpiritVisibilityBatch(campaignId, playerIds);
   const budgets = await budgetsOf(campaignId, state, tokens, campaign);
+  const withForms = await formsIn(campaignId, state, recipients);
   if (overtaken()) return;
   const byId = (list: CombatantSource[]) => new Map(list.map((t) => [t.id, t]));
 
-  const forGM = byId(tokens);
   // That the acting creature's death save is made this turn is one of its sheet's death saves: a player hears it only where
   // they may read those (services/sheetHp.ts).
   const savedNow = deathSaveRolledNow(campaignId);
@@ -245,13 +267,13 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      send(r, projectCombatState(state, forGM, true, deathSaveRolledNow(campaignId), undefined, budgets, owedSaves));
+      send(r, projectCombatState(state, byId(withForms(r, tokens)), true, deathSaveRolledNow(campaignId), undefined, budgets, owedSaves));
       continue;
     }
     if (!r.userId) continue;
     const forRole = tokensForOrder(shown, r.role ?? 'PLAYER', spiritVisibility.get(r.userId) ?? false, r.userId, sheetIdsOf(r));
     const own = r.role === 'SPECTATOR' ? [] : owners.filter((c) => c.userId === r.userId).map((c) => c.id);
-    send(r, projectCombatState(state, byId(forRole), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
+    send(r, projectCombatState(state, byId(withForms(r, forRole)), false, savedNow && !!acting && !!mayHearSave?.(r, acting), r.userId, budgets, own));
   }
   if (!only && !changed?.priming) owedToAll.delete(campaignId);
 }

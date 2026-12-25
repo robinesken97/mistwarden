@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import PassTime from '@/components/campaign/PassTime';
 import TravelDay, { newTravelDay, TravelOutcome, type TravelDraft } from '@/components/campaign/TravelDay';
+import { AuthContext } from '@/contexts/AuthContext';
 import { CampaignContext } from '@/contexts/CampaignContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import api from '@/services/api';
@@ -83,7 +84,7 @@ export default function Travel({ state }: { state: string }) {
   return (
     <CampaignContext.Provider value={CAMPAIGN}>
       <WebSocketContext.Provider value={SOCKET}>
-        {state === 'menu' ? <PassTime open rules={{}} onClose={nothing} />
+        {state === 'menu' ? <AuthContext.Provider value={{ user: { id: 'me' } } as never}><PassTime open rules={{}} onClose={nothing} /></AuthContext.Provider>
           : ['confirm', 'done', 'hand', 'nocheck'].includes(state)
             ? <TravelOutcome campaignId="dev-travel" applied={APPLIED()} request={REQUEST} preview={previewOf(REQUEST)} after={{ passTime: true, announce: true }} checkRefused={state === 'nocheck' ? 'No answer from the server.' : null} onAsk={async () => null} onUnsure={nothing} onClose={nothing} />
             : <Window state={state} />}
