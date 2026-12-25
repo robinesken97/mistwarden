@@ -252,6 +252,7 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   let reading = readScroll(input);
   let check: { total: number; dc: number } | undefined;
   if (reading.outcome === 'check') {
+    if (data.byHand && !data.typed) return { ok: true, ...reading, spell: spellName, level, usedUp: false, ...warning };
     const dc = reading.dc;
     const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
     // Filed as the page files its rolls. The GM's from a sheet not everybody reads (an NPC's: the spell and the DC are the

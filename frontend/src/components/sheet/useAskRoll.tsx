@@ -13,6 +13,7 @@ import DiceTerm from '@/components/ui/DiceTerm';
 import { NUMBER_BOX } from '@/components/campaign/npcEditor/shared';
 import { cn } from '@/utils/cn';
 import { choiceSymbol } from '@/utils/optionIcons';
+import type { TypedRoll } from '@/types';
 import { dieForExpression } from '@/utils/rollFormula';
 
 /** Whose roll it is: the window's title and its own symbol, never a die for it. */
@@ -28,6 +29,8 @@ interface Question {
   expression?: string;
   /** How many numbers are asked. */
   count: number;
+  /** The app does not know the bonus: the player types the whole total. */
+  whole?: boolean;
   answer: (values: number[] | null) => void;
 }
 
@@ -79,6 +82,19 @@ export function useAskRoll() {
     // A flat number has nothing to roll.
     !/d\d/i.test(expression) && Number.isFinite(Number(expression)) ? Promise.resolve(Number(expression))
       : ask({ title: purpose || 'Your roll', ...look, expression, count: 1 }).then((values) => (values ? values[0]! + diceToType(expression).flat : null)), [ask]);
+  /**
+   * A d20 roll the server takes as typed (save, scroll check, initiative): the app adds the bonus and says the d20's own 1 or 20
+   * where it can tell it (one d20, no other dice). `expression` null: the bonus is not known here, so the total is typed.
+   */
+  const typedRoll = useCallback((expression: string | null, purpose: string, look: AskLook) =>
+    ask({ title: purpose, ...look, expression: expression ?? '1d20', count: 1, whole: expression === null }).then((values): TypedRoll | null => {
+      if (!values) return null;
+      const shown = values[0]!;
+      if (expression === null) return { total: shown };
+      const total = shown + diceToType(expression).flat;
+      const alone = /^(1d20|2d20k[hl]1)([+-]\d+)*$/i.test(expression.replace(/\s+/g, ''));
+      return { total, ...(alone && (shown === 1 || shown === 20) && { natural: shown }) };
+    }), [ask]);
   const dice = useCallback((count: number) => ask({ title: 'Foretold rolls', icon: <SymbolGlyph src={choiceSymbol('wizard').src} />, count }), [ask]);
 
   const close = (values: number[] | null) => {
@@ -86,7 +102,8 @@ export function useAskRoll() {
     open.current = null;
     setQuestion(null);
   };
-  const toType = question?.expression ? diceToType(question.expression) : null;
+  const toType = question?.whole ? { low: -20, high: 99, note: 'Roll the d20 and type the total with your bonus.' }
+    : question?.expression ? diceToType(question.expression) : null;
   const values = typed.map((text) => read(text, toType?.low ?? 1, toType?.high ?? 20));
   const complete = values.every((v) => v !== null);
 
@@ -129,5 +146,5 @@ export function useAskRoll() {
     </Modal>
   );
 
-  return { total, dice, dialog };
+  return { total, typedRoll, dice, dialog };
 }

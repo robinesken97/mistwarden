@@ -319,7 +319,7 @@ describe('what a hit may use, and only a hit', () => {
     const view = draw();
     view.rerender(<Sheet realDice />);
     await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
-    sheet.now = { ...lastSlot(expended + 1), riderUses: [{ id: spent[0].id, name: 'Divine Smite', spend: 1 }] } as FifthEditionCharacterData;
+    sheet.now = { ...lastSlot(expended + 1), riderUses: [{ id: spent[0].id, name: 'Divine Smite' }] } as FifthEditionCharacterData;
     view.rerender(<Sheet />);
     spent.length = 0;
     await attackOrc();

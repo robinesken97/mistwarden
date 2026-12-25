@@ -4,7 +4,7 @@
  * says with and without the DC, a refusal leaves it open, a reload's re-send does not bring an answered one back; the GM sees who waits, rolls for
  * one, resolves, applies once, puts a card away, and is told what was not set.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -16,6 +16,10 @@ import type { Token } from '@/types';
 import type { CampaignAutomation } from '@/types/librarySources';
 import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import { CombatSavePrompts, GmCombatCards } from '../CombatPrompts';
+
+/** The sheet of a saving character, where a test gives the orc one. */
+const sheetOf = vi.hoisted(() => ({ now: undefined as unknown }));
+vi.mock('@/hooks/useSheetOf', () => ({ useSheetOf: () => sheetOf.now }));
 
 const ok = { ok: true as const };
 const socket = {
@@ -49,7 +53,7 @@ const held = (stage: 'resolved' | 'applied', status: 'proposed' | 'applied') => 
 });
 
 const show = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TableNoticeHost />{ui}</ToastProvider></QueryClientProvider>);
-const player = (automation: CampaignAutomation = {}, onRefused?: (e: string) => void, realDice?: boolean) => show(<CombatSavePrompts socket={socket} automation={automation} onRefused={onRefused} realDice={realDice} />);
+const player = (automation: CampaignAutomation = {}, onRefused?: (e: string) => void) => show(<CombatSavePrompts socket={socket} automation={automation} onRefused={onRefused} />);
 const gm = (automation: CampaignAutomation = {}) => show(<GmCombatCards socket={socket} automation={automation} />);
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
@@ -110,19 +114,40 @@ describe('the player\'s save prompt', () => {
     expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'face', face: 17 });
   });
 
-  it('takes the whole total with the sheet\'s switch for real dice, only where the table rolls them', async () => {
-    store().promptArrived(PROMPT);
-    const { unmount } = player({ dice: 'app' }, undefined, true);
-    expect(screen.queryByRole('textbox')).toBeNull();
-    unmount();
-    player({ dice: 'table' }, undefined, true);
-    const field = screen.getByRole('textbox', { name: 'Total rolled by hand' });
-    await userEvent.type(field, '-21');
-    expect(button('Roll save')).toBeDisabled();
-    await userEvent.clear(field);
-    await userEvent.type(field, '23');
-    await userEvent.click(button('Save with 23'));
-    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 23 });
+  describe('with the character\'s switch for real dice', () => {
+    const asCharacter = (sheet: unknown) => {
+      sheetOf.now = sheet;
+      localStorage.setItem('sheet-view:c1', JSON.stringify({ realDice: true }));
+      useGameStore.setState({ tokens: { orc: { id: 'orc', name: 'Grak', characterId: 'c1' } as unknown as Token } });
+      store().promptArrived(PROMPT);
+    };
+    const roll = async (shown: string) => {
+      await userEvent.click(button('Roll save'));
+      await userEvent.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Total rolled' }), `${shown}{Enter}`);
+    };
+    afterEach(() => { sheetOf.now = undefined; localStorage.clear(); });
+
+    it.each(['app', 'table'] as const)('asks what the d20 shows and adds the bonus (dice in the %s)', async (dice) => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
+      player({ dice });
+      expect(screen.queryByRole('textbox')).toBeNull();
+      await roll('13');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 17 });
+    });
+
+    it('says the d20\'s own 1', async () => {
+      asCharacter({ savingThrows: { dexterity: { bonus: 4 } } });
+      player();
+      await roll('1');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 5, natural: 1 });
+    });
+
+    it('asks for the whole total where the sheet cannot be read', async () => {
+      asCharacter(undefined);
+      player();
+      await roll('23');
+      expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 23 });
+    });
   });
 
   it('a choice of ability starts on the best bonus and sends the picked one', async () => {

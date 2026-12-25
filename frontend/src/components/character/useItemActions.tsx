@@ -18,7 +18,8 @@ import type { RollMode } from '@/utils/rollModes';
 import type { Ability } from '@/utils/levelUp';
 import { lineText } from '@/utils/logLine';
 import { scrollSpellOf } from '@/utils/rules/itemUse';
-import { spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
+import { formatModifier, spellcastingAbilityKey, spellcastingAbilityModifier } from '@/utils/rules/fifthEdition';
+import type { AskLook } from '@/components/sheet/useAskRoll';
 import { withBestSpellAbility } from '@/utils/rules/spellAbility';
 import { fireAmmunition, seenRow } from '@/utils/sheetMechanics';
 import ItemCastResult, { type CastView } from './ItemCastResult';
@@ -30,9 +31,7 @@ export interface ItemActions {
   fire: (index: number, name: string) => void;
   /** What needs the server: absent without a joined table. */
   table?: {
-    read: (index: number, name: string, typed?: TypedRoll) => void;
-    /** The campaign rolls its dice at the table: a scroll's check may be typed. */
-    atTable?: boolean;
+    read: (index: number, name: string) => void;
     cast: (index: number, name: string, spell: string, spend?: boolean) => void;
     recover: () => void;
     /** Why there is no search for ammunition now, or null. */
@@ -56,8 +55,8 @@ interface Options {
   sheet: FifthEditionCharacterData;
   /** How the page files its rolls: the scroll's check is logged so (the server keeps an NPC's secret by itself). */
   filed?: { characterName?: string; tokenId?: string; mapId?: string; secret?: boolean };
-  /** The campaign rolls its dice at the table (its Dice rule). */
-  atTable?: boolean;
+  /** Real dice (useSheetView): asks for a scroll's check, so that the server rolls none. */
+  typedRoll?: (expression: string, purpose: string, look: AskLook) => Promise<TypedRoll | null>;
   /** The sheet's own roll, for the dice of a spell cast. */
   onRoll?: SheetRollHandler;
 }
@@ -65,19 +64,20 @@ interface Options {
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
 const charge = (n: number) => `${n} charge${n === 1 ? '' : 's'}`;
 
-export function useItemActions({ socket, characterId, campaignId, isGm, inFight, rollMode, move, say, reload, sheet, filed, atTable = false, onRoll }: Options): { items: ItemActions; dialog: ReactNode; open: boolean } {
+export function useItemActions({ socket, characterId, campaignId, isGm, inFight, rollMode, move, say, reload, sheet, filed, typedRoll, onRoll }: Options): { items: ItemActions; dialog: ReactNode; open: boolean } {
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const out = useRef(false);
 
   // One request: the answer in the dialog, or the server's refusal under the head it was asked with; then the sheet as the server holds it now.
-  const ask = <T,>(key: string, title: string, icon: LucideIcon, asked: CastView | undefined, request: () => Promise<ItemAck<T>>, told: (answer: Extract<ItemAck<T>, { ok: true }>) => { view?: CastView; lines: string[]; anyway?: () => void; log?: string }) =>
+  const ask = <T,>(key: string, title: string, icon: LucideIcon, asked: CastView | undefined, request: () => Promise<ItemAck<T> | null>, told: (answer: Extract<ItemAck<T>, { ok: true }>) => { view?: CastView; lines: string[]; anyway?: () => void; log?: string }) =>
     void (async () => {
       if (out.current) return;
       out.current = true;
       setBusy(key);
       try {
         const answer = await request();
+        if (!answer) return;
         if (!answer.ok) {
           setResult({ title, icon, view: asked, lines: [sentence(answer.error), ...(answer.local ? ['Check the inventory before you try again.'] : [])] });
           return;
@@ -97,12 +97,19 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
   const castingAbility = spellcastingAbilityKey(caster.spellcasting?.ability) as Ability | null;
   const head = (spell: string | null | undefined, level: number | null = null): CastView | undefined => (spell ? { spell, level, cast: false } : undefined);
 
-  const read = (index: number, name: string, typed?: TypedRoll, onClassList?: boolean): void => ask(
+  const read = (index: number, name: string, onClassList?: boolean): void => ask(
     `read ${index}`, name, ScrollText, head(scrollSpellOf(sheet.inventory?.[index] ?? { name })?.spell),
-    () => socket!.readScroll({ characterId, itemIndex: index, itemName: name, ...(rollMode !== 'normal' && { mode: rollMode }), ...(onClassList && { onClassList }), ...(typed && { typed }), ...(filed && { roll: filed }) }),
+    async () => {
+      const send = (more: { byHand?: boolean; typed?: TypedRoll }) => socket!.readScroll({ characterId, itemIndex: index, itemName: name, ...(rollMode !== 'normal' && { mode: rollMode }), ...(onClassList && { onClassList }), ...more, ...(filed && { roll: filed }) });
+      const answer = await send(typedRoll ? { byHand: true } : {});
+      if (!typedRoll || !answer.ok || answer.outcome !== 'check') return answer;
+      const d20 = rollMode === 'advantage' ? '2d20kh1' : rollMode === 'disadvantage' ? '2d20kl1' : '1d20';
+      const typed = await typedRoll(`${d20}${formatModifier(spellcastingAbilityModifier(caster))}`, `Reading check, DC ${answer.dc}`, { icon: ScrollText });
+      return typed && send({ typed });
+    },
     (a) => {
       // Stays in the pack: nothing to tell the table. The DM may rule the spell onto the list and read it (the server takes that word from the GM alone).
-      if (a.outcome === 'unintelligible') return { view: { spell: a.spell, level: null, cast: false, unreadable: true }, lines: [`${a.spell} is not on the reader's class list, so the scroll cannot be read. It is not used up.`], ...(isGm && { anyway: () => read(index, name, typed, true) }) };
+      if (a.outcome === 'unintelligible') return { view: { spell: a.spell, level: null, cast: false, unreadable: true }, lines: [`${a.spell} is not on the reader's class list, so the scroll cannot be read. It is not used up.`], ...(isGm && { anyway: () => read(index, name, true) }) };
       const check = a.check && { total: a.check.total, dc: a.check.dc, passed: a.outcome !== 'failed', ability: castingAbility };
       if (a.outcome === 'failed') return { view: { spell: a.spell, level: null, cast: false, check }, lines: [`${a.spell} is lost and the scroll is used up.`], log: lineText('uses', name, 'the check failed') };
       if (a.outcome !== 'cast') return { view: head(a.spell), lines: ['The scroll was not read.'] };
@@ -144,8 +151,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
     },
     ...(socket && campaignId && {
       table: {
-        read: (index, name, typed) => read(index, name, typed),
-        atTable,
+        read: (index, name) => read(index, name),
         cast,
         recover,
         noSearch: inFight && !isGm ? 'Search for it after the fight.' : null,

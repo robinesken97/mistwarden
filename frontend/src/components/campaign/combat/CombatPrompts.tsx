@@ -23,6 +23,8 @@ import { collectModifiers, npcStatValue } from '@/utils/rules/effects';
 import { ABILITY_LABELS, fifthEditionSaveBreakdown } from '@/utils/rules/fifthEdition';
 import type { CombatEventSent, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey } from '@/utils/rules/effects/model';
+import { rollDiceExpression, rollDiceTerms } from '@/utils/rules/effects/evaluate';
+import { useSheetView } from '@/components/sheet/useSheetView';
 
 /** What the cards send (services/socket.ts). */
 export interface CombatSocket {
@@ -32,27 +34,31 @@ export interface CombatSocket {
 }
 interface Props { socket: CombatSocket; automation: CampaignAutomation | null | undefined }
 
-/** A creature's save bonus as the server adds it (effectClock.ts saveRoller): its sheet or stat block with the effects on it; null where this member cannot tell (no sheet to read, a form). */
-function useSaveBonus(token: Token | undefined, characterId: string | null, tokenId: string): (ability: AbilityKey) => number | null {
+/** A creature's save bonus as the server adds it (effectClock.ts saveRoller): its sheet or stat block with the effects on it; null where this member cannot tell (no sheet to read, a form). `dice`: a sheet's added dice (Bless). */
+function useSaveBonus(token: Token | undefined, characterId: string | null, tokenId: string): { bonus: (ability: AbilityKey) => number | null; dice: (ability: AbilityKey) => string } {
   const sheet = useSheetOf(characterId);
   const effects = useEffectsOfToken({ id: tokenId, characterId });
   const applied = effects.filter((e) => !e.pending && !e.effect.off).map((e) => e.effect);
-  return (ability) => {
+  const dice = (ability: AbilityKey) => (sheet ? rollDiceExpression(rollDiceTerms([`save.${ability}`, 'save.all'], collectModifiers({ sheet, applied }), sheet)) : '');
+  const bonus = (ability: AbilityKey) => {
     if (characterId) {
       if (!sheet || (sheet.hp as { form?: unknown } | undefined)?.form) return null;
       return fifthEditionSaveBreakdown(sheet, ABILITY_LABELS[ability].toLowerCase(), collectModifiers({ sheet, applied })).total;
     }
     return token?.statBlock ? npcStatValue(token.statBlock, `save.${ability}`, collectModifiers({ applied }))?.value ?? null : null;
   };
+  return { bonus, dice };
 }
 
-function SavePrompt({ prompt, socket, atTable, realDice, onRefused }: { prompt: CombatSavePrompt; socket: CombatSocket; atTable: boolean; realDice: boolean; /** Where nothing listens to the socket's `error` (the play page). */ onRefused?: (error: string) => void }) {
+function SavePrompt({ prompt, socket, atTable, onRefused }: { prompt: CombatSavePrompt; socket: CombatSocket; atTable: boolean; /** Where nothing listens to the socket's `error` (the play page). */ onRefused?: (error: string) => void }) {
   const event = useCombatEvents((s) => s.events[prompt.eventId]) as CombatEventSent | undefined;
   const token = useGameStore((s) => s.tokens[prompt.tokenId]) as Token | undefined;
   const creature = event?.targets.find((t) => targetTokenId(t) === prompt.tokenId)?.creature;
   // The play page has no map: the event names the sheet.
   const characterId = token?.characterId ?? (creature && 'characterId' in creature ? creature.characterId : null) ?? null;
-  const bonusOf = useSaveBonus(token, characterId, prompt.tokenId);
+  const save = useSaveBonus(token, characterId, prompt.tokenId);
+  // The creature's own switch: a creature without a sheet has none.
+  const { realDice } = useSheetView(characterId ?? '');
   const [busy, setBusy] = useState(false);
   const answer = async (a: CombatSaveAnswer) => {
     setBusy(true);
@@ -65,16 +71,16 @@ function SavePrompt({ prompt, socket, atTable, realDice, onRefused }: { prompt: 
       if (/answered already|not yours to answer/.test(done.error)) useCombatEvents.getState().promptAnswered(a.eventId, a.tokenId);
     }
   };
-  return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={bonusOf} atTable={atTable} realDice={realDice} busy={busy} onAnswer={(a) => void answer(a)} />;
+  return <SavePromptCard prompt={prompt} event={event} token={token} bonusOf={save.bonus} diceOf={save.dice} atTable={atTable} realDice={!!characterId && realDice} busy={busy} onAnswer={(a) => void answer(a)} />;
 }
 
 /** The open save prompts of a player. Not for a GM, who is sent every one: theirs are the rows of SavesCard. */
-export function CombatSavePrompts({ socket, automation, realDice = false, onRefused }: Props & { /** The sheet's switch for real dice: a save's whole total may be typed. */ realDice?: boolean; onRefused?: (error: string) => void }) {
+export function CombatSavePrompts({ socket, automation, onRefused }: Props & { onRefused?: (error: string) => void }) {
   // One at a time: with several creatures in one Fireball the next comes up once this one is answered.
   const prompt = Object.values(useCombatEvents((s) => s.prompts))[0];
   if (!prompt) return null;
   return (
-    <TableNotice key={promptKey(prompt.eventId, prompt.tokenId)} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} realDice={realDice} onRefused={onRefused} /></TableNotice>
+    <TableNotice key={promptKey(prompt.eventId, prompt.tokenId)} data-save-prompt><SavePrompt prompt={prompt} socket={socket} atTable={automation?.dice === 'table'} onRefused={onRefused} /></TableNotice>
   );
 }
 

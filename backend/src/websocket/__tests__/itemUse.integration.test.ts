@@ -219,6 +219,8 @@ describe('the Spell Scroll', () => {
       const rolls = await prisma.diceRoll.count({ where: { campaignId } });
       for (const typed of [{ total: 100 }, { total: -21 }, { total: 12.5 }, { total: '15' }, { total: 15, natural: 7 }, {}]) expect(await cone(typed)).toMatchObject({ ok: false });
       expect((await cone({ total: 15 }, spectator)).ok).toBe(false);
+      // Real dice with no total yet: the server says which check is needed, rolls nothing and keeps the scroll.
+      expect(await call(player, 'item.scroll.read', { characterId: charId, itemIndex: await at('Spell Scroll (Cone of Cold)'), byHand: true })).toMatchObject({ ok: true, outcome: 'check', dc: 15, usedUp: false });
       expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(rolls);
       expect(await at('Spell Scroll (Cone of Cold)')).not.toBe(-1);
     });

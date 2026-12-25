@@ -35,7 +35,7 @@ import { cn } from '@/utils/cn';
 import { eventHead, eventWord, notSetOn, rowCreature } from '@/utils/combatEventRows';
 import { spellSymbol } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
-import { typedTotal } from '@/utils/typedTotal';
+import { useAskRoll } from '@/components/sheet/useAskRoll';
 import { formatModifier } from '@/utils/rules/fifthEdition';
 import type { CombatConsequence, CombatEventSent, CombatFollowUp, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { AbilityKey } from '@/utils/rules/effects/model';
@@ -80,17 +80,20 @@ export interface SavePromptCardProps {
   bonusOf: (ability: AbilityKey) => number | null;
   /** The campaign rolls its dice at the table: the d20 may be typed in (the server refuses one otherwise). */
   atTable: boolean;
-  /** The player rolls real dice (the sheet's switch): with `atTable` the whole total is typed in place of the d20. */
+  /** The creature's player rolls real dice (the sheet's switch): "Roll save" asks what the die shows, in every campaign. */
   realDice?: boolean;
+  /** Dice the server adds to this save (Bless), as terms after the bonus. */
+  diceOf?: (ability: AbilityKey) => string;
   busy?: boolean;
   onAnswer: (answer: CombatSaveAnswer) => void;
 }
 
-export function SavePromptCard({ prompt, event, token, bonusOf, atTable, realDice = false, busy = false, onAnswer }: SavePromptCardProps) {
+export function SavePromptCard({ prompt, event, token, bonusOf, diceOf, atTable, realDice = false, busy = false, onAnswer }: SavePromptCardProps) {
   const { eventId, tokenId, abilities } = prompt;
   const [entered, setTyped] = useState('');
+  const asked = useAskRoll();
   // The GM may switch the dice back to the app while the card is open: what was typed no longer counts.
-  const typed = atTable ? entered : '';
+  const typed = atTable && !realDice ? entered : '';
   const [picked, setPicked] = useState<AbilityKey | null>(null);
   // A choice of ability starts on the best bonus; while one is unknown none is named and the server takes the best.
   const known = abilities?.map((a) => [a, bonusOf(a)] as const) ?? [];
@@ -98,11 +101,15 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, realDic
   const choice = picked ?? best;
   const ability = abilities ? choice : prompt.ability;
   const bonus = ability ? bonusOf(ability) : null;
-  const total = realDice ? typedTotal(typed) : null;
   const face = Number(typed);
-  const valid = realDice ? total !== null : /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
+  const valid = /^\d{1,2}$/.test(typed) && face >= 1 && face <= 20;
   const withAbility = abilities && choice ? { ability: choice } : {};
-  const roll = () => onAnswer(total !== null ? { eventId, tokenId, choice: 'typed', total, ...withAbility } : typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility });
+  const byHand = async () => {
+    const expression = bonus === null ? null : `${prompt.disadvantage ? '2d20kl1' : '1d20'}${formatModifier(bonus)}${(ability && diceOf?.(ability)) || ''}`;
+    const rolled = await asked.typedRoll(expression, 'Saving throw', { icon: ShieldCheck });
+    if (rolled) onAnswer({ eventId, tokenId, choice: 'typed', ...rolled, ...withAbility });
+  };
+  const roll = () => (realDice ? void byHand() : onAnswer(typed ? { eventId, tokenId, choice: 'face', face, ...withAbility } : { eventId, tokenId, choice: 'roll', ...withAbility }));
   const cast = <>{WAND}<What>{prompt.spell}</What></>;
   const lead = prompt.by && prompt.spell ? <><Who>{prompt.by}</Who> casts {cast}{' at\u00a0you'}</>
     : prompt.by ? <><Who>{prompt.by}</Who> asks for a <What>saving throw</What></>
@@ -125,21 +132,20 @@ export function SavePromptCard({ prompt, event, token, bonusOf, atTable, realDic
           slots={[{ width: STATUS_SLOT, node: <span className="flex w-full justify-center"><span data-outcome="yours" className={cn('text-base leading-5 font-bold whitespace-nowrap text-warning-ink', CAP)}>Your save</span></span> }]}
         />
       )}
-      primary={{ label: typed && valid ? total !== null ? `Save with ${total}` : `Save with a ${face}` : 'Roll save', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
+      primary={{ label: typed && valid ? `Save with a ${face}` : 'Roll save', onClick: roll, disabled: busy || (typed !== '' && !valid) }}
       secondary={{ label: 'Let it fail', onClick: () => onAnswer({ eventId, tokenId, choice: 'fail' }), disabled: busy }}
       className={cn(PLACE, 'max-w-[28rem]')}
     >
-      {(abilities || atTable) && (
+      {asked.dialog}
+      {(abilities || (atTable && !realDice)) && (
         <>
           {abilities && (
             <ChoiceSegments label="Save with" value={choice} onChange={setPicked} disabled={busy} className={TRACK_SEG}
               options={known.map(([a, b]) => [a, b === null ? abilityCode(abilityOf(a)) : `${abilityCode(abilityOf(a))} ${formatModifier(b)}`] as const)} />
           )}
-          {atTable && (
+          {atTable && !realDice && (
             <HandRollField value={typed} onChange={setTyped} onEnter={() => { if (valid && !busy) roll(); }}
-              {...(realDice
-                ? { label: 'Total rolled by hand', placeholder: 'Total', maxLength: 3, hint: typed && !valid ? 'A whole number, -20 to 99.' : 'Real dice? Type the total with your bonus.' }
-                : { label: 'd20 rolled by hand', placeholder: 'd20', maxLength: 2, hint: typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.' })} />
+              label="d20 rolled by hand" placeholder="d20" maxLength={2} hint={typed && !valid ? 'A d20 shows 1 to 20.' : 'Real dice? Type the d20.'} />
           )}
         </>
       )}

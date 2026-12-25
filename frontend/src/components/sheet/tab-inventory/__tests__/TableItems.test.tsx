@@ -196,32 +196,6 @@ describe('gear used on somebody', () => {
   });
 });
 
-describe('a scroll\'s check rolled with real dice', () => {
-  const SCROLL = 'Spell Scroll (Fireball)';
-  const rows = [{ name: SCROLL, quantity: 1 }];
-  const reader = (atTable: boolean) => { const read = vi.fn(); return { read, live: fake({ items: { busy: null, fire: vi.fn(), table: { read, cast: vi.fn(), recover: vi.fn(), noSearch: null, atTable } } }) }; };
-  const field = () => screen.queryByRole('textbox', { name: `Check to read ${SCROLL}, rolled by hand` });
-
-  it('is typed beside Read where the sheet\'s switch is on and the campaign rolls at the table, and nowhere else', () => {
-    for (const [atTable, realDice] of [[true, false], [false, true]] as const) {
-      const { unmount } = show({ rows, live: reader(atTable).live, realDice });
-      open(SCROLL);
-      expect(field()).toBeNull();
-      unmount();
-    }
-    const { read, live } = reader(true);
-    show({ rows, live, realDice: true });
-    open(SCROLL);
-    fireEvent.change(field()!, { target: { value: '-' } });
-    expect(screen.getByRole('button', { name: `Read ${SCROLL}` })).toBeDisabled();
-    fireEvent.change(field()!, { target: { value: '17' } });
-    press(`Read ${SCROLL}`);
-    expect(read).toHaveBeenLastCalledWith(0, SCROLL, { total: 17 });
-    press(`Read ${SCROLL}`);
-    expect(read).toHaveBeenLastCalledWith(0, SCROLL);
-  });
-});
-
 describe('the owner\'s question', () => {
   it('may be asked of any item, so that it can be asked tells nothing', async () => {
     show();
