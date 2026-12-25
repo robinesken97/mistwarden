@@ -78,7 +78,7 @@ beforeAll(async () => {
     conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', ...extra,
   });
   mapId = (await prisma.map.create({ data: {
-    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([tok('tokA', { characterId: charA, controlledBy: p1Id, type: 'player' }), tok('tokB', { characterId: charB, controlledBy: p2Id, type: 'player' }), tok('gob')]),
   } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });

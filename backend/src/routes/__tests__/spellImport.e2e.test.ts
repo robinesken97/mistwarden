@@ -105,6 +105,12 @@ describe('POST /api/spells/import-markdown', () => {
     expect(await imported()).toEqual([]);
   });
 
+  it('warns of a spell without classes, and of no other', async () => {
+    const listed = spell(`Listed Frost ${run}`).replace('**Duration:** Instantaneous', '**Duration:** Instantaneous\n**Classes:** Wizard');
+    const res = await importFile(admin.agent, { dryRun: true, markdown: [spell(`Lone Frost ${run}`), listed].join('\n\n') });
+    expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings)).toEqual([["No classes: the spell is on no class's list"], []]);
+  });
+
   it('warns of a save whose result on the damage it did not read, and of no other', async () => {
     const asking = (name: string, result: string) => spell(name).replace('takes 3d6 cold damage.', `makes a Constitution saving throw${result}`);
     const res = await importFile(admin.agent, { dryRun: true, markdown: [

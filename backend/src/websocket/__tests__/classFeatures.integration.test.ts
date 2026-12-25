@@ -7,6 +7,8 @@
  * - Empty Body: Invisible for as long as it lasts.
  * - Stillness of Mind (`feature.heal`): one charm or fright a use, and nothing told of what the monk cannot see.
  * - Stroke of Luck (`dice.roll` with the feature's `hit`): a miss becomes a hit with its damage, once, also one a Shield made.
+ * - Divine Intervention (`feature.chance`): the roll, the use, the seven days after a success.
+ * - Patient Defense: Dodge as the bonus action. Land's Stride: advantage on a save against a spell's plants alone.
  * - Circle Spells: the land picked writes its spells as the library has them.
  *
  * Requires PostgreSQL at DATABASE_URL.
@@ -27,7 +29,7 @@ import type { CombatEvent } from '../../utils/rules/effects/combatEvent';
 import { changeChoice } from '../../services/characterChoices';
 import { onTurnChange } from '../../services/effectClock';
 import { settleIncapacitated } from '../../services/bindingConditions';
-import { clearState, setState } from '../initiativeState';
+import { clearState, getState, setState } from '../initiativeState';
 
 jest.setTimeout(40000);
 
@@ -86,7 +88,7 @@ beforeAll(async () => {
   const make = async (name: string) => (await prisma.character.create({ data: { userId: playerId, campaignId, name, gameSystem: 'FIFTH_EDITION', data: toJson(sheet('Fighter', 3)) } })).id;
   [heroId, friendId] = [await make('Vela'), await make('Tam')];
   await prisma.campaignMembership.createMany({ data: [{ userId: gmId, campaignId, role: 'GM', characterIds: [] }, { userId: playerId, campaignId, role: 'PLAYER', characterIds: [heroId, friendId] }] });
-  mapId = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 10, gridSize: 50, annotations: [], tokens: [] } })).id;
+  mapId = (await prisma.map.create({ data: { campaignId, name: 'Yard', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 30, height: 10, gridSize: 50, fogEnabled: false, annotations: [], tokens: [] } })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
   gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
@@ -245,6 +247,94 @@ describe('Stillness of Mind', () => {
     expect(await rowsOn(heroId)).toEqual([]);
     expect(seenByPlayer.join()).not.toMatch(/Whispering Idol/);
   });
+});
+
+describe('Divine Intervention', () => {
+  const NAME = 'Divine Intervention';
+  const cleric = (level: number, used = 0) => sheet('Cleric', level, { featuresAndTraits: [{ name: NAME, description: '', uses: { max: 1, used, recharge: 'long' } }] });
+  const pray = (socket = player, extra: Extra = {}) => call(socket, 'feature.chance', { requestId: randomUUID(), characterId: heroId, featureIndex: 0, featureName: NAME, ...extra }) as Promise<Answer & { success?: boolean; rolled?: number; atMost?: number; warning?: string }>;
+  const used = async () => (await stored()).featuresAndTraits[0].uses!.used;
+  const rolls = () => prisma.diceRoll.findMany({ where: { campaignId } });
+  /** The d100 shows this. */
+  const shows = (face: number) => jest.spyOn(Math, 'random').mockReturnValue((face - 0.5) / 100);
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('fails above the cleric level: used until the next long rest, and the log says so', async () => {
+    await store(cleric(10));
+    shows(11);
+    const answer = await pray();
+    jest.restoreAllMocks();
+    expect(answer).toEqual({ ok: true, success: false, rolled: 11, atMost: 10 });
+    expect([await used(), await rowsOn(heroId)]).toEqual([1, []]);
+    expect(await rolls()).toMatchObject([{ result: 11, label: NAME, purpose: `${NAME}, 10 or lower: no success` }]);
+    expect(await pray()).toEqual({ ok: false, error: `No uses of ${NAME} left` });
+    expect(await rolls()).toHaveLength(1);
+  });
+
+  it('succeeds at the cleric level, and rests seven days that a long rest does not end', async () => {
+    await store(cleric(10));
+    shows(10);
+    const id = randomUUID();
+    const answer = await pray(player, { requestId: id });
+    jest.restoreAllMocks();
+    expect(answer).toEqual({ ok: true, success: true, rolled: 10, atMost: 10 });
+    // The same request again: its first answer, no second roll.
+    expect(await pray(player, { requestId: id })).toEqual({ ...answer, repeated: true });
+    expect([await used(), (await rolls()).map((r) => r.purpose)]).toEqual([1, [`${NAME}, 10 or lower: success`]]);
+    expect(await rowsOn(heroId)).toMatchObject([{ remainingRounds: 7 * 14400, effect: { name: `${NAME}: used` } }]);
+    // A long rest gives the use back, the days go on.
+    await store(cleric(10));
+    expect(await call(gm, 'time.pass', { rest: 'long' })).toMatchObject({ ok: true });
+    expect(await pray()).toEqual({ ok: false, error: `${NAME} helped already: 7 days until it can be used again` });
+    expect(await pray(gm)).toMatchObject({ ok: true, warning: expect.stringContaining('7 days') });
+    for (let day = 0; day < 7; day += 1) expect(await call(gm, 'time.pass', { minutes: 1440 })).toMatchObject({ ok: true });
+    expect(await rowsOn(heroId)).toEqual([]);
+    await store(cleric(10));
+    expect(await pray()).toMatchObject({ ok: true });
+  });
+
+  it('takes the action in a fight, and spends one use however many ask at once', async () => {
+    await store(cleric(10));
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', combatants: [{ tokenId: 'hero', mapId, name: 'hero', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: heroId }] });
+    // The first succeeds, which takes longer to write than the others' failure: whoever is refused gives back no action another took.
+    shows(99).mockReturnValueOnce(0.005);
+    const all = await Promise.all(Array.from({ length: 5 }, () => pray()));
+    expect(all.filter((a) => a.ok)).toHaveLength(1);
+    expect([await used(), (await rolls()).length, getState(campaignId).combatants[0].economy?.action]).toEqual([1, 1, true]);
+  });
+
+  it('is nobody\'s below 10th level, nor another player\'s to use, and an NPC sheet\'s roll is the DM\'s alone', async () => {
+    await store(cleric(9));
+    expect(await pray()).toEqual({ ok: false, error: `${NAME} is not used by a roll` });
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Prior', npc: true, gameSystem: 'FIFTH_EDITION', data: toJson(cleric(10)) } });
+    expect(await pray(player, { characterId: npc.id })).toEqual({ ok: false, error: 'You can use the features of your own character only' });
+    seenByPlayer.length = 0;
+    expect(await pray(gm, { characterId: npc.id })).toMatchObject({ ok: true });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(await rolls()).toMatchObject([{ secret: true }]);
+    expect(seenByPlayer.join()).not.toMatch(/Divine Intervention|Prior/);
+  });
+});
+
+it('Patient Defense: Dodge takes the bonus action and leaves the action', async () => {
+  await store(sheet('Monk', 5));
+  setState(campaignId, { active: true, round: 1, currentTokenId: 'hero', combatants: [{ tokenId: 'hero', mapId, name: 'hero', imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId: heroId }] });
+  expect(await call(player, 'economy.use', { tokenId: 'hero', action: 'dodge', slot: 'bonus', ki: true })).toMatchObject({ ok: true, economy: { action: false, bonus: true } });
+  expect(await rowsOn(heroId)).toMatchObject([{ remainingRounds: 1, effect: { name: 'Dodging' } }]);
+});
+
+it("Land's Stride: advantage on the save against Entangle, not against another spell", async () => {
+  await store(sheet('Ranger', 8));
+  const against = async (name: string) => {
+    await prisma.diceRoll.deleteMany({ where: { campaignId } });
+    expect(await call(gm, 'combat.request', { kind: 'save', mapId, actorTokenId: 'orc', targetTokenIds: ['friend'], ability: 'str', dc: 12, spell: { name } })).toMatchObject({ ok: true });
+    return (await eventually(() => prisma.diceRoll.findMany({ where: { campaignId, kind: 'save' } }), (r) => r.length > 0))[0].expression;
+  };
+  // Tam's sheet, on a token no player holds, so that the server rolls at once.
+  await store(sheet('Ranger', 8), friendId);
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([tok('friend', 5, { characterId: friendId }), tok('orc', 2, { statBlock: { ac: 15 } })]) } });
+  expect(await against('Entangle')).toMatch(/^2d20kh1/);
+  expect(await against('Fireball')).toMatch(/^1d20/);
 });
 
 describe('Stroke of Luck', () => {

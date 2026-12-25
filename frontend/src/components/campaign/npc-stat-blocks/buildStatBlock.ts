@@ -16,6 +16,9 @@ import type { NpcStatBlock } from '@/types';
 
 export type NameDescription = { name: string; description: string };
 
+/** An entry's name as a stat block prints it before its text: with a full stop, unless it ends a sentence itself ("Lost, Friend?"). */
+export const runInName = (name: string): string => (/[.?!]$/.test(name) ? name : `${name}.`);
+
 /**
  * The subset of a stat block the creature editor form actually renders.
  * Anything absent from this interface is, by definition, carried over from the
