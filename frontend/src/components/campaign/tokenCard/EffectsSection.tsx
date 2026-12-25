@@ -8,9 +8,11 @@
 // players (a player is never sent it). In the card that stays open, two
 // fixed slots: Accept (a proposal, for the GM) or Hide (the GM's DM-only
 // switch), then End (Decline for a proposal), each where this viewer may.
+// A disease or a poison has the DM's next step under its line
+// (AfflictionSteps.tsx), and what the server said to it under the list.
 // ============================================
 
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useGameStore } from '@/stores/gameStore';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import type { EffectView } from '@/types/effects';
@@ -19,13 +21,15 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { effectLeft } from '@/utils/effectView';
 import { effectState } from '@/utils/tokenStates';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
-import { Block, BlockHeader } from '@/components/ui/Block';
+import { afflictionStep } from '@/constants/afflictions';
+import { Block, BlockHeader, Hint } from '@/components/ui/Block';
 import EffectRow, { type EffectRowAction } from '@/components/ui/EffectRow';
 import StatusPill from '@/components/ui/StatusPill';
 import { useAreasOnScreen } from '@/components/campaign/map/areasOnScreen';
 import { zoneRowParts } from '@/components/campaign/map/areaWords';
 import { KIND_RING } from '@/utils/spellKinds';
 import { StateDisc } from './stateTone';
+import AfflictionSteps, { type AfflictionSaid } from './AfflictionSteps';
 import type { TokenCardSlotProps } from './slotProps';
 import { usePending } from '@/hooks/usePending';
 
@@ -60,14 +64,18 @@ export interface EffectsSectionProps extends TokenCardSlotProps {
   onHide?: (id: string, hidden: boolean) => void;
 }
 
-export default function EffectsSection({ effects, interactive, onEnd, onAccept, onHide }: EffectsSectionProps) {
+export default function EffectsSection({ token, gmView, effects, interactive, onEnd, onAccept, onHide }: EffectsSectionProps) {
   // End, Decline and Accept wait for their answer, so a double click sends once.
   const inFlight = usePending();
   const tokens = useGameStore((s) => s.tokens);
   const areas = useAreasOnScreen((s) => s.areas);
   const memberships = useOptionalCampaign()?.campaign?.memberships;
   const controllerName = (id: string | null) => (id === null ? CAMPAIGN_ROLE_SHORT[CampaignRole.GM] : memberships?.find((m) => m.userId === id)?.user?.displayName ?? 'A player');
-  if (effects.length === 0) return null;
+  // The answer to a step, of the token it was taken on: it outlives the row, which a step replaces or ends.
+  const [said, setSaid] = useState<(AfflictionSaid & { tokenId: string }) | null>(null);
+  const answer = said?.tokenId === token.id ? said : null;
+  const note = answer && <Hint role={answer.refused ? 'alert' : 'status'} className={answer.refused && 'text-danger-ink'}>{answer.text}</Hint>;
+  if (effects.length === 0) return note && <Block>{note}</Block>;
   const shown = effects.slice(0, EFFECTS_SHOWN);
   // The hover card has no buttons; the open card one fixed slot per kind, so each lines up across the rows.
   const end = interactive && !!onEnd && shown.some((v) => v.canEnd);
@@ -93,6 +101,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
           const source = view.effect.source.name;
           // A zone or aura (p04, mock 14): whom it follows and what it does; it ends when the token leaves, so it has no End.
           const zone = view.effect.source.kind === 'area';
+          const step = gmView && interactive && !view.pending ? afflictionStep(view.effect.source.id) : null;
           return (
             <EffectRow
               key={view.id}
@@ -104,6 +113,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
                 : view.control && !view.pending ? controlParts(view, controllerName(view.control.controlledBy))
                 : [view.pending ? 'Waiting for the DM' : timeLeft(view), by, source !== view.effect.name ? source : undefined].filter((p): p is string => !!p)}
               chips={view.hidden ? <StatusPill size="md" tone="warn">Hidden</StatusPill> : undefined}
+              under={step && <AfflictionSteps id={view.id} name={view.effect.name} step={step} say={(words) => setSaid(words && { ...words, tokenId: token.id })} />}
               actions={actionsOf(view)}
               slotWidth={widths}
             />
@@ -111,6 +121,7 @@ export default function EffectsSection({ effects, interactive, onEnd, onAccept, 
         })}
         {effects.length > shown.length && <li className="border-t border-hairline py-2.5 text-[13px] leading-[18px] text-ink-muted">and {effects.length - shown.length} more</li>}
       </ul>
+      {note}
     </Block>
   );
 }

@@ -11,13 +11,14 @@
 import { useState } from 'react';
 import { assetDirectory } from '@/utils/assetUrl';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, Search, Upload } from 'lucide-react';
+import { Check, Image as ImageIcon, Search, Upload } from 'lucide-react';
 import { api } from '@/services/api';
 import type { Asset } from '@/types';
 import { AssetType, AssetScope } from '@/types';
 import AssetUploadModal from '@/components/assets/AssetUploadModal';
 import AssetGrid from '@/components/assets/AssetGrid';
 import { Button } from '@/components/ui';
+import { cn } from '@/utils/cn';
 import { Block } from '@/components/ui/Block';
 import { Row } from '@/components/ui/Row';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
@@ -43,6 +44,12 @@ export interface AssetPickerProps {
   searchPlaceholder?: string;
   emptyMessage?: string;
   columns?: 3 | 4 | 5;
+  /**
+   * The scene windows' look (sketch bibliothek/7b-scenes-forms): the picture itself in a 3:2
+   * box over one button. The grid, Upload New and Clear open under it, across the whole row
+   * of a `sm:grid-cols-3` parent.
+   */
+  tile?: boolean;
 }
 
 export default function AssetPicker({
@@ -58,6 +65,7 @@ export default function AssetPicker({
   searchPlaceholder = 'Search assets...',
   emptyMessage,
   columns = 3,
+  tile = false,
 }: AssetPickerProps) {
   const [expanded, setExpanded] = useState(false);
   const [search, setSearch] = useState('');
@@ -79,6 +87,91 @@ export default function AssetPicker({
 
   const selectedAsset = selectedAssetId ? [...uploaded, ...assets].find((a) => a.id === selectedAssetId) : null;
   const dir = assetDirectory(type);
+
+  // Pre-locked to this asset type, and to the campaign or the personal library unless it offers the choice of both.
+  const uploadModal = allowUpload && (
+    <AssetUploadModal
+      isOpen={uploadModalOpen}
+      onClose={() => setUploadModalOpen(false)}
+      onSuccess={handleUploadSuccess}
+      defaultType={type}
+      defaultScope={campaignOption ? undefined : campaignId ? AssetScope.CAMPAIGN : AssetScope.USER}
+      defaultCampaignId={campaignId}
+      campaignOption={campaignOption}
+    />
+  );
+
+  const browse = (
+    <AnimatePresence>
+      {expanded && (
+        <motion.div
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: 'auto' }}
+          exit={{ opacity: 0, height: 0 }}
+          className={cn('overflow-hidden', tile && 'col-span-full sm:order-last')}
+        >
+          <Block>
+            {tile && (allowUpload || selectedAssetId) && (
+              <div className="grid grid-flow-col auto-cols-fr gap-2">
+                {allowUpload && <Button type="button" onClick={() => setUploadModalOpen(true)} variant="soft" icon={Upload} className="px-2!">Upload New</Button>}
+                {selectedAssetId && <Button type="button" onClick={() => onSelect(null)} variant="soft" className="px-2! text-danger-ink!">Clear</Button>}
+              </div>
+            )}
+            <div className="relative">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
+              <input
+                type="text"
+                placeholder={searchPlaceholder}
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="input-field pl-8! text-sm"
+              />
+            </div>
+
+            <AssetGrid
+              type={type}
+              selectedId={selectedAssetId}
+              onSelect={(asset) => {
+                onSelect(asset);
+                if (asset) setExpanded(false);
+              }}
+              search={search}
+              prepend={uploaded}
+              columns={columns}
+              showNames
+              emptyMessage={emptyMessage}
+              onAssetsLoaded={remember}
+            />
+          </Block>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  if (tile) {
+    const picture = selectedAssetId
+      ? <img src={api.getAssetThumbnailUrl(selectedAssetId, dir === 'tokens' ? 'tokens' : 'maps')} alt={selectedAsset?.name ?? 'Selected asset'} className="size-full object-cover" onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
+      : <ImageIcon className="size-6 text-ink-muted" aria-hidden="true" />;
+    const action = selectedAssetId ? 'Change' : 'Browse assets';
+    return (
+      <>
+        <Block className="min-w-0">
+          <FieldLabel as="div">
+            {label}
+            {optional && ' (optional)'}
+          </FieldLabel>
+          <div className={cn('flex aspect-3/2 max-h-37 w-full items-center justify-center overflow-hidden rounded-[10px] border', selectedAssetId ? 'border-ink/18' : 'border-dashed border-ink/20')}>
+            {picture}
+          </div>
+          <Button type="button" variant="soft" icon={selectedAssetId ? undefined : ImageIcon} aria-label={`${action}: ${label}`} aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className="mt-[-0.25rem] w-full px-2! [&_svg]:size-5!">
+            {expanded ? 'Hide' : action}
+          </Button>
+          {uploadModal}
+        </Block>
+        {browse}
+      </>
+    );
+  }
 
   return (
     <Block>
@@ -111,19 +204,7 @@ export default function AssetPicker({
         </Button>
       </div>
 
-      {/* Upload modal — pre-locked to this asset type, and to the campaign
-          or the personal library unless it offers the choice of both */}
-      {allowUpload && (
-        <AssetUploadModal
-          isOpen={uploadModalOpen}
-          onClose={() => setUploadModalOpen(false)}
-          onSuccess={handleUploadSuccess}
-          defaultType={type}
-          defaultScope={campaignOption ? undefined : campaignId ? AssetScope.CAMPAIGN : AssetScope.USER}
-          defaultCampaignId={campaignId}
-          campaignOption={campaignOption}
-        />
-      )}
+      {uploadModal}
 
       {/* Selected preview — driven by the id alone, so an already-chosen
           asset shows immediately instead of only after the grid is opened.
@@ -145,45 +226,7 @@ export default function AssetPicker({
         />
       )}
 
-      {/* Asset grid */}
-      <AnimatePresence>
-        {expanded && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden"
-          >
-            <Block>
-              <div className="relative">
-                <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray" />
-                <input
-                  type="text"
-                  placeholder={searchPlaceholder}
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="input-field pl-8! text-sm"
-                />
-              </div>
-
-              <AssetGrid
-                type={type}
-                selectedId={selectedAssetId}
-                onSelect={(asset) => {
-                  onSelect(asset);
-                  if (asset) setExpanded(false);
-                }}
-                search={search}
-                prepend={uploaded}
-                columns={columns}
-                showNames
-                emptyMessage={emptyMessage}
-                onAssetsLoaded={remember}
-              />
-            </Block>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {browse}
     </Block>
   );
 }

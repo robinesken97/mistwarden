@@ -38,7 +38,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
       exit={cardExit}
       transition={{ duration: 0.2 }}
     >
-      <ToastFace type={toast.type} message={toast.message} onClose={() => onDismiss(toast.id)} closeLabel="Dismiss notification" />
+      <ToastFace type={toast.type} message={toast.message} action={toast.action} onClose={() => onDismiss(toast.id)} closeLabel="Dismiss notification" />
     </motion.div>
   );
 }

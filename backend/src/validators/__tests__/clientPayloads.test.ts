@@ -9,7 +9,12 @@ import fs from 'fs';
 import path from 'path';
 import type { ZodType } from 'zod';
 import { CombatDamageAnswerSchema, CombatEventIdSchema, CombatRequestSchema, CombatSaveAnswerSchema } from '../combatEvent';
-import { ReactionResolveSchema } from '../economy';
+import { EconomySetSchema, ReactionResolveSchema } from '../economy';
+import { InitiativeLairSetSchema, InitiativeRollGroupSchema } from '../initiative';
+import { BreathOutSchema } from '../suffocating';
+import { UndeadWeaknessSchema } from '../turnUndead';
+import { AfflictionAdvanceSchema, AfflictionApplySchema } from '../afflictions';
+import { ConditionSourceSchema } from '../effects';
 import { FormCharacterSchema, FormStartSchema } from '../transform';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../creatureCombat';
 import { AreaMoveSchema } from '../movement';
@@ -31,6 +36,14 @@ const SCHEMAS: Record<string, ZodType> = {
   'token.creature.get': TokenCreatureGetSchema,
   'token.creature.update': TokenCreatureUpdateSchema,
   'area.move': AreaMoveSchema,
+  'initiative.rollGroup': InitiativeRollGroupSchema,
+  'initiative.lair.set': InitiativeLairSetSchema,
+  'breath.out': BreathOutSchema,
+  'undead.weakness': UndeadWeaknessSchema,
+  'affliction.apply': AfflictionApplySchema,
+  'affliction.advance': AfflictionAdvanceSchema,
+  'condition.source': ConditionSourceSchema,
+  'economy.set': EconomySetSchema,
 };
 
 describe('the client\'s payloads', () => {
