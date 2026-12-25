@@ -149,7 +149,7 @@ const NAME_TRIM = '[text-box:trim-both_cap_alphabetic]';
 const TRIM = NAME_TRIM;
 
 /** The row whose turn it is (sketch tisch-panels 4): the lighter surface, no hairline against it. */
-const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [--turn-gap:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!';
+const ACTIVE_ROW = 'mx-[-0.5rem] my-0.5 rounded-xl bg-fill-on px-2 [--turn-gap:var(--color-fill-on)] [&>:first-child]:border-transparent! [&+[data-row-item]>:first-child]:border-transparent!';
 
 const STATE_INK: Record<TokenState['ring'], string> = { helps: 'text-ring-help', harms: 'text-ring-harm', plain: 'text-ring-plain', concentration: 'text-spirit-ink' };
 
@@ -371,7 +371,7 @@ function CombatantRow({
       type="button"
       data-combatant-name={entry.tokenId}
       {...props}
-      className="max-w-full touch-hit min-h-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+      className="max-w-full touch-hit min-h-0! min-w-0! text-left rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
     >
       {/* A block of its own, so the cap trim applies (a button's own text box is not trimmed). */}
       <span className={cn('block', NAME_TRIM)}>{name}</span>
@@ -504,7 +504,7 @@ function CombatantRow({
             <button
               ref={valueButtonRef}
               type="button"
-              className="touch-target min-h-11 w-11 rounded-sm text-xl font-bold tabular-nums text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+              className="touch-target min-h-11 w-11 rounded-sm text-xl font-bold text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
               onClick={() => setEditing(true)}
               aria-label={`Initiative for ${name}: ${entry.initiative !== null ? entry.initiative : 'none'}. Edit`}
               title="Click to edit initiative value."
@@ -512,7 +512,7 @@ function CombatantRow({
               <span className={cn('block', TRIM)}>{entry.initiative ?? '–'}</span>
             </button>
           ) : (
-            <span className={cn('text-xl font-bold tabular-nums', TRIM, entry.initiative === null ? 'font-normal text-ink-muted' : 'text-ink')}>{entry.initiative ?? '–'}</span>
+            <span className={cn('text-xl font-bold', TRIM, entry.initiative === null ? 'font-normal text-ink-muted' : 'text-ink')}>{entry.initiative ?? '–'}</span>
           )}
         </span>
       )}
@@ -531,7 +531,7 @@ function LairRow({ names, current }: { names: string[]; current: boolean }) {
         lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full border-[1.5px] border-ink/22 text-ink-secondary"><Castle className="size-5" /></span>}
         title="Lair actions"
         line={names.join(', ')}
-        trailing={<span className={cn('w-11 text-center text-xl font-bold tabular-nums text-ink', TRIM)}>20</span>}
+        trailing={<span className={cn('w-11 text-center text-xl font-bold text-ink', TRIM)}>20</span>}
       />
     </div>
   );
@@ -540,10 +540,10 @@ function LairRow({ names, current }: { names: string[]; current: boolean }) {
 /** Over the foot's button: who acts, the ring and the words large (Robin 25.12.). */
 function TurnLine({ ring, children }: { ring: React.ReactNode; children: React.ReactNode }) {
   return (
-    <p data-turn-line="" className="mb-4 flex items-center justify-center gap-3 text-xl font-bold text-warning-ink">
+    <div data-turn-line="" className="mb-4 flex items-center justify-center gap-3 text-xl font-bold text-warning-ink">
       <span aria-hidden="true" className="shrink-0 rounded-full p-1 [--turn-gap:var(--color-surface)]">{ring}</span>
       <span className={cn('min-w-0 [overflow-wrap:anywhere]', TRIM)}>{children}</span>
-    </p>
+    </div>
   );
 }
 

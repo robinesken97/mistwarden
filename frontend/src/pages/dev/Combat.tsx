@@ -59,9 +59,31 @@ const picture = (i: number) => (PICS && i % 2 === 1 ? `data:image/svg+xml,${enco
 const LONG_NAMES: Record<number, string> = { 1: 'Frost Giant Raider', 3: 'Thornwhisperwarden' };
 // The tokens carry the names too, so the row's menu names the same fighter.
 if (COUNT) TOKENS.filter((t) => t.type !== 'object').forEach((t, i) => { if (LONG_NAMES[i]) t.name = LONG_NAMES[i]; });
+/** ?data=sketch: the fight of the approved sketch (nacht/skizzen/tisch-panels/4-initiative), to lay the built panel over it. */
+const SKETCH = params.get('data') === 'sketch';
+const SKETCH_VALUES = [19, 17, 15, 12, 9, 8, null];
+if (SKETCH) {
+  const one = (id: string, name: string, pc: boolean, hp: object, extra: Partial<Token> = {}) => token(id, name, pc ? TokenType.PLAYER : TokenType.NPC, pc ? TokenDisposition.FRIENDLY : TokenDisposition.HOSTILE, { hp: { temp: 0, ...hp }, ...extra } as Partial<Token>);
+  TOKENS.splice(0, TOKENS.length,
+    one('aldric', 'Aldric', true, { current: 38, max: 44, temp: 5 }),
+    one('captain', 'Bandit Captain', false, { current: 21, max: 65 }),
+    one('ilse', 'Ilse', true, { current: 17, max: 38, form: { current: 30, max: 34 } }),
+    one('maren', 'Maren', true, { current: 0, max: 31 }),
+    one('cultist', 'Cultist Fanatic', false, { current: 33, max: 33 }),
+    one('cedric', 'Sir Cedric of the Harbour Watch', true, { current: 52, max: 52 }),
+    one('bandit', 'Bandit', false, { current: 11, max: 11 }, { visible: false }),
+  );
+}
 /** The fight: the player characters and what they face, in initiative order, the first not yet started in `prepared`. */
 const combat = (): CombatState => {
   const entries = COUNT ? TOKENS.filter((t) => t.type !== 'object').slice(0, COUNT) : TOKENS.slice(0, STATE === 'long' ? TOKENS.length : NAME_CAP).filter((t) => t.type !== 'object');
+  if (SKETCH) return {
+    active: OPEN !== 'prepared', round: 2, currentTokenId: 'ilse', deathSaveRolled: false,
+    combatants: TOKENS.map((t, i) => ({
+      tokenId: t.id, mapId: 'keep', name: t.name, imageUrl: '', initiative: SKETCH_VALUES[i], hp: (t as { hp?: { current: number; max: number; temp: number } }).hp ?? null,
+      type: t.type === 'player' ? 'player' as const : 'npc' as const, disposition: t.disposition as 'friendly' | 'hostile', characterId: null, ...(t.id === 'maren' ? { down: true } : {}),
+    })),
+  };
   return {
     active: STATE !== 'empty' && OPEN !== 'prepared' && OPEN !== 'start', round: 3, currentTokenId: entries[1]?.id ?? null, deathSaveRolled: false,
     combatants: STATE === 'empty' ? [] : entries.map((t, i) => ({
@@ -71,7 +93,7 @@ const combat = (): CombatState => {
     })),
   };
 };
-useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: combat(), effects: [] } as never);
+useGameStore.setState({ tokens: Object.fromEntries(TOKENS.map((t) => [t.id, t])), tokenOrder: TOKENS.map((t) => t.id), combat: combat(), effects: SKETCH ? [{ id: 'held', pending: false, targetTokenId: 'cultist', control: { controlledBy: 'p2' }, effect: { off: true } }] : [] } as never);
 
 // The roster alone also shows a token whose identity is obscured, and one hidden and obscured.
 if (ONLY === 'roster' && STATE === 'filled') {
