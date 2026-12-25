@@ -153,10 +153,16 @@ const book = (tag: string, name: string | null, builtIn: boolean, counts: number
 stub.getAdminLibrary = async () => ({ sources: [book('SRD', null, true, [317, 319, 239, 12, 12, 9, 1, 1]), book('custom:lantern-tales', 'Lantern Tales', false, [42, 18, 7, 1, 3, 0, 2, 2])], duplicates: [] });
 stub.listCampaignClasses = async () => ({ classes: [], subclasses: [] });
 const report = (imported: number, warnings: string[] = [], errors = 0, kept = 0) => ({
-  dryRun: true, counts: { imported, updated: 0, unchanged: 0, kept, errors, descriptions: 0 },
+  dryRun: true, counts: { imported, updated: 0, unchanged: 0, kept, errors, descriptions: 0 as number },
   rows: warnings.map((warning, i) => ({ name: warning.split('|')[0], line: 40 + i * 12, action: 'created', warnings: [warning.split('|')[1]] })),
 });
-stub.importCreatureMarkdown = async () => report(42, ['Lantern Wight|Its text stops in the middle of a sentence.', 'Ford Troll|No armor class was found.'], 2);
+stub.importCreatureMarkdown = async () => {
+  const creatures = report(42, ['Lantern Wight|Its text stops in the middle of a sentence.', 'Ford Troll|No armor class was found.'], 2);
+  return {
+    ...creatures, counts: { ...creatures.counts, descriptions: 2 },
+    rows: creatures.rows.map((row) => ({ ...row, lairActionItems: 3, regionalEffectItems: 2, descriptionLength: 1240 })),
+  };
+};
 stub.importSpellMarkdown = async () => report(18, ['Ashen Ward|A word looks split in two.'], 0, 3);
 stub.importItemMarkdown = async () => report(7);
 stub.importOptionMarkdown = async () => report(0);

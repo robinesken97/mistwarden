@@ -57,7 +57,13 @@ const MODES: SegOption<Exclude<LightToolMode, null>>[] = [
   { value: 'light-place', label: 'Place' },
   { value: 'light-select', label: 'Select' },
 ];
-const SWATCHES = LIGHT_COLOR_PRESETS.map((c) => ({ name: c.label, value: c.value }));
+/** The presets, and three more that fill the grid's second row. */
+export const LIGHT_SWATCHES = [
+  ...LIGHT_COLOR_PRESETS.map((c) => ({ name: c.label, value: c.value })),
+  { name: 'Blood Red', value: '#ff4444' },
+  { name: 'Deep Blue', value: '#3366ff' },
+  { name: 'Rose', value: '#ff99cc' },
+];
 
 interface GmLightControlsProps {
   lightMode: LightToolMode;
@@ -242,7 +248,7 @@ export default function GmLightControls({
             else updateDefaults({ dimRadius: v, brightRadius: Math.min(v, placementDefaults.brightRadius) });
           }}
         />
-        <ColourGrid label="Color" swatches={SWATCHES} value={displayColor} onChange={setColour} />
+        <ColourGrid label="Color" swatches={LIGHT_SWATCHES} value={displayColor} onChange={setColour} />
       </>)}
 
       <ButtonRow more={<CardMore actions={lightCount > 0 ? [{ id: 'clear', label: `Clear all (${lightCount})`, ask: 'Press again to clear all lights.', run: onClearAll }] : []} />}>

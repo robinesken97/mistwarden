@@ -213,8 +213,8 @@ describe('Administration › Library', () => {
       dryRun: true,
       counts: { imported: 1, updated: 0, kept: 1, skipped: 0, errors: 0, descriptions: 2 },
       rows: [
-        { line: 3, name: 'Reed Toad', status: 'imported', warnings: ['"Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added'] },
-        { line: 20, name: 'Bog Heron', status: 'kept', warnings: [] },
+        { line: 3, name: 'Reed Toad', status: 'imported', lairActionItems: 3, regionalEffectItems: 1, descriptionLength: 1200, warnings: ['"Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added'] },
+        { line: 20, name: 'Bog Heron', status: 'kept', lairActionItems: 0, regionalEffectItems: 0, descriptionLength: 40, warnings: [] },
       ],
     });
     api.importSpellMarkdown.mockResolvedValue(none);
@@ -231,7 +231,7 @@ describe('Administration › Library', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Check import' }));
 
     const found = await within(dialog).findByRole('list', { name: 'Found' });
-    expect(found).toHaveTextContent('Creatures2 with a description1 kept as stored2');
+    expect(found).toHaveTextContent('Creatures2 with a description1,240 characters of description3 lair actions1 regional effect1 kept as stored2');
     expect(within(dialog).getByText('1 warning to check.').closest('[role="status"]')).not.toBeNull();
     // The warnings are a group of their own, open, a row each.
     const warnings = within(dialog).getByRole('list', { name: 'Warnings' });

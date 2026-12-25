@@ -50,7 +50,14 @@ import { libraryChanged, noSemicolons } from '@/utils/libraryRows';
 import { carriedSymbol, itemDisplayName, itemSourceTitle, type MetaPart, carriedGlyph } from '@/utils/libraryRowContent';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { attackPurpose } from '@/utils/rollPurposes';
-import { statTerms } from '@/utils/rules/effects';
+import { attackReach, statTerms } from '@/utils/rules/effects';
+import { carriedFlask, type DerivedAttack } from '@/utils/rules/effects/attacks';
+import { isNet } from '@/utils/rules/worldRules';
+import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
+import { useGameStore } from '@/stores/gameStore';
+import { chooseTargets } from '@/stores/targetStore';
+import { useAimPlace, useWeaponAim } from '../target/useWeaponAim';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax, sheetAbilityScore } from '@/utils/rules/fifthEdition';
 import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
@@ -278,6 +285,22 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const sort = effectiveSort(kept, showWeight);
   const attacks = data.attacks ?? [];
   const attackOf = (name: string) => attacks.find((a) => key(a.name) === key(name));
+  const aim = useWeaponAim(props, core, live?.recordRiders);
+  const place = useAimPlace(props, core);
+  /** A carried flask or the equipped net: thrown from its row too, at a creature chosen on the map. */
+  const thrownOf = (index: number) => {
+    const { name, equipped } = inventory[index];
+    if (core.form || !(carriedFlask(data, name)?.index === index || (equipped && isNet(name)))) return undefined;
+    return sheetDerivedAttacks(data, linked.map((l) => l ?? null), { applied: core.mods.applied }).find((a) => a.derivedFrom.inventoryIndex === index);
+  };
+  const throwIt = (index: number, thrown: DerivedAttack, today: () => void) => {
+    const { name } = inventory[index];
+    if (!aim) return today();
+    aim({ key: `item:${index}`, name, symbol: <SymbolGlyph src={carriedGlyph(inventory[index], linked[index] ?? null)} /> }, attackReach(thrown), () => ({
+      attack: { name: thrown.name, attackBonus: thrown.attackBonus, range: thrown.range ?? undefined, riders: [], properties: thrown.properties, ability: thrown.ability, ...(thrown.damageRoll && { damageRoll: thrown.damageRoll, damageType: thrown.damageType ?? undefined }) },
+      once: [], hit: () => {},
+    }), today);
+  };
   const proficiencies = readProficiencyGroups(data);
   const attunementMax = fifthEditionAttunementMax(data, core.mods.table);
   const larger = statTerms(['carry'], core.mods.table, data).reduce((n, t) => n + Math.max(0, t.amount), 0);
@@ -370,12 +393,26 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     for (const p of pressesOf(index)) acts.push({ id: p.label, word: p.verb, label: p.label, disabled: p.off, asks: p.asks, run: p.press });
     const used = kit && quantity >= 1 ? usedGearOf(row) : null;
     if (used) acts.push({ id: 'use-on', word: used === 'basicPoison' ? 'Coat a weapon' : 'Use on', label: used === 'basicPoison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
-      setAskingGear({ index, was: JSON.stringify(row) });
+      const panel = () => setAskingGear({ index, was: JSON.stringify(row) });
+      // Whom is chosen on the map where the panel has nothing else to ask; the panel's list stays behind "Without target".
+      if (used === 'basicPoison' || !place || chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask') return panel();
+      chooseTargets({
+        ...place.ctx, source: { key: `use:${index}`, name: shownName, symbol: <SymbolGlyph src={carriedGlyph(row, link)} />, sheet: props.character.id },
+        need: { kind: 'one' }, self: true, reachFt: { near: 5 }, without: panel,
+        send: async ([tokenId]) => {
+          const self = tokenId === place.ctx.actorTokenId;
+          let error = 'It could not be sent.';
+          const taken = await kit!.gear.use(index, name, self ? {} : { targetTokenId: tokenId }, self ? props.character.name : tokenDisplayName(useGameStore.getState().tokens[tokenId]), (text) => { error = text; });
+          return taken ? { ok: true, eventIds: [] } : { ok: false, error };
+        },
+      });
     } });
     if (quantity >= 1 && scrollSpellOf(row) && table) acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
-    if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
+    const thrown = onAttack && thrownOf(index);
+    if (thrown) acts.push({ id: 'throw', word: 'Throw', label: `Throw ${name}`, run: () => throwIt(index, thrown, () => onAttack(`1d20${thrown.attackBonus >= 0 ? '+' : ''}${thrown.attackBonus}`, attackPurpose(thrown.name))) });
+    else if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
     if (live.markWeapon) for (const mark of weaponMarksOf(data)) if (canCarryMark(row, link, mark)) acts.push({ id: mark, word: MARK_NAMES[mark], label: `${MARK_NAMES[mark]}: ${name}`, on: !!row[mark], run: () => live.markWeapon!(index, name, mark, !row[mark]) });
     if (row.attuned) acts.push({ id: 'unattune', word: 'Unattune', label: `Unattune ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); } });
     if (row.requiresAttunement && !row.attuned) acts.push({ id: 'attune', word: 'Attune', label: `Attune to ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); } });

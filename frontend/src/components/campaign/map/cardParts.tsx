@@ -310,18 +310,18 @@ const SWATCH = 'relative flex size-8 shrink-0 items-center justify-center rounde
 const SWATCH_ON = 'outline-2 outline-offset-2 outline-brand';
 
 /**
- * One colour grid (Walls, Lights, Draw): square swatches in a line, or spread
- * over `columns`, then the colour wheel (the system's colour picker). The hex
+ * One colour grid on every card: square swatches in six columns from edge to
+ * edge, the colour wheel (the system's colour picker) the last of them, so a
+ * palette holds five colours, eleven or seventeen. The hex
  * field comes once the wheel was pressed, or while the colour is no swatch.
  */
-export function ColourGrid({ label, swatches, value, onChange, valueName, hex = true, custom = true, columns }: {
+export function ColourGrid({ label, swatches, value, onChange, valueName, hex = true, custom = true }: {
   label: string; swatches: readonly Swatch[]; value: string; onChange: (colour: string) => void;
   /** The chosen colour's name at the caption's right. */
   valueName?: string;
   hex?: boolean;
   /** The wheel, for any colour; off where only the swatches may be had (the ruler). */
   custom?: boolean;
-  columns?: number;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [wheel, setWheel] = useState(false);
@@ -333,8 +333,7 @@ export function ColourGrid({ label, swatches, value, onChange, valueName, hex = 
       <div
         role="radiogroup"
         aria-label={label}
-        className={cn('shrink-0', columns ? 'grid justify-between gap-y-u12' : 'flex flex-wrap gap-1.5')}
-        style={columns ? { gridTemplateColumns: `repeat(${columns}, 2rem)` } : undefined}
+        className="grid shrink-0 grid-cols-[repeat(6,2rem)] justify-between gap-y-u12"
       >
         {swatches.map((s) => {
           const on = s.value.toLowerCase() === lower;
