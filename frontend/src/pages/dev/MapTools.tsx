@@ -7,7 +7,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { BrickWall, CloudFog, Ghost, Layers, Lightbulb, Mountain, Pencil } from 'lucide-react';
+import { BrickWall, CloudFog, Ghost, Grid3x3, Layers, Lightbulb, Mountain, Pencil } from 'lucide-react';
 import { useCampaign, CampaignContext } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
@@ -19,6 +19,7 @@ import DrawControls, { type DrawControlsProps } from '@/components/campaign/Draw
 import PaintControls from '@/components/campaign/PaintControls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
 import GridAlign from '@/components/campaign/GridAlign';
+import { Modal } from '@/components/ui';
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
 import { DisplaySettingsButton } from '@/components/campaign/DisplaySettings';
 import { DEFAULT_DRAW_SETTINGS } from '@/components/campaign/map/tools/useDrawTool';
@@ -118,7 +119,11 @@ const CARDS: Record<string, () => ReactNode> = {
   rect: () => <Paint settings={{ tool: 'rect', width: 8, style: 'both', snap: true }} />,
   select: () => <Paint settings={{ tool: 'select' }} />,
   stamp: () => <Paint settings={{ tool: 'stamp', turn: 1 }} />,
-  fit: () => <div className="flex h-[56rem] w-[21rem] flex-col rounded-2xl border border-float-edge bg-surface p-4"><GridAlign imageUrl={PICTURE} gridType="square" cellsAcross={8} onApply={noop} onCancel={noop} /></div>,
+  fit: () => (
+    <Modal open onClose={noop} title="Fit the grid" icon={Grid3x3} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[21rem]" fitViewport>
+      <GridAlign imageUrl={PICTURE} gridType="square" cellsAcross={8} onApply={noop} onCancel={noop} />
+    </Modal>
+  ),
   spirit: () => <Spirit />,
   display: () => <div className="flex h-[60rem] w-[21rem] justify-end"><DisplaySettingsButton /></div>,
 };

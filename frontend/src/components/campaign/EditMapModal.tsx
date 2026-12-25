@@ -4,7 +4,7 @@
 // ============================================
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
+import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles, Grid3x3 } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
@@ -360,7 +360,7 @@ export default function EditMapModal({
   );
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Edit scene" subtitle={map.name} icon={MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : 'Edit scene'} subtitle={aligning ? undefined : map.name} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}

@@ -16,7 +16,7 @@
 // ============================================
 
 import { useState } from 'react';
-import { MapPin } from 'lucide-react';
+import { Grid3x3 } from 'lucide-react';
 import MapManager from '@/components/campaign/MapManager';
 import SceneCopyDialog, { type SceneCopyKind } from '@/components/campaign/SceneCopyDialog';
 import GridAlign from '@/components/campaign/GridAlign';
@@ -82,7 +82,7 @@ function Align() {
   const [applied, setApplied] = useState<string | null>(null);
   return (
     <>
-      <Modal open onClose={noop} title="Edit scene" icon={MapPin} size="xl" fitViewport>
+      <Modal open onClose={noop} title="Fit the grid" icon={Grid3x3} size="xl" fitViewport>
         <GridAlign imageUrl={STATE === 'error' ? '/missing-picture.png' : PICTURE} gridType="square" cellsAcross={20} onApply={(r) => setApplied(JSON.stringify(r))} onCancel={noop} />
       </Modal>
       <p className="text-sm text-ink-muted">Align on map{STATE === 'error' ? ', the picture does not load' : ''}. {applied ?? ''}</p>

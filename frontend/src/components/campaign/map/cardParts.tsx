@@ -216,7 +216,8 @@ export function CardButton({ children, onClick, disabled, danger, primary, icon:
       className={cn(
         'inline-flex h-11 min-w-0 shrink-0 items-center justify-center gap-2 rounded-[10px] px-3 text-sm pointer-coarse:text-base font-semibold whitespace-nowrap transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:opacity-50 disabled:cursor-not-allowed',
-        primary ? 'bg-brand-ink text-on-brand hover:bg-brand-ink/90' : cn('bg-fill hover:bg-fill-on', danger ? 'text-danger-ink' : pressed ? 'text-brand-ink' : 'text-ink'),
+        // A primary that cannot be pressed yet is no primary: the plain fill, muted words (the sketch).
+        primary && !disabled ? 'bg-brand-ink text-on-brand hover:bg-brand-ink/90' : cn('bg-fill hover:bg-fill-on', primary ? 'text-ink-muted' : danger ? 'text-danger-ink' : pressed ? 'text-brand-ink' : 'text-ink'),
       )}
     >
       {Icon && <Icon className="size-4 shrink-0" aria-hidden="true" />}
