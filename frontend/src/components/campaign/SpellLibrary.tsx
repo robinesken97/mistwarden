@@ -146,8 +146,9 @@ function SpellLibraryContent() {
     { kind: 'command', id: 'srd-classes', label: (classStatus.data?.srdClasses ?? 0) > 0 ? 'Update SRD character options' : 'Import SRD character options', icon: BookOpen, run: () => void seedClasses(), busy: { active: busy, label: 'Importing...' } },
   ] : [];
 
-  const menuSpell = menu ? spells.find((s) => s.id === menu.key) : undefined;
   const mayEdit = (s: SpellSummary) => (spellScope(s) === 'campaign' ? isGM : spellScope(s) === 'instance' && isAdmin);
+  // The menu also opens by right click, long press and key, on rows that show no "...".
+  const menuSpell = menu ? spells.find((s) => s.id === menu.key && mayEdit(s)) : undefined;
   const refresh = () => campaignId && queryClient.invalidateQueries({ queryKey: queryKeys.campaignSpells(campaignId) });
 
   async function run(action: () => Promise<string>) {

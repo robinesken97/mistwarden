@@ -4,15 +4,16 @@
  * may list an SRD spell, word for word, with the line saying CozyVTT changed it.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import SpellLibrary from '../SpellLibrary';
 import type { SpellSummary } from '@/types/spells';
 import { SRD_ATTRIBUTION, SRD_MODIFIED } from '@/constants/gameContentNotices';
 
+const role = vi.hoisted(() => ({ value: 'PLAYER' }));
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ campaign: { id: 'campaign-1' }, userRole: 'PLAYER' }),
+  useCampaign: () => ({ campaign: { id: 'campaign-1' }, userRole: role.value }),
 }));
 
 const api = vi.hoisted(() => ({
@@ -68,5 +69,30 @@ describe('the SRD credit in the Spell Library', () => {
     expect(screen.queryByRole('button', { name: /New spell/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Import SRD spells/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Import/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('the menu of a spell by right click', () => {
+  const entries = async (name: string) => {
+    fireEvent.contextMenu(await screen.findByText(name));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    return screen.queryAllByRole('menuitem').map((entry) => entry.textContent);
+  };
+  beforeEach(() => {
+    api.listCampaignSpells.mockResolvedValue([spell({}), spell({ id: 'srd1', name: 'Fireball', source: 'srd', campaignId: null, level: 3 })]);
+    api.getSpellSeedStatus.mockResolvedValue({ srdCount: 319, seedInProgress: false, canSeed: false });
+  });
+  afterEach(() => { role.value = 'PLAYER'; });
+
+  it('is not there for a player', async () => {
+    renderLibrary();
+    expect(await entries('Ember Rain')).toEqual([]);
+  });
+
+  it('is there for the DM on a spell of the campaign, not on one of the SRD', async () => {
+    role.value = 'GM';
+    renderLibrary();
+    expect(await entries('Fireball')).toEqual([]);
+    expect(await entries('Ember Rain')).toEqual(['Edit', 'Delete']);
   });
 });
