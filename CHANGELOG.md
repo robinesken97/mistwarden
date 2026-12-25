@@ -6,6 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Fixed (small server and rules leftovers)
 - A refused gift of a cursed item names the item the DM chose, not the library item it was copied from.
+- The DM's roll log no longer marks a group initiative such as Wolf x3 as hidden where the table reads the creatures.
 
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
