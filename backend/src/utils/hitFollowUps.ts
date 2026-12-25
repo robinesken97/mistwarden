@@ -29,7 +29,7 @@ export interface PlannedFollowUp {
   effect: Effect | null;
   /** Whose turns count the effect down. */
   clock: 'source' | 'target';
-  /** Damage behind the save, or paid for. */
+  /** Damage behind the save, or that costs something. */
   damage: DamageRollPart[];
   /** Damage of the hit itself, with no save: rolled with the attack's own (plainDamage). */
   plain: DamageRollPart[];
