@@ -1737,7 +1737,7 @@ class ApiClient {
    * entry ("Armor, +1, +2, or +3") needs `baseItemId` and `bonus`, a
    * base-dependent entry (Adamantine Armor) `baseItemId` alone.
    */
-  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number; bonus?: 1 | 2 | 3; baseItemId?: string; unidentified?: { name: string } }): Promise<void> {
+  async giveItem(campaignId: string, characterId: string, data: { itemId: string; quantity: number; bonus?: 1 | 2 | 3; baseItemId?: string; unidentified?: { name: string }; curse?: ItemCurse }): Promise<void> {
     await this.client.post(`/api/campaigns/${campaignId}/characters/${characterId}/inventory`, data);
   }
 

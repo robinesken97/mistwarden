@@ -65,6 +65,8 @@ export interface BookImportRow {
   name: string;
   status: string;
   warnings?: string[];
+  /** Creatures only, what the file holds for one: the entries of its lair actions and regional effects, and its description's characters. */
+  lairActionItems?: number; regionalEffectItems?: number; descriptionLength?: number;
 }
 
 /** The part of an import's report the Import book dialog reads; creatures report no `unchanged`. */

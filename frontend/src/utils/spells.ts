@@ -10,6 +10,7 @@ import type { SpellArea, SpellSummary } from '@/types/spells';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
 import { joinedSpells } from '@/utils/rules/spellAbility';
+import { materialOf } from '@/utils/rules/spellComponents';
 import { damageParts } from './spellDice';
 import { srdAreaPreset, type PresetEffect, type PresetWall, type SpellAreaPreset, type TokenLight } from './spellAreaPresets';
 
@@ -340,4 +341,23 @@ export function readTargetBase(text: string | null | undefined, kind: string): n
   const upTo = new RegExp(String.raw`\bup\s+to\s+(one|two|three|four|five|six|\d+)\s+${kind}s?\b`, 'i').exec(text ?? '');
   if (upTo) return COUNT_WORDS[upTo[1].toLowerCase()] ?? Number(upTo[1]);
   return new RegExp(String.raw`\ban?\s+${kind}\b`, 'i').test(text ?? '') ? 1 : null;
+}
+
+/** A component line's letters and its material: "V, S, M (a feather)" is "V, S, M" and "a feather". The material is read as a cast reads it (rules/spellComponents.ts); a line it is not alone in stays whole. */
+export function splitComponents(line: string | null | undefined): { components: string; material: string } {
+  const whole = line ?? '';
+  const open = whole.indexOf('(');
+  const text = materialOf(whole)?.text;
+  return text && whole.trimEnd().endsWith(')') ? { components: whole.slice(0, open).trim(), material: text } : { components: whole, material: '' };
+}
+
+/** The line the server stores: the material in parentheses after the letters, with the M it needs. */
+export function joinComponents(components: string, material: string): string {
+  const line = components.trim();
+  const text = material.trim();
+  if (!text) return line;
+  // Parentheses typed into the letters' field are the material too.
+  const typed = splitComponents(line);
+  if (typed.material) return `${typed.components} (${typed.material}, ${text})`;
+  return `${materialOf(line) ? line : [line, 'M'].filter(Boolean).join(', ')} (${text})`;
 }

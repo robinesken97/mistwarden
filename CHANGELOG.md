@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (the Library's windows)
+- **Give item** has a fold **Cursed** with the fields of the sheet's Curse window, so an item can be given with a curse its player does not know of, under its own name or an unidentified one.
+- The spell window has a field **Material** for the material component and its price, which the campaign's rule on materials reads at a cast.
+- The check of a book import also counts its creatures' lair actions, regional effects and characters of description.
+
+### Changed (the Library's windows)
+- The item, spell, creature and token template windows open on the name, except on a touch screen, where the keyboard would come up.
+- The creature window says itself that hit points are at least 1, and in the item window a die without a number means one of them.
+
 ### Added (a day of travel, roll tables and treasure)
 - **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
 - **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.

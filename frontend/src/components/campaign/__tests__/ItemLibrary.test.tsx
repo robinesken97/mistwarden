@@ -247,6 +247,54 @@ describe('Library › Items', () => {
     await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'axe', quantity: 1, unidentified: { name: 'Old axe' } }));
   });
 
+  /** The Give item window of the one listed item, for Wren. */
+  async function openGive(given: ItemSummary) {
+    api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Ana', characters: [{ id: 'ch1', name: 'Wren', gameSystem: 'FIFTH_EDITION' }] }] });
+    renderLibrary([given]);
+    await open(given.name);
+    fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give item' });
+    await within(dialog).findByLabelText('Unidentified name');
+    return { dialog, give: () => fireEvent.click(within(dialog).getByRole('button', { name: 'Give' })) };
+  }
+
+  it('gives an item with a curse, beside the unidentified name', async () => {
+    api.giveItem.mockResolvedValue(undefined);
+    const { dialog, give } = await openGive(LANTERN);
+    expect(within(dialog).queryByLabelText('What it does')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cursed' }));
+    fireEvent.change(within(dialog).getByLabelText('What it does'), { target: { value: ' It calls the fog. ' } });
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Cannot be taken off' }));
+    fireEvent.change(within(dialog).getByLabelText('Unidentified name'), { target: { value: 'Old lamp' } });
+    give();
+    await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', {
+      itemId: 'c1', quantity: 1, unidentified: { name: 'Old lamp' }, curse: { text: 'It calls the fog.', bindsAttunement: true, bindsWearing: true, revealOn: 'attune' },
+    }));
+  });
+
+  it('asks what a curse does once its switches are set, and says a refusal', async () => {
+    api.giveItem.mockRejectedValue({ response: { status: 400, data: { message: 'The sheet cannot take the item' } }, isAxiosError: true });
+    const { dialog, give } = await openGive(LANTERN);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cursed' }));
+    fireEvent.click(within(dialog).getByRole('switch', { name: 'Cannot be taken off' }));
+    give();
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Say what the curse does.');
+    expect(api.giveItem).not.toHaveBeenCalled();
+    fireEvent.change(within(dialog).getByLabelText('What it does'), { target: { value: 'It calls the fog.' } });
+    give();
+    expect(await within(dialog).findByText('The sheet cannot take the item')).toBeInTheDocument();
+  });
+
+  it('offers no curse for a cursed SRD item, which brings its own', async () => {
+    const { dialog } = await openGive(item({ id: 'axe', name: 'Berserker Axe', campaignId: 'campaign-1', kind: 'weapon' }));
+    expect(within(dialog).queryByRole('button', { name: 'Cursed' })).toBeNull();
+  });
+
+  it('takes a die without a number as one', () => {
+    const club = item({ id: 'club', name: 'Club', kind: 'weapon' });
+    expect(draftInput({ ...draftOf(club, ''), damageDice: 'd4', versatileDie: 'd6' })).toMatchObject({ damageDice: '1d4', versatileDie: '1d6' });
+  });
+
   // Mistwarden, 2026-12-14 (p12): magic variants from the open row, and weight only with encumbrance.
   const CHAIN = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', strengthReq: 13, costCp: 7500, weightLb: 55 });
   const BREAST = item({ id: 'breast', name: 'Breastplate', kind: 'armor', subtype: 'Medium armor', armorClass: '14 + Dex modifier (max 2)', costCp: 40000, weightLb: 20 });

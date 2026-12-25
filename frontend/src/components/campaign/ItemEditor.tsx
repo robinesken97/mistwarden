@@ -29,6 +29,7 @@ import {
   type ArmorCategory, type ItemMaterial, type ItemStructure, type WeaponCategory, type WeaponHands, type WeaponPill, type WeaponRange,
 } from '@/utils/rules/effects/itemFields';
 import { ITEM_RARITIES, type ItemInput, type ItemSummary } from '@/types/items';
+import { useAutofocusMark } from '@/hooks/useFocusTrap';
 import { cn } from '@/utils/cn';
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -127,6 +128,9 @@ export function draftOf(item: ItemSummary | null, description: string): Draft {
   };
 }
 
+/** Dice as typed: a die without a number is one of them ("d8" is "1d8"). */
+const diceOf = (s: string) => s.trim().toLowerCase().replace(/^d/, '1d');
+
 const whole = (s: string): number | null | 'invalid' => (s.trim() === '' ? null : /^\d+$/.test(s.trim()) ? Number(s.trim()) : 'invalid');
 
 /** The draft as the server takes it, or what is wrong with it. */
@@ -136,9 +140,9 @@ export function draftInput(d: Draft): ItemInput | string {
   const weight = d.weight.trim();
   const weightLb = weight === '' ? null : Number(weight);
   if (weightLb !== null && !(weightLb >= 0)) return 'Weight is a number of pounds.';
-  const dice = d.damageDice.trim().toLowerCase();
+  const dice = diceOf(d.damageDice);
   if (dice && !DAMAGE_DICE.test(dice)) return 'Damage is dice, as 1d8, or a number.';
-  const versatileDie = d.versatileDie.trim().toLowerCase();
+  const versatileDie = diceOf(d.versatileDie);
   if (versatileDie && !DAMAGE_DICE.test(versatileDie)) return 'The two-handed die is dice, as 1d10.';
   const rangeNormal = whole(d.rangeNormal);
   const rangeLong = whole(d.rangeLong);
@@ -226,6 +230,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
   const [draft, setDraft] = useState(() => draftOf(item ?? from ?? null, description));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const nameFocus = useAutofocusMark();
   const id = useId();
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }));
   const setCoin = (coin: keyof Coins, value: string) => setDraft((d) => ({ ...d, coins: { ...d.coins, [coin]: value } }));
@@ -294,7 +299,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
 
       <EditorHead>Basics</EditorHead>
       <EditorField label="Name" htmlFor={`${id}-name`}>
-        <input id={`${id}-name`} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} autoFocus required className={cn(FIELD_BOX, 'w-full')} />
+        <input id={`${id}-name`} value={draft.name} onChange={(e) => set('name', e.target.value)} maxLength={100} {...nameFocus} required className={cn(FIELD_BOX, 'w-full')} />
       </EditorField>
       <EditorField label="Item type" hint="The fields below follow it. Trade means goods for sale, like grain or silk." hintId={`${id}-type`}>
         <Select aria-label="Item type" aria-describedby={`${id}-type`} value={kind} onChange={(e) => chooseKind(e.target.value)} className={SELECT_BOX}

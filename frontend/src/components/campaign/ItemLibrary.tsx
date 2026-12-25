@@ -41,6 +41,8 @@ import SheetRow, { SheetRowButton, type SheetFact } from '@/components/sheet/She
 import { Row, RowGroup } from '@/components/ui/Row';
 import { characterRing } from '@/components/character/characterFacts';
 import { EditorField, EditorHead } from './EditorWindow';
+import { CURSE_NEEDS_TEXT, CurseFields, NEW_CURSE } from './CurseFields';
+import FoldHead from './npcEditor/FoldHead';
 import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import type { MenuItem } from '@/components/ui/menu';
@@ -578,6 +580,7 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
   const [characterId, setCharacterId] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [unidentified, setUnidentified] = useState('');
+  const [curse, setCurse] = useState(NEW_CURSE);
   const [error, setError] = useState<string | null>(null);
   const [giving, setGiving] = useState(false);
   const formId = useId();
@@ -593,12 +596,16 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (!valid) return;
+    const text = curse.text.trim();
+    // Switches set for a curse that says nothing: the server takes none without a text, and giving without it would drop them unsaid.
+    if (!text && JSON.stringify({ ...curse, text }) !== JSON.stringify(NEW_CURSE)) { setError(CURSE_NEEDS_TEXT); return; }
     setGiving(true);
     setError(null);
     try {
       await api.giveItem(campaignId, chosen.id, {
         itemId: item.id, quantity: count, ...(variant.bonus ? { bonus: variant.bonus } : {}), ...(variant.base ? { baseItemId: variant.base.id } : {}),
         ...(unidentified.trim() ? { unidentified: { name: unidentified.trim() } } : {}),
+        ...(text ? { curse: { ...curse, text } } : {}),
       });
       onGiven(`Gave ${count} × ${name} to ${chosen.name}.`);
     } catch (err) {
@@ -659,6 +666,12 @@ export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
                 <input id={unidentifiedField} maxLength={200} required={cursed} value={unidentified} onChange={(e) => setUnidentified(e.target.value)}
                   aria-describedby={`${unidentifiedField}-hint`} className={cn(FIELD_BOX, 'w-full')} />
               </EditorField>
+              {/* The SRD's cursed items bring their own curse, which the server fills in. */}
+              {!cursed && (
+                <FoldHead title="Cursed" className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={curse.text.trim() ? 'Yes' : ''}>
+                  <CurseFields curse={curse} onChange={(next) => { setError(null); setCurse(next); }} hint="The player reads this once the curse shows itself. Leave it empty to give the item without a curse." />
+                </FoldHead>
+              )}
             </>
           )}
           {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
