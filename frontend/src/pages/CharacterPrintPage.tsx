@@ -21,6 +21,8 @@ import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { useQuery } from '@tanstack/react-query';
+import campaignService from '@/services/campaign.service';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
 import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
 import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
@@ -91,7 +93,9 @@ function PrintView({ character }: { character: Character }) {
   const derived = sheetDerivedAttacks(data, linked);
   // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
   const { found: texts, loading: textsLoading } = usePointerTexts(character.campaignId ?? null, collectSheetFeatures(data));
-  const ready = spellsReady && !itemsLoading && !textsLoading;
+  // The table's own grapple rule; a campaign that cannot be read prints the 2014 one.
+  const { data: campaign, isLoading: campaignLoading } = useQuery({ queryKey: ['print-campaign', character.campaignId], queryFn: () => campaignService.getCampaign(character.campaignId!), enabled: !!character.campaignId, retry: false });
+  const ready = spellsReady && !itemsLoading && !textsLoading && !campaignLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -165,7 +169,7 @@ function PrintView({ character }: { character: Character }) {
             style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
           >
             {/* With both, the spells flow on in the sheet's pages. */}
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
+            {part !== 'spells' && <PrintSheet character={character} grappleSave={campaign?.rules?.grapple === '2024-save'} derived={derived} linked={linked} texts={texts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
             {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>

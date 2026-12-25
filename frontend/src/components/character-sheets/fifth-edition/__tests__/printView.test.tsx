@@ -5,7 +5,7 @@
  * spell whose text the server keeps from a player.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import type { SpellSummary, SpellTemplate } from '@/types/spells';
@@ -30,6 +30,7 @@ const api = vi.hoisted(() => ({
   getSheetForm: vi.fn(),
   listCampaignClasses: vi.fn(),
   getCampaignClass: vi.fn(),
+  getCampaign: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 const characterService = vi.hoisted(() => ({ getCharacter: vi.fn() }));
@@ -100,20 +101,51 @@ describe('Actions in combat', () => {
   const data = { level: 5, proficiencyBonus: 3, stats: { strength: { score: 16, modifier: 3 }, dexterity: { score: 14, modifier: 2 } }, skills: { athletics: { proficient: true } } } as unknown as FifthEditionCharacterData;
   const said = (options: Parameters<typeof actionRows>[1]) => new Map(actionRows(data, options).map((row) => [row.name, `${renderToStaticMarkup(<>{row.field}</>).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}|${row.line}`]));
 
+  const facts = { extraAttack: false, casts: false, speed: undefined, twoWeapon: false, grappleSave: false };
+
   it('says the sheet\'s own numbers', () => {
-    const rows = said({ attacks: 2, casts: true, speed: 25 });
-    expect(rows.get('Attack')).toContain('Make 2 ');
-    expect(rows.get('Grapple')).toMatch(/^\+6\|/);
+    const rows = said({ ...facts, casts: true, speed: 25 });
+    expect(rows.get('Grapple')).toMatch(/^\+6\|.*If you win/);
     expect(rows.get('Hide')).toMatch(/^\+2\|/);
     expect(rows.get('Stand Up')).toMatch(/^12 ft\|/);
-    expect(rows.get('Jump')).toMatch(/^16 ft 6 ft\|/);
+    expect(rows.get('Jump')).toBe('16 ft 6 ft|Long or high, after a 10 ft run. Without it 8 ft and 3 ft.');
   });
 
   it('offers no spell to one who casts none, and no number the sheet lacks', () => {
-    const rows = said({ attacks: 1, casts: false, speed: undefined });
+    const rows = said(facts);
     expect(rows.has('Cast a Spell')).toBe(false);
-    expect(rows.get('Attack')).toContain('one melee or ranged attack');
     expect(rows.get('Dash')).toMatch(/^\|/);
+  });
+
+  it('says a saving throw where the campaign grapples with one, and the style\'s modifier', () => {
+    const rows = said({ ...facts, grappleSave: true, twoWeapon: true });
+    expect(rows.get('Shove')).toMatch(/^\|.*DC 14.*On a failure/);
+    expect(rows.get('Two-Weapon Fighting')).toContain('with your modifier');
+    expect(said(facts).get('Two-Weapon Fighting')).toContain('without a positive modifier');
+  });
+
+  it('adds the feet of a champion\'s and a thief\'s feature to the running jump alone', () => {
+    const feat = (name: string) => new Map(actionRows({ ...data, features: [{ name }] } as never, facts).map((row) => [row.name, `${renderToStaticMarkup(<>{row.field}</>).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()}|${row.line}`])).get('Jump');
+    expect(feat('Remarkable Athlete')).toMatch(/^19 ft 6 ft\|.*Without it 8 ft/);
+    expect(feat('Second-Story Work')).toMatch(/^18 ft 8 ft\|.*Without it 8 ft/);
+  });
+
+  it('goes by the campaign\'s grapple rule on the print page, and by the 2014 one where it cannot be read', async () => {
+    const shove = () => screen.getByText('Shove').closest('li')!.textContent;
+    api.getCampaign.mockResolvedValue({ campaign: { id: 'c1', rules: { grapple: '2024-save' } } });
+    renderPage('?show=sheet');
+    await waitFor(() => expect(shove()).toMatch(/save \(DC \d+\)/));
+    cleanup();
+    api.getCampaign.mockRejectedValue(new Error('refused'));
+    renderPage('?show=sheet');
+    await waitFor(() => expect(api.getCampaign).toHaveBeenCalledTimes(2));
+    expect(shove()).toContain('If you win');
+  });
+
+  it('stands on the printed sheet with its speed', () => {
+    const { container } = render(<PrintSheet character={fifthEditionCharacter({ class: 'Fighter', level: 5, speed: 30 } as never)} derived={[]} linked={[]} />);
+    const dash = [...container.querySelectorAll('.pp-feats li')].find((li) => li.textContent!.startsWith('Dash'));
+    expect(dash!.textContent).toContain('+30 ft');
   });
 });
 
