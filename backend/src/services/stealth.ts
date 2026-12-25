@@ -11,7 +11,7 @@
  * - `check.roll`: any skill's check for a token, its bonus and its advantage or disadvantage worked out by the server.
  *
  * Both comparisons are the DM's alone and only answer: nothing here hides, reveals or marks a token, and no event is sent
- * besides the roll's own.
+ * besides the roll's own and endHiding's line to the DMs.
  *
  * Light (SRD 5.1, Vision and Light), on a map with dynamic lighting and where the campaign counts conditions on rolls: Perception has
  * disadvantage against what stands in dim light as the one looking sees it (utils/spirit-layer.ts tokenSightOnLitMap). In darkness it
@@ -19,7 +19,7 @@
  * between gives no reason. Passive Perception is worked out for each pair of hiding creature and watcher.
  *
  * Totals are kept in memory, as open contests are (services/turnEconomy.ts): one a token, the latest roll's. A total goes
- * by `stealth.clear`, with the end of the fight (services/initiative.ts endCombat), with the campaign or a restore, and when read once its map is no
+ * by an attack or a spell spoken aloud (endHiding), by `stealth.clear`, with the end of the fight (services/initiative.ts endCombat), with the campaign or a restore, and when read once its map is no
  * longer the one the table is on or its token is gone.
  *
  * A passive Perception that cannot be read is null, never 10: a sheet with neither a Wisdom score nor a Perception bonus, a
@@ -50,12 +50,13 @@ import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
 import { auraHolderConscious, tokenHolderConscious, withAreaWalls } from './areaZones';
 import { charmReason } from './bindingSources';
+import { tellGms } from './falls';
 import { rolledToken, rollForMember } from './dice';
 import { skillCheck } from './effectClock';
 import { inForce } from './effects';
 import { canControlToken } from './permissions';
 import { formCreatureOf, formOf, formViewOf } from './transform';
-import { campaignSettings, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
+import { campaignSettings, modeOf, surpriseSkipsTurn, type CampaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -285,6 +286,26 @@ export function clearStealth(campaignId: string): void {
 /** Forget every campaign's (a restore replaces them all). */
 export function clearAllStealth(): void {
   totals.clear();
+}
+
+/**
+ * SRD 5.1, Hiding and Unseen Attackers: an attack, hit or miss, gives the position away, and so does a spell spoken aloud. By
+ * `automation.standardActions`, which Hide goes by: not in `manual`; in `suggest` an attack ends it, and of a spell the DM is
+ * told alone, for whether it was heard is theirs to say. Only the DMs hear of it, the creature's own player neither: the DM
+ * may have rolled its Stealth in secret. No feature of SRD 5.1 lets a creature attack and stay hidden.
+ */
+export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible'>, by: 'attack' | 'spell'): Promise<void> {
+  // Read before it is known whether the creature hides, so that the time the answer takes does not tell.
+  const mode = modeOf((await campaignSettings(campaignId)).automation, 'standardActions');
+  const kept = totals.get(campaignId);
+  const total = kept?.get(token.id)?.total;
+  if (total === undefined || mode === 'manual') return;
+  if (by === 'spell' && mode === 'suggest') {
+    void tellGms(campaignId, 'Hiding', `${token.name} cast a spell aloud: clear its Stealth of ${total} if it was heard.`, token.id);
+    return;
+  }
+  kept!.delete(token.id);
+  void tellGms(campaignId, 'Hiding', `${token.name} ${by === 'attack' ? 'attacked' : 'cast a spell aloud'} and is no longer hiding (Stealth ${total} cleared).${token.visible === false ? ' Its token is still hidden from the players.' : ''}`, token.id);
 }
 
 /** The map the table is on and its tokens, or null for none. */

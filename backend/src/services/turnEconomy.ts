@@ -90,6 +90,7 @@ import { skillCheck } from './effectClock';
 import { resendInitiativeState } from './initiative';
 import { getState, setState, economyOf, freshEconomy, type TakenMove, type TurnEconomy } from '../websocket/initiativeState';
 import { promptSurprise } from './surprise';
+import { endHiding } from './stealth';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
@@ -677,6 +678,8 @@ export async function startContest(io: Server, actor: EconomyActor, data: Contes
     },
   };
   contests.set(held.contest.id, held);
+  // A grapple and a shove are attacks: they give the position away.
+  await bestEffort('stealth.attack', () => endHiding(actor.campaignId, attacker, 'attack'));
   await sendContest(io, held);
   // The warning goes to the DM's own request alone, never on the contest both sides are sent.
   const warnings = [...(warning ? [`${warning}.`] : []), ...(charm.warning ? [charm.warning] : []), ...(over ? [over] : []), ...(outsized ? [`The target is more than one size larger than the attacker: by the rules it cannot ${data.kind} it.`] : [])];

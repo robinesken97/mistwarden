@@ -35,6 +35,8 @@ export type TurnCost =
     light?: boolean; monk?: boolean;
     /** Made with a net: "you can make only one attack regardless of the number of attacks you can normally make" (SRD 5.1, Special Weapons). */
     net?: boolean;
+    /** Made with a weapon that has the loading property (SRD 5.1): one shot an action with each of the `shots` weapons of that name. */
+    loading?: { weapon: string; shots: number };
     /** Haste is on the creature: its extra action may pay. `haste`: the player asks for it before the action is used up. */
     hasted?: boolean; haste?: boolean;
   }
@@ -69,6 +71,11 @@ export const NET_ALONE = 'With a net you make only one attack with the action, a
 /** Whether the open Attack action has an attack behind it, so that a net is not its only one. */
 const attacked = ({ attacks }: TurnEconomy): boolean => !!attacks && !attacks.multi && attacks.left !== null && attacks.of !== null && attacks.left > 0 && attacks.left < attacks.of;
 
+export const LOADED_ONCE = 'A weapon with the loading property makes one shot an action, whatever the number of attacks';
+/** Whether every weapon of that name has made its shot of this action: the turn's, Action Surge's or Haste's. */
+const shotMade = (e: TurnEconomy, { loading }: Extract<TurnCost, { kind: 'attack' }>, act: Pick<CountedAct, 'took' | 'second'>): boolean =>
+  !!loading && (e.counted ?? []).filter((p) => p.loaded === loading.weapon && p.took === act.took && p.second === act.second).length >= loading.shots;
+
 /** One weapon attack out of the Attack action, Action Surge's or Haste's; null where none is left. */
 function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>): { economy: TurnEconomy; act: Omit<CountedAct, 'id'> } | null {
   const byHaste = () => ({ economy: { ...e, hasteUsed: true as const }, act: { took: 'haste' as const } });
@@ -76,6 +83,16 @@ function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>)
   // Haste's action gives the net the one attack it has.
   if (cost.net && cost.hasted && !e.hasteUsed && attacked(e)) return byHaste();
   const open = e.attacks;
+  if (open && cost.loading && shotMade(e, cost, { took: 'attack', ...(open.second && { second: true }) })) {
+    // The next shot is another action's: Action Surge's, with what the first one has left beside it, else Haste's.
+    // shortcut: taking that shot back frees the action and forgets what the first one had left.
+    if (!e.action) {
+      const next = opened(e, cost, 1);
+      const sum = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
+      return { economy: { ...next, attacks: { ...next.attacks!, left: sum(next.attacks!.left, open.left), of: sum(next.attacks!.of, open.of) } }, act: { took: 'attack', ...second(e) } };
+    }
+    if (cost.hasted && !e.hasteUsed) return byHaste();
+  }
   if (open && !(cost.contest && open.multi) && (open.left === null || open.left > 0)) {
     return { economy: { ...e, attacks: { ...open, left: open.left === null ? null : open.left - 1 } }, act: { took: 'attack', ...(open.second && { second: true }) } };
   }
@@ -153,10 +170,10 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
 
   switch (cost.kind) {
     case 'attack': {
-      const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }) };
+      const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }), ...(cost.loading && { loaded: cost.loading.weapon }) };
       if (!spend) return pay(e, facts);
       const taken = takeAttack(e, cost);
-      if (taken) return pay(taken.economy, { ...facts, ...taken.act }, cost.net && taken.act.took === 'attack' && attacked(e) ? NET_ALONE : null);
+      if (taken) return pay(taken.economy, { ...facts, ...taken.act }, cost.net && taken.act.took === 'attack' && attacked(e) ? NET_ALONE : null, shotMade(e, cost, taken.act) ? LOADED_ONCE : null);
       return pay(e, facts, cost.haste ? (cost.hasted ? 'Haste\'s extra action is used this turn' : 'Haste is not on this creature') : e.attacks ? 'The attacks of this turn are used' : USED.action);
     }
     case 'multiattackUse':
