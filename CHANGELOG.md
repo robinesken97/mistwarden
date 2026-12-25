@@ -20,6 +20,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - On the token card a disease or a poison has its next save or rest on its row, a Charmed or Frightened set by hand says whom it comes from, and Movement has Fly and Burrow for a creature with that speed.
 - A player sets the height of their own token in its menu.
 
+### Added (cards at the table)
+- What the server asks or tells in play now has a card: a check or save the DM asks for (the player rolls it or types the d20, the DM sees who has rolled), reminders of the table's own rules with **Ask for the save** and **Roll on table**, lair actions on initiative count 20, legendary actions left, and Turn Undead and Turn the Unholy with their result.
+- A reaction card with several reactions lets you pick one, and the slot for a spell. It says when a creature enters your reach instead of leaving it.
+- The DM is told of a death that ends attunements, of a cursed item and of a player's question about an item. The notice of a fall has **Apply fall damage**, the one of a lost concentration **End concentration**.
+
 ### Changed (the character sheet stands beside the map)
 - In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.
 - **Roll mode** stands in the sheet's "..." menu, and the head says while it is not Normal. A weapon spell is cast in its attack again, another player's sheet offers Print and Notes, and your own page says which numbers count while you are in a form.

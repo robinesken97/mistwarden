@@ -1,6 +1,7 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import type { TableRollResult } from '@/types/tableCards';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
@@ -1779,6 +1780,12 @@ class ApiClient {
   /** The GM allows or turns off a source in the campaign; a 2024 source cannot be allowed in a 2014 campaign. */
   async setCampaignSource(campaignId: string, tag: string, allowed: boolean): Promise<{ tag: string; edition: LibraryEdition; allowed: boolean; isDefault: boolean }> {
     const response = await this.client.put(`/api/campaigns/${campaignId}/sources/${encodeURIComponent(tag)}`, { allowed });
+    return response.data;
+  }
+
+  /** GM: roll on one of the campaign's random tables; the roll is told to nobody else. */
+  async rollCampaignTable(campaignId: string, tableId: string): Promise<TableRollResult> {
+    const response = await this.client.post<TableRollResult>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, {});
     return response.data;
   }
 

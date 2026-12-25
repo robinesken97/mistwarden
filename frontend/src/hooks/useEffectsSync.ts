@@ -13,34 +13,67 @@
 // effects a player is sent follows which tokens they are. Moving a token
 // changes no id, so a drag asks for nothing.
 //
-// What a turn hook says (`effect.hook`) is shown as a toast.
+// What a turn hook says (`effect.hook`) is shown as a toast, for the DM with a
+// button where there is one thing to do about it (tableNotices.ts), and so are
+// the server's other notices: a death that ends attunements, a curse, a
+// question about an item.
 // ============================================
 
 import { useEffect, useRef } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import type { EffectHookEvent, EffectsStateEvent } from '@/types/effects';
+import type { CharacterDiedEvent, CurseNoticeEvent, CurseRevealedEvent, IdentifyAskedEvent } from '@/types/tableCards';
+import { curseText, diedText, hookAction, identifyText, revealedText, secretsText } from './tableNotices';
 
 /** How long the page waits after the tokens change before it asks again, so a burst of changes asks once. */
 const ASK_AGAIN_MS = 400;
+/** How long a notice stands, and one with a button on it. */
+const NOTICE_MS = 8000;
+const NOTICE_WITH_BUTTON_MS = 30_000;
 
 export function useEffectsSync() {
   const { socket, joinedEpoch } = useWebSocket();
   const { showToast } = useToast();
   const tokenIds = useGameStore((s) => s.tokenOrder.join('|'));
+  const table = useOptionalCampaign();
+  // Read as a notice comes, so a change of the settings puts no listener on anew.
+  const dm = useRef({ isGm: false, automation: table?.campaign?.automation });
+  useEffect(() => { dm.current = { isGm: table?.userRole === 'GM', automation: table?.campaign?.automation }; });
 
   useEffect(() => {
     const handleState = (event: EffectsStateEvent) => {
       useGameStore.getState().setEffects(event.effects);
     };
-    const handleHook = (event: EffectHookEvent) => showToast(event.text, 'info', 8000);
+    const handleHook = (event: EffectHookEvent) => {
+      const action = dm.current.isGm ? hookAction(socket, event, dm.current.automation, (why) => showToast(why, 'error')) : undefined;
+      if (action) showToast(event.text, 'info', NOTICE_WITH_BUTTON_MS, action);
+      else showToast(event.text, 'info', NOTICE_MS);
+    };
+    const say = <T,>(words: (event: T) => string) => (event: T) => showToast(words(event), 'info', NOTICE_MS);
+    const died = say<CharacterDiedEvent>(diedText);
+    const curse = say<CurseNoticeEvent>(curseText);
+    const revealed = say<CurseRevealedEvent>(revealedText);
+    const identify = say<IdentifyAskedEvent>(identifyText);
+    const secrets = say<{ characterId: string }>(secretsText);
     socket.onEffectsState(handleState);
     socket.onEffectHook(handleHook);
+    socket.onCharacterDied(died);
+    socket.onCurseNotice(curse);
+    socket.onCurseRevealed(revealed);
+    socket.onIdentifyAsked(identify);
+    socket.onItemSecretsChanged(secrets);
     return () => {
       // Through the client, so the registry that survives a reconnect drops them too.
       socket.off('effects.state', handleState);
       socket.off('effect.hook', handleHook);
+      socket.off('character.died', died);
+      socket.off('item.curse.notice', curse);
+      socket.off('item.curse.revealed', revealed);
+      socket.off('item.identify.asked', identify);
+      socket.off('item.secrets.changed', secrets);
     };
   }, [socket, showToast]);
 
