@@ -17,7 +17,7 @@ import { DifficultCellsSchema } from './movement';
 import { SPIRIT_STYLE_PATTERN } from '../utils/styleAllowlists';
 import { NpcStatBlockSchema } from './statBlock';
 import { TokenElevationSchema, TokenHpSchema, TokenSightRadiusSchema, TokenSizeSchema, TOKEN_TYPES, TOKEN_DISPOSITIONS, TOKEN_DISPLAY_MODES } from './tokens';
-import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS } from './maps';
+import { MapSideSchema, GridSizeSchema, GridTypeSchema, GridOffsetSchema, PictureSideSchema, FeetPerSquareSchema, DrawnBackgroundSchema, GridColorSchema, GridOpacitySchema, GridLineWidthSchema, MAP_LIMITS, MAX_FOG_CELLS, SceneConditionsSchema } from './maps';
 import { TOKEN_LIMITS } from './tokenLimits';
 import { CarriedLightSchema } from './walls';
 import { TOKEN_ICONS } from '../utils/tokenIcons';
@@ -347,6 +347,8 @@ export const ImportMapSchema = z.object({
   explorationEnabled: z.boolean().optional().catch(undefined),
   // Absent before difficult terrain, or unusable: none.
   difficultCells: DifficultCellsSchema.optional().catch(undefined),
+  // Absent before scene conditions, or unusable: none.
+  sceneConditions: SceneConditionsSchema.optional().catch(undefined),
   lights: z.unknown().optional(),
 }).strip();
 

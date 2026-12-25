@@ -1545,7 +1545,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `check.answer` | GM and players | a creature's one roll for a request, made on the server or with the d20 rolled at the table (`face`), by its player or the DM (CheckAnswerSchema); answered with `total` and `rollId`, and `success` where the DM shows the DC. |
 | `check.close` | GM only | the DM ends a request with what was rolled, or withdraws it (CheckCloseSchema); answered with the `request` as it ended. |
 | `check.request` | GM only | the DM asks characters or tokens for an ability check, a skill check (with another ability if named) or a saving throw, with or without a DC (CheckRequestSchema); answered with the `request` as `check.state` sends it. |
-| `check.roll` | GM and players | a skill check for a token, rolled on the server for its player or the DM; for Perception, `targetTokenId` counts the light on that token's square (CheckRollSchema); answered with `total`, `rollId`, `mode` and `reasons`. |
+| `check.roll` | GM and players | a skill check for a token, rolled on the server for its player or the DM; for Perception, `targetTokenId` counts the light on that token's square and the map's scene conditions on sight (CheckRollSchema); answered with `total`, `rollId`, `mode` and `reasons`. |
 | `combat.apply` | GM only | the GM accepts a resolved event: its damage goes on (CombatEventIdSchema). |
 | `combat.damage` | GM and players | the damage of a hit that stopped before it (`stopAfterHit`), with what is added to it, by the actor's player or the GM; answered once (CombatDamageAnswerSchema). |
 | `combat.request` | GM and players | an attack on one target, saves of several, or a cast with neither: healing, an effect, a cast only told (CombatRequestSchema); in a fight it takes its part of the turn; answered `{ ok, eventId, groupId }`, with a `warning` where the rules speak against it. |
@@ -1623,9 +1623,9 @@ _Who may send it is read from the shared permission predicates each handler call
 | `spirit_layer.toggle` | GM only | GM toggles spirit layer visibility for the campaign. |
 | `spirit_layer.token.toggle` | GM only | GM toggles visibility of a specific token. |
 | `stealth.clear` | GM and players | a token hides no longer: its total is forgotten, by its player or the DM; the DM without `tokenId` clears every one (StealthClearSchema). |
-| `stealth.compare` | GM only | each hidden token's total against the passive Perception of every opponent on the map shown, the light on it as that opponent sees it counted (PerceptionSchema); only answers. |
+| `stealth.compare` | GM only | each hidden token's total against the passive Perception of every opponent on the map shown, the light on it as that opponent sees it and the map's scene conditions on sight counted, by their labels in an opponent's `reasons`; `hints` names those on hearing, which are not counted (PerceptionSchema); only answers. |
 | `stealth.roll` | GM and players | a token's Dexterity (Stealth) check, rolled on the server for its player or the DM, always secret, and its total kept for the comparison (StealthRollSchema); answered with `total` and `rollId`. |
-| `surprise.suggest` | GM only | the combatants that notice no opponent, as `initiative.start` takes them in `surprised`, and those whose passive Perception is unknown (PerceptionSchema); only answers. |
+| `surprise.suggest` | GM only | the combatants that notice no opponent, as `initiative.start` takes them in `surprised`, and those whose passive Perception is unknown; `reasons` names the scene conditions counted (PerceptionSchema); only answers. |
 | `time.pass` | GM only | the GM lets time pass outside a fight. |
 | `token.creature.get` | GM only | the GM asks what a creature's stat block gives in combat and what of it is left. |
 | `token.creature.update` | GM only | the GM changes a creature's state by hand. |
