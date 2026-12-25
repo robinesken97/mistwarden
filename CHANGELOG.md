@@ -17,6 +17,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The DM can give an item its player does not know yet, or make one on the sheet unknown: the sheet shows the DM's name and notes, on request with the values of an ordinary item, and what it truly is stays with the DM until they identify it. No screen uses it yet.
 - More of an item from the library is added to a row only if that row still has the item's name; a row the player renamed gets a second one beside it, from the DM's gift and from the sheet's own library list alike. **Apply library version** keeps the name of such a row.
 
+### Added (grapple, charm and fear, on the server)
+- A grappler can take the creature it holds along with its own move, at half speed unless that creature is two or more sizes smaller. A grapple now also ends when the grappler walks out of reach. No screen asks for the drag yet.
+- A charmed creature cannot attack or harm its charmer, a frightened one cannot move closer to what frightens it, and its disadvantage counts while that is in sight. This follows the **Conditions on rolls** setting; the DM is only told, and players learn nothing of a hidden source. For a condition ticked by hand the server lets the DM name the source; the field for it comes later.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.
