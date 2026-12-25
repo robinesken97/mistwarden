@@ -971,6 +971,24 @@ p.pp-marks-grid {
   justify-content: center;
   margin-bottom: 1.5mm;
 }
+/*
+ * Running text is justified with hyphens, everywhere on the paper alike (Robin 25.12.). A tile's short word, values and tables stay as they are.
+ * shortcut: the browser hyphenates by the page's language, English; a story in another language breaks by English rules until a sheet knows its own.
+ */
+:is(.pp-md, .pp-entries, .pp-card-text, .pp-feat-line, .pp-quad .pp-text[data-long], .pp-text:not(.pp-quad .pp-text)) {
+  text-align: justify;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  /* Never two letters alone, never three hyphens under each other. */
+  -webkit-hyphenate-limit-before: 3;
+  -webkit-hyphenate-limit-after: 3;
+  -webkit-hyphenate-limit-lines: 2;
+  hyphenate-limit-chars: 6 3 3;
+}
+/* A paragraph the second column goes on with: its last line here is none of its own. */
+.pp-flow-cols > [data-goes-on] > :last-child {
+  text-align-last: justify;
+}
 /* A table in a text holds the narrowest card. */
 .pp-card-text table {
   width: 100%;
