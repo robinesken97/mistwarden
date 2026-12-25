@@ -37,10 +37,10 @@ export interface ReactionOption {
  * - Hellish Rebuke, "in response to being damaged by a creature within 60 feet of you that you can see": a Dexterity save,
  *   2d10 fire damage, half on a success, 1d10 more for each slot level above 1st.
  */
-export const SPELL_REACTIONS: Readonly<Record<string, ReactionHook>> = {
-  counterspell: { on: 'castSpell', do: 'counter', level: 3, feet: 60, sees: true },
-  'hellish rebuke': { on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 10 }, type: 'fire', perSlot: 1, half: true, feet: 60, sees: true },
-};
+export const SPELL_REACTIONS: ReadonlyMap<string, ReactionHook> = new Map<string, ReactionHook>([
+  ['counterspell', { on: 'castSpell', do: 'counter', level: 3, feet: 60, sees: true }],
+  ['hellish rebuke', { on: 'damaged', do: 'save', ability: 'dex', dice: { count: 2, sides: 10 }, type: 'fire', perSlot: 1, half: true, feet: 60, sees: true }],
+]);
 
 const rec = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const hasRoom = (raw: unknown): boolean => {
@@ -79,8 +79,8 @@ export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: re
     // An instance's mapping speaks for its spell, also by naming no reaction.
     const effect = spellEffectFor(name, rows);
     const key = name.toLowerCase();
-    const hooks = effect ? effect.modifiers.flatMap((m) => (m.kind === 'reaction' ? [m.reaction] : [])) : Object.hasOwn(SPELL_REACTIONS, key) ? [SPELL_REACTIONS[key]] : [];
-    const hook = hooks.find((h) => h.on === on);
+    const hooks = effect ? effect.modifiers.flatMap((m) => (m.kind === 'reaction' ? [m.reaction] : [])) : [SPELL_REACTIONS.get(key)];
+    const hook = hooks.find((h) => h?.on === on);
     const slotLevels = slotLevelsLeft(sheet, level);
     if (hook && slotLevels.length > 0) add({ key: `spell:${key}`, name, source: 'spell', hook, level, slotLevels });
   }

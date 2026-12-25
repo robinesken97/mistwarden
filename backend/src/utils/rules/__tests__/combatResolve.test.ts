@@ -132,6 +132,7 @@ describe('what a reaction changes', () => {
     expect(withDisadvantage('2d20kh1+5', false)).toBe('1d20+5');
     expect(withDisadvantage('2d20kl1+5', false)).toBe('2d20kl1+5');
     expect(withDisadvantage('1d20+5', true)).toBe('1d20+5');
+    expect(withDisadvantage('2d20kh1+5', true)).toBe('1d20+5');
     expect(withDisadvantage('1d1+14', false)).toBe('1d1+14');
   });
 });

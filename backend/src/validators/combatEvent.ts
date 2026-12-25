@@ -14,9 +14,10 @@
 
 import { z } from 'zod';
 import { ABILITY_KEYS } from '../utils/rules/fifthEdition';
-import { DAMAGE_TYPES, EFFECT_CONDITIONS } from '../utils/rules/effects/model';
+import { DAMAGE_TYPES, EFFECT_CONDITIONS, REACTION_ATTACKS } from '../utils/rules/effects/model';
 import { METAMAGIC } from '../utils/rules/effects/castingOptions';
 import {
+  ANNOUNCED_MOMENTS,
   COMBAT_CONSEQUENCE_KINDS,
   COMBAT_EVENT_KINDS,
   COMBAT_EVENT_STAGES,
@@ -216,9 +217,13 @@ const reactions = z.array(z.object({
   name,
   by: creature,
   ac: whole(0, 100).optional(),
-  damage: z.enum(['half', 'none']).optional(),
+  damage: z.enum(['half', 'less', 'none']).optional(),
+  reduced: amount.optional(),
+  disadvantage: z.literal(true).optional(),
   cancels: z.literal(true).optional(),
+  failed: z.literal(true).optional(),
   rollId: id.optional(),
+  hidden: z.literal(true).optional(),
 }).strict()).max(8);
 
 const followUpText = z.string().max(FOLLOW_UP_TEXT_MAX);
@@ -266,6 +271,20 @@ const target = z.object({
   followUps: z.array(followUp).max(FOLLOW_UPS_MAX).optional(),
 }).strict();
 
+/** An attack or a cast that waits before its roll (CombatAnnounced); its request is checked again where it goes on. */
+const announced = z.object({
+  at: z.enum(ANNOUNCED_MOMENTS),
+  request: z.unknown(),
+  by: z.object({ userId: id, role: z.enum(['GM', 'PLAYER']) }).strict(),
+  empowered: whole(0, 100).optional(),
+  overchannel: z.literal(true).optional(),
+  frenzy: z.literal(true).optional(),
+  empty: z.literal(true).optional(),
+  behind: id.optional(),
+  turnId: id.optional(),
+  turnsBegun: whole(0, 1_000_000),
+}).strict();
+
 export const CombatEventSchema = z.object({
   id,
   kind: z.enum(COMBAT_EVENT_KINDS),
@@ -302,6 +321,9 @@ export const CombatEventSchema = z.object({
   weapon: weapon.optional(),
   action: weapon.optional(),
   melee: z.literal(true).optional(),
+  attackKind: z.enum(REACTION_ATTACKS).optional(),
+  announced: announced.optional(),
+  dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean() }).strict()).max(FOLLOW_UPS_MAX).optional(),
   onSuccess: z.object({ damage: z.enum(['half', 'none']), from: z.enum(['spell', 'area', 'gm', 'default']) }).strict().optional(),
   options: z.array(name).max(METAMAGIC.length + 2).optional(),
