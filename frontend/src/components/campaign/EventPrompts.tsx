@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Dices, Gavel, HeartCrack, HeartPulse, Hourglass, Plus, ShieldCheck, Skull, StickyNote, Sword, Trash2, type LucideIcon } from 'lucide-react';
-import { RingSymbol } from '@/components/common/ChangeList';
+import { ListScroll, RingSymbol } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import OpenRow, { ROW_CHEVRON } from '@/components/common/OpenRow';
 import AbilityIcon from '@/components/ui/AbilityIcon';
@@ -18,7 +18,7 @@ import Button from '@/components/ui/Button';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import Field from '@/components/ui/Field';
 import { Input, Select, Textarea } from '@/components/ui/Input';
-import Modal, { DIALOG_ACTIONS } from '@/components/ui/Modal';
+import Modal, { OVER_FOOTER } from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -208,17 +208,18 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
         size="lg"
         closeDisabled={busy}
         phoneSheet
+        fitContent
         footer={(
-          <div className={DIALOG_ACTIONS}>
-            {rule && <Button variant="soft" className="text-danger-ink" onClick={() => setAsking('remove')} disabled={busy}>Remove</Button>}
+          <>
             <Button variant="secondary" onClick={close} disabled={busy}>Cancel</Button>
             <Button onClick={() => void save()} disabled={!ready || busy} loading={busy && asking === null}>Save</Button>
-          </div>
+          </>
         )}
       >
-        <BlockStack>
+        <ListScroll>
+          <BlockStack>
           <Field label="Name" required hint="Shown on the card.">
-            {(control) => <Input {...control} className="min-h-11 text-base" value={draft.label} maxLength={LIMITS.label} onChange={(e) => set({ label: e.target.value })} />}
+            {(control) => <Input {...control} data-autofocus={rule ? undefined : ''} className="min-h-11 text-base" value={draft.label} maxLength={LIMITS.label} onChange={(e) => set({ label: e.target.value })} />}
           </Field>
           <Field label="When">
             {(control) => (
@@ -264,8 +265,11 @@ function RuleDialog({ campaignId, rule, saves, busy, onSave, onRemove, onClose }
           <Field label="Note">
             {(control) => <Textarea {...control} rows={3} className="text-base" value={draft.note} maxLength={LIMITS.note} onChange={(e) => set({ note: e.target.value })} />}
           </Field>
-        </BlockStack>
-        {error && <p role="alert" className="mt-3 text-sm text-danger-ink">{error}</p>}
+          {/* At the form's end: a third button in the foot stacks all three on a phone. */}
+          {rule && <Button variant="soft" className="h-11 w-full text-danger-ink!" icon={Trash2} onClick={() => setAsking('remove')} disabled={busy}>Remove</Button>}
+          </BlockStack>
+        </ListScroll>
+        {error && <p role="alert" className={cn(OVER_FOOTER, 'shrink-0 pt-3 text-sm text-danger-ink')}>{error}</p>}
       </Modal>
       <ConfirmDialog
         isOpen={asking === 'discard'}

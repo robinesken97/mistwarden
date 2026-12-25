@@ -8,14 +8,16 @@
 
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { CircleX, Dices, Download, FileJson, FileQuestion, Library, ScrollText, Swords, Trash2, TriangleAlert, Upload } from 'lucide-react';
+import { CircleX, Dices, FileJson, FileQuestion, Library, ScrollText, Swords, Trash2, TriangleAlert } from 'lucide-react';
 import { ListGroup, ListScroll, PictureGroup, RingSymbol, Value } from '@/components/common/ChangeList';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
-import Modal, { DIALOG_ACTIONS, ModalLead, OVER_FOOTER } from '@/components/ui/Modal';
+import Modal, { ModalLead, OVER_FOOTER } from '@/components/ui/Modal';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { RowMore, useRowMenu } from '@/components/campaign/panelList';
+import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { useToast } from '@/contexts/ToastContext';
 import api from '@/services/api';
 import type { FeatureMappingInput, LibraryTablesReport } from '@/types/libraryData';
@@ -24,7 +26,7 @@ import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
 import { cn } from '@/utils/cn';
 import { downloadTextFile } from '@/utils/download';
 import { apiErrorMessage } from '@/utils/errors';
-import { shortDay } from './adminShared';
+import { MORE_SLOT, shortDay } from './adminShared';
 
 const ENCOUNTER = ['admin-encounter-table'] as const;
 const MAPPINGS = ['admin-feature-mappings'] as const;
@@ -122,7 +124,7 @@ function EncounterDialog({ stored, onClose, onDone }: { stored: boolean; onClose
       closeDisabled={busy}
       phoneSheet
       fitContent
-      footer={<div className={DIALOG_ACTIONS}><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void run()} disabled={!file || busy} loading={busy}>Import</Button></div>}
+      footer={<><Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button><Button onClick={() => void run()} disabled={!file || busy} loading={busy}>Import</Button></>}
     >
       <ListScroll>
         <ModalLead>A JSON file with the XP thresholds by level and the factors by number of creatures.{stored && ' It takes the place of the one stored.'}</ModalLead>
@@ -178,10 +180,10 @@ function TablesDialog({ onClose, onDone }: { onClose: () => void; onDone: () => 
       phoneSheet
       fitContent
       footer={(
-        <div className={DIALOG_ACTIONS}>
+        <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>Cancel</Button>
           <Button onClick={() => void send(!check)} disabled={!file || busy} loading={busy}>{check ? 'Import' : 'Check import'}</Button>
-        </div>
+        </>
       )}
     >
       <ListScroll>
@@ -271,13 +273,9 @@ function MappingsDialog({ onClose, onDone }: { onClose: () => void; onDone: () =
       closeDisabled={progress !== null}
       phoneSheet
       fitContent
-      footer={(
-        <div className={DIALOG_ACTIONS}>
-          {result
-            ? <Button onClick={onClose}>Done</Button>
-            : <><Button variant="secondary" onClick={onClose} disabled={progress !== null}>Cancel</Button><Button onClick={() => void run()} disabled={!file || progress !== null} loading={progress !== null}>Import</Button></>}
-        </div>
-      )}
+      footer={result
+        ? <Button onClick={onClose}>Done</Button>
+        : <><Button variant="secondary" onClick={onClose} disabled={progress !== null}>Cancel</Button><Button onClick={() => void run()} disabled={!file || progress !== null} loading={progress !== null}>Import</Button></>}
     >
       <ListScroll>
         <ModalLead>A JSON file with what features of your own books do, as Download writes it. A rule with the same name is replaced, the others stay.</ModalLead>
@@ -304,14 +302,13 @@ function MappingsDialog({ onClose, onDone }: { onClose: () => void; onDone: () =
   );
 }
 
-const ACTIONS = 'flex gap-u8 max-sm:[&>button]:flex-1';
-
 /** The group. `tables`: how many roll tables the books hold, once known; `onTables`: the books' counts changed. */
 export default function LibraryData({ tables, onTables }: { tables?: number; onTables: () => void }) {
   const { showToast } = useToast();
   const queryClient = useQueryClient();
   const encounter = useQuery({ queryKey: ENCOUNTER, queryFn: () => api.getEncounterTable() });
   const mappings = useQuery({ queryKey: MAPPINGS, queryFn: () => api.listAdminFeatureMappings() });
+  const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
   const [open, setOpen] = useState<Kind | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -337,41 +334,42 @@ export default function LibraryData({ tables, onTables }: { tables?: number; onT
   };
   const download = () => downloadTextFile('feature-rules.json', JSON.stringify({ mappings: mappings.data }, null, 2), 'application/json');
   const count = mappings.data?.length ?? 0;
-  const importButton = (kind: Kind, name: string) => <Button variant="soft" className="h-11" icon={Upload} aria-label={`Import ${name}`} onClick={() => setOpen(kind)}>Import</Button>;
+  const row = (kind: Kind, name: string, line: React.ReactNode, Icon: typeof Dices, more?: boolean) => (
+    <Row
+      data-menu={more ? kind : undefined}
+      lead={<RingSymbol><Icon /></RingSymbol>}
+      title={name}
+      line={line}
+      trailing={(
+        <>
+          <Button variant="soft" className="h-11" aria-label={`Import ${name.toLowerCase()}`} onClick={() => setOpen(kind)}>Import</Button>
+          {/* The slot stays where there is nothing more, so the buttons stand in one column. */}
+          <span className={MORE_SLOT}>{more && <RowMore name={name.toLowerCase()} menuKey={kind} open={menu?.key === kind} onPress={toggleMenu} />}</span>
+        </>
+      )}
+    />
+  );
 
   return (
-    <RowGroup title="Tables and rules" icon={Library} headAs="h2" note="What your own books bring beside their entries, each as a JSON file.">
-      <Row
-        stack="phone"
-        lead={<RingSymbol><Swords /></RingSymbol>}
-        title="Encounter budget"
-        line={state(encounter, has ? `Stored ${shortDay(encounter.data!.updatedAt!)}. A ${DM} can rate an encounter by it.` : `None stored. A ${DM} cannot rate encounters.`)}
-      >
-        <span className={ACTIONS}>
-          {has && <Button variant="soft" className="h-11 text-danger-ink" aria-label="Remove encounter budget" onClick={() => setRemoving(true)}>Remove</Button>}
-          {importButton('encounter', 'encounter budget')}
-        </span>
-      </Row>
-      <Row
-        stack="phone"
-        lead={<RingSymbol><Dices /></RingSymbol>}
-        title="Roll tables"
-        line={tables === undefined ? 'Every campaign that lists the book can roll on them.' : `${tables} stored. Every campaign that lists the book can roll on them.`}
-      >
-        <span className={ACTIONS}>{importButton('tables', 'roll tables')}</span>
-      </Row>
-      <Row
-        stack="phone"
-        lead={<RingSymbol><FileJson /></RingSymbol>}
-        title="Feature rules"
-        line={state(mappings, `${count} stored. What features of your own books do on a sheet.`)}
-      >
-        <span className={ACTIONS}>
-          <Button variant="soft" className="h-11" icon={Download} aria-label="Download feature rules" disabled={count === 0} onClick={download}>Download</Button>
-          {importButton('mappings', 'feature rules')}
-        </span>
-      </Row>
+    <RowGroup title="Tables and rules" icon={Library} headAs="h2" note={`JSON files with what your own books bring beside their entries: the numbers a ${DM} rates encounters by, tables to roll on and what features do on a sheet.`} {...handlers}>
+      {row('encounter', 'Encounter budget', state(encounter, has ? `Stored ${shortDay(encounter.data!.updatedAt!)}.` : 'None stored.'), Swords, has)}
+      {row('tables', 'Roll tables', tables === undefined ? 'By book.' : `${tables} stored.`, Dices)}
+      {row('mappings', 'Feature rules', state(mappings, `${count} stored.`), FileJson, count > 0)}
 
+      {menu && (
+        <ScenesMenu
+          key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
+          label={menu.key === 'encounter' ? 'More for encounter budget' : 'More for feature rules'}
+          sheetTitle={menu.key === 'encounter' ? 'Encounter budget' : 'Feature rules'}
+          asPanel
+          items={menu.key === 'encounter'
+            ? [{ kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run: () => setRemoving(true) }]
+            : [{ kind: 'command', id: 'download', label: 'Download', run: download }]}
+          opened={menu}
+          align={menu.align}
+          onClose={() => setMenu(null)}
+        />
+      )}
       {open === 'encounter' && <EncounterDialog stored={has} onClose={() => setOpen(null)} onDone={() => { showToast('Stored the encounter budget.', 'success'); refresh([ENCOUNTER]); }} />}
       {open === 'tables' && <TablesDialog onClose={() => setOpen(null)} onDone={() => { showToast('Stored the roll tables.', 'success'); onTables(); }} />}
       {/* The sheets' own list of the rules is read again too (hooks/useFeatureMappings.ts). */}

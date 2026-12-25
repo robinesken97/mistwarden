@@ -21,6 +21,8 @@ const api = vi.hoisted(() => ({
   importSpellMarkdown: vi.fn(),
   importItemMarkdown: vi.fn(),
   importOptionMarkdown: vi.fn(),
+  getEncounterTable: vi.fn(async () => ({ table: null, updatedAt: null })),
+  listAdminFeatureMappings: vi.fn(async () => []),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 const adminService = vi.hoisted(() => ({ getSettings: vi.fn(), updateSettings: vi.fn() }));
