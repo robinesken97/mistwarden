@@ -47,6 +47,8 @@ const show = (data: object, over: Partial<SheetProps> = {}) => {
   );
 };
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
+/** The dialog takes the focus a frame after it opens; what is typed before that is lost. */
+const dialogReady = () => waitFor(() => expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement));
 const noButton = (name: string | RegExp) => expect(screen.queryByRole('button', { name })).toBeNull();
 const onMap = (...more: object[]) => useGameStore.setState({ tokens: Object.fromEntries([{ id: 't', name: 'Aldric', characterId: 'c1', layer: 'token', conditions: [] }, ...more].map((t) => [(t as { id: string }).id, t])) } as never);
 const fight = (economy: Partial<TurnEconomy> = {}) => useGameStore.setState({ combat: { active: true, round: 1, currentTokenId: 't', combatants: [{ tokenId: 't', mapId: 'm1', name: 'Aldric', imageUrl: '', initiative: 12, hp: null, type: 'player', disposition: null, characterId: 'c1', economy: { action: false, bonus: false, reaction: false, movementFt: 0, budgetFt: 30, ...economy } }] } } as never);
@@ -75,6 +77,7 @@ describe('healing by a feature', () => {
     expect(dialog.getByRole('button', { name: 'Heal' })).toBeDisabled();
     await userEvent.click(await dialog.findByRole('combobox', { name: 'Target' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Maren' }));
+    await dialogReady();
     await userEvent.type(dialog.getByRole('textbox', { name: 'Points' }), '21');
     expect(dialog.getByRole('alert')).toHaveTextContent('Only 20 left.');
     await userEvent.clear(dialog.getByRole('textbox', { name: 'Points' }));
@@ -101,6 +104,7 @@ describe('healing by a feature', () => {
     act(() => useGameStore.setState({ selectedTokenId: 'w' }));
     show(paladin);
     await userEvent.click(button('Use Lay on Hands'));
+    await dialogReady();
     await userEvent.type(screen.getByRole('textbox', { name: 'Points' }), '5');
     expect(screen.getByRole('combobox', { name: 'Target' })).toHaveTextContent('Unknown creature');
     await userEvent.click(button('Heal'));
@@ -110,6 +114,7 @@ describe('healing by a feature', () => {
   it('shares Preserve Life out over several', async () => {
     show(cleric([{ name: 'Channel Divinity: Preserve Life' }]));
     await userEvent.click(button('Use Channel Divinity: Preserve Life'));
+    await dialogReady();
     await userEvent.type(screen.getByRole('textbox', { name: 'Points for Aldric' }), '10');
     await userEvent.type(await screen.findByRole('textbox', { name: 'Points for Maren' }), '20');
     await userEvent.click(button('Heal'));
