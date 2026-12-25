@@ -6,8 +6,9 @@
  */
 
 import { attacksWithoutRow } from '../itemUse';
+import { isArchdruid } from '../transform';
 import { castingClasses, spellClass, type AbilitySpell } from '../spellAbility';
-import { componentCheck, type CarriedItem, type ComponentMode, type MissingComponent } from '../spellComponents';
+import { componentCheck, materialOf, type CarriedItem, type ComponentMode, type MissingComponent } from '../spellComponents';
 
 /** A spell as the sheet lists it: a component line of its own comes before the library's. */
 export type MaterialSpell = AbilitySpell & { components?: string | null };
@@ -30,6 +31,19 @@ function classOf(sheet: unknown, spell: MaterialSpell, row: MaterialRow | null |
   return spellClass(sheet, spell, row?.classes) ?? (casting.length === 1 ? casting[0].name : undefined) ?? text(rec(rec(sheet).spellcasting).class) ?? text(rec(sheet).class);
 }
 
+/**
+ * Archdruid (SRD 5.1, Druid 20): "you can ignore the verbal and somatic components of your druid spells, as well as any material
+ * components that lack a cost and aren't consumed by a spell", in beast shape too.
+ */
+const ignoresCheap = (sheet: unknown, spell: MaterialSpell, row: MaterialRow | null | undefined): boolean =>
+  isArchdruid(sheet) && classOf(sheet, spell, row)?.trim().toLowerCase() === 'druid';
+
+/** Whether a druid in beast shape can give this spell's material components: by Archdruid alone, and only those without a price that are not used up. */
+export function castsInBeastShape(sheet: unknown, spell: MaterialSpell, row: MaterialRow | null | undefined): boolean {
+  const material = materialOf(row?.components);
+  return ignoresCheap(sheet, spell, row) && !!material && material.costCp === null && !material.consumed;
+}
+
 const price = (cp: number): string => (cp % 100 === 0 ? `${cp / 100} gp` : cp % 10 === 0 ? `${cp / 10} sp` : `${cp} cp`);
 
 /** "Missing material component: a diamond worth at least 300 gp (300 gp not covered)". It names the spell's text, never an item. */
@@ -47,7 +61,7 @@ export function castMaterials(sheet: unknown, spell: MaterialSpell, row: Materia
     const { name, quantity, value } = rec(raw) as CarriedItem;
     return text(name) ? [{ name: `${name} (${index})`, quantity, value }] : [];
   });
-  const answer = componentCheck(line, mode, carried, classOf(sheet, spell, row));
+  const answer = componentCheck(line, mode === 'all' && ignoresCheap(sheet, spell, row) ? 'costly' : mode, carried, classOf(sheet, spell, row));
   if (answer.missing) return { missing: missingWords(answer.missing), takes: [] };
   return { missing: null, takes: answer.usedUp ? answer.materials.map(({ name, count }) => ({ index: Number(/\((\d+)\)$/.exec(name)![1]), count })) : [] };
 }
