@@ -14,12 +14,12 @@ import IconButton from '@/components/ui/IconButton';
 import Modal from '@/components/ui/Modal';
 import { Row } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
+import { SearchBox } from '@/components/campaign/panelList';
 import { TOKEN_LIMITS } from '@/constants/tokenLimits';
 import { cn } from '@/utils/cn';
 import { conditionKey } from '@/utils/conditions';
 import type { RingKind } from '@/utils/spellKinds';
 import { conditionState } from '@/utils/tokenStates';
-import { FIELD_BOX } from './shared';
 
 /** Shown, and announced, once a token holds as many conditions as the server takes. */
 const CONDITIONS_FULL_NOTE = `A token carries at most ${TOKEN_LIMITS.maxConditions} conditions and effects. Take one off to add another.`;
@@ -111,23 +111,23 @@ export function ConditionWindow({ conditions, offeredConditions, offeredEffects,
       footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => onDone(added, removed)}>Done</Button></>}
     >
       <form onSubmit={(e) => { e.preventDefault(); addOwn(); }}>
-        <input
+        <SearchBox
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={setQuery}
           maxLength={TOKEN_LIMITS.maxConditionLength}
           aria-label="Add a condition"
           placeholder={offeredConditions.length > 0 ? 'Search or type your own' : 'A condition, such as Frightened 2'}
-          className={`${FIELD_BOX} w-full`}
         />
       </form>
       {/* Always there, empty until the token is full, so a screen reader reads the note out when it appears. */}
       <Hint id={fullId} role="status" className={full ? 'mt-3 text-center' : ''}>{full ? CONDITIONS_FULL_NOTE : null}</Hint>
-      <div className="block-col flex flex-col gap-3">
+      {/* Only the list scrolls: the search stays, and the buttons under it. To the card's edge, so the bar lies on no row. */}
+      <div className="block-col -mx-u16 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-u16">
         {groups.map((g) => (
           <div key={g.label} role="group" aria-label={g.label} className="block-col flex flex-col gap-3">
             <BlockHeader tone="sub">{g.label}</BlockHeader>
-            <div className="divide-y divide-hairline">{rows(g.names)}</div>
+            <div>{rows(g.names)}</div>
           </div>
         ))}
         {typed !== '' && !has([...offered, ...own], typed) && (
@@ -157,9 +157,8 @@ export default function ConditionsGroup({ conditions, offeredConditions, offered
     <>
       <BlockHeader tone="sub" count={conditions.length}>Conditions</BlockHeader>
       <div>
-        {conditions.length >= TOKEN_LIMITS.maxConditions && <Hint className="text-center">{CONDITIONS_FULL_NOTE}</Hint>}
-        <div className="divide-y divide-hairline">
-          {conditions.map((c) => {
+        {conditions.length >= TOKEN_LIMITS.maxConditions && <Hint className="-mt-1 pb-3 text-center">{CONDITIONS_FULL_NOTE}</Hint>}
+        {conditions.map((c) => {
             const dm = isDmOnly?.(c) ?? false;
             return (
               <Row
@@ -167,17 +166,17 @@ export default function ConditionsGroup({ conditions, offeredConditions, offered
                 lead={<Ring name={c} />}
                 title={c}
                 line={dm ? 'DM only' : undefined}
+                className="[&>.row-acts]:-mr-2!"
                 actions={<>
                   {isDmOnly && (
-                    <IconButton ghost size="box" icon={dm ? EyeOff : Eye} label={`DM only: ${c}`} aria-pressed={dm} title={dm ? 'DM only. Show it to the players.' : 'Hide it from the players.'} onClick={() => onDmOnly(c)} />
+                    <IconButton ghost size="box" className="hit-44 size-10!" icon={dm ? EyeOff : Eye} label={`DM only: ${c}`} aria-pressed={dm} title={dm ? 'DM only. Show it to the players.' : 'Hide it from the players.'} onClick={() => onDmOnly(c)} />
                   )}
-                  <IconButton ghost size="box" icon={X} label={`Remove ${c}`} title={`Remove ${c}.`} onClick={() => onRemove(c)} />
+                  <IconButton ghost size="box" className="hit-44 size-10!" icon={X} label={`Remove ${c}`} title={`Remove ${c}.`} onClick={() => onRemove(c)} />
                 </>}
               />
             );
           })}
-        </div>
-        <button type="button" onClick={() => setAdding(true)} className="block w-full rounded-[10px] border-t border-hairline py-3 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand first:border-t-0">
+        <button type="button" onClick={() => setAdding(true)} className="block w-full border-t border-hairline pt-3 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand first:border-t-0 first:pt-0">
           <AddLine>Add condition</AddLine>
         </button>
       </div>

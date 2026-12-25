@@ -13,6 +13,7 @@ import type { HpMode } from '@/components/campaign/tokenCard/handDamage';
 import ScenesMenu from '@/components/campaign/ScenesMenu';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
 import Button from '@/components/ui/Button';
+import { cn } from '@/utils/cn';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import type { Token, TokenHp } from '@/types';
 import { MORE_DOTS, NUMBER_BOX } from './shared';
@@ -41,13 +42,13 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
   if (!hp || hp.max <= 0) {
     return (
       <>
-        <p className="mt-3 text-center text-sm text-ink-muted">No hit point tracking.</p>
+        <p className="-mt-1 text-center text-sm text-ink-muted">No hit point tracking.</p>
         <form
-          className="mt-3 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2"
+          className="mt-6 grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2"
           onSubmit={(e) => { e.preventDefault(); if (amount > 0) { onTrack(amount); done(); } }}
         >
           <input inputMode="numeric" value={typed} onChange={(e) => setTyped(digits(e.target.value))} placeholder="Max HP" aria-label="Max HP" className={NUMBER_BOX} />
-          <Button type="submit" variant="soft" disabled={amount <= 0}>Track hit points</Button>
+          <Button type="submit" variant="soft">Track hit points</Button>
         </form>
       </>
     );
@@ -72,11 +73,11 @@ export default function HitPointsBlock({ token, mapId, hp, onHeal, onTemp, onSet
           <div className="grid grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem] gap-2 @max-[18.125rem]:grid-cols-[4rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
             <input inputMode="numeric" value={typed} onChange={(e) => setTyped(digits(e.target.value))} placeholder="0" aria-label="Hit points" className={`${NUMBER_BOX} rounded-[10px]`} />
             <Button variant="soft" className="min-w-0 px-1" onClick={() => openDamage(amount)}>Damage</Button>
-            <Button variant="soft" className="min-w-0 px-1" disabled={amount <= 0} onClick={() => { onHeal(amount); done(); }}>Heal</Button>
+            <Button variant="soft" className="min-w-0 px-1" onClick={() => { if (amount > 0) { onHeal(amount); done(); } }}>Heal</Button>
             <ScenesMenu
               label="More for the hit points"
               title="More for the hit points."
-              buttonClassName={MORE_DOTS}
+              buttonClassName={cn(MORE_DOTS, 'bg-fill text-ink')}
               asPanel
               items={[
                 { kind: 'command', id: 'half', label: `Half damage ${half}`, disabled: half < 1, run: () => openDamage(half) },

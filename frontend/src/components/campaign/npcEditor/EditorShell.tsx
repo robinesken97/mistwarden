@@ -39,9 +39,9 @@ export default function EditorShell({ name, head, onClose, children }: { name: s
         'sm:bottom-[calc(max(0.5rem,env(safe-area-inset-bottom))+4.125rem)] lg:bottom-[max(0.5rem,env(safe-area-inset-bottom))] lg:right-[calc(max(0.5rem,env(safe-area-inset-right))+3.875rem)]',
       )}
     >
-      <header className="flex shrink-0 items-center gap-3 border-b border-hairline p-4">{head}</header>
-      {/* One column with 12 px between its parts, so a group head stands 28 px under what precedes it (index.css .block-col). */}
-      <div className="block-col flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-4 pb-6">{children}</div>
+      <header className="flex shrink-0 items-center gap-3 border-b border-hairline px-[15px] pt-[15px] pb-4">{head}</header>
+      {/* One column with 12 px between its parts, so a group head stands 28 px under what precedes it (index.css .block-col); 24 under a folded head. 15 px beside the card's 1 px border: the sketch's 16. */}
+      <div className="block-col flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-[15px] pb-[15px] [&>.group-head+.group-head]:mt-3">{children}</div>
     </section>
   );
 }

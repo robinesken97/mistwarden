@@ -22,7 +22,7 @@ interface TileProps {
 export default function Tile({ label, icon: Icon, value, draft, unit, title, signed, onType, onDone }: TileProps) {
   const [open, setOpen] = useState(false);
   const shown = draft ?? value;
-  const box = 'flex h-17 flex-col items-center justify-center gap-2.5 rounded-xl border border-ink/20 bg-well';
+  const box = 'flex h-17 flex-col items-center justify-center gap-2.5 rounded-xl border border-ink/20 bg-surface-dark';
   const figure = (
     <>
       <span className={cn('flex h-6 items-baseline gap-1 text-2xl leading-6 font-bold tabular-nums', shown === '' && 'font-normal text-ink-muted')}>

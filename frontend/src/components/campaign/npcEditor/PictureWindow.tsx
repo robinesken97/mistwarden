@@ -5,9 +5,10 @@
  */
 
 import { useCallback, useRef, useState } from 'react';
-import { Image as ImageIcon } from 'lucide-react';
+import { Image as ImageIcon, Upload } from 'lucide-react';
 import AssetGrid from '@/components/assets/AssetGrid';
 import FramingDialog from '@/components/assets/FramingDialog';
+import { SearchBox } from '@/components/campaign/panelList';
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -169,7 +170,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
       <Modal open={!showDuplicateNamePrompt} onClose={onClose} title="Token image" icon={ImageIcon} size="sm" phoneSheet footer={<Button variant="soft" onClick={onClose}>Cancel</Button>}>
         <input ref={imageFileRef} type="file" accept="image/*" className="hidden" onChange={handleImageUpload} />
         <div className="flex flex-col gap-3">
-          <input type="search" value={pictureSearch} onChange={(e) => setPictureSearch(e.target.value)} aria-label="Search token pictures" placeholder="Search by name or tag" className={cn(FIELD_BOX, 'w-full')} />
+          <div className="flex"><SearchBox value={pictureSearch} onChange={setPictureSearch} aria-label="Search token pictures" placeholder="Search by name or tag" /></div>
           <AssetGrid
             type={AssetType.TOKEN}
             search={pictureSearch}
@@ -190,7 +191,7 @@ export default function PictureWindow({ token: current, campaign, type, icon, di
             }
           />
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="soft" loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
+            <Button variant="soft" icon={Upload} loading={isUploadingImage} onClick={() => imageFileRef.current?.click()}>{isUploadingImage ? 'Uploading' : 'Upload'}</Button>
             {framedAssetId && <Button variant="soft" onClick={() => setFramingOpen(true)}>Adjust framing</Button>}
           </div>
           {current.creatureTemplateId && current.imageUrl && (

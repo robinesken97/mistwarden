@@ -59,18 +59,18 @@ export default function SensesFold({ token, feetPerSquare, save }: { token: Toke
   return (
     <FoldHead title="Senses" value={summary}>
       <div>
-        <Hint className="text-center">In squares, {feetPerSquare} ft each.</Hint>
-        <div className="mt-3 divide-y divide-hairline">
+        <Hint className="-mt-1 text-center">In squares, {feetPerSquare} ft each.</Hint>
+        <div className="mt-3">
           {rows.map((r) => (
             <Row
               key={r.sense}
               title={r.label}
-              line={<span className="whitespace-normal">{r.note}{r.feet !== undefined && <span className="mt-1.5 block">Sheet: {r.squares ?? 'none'}</span>}</span>}
+              line={<>{r.note}{r.feet !== undefined && <span className="block">Sheet: {r.squares === undefined ? 'none' : `${r.squares} squares`}</span>}</>}
               trailing={<RadiusBox label={r.label} value={r.value} onCommit={(n) => save({ [r.field]: n })} />}
             />
           ))}
           {differing.length > 0 && (
-            <div className="grid pt-1 pb-3">
+            <div className="grid border-b border-hairline pt-1 pb-3">
               <Button variant="soft" onClick={() => save(Object.fromEntries(differing.map((r) => [r.field, r.squares])))}>Use the sheet’s values</Button>
             </div>
           )}

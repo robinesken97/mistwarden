@@ -2,7 +2,7 @@
 // What the side panel's lists share (Handouts, Notes): the search line with its "+" and segments, the folder heads, a
 // row's "..." and the menu by right click, long press or the context menu key.
 
-import { useState, type ReactNode } from 'react';
+import { useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight, Ellipsis, Search, X } from 'lucide-react';
 import { BlockHeader } from '@/components/ui/Block';
 import { Input } from '@/components/ui/Input';
@@ -22,20 +22,27 @@ export const SEGMENTS = 'mt-3 [&_[role=radio]]:px-0 [&_[role=radio]]:text-sm [&_
 /** The sketch's scroll fade: over the 24 px under the head and the last 32 px; a row reached by Tab stands clear of it. */
 export const LIST_SCROLL = 'px-4 scroll-py-8 [mask-image:linear-gradient(transparent,#000_24px,#000_calc(100%_-_32px),transparent)]';
 
+/** The filled search field with its magnifier, and an X once something is typed. */
+export function SearchBox({ value, onChange, ...props }: Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'> & { value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="relative min-w-0 flex-1 rounded-ui bg-fill">
+      <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
+      <Input type="search" {...props} value={value} onChange={(e) => onChange(e.target.value)} className={cn('h-11 border-transparent bg-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', value && 'pr-11')} />
+      {value && (
+        <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
+          <X className="size-5" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The line over a list: the search field with its X, what stands beside it, and the segments under it. */
 export function ListSearch({ label, value, onChange, buttons, children }: { label: string; value: string; onChange: (value: string) => void; buttons?: ReactNode; children?: ReactNode }) {
   return (
     <div className="shrink-0 border-b border-hairline px-4 pt-6 pb-3">
       <div className="flex gap-2">
-        <div className="relative min-w-0 flex-1 rounded-ui bg-fill">
-          <Search className="pointer-events-none absolute left-3 top-1/2 z-10 size-[18px] -translate-y-1/2 text-ink-muted" aria-hidden="true" />
-          <Input type="search" value={value} onChange={(e) => onChange(e.target.value)} placeholder={label} aria-label={label} className={cn('h-11 border-transparent bg-transparent pl-[37px] text-base [&::-webkit-search-cancel-button]:hidden', value && 'pr-11')} />
-          {value && (
-            <button type="button" aria-label="Clear the search" onClick={() => onChange('')} className="absolute right-0 top-0 grid size-11 place-items-center rounded-[10px] text-ink-secondary hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand">
-              <X className="size-5" aria-hidden="true" />
-            </button>
-          )}
-        </div>
+        <SearchBox aria-label={label} placeholder={label} value={value} onChange={onChange} />
         {buttons}
       </div>
       {children}

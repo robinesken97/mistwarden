@@ -7,7 +7,7 @@ import ScenesMenu from '@/components/campaign/ScenesMenu';
 import { AddLine } from '@/components/sheet/tab-effects/AddRows';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Row } from '@/components/ui/Row';
-import { MORE_DOTS } from './shared';
+import { ROW_DOTS } from './shared';
 
 export type StatBlockOpen = 'view' | 'edit' | null;
 
@@ -29,7 +29,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
   useEffect(() => { if (!has) setRemoving(false); }, [has]);
   if (!has) {
     return (
-      <button type="button" onClick={onAdd} className="block w-full rounded-[10px] py-3 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
+      <button type="button" onClick={onAdd} className="block w-full rounded-[10px] py-2 text-left hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand">
         <AddLine>Add stat block</AddLine>
       </button>
     );
@@ -38,6 +38,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
   return (
     <div>
       <Row
+        className="pb-0!"
         lead={<span className={ring}><ScrollText className="size-5" aria-hidden="true" /></span>}
         title="Stat block"
         line={parts.length > 0 ? <span className="library-row-parts">{parts.map((p) => <span key={p}>{p}</span>)}</span> : undefined}
@@ -45,7 +46,7 @@ export default function StatBlockRow({ has, parts, open, onOpen, onAdd, onRemove
           <ScenesMenu
             label="More for the stat block"
             title="More for the stat block."
-            buttonClassName={MORE_DOTS}
+            buttonClassName={ROW_DOTS}
             asPanel
             items={[
               { kind: 'command', id: 'edit', label: 'Edit', run: () => onOpen(open === 'edit' ? null : 'edit') },

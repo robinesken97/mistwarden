@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Zap } from 'lucide-react';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
-import { BlockHeader } from '@/components/ui/Block';
+import { BlockHeader, Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { playedGameSystem } from '@/constants/game-systems';
@@ -22,7 +22,7 @@ import { conditionKey, conditionsOffered, effectsOffered } from '@/utils/conditi
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { applyHitPointChange } from '@/utils/rules/hitPoints';
 import { tokenControllerStanding } from '@/utils/tokenCopy';
-import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
+import { DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { tokenIcon } from './map/tokenSymbols';
 import { StatBlockViewer, StatBlockEditor } from './npc-stat-blocks';
@@ -472,7 +472,9 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
                 value={disposition}
                 options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, DISPOSITION_WORDS.neutral], [TokenDisposition.HOSTILE, 'Hostile']]}
                 onChange={setTokenDisposition}
-                chosenClass={DISPOSITION_PICKED}
+                // The sketch's one lilac for the chosen disposition, 40 px segments with a mouse.
+                chosenClass={Object.fromEntries(Object.values(TokenDisposition).map((d) => [d, 'bg-brand/22 font-semibold text-ink']))}
+                className="[&_[role=radio]]:font-semibold pointer-fine:[&_[role=radio]]:h-10!"
               />
             </div>
           )}
@@ -537,7 +539,7 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
 
         <BlockHeader tone="sub">DM notes</BlockHeader>
         <div>
-          <p className="text-center text-sm text-ink-muted">Not shown to players.</p>
+          <Hint className="-mt-1 text-center">Not shown to players.</Hint>
           <textarea
             value={notes}
             onChange={(e) => setNotesDraft(e.target.value)}
@@ -545,12 +547,12 @@ export default function NpcQuickEditor({ token, campaignId, mapId, onClose, onTo
             aria-label="DM notes (not shown to players)"
             placeholder="Guard post, special abilities, loot"
             rows={3}
-            className="mt-3 block min-h-20 w-full resize-none rounded-[10px] border border-ink/20 bg-well px-3 py-[11px] text-sm leading-5 text-ink outline-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand pointer-coarse:text-base"
+            className="mt-6 block h-20 w-full resize-none rounded-[10px] border border-ink/20 bg-surface-dark px-3 py-[11px] text-sm leading-5 text-ink outline-none placeholder:text-ink-muted focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-brand pointer-coarse:text-base"
           />
         </div>
 
         <div className="mt-4 grid">
-          <Button variant="danger" disabled={isRemoving} onClick={() => setConfirmingRemove(true)}>{isRemoving ? 'Removing' : 'Remove from map'}</Button>
+          <Button variant="soft" className="text-danger-ink" disabled={isRemoving} onClick={() => setConfirmingRemove(true)}>{isRemoving ? 'Removing' : 'Remove from map'}</Button>
         </div>
       </EditorShell>
       {showImagePicker && (

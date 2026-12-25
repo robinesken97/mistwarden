@@ -53,18 +53,18 @@ export default function EditorHead({ token, type, icon, disposition, name, onNam
               // Escape keeps the old name, and the editor open.
               if (e.key === 'Escape') { e.preventDefault(); onName(null); setRenaming(false); }
             }}
-            className={`${FIELD_BOX} -mt-2 w-full text-xl font-bold`}
+            className={`${FIELD_BOX} -mt-2 w-full`}
           />
         ) : (
-          <h2 className="font-body text-xl leading-5 font-bold break-words text-ink">
+          <h2 className="flex font-body text-xl leading-5 font-bold break-words text-ink">
             <button type="button" title="Press to rename." onClick={() => setRenaming(true)} className="max-w-full rounded-sm text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand [text-box:trim-both_cap_alphabetic]">
               {name}
             </button>
           </h2>
         )}
-        <p className="library-row-parts text-sm text-ink-muted">{words.map((w) => <span key={w}>{w}</span>)}</p>
+        <div className="parts-line text-sm text-ink-muted"><div className="library-row-parts">{words.map((w) => <span key={w}>{w}</span>)}</div></div>
       </div>
-      <IconButton icon={X} label="Close" ghost size="box" onClick={onClose} className="-my-0.5 -mr-2" />
+      <IconButton icon={X} label="Close" ghost size="box" onClick={onClose} />
     </>
   );
 }

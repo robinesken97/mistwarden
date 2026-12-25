@@ -53,10 +53,11 @@ export default function LightFold({ token, save }: { token: Token; save: (change
   const preset = presetNameOf(LIGHT_PRESETS, light.brightRadius, light.dimRadius);
   const turned = facing(token.rotation);
   const summary = [lit ? preset === 'Custom' ? 'Custom light' : preset : 'No light', turned !== 0 && `facing ${turned}`].filter(Boolean).join(', ');
+  const lightNote = <Hint>Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>;
   return (
     <FoldHead title="Light and facing" value={summary}>
       <div className="flex flex-col gap-6">
-        <div className="divide-y divide-hairline">
+        <div className={cn(lit && '-mb-2')}>
           <Switch title="Carries a light" hint="A torch or lamp that moves with it." checked={lit} onChange={(on) => change({ enabled: on })} />
         </div>
         {lit && (
@@ -77,7 +78,7 @@ export default function LightFold({ token, save }: { token: Token; save: (change
               <RadiusField label="Bright, in squares" name="Bright" value={light.brightRadius} onCommit={(n) => change({ brightRadius: n })} />
               <RadiusField label="Dim, in squares" name="Dim" value={light.dimRadius} onCommit={(n) => change({ dimRadius: n })} />
             </div>
-            <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2">
               <FieldLabel as="div">Light color</FieldLabel>
               <div role="group" aria-label="Light color" className="flex h-11 items-center justify-between">
                 {LIGHT_COLOR_PRESETS.map((c) => (
@@ -92,10 +93,11 @@ export default function LightFold({ token, save }: { token: Token; save: (change
                   />
                 ))}
               </div>
+              {lightNote}
             </div>
           </>
         )}
-        <Hint>Lit at the token and moves with it. Players see by it only while they can see the token.</Hint>
+        {!lit && lightNote}
         <TokenRotationField value={token.rotation} onCommit={(rotation) => save({ rotation })} />
       </div>
     </FoldHead>

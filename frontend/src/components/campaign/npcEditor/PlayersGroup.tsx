@@ -26,12 +26,12 @@ export default function PlayersGroup({ token, saving, onVisible, onNameHidden, o
   return (
     <>
       <BlockHeader tone="sub">What players see</BlockHeader>
-      <div className="divide-y divide-hairline">
+      <div>
         <Switch title="Visible to players" checked={token.visible !== false} disabled={saving} onChange={onVisible} />
         <Switch title="Hide name from players" hint="Players see no name plate and the turn order calls it an unknown creature." checked={token.nameHidden ?? false} onChange={onNameHidden} />
         <Switch title="Obscure identity" hint="Players see an unknown shape." checked={obscured} disabled={saving} onChange={onObscured} />
         {obscured && players.length > 0 && (
-          <div className="flex flex-col gap-3 py-3">
+          <div className="flex flex-col gap-3 border-b border-hairline pt-1 pb-3 last:border-b-0 last:pb-0">
             <FieldLabel as="div">Show its identity to</FieldLabel>
             <div role="group" aria-label="Show its identity to" className="flex flex-wrap gap-2">
               {players.map((p) => (
@@ -39,7 +39,7 @@ export default function PlayersGroup({ token, saving, onVisible, onNameHidden, o
                   key={p.id}
                   on={revealedTo.includes(p.id)}
                   onToggle={() => onReveal(revealedTo.includes(p.id) ? revealedTo.filter((id) => id !== p.id) : [...revealedTo, p.id])}
-                  className="h-11! px-4! text-base! font-semibold! aria-pressed:bg-brand/22 aria-pressed:text-ink"
+                  className="h-11! px-4! text-sm! font-semibold! aria-pressed:bg-brand/22 aria-pressed:text-ink"
                 >
                   {p.name}
                 </TogglePill>

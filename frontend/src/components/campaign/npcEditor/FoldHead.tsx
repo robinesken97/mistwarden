@@ -13,10 +13,10 @@ export default function FoldHead({ title, value, children }: { title: string; va
     <>
       <BlockHeader as="h3" tone="sub" size={16} className={cn(!open && 'mb-0!')}>
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="hit-44 block min-h-0! my-0! rounded-sm text-center select-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand">
-          <span className="[text-box:trim-both_cap_alphabetic]">
+          <span className="block [text-box:trim-both_cap_alphabetic]">
             {title}
             <Chevron aria-hidden="true" strokeWidth={2.75} className="ml-1.5 inline-block size-3.5 text-ink-muted align-[calc(.5cap_-_.4375rem)]" />
-            {value && <span className="ml-1.5 font-normal text-ink-muted">{value}</span>}
+            {!open && value && <span className="ml-1.5 font-normal text-ink-muted">{value}</span>}
           </span>
         </button>
       </BlockHeader>
