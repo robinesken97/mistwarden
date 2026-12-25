@@ -12,6 +12,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
+import SheetHost from '@/components/sheet/SheetHost';
+import { useOpenSheet } from '@/stores/openSheetStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
@@ -38,7 +40,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
     campaign: {
       id: 'camp-1',
       gameSystem: 'FIFTH_EDITION',
-      characters: [{ id: 'char-aldra', userId: 'player' }, { id: 'char-mira', userId: 'dm' }],
+      characters: [{ id: 'char-aldra', name: 'Aldra', userId: 'player' }, { id: 'char-mira', name: 'Mira', userId: 'dm' }],
       memberships: [{ userId: 'dm', role: 'GM' }, { userId: 'player', role: 'PLAYER' }],
     },
   }),
@@ -52,14 +54,16 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/services/api', () => ({ api: { getCharacter } }));
 
-// The viewer says which sheet it opened, and how a roll from it would go out.
-vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
-  default: ({ character, publicName, secretRolls }: { character: { id: string }; publicName?: string; secretRolls?: boolean }) => (
-    <div role="dialog" aria-label={`Sheet of ${character.id}`}>
-      {`named ${publicName ?? 'by the sheet'}, ${secretRolls ? 'to the DM alone' : 'to the table'}`}
-    </div>
-  ),
+vi.mock('react-router', async (original) => ({ ...(await original<typeof import('react-router')>()), useNavigate: () => vi.fn() }));
+
+// The host's hook is told which sheet it shows, and how a roll from it would go out.
+vi.mock('@/components/sheet/useSheetHost', () => ({
+  useSheetHost: ({ character, publicName, secretRolls }: { character: { id: string }; publicName?: string; secretRolls?: boolean }) => ({
+    character: { ...character, name: `Sheet of ${character.id}: named ${publicName ?? 'by the sheet'}, ${secretRolls ? 'to the DM alone' : 'to the table'}` },
+    actions: { sheetProps: {} }, offersRollMode: false,
+  }),
 }));
+vi.mock('@/components/sheet/Sheet', () => ({ default: ({ character }: { character: { name: string } }) => <p>{character.name}</p> }));
 
 const entry = (tokenId: string, name: string, mapId: string, characterId: string | null): CombatantEntry => ({
   tokenId, mapId, name, imageUrl: '', initiative: 10, hp: null, type: 'player', disposition: null, characterId,
@@ -68,11 +72,14 @@ const entry = (tokenId: string, name: string, mapId: string, characterId: string
 const menuItem = (name: string) => screen.queryByRole('button', { name });
 
 beforeEach(() => {
+  // A player opens on their own sheet, and the last one open comes back: neither is this file's.
+  localStorage.clear();
+  useOpenSheet.setState({ asked: null, shown: null });
   seat.role = 'GM';
   seat.viewedMapId = 'map-prepared';
   seat.tableTokens = [token('aldra', 'Aldra', { characterId: 'char-aldra', type: TokenType.PLAYER, controlledBy: 'player' })];
   getCharacter.mockReset();
-  getCharacter.mockImplementation(async (id: string) => ({ character: { id } }));
+  getCharacter.mockImplementation(async (id: string) => ({ character: { id, gameSystem: 'FIFTH_EDITION' } }));
   // The map on screen is the one being prepared, with a creature of its own.
   useGameStore.getState().setTokens([token('lurker', 'Crypt Lurker')]);
 });
@@ -84,24 +91,24 @@ function fight(...combatants: CombatantEntry[]) {
 describe("a combatant whose token is on the table's map, while the DM prepares another", () => {
   it('offers its character sheet and no rolls', async () => {
     fight(entry('aldra', 'Aldra', 'map-table', 'char-aldra'));
-    render(<InitiativeTracker />);
+    render(<><InitiativeTracker /><SheetHost /></>);
 
     fireEvent.contextMenu(screen.getByText('Aldra'));
     expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
     fireEvent.click(menuItem('View character sheet')!);
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-aldra' })).toHaveTextContent('named by the sheet, to the table');
+    expect(await screen.findByText(/^Sheet of char-aldra/)).toHaveTextContent('named by the sheet, to the table');
     expect(getCharacter).toHaveBeenCalledWith('char-aldra');
   });
 
   it("names a roll from the sheet as the map would: not at all for a hidden token", async () => {
     seat.tableTokens = [token('mira', 'Mira', { characterId: 'char-mira', visible: false })];
     fight(entry('mira', 'Mira', 'map-table', 'char-mira'));
-    render(<InitiativeTracker />);
+    render(<><InitiativeTracker /><SheetHost /></>);
 
     fireEvent.doubleClick(screen.getByText('Mira'));
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-mira' })).toHaveTextContent('named Unknown creature, to the table');
+    expect(await screen.findByText(/^Sheet of char-mira/)).toHaveTextContent('named Unknown creature, to the table');
   });
 });
 
@@ -110,13 +117,13 @@ describe('a combatant whose token is on a map the table is not on', () => {
     seat.viewedMapId = 'map-table';
     useGameStore.getState().setTokens(seat.tableTokens);
     fight(entry('mira', 'Mira', 'map-prepared', 'char-mira'));
-    render(<InitiativeTracker />);
+    render(<><InitiativeTracker /><SheetHost /></>);
 
     fireEvent.contextMenu(screen.getByText('Mira'));
     expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
     fireEvent.click(menuItem('View character sheet')!);
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-mira' })).toHaveTextContent('to the DM alone');
+    expect(await screen.findByText(/^Sheet of char-mira/)).toHaveTextContent('to the DM alone');
   });
 });
 
@@ -126,7 +133,7 @@ describe('a combatant on another map with no sheet to open', () => {
     ['a character that has left the campaign', 'char-gone'],
   ])("offers only the order's actions for %s", (_what, characterId) => {
     fight(entry('far', 'Far Away', 'map-table', characterId));
-    render(<InitiativeTracker />);
+    render(<><InitiativeTracker /><SheetHost /></>);
 
     fireEvent.contextMenu(screen.getByText('Far Away'));
 
@@ -145,7 +152,7 @@ describe('a player', () => {
     seat.viewedMapId = 'map-table';
     useGameStore.getState().setTokens([]);
     fight(entry('mira', 'Mira', 'map-table', null));
-    render(<InitiativeTracker />);
+    render(<><InitiativeTracker /><SheetHost /></>);
 
     const unhandled = fireEvent.contextMenu(screen.getByText('Mira'));
 
@@ -158,12 +165,12 @@ describe('a player', () => {
     seat.viewedMapId = 'map-table';
     useGameStore.getState().setTokens([token('mira', 'Mira', { characterId: 'char-mira' })]);
     fight(entry('mira', 'Mira', 'map-table', 'char-mira'));
-    render(<InitiativeTracker />);
+    render(<><InitiativeTracker /><SheetHost /></>);
 
     fireEvent.contextMenu(screen.getByText('Mira'));
     expect(menuItem('Roll attack, check or save')).not.toBeInTheDocument();
     fireEvent.click(menuItem('View character sheet')!);
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-mira' })).toBeInTheDocument();
+    expect(await screen.findByText(/^Sheet of char-mira/)).toBeInTheDocument();
   });
 });

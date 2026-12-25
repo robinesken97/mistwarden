@@ -7,6 +7,13 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the pickers in the new look)
 - Every picker (items, spells, feats, class choices, forms) is one design: who it is for under the title, the Library's search and filter track, and rows that open in place when pressed. A chosen row keeps a check, "Replace one" stands in the head of the chosen picks, and the item picker filters by source.
 
+### Changed (Scenes panel and its windows)
+- The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
+
+### Changed (the character sheet stands beside the map)
+- In a 5E campaign the character sheet is a panel of its own, first in the rail, and no window over the map any more: Party, Initiative, the token menu and the overview open it there, full width on a phone. A player finds their own character in it, the DM a row with the players' characters. It keeps its place over other tabs, a folded panel and a reload. Placing a spell's area folds it on a tablet and a phone. Other systems keep their window.
+- **Roll mode** stands in the sheet's "..." menu, and the head says while it is not Normal. A weapon spell is cast in its attack again, another player's sheet offers Print and Notes, and your own page says which numbers count while you are in a form.
+
 ### Added (objects with a substance, on the server)
 - The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.
 
@@ -28,6 +35,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The Library has the sheet's tab bar, search and one "+" in a row and the filters as one track. All five tabs have the new search and filters; the Give dialog takes an unidentified name, which the SRD's cursed items need. Spells, Items, Creatures, Options and Tokens list with the sheet's rows: opened in place with their facts and source, one action on the row and the rest behind "...", which also opens by right click, a long press or the menu key; delete asks first. Creatures sorted by challenge rating are grouped by it, and open with their own stat block.
 
 ### Added (creatures' traits that act by themselves)
+- Scenes panel in the new look: tabs for scenes, tokens and templates, scenes and tokens as rows with one "..." menu (also by right click, long press and the menu key), new tokens in their own "Add token" window; a token's menu also sends it to the Spirit Realm or to another map.
+- Table panels in the new look: Atmosphere with music, playlists, moods and the sound pill, Campaign info, the table tour with a step track, keyboard shortcuts with their own Mapmaker group, AI writing help and the session summary as a window. With no AI on the server, the notice now sends you to an admin.
 - In a fight, a creature that starts its turn next to one with **Stench** makes the save by itself and is poisoned on a failure; one that succeeds is safe from it for 24 hours. **Death Burst** goes off when a hit takes the creature to 0 hit points. A petrifying gaze is said to the DM, who decides. Whatever a hidden creature would do is only said to the DM.
 
 ### Added (the net and suffocating, server only)

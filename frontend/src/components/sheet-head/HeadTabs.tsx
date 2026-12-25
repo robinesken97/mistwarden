@@ -16,6 +16,8 @@ export interface HeadTab<Id extends string> {
   label: string;
   icon: ElementType;
   badge?: number;
+  /** A quiet number after the word. */
+  count?: number;
   /** The tour's anchor. */
   tour?: string;
 }
@@ -35,13 +37,13 @@ interface HeadTabsProps<Id extends string> {
 }
 
 /** The 12 px round flare on each side of the active tab's foot. */
-const FLARE = 'before:absolute before:right-full before:bottom-0 before:size-3 before:bg-[radial-gradient(circle_at_0_0,transparent_11.5px,rgb(var(--rgb-bg-surface))_12px)] after:absolute after:bottom-0 after:left-full after:size-3 after:-scale-x-100 after:bg-[radial-gradient(circle_at_0_0,transparent_11.5px,rgb(var(--rgb-bg-surface))_12px)]';
+const FLARE = 'before:absolute before:right-full before:bottom-0 before:size-3 before:bg-[radial-gradient(circle_at_0_0,transparent_calc(0.75rem-0.5px),rgb(var(--rgb-bg-surface))_0.75rem)] after:absolute after:bottom-0 after:left-full after:size-3 after:-scale-x-100 after:bg-[radial-gradient(circle_at_0_0,transparent_calc(0.75rem-0.5px),rgb(var(--rgb-bg-surface))_0.75rem)]';
 
 export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect, label = 'Sheet', flush, wrap, controls }: HeadTabsProps<Id>) {
   const buttons = useRef<Array<HTMLButtonElement | null>>([]);
   return (
     <div role="tablist" aria-label={label} className={cn(!flush && 'mt-3', 'grid shrink-0 bg-surface-dark px-3 pt-1.5', wrap && 'max-sm:mx-4 max-sm:grid-cols-4! max-sm:gap-y-1 max-sm:rounded-2xl max-sm:px-1 max-sm:py-1.5')} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
-      {tabs.map(({ id: tab, label: word, icon: Icon, badge, tour }, index) => {
+      {tabs.map(({ id: tab, label: word, icon: Icon, badge, tour, count }, index) => {
         const on = tab === active;
         return (
           <button
@@ -53,7 +55,7 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
             aria-selected={on}
             aria-controls={controls === null ? undefined : controls ?? `${id}-panel`}
             data-tour={tour}
-            aria-label={badge ? `${word}, ${badge}` : undefined}
+            aria-label={badge || count !== undefined ? `${word}, ${badge || count}` : undefined}
             tabIndex={on ? 0 : -1}
             onClick={() => onSelect(tab)}
             onKeyDown={(e) => {
@@ -77,7 +79,7 @@ export default function HeadTabs<Id extends string>({ id, tabs, active, onSelect
                 </span>
               )}
             </span>
-            <span className={cn(INK_ROW, 'whitespace-nowrap')}><span className={INK}>{word}</span></span>
+            <span className={cn(INK_ROW, 'whitespace-nowrap')}><span className={INK}>{word}{count !== undefined && <span className="ml-1.5 font-normal text-ink-muted">{count}</span>}</span></span>
           </button>
         );
       })}

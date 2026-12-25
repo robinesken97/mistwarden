@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The sheet tab's Attacks group: what AttacksList gathers, each attack drawn by fight/AttackBlock. */
 
-import { useState, type FC } from 'react';
+import { useId, useState, type FC } from 'react';
 import { RowGroup } from '@/components/ui/Row';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import AutomationHint from '@/components/ui/AutomationHint';
@@ -15,6 +15,9 @@ import { sheetAttackModifiers, sheetRiders } from '@/utils/sheetAttacks';
 import { RECKLESS, recklessEffect } from '@/utils/rules/effects';
 import SheetRow from '../SheetRow';
 import type { TabProps } from '../types';
+import { castableExtras } from '@/components/character-sheets/fifth-edition/components/attackParts';
+import { ArmorNoCasting, castBlockOf } from '@/components/character-sheets/fifth-edition/components/useSpellCast';
+import { hasSpellcasting } from '@/utils/rules/fifthEdition';
 import AttackBlock, { type Pick_, type RiderContext } from './fight/AttackBlock';
 import { attackGlyph, attackOrder } from './fight/model';
 import { useSheetAttacks } from './fight/useSheetAttacks';
@@ -66,6 +69,15 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
       return token ? tokenDisplayName(token) : undefined;
     },
   };
+  // A weapon spell is cast from its attack as from the Spells tab; what stands in the way is said once, over the rows.
+  const armorNote = useId();
+  const formNote = useId();
+  const [castOwner, setCastOwner] = useState<string | null>(null);
+  const edition = props.rollRules?.edition;
+  const castBlock = castBlockOf(data, live, armorNote, core.castOutOfUse?.off ? { id: formNote } : undefined);
+  const casting = live && props.onRoll && !(core.onOwnPage && core.locked) && hasSpellcasting(data)
+    ? { live, campaignId: props.character.campaignId ?? null, edition, block: castBlock, onRollDamage: roll.roll, owner: castOwner, claim: setCastOwner } : undefined;
+  const offersCast = !!casting && [...list, ...derived].length > 0 && castableExtras(data, [...riders, ...heldRiders].flatMap((r) => (r.effectId ? [r.name] : [])), edition).length > 0;
   const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
   const rows = attackOrder([
     ...list.map((attack, index) => ({ attack, worked: undefined, key: `own-${index}-${attack.name}`, index: undefined as number | undefined, ringed: riders })),
@@ -76,6 +88,8 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
   return (
     <RowGroup title="Attacks" data-sheet-attacks="">
       {core.onOwnPage && core.locked && <AutomationHint ruleKey="equipSlots">Your own attacks are out of use until you revert from {core.held!.name}.</AutomationHint>}
+      {offersCast && core.castOutOfUse && <div id={formNote}>{core.castOutOfUse.note}</div>}
+      {offersCast && castBlock && castBlock.id !== formNote && <ArmorNoCasting block={castBlock} />}
       {rows.length === 0 && forms.length === 0 && <p className="text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">No attacks recorded.</p>}
       {rows.map(({ attack, worked, key, index, ringed }) => {
         const pickKey = `${characterId}:${key}`;
@@ -89,7 +103,7 @@ const Attacks: FC<TabProps> = ({ core, props, roll, live, openRow }) => {
             added={picks[pickKey] ?? []}
             setAdded={(next: Pick_[] | ((now: Pick_[]) => Pick_[])) => setPicks((all) => ({ ...all, [pickKey]: typeof next === 'function' ? next(all[pickKey] ?? []) : next }))}
             onRollAttack={props.onRoll ? roll.rollAttack : undefined} onRollDamage={props.onRoll ? roll.roll : undefined}
-            dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} />
+            dim={!!core.down || core.onOwnPage} locked={core.onOwnPage && core.locked} quiet={!props.onRoll} casting={casting} />
         );
       })}
       {forms.map((action) => {

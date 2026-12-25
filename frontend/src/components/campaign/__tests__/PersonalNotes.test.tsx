@@ -335,7 +335,7 @@ describe('AI writing help', () => {
     await waitFor(() => expect(listNotes).toHaveBeenCalled());
     await generate('NPC', 'A tired ferryman');
     expect(writeWithAi).toHaveBeenCalledWith('camp-1', 'npc', 'A tired ferryman');
-    expect(screen.getByRole('heading', { name: 'Preview · NPC: Old Tamas' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'NPC: Old Tamas' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Insert into note' })).toBeDisabled();
     expect(screen.getByText('No note open in Notes. Open one to insert into it.')).toBeInTheDocument();
 

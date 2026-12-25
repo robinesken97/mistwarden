@@ -204,10 +204,10 @@ export const PLAYER_TOUR: readonly TourStep[] = [
   {
     id: 'sheet',
     title: 'Your character sheet',
-    body: 'Your character is in the Campaign Roster. Press it to open the sheet; its rolls use your character’s numbers.',
-    task: 'Open your character’s sheet.',
-    targets: ['roster'],
-    openers: PARTY,
+    body: 'Your character’s sheet stands beside the map; press an ability, a skill or an attack to roll it. Every character opens from Party too.',
+    task: 'Roll a skill from your sheet.',
+    targets: ['panel-sheet'],
+    openers: RAIL('sheet'),
   },
   END,
 ];
