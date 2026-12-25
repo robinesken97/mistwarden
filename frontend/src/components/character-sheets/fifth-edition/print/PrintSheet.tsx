@@ -7,7 +7,7 @@
  * black. Styles: styles/print.css.
  */
 
-import { createElement } from 'react';
+import { Fragment, createElement } from 'react';
 import { Circle, CircleCheckBig, Coins, Crosshair, Eye, Feather, Footprints, Heart, Shield, ShieldCheck, Star, Zap } from 'lucide-react';
 import { optionIcon } from '@/components/campaign/OptionIcon';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
@@ -20,6 +20,7 @@ import { DieIcon } from '@/components/ui/DieButton';
 import ElementIcon from '@/components/ui/ElementIcon';
 import StateIcon from '@/components/ui/StateIcon';
 import { conditionState } from '@/utils/tokenStates';
+import { diceExpressionProblem } from '@/utils/diceExpression';
 import { groupFeatures, type FeatureGroup } from '@/utils/featureGroups';
 import { hitDieSize } from '@/utils/hitDice';
 import { carriedGlyph, classPicture, itemSymbol, smiteIcon } from '@/utils/libraryRowContent';
@@ -83,7 +84,8 @@ function Ability({ name }: { name: string }) {
 function Damage({ roll, type }: { roll?: string; type?: string }) {
   return (
     <>
-      {roll && <DiceTerm groups={[{ expression: roll, type: readDamageType(type) }]} size={12} tap={false} />}
+      {/* A damage typed as words ("1d8 (1d10 two-handed)") prints as it stands. */}
+      {roll && (diceExpressionProblem(roll) === null ? <DiceTerm groups={[{ expression: roll, type: readDamageType(type) }]} size={12} tap={false} /> : roll)}
       {roll && type && ' '}
       {type}
     </>
@@ -244,7 +246,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                   <>
                     <strong>Conditions </strong>
                     {(data.conditions ?? []).length > 0
-                      ? data.conditions!.map((name, i) => <span key={name} className="pp-one">{i > 0 && ' '}<Ico><StateIcon name={conditionState(name).icon} /></Ico>{name}{i < data.conditions!.length - 1 && ','}</span>)
+                      ? data.conditions!.map((name, i) => <Fragment key={name}>{i > 0 && ' '}<span className="pp-one"><Ico><StateIcon name={conditionState(name).icon} /></Ico>{name}{i < data.conditions!.length - 1 && ','}</span></Fragment>)
                       : 'none'}
                   </>,
                   <><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><strong>Exhaustion </strong>{exhaustionLevel(data.exhaustionLevel)}</>,

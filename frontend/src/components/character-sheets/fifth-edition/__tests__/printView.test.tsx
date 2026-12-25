@@ -101,6 +101,7 @@ describe('the spells a spellbook prints', () => {
     expect(cut.text.length).toBeLessThanOrEqual(CARD_TEXT_MAX + 1);
     expect(cut.text.endsWith('word…')).toBe(true);
     expect(cardText('Short.')).toEqual({ text: 'Short.', cut: false });
+    expect(cardText('One.\n\nTwo.')).toEqual({ text: 'One.\nTwo.', cut: false });
   });
 });
 
@@ -169,6 +170,19 @@ describe('the print view', () => {
       ['Dagger (Off-hand)' + 'finesse, light, thrown 20/60 ft, bonus action', '+5', '1d4 piercing', '5 ft'],
       ['Unarmed Strike', '+5', '4 bludgeoning', '5 ft'],
     ]);
+  });
+
+  it('keeps a damage typed as words as it stands, and lets a long list of conditions break', async () => {
+    const hero = fifthEditionCharacter({
+      characterName: 'Brann', conditions: ['Blinded', 'Charmed', 'Deafened'], inventory: [],
+      attacks: [{ name: 'Oar', attackBonus: 2, damageRoll: '1d8 (1d10 two-handed)', damageType: 'bludgeoning' }],
+    });
+    renderPage('?show=sheet', { ...hero, campaignId: null });
+    expect(await screen.findByText('1d8 (1d10 two-handed) bludgeoning')).toBeInTheDocument();
+    // The space stands between the names, not inside one that keeps its line.
+    const names = [...document.querySelectorAll('.pp-one')].filter((n) => /Blinded|Charmed|Deafened/.test(n.textContent!));
+    expect(names.map((n) => n.textContent)).toEqual(['Blinded,', 'Charmed,', 'Deafened']);
+    expect(names[1].previousSibling?.textContent).toBe(' ');
   });
 
   it('prints a character outside any campaign from the sheet alone', async () => {

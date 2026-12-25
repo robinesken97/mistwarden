@@ -9,6 +9,7 @@
  * holds. Styles: styles/print.css.
  */
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { ArrowRightFromLine, CircleStar, Clock, Hand, Hourglass, Ruler } from 'lucide-react';
 import { api } from '@/services/api';
@@ -16,7 +17,7 @@ import { useLinkedSpells } from '../components/LibraryLink';
 import { Ico, Parts, PrintPicture } from './PrintSymbol';
 import StateIcon from '@/components/ui/StateIcon';
 import { spellSymbol } from '@/utils/libraryRowContent';
-import { cardText, collectPrintSpells, inPages, type PrintSpellRow } from '@/utils/printSpells';
+import { CARD_TEXT_MAX, cardText, collectPrintSpells, inPages, type PrintSpellRow } from '@/utils/printSpells';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
@@ -110,7 +111,13 @@ function Tags({ spell }: { spell: PrintSpell }) {
 }
 
 function SpellCard({ spell }: { spell: PrintSpell }) {
-  const shown = spell.text ? cardText(spell.text) : null;
+  const box = useRef<HTMLDivElement>(null);
+  const [max, setMax] = useState(CARD_TEXT_MAX);
+  const shown = spell.text ? cardText(spell.text, max) : null;
+  // Long components take lines from the text: it gives way until its last line and the foot are whole.
+  useLayoutEffect(() => {
+    if (box.current && box.current.scrollHeight > box.current.clientHeight + 1 && max > 40) setMax(max - 20);
+  }, [max]);
   return (
     <article className="pp-card" data-spell-card>
       <div className="pp-card-head">
@@ -124,7 +131,7 @@ function SpellCard({ spell }: { spell: PrintSpell }) {
           ))}
         </dl>
       )}
-      <div className="pp-card-text">
+      <div className="pp-card-text" ref={box}>
         {shown?.text}
         {spell.withheld && <em className="pp-muted">{TEXT_WITHHELD}</em>}
       </div>
