@@ -20,12 +20,16 @@ import { TABLE_CARD } from '@/constants/layout';
 import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
+import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { PrintSheet } from '@/components/character-sheets/fifth-edition/print/PrintSheet';
-import { PrintSpellbook, usePrintSpells, type SpellbookLayout } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
+import { PrintSpellbook, usePrintSpells } from '@/components/character-sheets/fifth-edition/print/PrintSpellbook';
+import { PAPERS, defaultPaper, type PaperSize } from '@/utils/printSpells';
 import { useLinkedItems } from '@/components/character-sheets/fifth-edition/components/LibraryLink';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { apiErrorMessage, errorMessage } from '@/utils/errors';
+import { usePointerTexts } from '@/components/character-sheets/fifth-edition/components/FeaturePointer';
+import { collectSheetFeatures } from '@/utils/featureEntries';
 import { useServerConfigQuery } from '@/hooks/queries';
 import { api } from '@/services/api';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -36,7 +40,7 @@ const Sep = () => (<><span className="sr-only">, </span><span aria-hidden="true"
 
 type Part = 'sheet' | 'spells' | 'both';
 const PARTS = [['sheet', 'Sheet'], ['spells', 'Spellbook'], ['both', 'Both']] as const;
-const LAYOUTS = [['cards', 'Cards'], ['list', 'List']] as const;
+const SIZES = [['a4', 'A4'], ['letter', 'Letter']] as const;
 
 const pick = <T extends string>(value: string | null, options: readonly (readonly [T, string])[], fallback: T): T =>
   (options.find(([v]) => v === value)?.[0] ?? fallback);
@@ -77,13 +81,17 @@ function Notice({ children }: { children: React.ReactNode }) {
 function PrintView({ character }: { character: Character }) {
   const [params, setParams] = useSearchParams();
   const part = pick<Part>(params.get('show'), PARTS, 'sheet');
-  const layout = pick<SpellbookLayout>(params.get('layout'), LAYOUTS, 'cards');
+  const art = params.get('art') !== 'off';
+  const size = pick<PaperSize>(params.get('paper'), SIZES, defaultPaper());
+  const measures = PAPERS[size];
   const { spells, ready: spellsReady } = usePrintSpells(character);
   // The worked-out attacks, with the weapons' library items as the sheet reads them: printed and filled into the form as the Actions list shows them.
   const data = character.data as FifthEditionCharacterData;
   const { linked, loading: itemsLoading } = useLinkedItems(character.campaignId ?? null, data.inventory ?? []);
   const derived = sheetDerivedAttacks(data, linked);
-  const ready = spellsReady && !itemsLoading;
+  // A feature an imported book gave stands on the sheet as a pointer: paper takes its text from the library, as the sheet does.
+  const { found: texts, loading: textsLoading } = usePointerTexts(character.campaignId ?? null, collectSheetFeatures(data));
+  const ready = spellsReady && !itemsLoading && !textsLoading;
   const set = (key: string, value: string) => setParams((p) => { p.set(key, value); return p; }, { replace: true });
   const formAvailable = useServerConfigQuery().data?.sheetForm?.available === true;
 
@@ -120,18 +128,18 @@ function PrintView({ character }: { character: Character }) {
               </ScenesMenu>
             )}
           />
-          <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:items-end">
+          <div className="flex flex-col gap-6 px-4 pt-4 md:flex-row md:flex-wrap md:items-end">
             <div className="md:w-80">
               <ChoiceSegments label="Print" value={part} options={PARTS} onChange={(v) => set('show', v)} />
             </div>
-            <div className="md:w-50">
-              <ChoiceSegments
-                label="Spellbook layout"
-                value={layout}
-                options={LAYOUTS}
-                onChange={(v) => set('layout', v)}
-                disabled={part === 'sheet'}
-              />
+            <div className="md:w-40">
+              <ChoiceSegments label="Paper" value={size} options={SIZES} onChange={(v) => set('paper', v)} />
+            </div>
+            <div className="flex items-center justify-between gap-3 md:flex-col md:items-start">
+              <FieldLabel as="div">Artwork</FieldLabel>
+              <div className="flex h-10 items-center pointer-coarse:h-12">
+                <OnOff label="Artwork" checked={art} onChange={(on) => set('art', on ? 'on' : 'off')} />
+              </div>
             </div>
             <Button type="button" variant="soft-accent" icon={Printer} onClick={() => window.print()} disabled={!ready} className="md:ml-auto">
               {ready ? 'Print' : 'Loading'}
@@ -149,9 +157,16 @@ function PrintView({ character }: { character: Character }) {
           {form.error && <p role="alert" className="mx-4 mt-4 rounded-xl border border-hairline p-4 text-sm text-danger-ink">{form.error}</p>}
         </div>
         <div ref={paper.ref} className={cn('mt-4 bg-surface-dark p-4 md:min-h-0 md:flex-1 md:overflow-y-auto print:contents', scrollFade(paper.more, { axis: 'y' }))}>
-          <div className="print-root">
-            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} />}
-            {part !== 'sheet' && <PrintSpellbook character={character} spells={spells} layout={layout} />}
+          {/* The paper's size and the white round it: a @page rule takes no class or variable. */}
+          <style>{`@page { size: ${size === 'a4' ? 'A4' : 'letter'}; margin: ${measures.margin}; }`}</style>
+          <div
+            className="print-root"
+            data-art={art || undefined}
+            style={{ '--pp-sheet': `${measures.sheet}mm`, '--pp-margin': measures.margin, '--pp-width': `${measures.width}mm`, '--pp-height': `${measures.height}mm` } as React.CSSProperties}
+          >
+            {/* With both, the spells flow on in the sheet's pages. */}
+            {part !== 'spells' && <PrintSheet character={character} derived={derived} linked={linked} texts={texts} art={art} paper={size} spells={part === 'both' ? spells : undefined} />}
+            {part === 'spells' && <PrintSpellbook character={character} spells={spells} art={art} paper={size} />}
           </div>
         </div>
       </div>

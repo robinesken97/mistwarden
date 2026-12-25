@@ -184,6 +184,48 @@ describe('a move on the creature\'s own turn', () => {
     expect(moved('brann')).toBe(30);
   });
 
+  it("costs who has Land's Stride nothing more on nonmagical ground, and double where a spell made it", async () => {
+    const strider = (level: number, more: object = {}) => prisma.character.update({ where: { id: charId }, data: { data: toJson({ characterName: 'Brann', classes: [{ name: 'Ranger', level }], level, hp: { current: 10, maximum: 10, temporary: 0 }, baseSpeed: 30, speedMode: 'computed', conditions: [], ...more }) } });
+    const cells = [2, 3, 4, 5, 6, 7].map((x) => ({ x, y: 1 }));
+    await prisma.map.update({ where: { id: mapId }, data: { difficultCells: toJson(cells) } });
+    const brush = await prisma.mapArea.create({ data: { mapId, shape: 'cube', anchorX: 175, anchorY: 925, sizeFt: 5, label: 'Undergrowth', movementCost: 4 } });
+    try {
+      await strider(7);
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toContain('ft left this turn');
+      await strider(8);
+      const told: Record<string, TurnEconomy[]> = { player: [], other: [] };
+      const listen = (who: string) => (s: { combatants: Array<{ tokenId: string; economy: TurnEconomy }> }) => told[who].push(s.combatants.find((c) => c.tokenId === 'brann')!.economy);
+      const [mine, theirs] = [listen('player'), listen('other')];
+      player.on('initiative.state', mine);
+      other.on('initiative.state', theirs);
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(30);
+      await sleep(200);
+      player.off('initiative.state', mine);
+      other.off('initiative.state', theirs);
+      expect(told.player.at(-1)).toMatchObject({ budgetFt: 30, strides: true });
+      // To anyone else it would say what the creature is.
+      expect(told.other.length).toBeGreaterThan(0);
+      for (const e of told.other) expect(e).not.toHaveProperty('strides');
+
+      // The druid of the land has it by its listed feature.
+      fight('brann');
+      await patchToken('brann', { position: { x: 1, y: 1 } });
+      await strider(6, { classes: [{ name: 'Druid', level: 6, subclass: 'Circle of the Land' }], featuresAndTraits: [{ name: "Land's Stride" }] });
+      expect(await drop(player, 'brann', { x: 7, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(30);
+
+      // The same ground made by a spell.
+      await prisma.mapArea.update({ where: { id: brush.id }, data: { label: 'Plant Growth' } });
+      fight('brann');
+      await patchToken('brann', { position: { x: 1, y: 1 } });
+      expect(await drop(player, 'brann', { x: 4, y: 1 })).toBeNull();
+      expect(moved('brann')).toBe(30); // 5, 20 into the growth, 5
+    } finally {
+      await prisma.mapArea.delete({ where: { id: brush.id } });
+    }
+  });
+
   it('counts each foot twice for a prone creature, which can only crawl', async () => {
     await patchToken('brann', { conditions: ['Prone'] });
     expect(await drop(player, 'brann', { x: 5, y: 1 })).toContain('40 ft');

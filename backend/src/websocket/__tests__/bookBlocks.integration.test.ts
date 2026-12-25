@@ -159,6 +159,17 @@ describe('a weapon with a drawback on a natural 1', () => {
     expect(hooks('alice')).toEqual(['Cinder Blade: natural 1: The blade goes dark until dawn']);
   });
 
+  it('leaves a push, and a choice between several things, to the table: nothing moves and nothing goes on', async () => {
+    await sheet({ inventory: [blade({ action: { push: 10 } }), blade({ option: 'Blind', action: { modifiers: [{ kind: 'condition', condition: 'blinded' }] } } as Partial<Trigger>), blade({ option: 'Burn' } as Partial<Trigger>)] });
+    await swing('Cinder Blade');
+    const now = await heroNow();
+    expect([now.hp.current, now.conditions, await prisma.activeEffect.count({ where: { campaignId } })]).toEqual([60, [], 0]);
+    expect(readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === 'hero')!.position).toEqual({ x: 2, y: 2 });
+    expect(hooks('alice')).toEqual([
+      expect.stringMatching(/push.*\(apply it by hand\)$/), expect.stringMatching(/one of several, Blind.*\(apply it by hand\)$/), expect.stringMatching(/one of several, Burn.*\(apply it by hand\)$/),
+    ]);
+  });
+
   it('of a secret attack is the DM\'s to know, and changes no sheet', async () => {
     await sheet({ inventory: [blade({})] });
     await swing('Cinder Blade', true, { secret: true });

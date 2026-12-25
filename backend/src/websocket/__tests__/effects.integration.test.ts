@@ -85,7 +85,7 @@ beforeAll(async () => {
     { userId: p2Id, campaignId, role: 'PLAYER', characterIds: [charB] },
   ] });
   const here = (await prisma.map.create({ data: {
-    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Crypt', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([
       tok('tokA', { characterId: charA, controlledBy: p1Id, type: 'player' }),
       tok('tokB', { characterId: charB, controlledBy: p2Id, type: 'player' }),
@@ -95,7 +95,7 @@ beforeAll(async () => {
     ]),
   } })).id;
   const far = (await prisma.map.create({ data: {
-    campaignId, name: 'Elsewhere', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+    campaignId, name: 'Elsewhere', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, fogEnabled: false, annotations: [],
     tokens: toJson([tok('stranger'), ...Array.from({ length: 20 }, (_, i) => tok(`foe${i}`))]),
   } })).id;
   void far;

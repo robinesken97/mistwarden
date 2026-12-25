@@ -670,3 +670,212 @@ describe('a companion whose numbers grow with its owner', () => {
     expect(read.warnings).toContain('"Grows with Its Owner": "It learns as you do" is no number that grows: kept as text');
   });
 });
+
+// Shapes of text a trial over many files showed: right, but refused or misread. Every name here is invented.
+describe('readStatBlockMarkdown, shapes that were refused or misread', () => {
+  const HP = '**Hit Points** 7 (2d6)';
+  const CR = '**Challenge** 1/4 (50 XP)';
+  const TYPE = '*Small humanoid (goblinoid), neutral evil*';
+  const names = (list: Array<{ name: string }> | undefined) => list?.map((e) => e.name);
+  /** The Goblin with more text after its last action. */
+  const after = (...parts: string[]) => creature(`${GOBLIN.trimEnd()}\n\n${parts.join('\n\n')}\n`);
+
+  describe('a number written as a sentence', () => {
+    it.each([
+      ['Hit Points', HP, "equal to the pebble's vigor + twice your rank", 'hpMax'],
+      ['Armor Class', '**Armor Class** 15 (leather armor, shield)', "equal to the pebble's shell", 'ac'],
+      ['Challenge', CR, 'as its keeper', 'challengeRating'],
+    ])('keeps the creature, the sentence as a trait and the number empty: %s', (label, line, sentence, field) => {
+      const row = creature(GOBLIN.replace(line, `**${label}** ${sentence}`));
+      expect(row.creature.statBlock).not.toHaveProperty(field);
+      expect(row.creature.statBlock.traits).toContainEqual({ name: label, description: sentence });
+      expect(row.warnings.filter((w) => w.startsWith(`${label}: no number`))).toEqual([expect.stringContaining(sentence)]);
+    });
+
+    it('takes the experience points of a challenge that is a dash, and no rating', () => {
+      for (const line of ['**Challenge** — (0 XP)', 'Challenge — (0 XP)']) {
+        const row = creature(GOBLIN.replace(CR, line));
+        expect(row.creature.challengeRating).toBeNull();
+        expect(row.creature.statBlock.xp).toBe(0);
+        expect(row.creature.statBlock.traits).toContainEqual({ name: 'Challenge', description: '— (0 XP)' });
+        expect(row.warnings).toEqual(['Challenge: no number in "— (0 XP)", kept as a trait']);
+      }
+    });
+
+    it('takes a leading number, and keeps the whole sentence', () => {
+      const hp = creature(GOBLIN.replace(HP, '**Hit Points** 40 (9d8), and 5 more for each lit lamp'));
+      expect(hp.creature.statBlock).toMatchObject({ hpMax: 40, hitDice: '9d8' });
+      expect(hp.creature.statBlock.traits).toContainEqual({ name: 'Hit Points', description: '40 (9d8), and 5 more for each lit lamp' });
+      expect(hp.warnings).toEqual([expect.stringMatching(/^Hit Points: read as 40, the whole line kept as a trait/)]);
+      const cr = creature(GOBLIN.replace(CR, '**Challenge** 2 (450 XP) while its lamp burns'));
+      expect(cr.creature.statBlock).toMatchObject({ challengeRating: '2', xp: 450 });
+      expect(cr.creature.statBlock.traits).toContainEqual({ name: 'Challenge', description: '2 (450 XP) while its lamp burns' });
+      expect(cr.warnings).toEqual([expect.stringMatching(/^Challenge: read as 2, the whole line kept as a trait/)]);
+    });
+
+    it('takes the number an Armor Class formula starts with, keeps the rest beside it, and says so', () => {
+      const row = creature(GOBLIN.replace('**Armor Class** 15 (leather armor, shield)', '**Armor Class** 11 + the level of its lamp'));
+      expect(row.creature.statBlock).toMatchObject({ ac: 11, armorDescription: '+ the level of its lamp' });
+      expect(row.warnings).toEqual(['Armor Class: a formula, read as 11, the rest kept beside it: "11 + the level of its lamp"']);
+    });
+
+    it('stores no 0 as hit points, and does not refuse hit dice too long for their field', () => {
+      expect(creature(GOBLIN.replace(HP, '**Hit Points** 0')).creature.statBlock.hpMax).toBeUndefined();
+      const dice = `7 (${'a number of d6s that grows '.repeat(3).trim()})`;
+      const row = creature(GOBLIN.replace(HP, `**Hit Points** ${dice}`));
+      expect(row.creature.statBlock).toMatchObject({ hpMax: 7 });
+      expect(row.creature.statBlock.traits).toContainEqual({ name: 'Hit Points', description: dice });
+    });
+
+    it('keeps what it cannot read of other fields as text, and names it', () => {
+      const row = creature(GOBLIN.replace('**Skills** Stealth +6', '**Skills** Stealth +6, any two others\n\n**Rank** second lamp').replace('**Speed** 30 ft.', `**Speed** 30 ft. ${'or as far as its lamp shines '.repeat(9).trim()}`));
+      expect(row.creature.statBlock.skills).toEqual({ stealth: 6 });
+      expect(names(row.creature.statBlock.traits)).toEqual(['Speed', 'Skills', 'Rank', 'Nimble Escape']);
+      expect(row.warnings).toEqual([expect.stringMatching(/^Speed: longer than/), expect.stringContaining('"any two others"'), 'Rank: no field of a stat block, kept as a trait']);
+    });
+  });
+
+  it.each([
+    ['***Lost, Friend?*** The guide points the way.', 'Lost, Friend?'],
+    ['***Mind the Step!*** The guide points the way.', 'Mind the Step!'],
+    ['***Come, Sit*** The guide points the way.', 'Come, Sit'],
+    ['***Lost, Friend?***\n\nThe guide points the way.', 'Lost, Friend?'],
+    ['**Lost, Friend.** The guide points the way.', 'Lost, Friend'],
+  ])('reads an entry whose name ends in "?" or "!" or holds a comma: %s', (text, name) => {
+    const row = after(text);
+    expect(row.creature.statBlock.actions?.slice(2)).toEqual([{ name, description: 'The guide points the way.' }]);
+    expect(row.warnings).toEqual([]);
+  });
+
+  it('keeps the bold rows of a roll with its entry, and an entry whose name has no full stop', () => {
+    const row = after('**Tumble.** Roll a d20 when it falls:', '**1-10:** Nothing else happens.', '**11-20:** One lamp breaks.', '**Dim** The lamp dims.');
+    expect(row.creature.statBlock.actions?.slice(2)).toEqual([
+      { name: 'Tumble', description: 'Roll a d20 when it falls:\n1-10: Nothing else happens.\n11-20: One lamp breaks.' }, { name: 'Dim', description: 'The lamp dims.' },
+    ]);
+    expect(row.warnings).toEqual(['"Dim": a name without a full stop, read as an entry']);
+  });
+
+  describe('sections', () => {
+    it.each(['**Juggler Actions**', '#### Juggler Actions', '**Juggler Actions (2/Turn)**'])('reads the group line %s as ordinary actions', (group) => {
+      const row = after(group, '**Toss.** The juggler tosses a ball.');
+      expect(names(row.creature.statBlock.actions)).toEqual(['Scimitar', 'Shortbow', 'Juggler: Toss']);
+      expect(row.creature.statBlock).not.toHaveProperty('legendaryActions');
+    });
+
+    it.each([
+      ['Legendary Action', 'legendaryActions'], ['Mythic Actions', 'legendaryActions'], ['Legendary Actions (3/Turn)', 'legendaryActions'],
+      ['Bonus Action', 'bonusActions'], ['Reaction', 'reactions'], ['Reactions:', 'reactions'], ['Lair Action', 'lairActions'],
+    ] as const)('reads "%s" as %s', (label, list) => {
+      const row = after(`**${label}**`, '**Turn.** The lamp turns.');
+      expect(row.creature.statBlock[list]?.length).toBeGreaterThan(0);
+      expect(names(row.creature.statBlock.actions)).toEqual(['Scimitar', 'Shortbow']);
+      expect(after(`#### ${label}`, '**Turn.** The lamp turns.').creature.statBlock[list]?.length).toBeGreaterThan(0);
+    });
+
+    it('keeps two options of one bonus action in it', () => {
+      const row = after('**Bonus Actions**', '***Shift.*** The fox does one of the following:', '***Leap.*** It jumps over the lamp.', '***Fade.***', 'It is gone until dawn.', '**Reactions**', '***Duck.*** It ducks.');
+      expect(row.creature.statBlock.bonusActions).toEqual([{ name: 'Shift', description: 'The fox does one of the following:\nLeap. It jumps over the lamp.\nFade. It is gone until dawn.' }]);
+      expect(names(row.creature.statBlock.reactions)).toEqual(['Duck']);
+      expect(row.creature.statBlock).not.toHaveProperty('description');
+      expect(row.warnings).toEqual(['"Shift": read with the 2 entries under it as its options: "Leap", "Fade"']);
+    });
+
+    it('keeps as many options as the bonus action counts, and separate bonus actions apart', () => {
+      expect(names(after('**Bonus Actions**', '***Shift.*** The fox picks one of two options.', '***Leap.*** It jumps.', '***Fade.*** It fades.', '***Nap.*** It sleeps.').creature.statBlock.bonusActions)).toEqual(['Shift', 'Nap']);
+      expect(names(after('**Bonus Actions**', '***Leap.*** It jumps.', '***Fade.*** It fades.').creature.statBlock.bonusActions)).toEqual(['Leap', 'Fade']);
+    });
+  });
+
+  it.each([
+    ['**Challenge** 5 (1,800 XP) **Proficiency Bonus** +4'], ['**Challenge** 5 (1,800 XP) Proficiency Bonus +4'],
+    ['Challenge 5 (1,800 XP) Proficiency Bonus +4'], ['**Proficiency Bonus** +4 **Challenge** 5 (1,800 XP)'], ['**Challenge:** 5 (1,800 XP); **Proficiency Bonus:** +4'],
+  ])('reads the challenge and the proficiency bonus on one line: %s', (line) => {
+    const row = creature(GOBLIN.replace(CR, line));
+    expect(row.creature.statBlock).toMatchObject({ challengeRating: '5', xp: 1800, proficiencies: { bonusOverride: 4 } });
+    expect(names(row.creature.statBlock.traits)).toEqual(['Nimble Escape']);
+    expect(row.warnings).toEqual([]);
+  });
+
+  it('gives a paragraph of lore above the size line to the description', () => {
+    const row = creature(GOBLIN.replace(TYPE, `Goblins mend lamps,\nand hum.\n\n*"Mind the oil."*\n\n${TYPE}`));
+    expect(row.creature.creatureType).toBe('Small humanoid (goblinoid)');
+    expect(row.creature.statBlock.description).toBe('Goblins mend lamps,\nand hum.\n\n"Mind the oil."');
+    expect(names(row.creature.statBlock.traits)).toEqual(['Nimble Escape']);
+    expect(row.warnings).toEqual([]);
+  });
+
+  describe('an object', () => {
+    const RAM = '### Lamp Ram\n\n*Large object*\n\nArmor Class: 12 Hit Points: 40 Damage Threshold: 5 Damage Resistances: fire Damage Immunities: poison, psychic\n\nIt takes one action to swing.\n\n**Swing.** Melee Weapon Attack: +6 to hit, reach 5 ft., one object. Hit: 16 (3d10) bludgeoning damage.\n\nBolt. Ranged Weapon Attack: +5 to hit, range 60 ft., one target. Hit: 5 (1d10) piercing damage.\n';
+
+    it.each(['##', '###', '####'])('is read from one line without bold marks, with its attacks, under %s', (level) => {
+      const { rows, armorClassLines } = readStatBlockMarkdown(`${GOBLIN}\n${RAM.replace('###', level)}`);
+      expect(rows.map((r) => [r.name, r.status])).toEqual([['Goblin', 'creature'], ['Lamp Ram', 'creature']]);
+      expect(armorClassLines).toBe(2);
+      const [goblin, ram] = only(rows, 'creature');
+      expect(goblin.warnings).toEqual([]);
+      expect(ram.creature).toMatchObject({ creatureType: 'Large object', size: { width: 2, height: 2 } });
+      expect(ram.creature.statBlock).toMatchObject({ ac: 12, hpMax: 40, damageResistances: 'fire', damageImmunities: 'poison, psychic', speed: '0 ft.' });
+      expect(ram.creature.statBlock.traits).toContainEqual({ name: 'Damage Threshold', description: '5' });
+      expect(names(ram.creature.statBlock.actions)).toEqual(['Swing', 'Bolt']);
+      expect(JSON.stringify(ram.creature.statBlock)).toContain('It takes one action to swing.');
+      expect(ram.warnings).toEqual(expect.arrayContaining([expect.stringMatching(/no ability scores/), expect.stringMatching(/^Damage Threshold: /)]));
+    });
+
+    it('says which words after it are left out, also where a creature stands before', () => {
+      const [goblin, ram] = only(readStatBlockMarkdown(`${GOBLIN}\n${RAM.replace('###', '####')}\n#### Their Habits\n\nRams are old.\n`).rows, 'creature');
+      expect(goblin.warnings).toEqual([]);
+      expect(ram.warnings).toContainEqual(expect.stringMatching(/^Stopped reading at line \d+: the text after it is left out$/));
+    });
+
+    it('leaves an older one-line creature skipped', () => {
+      expect(readStatBlockMarkdown(OLD.replace('##', '###')).rows).toEqual([expect.objectContaining({ status: 'skipped', reason: SKIPPED_ONE_LINE_FORMAT })]);
+    });
+  });
+
+  it('warns of a creature without actions or without a hit points line, and keeps it', () => {
+    expect(creature(GOBLIN.slice(0, GOBLIN.indexOf('**Actions**'))).warnings).toEqual(['No actions: check the book']);
+    const row = creature(GOBLIN.replace(HP, ''));
+    expect(row.creature.statBlock.hpMax).toBeUndefined();
+    expect(row.warnings).toEqual(['No Hit Points line: stored without a number']);
+  });
+
+  it.each([
+    ['#### Lair Actions (On Initiative Count 20)', 'lairActions'], ['**Lair Actions (On Initiative Count 20)**', 'lairActions'], ['#### Lair Actions of the Lamp', 'lairActions'],
+    ['#### Regional Effects (Within 1 Mile)', 'regionalEffects'], ["#### The Beast's Legendary Actions", 'legendaryActions'], ["**The Beast's Legendary Actions**", 'legendaryActions'],
+  ] as const)('never reads "%s" as ordinary actions', (heading, list) => {
+    const { statBlock } = after(heading, '**Tremor.** The ground shakes.').creature;
+    expect(names(statBlock.actions)).toEqual(['Scimitar', 'Shortbow']);
+    expect(JSON.stringify(statBlock[list])).toContain('The ground shakes.');
+  });
+
+  it.each([
+    'The fox ends these two effects.', 'The fox ends one of these effects on itself.', 'The fox glows until one of these two effects ends.', 'The fox hums the following two ways.',
+  ])('keeps the bonus actions after one that offers no choice: %s', (text) => {
+    const row = after('**Bonus Actions**', `**Shake.** ${text}`, '**Leap.** It jumps.', '**Fade.** It fades.');
+    expect(names(row.creature.statBlock.bonusActions)).toEqual(['Shake', 'Leap', 'Fade']);
+  });
+
+  describe('a creature with its scores on one line', () => {
+    const SCORES = 'Str 14 (+2) Dex 12 (+1) Con 13 (+1) Int 2 (-4) Wis 10 (+0) Cha 5 (-3)';
+
+    it('is no object, with or without them, and gets no scores nobody wrote', () => {
+      for (const line of [SCORES, 'Str 14 Dex 12 Con 13 Int 2 Wis 10 Cha 5', '']) {
+        const { rows } = readStatBlockMarkdown(`### Lamp Newt\n\n*Small beast, unaligned*\n\nArmor Class: 12 Hit Points: 9 (2d8) Speed: 30 ft.\n\n${line}\n`);
+        expect(rows).toEqual([expect.objectContaining({ status: 'skipped', reason: SKIPPED_ONE_LINE_FORMAT })]);
+      }
+    });
+
+    it('has them read where its fields are bold', () => {
+      const row = creature(GOBLIN.replace(/\| STR[\s\S]*?\n\n/, `${SCORES}\n\n`));
+      expect(row.creature.statBlock.abilities).toEqual({ str: 14, dex: 12, con: 13, int: 2, wis: 10, cha: 5 });
+      expect(row.warnings).toEqual([]);
+    });
+  });
+
+  // A generous limit: it took over 20 seconds.
+  it('stays fast over thousands of objects', () => {
+    const started = Date.now();
+    readStatBlockMarkdown(Array.from({ length: 8_000 }, (_, i) => `#### Lamp ${i}\nArmor Class: 12 Hit Points: 40\nIt burns.\n`).join(''));
+    expect(Date.now() - started).toBeLessThan(10_000);
+  }, 60_000);
+});

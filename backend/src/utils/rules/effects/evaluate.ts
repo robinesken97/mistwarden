@@ -200,6 +200,7 @@ export const unarmoredDefenseClass = (data: unknown): string | undefined => {
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
+  const given = new Set<string>();
   const unarmored = unarmoredDefenseClass(data);
   const replaced = replacedFeatures(data);
   const levels = new Map<string, number>();
@@ -213,10 +214,14 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
     // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
     if (name === 'unarmored defense' && unarmored && owner !== unarmored) continue;
     const has = level === undefined ? sheetHasClass(data, owner) : (levels.get(owner) ?? 0) >= level;
-    if (has && !ownEffects(entries.get(name))) out.push(...effects); // a listed entry with its own effects speaks below
+    if (has && !ownEffects(entries.get(name))) { // a listed entry with its own effects speaks below
+      out.push(...effects);
+      given.add(name);
+    }
   }
   for (const [name, entry] of entries) {
-    const mapped = srdMappingByName(name);
+    // A name a class and a subclass share (Land's Stride): the subclass's where no class gave it.
+    const mapped = srdMappingByName(name) ?? (given.has(name) ? undefined : srdMappingByName(name, ['subclass']));
     out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
   }
   return out;
@@ -525,6 +530,7 @@ export const CONTEXT_WORDS: Record<ContextTag, string> = {
   vsPoisoned: 'against being poisoned',
   vsRestrained: 'against being restrained',
   vsStunned: 'against being stunned',
+  vsPlants: 'against plants made or moved by magic',
   fromAuraSide: 'from the side of the aura\'s holder',
 };
 

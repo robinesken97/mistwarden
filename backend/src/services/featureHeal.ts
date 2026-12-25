@@ -55,7 +55,7 @@ import { resendInitiativeState } from './initiative';
 import { markUsedOn, tellMarks, usedOnBefore, usedOnceText, type OnceTarget } from './oncePerTarget';
 import { sheetReadRule } from './sheetHp';
 import { formOf } from './transform';
-import { campaignSettings, incapacitatedRefusal, mapTokens, surpriseRefusal } from './turnEconomy';
+import { campaignSettings, incapacitatedRefusal, mapTokens, surpriseRefusal, type CampaignSettings } from './turnEconomy';
 
 export interface HealMember { campaignId: string; userId: string; role: string | undefined }
 /** What each creature named got, in the order named; `gained` only where the sender reads its hit points. */
@@ -78,17 +78,36 @@ async function placedTokens(campaignId: string): Promise<PlacedToken[]> {
 }
 
 const once = answeredOnce<HealAnswer>();
-/** One healing at a time per campaign: two healers who heal each other never wait for each other's sheet. */
 const queues = new Map<string, Promise<unknown>>();
 
-export const healByFeature = (io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer & Repeated> => once(member, data.requestId, () => {
-  const run = () => heal(io, member, character.id, data);
-  const answer = (queues.get(member.campaignId) ?? Promise.resolve()).then(run, run);
+/**
+ * One use of a feature at a time per campaign (feature.heal, feature.chance): two healers who heal each other never wait for each
+ * other's sheet, and of two uses at once the refused one gives back no action the other took.
+ */
+export function oneUseAtATime<A>(campaignId: string, run: () => Promise<A>): Promise<A> {
+  const answer = (queues.get(campaignId) ?? Promise.resolve()).then(run, run);
   const queued = answer.catch(() => undefined);
-  queues.set(member.campaignId, queued);
-  void queued.then(() => { if (queues.get(member.campaignId) === queued) queues.delete(member.campaignId); });
+  queues.set(campaignId, queued);
+  void queued.then(() => { if (queues.get(campaignId) === queued) queues.delete(campaignId); });
   return answer;
-});
+}
+
+export const healByFeature = (io: Server, member: HealMember, character: Character, data: FeatureHealRequest): Promise<HealAnswer & Repeated> =>
+  once(member, data.requestId, () => oneUseAtATime(member.campaignId, () => heal(io, member, character.id, data)));
+
+/** Who uses a feature, on the map (`own`, among all `placed`), and whether it can act: refused as an action is (turnEconomy.ts), the DM warned. */
+export async function featureUser({ campaignId, role }: HealMember, characterId: string): Promise<{ ok: true; placed: PlacedToken[]; own: PlacedToken | undefined; settings: CampaignSettings; warnings: string[] } | { ok: false; error: string }> {
+  const placed = await placedTokens(campaignId);
+  const fight = getState(campaignId);
+  const combatant = fight.active ? fight.combatants.find((c) => placed.some((p) => p.token.id === c.tokenId && p.token.characterId === characterId)) : undefined;
+  const own = placed.find((p) => (combatant ? p.token.id === combatant.tokenId : p.token.characterId === characterId));
+  const settings = await campaignSettings(campaignId);
+  const surprised = surpriseRefusal(combatant, settings.rules, 'act');
+  if (surprised && role !== 'GM') return refuse(surprised);
+  const { refusal, warning: unable } = await incapacitatedRefusal(campaignId, role, own?.token ?? { id: '', characterId, conditions: [] });
+  if (refusal) return refuse(refusal);
+  return { ok: true, placed, own, settings, warnings: [surprised, unable].filter((w): w is string => !!w) };
+}
 
 const onceTarget = ({ characterId, named }: Patient): OnceTarget => ({ characterId, tokenId: named.find((n) => n.tokenId)?.tokenId ?? null });
 
@@ -111,17 +130,9 @@ async function heal(io: Server, member: HealMember, healerId: string, data: Feat
   if (!feature) return refuse(`${entry.name} heals nobody`);
   if (formOf(sheet)?.mind === 'form') return refuse('A creature in that form does not have its own features');
 
-  // Who heals, on the map, and whether it can act: refused as an action is (turnEconomy.ts).
-  const placed = await placedTokens(campaignId);
-  const fight = getState(campaignId);
-  const combatant = fight.active ? fight.combatants.find((c) => placed.some((p) => p.token.id === c.tokenId && p.token.characterId === healerId)) : undefined;
-  const own = placed.find((p) => (combatant ? p.token.id === combatant.tokenId : p.token.characterId === healerId));
-  const settings = await campaignSettings(campaignId);
-  const surprised = surpriseRefusal(combatant, settings.rules, 'act');
-  if (surprised && !gm) return refuse(surprised);
-  const { refusal, warning: unable } = await incapacitatedRefusal(campaignId, member.role, own?.token ?? { id: '', characterId: healerId, conditions: [] });
-  if (refusal) return refuse(refusal);
-  const warnings = [surprised, unable].filter((w): w is string => !!w);
+  const user = await featureUser(member, healerId);
+  if (!user.ok) return user;
+  const { placed, own, settings, warnings } = user;
 
   const found = await patientsOf(member, healerId, feature, data, placed);
   if (!found.ok) return found;

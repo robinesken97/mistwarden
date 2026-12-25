@@ -382,7 +382,8 @@ Update campaign properties (GM only). Every field is optional and is validated w
 The campaign's roster: one entry for every member, with the characters that
 member brings to the campaign. A member with no character has an empty
 `characters` list. `hp` is `null` for a character whose sheet has no hit
-points to read.
+points to read. `classes` and `level` (their sum) are a 5E sheet's; both are
+absent where it names no class, and in other systems.
 
 **Response:**
 ```json
@@ -401,7 +402,9 @@ points to read.
           "tokenImageUrl": null,
           "gameSystem": "FIFTH_EDITION",
           "userId": "2b7e9c41-6d8a-4f3e-a5c1-9f0d2e4b6a87",
-          "hp": { "current": 24, "max": 31, "temp": 0 }
+          "hp": { "current": 24, "max": 31, "temp": 0 },
+          "classes": [{ "name": "Wizard", "level": 5 }],
+          "level": 5
         }
       ]
     }
@@ -1354,7 +1357,7 @@ every write — see [Stat block validation](#stat-block-validation).
 
 | Field | Type | Notes |
 |---|---|---|
-| `ac` | number | Required. 0–99 |
+| `ac` | number | Optional. 0–99. None where an imported creature's Armor Class is a sentence, which stands among its traits |
 | `armorDescription` | string | Optional, at most 500 characters. What the Armor Class is from, as printed: `"natural armor"` |
 | `growth` | object | Optional. A companion's numbers that follow its owner's sheet: `ac`, `hpMax`, `attack`, `saveDc` and `damage`, each a formula, and `owner`, a character id, which a campaign import leaves out. Without an `owner` in the campaign it is the character that summoned the token, else the only character of the player who controls it. The server writes the numbers into the token's stat block |
 | `speed` | string | Required |

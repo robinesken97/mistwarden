@@ -380,7 +380,7 @@ function TemplateRow({ template, open, placing, onToggle, onPlace, more }: {
 }) {
   const stats = template.statBlock as NpcStatBlock | null;
   const facts = [
-    ...(stats ? [{ icon: <Shield aria-hidden="true" />, label: 'AC', value: stats.ac }] : []),
+    ...(stats?.ac != null ? [{ icon: <Shield aria-hidden="true" />, label: 'AC', value: stats.ac }] : []),
     ...(template.hp ? [{ icon: <Heart aria-hidden="true" />, label: 'Hit points', value: `${template.hp.current} / ${template.hp.max}${template.hp.temp > 0 ? ` +${template.hp.temp} temporary` : ''}` }] : []),
     ...(stats?.speed ? [{ icon: <Footprints aria-hidden="true" />, label: 'Speed', value: stats.speed }] : []),
   ];

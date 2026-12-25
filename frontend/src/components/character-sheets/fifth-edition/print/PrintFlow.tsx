@@ -1,0 +1,116 @@
+// Added for Mistwarden on 2026-12-26.
+/**
+ * A text of the paper over its whole width, or in two columns that end level
+ * (WebKit prints no CSS columns). The text is set once unseen at a column's
+ * width, the browser's own lines are read there and the two columns are cut
+ * out of it at one of them. A list or a table is never cut.
+ */
+
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import Markdown from '@/components/common/Markdown';
+import { levelCut } from '@/utils/printSpells';
+
+/** Up to as many lines a text stays over the whole width. */
+const ONE_COLUMN_LINES = 8;
+
+type Line = { top: number; bottom: number; para: Element; atom: boolean; start: [Node, number] | null };
+
+function linesOf(src: HTMLElement): Line[] {
+  const lines: Line[] = [];
+  const range = document.createRange();
+  if (typeof range.getClientRects !== 'function') return lines;
+  const walker = document.createTreeWalker(src, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const inside = node.parentElement!;
+    const whole = inside.closest('ul, ol, table');
+    const atom = !!whole && src.contains(whole);
+    let para: Element = atom ? whole : inside;
+    while (!atom && para !== src && getComputedStyle(para).display.startsWith('inline')) para = para.parentElement!;
+    for (const word of node.textContent!.matchAll(/\S+/g)) {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+      rects.forEach((r, n) => {
+        const line = lines[lines.length - 1];
+        if (line && (r.top + r.bottom) / 2 < line.bottom) line.bottom = Math.max(line.bottom, r.bottom);
+        // A word broken over two lines starts no line a column could start with.
+        else lines.push({ top: r.top, bottom: r.bottom, para, atom, start: n === 0 ? [node!, word.index] : null });
+      });
+    }
+  }
+  return lines;
+}
+
+/** The columns' text from `lines[at]` on may stand at the top of the second one: between two blocks, or two lines into a paragraph with two to go. */
+const cuttable = (lines: Line[], at: number) => {
+  const [before, here] = [lines[at - 1]!, lines[at]!];
+  if (!here.start) return false;
+  if (before.para !== here.para) return true;
+  return !here.atom && lines[at - 2]?.para === here.para && lines[at + 1]?.para === here.para;
+};
+
+/** The part of the source between two places, without the empty shells a cut leaves. */
+function part(from: [Node, number], to: [Node, number]): HTMLElement {
+  const range = document.createRange();
+  range.setStart(...from);
+  range.setEnd(...to);
+  const column = document.createElement('div');
+  column.append(range.cloneContents());
+  for (const element of [...column.querySelectorAll('p, strong, em, ul, ol')].reverse()) {
+    if (!element.textContent!.trim() && !element.querySelector('svg, img')) element.remove();
+  }
+  return column;
+}
+
+function lay(root: HTMLElement) {
+  // Read off the node: the pass after the fonts load keeps the first render's closure.
+  const always = root.dataset.always !== undefined;
+  const [held, columns] = [root.firstElementChild!, root.lastElementChild!];
+  const src = held.firstElementChild as HTMLElement;
+  delete root.dataset.split;
+  columns.replaceChildren();
+  if (!always && linesOf(src).length <= ONE_COLUMN_LINES) return;
+  src.style.width = 'calc(50% - 2mm)';
+  const lines = linesOf(src);
+  const pitch = Math.min(...lines.slice(1).map((line, i) => line.top - lines[i]!.top).filter((step) => step > 0));
+  const cuts = lines.flatMap((line, at) => (at > 0 && cuttable(lines, at)
+    ? [{ at, left: lines[at - 1]!.bottom - lines[0]!.top, right: lines[lines.length - 1]!.bottom - line.top }]
+    : []));
+  const best = cuts[levelCut(cuts, pitch)];
+  // Where a list or a table keeps them from ending level, the text stays whole.
+  // Counted in lines: the air between two paragraphs makes no column a line longer.
+  if (best && Math.abs(lines.length - 2 * best.at) <= 1) {
+    const start = lines[best.at]!.start!;
+    columns.append(part([src, 0], start), part(start, [src, src.childNodes.length]));
+    root.dataset.split = '';
+  }
+  src.style.width = '';
+}
+
+/** `lead`: what stands before the first words, on their line. `always`: two columns however short. */
+export function Flow({ text, lead, always = false }: { text: string; lead?: ReactNode; always?: boolean }) {
+  const root = useRef<HTMLDivElement>(null);
+  const laid = useRef('');
+  // Only where the text or its place changed: a page is drawn many times while it is measured.
+  const again = () => {
+    const src = root.current?.firstElementChild?.firstElementChild as HTMLElement | undefined;
+    if (!src) return;
+    const now = `${src.offsetWidth} ${src.offsetHeight} ${root.current!.dataset.always} ${src.innerHTML}`;
+    if (now === laid.current) return;
+    laid.current = now;
+    lay(root.current!);
+  };
+  useLayoutEffect(again);
+  useEffect(() => {
+    void document.fonts?.ready.then(() => {
+      laid.current = '';
+      again();
+    });
+  }, []);
+  return (
+    <div ref={root} className="pp-flow" data-always={always || undefined}>
+      <div className="pp-flow-src"><div>{lead}<Markdown>{text}</Markdown></div></div>
+      <div className="pp-flow-cols" />
+    </div>
+  );
+}
