@@ -92,15 +92,15 @@ describe('what the head tells of its figures', () => {
     expect(fact('Speed').getAttribute('aria-label')).toBe('Speed 30, fly 60 ft');
     expect(fact('Speed').querySelector('[data-fact-mark="fly"]')!.textContent).toBe('60');
     const tip = hover('Speed');
-    expect(tip).toContain('Fly 60 ft');
-    expect(tip).toContain('Swim 20 ft');
+    expect(tip).toContain('Fly 60');
+    expect(tip).toContain('Swim 20');
   });
 
   it('keeps a slower speed in the tooltip only', () => {
     speeds(['swim', 20]);
     render(<Sheet character={character(computed)} />);
     expect(fact('Speed').querySelector('[data-fact-mark]')).toBeNull();
-    expect(hover('Speed')).toContain('Swim 20 ft');
+    expect(hover('Speed')).toContain('Swim 20');
   });
 
   it('tells a form\'s own Armor Class and ways to move, and marks nothing typed there', () => {
@@ -109,7 +109,7 @@ describe('what the head tells of its figures', () => {
     expect(hover('AC')).toContain('Natural armor 11');
     expect(tips()[0]!.textContent).toContain('natural armor');
     leave('AC');
-    expect(hover('Speed')).toContain('Swim 40 ft');
+    expect(hover('Speed')).toContain('Swim 40');
     expect(fact('Speed').querySelector('[data-fact-mark="swim"]')!.textContent).toBe('40');
     expect(fact('AC').querySelector('[data-fact-mark]')).toBeNull();
   });
@@ -138,7 +138,7 @@ describe('what the head tells of its figures', () => {
       expect(fact('Speed').querySelector('[data-fact-mark]')).toBeNull();
       const tip = hover('Speed');
       expect(tip).toContain('Grappled');
-      expect(tip).toContain('Fly 0 ft');
+      expect(tip).toContain('Fly 0');
       expect(document.getElementById(fact('Speed').getAttribute('aria-describedby')!)!.textContent!.match(/Grappled/g)).toHaveLength(1);
       cleanup();
     }
@@ -149,7 +149,7 @@ describe('what the head tells of its figures', () => {
     render(<Sheet character={inForm()} form={form} rollRules={{ tokenConditions: ['Restrained'] } as never} />);
     expect(figures()).toMatchObject({ Walk: '0', Climb: '0' });
     expect(fact('Walk').querySelector('[data-fact-mark]')).toBeNull();
-    expect(hover('Walk')).toContain('Swim 0 ft');
+    expect(hover('Walk')).toContain('Swim 0');
   });
 
   it('takes the load off a typed speed and says so', () => {

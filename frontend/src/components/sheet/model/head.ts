@@ -14,7 +14,7 @@ import { inspirationCount } from '@/utils/inspiration';
 import { diedOfExhaustion, effectiveMaxHitPoints } from '@/utils/rules/hitPoints';
 import { checkTerms, hpMaxBonus } from '@/utils/rules/effects';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITIATIVE_ROLL } from '@/utils/rules/initiative';
-import {
+import { abilityTermOf,
   ABILITY_KEYS,
   FIFTH_EDITION_ABILITY_NAMES,
   OTHER_SPEED_KINDS,
@@ -281,7 +281,7 @@ function abilitiesAndSaves(core: SheetCore, input: HeadInput): Pick<HeadModel, '
     const abilityKey = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(key)]!;
     const rolls = !!input.onRoll && !(restsOwn(abilityKey) && locked);
     const checkOn = { kind: 'check' as const, ability: abilityKey };
-    const checkWorked = breakdown([{ label: fullName, amount: stat.modifier }, ...checkTerms(data, abilityKey, mods.rolled)]);
+    const checkWorked = breakdown([abilityTermOf(abilityKey, stat.modifier), ...checkTerms(data, abilityKey, mods.rolled)]);
     const checkDice = [`check.${abilityKey}`, 'check.all'] as const;
     const check: RollSpec = {
       expression: `1d20${mods.bonusDice(...checkDice)}${formatModifier(checkWorked.total)}`,

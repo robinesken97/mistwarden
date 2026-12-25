@@ -7,6 +7,7 @@
 // ============================================
 
 import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Pencil } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import DiceTerm from '@/components/ui/DiceTerm';
@@ -25,10 +26,11 @@ const SENTENCE = 'w-0 min-w-full';
 /** A value in its column, centred on the column's line. */
 const VALUE = 'justify-self-center whitespace-nowrap font-bold';
 
-/** A term's symbol in the card's slot: an ability's own, else the app's symbol for it. */
-const symbol = (term: BreakdownTerm): ReactNode => (term.kind === 'ability' && term.key
-  ? <AbilityIcon ability={term.key as Ability} size={18} />
-  : symbolOf(term));
+/** A term's symbol in the card's slot: an ability's own, the typed figures' pencil, else the app's symbol for it. */
+const symbol = (term: BreakdownTerm): ReactNode => {
+  if (term.label === 'Set by hand') return <Pencil strokeWidth={1.6} />;
+  return term.kind === 'ability' && term.key ? <AbilityIcon ability={term.key as Ability} size={18} /> : symbolOf(term);
+};
 
 /** One part: its symbol, its name, and its value where it has one. */
 function Part({ term, name = term.label, value }: { term: BreakdownTerm; name?: ReactNode; value?: ReactNode }) {
@@ -58,8 +60,8 @@ function Card({ workings: { title, total, terms, dice = [], worked, notes, hints
       {dice.map((die, i) => <Part key={`dice-${i}`} term={die} value={<DiceTerm groups={[{ expression: die.dice.startsWith('-') ? die.dice : `+${die.dice}` }]} />} />)}
       {/* A typed skill's sum starts from an ability: its symbol gets its name. */}
       {worked && <Part term={worked} name={worked.kind === 'ability' && worked.key ? `Worked out from ${abilityCode(worked.key as Ability)}` : 'Worked out'} value={amountOf(worked)} />}
-      {/* Another speed is a figure and stands in the column; every other note is a sentence under its source. */}
-      {notes.map((note, i) => (note.term.kind === 'speed' ? <Part key={`note-${i}`} term={note.term} value={<span className={cn(TRIM, 'block')}>{note.text}</span>} /> : (
+      {/* Another speed is a figure and stands in the column, its unit said once in the title; every other note is a sentence under its source. */}
+      {notes.map((note, i) => (note.term.kind === 'speed' ? <Part key={`note-${i}`} term={note.term} value={<span className={cn(TRIM, 'block')}>{note.text.replace(/ ft$/, '')}</span>} /> : (
         <Fragment key={`note-${i}`}>
           <Part term={note.term} />
           <span className={cn(SENTENCE, 'col-span-2 col-start-2 -mt-1 pb-1 text-ink-secondary')}>
