@@ -13,6 +13,7 @@ import type { EffectView } from '@/types/effects';
 import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import effects from './sheet/effects';
 import fight from './sheet/fight';
+import head from './sheet/head';
 import inventory from './sheet/inventory';
 import menu from './sheet/menu';
 import { DEV_LIVE } from './sheet/live';
@@ -21,7 +22,7 @@ import rest from './sheet/rest';
 import spells from './sheet/spells';
 import states from './sheet/states';
 
-const PARTS: DevPart[] = [fight, rest, inventory, spells, effects, states, menu];
+const PARTS: DevPart[] = [fight, rest, inventory, spells, effects, states, menu, head];
 const fromParts = <K extends 'data' | 'live' | 'content'>(key: K) => Object.assign({}, ...PARTS.map((part) => part[key])) as NonNullable<DevPart[K]>;
 const LIVE = { ...DEV_LIVE, ...fromParts('live') };
 

@@ -10,13 +10,12 @@ import { useEffect, useRef, useState } from 'react';
 import { CircleCheckBig, Pencil, TriangleAlert, X } from 'lucide-react';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
 import { workingsAttribute, type RollWorkings } from '@/components/character-sheets/RollWorkings';
-import { useRollPartsTip } from '@/components/character-sheets/useRollPartsTip';
+import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import { BlockHeader } from '@/components/ui/Block';
 import ProficiencyPip from '@/components/ui/ProficiencyPip';
 import { Row } from '@/components/ui/Row';
-import { useLongPress } from '@/hooks/useLongPress';
 import type { NpcStatBlock, ProficiencyLevel } from '@/types';
 import type { Ability } from '@/utils/levelUp';
 import { cn } from '@/utils/cn';
@@ -146,21 +145,8 @@ interface Props {
 }
 
 export default function ProficiencyEditor({ statBlock, onChange }: Props) {
-  const { tip, hideTip, show, tipProps } = useRollPartsTip();
+  const { tip, hideTip, props: tipHandlers } = usePartsTipByHand();
   const root = useRef<HTMLDivElement>(null);
-  // A tooltip a finger opened has no pointer leaving it: the next tap or a scroll closes it.
-  const [touched, setTouched] = useState(false);
-  const press = useLongPress((_, on) => { show(on as HTMLElement); setTouched(true); }, { within: '[data-roll-parts]' });
-  useEffect(() => {
-    if (!touched) return;
-    const close = () => { setTouched(false); hideTip(); };
-    document.addEventListener('pointerdown', close, true);
-    window.addEventListener('scroll', close, true);
-    return () => {
-      document.removeEventListener('pointerdown', close, true);
-      window.removeEventListener('scroll', close, true);
-    };
-  }, [touched, hideTip]);
 
   const cr = statBlock.challengeRating || '0';
   const overridden = hasProficiencyOverride(statBlock);
@@ -251,15 +237,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: Props) {
       ref={root}
       tabIndex={-1}
       className="@container focus:outline-hidden"
-      onPointerDown={(e) => { hideTip(); press.onPointerDown(e); }}
-      onPointerMove={press.onPointerMove}
-      onPointerUp={press.onPointerUp}
-      onPointerCancel={press.onPointerCancel}
-      onPointerOver={tipProps.onPointerOver}
-      onPointerOut={(e) => { if (e.pointerType === 'mouse') tipProps.onPointerOut(e); }}
-      onFocus={tipProps.onFocus}
-      onBlur={tipProps.onBlur}
-      onContextMenu={(e) => { press.takeContextMenu(e); }}
+      {...tipHandlers}
     >
       <BlockHeader tone="sub" className="[--sub-gap:.25rem]">Proficiency</BlockHeader>
       <Row

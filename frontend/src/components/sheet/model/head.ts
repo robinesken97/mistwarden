@@ -17,15 +17,20 @@ import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeBreakdown, INITI
 import {
   ABILITY_KEYS,
   FIFTH_EDITION_ABILITY_NAMES,
+  OTHER_SPEED_KINDS,
   breakdown,
   conditionsOnRollsMode,
   exhaustionHitPointMaximum,
   fifthEditionArmorClass,
+  fifthEditionOtherSpeeds,
   fifthEditionSaveBreakdown,
   fifthEditionSpeed,
   loadedSpeed,
   formatModifier,
   rollModeFor,
+  type BreakdownTerm,
+  type EffectiveStat,
+  type OtherSpeedKind,
 } from '@/utils/rules/fifthEdition';
 import { breakdownText } from '@/utils/breakdownText';
 import type { RollMode } from '@/utils/rollModes';
@@ -58,6 +63,13 @@ export interface HeadStat {
   word: string;
   /** Initiative's roll, a plain d20 with the initiative mode; none where it may not be rolled. */
   roll?: RollSpec & { rollMode: RollMode };
+  /** What a figure that does not roll is made of. */
+  parts?: RollWorkings;
+  /** Said after its name: typed by hand, another speed, advantage. */
+  note?: string;
+  mark?: 'typed' | 'missing' | 'advantage';
+  /** Another speed that beats walking. */
+  faster?: { kind: OtherSpeedKind; feet: number };
 }
 
 export interface HeadScore {
@@ -164,18 +176,60 @@ function hitPoints(core: SheetCore): HeadModel['hp'] {
   return { ...shown, temp: data.hp.temporary ?? 0, ...(word && { word }), ...(note && { note }) };
 }
 
+const parts = (terms: BreakdownTerm[], hints: string[] = [], worked?: BreakdownTerm): RollWorkings => ({ terms, notes: [], hints, ...(worked && { worked }) });
+
+/** The sheet's own AC or Speed: its parts, and the mark of a number typed by hand or of missing armor data, as the old head told it. */
+function statParts({ computed, mode, incomplete }: EffectiveStat, kind: 'ac' | 'speed', typed: BreakdownTerm[]): Pick<HeadStat, 'parts' | 'mark' | 'note'> {
+  if (mode === 'computed' && computed) {
+    if (!incomplete) return { parts: parts(computed.terms) };
+    return { parts: parts(computed.terms, ['Armor in use has no armor data, so the sum leaves it out.']), mark: 'missing', note: 'armor data missing' };
+  }
+  // Nothing to set the typed number against: it just stands.
+  if (!computed) return { parts: parts(typed) };
+  if (incomplete) return { parts: parts(typed, ['Armor data is missing, so it cannot be worked out.']), mark: 'missing', note: 'typed by hand, armor data missing' };
+  return { parts: parts(typed, [], { label: kind === 'ac' ? 'AC' : 'Speed', amount: computed.total, kind, base: true }), mark: 'typed', note: 'typed by hand' };
+}
+
+/** The speeds besides walking, in Speed's parts; the fastest at the figure where it beats walking. A form's climb is a fact of its own. */
+function otherSpeeds({ data, form, formView, mods, exhaustionRule, load }: SheetCore, walk: number, told: Pick<HeadStat, 'parts' | 'note'>): Pick<HeadStat, 'parts' | 'note' | 'faster'> {
+  const others = !form ? fifthEditionOtherSpeeds(data, exhaustionRule, mods.table, load)
+    : OTHER_SPEED_KINDS.filter((kind) => kind !== 'climb').flatMap((kind) => (formView?.speeds[kind] ? [{ kind, feet: formView.speeds[kind] }] : []));
+  if (!others.length || !told.parts) return told;
+  const fastest = others.reduce((best, next) => (next.feet > best.feet ? next : best));
+  const notes = others.map(({ kind, feet }) => ({ term: { label: kind.charAt(0).toUpperCase() + kind.slice(1), amount: 0, kind: 'speed' as const, key: kind }, text: `${feet} ft` }));
+  const faster = fastest.feet > walk ? fastest : undefined;
+  return {
+    parts: { ...told.parts, notes },
+    ...(faster && { faster }),
+    note: [told.note, faster && `${faster.kind} ${faster.feet} ft`].filter(Boolean).join(', ') || undefined,
+  };
+}
+
 function facts(core: SheetCore, input: HeadInput): HeadStat[] {
   const { data, form, formView, mods, exhaustionRule, load, heavy, locked, notes, workings } = core;
   // A form that climbs has five figures, so its words are the short ones (bogen-zustaende, "Tiergestalt").
   const climb = form ? formView?.speeds.climb : undefined;
   const out: HeadStat[] = [];
-  const ac = form ? formView?.ac : fifthEditionArmorClass(data, mods.table).value;
-  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) out.push({ id: 'ac', figure: String(ac), word: 'AC' });
+  const acStat = fifthEditionArmorClass(data, mods.table);
+  const ac = form ? formView?.ac : acStat.value;
+  if ((form || data.armorClass !== undefined || data.acMode === 'computed') && ac !== undefined && ac !== null) {
+    const note = formView?.printed.armorDescription;
+    // A form without the parts of its AC names the creature.
+    const told = form ? { parts: parts(formView?.acTerms?.length ? formView.acTerms : [{ label: form.name, amount: ac, base: true }], note ? [note] : []) } : statParts(acStat, 'ac', [{ label: 'Set by hand', amount: ac, base: true }]);
+    out.push({ id: 'ac', figure: String(ac), word: 'AC', ...told });
+  }
   const worked = fifthEditionSpeed(data, exhaustionRule, mods.table, load);
   const speed = form ? formView?.speeds.walk
     : worked.value === undefined ? undefined
     : worked.mode === 'manual' ? loadedSpeed(worked.value, load) : worked.value;
-  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) out.push({ id: 'speed', figure: String(speed), word: climb ? 'Walk' : 'Speed' });
+  if ((form || data.speed !== undefined || data.speedMode === 'computed') && speed !== undefined && speed !== null) {
+    // The load takes its feet off a typed speed too.
+    const loaded = load.over ? 'Over the carrying capacity' : load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered';
+    const typed = worked.value ?? speed;
+    const told = form ? { parts: parts([{ label: form.name, amount: speed, base: true }]) }
+      : statParts(worked, 'speed', [{ label: 'Set by hand', amount: typed, base: true }, ...(speed !== typed ? [{ label: loaded, amount: speed - typed }] : [])]);
+    out.push({ id: 'speed', figure: String(speed), word: climb ? 'Walk' : 'Speed', ...told, ...otherSpeeds(core, speed, told) });
+  }
   if (climb) out.push({ id: 'climb', figure: String(climb), word: 'Climb' });
   if (data.stats?.dexterity !== undefined) {
     const advantage = fifthEditionInitiativeAdvantage(data);
@@ -184,15 +238,23 @@ function facts(core: SheetCore, input: HeadInput): HeadStat[] {
     const counted = conditionsOnRollsMode(automation) === 'auto';
     const adv = counted ? advantage !== 'none' : advantage === 'advantage';
     const rollMode: RollMode = adv ? (input.rollMode === 'disadvantage' ? 'normal' : 'advantage') : (input.rollMode ?? 'normal');
+    const said = advantage === 'advantage' ? 'With advantage' : advantage === 'cancelled' ? 'Advantage cancelled' : undefined;
+    const worked = workings(bonus, INITIATIVE_ROLL);
+    const told = said ? { ...worked, hints: [`${said}.`, ...worked.hints] } : worked;
     const roll = !!input.onRoll && !locked ? {
       expression: `1d20${formatModifier(bonus.total)}`,
       purpose: 'Initiative',
       test: { kind: 'check' as const, ability: 'dexterity' as const, skill: INITIATIVE_ROLL.skill, sheet: data, effects: mods.rolled, conditions: mods.conditions, exhaustion: data.exhaustionLevel, automation, rules, heavyLoad: heavy },
       notes: notes(breakdownText(bonus), INITIATIVE_ROLL),
-      workings: workings(bonus, INITIATIVE_ROLL),
+      workings: told,
       rollMode,
     } : undefined;
-    out.push({ id: 'init', figure: shown(bonus.total), word: climb ? 'Init.' : 'Initiative', ...(roll && { roll }) });
+    out.push({
+      id: 'init', figure: shown(bonus.total), word: climb ? 'Init.' : 'Initiative',
+      ...(roll ? { roll } : { parts: told }),
+      ...(said && { note: said.toLowerCase() }),
+      ...(advantage === 'advantage' && { mark: 'advantage' as const }),
+    });
   }
   out.push({ id: 'prof', figure: shown(data.proficiencyBonus), word: 'Prof.' });
   return out;
