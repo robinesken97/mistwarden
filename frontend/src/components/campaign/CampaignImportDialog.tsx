@@ -372,17 +372,20 @@ export default function CampaignImportDialog({
 // ── What the import left out or changed ────────
 function ImportReport({ skipped, warnings }: { skipped: CampaignImportSkipped[]; warnings: string[] }) {
   if (skipped.length === 0 && warnings.length === 0) return null;
+  // Said once, under the head of the first group it explains.
+  const note = 'Some of the archive could not be imported as it was.';
   return (
     <div>
-      <Hint>Some of the archive could not be imported as it was.</Hint>
       <ListGroup
         name="Left out"
         count={skipped.length}
+        note={note}
         rows={skipped.map((item, i) => ({ id: String(i), symbol: SKIPPED_SYMBOL[item.kind], title: item.name, parts: [SKIPPED_KIND[item.kind], item.reason] }))}
       />
       <PictureGroup
         name="Changed to fit"
         count={warnings.length}
+        note={skipped.length === 0 ? note : undefined}
         rows={warnings.map((warning, i) => ({ id: String(i), lead: <RingSymbol><TriangleAlert /></RingSymbol>, title: warning }))}
       />
     </div>

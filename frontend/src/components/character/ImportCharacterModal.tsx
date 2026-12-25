@@ -305,8 +305,8 @@ export default function ImportCharacterModal({
 
             </div>
 
-            {/* Character Preview */}
-            <RowGroup title={isTemplate ? 'Template Preview' : 'Character Preview'}>
+            {/* Character preview */}
+            <RowGroup title={isTemplate ? 'Template preview' : 'Character preview'}>
               <BlockStack>
                 {/* Name */}
                 <Block>
@@ -350,8 +350,8 @@ export default function ImportCharacterModal({
             </RowGroup>
 
             {/* Data Preview */}
-            <RowGroup title={isTemplate ? 'Sheet Data' : 'Character Data'}>
-              <div className="bg-paper rounded-sm border border-hairline p-3 max-h-48 overflow-y-auto">
+            <RowGroup title={isTemplate ? 'Sheet data' : 'Character data'}>
+              <div className="bg-well rounded-sm p-3 max-h-48 overflow-y-auto">
                 <pre className="text-xs text-ink-muted whitespace-pre-wrap">
                   {JSON.stringify(previewData.data, null, 2)}
                 </pre>

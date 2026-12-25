@@ -117,7 +117,7 @@ export default function DeleteCharacterModal({
             : `Are you sure you want to delete "${character.name}"? This cannot be undone.`}
       >
         <PictureGroup name="Deleted" rows={[{ id: character.id, lead: <span className="size-10"><Avatar name={character.name} /></span>, title: character.name, line: classes.length
-          ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}</span>
+          ? <span className="library-row-parts">{classes.map((c) => <span key={c.name}><OriginGlyph kind="class" name={c.name}>{`${c.name} ${c.level}`}</OriginGlyph></span>)}<span>{gameSystemName(character.gameSystem)}</span></span>
           : gameSystemName(character.gameSystem) }]} />
         {campaign && (
           <ListGroup

@@ -39,7 +39,8 @@ interface GroupProps {
 
 function MoreRow({ more }: { more?: number }) {
   if (!more || more < 0) return null;
-  return <li data-row-item=""><Row lead={<span aria-hidden="true" className="size-10" />} title={<span className="font-normal text-ink-muted">and {more.toLocaleString()} more</span>} /></li>;
+  // No ring and no empty slot for one, so the line's own ink counts (12 above it); the padding keeps it in the text column.
+  return <li data-row-item=""><Row className="pl-[calc(var(--row-ring)+var(--row-lead-gap))]" title={<span className="font-normal text-ink-muted">and {more.toLocaleString()} more</span>} /></li>;
 }
 
 /** A group head and its rows; nothing for an empty list. */

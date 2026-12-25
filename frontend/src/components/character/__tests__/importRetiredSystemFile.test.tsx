@@ -34,6 +34,9 @@ describe('a character file naming the unreleased system', () => {
     render(<ImportCharacterModal onClose={vi.fn()} onImport={vi.fn()} existingCharacterNames={[]} />);
     choose('FIFTH_EDITION');
     expect(await screen.findByText('Character Loaded Successfully')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Character preview' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Character data' })).toBeInTheDocument();
+    expect(screen.getByTitle(/SRD 5\.1/)).toHaveClass('text-base', 'text-ink');
     expect(screen.queryByText(RETIRED_SYSTEM_FILE_NOTICE)).toBeNull();
   });
 });
