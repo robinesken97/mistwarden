@@ -224,7 +224,7 @@ export default function AssetUploadModal({
     setIsDragging(false);
 
     const files = Array.from(e.dataTransfer.files);
-    if (files.length > 0) {
+    if (files.length > 0 && !uploading) {
       handleFileSelection(files[0]);
     }
   };
@@ -307,7 +307,9 @@ export default function AssetUploadModal({
       const response = await api.uploadAsset(formData, (percent) => setUploadProgress(Math.min(percent, 99)));
       setUploadProgress(100);
 
+      // Held until the window closes, so that a second press does not upload twice.
       setTimeout(() => {
+        setUploading(false);
         onSuccess(response.asset);
         resetForm();
         onClose();
@@ -315,7 +317,6 @@ export default function AssetUploadModal({
     } catch (err) {
       setError(apiErrorMessage(err) || 'Failed to upload asset.');
       setUploadProgress(0);
-    } finally {
       setUploading(false);
     }
   };
@@ -491,7 +492,8 @@ export default function AssetUploadModal({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          disabled={uploading}
+          // Not disabled: a file dropped on a disabled button could open in the tab and end the upload.
+          aria-disabled={uploading}
           className={cn(
             'flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-8 text-center text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
             isDragging ? 'border-brand bg-fill' : 'border-ink/35 hover:border-ink/60',

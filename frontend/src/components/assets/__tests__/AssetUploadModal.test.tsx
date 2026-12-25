@@ -333,5 +333,16 @@ describe('upload progress', () => {
     await new Promise((resolve) => setTimeout(resolve, 700));
     expect(screen.getByText('Uploading, 40%.')).toBeInTheDocument();
   });
+
+  // The window stays for half a second after the answer.
+  it('takes no second press once the file is stored', async () => {
+    uploadAsset.mockClear();
+    uploadAsset.mockResolvedValue({ asset: { id: 'a' } });
+    await startUpload();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    screen.getAllByRole('button', { name: /^Upload/ }).forEach((button) => fireEvent.click(button));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(uploadAsset).toHaveBeenCalledTimes(1);
+  });
 });
 
