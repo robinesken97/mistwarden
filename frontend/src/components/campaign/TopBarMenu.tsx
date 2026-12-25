@@ -10,7 +10,7 @@
 // ============================================
 
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref, type RefObject } from 'react';
-import { ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, type LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
 import { SHEET_MAX_HEIGHT_CLASS } from '@/constants/layout';
 
@@ -96,19 +96,12 @@ export function MenuRow({ icon: Icon, label, onSelect, more, pressed, keepOpen, 
 }
 
 /**
- * The round mark of a choice (RADIO_MARK's look, ui/CheckChip.tsx), on a row
- * button: ringed in brand with a dot while the row is pressed (aria-pressed).
+ * A row of a list with marks (Mistwarden: the View menu): the name, a line saying what it does (the row's description, not
+ * its name) and, at the end, a check while it is on. `toggle` is an own on/off switch that keeps the list open; else it is
+ * one of the list's single choices. `more` opens the choices behind it in the list's place.
  */
-const CHOICE_MARK =
-  'mt-0.5 size-4 shrink-0 rounded-full border-2 border-ink-muted/60 transition-colors group-aria-pressed/mark:border-brand group-aria-pressed/mark:bg-[radial-gradient(circle,var(--color-brand)_38%,transparent_44%)]';
-
-/**
- * One of a list's single choices (Mistwarden: the View menu's Look through):
- * a round mark, the name, and a line saying what it does, which the row's
- * name leaves out and its description reads.
- */
-export function MenuChoice({ label, help, checked, onSelect, disabled }: {
-  label: string; help?: string; checked: boolean; onSelect: () => void; disabled?: boolean;
+export function MenuChoice({ label, help, title, checked, onSelect, disabled, toggle = false, more = false }: {
+  label: string; help?: string; title?: string; checked: boolean; onSelect: () => void; disabled?: boolean; toggle?: boolean; more?: boolean;
 }) {
   const helpId = useId();
   return (
@@ -117,33 +110,39 @@ export function MenuChoice({ label, help, checked, onSelect, disabled }: {
       onClick={onSelect}
       disabled={disabled}
       data-menu-row=""
-      aria-pressed={checked}
+      data-keep-open={toggle || more || undefined}
+      role={toggle ? 'switch' : undefined}
+      aria-checked={toggle ? checked : undefined}
+      aria-pressed={toggle || more ? undefined : checked}
       aria-label={label}
       aria-describedby={help ? helpId : undefined}
+      title={title}
       className={cn(
-        'group/mark flex w-full items-start gap-3 min-h-8 pointer-coarse:min-h-11 px-4 py-2 text-left text-sm',
+        'mx-1 flex w-[calc(100%-.5rem)] items-center gap-3 rounded-lg px-3 py-2.5 text-left text-base text-ink',
+        help ? 'min-h-14' : 'min-h-11',
         'hover:bg-brand/10 focus-visible:bg-brand/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand',
         'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent',
-        checked ? 'font-semibold text-brand-ink' : 'text-ink',
+        checked && !toggle && 'bg-fill-on',
       )}
     >
-      <span aria-hidden="true" className={CHOICE_MARK} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate">{label}</span>
-        {help && <span id={helpId} className="block text-xs font-normal text-ink-muted">{help}</span>}
+        <span className="block break-words [text-box:trim-both_cap_alphabetic]">{label}</span>
+        {help && <span id={helpId} className="mt-u12 block text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{help}</span>}
       </span>
+      {more ? <ChevronRight className="size-5 shrink-0 text-ink-muted" aria-hidden="true" />
+        : checked && <Check className="size-4 shrink-0 text-brand-ink" aria-hidden="true" />}
     </button>
   );
 }
 
 /** A line between groups of rows. */
-export function MenuSeparator() {
-  return <div className="my-1 h-px bg-hairline" role="separator" />;
+export function MenuSeparator({ inset }: { inset?: boolean }) {
+  return <div className={cn('my-1 h-px bg-hairline', inset && 'mx-3')} role="separator" />;
 }
 
 /** A small heading over a group of rows. */
 export function MenuHeading({ children }: { children: ReactNode }) {
-  return <div className="px-4 pt-2 pb-1 text-xs font-medium text-ink-muted">{children}</div>;
+  return <div className="px-4 pt-u12 pb-u8 text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]">{children}</div>;
 }
 
 export interface TopBarMenuProps {

@@ -1172,9 +1172,11 @@ describe('Preview Player View', () => {
   const asPlayerList = () => screen.getByRole('group', { name: 'View' });
   /** The list closes a moment after a row's press (TopBarMenu). */
   const listClosed = () => waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
+  const openTokens = () => fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Tokens' }));
   /** Open As player, press the row named `row`, and wait for the list to close. */
   async function asPlayer(row: string) {
     fireEvent.click(asPlayerButton()!);
+    if (row === 'Goblin') openTokens();
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: row }));
     await listClosed();
   }
@@ -1183,8 +1185,9 @@ describe('Preview Player View', () => {
     await asPlayer('Goblin');
     // The preview is on: Goblin is the one previewed, and the way back is offered.
     fireEvent.click(asPlayerButton()!);
-    expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toBeInTheDocument();
+    openTokens();
+    expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(asPlayerButton()!);
   }
 
@@ -1240,20 +1243,28 @@ describe('Preview Player View', () => {
     // Each choice is named by its words alone; its line of help describes it.
     const choices = within(asPlayerList()).getAllByRole('button', { pressed: false }).concat(within(asPlayerList()).getAllByRole('button', { pressed: true }))
       .filter((b) => b.hasAttribute('data-menu-row'));
-    expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Goblin', 'Nobody (DM view)']);
+    expect(choices.map((b) => b.getAttribute('aria-label')).sort()).toEqual(['Follow my selection', 'Nobody (DM view)']);
+    expect(within(asPlayerList()).getByRole('button', { name: 'Tokens' })).toHaveAccessibleDescription('Through one token’s eyes.');
     expect(within(asPlayerList()).getByRole('button', { name: 'Follow my selection' })).toHaveAccessibleDescription('Look through whichever token you select.');
     expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toHaveAttribute('aria-pressed', 'true');
+    openTokens();
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Goblin' }));
     // A row starts the preview and closes the list.
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
+    // The one looked through is named on its group's row.
+    expect(within(asPlayerList()).getByRole('button', { name: 'Tokens' })).toHaveAccessibleDescription('Goblin');
+    openTokens();
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'true');
+    // Back to the whole list, which stays open.
+    fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Tokens' }));
     fireEvent.click(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' }));
     await listClosed();
 
     fireEvent.click(asPlayerButton()!);
     expect(within(asPlayerList()).getByRole('button', { name: 'Nobody (DM view)' })).toHaveAttribute('aria-pressed', 'true');
+    openTokens();
     expect(within(asPlayerList()).getByRole('button', { name: 'Goblin' })).toHaveAttribute('aria-pressed', 'false');
   });
 

@@ -248,7 +248,7 @@ function AreaCards() {
         <div className="contents">
           <section className="flex flex-col gap-2">
             <h2 className="text-sm text-ink-muted">Display on this device</h2>
-            <div className="w-72 max-w-full rounded-xl border border-ink/10 bg-paper p-3">
+            <div data-card-body="" className="flex w-72 max-w-full flex-col rounded-xl border border-ink/10 bg-surface p-4">
               <DisplaySettings />
             </div>
           </section>

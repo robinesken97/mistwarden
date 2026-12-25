@@ -243,6 +243,7 @@ let asPlayerSlot: HTMLElement;
 /** Open As player and preview as the choice named `row`. */
 function previewAs(row: string) {
   fireEvent.click(within(asPlayerSlot).getByRole('button', { name: 'View' }));
+  if (row === 'Alice') fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
   fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: row }));
 }
 afterEach(() => {

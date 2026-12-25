@@ -246,6 +246,7 @@ afterEach(() => {
 /** Player Preview as Mara, from As player in the top bar. */
 async function previewAsMara() {
   fireEvent.click(screen.getByRole('button', { name: 'View' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Players' }));
   fireEvent.click(screen.getByRole('button', { name: 'Mara' }));
   // The list closes a moment after the row's click (TopBarMenu).
   await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());

@@ -497,7 +497,7 @@ export function RailCard({ title, label = title, icon: Icon, onClose, closeLabel
         <div {...headProps} className={cn('-mx-u16 flex items-center gap-u12 border-b border-hairline px-u16 pb-u16', headProps?.className)}>
           {Icon && <TitleTile icon={Icon} className="bg-fill-on [&>svg]:size-5.5" />}
           <h3 className={cn('m-0 min-w-0 flex-1 break-words leading-6', CARD_TITLE_CLASS)}>{title}</h3>
-          <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5')}>
+          <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel} className={cn(CLOSE_BUTTON, '-my-0.5 -ml-u8')}>
             <X className="size-[1.125rem]" aria-hidden="true" />
           </button>
         </div>

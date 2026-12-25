@@ -7,7 +7,7 @@
 // ============================================
 
 import { useState, type ReactNode } from 'react';
-import { BrickWall, CloudFog, Ghost, Grid3x3, Layers, Lightbulb, Mountain, Pencil } from 'lucide-react';
+import { BrickWall, CloudFog, Eye, Ghost, Grid3x3, Layers, Lightbulb, Mountain, Pencil, ScanEye } from 'lucide-react';
 import { useCampaign, CampaignContext } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import { CardTabs, RailCard } from '@/components/campaign/map/cardParts';
@@ -21,7 +21,8 @@ import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
 import GridAlign from '@/components/campaign/GridAlign';
 import { Modal } from '@/components/ui';
 import SpiritLayerControls from '@/components/campaign/SpiritLayerControls';
-import { DisplaySettingsButton } from '@/components/campaign/DisplaySettings';
+import { DisplaySettings, DisplaySettingsButton } from '@/components/campaign/DisplaySettings';
+import TopBarMenu, { MenuChoice, MenuHeading, MenuSeparator } from '@/components/campaign/TopBarMenu';
 import { DEFAULT_DRAW_SETTINGS } from '@/components/campaign/map/tools/useDrawTool';
 import { DEFAULT_PAINT_SETTINGS, type PaintSettings } from '@/components/campaign/map/paint/usePaintSurface';
 import { TokenDisposition, TokenLayer, TokenType } from '@/types';
@@ -93,7 +94,7 @@ const PICTURE = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xml
 
 const SPIRIT = token('mira', 'Mira', TokenType.PLAYER, TokenDisposition.FRIENDLY, { layer: TokenLayer.SPIRIT });
 function Spirit() {
-  useState(() => useGameStore.setState({ tokens: { mira: SPIRIT } }));
+  useState(() => useGameStore.setState({ tokens: { mira: SPIRIT }, tokenOrder: ['mira'] }));
   return <Table tokens={[SPIRIT]}><SpiritOpen /></Table>;
 }
 function SpiritOpen() {
@@ -125,7 +126,27 @@ const CARDS: Record<string, () => ReactNode> = {
     </Modal>
   ),
   spirit: () => <Spirit />,
-  display: () => <div className="flex h-[60rem] w-[21rem] justify-end"><DisplaySettingsButton /></div>,
+  display: () => <div className="w-[21rem]"><RailCard title="Display on this device" icon={ScanEye} onClose={noop}><DisplaySettings /></RailCard></div>,
+  // The table's View menu (MapCanvas), its rows on the live primitives.
+  view: () => (
+    <div className="flex h-[40rem] w-[21rem] justify-end">
+      <TopBarMenu label="View" icon={Eye} framed align="right" listClassName="w-80">
+        <MenuHeading>Look through</MenuHeading>
+        <MenuChoice label="Nobody (DM view)" help="Your own view, as your switches set it." checked onSelect={noop} />
+        <MenuChoice label="All player tokens" help="What the party sees together." checked={false} onSelect={noop} />
+        <MenuChoice more label="Players" help="Each as their own screen shows it." checked={false} onSelect={noop} />
+        <MenuChoice more label="Tokens" help="Through one token’s eyes." checked={false} onSelect={noop} />
+        <MenuChoice label="Follow my selection" checked={false} onSelect={noop} />
+        <MenuSeparator inset />
+        <MenuHeading>Display</MenuHeading>
+        <MenuChoice toggle label="Fog tint" checked onSelect={noop} />
+        <MenuChoice toggle label="Lighting preview" checked={false} onSelect={noop} />
+        <MenuChoice toggle label="Hidden tokens" checked onSelect={noop} />
+        <MenuChoice toggle label="Markers" checked onSelect={noop} />
+      </TopBarMenu>
+    </div>
+  ),
+  'display-menu': () => <div className="flex h-[60rem] w-[21rem] justify-end"><DisplaySettingsButton /></div>,
 };
 
 export default function MapTools() {

@@ -246,9 +246,15 @@ afterEach(() => {
 
 /** Opens or closes As player's list in the top bar. */
 const asPlayer = () => fireEvent.click(screen.getByRole('button', { name: 'View' }));
+/** Opens the View list's Players or Tokens, if `who` stands in one of them. */
+const openLookGroup = (who: string) => {
+  if (who === 'Alice') fireEvent.click(screen.getByRole('button', { name: 'Players' }));
+  if (who === 'Goblin') fireEvent.click(screen.getByRole('button', { name: 'Tokens' }));
+};
 /** Starts Player Preview as `who`, a row of As player's list. */
 async function previewAs(who: string) {
   asPlayer();
+  openLookGroup(who);
   fireEvent.click(screen.getByRole('button', { name: who }));
   // The list closes a moment after the row's click (TopBarMenu).
   await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
