@@ -199,6 +199,34 @@ describe('Inventory tab', () => {
     }
   });
 
+  it('opens on the buttons, then the facts, and calls a drink a drink', () => {
+    const live = fake();
+    show({ live, data: { ...gear, inventory: [{ name: 'Potion of Healing', weight: 0.5, useRoll: '2d4+2', consumable: true }, { name: 'Ring of Jumping', quantity: 2, weight: 1, requiresAttunement: true, attuned: true }] } });
+    open('Potion of Healing');
+    const drink = button('Drink Potion of Healing');
+    expect(drink.textContent).toBe('Drink');
+    expect(drink.compareDocumentPosition(screen.getByText('Weight')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('gives the focus to the row after Unattune, when its button is gone', () => {
+    const client = new QueryClient();
+    const sheet = (attuned: boolean) => (
+      <QueryClientProvider client={client}><Sheet character={character({ ...gear, inventory: [{ name: 'Ring of Jumping', requiresAttunement: true, attuned }] }, { campaignId: null })} live={fake()} /></QueryClientProvider>
+    );
+    const { rerender } = render(sheet(true));
+    fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+    open('Ring of Jumping');
+    fireEvent.click(button('Unattune Ring of Jumping'));
+    rerender(sheet(false));
+    expect(document.activeElement).toBe(button('Ring of Jumping'));
+  });
+
+  it('says a number that cannot be changed as a fact', () => {
+    const panel = show({ data: { ...gear, inventory: [{ name: 'Ring of Jumping', quantity: 2, attuned: true, requiresAttunement: true }] } });
+    open('Ring of Jumping');
+    expect(within(panel).getByText('Quantity')).toBeTruthy();
+  });
+
   it('has no recharge line for charges that never come back', () => {
     const panel = show({ data: { ...gear, inventory: [{ name: 'Rod', charges: { max: 3, used: 1, recharge: 'none' } }] } });
     open('Rod');
@@ -286,6 +314,8 @@ describe('Inventory tab', () => {
     const live = fake();
     show({ live });
     fireEvent.click(button('Change gold coins, 15 now'));
+    // The amount sits in the dark well (bogen-offen/3-inventar, panel 4).
+    expect(screen.getByRole('textbox', { name: 'gold coins' }).closest('.bg-surface-dark')).toBeTruthy();
     fireEvent.change(screen.getByRole('textbox', { name: 'gold coins' }), { target: { value: '25' } });
     expect((button('Spend') as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(button('Add'));

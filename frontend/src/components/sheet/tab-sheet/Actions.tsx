@@ -34,10 +34,11 @@ const isFront = (key: TurnRowKey) => (FRONT as readonly string[]).includes(key);
 /** The sketch's `.btn`: 44 px, radius 10, 600, a 20 px symbol 8 px before the word. */
 const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
 
-const face = (key: TurnRowKey, name: string) => (
+/** At 0 hit points the symbol steps back and the word is muted; the button's fill stays (sketch bogen-zustaende). */
+const face = (icon: ReactNode, name: string, dim: boolean) => (
   <span className="flex items-center gap-2">
-    <ActionIcon name={key as ActionIconName} size={20} className="text-ink-secondary" />
-    <span className="[text-box:trim-both_cap_alphabetic]">{name}</span>
+    <span className={cn('flex text-ink-secondary', dim && 'opacity-[.42]')}>{icon}</span>
+    <span className={cn('[text-box:trim-both_cap_alphabetic]', dim && 'text-ink-muted')}>{name}</span>
   </span>
 );
 
@@ -49,7 +50,7 @@ const Actions: FC<TabProps> = ({ props, core }) => {
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
         ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} />
-        : <StandardActionParts />}
+        : <StandardActionParts dim={!!core.down} />}
     </RowGroup>
   );
 };
@@ -129,14 +130,14 @@ function Turn({ characterId, combatant, socket, dim }: { characterId: string; co
   const open = more ?? rest.some((row) => activeUntil(row.key, economy, false));
   return (
     <div data-turn-actions="">
-      <div className={cn('grid grid-cols-2 gap-2', dim && 'opacity-[.42]')}>
+      <div className="grid grid-cols-2 gap-2">
         {FRONT.map((key) => {
           const name = TURN_ROWS.find((row) => row.key === key)!.name;
-          return <div key={key} data-turn-action={key}>{button(key, name, face(key, name))}</div>;
+          return <div key={key} data-turn-action={key}>{button(key, name, face(<ActionIcon name={key as ActionIconName} size={20} />, name, dim))}</div>;
         })}
         {/* Open, it wears the opened row's lighter surface and lilac edge. */}
         <Button variant="soft" aria-expanded={open} onClick={() => setMore(!open)} className={cn(BUTTON, open && 'bg-hover! shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-brand-ink)_50%,transparent)]')}>
-          <span className="flex items-center gap-2"><Ellipsis aria-hidden="true" className="size-5 text-ink-secondary" /><span className="[text-box:trim-both_cap_alphabetic]">More</span></span>
+          {face(<Ellipsis aria-hidden="true" className="size-5" />, 'More', dim)}
         </Button>
       </div>
       {open && rest.map(({ key, name, meta }) => {

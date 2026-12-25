@@ -121,6 +121,13 @@ describe('Sheet', () => {
     expect(screen.getByRole('button', { name: /^Hit points/ })).toBeTruthy();
   });
 
+  // jsdom lays nothing out: the classes are what hold the first line off the portrait's edge and break a long word.
+  it('lines the first fact up with the portrait by its capitals and breaks a long word', () => {
+    render(<Sheet character={character({ ...aldric, alignment: 'Lawful good', backstory: 'Raised.' })} />);
+    expect(screen.getByText('Alignment').closest('dl')!.className).toContain('trim-start_cap_alphabetic');
+    expect(screen.getByText('Raised.').className).toContain('break-words');
+  });
+
   it('gives a viewer the notes as the Sheet tab\'s last group, never the GM\'s', () => {
     const own = { ...aldric, alignment: 'Lawful good', backstory: 'Raised by the order.', personality: { traits: 'Kind.' }, notes: 'SECRET notes', gmNotes: 'SECRET from the GM' };
     const view = render(<Sheet character={character(own)} />);

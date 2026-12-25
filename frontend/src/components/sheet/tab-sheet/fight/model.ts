@@ -62,7 +62,8 @@ export function attackGlyph(name: string, index: number | undefined, inventory: 
   const named = (item: FifthEditionInventoryItem) => item.name.trim().toLowerCase() === name.trim().toLowerCase();
   const found = index ?? inventory.findIndex((item) => named(item) && item.equipped);
   const at = found >= 0 ? found : inventory.findIndex(named);
-  const own = creatureGlyph(name);
+  // A carried item is no creature's attack, whatever it is called ("Horn Bow").
+  const own = at >= 0 ? undefined : creatureGlyph(name);
   if (own) return own;
   if (/^multiattack\b/i.test(name)) return classPicture({ name: 'fighter' })!;
   // A carried item shows what the Inventory shows. A row that says no kind (typed, unlinked) would show its bag: before

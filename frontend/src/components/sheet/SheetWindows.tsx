@@ -202,7 +202,7 @@ export function NotesContent({ props, core, title }: { props: SheetProps; core: 
       ) : (
         <div className="grid h-30 w-24 shrink-0 place-items-center rounded-xl bg-fill text-ink-muted"><UserRound className="size-10" strokeWidth={0.96} aria-hidden="true" /></div>
       )}
-      <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5 [&>:last-child>*]:[text-box:trim-end_cap_alphabetic]">
+      <dl className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1 text-sm leading-5 [&>:first-child>*]:[text-box:trim-start_cap_alphabetic] [&>:last-child>*]:[text-box:trim-end_cap_alphabetic] [&>:only-child>*]:[text-box:trim-both_cap_alphabetic]">
         {facts.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-ink-muted">{label}</dt>
@@ -218,7 +218,7 @@ export function NotesContent({ props, core, title }: { props: SheetProps; core: 
       {parts.map(([head, lines]) => (
         <RowGroup key={head} title={head}>
           {lines.filter((l) => l.text).map((l) => (
-            <p key={l.label ?? head} className={cn(TRIM, 'whitespace-pre-wrap text-sm leading-5 text-ink-secondary [&+p]:mt-4')}>
+            <p key={l.label ?? head} className={cn(TRIM, 'whitespace-pre-wrap break-words text-sm leading-5 text-ink-secondary [&+p]:mt-4')}>
               {l.label && <span className="font-semibold text-ink">{l.label}: </span>}{l.text}
             </p>
           ))}

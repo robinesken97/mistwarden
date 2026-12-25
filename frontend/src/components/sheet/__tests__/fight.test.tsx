@@ -24,6 +24,8 @@ import { creatureGlyph } from '../tab-sheet/fight/creatureGlyph';
 import { carriedGlyph } from '@/utils/libraryRowContent';
 import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
 import Actions from '../tab-sheet/Actions';
+import plainSword from '../tab-sheet/fight/sword.svg?url';
+import horns from '../tab-sheet/fight/bull-horns.svg?raw';
 import Attacks from '../tab-sheet/Attacks';
 import Reactions from '../tab-sheet/Reactions';
 import { sheetCore } from '../model/core';
@@ -202,6 +204,11 @@ describe('Attacks', () => {
 });
 
 describe('attack symbols', () => {
+  it('asks a carried item before the creature symbol in its name', () => {
+    const inventory = [{ name: 'Horn Bow', equipped: true, kind: 'weapon' }] as never[];
+    expect(attackGlyph('Horn Bow', 0, inventory, [])).not.toBe(creatureGlyph('Horn Bow'));
+  });
+
   it('draws a creature\'s own attack by its name, never a named item', () => {
     const own = ['Bite', 'Claws', 'Hooves', 'Horns', 'Tail'].map(creatureGlyph);
     expect(new Set(own).size).toBe(5);
@@ -217,6 +224,11 @@ describe('attack symbols', () => {
     expect(attackGlyph('Javelin', undefined, inventory, [])).toBe(carriedGlyph(javelin!));
     expect(carriedGlyph(javelin!)).toBe(spear);
     expect(carriedGlyph(sword!)).not.toBe(spear);
+    // The plain sword of bogen-final, on the Sheet, in the Inventory and on the Opportunity Attack.
+    for (const name of ['Longsword', '+1 Longsword']) expect(carriedGlyph({ name, kind: 'weapon' } as never)).toBe(plainSword);
+    expect(carriedGlyph({ name: 'Greatsword', kind: 'weapon' } as never)).not.toBe(plainSword);
+    // Horn.svg is 0.7 px high by its drawing: the view box sits on its ink.
+    expect(horns).toContain('viewBox="0 -14.85 512 512"');
   });
 });
 
@@ -235,7 +247,10 @@ describe('Actions', () => {
   it('dims its buttons and rows at 0 hit points, as the attacks are', async () => {
     fight();
     draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
-    expect(button('Use Dodge').closest('.grid')!.className).toContain('opacity-[.42]');
+    // The words are muted ink and stay whole; the 0.42 is the symbol's, never the button's fill.
+    expect(button('Use Dodge').closest('.grid')!.className).not.toContain('opacity-[.42]');
+    expect(screen.getByText('Dodge').className).toContain('text-ink-muted');
+    expect(button('Use Dodge').querySelector('.opacity-\\[\\.42\\]')).toBeTruthy();
     await userEvent.click(button('More'));
     expect(button('Use Help').closest('[data-turn-action]')!.querySelector('.row')!.className).toContain('text-ink-muted');
   });
@@ -250,6 +265,11 @@ describe('Actions', () => {
     await userEvent.click(button('Use Ready'));
     await userEvent.type(screen.getByRole('textbox', { name: 'Trigger' }), 'the door opens{Enter}');
     expect(socket.takeStandardAction).toHaveBeenLastCalledWith({ tokenId: 't', action: 'ready', trigger: 'the door opens' });
+  });
+
+  it('dims the one line out of a fight too', () => {
+    draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
+    expect(screen.getByText('Use an Object').closest('.text-ink-muted')).toBeTruthy();
   });
 
   it('starts no contest without a creature selected', async () => {

@@ -9,6 +9,7 @@
 // ============================================
 
 import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
+import sword from '@/components/sheet/tab-sheet/fight/sword.svg?url';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
@@ -503,8 +504,9 @@ export function carriedSymbol(item: CarriedFacts, linked?: CarriedFacts | null):
   return itemSymbol(linked?.kind ?? item.kind ?? '', linked ?? item);
 }
 
-/** The drawing of a carried item's row and of its attack: the kind's, but a javelin or spear shows the spear. */
+/** The drawing of a carried item's row and of its attack: the kind's, but a longsword shows the plain sword (sketch bogen-final), a javelin or spear the spear. */
 export function carriedGlyph(item: CarriedFacts & { name: string }, linked?: CarriedFacts | null): string {
+  if (/^(?:\+[1-3]\s+)?longsword(?:,?\s+\+[1-3])?$/i.test(item.name.trim())) return sword;
   return /javelin|spear\b/i.test(item.name) ? spear : carriedSymbol(item, linked).src;
 }
 
