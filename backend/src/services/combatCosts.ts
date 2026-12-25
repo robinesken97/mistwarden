@@ -293,7 +293,7 @@ export async function turnClaim(
   const held = await effectsKnownOn(campaignId, actor);
   const by = request.bonus ?? (OFF_HAND_NAME.test(request.weapon?.name ?? '') ? 'offHand' as const : from === 'bonusActions' ? 'feature' as const : undefined);
   if (by === 'unlocked') {
-    claim.cost = { kind: 'bonusAttack', by, wants: { do: 'attack', feature: request.feature, attack: facts, all: role === 'GM', at: actor.position } };
+    claim.cost = { kind: 'bonusAttack', by, wants: { do: 'attack', feature: typeof request.feature === 'string' ? request.feature : undefined, attack: facts, all: role === 'GM', at: actor.position } };
     return claim;
   }
   if (manual && by) return claim;

@@ -36,3 +36,12 @@ export const InitiativeLairSetSchema = z.object({ tokenId: id, inLair: z.boolean
 
 /** `initiative.lair.use`: the lair action used on count 20, in the GM's words: an import keeps a lair's actions as one text without names. */
 export const InitiativeLairUseSchema = z.object({ tokenId: id, action: z.string().trim().min(1).max(200) }).strict();
+
+/** The most tokens one group roll takes. */
+export const MAX_GROUP_ROLL = 100;
+
+/** `initiative.rollGroup`: the GM rolls for these tokens of a map, identical creatures together; one named twice counts once. */
+export const InitiativeRollGroupSchema = z.object({
+  mapId: id,
+  tokenIds: z.array(id).min(1, 'Choose at least one token').max(MAX_GROUP_ROLL, `A group roll takes ${MAX_GROUP_ROLL} tokens at most`),
+}).strict();

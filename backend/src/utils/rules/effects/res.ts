@@ -22,7 +22,7 @@
  */
 
 import type { SourcedModifier } from './evaluate';
-import { DAMAGE_TYPES, type DEFENSE_PIERCES, type DamageType, type Effect, type Modifier } from './model';
+import { DAMAGE_TYPES, type AbilityKey, type DEFENSE_PIERCES, type DamageType, type Effect, type Modifier, type SaveAttackArea } from './model';
 import { srdSpellEffect } from './srdSpells';
 
 export type DefenseLevel = 'immunity' | 'resistance' | 'vulnerability';
@@ -247,17 +247,35 @@ export function namedDefenseModifiers(name: string): Modifier[] {
   return effect ? effect.modifiers.filter((m) => m.kind === 'resist') : [];
 }
 
+/** A dragon of the Draconic Ancestry table: its damage type, and the area and the save of its breath weapon. */
+export interface Ancestry { type: DamageType; area: SaveAttackArea; ability: AbilityKey }
+const line = (type: DamageType): Ancestry => ({ type, area: { shape: 'line', feet: 30, widthFt: 5 }, ability: 'dex' });
+const cone = (type: DamageType, ability: AbilityKey): Ancestry => ({ type, area: { shape: 'cone', feet: 15 }, ability });
 /** SRD 5.1, the Dragonborn's Draconic Ancestry table. */
-const ANCESTRY: Readonly<Record<string, DamageType>> = {
-  black: 'acid', blue: 'lightning', brass: 'fire', bronze: 'lightning', copper: 'acid', gold: 'fire', green: 'poison', red: 'fire', silver: 'cold', white: 'cold',
+const ANCESTRY: Readonly<Record<string, Ancestry>> = {
+  black: line('acid'), blue: line('lightning'), brass: line('fire'), bronze: line('lightning'), copper: line('acid'),
+  gold: cone('fire', 'dex'), green: cone('poison', 'con'), red: cone('fire', 'dex'), silver: cone('cold', 'con'), white: cone('cold', 'con'),
 };
+const colorIn = (text: string): string | undefined => Object.keys(ANCESTRY).find((c) => new RegExp(`\\b${c}\\b`).test(text.toLowerCase()));
 const baseName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().toLowerCase();
 
 /** The damage type a text names: a dragon colour ("Red") through the ancestry table, else a damage type ("Fire"). */
 export function ancestryDamageType(text: string): DamageType | undefined {
   const lower = text.toLowerCase();
-  const color = Object.keys(ANCESTRY).find((c) => new RegExp(`\\b${c}\\b`).test(lower));
-  return color ? ANCESTRY[color] : DAMAGE_TYPES.find((t) => new RegExp(`\\b${t}\\b`).test(lower));
+  const color = colorIn(text);
+  return color ? ANCESTRY[color].type : DAMAGE_TYPES.find((t) => new RegExp(`\\b${t}\\b`).test(lower));
+}
+
+/**
+ * The dragon a Dragonborn's breath weapon follows, read from the sheet's race or a listed Draconic Ancestry or Breath Weapon
+ * ("Breath Weapon (Red)"): `'open'` for a Dragonborn whose sheet names none yet, undefined for anyone else.
+ */
+export function dragonbornAncestry(race: unknown, featureNames: readonly string[]): Ancestry | 'open' | undefined {
+  const raceText = typeof race === 'string' ? race : '';
+  const ancestry = featureNames.filter((n) => baseName(n) === 'draconic ancestry');
+  if (!/dragonborn/i.test(raceText) && ancestry.length === 0) return undefined;
+  const color = [raceText, ...ancestry, ...featureNames.filter((n) => baseName(n) === 'breath weapon')].map(colorIn).find((c) => c !== undefined);
+  return color ? ANCESTRY[color] : 'open';
 }
 
 /**

@@ -38,11 +38,17 @@
  * "both increase", two skills in one sentence, a skill of the player's
  * choice, a background's skill field printed twice, and a field's list a page
  * break cut after a comma.
+ *
+ * Added for Mistwarden on 2026-12-25: choices stay choices (languages, a list
+ * of skills, tools), background fields are read unbolded too, and so are
+ * penalties, a document's own "Ability Score Increases" rule, and subraces or
+ * variants that stand on their own, which join their species by its name. What
+ * has no place is a warning.
  */
 
 import { ZodError } from 'zod';
 import { issueMessages } from '../validators/issueMessages';
-import { transformBackground, speciesNumbers } from './characterOptionSeed';
+import { transformBackground, speciesNumbers, LANGUAGES } from './characterOptionSeed';
 import { skillsNamed } from './classSeed';
 import { HeadingNotFoundError, plainLatex } from './statblockMarkdown';
 import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
@@ -63,6 +69,9 @@ const HEADING = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
 const NOISE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 /** `**Label:** value`, `**Label**: value`, either as a list item. */
 const FIELD = /^\s*(?:[-*+]\s+)?\*\*([^*]+?)(?::\*\*|\*\*:)\s*(.*)$/;
+/** A background's field a conversion left unbolded: `Skill Proficiencies: History, Insight`. */
+const PLAIN_FIELD = /^\s*(?:[-*+]\s+)?(Skill Proficienc(?:y|ies)|Tool Proficienc(?:y|ies)|Languages?|Equipment):\s+(.*)$/;
+const fieldOf = (line: string) => FIELD.exec(line) ?? PLAIN_FIELD.exec(line);
 /** `**Name.** text`, `***Name.*** text`, `**_Name._** text`, `- **Name:** text`. */
 const TRAIT = /^\s*(?:[-*+]\s+)?\*{2,3}_?([^*_\n]+?)[.:]_?\*{2,3}[ \t]*(.*)$/;
 /** A scan's unbolded trait, a paragraph of its own: `Darkvision. text`, `Warm Hands. text`. */
@@ -108,7 +117,11 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
     const at = lines.findIndex((l) => plainName(HEADING.exec(l.trim())?.[2] ?? '').toLowerCase() === 'feat descriptions');
     if (at >= 0) {
       const level = HEADING.exec(lines[at].trim())![1].length;
-      const next = lines.findIndex((l, n) => n > at && (HEADING.exec(l.trim())?.[1].length ?? 99) <= level);
+      // A book may put them beside it instead, in sections named "… Feats".
+      const next = lines.findIndex((l, n) => {
+        const h = HEADING.exec(l.trim());
+        return n > at && !!h && h[1].length <= level && !/\bfeats$/i.test(plainName(h[2]));
+      });
       const end = next >= 0 ? next : lines.length;
       // Only where the entries stand under it; a lone title above them says nothing.
       if (lines.slice(at + 1, end).some((l) => HEADING.test(l.trim()) || LIST_FEAT.test(l))) [from, to] = [at, end];
@@ -130,20 +143,48 @@ export function readOptionMarkdown(kind: OptionKind, markdown: string, options: 
 type Reader = (lines: string[], headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords) => OptionBlockRow[];
 
 /** Every heading not inside an entry (up to its `stop`), as skipped; entries in line order. */
-function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow }>, reason: string): OptionBlockRow[] {
+function withSkipped(headings: Heading[], entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }>, reason: string): OptionBlockRow[] {
   const rows: OptionBlockRow[] = [];
   for (const h of headings) {
-    const entry = entries.find((e) => e.h === h);
-    if (entry) rows.push(entry.row);
+    const own = entries.filter((e) => e.h === h);
+    if (own.length) rows.push(...own.flatMap((e) => (e.row ? [e.row] : [])));
     else if (!entries.some((e) => h.at > e.h.at && h.at < e.stop)) rows.push({ status: 'skipped', line: h.at + 1, name: h.text, reason });
   }
   return rows;
 }
 
+// ---------- languages ----------
+
+/** "any two", "choose one", "two of your choice", "one extra language", "your choice of". */
+const LANGUAGE_CHOICE = /\b(?:(?:any|choose)\s+(?:(one|two|three|four)|either)|(one|two|three|four)(?:(?:\s+(?:extra|other|additional|exotic))?(?:\s+languages?)?\s+of your (?:choice|choosing)|\s+(?:extra|other|additional)\s+languages?)|your choice of(?:\s+(one|two|three|four))?)\b/i;
+const languagesIn = (text: string) => LANGUAGES.filter((l) => new RegExp(`\\b${l}\\b`).test(text));
+
+/**
+ * The languages a text lets the player pick: how many, those it gives anyway, and whether it names a list or a
+ * restriction to pick from (which is not stored). Null for "X or one other of your choice", which is neither.
+ */
+function languageOffer(text: string): { count: number; fixed: string[]; list: boolean } | null | undefined {
+  const m = LANGUAGE_CHOICE.exec(text);
+  if (!m) return undefined;
+  const before = text.slice(0, m.index);
+  if (/\bor\s*$/i.test(before)) return null;
+  const rest = text.slice(m.index + m[0].length).split('.')[0]
+    .replace(/^(?:\s+(?:extra|other|additional|exotic|standard))?(?:\s+languages?)?(?:\s+of your (?:choice|choosing))?/i, '');
+  // "…, and Orc" after the choice is given anyway, not part of a list.
+  const added = /^\s*,?\s*(?:and|plus)\b/i.test(rest);
+  const named = languagesIn(rest);
+  const word = (m[1] ?? m[2] ?? m[3])?.toLowerCase();
+  return {
+    count: word ? COUNTS[word] : 1,
+    fixed: [...languagesIn(before.split('.')[0]), ...(added ? named : [])],
+    list: !added && (!word || named.length > 0 || /^\W*(?:from|of|among|one of which)\b/i.test(rest)),
+  };
+}
+
 // ---------- backgrounds ----------
 
 const readBackgrounds: Reader = (lines, headings, end, ownEnd, doc) => {
-  const isField = (line: string, label: RegExp) => label.test(FIELD.exec(line)?.[1].trim() ?? '');
+  const isField = (line: string, label: RegExp) => label.test(fieldOf(line)?.[1].trim() ?? '');
   const entries = headings
     .filter((h) => lines.slice(h.at + 1, ownEnd(h)).some((l) => isField(l, /^skill proficienc/i)))
     .map((h) => ({ h, stop: end(h), row: background(lines, h, headings, end, doc) }));
@@ -167,18 +208,19 @@ function background(lines: string[], h: Heading, headings: Heading[], end: (h: H
       i = featureEnd - 1;
       continue;
     }
-    const field = FIELD.exec(lines[i]);
+    const field = fieldOf(lines[i]);
     if (!field) { description.push(lines[i]); continue; }
     // A field runs on to the end of its paragraph, and on into a paragraph of
     // its own that a scan's line wrap made: one that starts in lower case after a value that stops mid-sentence.
     const value = [field[2]];
     for (;;) {
       const next = lines[i + 1]?.trim() ?? '';
-      if (i + 1 < stop && next && !FIELD.test(lines[i + 1]) && !HEADING.test(next)) { value.push(lines[++i].trim()); continue; }
+      if (i + 1 < stop && next && !fieldOf(lines[i + 1]) && !HEADING.test(next)) { value.push(lines[++i].trim()); continue; }
       if (i + 2 < stop && !next && /^[a-z]/.test(lines[i + 2].trim()) && !/[.!?:)]\**$/.test(value.join(' ').trim())) { i += 2; value.push(lines[i].trim()); continue; }
-      // A list a page break cut after a comma or an "and" ("Insight," … "Religion"): the next paragraph is its rest (Mistwarden, 2026-12-18).
+      // A list a page break cut after a comma or an "and" ("Insight," … "Religion"), or one set as a paragraph of its
+      // own after "from among": the next paragraph is its rest (Mistwarden, 2026-12-18).
       const after = lines[i + 2]?.trim() ?? '';
-      if (i + 2 < stop && !next && after && !FIELD.test(after) && !HEADING.test(after) && /(?:,|\band|\bor)\**$/.test(value.join(' ').trim())) { i += 2; value.push(after); continue; }
+      if (i + 2 < stop && !next && after && !fieldOf(after) && !HEADING.test(after) && /(?:,|\band|\bor|\bfrom|\bamong|\bamong:|\bfrom:)\**$/.test(value.join(' ').trim())) { i += 2; value.push(after); continue; }
       break;
     }
     const label = field[1].trim();
@@ -209,6 +251,24 @@ function background(lines: string[], h: Heading, headings: Heading[], end: (h: H
       const from = skillsNamed(choose[2]);
       entry.data.skills = skillsNamed(skills.slice(0, choose.index));
       entry.data.skillChoices = { count: COUNTS[choose[1].toLowerCase()], ...(from.length ? { from } : {}) };
+      // "one Wisdom skill of your choice": any skill is offered, so the restriction is said.
+      if (!from.length && new RegExp(`\\b(?:${ABILITIES.join('|')})\\b[^.]*\\bskills?\\b`, 'i').test(choose[2])) {
+        warnings.push(`Skill Proficiencies: the restriction of the choice is not stored: "${skills}"`);
+      }
+    }
+    const tools = fields['tool proficiencies'] ?? '';
+    const bare = tools.replace(/\([^)]*\)/g, '');
+    if (/\b(?:or|choose|choice|from)\b/i.test(bare)) {
+      warnings.push(`Tool Proficiencies: a choice, kept as text: "${tools}"`);
+      // Split at its commas, the parts of a choice would each be a tool of their own.
+      if (/^\W*(?:choose|your choice)\b|\bfrom among\b|,\s*or\b/i.test(bare)) entry.data.tools = [tools];
+    }
+    const offered = languageOffer(fields.languages ?? '');
+    if (offered === null) warnings.push(`Languages: not read as a choice: "${fields.languages}"`);
+    else if (offered) {
+      entry.data.languages = offered.fixed;
+      entry.data.languageChoices = offered.count;
+      if (offered.list) warnings.push(`Languages: the list to choose from is not stored: "${fields.languages}"`);
     }
     warnings.push(...entryTextWarnings(entry, doc, false));
     return { status: 'entry', line: h.at + 1, name, entry, warnings };
@@ -237,18 +297,22 @@ function traitsIn(lines: string[], doc: DocWords, notes: string[]): { before: st
 
 /** "+2 to one score and +1 to another, or +1 to three": all placed by the player. */
 const FLEXIBLE_ABILITIES = /\bby 2\b[^.]*\bor\b[^.]*\bthree\b[^.]*\bby 1\b/i;
+/** Nothing but ability names: "Dexterity", "Strength and Constitution". */
+const ONLY_ABILITIES = new RegExp(`^(?:(?:${ABILITIES.join('|')})[, ]*(?:and )?)+$`, 'i');
 
 /** Open5e's ability bonuses from an "Ability Score Increase" text; "Other" for each the player places. */
 function abilityBonuses(text: string | undefined): Array<{ attributes: string[]; value: number }> {
   if (!text) return [];
   if (/ability scores each increase by 1/i.test(text)) return ABILITIES.map((a) => ({ attributes: [a], value: 1 }));
   const out: Array<{ attributes: string[]; value: number }> = [];
-  for (const m of text.matchAll(/Your ([A-Za-z, ]+?) scores? (?:each |both )?increases? by (\d)/gi)) {
+  for (const m of text.matchAll(/Your ([A-Za-z, ]+?)( scores?)? (?:each |both )?(increases?|decreases?|is reduced|is decreased) by (\d)/gi)) {
+    // Without the word "score" only abilities may stand there: "Your Dexterity increases by 1".
+    if (!m[2] && !ONLY_ABILITIES.test(m[1])) continue;
     const named = ABILITIES.filter((a) => new RegExp(`\\b${a}\\b`, 'i').test(m[1]));
-    out.push(...named.map((a) => ({ attributes: [a], value: Number(m[2]) })));
+    out.push(...named.map((a) => ({ attributes: [a], value: (/^increase/i.test(m[3]) ? 1 : -1) * Number(m[4]) })));
   }
   // Written short, as a table or a scan gives it: "+2 Dexterity, +1 Wisdom" or "Dexterity +2" (Mistwarden, 2026-12-18).
-  if (out.length === 0) {
+  if (!out.some((b) => b.value > 0)) {
     const name = ABILITIES.join('|');
     for (const m of text.matchAll(new RegExp(`\\+(\\d)\\s+(${name})\\b|\\b(${name})\\s+\\+(\\d)`, 'gi'))) {
       out.push({ attributes: [(m[2] ?? m[3]).toLowerCase()], value: Number(m[1] ?? m[4]) });
@@ -259,33 +323,149 @@ function abilityBonuses(text: string | undefined): Array<{ attributes: string[];
   return out;
 }
 
+/** "…: Testfolk Traits" and "Testfolk Traits" are about "Testfolk". */
+const bare = (text: string) => text.replace(/^.*:\s*/, '').replace(/\s+Traits$/i, '');
+/** What two headings are compared by: "Testfolk Characters" and "Testfolks" are "testfolk". */
+const core = (text: string) => bare(text).replace(/\s+Characters$/i, '').replace(/s$/i, '').toLowerCase();
+/** "one of the following skills of your choice: Arcana or Nature.": a choice from a list. */
+const LISTED_SKILLS = /(?:proficiency|proficient) (?:in|with) (?:your choice of )?(one|two|three|four) (?:of the following skills|skills? (?:of your choice )?from the following list)(?: of your choice)?:\s*([^.]+)\./gi;
+/** "You are proficient in the Stealth skill.", "You have proficiency in Athletics.": a sentence that names skills and nothing else. */
+const NAMED_SKILLS = /(?:^|[.!?]\s+|\n[ \t]*)You (?:are proficient|are trained|have proficiency|gain proficiency) in (?:the )?([\w ,]+?)(?: skills?)?(?=\.)/g;
+const PROFICIENT_WITH = /(?:^|[.!?]\s+|\n[ \t]*)You are proficient with (?:the )?(?!(?:it|them|your|this|that|these|those)\b)([^.]+)\./g;
+/** A subrace's words that it replaces its species' increase; the lookbehind turns down "does not replace". */
+const REPLACES_INCREASE = /\breplaces?(?<!(?:\bnot|n['’]t)\s+replaces?) (?:your |this |the (?:[\w-]+['’]s )?)?(?:Ability Score Increase|racial traits)/i;
+/** …and more than the increase, which has no place. */
+const REPLACES_MORE = /\breplaces? [^.]*?(?:Ability Score Increase and |racial traits)/i;
+
+/** `above`: the words over a section folded into its species' entry, which stand for this subrace too. */
+type Subrace = { name: string; intro: string; traits: Array<[string, string]>; above?: string };
+
+const get = (list: Array<[string, string]>, ...names: string[]) => list.find(([n]) => names.includes(n.toLowerCase()))?.[1];
+const increases = (list: Array<[string, string]>) => get(list, 'ability score increase') !== undefined;
+/** Subraces and no numbers of its own: it adds to a species and is none itself. */
+const onlySubraces = (s: Species) =>
+  s.container && s.subspecies.length > 0 && !get(s.traits, 'size') && !get(s.traits, 'speed') && !increases(s.traits);
+/** The skills a list names, or undefined where one of its items is something else. */
+function skillItems(text: string, between: RegExp): string[] | undefined {
+  const items = text.split(between).map((item) => skillsNamed(item).find((s) => s.toLowerCase() === item.trim().toLowerCase()));
+  return items.every((item) => item !== undefined) ? (items as string[]) : undefined;
+}
+
+/** A document's own rule for every species after it: a section "Ability Score Increases" that says 2 and 1, or three times 1. */
+function generalRuleAt(lines: string[]): number {
+  const at = lines.findIndex((line, i) => {
+    const m = HEADING.exec(line.trim());
+    if (!m || plainName(m[2]).toLowerCase() !== 'ability score increases') return false;
+    const next = lines.findIndex((l, n) => n > i && (HEADING.exec(l.trim())?.[1].length ?? 99) <= m[1].length);
+    return FLEXIBLE_ABILITIES.test(lines.slice(i + 1, next < 0 ? undefined : next).join(' '));
+  });
+  return at < 0 ? Infinity : at;
+}
+
+/**
+ * A subrace that stands on its own: "Variant Half-Elf: Mark of the Test", "Halfling Subrace: …", or "Testkin Subrace
+ * Traits" that "has the gnome traits". It needs an ability score increase of its own.
+ */
+function loneSubrace(lines: string[], h: Heading, ownEnd: (h: Heading) => number, doc: DocWords, notes: string[]): { of: string[]; sub: Subrace } | undefined {
+  // "Example Subrace: …" shows how one is written.
+  const named = /^(?:Variant (.+?)|(?!Example\b)(.+?) Subrace): +(.+)$/i.exec(h.text);
+  const alone = /^(.+) Subrace Traits$/i.exec(h.text);
+  if (!named && !alone) return undefined;
+  const read = traitsIn(lines.slice(h.at + 1, ownEnd(h)), doc, notes);
+  if (!increases(read.traits)) return undefined;
+  const intro = textOf(read.before, doc, notes);
+  const host = /\bhas the (\w+) traits\b/i.exec(intro)?.[1];
+  const of = named ? (named[1] ?? named[2]).split(/ or /i) : host ? [host.charAt(0).toUpperCase() + host.slice(1)] : [];
+  return of.length ? { of, sub: { name: named ? named[3] : alone![1], intro, traits: read.traits } } : undefined;
+}
+
 const readSpecies: Reader = (lines, headings, end, ownEnd, doc) => {
-  const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow }> = [];
-  for (const [i, h] of headings.entries()) {
-    if (entries.some((e) => h.at < e.stop)) continue;
-    // "Dwarf Traits" below "Dwarf", or after it at its level ("### Goblin", lore, "### Goblin Traits"), before
-    // the section above it ends; the traits heading names the species ("Common Traits" below "Choosing a People" does not).
+  const rule = generalRuleAt(lines);
+  const lone = new Map<Heading, { of: string[]; sub: Subrace; notes: string[] }>();
+  for (const h of headings) {
+    const notes: string[] = [];
+    const found = loneSubrace(lines, h, ownEnd, doc, notes);
+    if (found) lone.set(h, { ...found, notes });
+  }
+  // "Dwarf Traits" below "Dwarf", or after it at its level ("### Goblin", lore, "### Goblin Traits"), before
+  // the section above it ends; the traits heading names the species ("Common Traits" below "Choosing a People" does not).
+  const traitsOf = (h: Heading) => {
+    const i = headings.indexOf(h);
     const names = (o: Heading) => {
       const [a, b] = [o.text.replace(/\s+Traits$/i, '').toLowerCase(), h.text.toLowerCase()];
       return /\sTraits$/i.test(o.text) && (a.includes(b) || b.includes(a));
     };
     const parentEnds = headings.findIndex((o, n) => n > i && o.level < h.level);
-    const t = headings.slice(i + 1, parentEnds < 0 ? undefined : parentEnds)
+    return headings.slice(i + 1, parentEnds < 0 ? undefined : parentEnds)
       .find((o) => o.level >= h.level && o.level <= h.level + 1 && names(o));
+  };
+  const found: Array<{ h: Heading; t?: Heading; stop: number; parts: Species }> = [];
+  for (const first of headings) {
+    if (lone.has(first) || found.some((e) => first.at < e.stop)) continue;
+    const t = traitsOf(first);
     if (!t) continue;
+    // Several headings can lead to one traits heading ("Deep Testkin", "Testkin"): the one with its name wins, else the first.
+    const h = headings.find((o) => o.at >= first.at && o.at < t.at && !lone.has(o) && core(o.text) === core(t.text) && traitsOf(o) === t) ?? first;
     const stop = Math.max(end(h), end(t));
-    entries.push({ h, stop, row: species(lines, h, t, stop, headings, end, ownEnd, doc) });
+    found.push({ h, t, stop, parts: speciesParts(lines, h, t, stop, headings, end, ownEnd, doc) });
   }
+  // A lone subrace joins the species of its name in this file, else one entry holds all of that species' subraces.
+  for (const [h, { of, sub, notes }] of lone) {
+    // One below a traits heading is read there.
+    if (found.some((e) => e.t && h.at > e.t.at && h.at < end(e.t))) continue;
+    for (const name of of) {
+      let entry = found.find((e) => e.parts.name.toLowerCase() === name.toLowerCase());
+      if (!entry) {
+        entry = { h, stop: ownEnd(h), parts: { name, description: [], traits: [], intro: '', subspecies: [], container: true, warnings: [] } };
+        found.push(entry);
+      }
+      entry.parts.subspecies.push(sub);
+      entry.parts.warnings.push(...notes);
+    }
+  }
+  // A species and its "… Subraces" section are one entry: the import drops a second of the same name.
+  const folded: typeof found = [];
+  for (const e of [...found]) {
+    if (!onlySubraces(e.parts)) continue;
+    const named = found.filter((o) => o !== e && o.parts.name.toLowerCase() === e.parts.name.toLowerCase());
+    const host = (named.find((o) => !onlySubraces(o.parts)) ?? named[0])?.parts;
+    if (!host) continue;
+    host.description.push('', ...e.parts.description);
+    for (const [name, text] of e.parts.traits) {
+      if (host.traits.some(([n]) => n === name)) host.warnings.push(`"${name}" of the subrace section is not stored`);
+      else host.traits.push([name, text]);
+    }
+    host.subspecies.push(...e.parts.subspecies.map((s) => ({ ...s, above: e.parts.intro })));
+    host.warnings.push(...e.parts.warnings);
+    folded.push(...found.splice(found.indexOf(e), 1));
+  }
+  const entries: Array<{ h: Heading; stop: number; row: OptionBlockRow | null }> = [
+    ...found.map((e) => ({ h: e.h, stop: e.stop, row: speciesRow(e.parts, e.h.at, e.h.at > rule, doc) })),
+    ...folded.map((e) => ({ h: e.h, stop: e.stop, row: null })),
+  ];
+  // A heading that names two species ("… Or …") has one row each; one that joined another has none.
+  for (const h of lone.keys()) if (!entries.some((e) => e.h === h)) entries.push({ h, stop: ownEnd(h), row: null });
   return withSkipped(headings, entries, SKIPPED_NOT_SPECIES);
 };
 
-function species(lines: string[], h: Heading, t: Heading, stop: number, headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords): OptionBlockRow {
+interface Species {
+  name: string;
+  description: string[];
+  intro: string;
+  traits: Array<[string, string]>;
+  subspecies: Subrace[];
+  /** Holds subraces and no numbers of its own. */
+  container: boolean;
+  warnings: string[];
+}
+
+function speciesParts(lines: string[], h: Heading, t: Heading, stop: number, headings: Heading[], end: (h: Heading) => number, ownEnd: (h: Heading) => number, doc: DocWords): Species {
   const warnings: string[] = [];
   const description = [...lines.slice(h.at + 1, t.at), ...lines.slice(end(t), stop)];
   const own = traitsIn(lines.slice(t.at + 1, ownEnd(t)), doc, warnings);
   description.push(...own.before);
   const traits = [...own.traits];
-  const subspecies: Array<{ name: string; intro: string; traits: Array<[string, string]> }> = [];
+  const subspecies: Subrace[] = [];
   for (const sub of headings.filter((o) => o.at > t.at && o.at < end(t))) {
     const read = traitsIn(lines.slice(sub.at + 1, ownEnd(sub)), doc, warnings);
     // A table below the traits (a lineage or ancestry table) is the trait before it's; traits after it are the species'.
@@ -298,35 +478,93 @@ function species(lines: string[], h: Heading, t: Heading, stop: number, headings
     else description.push(sub.text, ...read.before);
     traits.push(...read.traits);
   }
-  const get = (list: Array<[string, string]>, ...names: string[]) => list.find(([n]) => names.includes(n.toLowerCase()))?.[1];
+  let name = /\sTraits$/i.test(h.text) ? bare(h.text) : h.text;
+  if (subspecies.length) name = name.replace(/\s+Subraces$/i, '');
+  // "Testfolk Characters" above "Testfolk Traits" is "Testfolk", where it has its own numbers or subraces.
+  const plain = name.replace(/\s+Characters$/i, '');
+  if (plain.toLowerCase() === bare(t.text).toLowerCase() && (subspecies.length || get(traits, 'size') || get(traits, 'speed'))) name = plain;
+  return {
+    name,
+    description,
+    intro: own.before.join(' '),
+    traits,
+    subspecies,
+    container: /\sSubraces$/i.test(h.text) || subspecies.some((s) => increases(s.traits)),
+    warnings,
+  };
+}
+
+function speciesRow(species: Species, at: number, ruled: boolean, doc: DocWords): OptionBlockRow {
+  const { name, traits, subspecies, warnings } = species;
   const kept = (list: Array<[string, string]>) => list.filter(([n]) => !NUMBER_TRAITS.includes(n.toLowerCase()));
   const flexible = (list: Array<[string, string]>) => FLEXIBLE_ABILITIES.test(get(list, 'ability score increase') ?? '') || undefined;
   const numbers = (list: Array<[string, string]>) => {
-    const read = speciesNumbers(abilityBonuses(get(list, 'ability score increase')), kept(list), get(list, 'languages', 'language') ?? '');
-    const all = kept(list).map(([, text]) => text).join('\n');
+    const listed: Array<{ count: number; from: string[] }> = [];
+    // The listed choice is taken out first, so the shared reading takes it neither as a free choice nor as a proficiency.
+    const rest = kept(list).map(([n, text]) => [n, text.replace(LISTED_SKILLS, (_, count: string, from: string) => {
+      listed.push({ count: COUNTS[count.toLowerCase()], from: skillItems(from, /,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+/) ? skillsNamed(from) : [] });
+      return '';
+    })] as [string, string]);
+    const languageText = get(list, 'languages', 'language') ?? '';
+    const read = speciesNumbers(abilityBonuses(get(list, 'ability score increase')), rest, languageText);
+    const all = rest.map(([, text]) => text).join('\n');
     // Two skills in one sentence ("proficiency in the Perception and Stealth skills"), and one of the player's choice (Mistwarden, 2026-12-18).
     const more = [...all.matchAll(/proficiency in the ([\w ,]+?) skills\b/gi)].flatMap((m) => skillsNamed(m[1]));
+    // Not split at "or": "Athletics or Acrobatics" grants neither.
+    const named = [...all.matchAll(NAMED_SKILLS)].flatMap((m) => skillItems(m[1], /,\s*(?:and\s+)?|\s+and\s+/) ?? []);
+    const proficient = [...all.matchAll(PROFICIENT_WITH)].map((m) => m[1].charAt(0).toUpperCase() + m[1].slice(1));
     const choice = /proficiency in (one|two|three|four) (?:other )?skills? of your choice/i.exec(all);
+    const free = read.skillChoices ?? (choice ? COUNTS[choice[1].toLowerCase()] : undefined);
+    const from = listed.length === 1 && !free && listed[0].from.length ? listed[0].from : undefined;
+    if (listed.length && !from) warnings.push('Skill choices: the list to choose from is not stored');
+    const offered = languageOffer(languageText.replace(/^\*\*_?[^*]+\*\*\s*/, ''));
+    if (offered === null) warnings.push(`Languages: not read as a choice: "${languageText}"`);
+    if (offered?.list) warnings.push(`Languages: the list to choose from is not stored: "${languageText}"`);
     return {
       ...read,
-      skills: [...new Set([...read.skills, ...more])],
-      skillChoices: read.skillChoices ?? (choice ? COUNTS[choice[1].toLowerCase()] : undefined),
+      ...(offered ? { languages: offered.fixed, languageChoices: offered.count } : {}),
+      skills: [...new Set([...read.skills, ...more, ...named])],
+      skillChoices: listed.length ? listed.reduce((sum, l) => sum + l.count, free ?? 0) : free,
+      ...(from ? { skillsFrom: from } : {}),
+      proficiencies: [...new Set([...read.proficiencies, ...proficient])],
       flexibleAbilities: flexible(list),
     };
   };
   const feet = (text: string | undefined) => Number(/(\d+)\s*(?:feet|ft)/i.exec(text ?? '')?.[1]) || undefined;
-  if (get(traits, 'ability score increase') && abilityBonuses(get(traits, 'ability score increase')).length === 0 && !flexible(traits)) {
+  if (increases(traits) && abilityBonuses(get(traits, 'ability score increase')).length === 0 && !flexible(traits)) {
     warnings.push('Ability Score Increase not read: the bonuses are left for the sheet');
   }
+  const size = /\b(Tiny|Small|Medium|Large)\b/.exec(get(traits, 'size') ?? '')?.[1];
+  const speed = feet(get(traits, 'speed'));
+  if (!species.container) {
+    if (!['ability score increase', 'size', 'speed', 'age'].some((n) => get(traits, n) !== undefined)) {
+      warnings.push('This does not look like a species: no ability score increase, size, speed or age was read');
+    } else if (!size && !speed) warnings.push('Neither size nor speed: this looks like a subrace of another species');
+  }
+  if (onlySubraces(species)) warnings.push('Holds only subraces: import it under a source tag of its own.');
+  const own = numbers(traits);
+  const subs = subspecies.map((s) => {
+    const read = numbers(s.traits);
+    // Said by the subrace, or once for all of them above, where the species gives no increase itself.
+    const said = [s.intro, ...s.traits.map(([, text]) => text), s.above ?? (increases(traits) ? '' : species.intro)].join('\n');
+    const replacing = REPLACES_INCREASE.test(said);
+    // Replacing with nothing read would take every increase away.
+    const replaces = replacing && !!(read.abilityBonuses.length || read.abilityChoices || read.flexibleAbilities);
+    if (replacing && !replaces) warnings.push(`${s.name}: says it replaces the ability score increase, but none was read: nothing is replaced`);
+    if (replaces && REPLACES_MORE.test(said)) warnings.push(`${s.name}: replaces more than the ability score increase, which is not stored`);
+    return { name: s.name, ...read, ...(replaces ? { replacesAbilityBonuses: true } : {}) };
+  });
+  const byRule = ruled && (size || speed) && !increases(traits) && !subspecies.some((s) => increases(s.traits));
   const entry = {
-    name: h.text,
+    name,
     gameSystem: 'FIFTH_EDITION',
-    description: [textOf(description, doc, warnings), get(traits, 'age'), get(traits, 'alignment'), get(traits, 'size')].filter(Boolean).join('\n\n'),
+    description: [textOf(species.description, doc, warnings), get(traits, 'age'), get(traits, 'alignment'), get(traits, 'size')].filter(Boolean).join('\n\n'),
     data: {
-      size: /\b(Tiny|Small|Medium|Large)\b/.exec(get(traits, 'size') ?? '')?.[1],
-      speed: feet(get(traits, 'speed')),
-      ...numbers(traits),
-      subspecies: subspecies.map((s) => ({ name: s.name, ...numbers(s.traits) })),
+      size,
+      speed,
+      ...own,
+      ...(byRule ? { flexibleAbilities: true } : {}),
+      subspecies: subs,
     },
     featureTexts: Object.fromEntries([
       ...kept(traits),
@@ -334,7 +572,7 @@ function species(lines: string[], h: Heading, t: Heading, stop: number, headings
     ]),
   };
   warnings.push(...entryTextWarnings(entry, doc, false));
-  return { status: 'entry', line: h.at + 1, name: h.text, entry, warnings };
+  return { status: 'entry', line: at + 1, name, entry, warnings };
 }
 
 // ---------- feats ----------
