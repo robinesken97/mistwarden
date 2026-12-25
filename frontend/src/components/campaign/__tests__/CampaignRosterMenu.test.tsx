@@ -17,7 +17,6 @@ const h = vi.hoisted(() => ({
   currentMap: { id: 'map-1', width: 20, height: 20 } as { id: string; width: number; height: number } | null,
   api: {
     getCampaignCharacters: vi.fn(),
-    getCharacter: vi.fn(),
     assignCharacterToCampaign: vi.fn(),
     addToken: vi.fn(),
   },
@@ -71,7 +70,6 @@ beforeEach(() => {
   h.api.getCampaignCharacters.mockReset().mockResolvedValue({
     roster: [member('dm', 'Mara', CampaignRole.GM), member('p1', 'Ash', CampaignRole.PLAYER), member('p2', 'Bea', CampaignRole.PLAYER)],
   });
-  h.api.getCharacter.mockReset().mockImplementation(async (id: string) => ({ character: { id } }));
   h.api.assignCharacterToCampaign.mockReset().mockResolvedValue({});
   h.api.addToken.mockReset().mockImplementation(async () => ({ token: { id: 'tok-new' } }));
   useGameStore.getState().clearGameState();

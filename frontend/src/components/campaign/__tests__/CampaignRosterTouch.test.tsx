@@ -22,7 +22,6 @@ import { useGameStore } from '@/stores/gameStore';
 import { contact } from '@/test/pointer';
 
 const getCampaignCharacters = vi.fn();
-const getCharacter = vi.fn();
 const assignCharacterToCampaign = vi.fn();
 const socket = { on: vi.fn(), off: vi.fn(), emitCharacterHpUpdate: vi.fn() };
 const seat = vi.hoisted(() => ({ role: 'GM', userId: 'dm' }));
@@ -41,7 +40,6 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: seat.us
 vi.mock('@/services/api', () => {
   const client = {
     getCampaignCharacters: (...a: unknown[]) => getCampaignCharacters(...a),
-    getCharacter: (...a: unknown[]) => getCharacter(...a),
     assignCharacterToCampaign: (...a: unknown[]) => assignCharacterToCampaign(...a),
   };
   return { api: client, default: client };
@@ -59,7 +57,6 @@ beforeEach(() => {
   seat.role = 'GM';
   seat.userId = 'dm';
   getCampaignCharacters.mockReset().mockResolvedValue({ roster: [member('dm', 'Mara'), member('p1', 'Ash', 7)] });
-  getCharacter.mockReset().mockImplementation(async (id: string) => ({ character: { id } }));
   assignCharacterToCampaign.mockReset().mockResolvedValue({});
   socket.emitCharacterHpUpdate.mockReset();
   useGameStore.getState().clearGameState();
