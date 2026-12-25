@@ -220,13 +220,17 @@ export function mappingKeyParts(key: string): { kind: FeatureKind; owner: string
 /** "Channel Divinity (2/rest)" → "channel divinity". */
 export const baseFeatureName = (name: string): string => name.replace(/\s*\([^)]*\)\s*$/, '').trim().replace(/\.+$/, '').trim().toLowerCase().replace(/[\u2018\u2019]/g, "'");
 
+/** The table's keys by the name in them, split once: every read of a sheet's modifiers asks for each of its features. */
+const KEYS_BY_NAME = new Map<string, Array<{ key: string; kind: FeatureKind }>>();
+for (const key of Object.keys(SRD_FEATURES)) {
+  const { kind, name } = mappingKeyParts(key);
+  KEYS_BY_NAME.set(name, [...(KEYS_BY_NAME.get(name) ?? []), { key, kind }]);
+}
+
 /** The SRD mapping for a name, as a base name ("Sneak Attack (2d6)" → "sneak attack"), where exactly one key holds that name. */
 export function srdMappingByName(name: string, kinds: readonly FeatureKind[] = FEATURE_KINDS): { key: string; mapping: FeatureMapping } | undefined {
   const base = baseFeatureName(name);
-  const hits = Object.keys(SRD_FEATURES).filter((key) => {
-    const parts = mappingKeyParts(key);
-    return parts.name === base && kinds.includes(parts.kind);
-  });
+  const hits = (KEYS_BY_NAME.get(base) ?? []).filter(({ kind }) => kinds.includes(kind)).map(({ key }) => key);
   return hits.length === 1 ? { key: hits[0], mapping: SRD_FEATURES[hits[0]] } : undefined;
 }
 

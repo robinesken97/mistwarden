@@ -6,13 +6,13 @@
  * - A feature's: the modifiers of kind `reaction`, read as every other modifier is (the SRD table by class level, a
  *   listed feature's own effects or its mapping).
  * - A spell's: the `reaction` modifier of the effect the spell has (srdSpells.ts spellEffectFor, the instance's spell
- *   mapping first), for a spell of 1st level or higher the sheet can cast now: prepared, or any it lists for a caster
- *   who knows its spells (fifthEditionPreparedMax). Only with a slot of its level or higher left, and the levels left go with it.
+ *   mapping first), for a spell of 1st level or higher the sheet can cast now: prepared, or any it lists for a class
+ *   that knows its spells (awaitsPreparing). Only with a slot of its level or higher left, and the levels left go with it.
  *   A spell that is nothing but a reaction leaves no effect on anybody, so it stands in SPELL_REACTIONS, not in the spells table.
  * - A stat block's: the reaction named Parry (parryOption).
  */
 
-import { fifthEditionPreparedMax, fifthEditionWornArmor, isPrepared } from '../fifthEdition';
+import { awaitsPreparing, fifthEditionWornArmor } from '../fifthEdition';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import type { WeaponProperty } from './bonusAttacks';
 import { collectSheetFeatures } from '../../featureEntries';
@@ -97,12 +97,11 @@ export function reactionOptions(sheet: unknown, on: ReactionHook['on'], rows: re
   }
   const spells = rec(rec(sheet).spellcasting).spells;
   if (!Array.isArray(spells)) return out;
-  const prepares = fifthEditionPreparedMax(sheet).prepares;
   for (const raw of spells) {
     const spell = rec(raw);
     const name = typeof spell.name === 'string' ? spell.name.trim() : '';
     const level = typeof spell.level === 'number' ? spell.level : 0;
-    if (!name || level < 1 || (prepares && !isPrepared(spell as { prepared?: boolean; alwaysPrepared?: boolean }))) continue;
+    if (!name || level < 1 || awaitsPreparing(sheet, spell as Parameters<typeof awaitsPreparing>[1])) continue;
     // An instance's mapping speaks for its spell, also by naming no reaction.
     const effect = spellEffectFor(name, rows);
     const key = name.toLowerCase();
