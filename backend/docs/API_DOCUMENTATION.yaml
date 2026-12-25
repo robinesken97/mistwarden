@@ -11455,6 +11455,14 @@ paths:
                     Players who are sent this obscured token unmasked, as not obscured. Replaces the
                     list; ids that are not players of the campaign are dropped. GM only (403 for a
                     player); never sent to a player.
+                summon:
+                  allOf:
+                    - $ref: '#/components/schemas/SummonInput'
+                  nullable: true
+                  description: |
+                    Marks the token as summoned by a spell, in place of any mark it has; null takes
+                    the mark off, so the creature stays when the spell ends. The token's own stored
+                    `summon` sent back changes nothing. GM only (403 for a player).
                 type:
                   type: string
                   enum: [player, npc, object]
@@ -20478,6 +20486,58 @@ components:
             The token this one rides; the two move as one. Sent to a player only when
             they are sent the mount too, so a hidden mount is never named; its rider
             is still sent. Never set by the create route, and left out of exports.
+        summon:
+          type: object
+          nullable: true
+          description: |
+            The spell that summoned the creature, absent on any other token. The token goes when
+            the spell ends (see "Summoned creatures" in the WebSocket documentation). The GM is
+            sent all of it. The player who controls the creature is sent `spell`, `slotLevel` and
+            `concentration` alone, and nobody else any of it. A copied map and an imported
+            campaign hold plain tokens.
+          properties:
+            casterCharacterId: { type: string, format: uuid }
+            casterTokenId: { type: string, nullable: true }
+            spell: { type: string }
+            slotLevel: { type: integer, nullable: true }
+            concentration: { type: boolean }
+            effectId: { type: string, format: uuid, nullable: true, description: 'The effect on the token that counts its rounds, sent to the GM alone; null for no clock.' }
+            castAt: { type: string, nullable: true, description: "When the caster's concentration began, as the sheet says." }
+            released: { type: boolean, description: "True once the caster has lost control and the creature stayed." }
+
+    SummonInput:
+      type: object
+      description: |
+        Who summoned a creature, and with what. 400 when the caster is not a character of the
+        campaign, `casterTokenId` is not a token of theirs, or `concentration` is true and the
+        caster's sheet does not concentrate on this spell now.
+      required: [casterCharacterId, spell, concentration]
+      properties:
+        casterCharacterId:
+          type: string
+          format: uuid
+        casterTokenId:
+          type: string
+          nullable: true
+          description: The caster's token, whose turn the rounds count on.
+        spell:
+          type: string
+          maxLength: 100
+          description: The spell's name as the caster's sheet has it.
+        slotLevel:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 9
+        concentration:
+          type: boolean
+          description: Whether the creature goes with the caster's concentration.
+        rounds:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 14400
+          description: Rounds until the spell ends. Omitted, there is no clock and the GM ends it; Conjure Elemental and Conjure Fey count 600.
 
     CarriedLight:
       type: object
@@ -20539,6 +20599,13 @@ components:
             type: string
             format: uuid
           description: Players who are sent this obscured token unmasked; ids that are not players of the campaign are dropped. Empty when omitted.
+        summon:
+          allOf:
+            - $ref: '#/components/schemas/SummonInput'
+          nullable: true
+          description: |
+            The spell that summoned the creature. A stored `summon` (a copy of a token) is
+            taken with the rounds the first has left while the same cast holds, else dropped.
         sightRadius:
           type: number
           minimum: 0

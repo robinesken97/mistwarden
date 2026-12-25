@@ -582,7 +582,7 @@ async function campaignBuffersMode(campaignId: string, gameSystem: string | null
 }
 
 /** The campaign's `concentration` automation mode; `suggest` where it never set one (sheetMechanics concentrationMode). */
-async function campaignConcentrationMode(campaignId: string | null): Promise<AutomationMode> {
+export async function campaignConcentrationMode(campaignId: string | null): Promise<AutomationMode> {
   const campaign = campaignId ? await prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true } }) : null;
   const mode = (campaign?.automation as { concentration?: unknown } | null | undefined)?.concentration;
   return mode === 'auto' || mode === 'manual' ? mode : 'suggest';

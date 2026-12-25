@@ -13,9 +13,12 @@
  * - Ending: the caster's sheet no longer holds the spell, or holds a newer
  *   cast of it (registerSummonHooks, whatever path sent the sheet); the row
  *   ends, by any path (effectConditions.ts clearEffectConditions); the
- *   creature drops to 0 hit points (effectControl.ts controlSavesOnDamage; a
- *   sheet's own through the hook). The token leaves the map in one write and
- *   the turn order right after it.
+ *   caster drops to 0 hit points ("You lose concentration on a spell if you
+ *   are incapacitated"; acted on where the campaign's `concentration` setting
+ *   is `auto`, else the sheet's own End decides); or the creature does
+ *   (effectControl.ts controlSavesOnDamage; one with a sheet through the
+ *   hook). The token leaves the map in one write and the turn order right
+ *   after it.
  * - Conjure Elemental and Conjure Fey: "If your concentration is broken", the
  *   creature stays, hostile and nobody's, and its clock goes on. Animate Dead
  *   and Create Undead: when the clock ends, only the control does.
@@ -33,7 +36,6 @@ import type { Prisma } from '@prisma/client';
 import type { Server } from 'socket.io';
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { currentHpInPlay } from '../utils/characterHp';
 import logger from '../utils/logger';
 import { withMapsLocked } from '../utils/mapTokens';
 import { uncouple, untangleMounts } from '../utils/mounts';
@@ -44,7 +46,8 @@ import type { SummonInput, TokenSummon } from '../validators/tokens';
 import type { AuthenticatedFields } from '../websocket/auth';
 import { getState as getCombatState, removeCombatants } from '../websocket/initiativeState';
 import { broadcastMapData, type Token } from '../websocket/shared';
-import { bestEffort, campaignSockets, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
+import { campaignConcentrationMode } from '../websocket/handlers/characters';
+import { bestEffort, campaignSockets, emitCharacterUpdated, getSocketInstance, onCharacterUpdated, stillInCampaign } from '../websocket/utils';
 // Cycles (each of these reaches effectConditions.ts, which imports this file), used at call time only.
 import { concentrationChange, concentrationRefusal, endConcentrationOfAreas, holdsArea } from './areaConcentration';
 import { dropStaleCrossings } from './areaTriggers';
@@ -53,6 +56,7 @@ import { onTurnChange } from './effectClock';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { endEffectsOfTokens, resendEffects, sendEffectsState, type EffectsRecipient } from './effects';
 import { resendInitiative, sendInitiativeState, type Recipient } from './initiative';
+import { endSheetConcentration } from './sheetConcentration';
 import { resendSheetHp, sheetControlChanged, sheetHpReaders } from './sheetHp';
 
 // ── The clock's row ──
@@ -269,9 +273,15 @@ function holdsSummon(sheet: unknown, { spell, castAt }: TokenSummon): boolean {
     && concentrationChange({ concentration: { spell, startedAt: castAt } }, sheet) !== 'recast';
 }
 
+/** Whether a sheet is at 0 hit points: the character's own, a form's come on top. One nobody has filled in yet has 0 of 0, and has not dropped. */
+function isDown(sheet: unknown): boolean {
+  const hp = (sheet as { hp?: { current?: unknown; maximum?: unknown } } | null)?.hp;
+  return typeof hp?.maximum === 'number' && hp.maximum > 0 && typeof hp.current === 'number' && hp.current <= 0;
+}
+
 /**
- * A character's sheet changed: the creatures its concentration held that it no longer holds, and a summoned creature that
- * has this sheet and is at 0 hit points. Judged by the stored sheet, read after the tokens: one sent may be older than a
+ * A character's sheet changed: the creatures its concentration held that it no longer holds or, at 0 hit points, cannot
+ * hold (that concentration ends then too), and a summoned creature that has this sheet and is at 0 hit points. Judged by the stored sheet, read after the tokens: one sent may be older than a
  * token marked since. Never throws.
  */
 export async function summonsAfterCharacter(campaignId: string, characterId: string): Promise<void> {
@@ -281,14 +291,24 @@ export async function summonsAfterCharacter(campaignId: string, characterId: str
     const stored = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { gameSystem: true, data: true } });
     if (stored?.gameSystem !== 'FIFTH_EDITION') return;
     const sheet = sheetAsRead(stored.gameSystem, stored.data);
-    const hp = (sheet as { hp?: { maximum?: unknown } } | null)?.hp;
-    // A sheet nobody has filled in yet has 0 of 0: no creature that dropped.
-    const down = typeof hp?.maximum === 'number' && hp.maximum > 0 && (currentHpInPlay(hp) ?? 1) <= 0;
+    const down = isDown(sheet);
+    const dropped = down && (await campaignConcentrationMode(campaignId)) === 'auto';
+    const lost: TokenSummon[] = [];
     await settle(campaignId, maps, (t) => {
       if (t.characterId === characterId && down && goneAtZero(t.summon.spell)) return 'gone';
-      if (t.summon.casterCharacterId !== characterId || !t.summon.concentration || t.summon.released || holdsSummon(sheet, t.summon)) return null;
+      if (t.summon.casterCharacterId !== characterId || !t.summon.concentration || t.summon.released) return null;
+      const held = holdsSummon(sheet, t.summon);
+      if (held && !dropped) return null;
+      if (held) lost.push(t.summon);
       return hostileRounds(t.summon.spell) === null ? 'gone' : 'hostile';
     });
+    if (lost.length === 0) return;
+    // That cast's alone, and only while they are still down: read again under the sheet's lock.
+    const { character, ended } = await endSheetConcentration(campaignId, characterId, (data) => {
+      const now = sheetAsRead('FIFTH_EDITION', data as Prisma.JsonValue);
+      return isDown(now) && lost.some((s) => holdsSummon(now, s));
+    });
+    if (ended) await emitCharacterUpdated(campaignId, character, { characterId, tokensChanged: false });
   });
 }
 

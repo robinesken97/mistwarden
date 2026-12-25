@@ -44,10 +44,12 @@ import { toJson } from '../../utils/prisma-json';
 import { tokenCentre } from '../../utils/tokenCentre';
 import { clearState, getState, setState } from '../initiativeState';
 import { clearOffers, openFor, type ReactionOffer } from '../../services/reactions';
+import { clearEffectConditions } from '../../services/effectConditions';
 import { openCombatEvents, openSavePrompts } from '../../services/combatEvents';
 import { visibleLog } from '../../services/playerAi';
 import { srdSpellEffect } from '../../utils/rules/effects/srdSpells';
 import { changeCharacterHitPoints } from '../handlers/characters';
+import { broadcastMapData } from '../shared';
 import { getSocketInstance } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
@@ -2892,6 +2894,79 @@ describe('a crossing card on a GM-only zone', () => {
     const heardOf = crossing[who].filter(([e, p]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier')));
     expect(heardOf.map(([e]) => e).filter((e) => /trigger|area\.damage|dice\.rolled|chat|message/.test(e))).toEqual([]);
     expect(JSON.stringify(crossing[who])).not.toMatch(new RegExp(`${ZONE}|crossingTurn`));
+  });
+});
+
+/**
+ * Two summoned creatures (services/summons.ts): one the GM hides, one everybody sees and Bob controls. Only the GM is sent
+ * who cast the spell; Bob is sent its name and slot, and nobody else that either was summoned. The end of the hidden one
+ * sends the members nothing at all.
+ */
+describe('a creature a spell summoned, one hidden, one another player\'s', () => {
+  const SPELL = 'Conjure Animals';
+  const [HIDDEN_SUMMON, OPEN_SUMMON] = [`summon-hidden-${runId}`, `summon-open-${runId}`];
+  const CLOCK = randomUUID();
+  let before: { tokens: unknown; lightingEnabled: boolean };
+  const placed = {} as Record<Who, Array<[string, unknown]>>;
+  const ended = {} as Record<Who, Array<[string, unknown]>>;
+  const summon = (effectId: string | null) => ({ casterCharacterId: npcId, casterTokenId: 'warden', spell: SPELL, slotLevel: 5, concentration: false, effectId, castAt: null });
+  const isBarrier = ([e, p]: [string, unknown]) => e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier');
+  /** The open creature's token in each map a member was sent. */
+  const openSent = (who: Who) => placed[who].filter(([e]) => e === 'map.changed')
+    .flatMap(([, p]) => (p as { mapData: { tokens: Array<{ id: string; summon?: unknown }> } }).mapData.tokens).filter((t) => t.id === OPEN_SUMMON);
+
+  beforeAll(async () => {
+    clearState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lightingEnabled: true } });
+    const orc = tokens().find((t) => t.id === 'orc')!;
+    // Unlit, so everybody is sent the open one.
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, tokens: toJson([
+      ...tokens(),
+      { ...orc, id: HIDDEN_SUMMON, name: HIDDEN_NAME, visible: false, controlledBy: null, summon: summon(CLOCK) },
+      { ...orc, id: OPEN_SUMMON, name: 'Beast', visible: true, controlledBy: ids.bob, summon: summon(null) },
+    ]) } });
+    await prisma.activeEffect.create({ data: { id: CLOCK, campaignId, targetTokenId: HIDDEN_SUMMON, hidden: true, remainingRounds: 10, effect: toJson({ name: SPELL, source: { kind: 'spell', name: SPELL, id: `summon:${HIDDEN_SUMMON}` }, modifiers: [], duration: { rounds: 10 }, spellLevel: 5 }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    await broadcastMapData(getSocketInstance(), campaignId, await prisma.map.findUniqueOrThrow({ where: { id: mapId } }));
+    for (const who of WHO) sockets[who].emit('effects.request_state');
+    await until(() => WHO.every((who) => of(who, 'effects.state').length > 0), 'the effects on every socket');
+    await barrier();
+    for (const who of WHO) placed[who] = [...heard[who]];
+    for (const who of WHO) heard[who] = [];
+    const row = await prisma.activeEffect.delete({ where: { id: CLOCK } });
+    await clearEffectConditions([{ ...row, remainingRounds: 0 }]);
+    await barrier();
+    for (const who of WHO) ended[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: before.lightingEnabled, tokens: toJson(before.tokens) } });
+  });
+
+  it('the GM is sent both, with their caster, and told that the hidden one has gone', () => {
+    const all = JSON.stringify(placed.gm);
+    for (const what of [HIDDEN_SUMMON, OPEN_SUMMON, CLOCK, `"casterCharacterId":"${npcId}"`]) expect(all).toContain(what);
+    expect(ended.gm).toContainEqual(['token:disappeared', { tokenId: HIDDEN_SUMMON, mapId }]);
+  });
+
+  it('Bob is sent the spell and the slot of the one he controls, not its caster', () => {
+    expect(openSent('bob').length).toBeGreaterThan(0);
+    for (const t of openSent('bob')) expect(t.summon).toEqual({ spell: SPELL, slotLevel: 5, concentration: false });
+  });
+
+  it.each(MEMBERS.filter((who) => who !== 'bob'))('%s is sent the creature and not that it was summoned', (who) => {
+    expect(openSent(who).length).toBeGreaterThan(0);
+    expect(JSON.stringify(placed[who])).not.toMatch(new RegExp(`${SPELL}|summon"`));
+  });
+
+  it.each(MEMBERS)('%s is told nothing of the hidden one, nor of any caster', (who) => {
+    expect(JSON.stringify(placed[who])).not.toMatch(new RegExp(`${HIDDEN_SUMMON}|${HIDDEN_NAME}|${CLOCK}|caster(Character|Token)Id|castAt|effectId`));
+  });
+
+  it.each(MEMBERS)('%s is sent nothing as the hidden one goes', (who) => {
+    expect(ended[who].filter((e) => !isBarrier(e))).toEqual([]);
   });
 });
 
