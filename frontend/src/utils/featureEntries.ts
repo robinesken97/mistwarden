@@ -100,8 +100,8 @@ export interface FeatureEntry {
   cost?: FeatureCost;
   /** What the feature does to numbers and rolls (rules/effects); a copy that beats the SRD mapping of the same name. */
   effects?: Effect[];
-  /** Spells it adds to its class's spell list, by name (rules/spellAbility.ts joinedSpells); a copy that beats the SRD mapping. */
-  listSpells?: string[];
+  /** Spells it adds to its class's spell list, by name or in groups by level (rules/spellAbility.ts joinedSpells); a copy that beats the SRD mapping. */
+  listSpells?: ListSpell[];
   /** The class feature an optional one took the place of, which later levels of the class do not give again. */
   replaces?: string;
   /** Where the feature came from (class, subclass, species, ...), for finding its mapping. */
@@ -132,11 +132,28 @@ export function readForetold(raw: unknown): ForetoldFeature | undefined {
 /** The most spells one feature adds to a class's list. */
 export const LIST_SPELLS_MAX = 60;
 
-/** The spells a feature adds to a class's list as stored, or undefined for none. */
-function readListSpells(raw: unknown): string[] | undefined {
-  const names = Array.isArray(raw) ? raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [n.trim()] : [])).slice(0, LIST_SPELLS_MAX) : [];
-  return names.length ? names : undefined;
+/** A spell a feature adds to a class's list, by name, or a group that joins it from a level of that class on. */
+export type ListSpell = string | { level: number; spells: string[] };
+
+const spellNames = (raw: unknown): string[] => (Array.isArray(raw) ? raw.flatMap((n) => (typeof n === 'string' && n.trim() ? [n.trim()] : [])) : []);
+
+/** The spells a feature adds to a class's list as stored, or undefined for none; what does not read is left out. */
+function readListSpells(raw: unknown): ListSpell[] | undefined {
+  let left = LIST_SPELLS_MAX;
+  const out = (Array.isArray(raw) ? raw : []).flatMap((item): ListSpell[] => {
+    const { level, spells } = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+    const names = spellNames(typeof item === 'string' ? [item] : spells).slice(0, left);
+    if (names.length === 0) return [];
+    if (typeof item !== 'string' && !(typeof level === 'number' && Number.isInteger(level) && level >= 1 && level <= 20)) return [];
+    left -= names.length;
+    return typeof item === 'string' ? names : [{ level: level as number, spells: names }];
+  });
+  return out.length ? out : undefined;
 }
+
+/** The names of those spells on the list at `level`. */
+export const listSpellsAt = (spells: readonly ListSpell[], level: number): string[] =>
+  spells.flatMap((s) => (typeof s === 'string' ? [s] : s.level <= level ? s.spells : []));
 
 /**
  * Ki was once counted by its uses beside its pool. What was spent there moves

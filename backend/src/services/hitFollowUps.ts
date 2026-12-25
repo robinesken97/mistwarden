@@ -33,7 +33,8 @@ import { collectSheetFeatures } from '../utils/featureEntries';
 import { costAmount, costPayerNames } from '../utils/rules/fifthEdition';
 import { sheetIsDead } from '../utils/rules/hitPoints';
 import { toJson } from '../utils/prisma-json';
-import { emitCharacterUpdated } from '../websocket/utils';
+import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
+import { changeCharacterHitPoints } from '../websocket/handlers/characters';
 import { getState as getCombatState } from '../websocket/initiativeState';
 import { FOLLOW_UPS_MAX, actionFollowUps, costText, missingPlainDamage, triggerFollowUps, type PlannedFollowUp } from '../utils/hitFollowUps';
 import { collectModifiers, collectTriggers, type SourcedModifier, type SourcedTrigger } from '../utils/rules/effects/evaluate';
@@ -58,6 +59,7 @@ import { applyEffect, campaignEffectsMode, endRows, seenBy } from './effects';
 import { endOffer, offerOpen, offerReaction, reactionTimeoutMs, type EventCardClose, type OfferWords, type ReactionOffer } from './reactions';
 import { clearEffectConditions, type EndedRow } from './effectConditions';
 import { playerController, rollRowSave, saveTags } from './effectClock';
+import { say } from './featureTurn';
 import { flaskPlans } from './thrownFlasks';
 import { forceMove, playersSeeing, sightAudience, sightNamed } from './forcedMove';
 import { formCreatureOf, formOf } from './transform';
@@ -426,4 +428,45 @@ export async function putFollowUpsOn(io: Server, campaignId: string, event: Comb
     }
   }
   return missed;
+}
+
+/**
+ * A weapon attack whose d20 came up 1: what the weapon in hand, or a feature, does to its own holder (model.ts Trigger
+ * `natural1`), told to the DMs and the holder's owner as a turn hook is. With `automation.effects` on `auto` it happens: the
+ * damage meets the holder's defenses, the effect goes on it. Else it is said, to be applied by hand. A secret attack's is said
+ * to the DMs alone and changes nothing: the holder's sheet would tell its player that somebody attacked with it.
+ * A creature without a sheet has no items or features to read. Never throws: the attack is rolled already.
+ */
+export async function onNaturalOne(io: Server, campaignId: string, event: CombatEvent, actor: Token | null): Promise<void> {
+  if (!actor?.characterId || event.roll?.face !== 1 || event.spell) return;
+  await bestEffort('combat.naturalOne', async () => {
+    const character = await prisma.character.findFirst({ where: { id: actor.characterId!, campaignId } });
+    const sheet = (await sheetOf(campaignId, actor))?.data;
+    if (!character || !sheet) return;
+    const plans = triggerFollowUps(collectTriggers({ sheet, mind: formOf(sheet)?.mind }, 'natural1'), sheet, event.weapon?.name, event.melee, event.opportunity, event.bonusAttack);
+    const mode = event.secret ? 'manual' : await campaignEffectsMode(campaignId);
+    for (const plan of plans) {
+      const tell = (text: string) => say(io, campaignId, character, plan.name, `natural 1: ${text}`, event.secret);
+      // Nothing here asks the holder: a cost, a reaction or one of several things is for the table, and so is a push, as nobody stands there to be pushed away from.
+      const forTable = !!plan.cost || !!plan.option || !!plan.push;
+      const all = { ...plan, damage: [...plan.plain, ...plan.damage], plain: [] };
+      const { said, dealt } = await run(io, campaignId, event, actor, actor, all, forTable ? 'manual' : mode, true, false);
+      const saved = said.result === 'saved';
+      const words = [plan.option && `one of several, ${plan.option}`, saved ? 'its saving throw is made' : plan.does.replace(/ with the hit$/, ''), ...(saved ? [] : plan.notes)].filter(Boolean).join('. ');
+      const rolled = dealt.filter((p) => p.amount > 0);
+      const amounts = rolled.length > 0 ? ` (${rolled.map((p) => `${p.amount}${p.type ? ` ${p.type}` : ''}`).join(' and ')})` : '';
+      const byHand = said.result === 'byHand';
+      const open = byHand ? !!plan.effect || !!plan.push || all.damage.length > 0 : rolled.length > 0 || !!said.effect;
+      if (byHand || mode !== 'auto' || !open) {
+        await tell(`${words}${amounts}${open ? ' (apply it by hand)' : ''}`);
+        continue;
+      }
+      // No attack deals it: a resistance to nonmagical attacks does not hold.
+      for (const { amount, type } of rolled) await changeCharacterHitPoints(io, campaignId, character.id, -amount, type ? { type, magical: false, attack: false } : undefined);
+      const effect = readEffects([said.effect])?.[0];
+      const gm = effect && await gmRoller(campaignId);
+      const put = !effect || (!!gm && (await applyEffect(io, gm, { targets: [{ tokenId: actor.id }], effect, sourceTokenId: actor.id, clockTokenId: actor.id })).ok);
+      await tell(`${words}${amounts}${put ? '' : ' (apply the effect by hand)'}`);
+    }
+  });
 }

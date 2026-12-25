@@ -4,6 +4,15 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (features of your own books)
+- A mapped feature can add spells to a class's list from a class level on, not only all at once.
+- A count of uses equal to the proficiency bonus rises by itself at a level-up, and a feature's die or points can grow with the total level.
+- A companion's Armor Class, hit points, attack bonus, save DC and damage can grow with its owner. Its token follows when the owner gains a level.
+- A feature that heals, or asks one creature for a saving throw, can work once per creature until that creature finishes a rest.
+- A magic weapon can have a drawback on a natural 1: damage or an effect on the one who attacks with it, or a line that is said.
+- Options a character knows can go into items, a limited number at once. The item carries the bonus and the effects until the option moves on. The server can do it; the sheet has no button for it yet.
+- The book import reads these from marked paragraphs in a feature's text, such as `**Uses:** PB per long rest`. What it cannot read stays text and is listed as a warning. The DM guide has the list.
+
 ### Added (rules at the table)
 - An attack, a grapple or a shove, hit or miss, ends hiding, and so does a spell spoken aloud. The DM alone is told. By **Standard actions**: on **Suggest** a spell only reminds the DM, by hand nothing happens.
 - A creature in an area of Silence, or marked as gagged or unable to speak, cannot cast a spell with a verbal component. By **Effects**: refused for players on **Auto**, a warning on **Suggest** and for the DM.

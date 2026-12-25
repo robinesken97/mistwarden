@@ -43,9 +43,9 @@ import { ROW_PATH, equal, isObject, rowKey, sheetChanges } from '@/utils/rules/s
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
+import { readFeatureEntries, type FeatureEntry, type FeatureUses, type ListSpell } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
-import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
+import { baseFeatureName, mappedEntry, mappingName, readFeatureOrigin, recountedUses, resolveMapping, withAlwaysPrepared, withoutLaterSpells, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
@@ -82,7 +82,7 @@ export interface ClassProgression {
 
 export interface SubclassProgression {
   /** `listSpells`: spells the feature adds to the class's spell list. */
-  features: Array<{ level: number; name: string; listSpells?: string[] }>;
+  features: Array<{ level: number; name: string; listSpells?: ListSpell[] }>;
   /** As backend validators/classes.ts SubclassProgressionSchema: a subclass that casts where its class does not. */
   spellcasting?: {
     casterKind: CasterKind;
@@ -713,7 +713,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chos
   // The new ones (appended in order) carry where they came from and their mapping's blocks, computed (rules/effects/resync.ts).
   const origins = gained.origins.filter((o) => o.origin.kind === 'feat' || isNew(o.name)).map((o) => o.origin);
   const kept = (sheet.featuresAndTraits ?? []).length;
-  const features = counted.map((f, i) => (i < kept || typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
+  const features = counted.map((f, i) => (i < kept ? recountedUses(f, choices.mappings ?? [], out) : typeof f !== 'object' ? f : mappedEntry(f as FeatureEntry, origins[i - kept], choices.mappings ?? [], out, counted.slice(0, i))));
   if (!equal(features, sheet.featuresAndTraits ?? [])) out.featuresAndTraits = features;
 
   // What the sheet's features add to each level taken (Draconic Resilience, Dwarven Toughness), counting the features just added.

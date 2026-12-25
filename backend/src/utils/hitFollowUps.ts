@@ -15,6 +15,7 @@ import { ammoKindOf, weaponAmmoKind } from './rules/itemUse';
 import type { DamageRollPart } from './rules/effects/damageParts';
 import type { BonusAttackBy } from './rules/effects/bonusAttacks';
 import type { SourcedTrigger } from './rules/effects/evaluate';
+import { DICE_SIDES } from './rules/effects/model';
 import type { AbilityKey, DiceFormula, Effect, EffectCondition, Formula, TurnHook } from './rules/effects/model';
 
 export interface PlannedFollowUp {
@@ -166,9 +167,16 @@ const withWeapon = (attack: string | undefined, weapon: string): boolean => {
 /** What a cost comes to on this sheet: "1 Ki". */
 export const costText = (cost: FeatureCost, sheet: unknown): string => `${costAmount(cost, sheet)} ${costPayerNames(cost)[0]}`;
 
+/** Whether a stored trigger's action is one this reads: a hand-edited sheet's may be anything, and one bad entry must not take the others with it. */
+const readsAction = ({ action: a }: SourcedTrigger['trigger']): boolean => {
+  if (!a || typeof a !== 'object') return false;
+  if ('damage' in a) return !!a.damage && typeof a.damage === 'object' && (DICE_SIDES as readonly unknown[]).includes(a.damage.sides);
+  return !('modifiers' in a) || Array.isArray(a.modifiers);
+};
+
 /** The follow-ups the triggers on a hit give (evaluate.ts collectTriggers): a weapon's only for an attack with it, a melee one's only for a `melee` weapon attack, a bonus attack's only for that one (`bonus`). */
 export function triggerFollowUps(triggers: readonly SourcedTrigger[], sheet: unknown, attack: string | undefined, melee = false, opportunity = false, bonus?: BonusAttackBy): PlannedFollowUp[] {
-  return triggers.filter((t) => (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
+  return triggers.filter((t) => readsAction(t.trigger) && (t.weapon === undefined || withWeapon(attack, t.weapon)) && (!t.trigger.melee || melee) && (!t.trigger.opportunity || opportunity) && (!t.trigger.bonus || t.trigger.bonus === bonus)).map(({ source, trigger: t, applied }): PlannedFollowUp => {
     const base = {
       name: source.name.slice(0, 200), from: 'feature' as const, effect: null, clock: 'source' as const, damage: [], plain: [], ...(t.cost && { cost: t.cost }), ...(t.option && { option: t.option }),
       ...(t.maxSize && { maxSize: t.maxSize }), ...(t.needsForm && { needsForm: true as const }),

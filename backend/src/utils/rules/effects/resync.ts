@@ -268,6 +268,20 @@ export function mappedEntry(entry: FeatureEntry, origin: FeatureOrigin, rows: re
   return applyMapping(own, resolved, sheet).entry;
 }
 
+/**
+ * A feature already on the sheet after a level gained: a count of uses the instance's mapping gives (`max` the proficiency bonus)
+ * follows the sheet as it is now, spent ones kept. One set by hand stays; the SRD table's are the level-up's own (featureUses.ts).
+ */
+export function recountedUses<T>(entry: T, rows: readonly MappingRow[], sheet: unknown): T {
+  const read = entry && typeof entry === 'object' ? readFeatureEntries([entry])[0] : undefined;
+  if (!read?.uses || !read.origin || read.blocksMode?.uses !== 'computed') return entry;
+  const resolved = resolveMapping(read.origin, read.name, rows);
+  if (resolved?.from !== 'instance' || !resolved.mapping.uses) return entry;
+  if (usesUnlimited(resolved.mapping.uses, sheet)) return (({ uses: _counted, ...rest }) => rest)(entry as T & { uses?: unknown }) as T;
+  const uses = blockFor('uses', resolved.mapping, read, sheet);
+  return uses === undefined || same(uses, read.uses) ? entry : { ...entry, uses };
+}
+
 // ── The re-sync ──
 
 /** `item`: of the inventory row at `index`, not of a feature. */

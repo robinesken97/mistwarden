@@ -8,8 +8,8 @@ import {
   levelFormulaValue,
   readLevelFormula,
   sheetAbilityModifier,
-  sheetClassLevels,
   sheetProficiencyBonus,
+  totalLevel,
   type AbilityKey,
   type BreakdownTerm,
 } from '../fifthEdition';
@@ -25,11 +25,7 @@ export const isAbilityKey = (value: unknown): value is AbilityKey => (ABILITY_KE
 /** The sheet's modifier for an ability key ("con"). */
 export const abilityKeyModifier = (data: unknown, key: AbilityKey): number => sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)]);
 
-/** The character's total level: its class levels where the sheet keeps them, else its level. */
-export function sheetTotalLevel(data: unknown): number {
-  const classes = sheetClassLevels(data).reduce((total, c) => total + c.level, 0);
-  return classes > 0 ? classes : Math.max(0, whole(rec(data).level, 0));
-}
+export { totalLevel as sheetTotalLevel };
 
 /** The largest value a formula gives either way; the server refuses a typed number past the same bounds. */
 export const FORMULA_VALUE_MAX = 999;
@@ -50,7 +46,7 @@ export function formulaValue(formula: unknown, data: unknown, depth = 0): number
   }
   if (f.proficiency === true) return clamp(sheetProficiencyBonus(data) * whole(f.times, 1));
   if (f.totalLevel === true) {
-    const level = sheetTotalLevel(data);
+    const level = totalLevel(data);
     return clamp((f.divideUp ? Math.ceil(level / Math.max(1, whole(f.divideUp, 1))) : level) * whole(f.times, 1));
   }
   if (Array.isArray(f.sum)) return depth >= FORMULA_DEPTH_MAX ? 0 : clamp(f.sum.slice(0, 4).reduce((total: number, part) => total + formulaValue(part, data, depth + 1), 0));

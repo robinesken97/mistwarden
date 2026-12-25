@@ -14,6 +14,7 @@
  * carries, so the person importing learns what changed on the way in.
  */
 
+import { withoutGrowthOwner } from '../utils/companionGrowth';
 import { withItemFields } from '../utils/rules/effects/itemFields';
 import { randomUUID } from 'crypto';
 import type { z } from 'zod';
@@ -379,6 +380,8 @@ function prepareTokens(
       id: randomUUID(),
       imageUrl,
       position,
+      // Whom a companion grows with is a character of the campaign it came from, as its sheet is.
+      ...(token.statBlock && { statBlock: withoutGrowthOwner(token.statBlock) }),
       characterId: null,
       controlledBy: null,
     });
@@ -663,7 +666,7 @@ export function prepareCreature(raw: unknown, ctx: LibraryContext): CreatureRow 
     creatureType: c.creatureType || null,
     alignment: c.alignment || null,
     imageUrl: libraryPicture(c.imageAssetRef, ctx, whose),
-    statBlock: c.statBlock as Prisma.InputJsonValue,
+    statBlock: withoutGrowthOwner(c.statBlock) as Prisma.InputJsonValue,
     size: (c.size || { width: 1, height: 1 }) as Prisma.InputJsonValue,
     disposition: c.disposition || 'hostile',
     displayMode: c.displayMode || 'pog',
@@ -704,7 +707,7 @@ export function prepareTokenTemplate(raw: unknown, ctx: LibraryContext): TokenTe
     notes: t.notes || null,
     hp: t.hp ? (t.hp as Prisma.InputJsonValue) : Prisma.JsonNull,
     showHpBar: t.showHpBar ?? false,
-    statBlock: t.statBlock ? (t.statBlock as Prisma.InputJsonValue) : Prisma.JsonNull,
+    statBlock: t.statBlock ? (withoutGrowthOwner(t.statBlock) as Prisma.InputJsonValue) : Prisma.JsonNull,
     sightRadius: t.sightRadius ?? null,
   };
 }

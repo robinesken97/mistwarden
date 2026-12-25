@@ -14,6 +14,9 @@
  * - Identify writes the true row in place, under the character's row lock. How it was identified (SRD 5.1: the Identify
  *   spell, a short rest with the item) is told by the DM and judged by nobody; it only words the chat line.
  *
+ * An option of a feature put into items (rules/effects/imbue.ts): one in the true row goes on counting for its feature
+ * (`hiddenRows`), and one put into the visible row stays when the item is identified.
+ *
  * `trueRow` never goes into services/itemLinks.ts: a hidden library item stays unreadable for the player until Identify
  * writes its link onto the sheet.
  *
@@ -30,6 +33,7 @@ import { formatModifier } from '../utils/rules/fifthEdition';
 import type { RowCurse } from '../utils/rules/itemUse';
 import { weaponBonus } from '../utils/rules/effects/attacks';
 import { isBaseDependent, itemFamilyOf } from '../utils/rules/effects/itemVariants';
+import { withImbuedOf } from '../utils/rules/effects/imbue';
 import { readEffects } from '../utils/rules/effects/model';
 import { withItemEffects, type MappingRow } from '../utils/rules/effects/resync';
 import { itemMappingKey, SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
@@ -220,7 +224,9 @@ function identifiedRow(trueRow: Row, onSheet: Row, sheetNotes: string, curse: Ro
   const notes = joinedNotes(text(trueRow.notes), sheetNotes);
   const { quantity: _given, equipped: _worn, ...item } = trueRow;
   const bound = !!curse && curse.bindsAttunement && !curse.lifted && onSheet.attuned === true;
-  return { ...item, ...kept(onSheet, ['quantity', 'equipped', 'hand', 'hands', 'ammoSpent']), ...(notes && { notes }), attuned: bound, ...(curse && { curse }) };
+  // An option its player put into it meanwhile stays in it, in the place of one it held before.
+  const known = withImbuedOf(item, onSheet);
+  return { ...known, ...kept(onSheet, ['quantity', 'equipped', 'hand', 'hands', 'ammoSpent']), ...(notes && { notes }), attuned: bound, ...(curse && { curse }) };
 }
 
 /**
@@ -263,6 +269,17 @@ export async function identifyItem(campaignId: string, characterId: string, secr
     };
   });
 }
+
+// ── Options of a feature in items (rules/effects/imbue.ts) ──
+
+/** The true rows behind a character's unidentified items, for the count of options that are in items: one hidden by the DM still holds its own. */
+export const hiddenRows = async (db: Prisma.TransactionClient | typeof prisma, campaignId: string | null, characterId: string): Promise<Array<{ id: string; row: Row }>> =>
+  (campaignId ? await db.itemSecret.findMany({ where: { campaignId, characterId, kind: 'unidentified' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }) : []).map((s) => ({ id: s.id, row: rec(s.trueRow) }));
+
+/** A true row that lost its option, or had it moved. */
+export const writeHiddenRow = async (tx: Prisma.TransactionClient, id: string, row: Row): Promise<void> => {
+  await tx.itemSecret.update({ where: { id }, data: { trueRow: toJson(row) } });
+};
 
 /** Forget what an item truly is; the sheet's row stays as the player knows it. */
 export async function deleteItemSecret(campaignId: string, characterId: string, secretId: string): Promise<boolean> {

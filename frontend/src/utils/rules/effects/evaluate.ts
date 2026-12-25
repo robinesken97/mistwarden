@@ -14,6 +14,7 @@
 
 import {
   ABILITY_KEYS,
+  ANY_CLASS,
   FIFTH_EDITION_ABILITY_NAMES,
   abilityTermOf,
   abilityModifier,
@@ -36,6 +37,7 @@ import {
 import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
+import { imbuedEffects } from './imbue';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
@@ -305,7 +307,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
     out.push(...armorRollModifiers(data, row, rowName));
-    out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
+    out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
@@ -332,7 +334,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
     (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
-    return of(itemEffects(row, name), (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
+    return of([...(itemEffects(row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
   });
   return [...(mind === 'form' ? [] : of(features)), ...items, ...of(applied, { applied: true })];
 }
@@ -686,7 +688,7 @@ export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier
   return mods.reduce((total, { modifier: m }) => {
     if (m.kind !== 'bonus' || m.target !== 'hpMaxPerLevel' || m.amount === undefined) return total;
     const owner = readLevelFormula(m.amount)?.class;
-    if (owner && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
+    if (owner && owner !== ANY_CLASS && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
     return total + formulaValue(m.amount, data);
   }, 0);
 }

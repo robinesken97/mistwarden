@@ -8,8 +8,8 @@ import { dieActionOf, takeDieCost, takeExtraD20Use, takeGrantedDie } from '../ut
 import { syncAccess, syncFeatures } from '../services/featureMappings';
 import { withEffectsOnSave } from '../services/itemEffects';
 import { FeatureSyncSchema } from '../validators/featureMappings';
-import { ChoiceRequestSchema, ChoicesQuerySchema } from '../validators/characterChoices';
-import { changeChoice, choicesOnSave, listChoices } from '../services/characterChoices';
+import { ChoiceRequestSchema, ChoicesQuerySchema, ImbueSchema, type ChoiceRequest } from '../validators/characterChoices';
+import { changeChoice, choicesOnSave, imbue, listChoices } from '../services/characterChoices';
 import { GRANT_DIE_SIDES, REROLL_ROLL_KINDS, equipSlotsMode, fifthEditionAttunementMax, withOneBodyArmor } from '../utils/rules/fifthEdition';
 import { holdCharacter, addToMemberCharacters, removeFromMemberCharacters, removeFromEveryMemberCharacters } from '../utils/memberCharacters';
 import type { Prisma } from '@prisma/client';
@@ -1636,6 +1636,7 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 /**
  * POST /api/characters/:id/choices  { action: 'pick', feature, option, detail? } | { action: 'unpick', feature, option }
  *   | { action: 'swap', feature, out, option, detail? } | { action: 'learn', feature, option, spellId } | { action: 'forget', feature, option, spell }
+ *   | { action: 'imbue', feature, option, item?: { index, name } }: a picked option put into an item, or taken out of the one it is in
  *   | { changes: [...] }: a picker's whole draft, these changes of one choice made in order and written as one, or (one refused) none.
  * Picks an option of a choice (its count, its group and its prerequisites checked), takes one back (refused while
  * another pick needs it), or replaces one known by another where the choice allows it (one per class level). The pick
@@ -1647,11 +1648,12 @@ router.get('/:id/choices', authenticated, async (req: AuthenticatedRequest, res:
 router.post('/:id/choices', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.session.userId!;
-    const parsed = ChoiceRequestSchema.safeParse(req.body ?? {});
+    const into = ImbueSchema.safeParse(req.body ?? {});
+    const parsed = into.success ? into : ChoiceRequestSchema.safeParse(req.body ?? {});
     if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: "action ('pick', 'unpick', 'swap', 'learn' or 'forget'), feature and option are required; a swap names out too, learn a spellId, forget a spell; or changes: a list of these of one choice" });
     const access = await syncAccess(req.params.id, userId, 'Choices');
     if (!access.ok) return res.status(access.status).json({ error: access.status === 404 ? 'Not Found' : 'Validation Error', message: access.error });
-    const outcome = await changeChoice(req.params.id, parsed.data);
+    const outcome = into.success ? await imbue(req.params.id, into.data) : await changeChoice(req.params.id, parsed.data as ChoiceRequest);
     if (!outcome.ok) return res.status(outcome.status).json({ error: outcome.status === 404 ? 'Not Found' : 'Validation Error', message: outcome.error });
     const updated = outcome.character;
     if (updated.campaignId && (await ownerStillIn(updated.userId, updated.campaignId))) {

@@ -62,7 +62,7 @@ import { onTurnChange, rollRowSave } from '../../services/effectClock';
 import { changeCharacterHitPoints } from '../handlers/characters';
 import { broadcastMapData } from '../shared';
 import * as shared from '../shared';
-import { getSocketInstance } from '../utils';
+import { emitCharacterUpdated, getSocketInstance } from '../utils';
 import type { CombatEvent, CombatEventSent } from '../../utils/rules/effects/combatEvent';
 
 /** A fight put in place without a send: what each was sent before says nothing of it. */
@@ -7502,6 +7502,90 @@ describe('a creature a spell summoned, one hidden, one another player\'s', () =>
 
   it.each(MEMBERS)('%s is sent nothing as the hidden one goes', (who) => {
     expect(ended[who].filter((e) => !isBarrier(e))).toEqual([]);
+  });
+});
+
+/**
+ * A companion's stat block takes its owner's numbers as the owner's sheet changes (services/companions.ts): one hidden, one Bob
+ * controls. A weapon's drawback on a natural 1 and the mark of a feature that works once on a creature are said to the DM and
+ * the character's own player (services/hitFollowUps.ts, services/oncePerTarget.ts).
+ */
+describe('companions that grow, a natural 1 and a feature that works once, by a player and by the DM\'s creature', () => {
+  const [HIDDEN_PET, OPEN_PET] = [`pet-hidden-${runId}`, `pet-open-${runId}`];
+  const BLADE = `Ember Hook ${runId}`;
+  const BALM = `Wick Balm ${runId}`;
+  let before: { tokens: unknown; lightingEnabled: boolean };
+  const sheets = {} as Record<string, unknown>;
+  const grown = {} as Record<Who, Array<[string, unknown]>>;
+  const burnt = {} as Record<Who, Array<[string, unknown]>>;
+  const secret = {} as Record<Who, Array<[string, unknown]>>;
+  const healed = {} as Record<Who, Array<[string, unknown]>>;
+  const notBarrier = ([e, p]: [string, unknown]) => !(e === 'dice.rolled' && String((p as { label?: string }).label).startsWith('barrier'));
+  const take = async (into: Record<Who, Array<[string, unknown]>>) => {
+    await barrier();
+    for (const who of WHO) { into[who] = heard[who].filter(notBarrier); heard[who] = []; }
+  };
+  const armed = (name: string) => sheet(name, {
+    inventory: [{ name: BLADE, quantity: 1, equippable: true, equipped: true, kind: 'weapon', subtype: 'Martial Melee Weapons', damage: '1d8 slashing', effects: [{ name: BLADE, source: { kind: 'item', name: BLADE }, modifiers: [], trigger: { on: 'natural1', action: { damage: { count: 1, sides: 4 }, type: 'fire' } } }] }],
+    featuresAndTraits: [{ name: BALM, description: '', uses: { max: 3, used: 0, recharge: 'long' }, effects: [{ name: BALM, source: { kind: 'feature', name: BALM }, modifiers: [{ kind: 'heal', amount: 1, to: 'one', feet: 300, action: 'action', oncePerTarget: 'long' }] }] }],
+  });
+  const attack = async (who: Who, actorTokenId: string, targetTokenId: string) => {
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      expect(await ask(who, 'combat.request', { kind: 'attack', mapId, actorTokenId, targetTokenId, roll: { expression: '1d20', settled: true }, weapon: { name: BLADE } })).toMatchObject({ ok: true });
+      await barrier();
+    } finally {
+      dice.mockRestore();
+    }
+  };
+
+  beforeAll(async () => {
+    clearState(campaignId);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, lightingEnabled: true } });
+    for (const id of [wizardId, npcId]) sheets[id] = (await prisma.character.findUniqueOrThrow({ where: { id } })).data;
+    const orc = tokens().find((t) => t.id === 'orc')!;
+    const growing = { ...block, growth: { ac: NPC_AC, hpMax: { totalLevel: true, times: 10 }, owner: npcId } };
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, tokens: toJson([
+      ...tokens(), { ...orc, id: HIDDEN_PET, name: HIDDEN_NAME, visible: false, statBlock: growing }, { ...orc, id: OPEN_PET, name: 'Moth', controlledBy: ids.bob, statBlock: growing },
+    ]) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const warden = await prisma.character.update({ where: { id: npcId }, data: { data: toJson(armed(NPC_NAME)) } });
+    await emitCharacterUpdated(campaignId, warden, { characterId: npcId, tokensChanged: false });
+    await until(() => heard.gm.some(([e]) => e === 'map.changed'), 'the map with the companions grown');
+    await take(grown);
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(armed('Aldra')) } });
+    await attack('alice', 'pc', 'orc');
+    await take(burnt);
+    await attack('gm', 'warden', 'orc');
+    await take(secret);
+    expect(await ask('alice', 'feature.heal', { requestId: randomUUID(), characterId: wizardId, featureIndex: 0, featureName: BALM, targets: [{ tokenId: 'orc' }] })).toMatchObject({ ok: true });
+    await take(healed);
+  });
+  afterAll(async () => {
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    for (const id of [wizardId, npcId]) await prisma.character.update({ where: { id }, data: { data: toJson(sheets[id]) } });
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: before.lightingEnabled, tokens: toJson(before.tokens) } });
+  });
+
+  it('the GM is sent both companions with their new numbers', () => {
+    const all = JSON.stringify(grown.gm);
+    for (const what of [HIDDEN_PET, OPEN_PET, '"growth"', '"hpMax":30']) expect(all).toContain(what);
+  });
+
+  it.each(MEMBERS)('%s is sent nothing of either\'s numbers, nor whom they grow with', (who) => {
+    expect(JSON.stringify(grown[who])).not.toMatch(new RegExp(`growth|hpMax|${HIDDEN_PET}|${HIDDEN_NAME}|${npcId}|"ac":${NPC_AC}`));
+  });
+
+  it('a natural 1 is told to the attacker\'s player and the DM, one of the DM\'s creature to the DM alone', () => {
+    const says = (of: Record<Who, Array<[string, unknown]>>) => WHO.filter((who) => of[who].some(([e, p]) => e === 'effect.hook' && (p as { text: string }).text.startsWith(`${BLADE}: natural 1`)));
+    expect([says(burnt), says(secret)]).toEqual([['gm', 'alice'], ['gm']]);
+  });
+
+  it.each(MEMBERS)('%s is sent no mark of the feature that works once', (who) => {
+    expect(JSON.stringify(healed.gm)).toContain(`${BALM} used`);
+    expect(JSON.stringify(healed[who])).not.toMatch(/once:| used"/);
   });
 });
 
