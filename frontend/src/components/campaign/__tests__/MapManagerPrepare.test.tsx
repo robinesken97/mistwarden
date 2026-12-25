@@ -90,9 +90,9 @@ afterEach(() => {
 });
 
 /** A map's card, found by its name. */
-const card = async (name: string) => (await screen.findByRole('heading', { name })).closest('div.rounded-xl') as HTMLElement;
+const card = async (name: string) => (await screen.findAllByText(name, { selector: '.row *' })).slice(-1)[0].closest('.row') as HTMLElement;
 /** Presses Delete… in a scene's ⋯ menu. */
-const deleteFromMenu = async (name: string) => menuRow(name, 'Delete…');
+const deleteFromMenu = async (name: string) => menuRow(name, 'Delete');
 /** Presses a row of a card's ⋯ menu. */
 const menuRow = async (name: string, row: string) => {
   fireEvent.click(within(await card(name)).getByRole('button', { name: `More for ${name}` }));
@@ -141,7 +141,7 @@ describe('Open to prepare', () => {
     h.preparing = 'crypt';
     render(<MapManager isOpen onClose={() => {}} />);
     const crypt = await card('Crypt');
-    expect(within(crypt).getByText('Preparing')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: /^Preparing/ })).getByText('Crypt')).toBeInTheDocument();
     expect(within(crypt).queryByRole('button', { name: /Open to prepare/ })).toBeNull();
     await menuRow('Crypt', 'Back to the table');
     await act(async () => {});
@@ -207,11 +207,12 @@ describe("the card's tap and ⋯", () => {
     expect(screen.getAllByRole('menuitem').slice(0, 3).map((m) => m.textContent?.trim())).toEqual(['Set active', 'Open to prepare', 'Pin']);
   });
 
-  it('is only the ⋯ on the active scene, which cannot delete it', async () => {
+  it('is only the ⋯ on the active scene, which offers no Delete', async () => {
     render(<MapManager isOpen onClose={() => {}} />);
     const village = await card('Village');
     expect(within(village).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['More for Village']);
     fireEvent.click(within(village).getByRole('button', { name: 'More for Village' }));
-    expect(screen.getByRole('menuitem', { name: "Can't delete active scene" })).toBeDisabled();
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Set active' })).toBeNull();
   });
 });

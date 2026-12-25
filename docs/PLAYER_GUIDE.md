@@ -372,6 +372,8 @@ Your movement is visible to everyone in real time — your party can watch you c
 
 **Turning your token.** To show which way you're facing, right-click your token (on a touch screen, press and hold it) and choose **Rotate Left** or **Rotate Right**: each turns it 45 degrees, and the menu stays open so you can keep turning. Or select it and press **[** to turn it anticlockwise or **]** clockwise. Everyone sees it turn. You can turn any token the DM has made yours to control whenever you can move it: like moving, turning waits while the session is paused or has ended.
 
+**Height.** When your character flies, climbs or comes back down, right-click your token (press and hold it on a touch screen) and choose its **Height** in feet, or **On the ground**. In a fight on your turn, the feet up or down count as movement. If your character has a flying or a burrowing speed, **Movement** on its token card has **Fly** and **Burrow** beside **Climb** and **Swim**.
+
 **When you can't move your token:**
 - If the session is **Paused**, moving and turning your token are disabled until the DM resumes. If the DM pauses while you are holding your token, it goes back to where it was
 - If your token hasn't been placed by the DM yet, it won't appear on the map
@@ -559,6 +561,8 @@ When it's your turn, your name is highlighted. Describe your actions in the log 
 When you're done, click **End turn** under the turn banner and the focus moves to the next combatant. The button shows only on your own token's turn, and only once a turn. The DM can still pass the turn with **Next Turn**.
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
+
+**Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll**. At a table with real dice you can type the d20 instead. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use**, or **Skip**.
 
 *Screenshot pending — Your name highlighted in the initiative order.*
 

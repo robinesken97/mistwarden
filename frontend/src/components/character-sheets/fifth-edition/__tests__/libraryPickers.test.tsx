@@ -245,7 +245,7 @@ describe('the spell picker description toggle', () => {
         <SpellPicker campaignId="c1" onClose={vi.fn()} onPick={onPick} />
       </QueryClientProvider>
     );
-    const toggle = await screen.findByRole('button', { name: 'Show description of Sleet Lance' });
+    const toggle = await screen.findByRole('button', { name: 'Sleet Lance' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('A lance of sleet.')).toBeNull();
     fireEvent.click(toggle);

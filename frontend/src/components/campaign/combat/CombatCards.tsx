@@ -42,12 +42,12 @@ import type { AbilityKey } from '@/utils/rules/effects/model';
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const WAND = <WandSparkles aria-hidden="true" strokeWidth={1.6} className="ml-0.5 mr-1.5 inline-block size-4 [vertical-align:calc(.35em-7px)] text-ink" />;
 /** A card's place in the notices: the mock's width, in the middle over a phone's map, at the right edge from 1024 px as the notices are. */
-const PLACE = 'mx-auto w-full min-[1024px]:mr-0';
+export const PLACE = 'mx-auto w-full min-[1024px]:mr-0';
 /** "Your save" in a row's status slot: the log's outcome look in the warning ink, no pill (Robin 18.12.). */
-const STATUS_SLOT = 96;
+export const STATUS_SLOT = 96;
 
 /** "Odo", "Odo and Tamsin", "Odo, Tamsin and Imp". */
-const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+export const listed = (names: readonly string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 /** A creature by the name the GM knows it by. */
 const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const row = rowCreature(c); return row.realName ?? row.name; };
 
@@ -55,7 +55,7 @@ const gmName = (c: CombatEventSent['targets'][number]['creature']) => { const ro
  * A card's lead line with the DC and ability flush right on it (Robin 18.12., 04; 19.12., B1): one cap top and one cap middle. A line too
  * short for words and pair puts the pair at the start of the next line; the pair itself never breaks.
  */
-function LeadWithDc({ dc, ability, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; children: ReactNode }) {
+export function LeadWithDc({ dc, ability, children }: { /** Null: not sent, the ability stands alone. */ dc: number | null; /** Null: a choice, which the card names itself. */ ability: AbilityKey | null; children: ReactNode }) {
   const words = cn('text-ink-secondary', CAP);
   const pair = dc !== null ? <DcPart dc={dc} ability={ability ? abilityOf(ability) : undefined} className={words} /> : ability && <AbilityWord ability={abilityOf(ability)} className={words} />;
   return (
@@ -200,7 +200,7 @@ export function SavesCard({ event, busy = false, folded = false, onLater, onRoll
 }
 
 /** The rows in the card: a long list (an area over a crowd) scrolls in itself, so the buttons stay in reach. 8 px of room each side for the roll button's 44 px hit area, which a scrolling list would cut. */
-function TargetList({ children }: { children: ReactNode }) {
+export function TargetList({ children }: { children: ReactNode }) {
   const own = useRef<HTMLLIElement | null>(null);
   const { ref, more } = useScrollMore<HTMLLIElement>(own, 'y');
   // A list that scrolls ends in the middle of a row, never on a row's edge: that, with the fade, says it goes on. Measured again with every render and resize.

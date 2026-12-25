@@ -32,8 +32,9 @@ export function limitLine({ types, maxCr, noSpeeds }: Listed['limit']): string {
   return `${kinds}${cr}${barred}.`;
 }
 
-export function FormPicker({ title, icon, shape, onClose }: {
+export function FormPicker({ title, subtitle, icon, shape, onClose }: {
   title: string;
+  subtitle?: string | readonly string[];
   icon: React.ComponentProps<typeof PickerDialog>['icon'];
   shape: Pick<FormShapeActions, 'options' | 'take'>;
   onClose: () => void;
@@ -55,6 +56,7 @@ export function FormPicker({ title, icon, shape, onClose }: {
   const rows = listed.filter((o) => o.name.toLowerCase().includes(wanted)).map((o) => ({
     id: o.id,
     name: o.name,
+    group: 'Beasts',
     // The creature's own picture, as its page shows it; else its type's symbol.
     symbol: { src: tokenIconUrl(creatureTypeIcon(o.creatureType) ?? 'person'), picture: o.picture, ring: hueColour(TOKEN_RING_HUES[tokenKind('npc', null)]), ...CREATURE_DISC },
     parts: [...(o.challengeRating ? [`CR ${o.challengeRating}`] : []), ...(o.creatureType ? [only ? o.creatureType.replace(only, '') : o.creatureType] : []), ...speedParts(o.speed, SYMBOL, 18)],
@@ -62,6 +64,7 @@ export function FormPicker({ title, icon, shape, onClose }: {
   return (
     <PickerDialog
       title={title}
+      subtitle={subtitle}
       icon={icon}
       what="beasts"
       size="lg"

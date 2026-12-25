@@ -15,7 +15,8 @@
 // Below Dash, in the same rows (Mistwarden, 2026-12-14, logic only): Stand
 // up while the token is prone (half its walking speed from the movement, prone off;
 // the server's `economy.use` standUp), Climb and Swim (each foot costs one
-// more without that speed; `economy.set` moving), and for the DM Surprised
+// more without that speed; `economy.set` moving), Fly and Burrow only for a
+// creature this viewer knows to have that speed, and for the DM Surprised
 // (no move, action or reaction on its first turn; `economy.set` surprised).
 //
 // With the campaign's movement rule off nothing is counted and nothing says
@@ -23,7 +24,7 @@
 // either there is no block.
 // ============================================
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import socket from '@/services/socket';
 import { movementBudgetFt, movementRule, standUpCostFt, standUpRefusal, standUpSpeedFt } from '@/utils/movementCost';
 import Button from '@/components/ui/Button';
@@ -36,7 +37,11 @@ import { useTurnMovement, type TurnMovement } from '@/components/campaign/map/mo
 import { useBonusMoves } from '@/components/character/useBonusMoves';
 import MoveButton from '@/components/character/MoveButton';
 import type { BonusMove } from '@/utils/bonusMoves';
-import { useGameStore } from '@/stores/gameStore';
+import { useSheetOf } from '@/hooks/useSheetOf';
+import { fifthEditionOtherSpeeds } from '@/utils/rules/fifthEdition';
+import { collectModifiers } from '@/utils/rules/effects/evaluate';
+import { npcSpeedOf } from '@/utils/rules/effects/npcStat';
+import { useEffectsOfToken, useGameStore } from '@/stores/gameStore';
 import { ActionDisc } from './stateTone';
 import type { TokenCardSlotProps } from './slotProps';
 
@@ -62,10 +67,12 @@ export default function MovementSlot(props: TokenCardSlotProps) {
   return moved ? <MovementBlock {...props} {...moved} /> : null;
 }
 
-/** The kinds the card has a switch for. */
-type CardMode = 'climb' | 'swim';
-const MOVE_LABEL: Record<CardMode, string> = { climb: 'Climb', swim: 'Swim' };
-const MOVE_SPEED: Record<CardMode, string> = { climb: 'climbing', swim: 'swimming' };
+/** The kinds the card has a switch for: two for every creature, two only with that speed. */
+type CardMode = 'climb' | 'swim' | SpeedMode;
+type SpeedMode = 'fly' | 'burrow';
+const SPEED_MODES: readonly SpeedMode[] = ['fly', 'burrow'];
+const MOVE_LABEL: Record<CardMode, string> = { climb: 'Climb', swim: 'Swim', fly: 'Fly', burrow: 'Burrow' };
+const MOVE_SPEED: Record<CardMode, string> = { climb: 'climbing', swim: 'swimming', fly: 'flying', burrow: 'burrowing' };
 
 function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedFt, budgetFt, walkFt, dashed, dashes, moving, surprised, actionUsed, bonusUsed }: TokenCardSlotProps & TurnMovement) {
   const counted = movementRule(useOptionalCampaign()?.campaign?.automation) === 'auto';
@@ -100,6 +107,16 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
     onUse: () => void takeDash(), onUndo: () => void undoDash(),
   };
   const setMoving = (mode: CardMode, on: boolean) => send(() => socket.setEconomy({ tokenId: token.id, patch: { moving: on ? mode : null } }));
+  const modeRow = (mode: CardMode) => (
+    <Row
+      key={mode}
+      lead={<ActionDisc name={mode} />}
+      title={MOVE_LABEL[mode]}
+      line={<Parts parts={mode === 'fly' || mode === 'burrow' ? [`Uses the ${MOVE_SPEED[mode]} speed`]
+        : formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
+      trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
+    />
+  );
   const standRow = prone && (
     <Row
       lead={<ActionDisc name="standUp" />}
@@ -156,15 +173,10 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
         ? <BonusDashRow {...dash} characterId={token.characterId} tokenId={token.id} say={setRefused} without={{ dashed: false, ...(!bonusUsed && { action: false }) }} />
         : <DashRow {...dash} />}
       {standRow}
-      {(['climb', 'swim'] as const).map((mode) => (
-        <Row
-          key={mode}
-          lead={<ActionDisc name={mode} />}
-          title={MOVE_LABEL[mode]}
-          line={<Parts parts={formSpeeds?.[mode] ? [`${formSpeeds[mode]} ft`, 'No extra cost'] : [`Double cost without a ${MOVE_SPEED[mode]} speed`]} />}
-          trailing={<OnOff label={MOVE_LABEL[mode]} checked={moving === mode} disabled={!canDash || busy} onChange={(on) => void setMoving(mode, on)} />}
-        />
-      ))}
+      {(['climb', 'swim'] as const).map(modeRow)}
+      {canDash && (token.characterId && !formSpeeds
+        ? <SheetSpeedRows characterId={token.characterId} token={token} moving={moving} row={modeRow} />
+        : <SpeedRows has={(mode) => !!(formSpeeds?.[mode] ?? npcSpeedOf(token.statBlock?.speed, mode))} token={token} moving={moving} row={modeRow} />)}
       {surprisedRow}
       </BlockRows>
       <div className={AFTER_ROWS}>
@@ -173,6 +185,29 @@ function MovementBlock({ token, interactive, gmView, mayMove, formSpeeds, movedF
       </div>
     </Block>
   );
+}
+
+interface SpeedRowsProps {
+  token: TokenCardSlotProps['token'];
+  moving: TurnMovement['moving'];
+  row: (mode: SpeedMode) => ReactNode;
+}
+
+/**
+ * Fly and Burrow, each where the creature has the speed of its own (`has`), an effect on it gives one (the Fly spell), or it
+ * is chosen already. A player is sent no stat block, so of a creature without a sheet only an effect tells them.
+ */
+function SpeedRows({ has, token, moving, row }: SpeedRowsProps & { has: (mode: SpeedMode) => boolean }) {
+  const effects = useEffectsOfToken(token);
+  const given = collectModifiers({ applied: effects.filter((e) => !e.pending).map((e) => e.effect) });
+  return <>{SPEED_MODES.filter((mode) => moving === mode || has(mode) || given.some(({ modifier: m }) => m.kind === 'set' && m.target === `speed.${mode}`)).map(row)}</>;
+}
+
+/** The same for a character, whose sheet's features and items say it, unless it is in a form: that one's speeds count then, which the card is not told. */
+function SheetSpeedRows({ characterId, ...rows }: SpeedRowsProps & { characterId: string }) {
+  const sheet = useSheetOf(characterId);
+  const speeds = sheet && !sheet.hp?.form ? fifthEditionOtherSpeeds(sheet).map((s) => s.kind as string) : [];
+  return <SpeedRows {...rows} has={(mode) => speeds.includes(mode)} />;
 }
 
 interface DashRowProps {

@@ -278,7 +278,9 @@
     }
   ],
   "character.form.options": [
-    { "characterId": "char-1" }
+    {
+      "characterId": "char-1"
+    }
   ],
   "character.form.view": [
     {
@@ -332,6 +334,117 @@
         "y": 150
       },
       "preview": true
+    }
+  ],
+  "initiative.rollGroup": [
+    {
+      "mapId": "map-1",
+      "tokenIds": [
+        "goblin-1",
+        "goblin-2"
+      ]
+    }
+  ],
+  "initiative.lair.set": [
+    {
+      "tokenId": "dragon",
+      "inLair": true
+    },
+    {
+      "tokenId": "dragon",
+      "inLair": false
+    }
+  ],
+  "breath.out": [
+    {
+      "tokenId": "ogre"
+    }
+  ],
+  "undead.weakness": [
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "weakness": "sunlight"
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "weakness": "runningWater"
+    },
+    {
+      "mapId": "map-1",
+      "tokenId": "vampire",
+      "weakness": "stake"
+    }
+  ],
+  "affliction.apply": [
+    {
+      "affliction": "cackle-fever",
+      "targets": [
+        {
+          "characterId": "char-1"
+        },
+        {
+          "tokenId": "ogre"
+        }
+      ],
+      "hidden": true,
+      "incubating": true
+    },
+    {
+      "affliction": "drow-poison",
+      "targets": [
+        {
+          "tokenId": "ogre"
+        }
+      ],
+      "hidden": false,
+      "failedByFive": true
+    }
+  ],
+  "affliction.advance": [
+    {
+      "id": "row-1"
+    },
+    {
+      "id": "row-1",
+      "result": "success"
+    },
+    {
+      "id": "row-1",
+      "ointment": true
+    }
+  ],
+  "condition.source": [
+    {
+      "tokenId": "ogre",
+      "condition": "charmed",
+      "sourceTokenId": "ilse"
+    },
+    {
+      "tokenId": "ogre",
+      "condition": "frightened",
+      "sourceTokenId": null
+    }
+  ],
+  "economy.set": [
+    {
+      "tokenId": "dragon",
+      "patch": {
+        "moving": "fly"
+      }
+    },
+    {
+      "tokenId": "dragon",
+      "patch": {
+        "moving": "burrow"
+      }
+    },
+    {
+      "tokenId": "dragon",
+      "patch": {
+        "moving": null
+      }
     }
   ]
 }

@@ -18,6 +18,8 @@ interface ConfirmDialogProps {
   title: string;
   /** The icon in the title's tile; the variant's own by default (danger: a warning triangle). */
   icon?: LucideIcon;
+  /** The head's second line: what the question is about. */
+  subtitle?: string;
   message: string;
   /** Label for the confirm action button (default: "Confirm") */
   confirmLabel?: string;
@@ -81,6 +83,7 @@ export default function ConfirmDialog({
   isOpen,
   title,
   icon,
+  subtitle,
   message,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
@@ -104,6 +107,7 @@ export default function ConfirmDialog({
       onClose={handleCancel}
       title={title}
       icon={icon ?? variantIcon}
+      subtitle={subtitle}
       iconInk={ink}
       titleCentred={variant === 'quiet'}
       size="sm"
