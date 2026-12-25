@@ -30,6 +30,7 @@
 import type { FeatureAttack } from './attacks';
 import type { BonusActionMove, BonusAttackHook } from './bonusAttacks';
 import type { AbilityKey, DamageRider, FeatureCost, FeatureRecharge, LevelFormula, RerollRule } from '../fifthEdition';
+import type { CreatureSize } from '../targetContext';
 
 export type { AbilityKey };
 
@@ -452,6 +453,8 @@ export interface TurnHook { at: 'turnStart' | 'turnEnd'; of: 'target' | 'source'
  * `hooks`, is read off the holder's sheet. `melee`: only a melee weapon attack's hit.
  * `cost`: what another feature pays for it (Stunning Strike: 1 of Ki). Such a trigger is offered to the attacker after the hit,
  * where that feature has enough left, and happens and costs only on a yes.
+ * `maxSize`: nothing for a larger creature; `needsForm`: nor for an object or a formless creature; `escape`: the check that frees
+ * the creature from what `modifiers` put on it (Effect `escape`). The net has all three.
  */
 export interface Trigger {
   on: 'hit' | 'damaged' | 'zeroHp' | 'castSpell' | 'enterArea' | 'startTurnInArea';
@@ -463,6 +466,9 @@ export interface Trigger {
   hooks?: TurnHook[];
   melee?: true;
   cost?: FeatureCost;
+  maxSize?: CreatureSize;
+  needsForm?: true;
+  escape?: Effect['escape'];
 }
 
 /** `area`: a zone's or an aura's effect, put on and taken off by the server alone (services/areaZones.ts). */
