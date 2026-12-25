@@ -84,7 +84,7 @@ function AimedRow({ start, aiming, ...row }: SheetRowProps & { start: () => void
       {...row}
       openHint={`Shift+Enter or a right click ${row.open ? 'closes' : 'opens'} the details.`}
       onToggle={row.open ? toggle : start}
-      rowProps={{ ...hold, className: aiming && !row.open ? '-mx-2 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!' : undefined }}
+      rowProps={{ ...hold, className: aiming && !row.open ? '-mx-2 mt-2 mb-1 rounded-xl bg-fill px-2 [&_button]:[--color-fill:var(--color-fill-on)] [&>:first-child]:border-t-0! [&+[data-row-item]>:first-child]:border-t-0!' : undefined }}
     />
   );
 }
