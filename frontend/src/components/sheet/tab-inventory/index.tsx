@@ -8,10 +8,10 @@
  * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
  */
 
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
+import { Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hand, Hash, Heart, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Hand, Hash, Heart, Info, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -30,9 +30,11 @@ import { NEW_ITEM } from '@/components/character-sheets/fifth-edition/components
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
 import Markdown from '@/components/common/Markdown';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
+import DcPart, { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import AutomationHint from '@/components/ui/AutomationHint';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { BlockHeader, Hint } from '@/components/ui/Block';
+import { CastSymbol } from '@/components/ui/SpellAndLevel';
 import Button from '@/components/ui/Button';
 import type { MenuItem } from '@/components/ui/menu';
 import Price, { UnitCoin, type Coin } from '@/components/ui/Price';
@@ -63,6 +65,8 @@ import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
+import HandRollField from '@/components/ui/HandRollField';
+import { typedTotal } from '@/utils/typedTotal';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
 import type { TabProps } from '../types';
@@ -240,6 +244,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
   const [askingUse, setAskingUse] = useState<{ index: number; was: string } | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; was: string; spell: ItemSpell } | null>(null);
   const [askingGear, setAskingGear] = useState<{ index: number; was: string } | null>(null);
+  // A scroll's check rolled with real dice, typed in its opened row; for the row named alone, as the list may move.
+  const [check, setCheck] = useState({ name: '', text: '' });
   const placeBar = useRef<HTMLDivElement>(null);
   const dm = kit?.isDm ? kit : undefined;
   const [identifying, setIdentifying] = useState<{ entry: ItemSecretEntry; row: RowRef | null } | null>(null);
@@ -363,6 +369,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     }];
   };
 
+  /** What is typed of the check to read this scroll; nothing without the switch for real dice. */
+  const typesCheck = !!props.realDice && !!live?.items?.table?.atTable;
+  const checkOf = (name: string) => {
+    const text = typesCheck && check.name === name ? check.text : '';
+    return { text, total: typedTotal(text) };
+  };
+
   /** Everything a press does with the row, the first ones as its buttons. The DM's come first: they are what the DM opened it for. */
   const actsOf = (index: number): RowAct[] => {
     if (!live) return [];
@@ -407,7 +420,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
         },
       });
     } });
-    if (quantity >= 1 && scrollSpellOf(row) && table) acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
+    if (quantity >= 1 && scrollSpellOf(row) && table) {
+      const { text, total } = checkOf(name);
+      acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy || (!!text && total === null), run: () => { setCheck({ name: '', text: '' }); table.read(index, name, ...(total !== null ? [{ total }] : [])); } });
+    }
     if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
     if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
     const thrown = onAttack && thrownOf(index);
@@ -482,6 +498,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       const bonus = /\s*[+-]\s*\d+$/.exec(damage ?? '')?.[0] ?? '';
       if (damage) out.push({ icon: <Sword aria-hidden="true" />, label: 'Damage', value: factDice(damage, fact?.damageType) });
       if (weapon.versatile) out.push({ icon: <Hand aria-hidden="true" />, label: 'Versatile', value: factDice(`${weapon.versatile}${bonus}`, fact?.damageType) });
+      // Also for a weapon still in the pack: the Attacks list shows only those in hand.
+      if (weapon.properties.length) out.push({ icon: <Info aria-hidden="true" />, label: 'Properties', value: weapon.properties.join(', ') });
     } else if (fact && /^AC | AC$/.test(fact.text)) {
       out.push({ icon: <ShieldHalf aria-hidden="true" />, label: 'Armor Class', value: fact.text.replace(/^AC | AC$/g, '') });
     }
@@ -502,6 +520,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     // A quantity nothing changes is a fact like any other.
     const quantity = row.quantity ?? 1;
     if (!counts(group, index) && !live?.setItemQuantity && quantity !== 1) out.push({ icon: <Hash aria-hidden="true" />, label: 'Quantity', value: quantity });
+    if (link?.requiresAttunement && link.attunementNote) out.push({ icon: <Info aria-hidden="true" />, label: 'Attunement', value: `Requires attunement ${link.attunementNote}.` });
     if (row.requiresAttunement || row.attuned) out.push({ icon: <FlameKindling aria-hidden="true" />, label: row.attuned ? 'Unattune' : 'Attune', value: 'Takes a short rest.' });
     return out;
   };
@@ -519,7 +538,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
     const spent = row.ammoSpent ?? 0;
     const ammo = items && (ammoKindOf(row) || spent > 0);
     const scales = !!live && !!charges && !!row.useRoll && !!row.useRollPerCharge;
-    const spells = table ? itemSpellsOf(row)?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
+    const itemSpells = live ? itemSpellsOf(row) : undefined;
+    const spells = table ? itemSpells?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
     const max = chargesOf(row);
     const left = max ? max.max - max.used : 0;
     const { spots, current } = spotsOf(inventory, index, linked, attacks);
@@ -571,6 +591,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
           ))}
         </ul>
       ),
+      // What the die below casts and the DC to save against it: its Cast rows are left out.
+      scales && !spells.length && itemSpells?.saveDc !== undefined && (
+        <Hint key="scales-save">
+          {itemSpells.spells.map((spell) => <Fragment key={spell.name}><span className="whitespace-nowrap"><CastSymbol name={spell.name} className={cn('mr-1 inline-block size-4', ICON_ON_CAPS_16)} />{spell.name}</span>, </Fragment>)}
+          save <DcPart save dc={itemSpells.saveDc} />.
+        </Hint>
+      ),
       scales && <ChargeSpend key="scales" item={row} index={index} charges={charges!} live={live!} />,
       areaCampaign && makesArea(name) && <div key="area" className="empty:hidden"><PlaceItemArea name={name} symbol={carriedSymbol(row, link)} /></div>,
     ].filter(Boolean);
@@ -587,6 +614,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; k
       ...pressed,
       // The link's own box is lower than the words around it: the margin keeps its ink off what follows.
       live && charges && !scales && <div key="charges-hint" className="mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
+      scroll && typesCheck && <HandRollField key="scroll-check" label={`Check to read ${name}, rolled by hand`} placeholder="Total" maxLength={3} value={checkOf(name).text}
+        onChange={(text) => setCheck({ name, text })} onEnter={() => { const act = acts.find((a) => a.id === 'read'); if (act && !act.disabled) act.run(); }}
+        hint={checkOf(name).text && checkOf(name).total === null ? 'A whole number, -20 to 99.' : 'Real dice? Type the total with your bonus.'} />,
       scroll && <Hint key="scroll">{table ? 'A spell above the highest slot takes an ability check, and a failed one loses the scroll.' : campaignId ? 'Read it at the table.' : 'Whether you can read it is up to the table.'}</Hint>,
       ammo && spent > 0 && <Hint key="ammo">{`${spent} spent, ${Math.floor(spent / 2)} to recover.`}{table?.noSearch ? ` ${table.noSearch}` : ''}</Hint>,
       ammo && !spent && table && <Hint key="ammo-none">Nothing spent to recover yet.</Hint>,

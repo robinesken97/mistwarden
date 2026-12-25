@@ -15,8 +15,8 @@
  */
 
 import {
-  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, hasSpellcastingFeature, sheetClassLevels, spellcastingAbilityKey, spellcastingAbilityModifier,
-  type AbilityKey, type ClassLevel, type FifthEditionAbilityName,
+  ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, castsNotYet, sheetClassLevels, spellcastingAbilityKey, spellcastingAbilityModifier,
+  type AbilityKey, type FifthEditionAbilityName,
 } from './fifthEdition';
 import { innateSpells } from './effects/innate';
 import { resolveMapping } from './effects/resync';
@@ -27,13 +27,6 @@ import { collectSheetFeatures } from '../featureEntries';
 const CLASS_ABILITY: Record<string, AbilityKey> = {
   cleric: 'wis', druid: 'wis', ranger: 'wis', wizard: 'int', bard: 'cha', paladin: 'cha', sorcerer: 'cha', warlock: 'cha',
 };
-
-/** SRD 5.1, their tables: no spell slot at 1st level. */
-const FROM_SECOND_LEVEL: ReadonlySet<string> = new Set(['paladin', 'ranger']);
-/** Whether a class has no spells yet at its level: by the caster kind the sheet keeps for it (a `half-up` class casts from its 1st), else by its name. */
-const tooEarly = ({ name, level, casting }: ClassLevel): boolean => (casting
-  ? casting.casterKind !== 'pact' && !hasSpellcastingFeature({ kind: casting.casterKind, level }, '2014')
-  : level < 2 && FROM_SECOND_LEVEL.has(lower(name)));
 
 /** What a spell says of its ability: a row of `spellcasting.spells`, an innate spell, or nothing (a cantrip kept by name). */
 export interface AbilitySpell {
@@ -74,7 +67,7 @@ export function castingClasses(data: unknown): CastingClass[] {
   const casting = rec(rec(data).spellcasting);
   const rows = list(casting.spells).map(rec);
   return sheetClassLevels(data).flatMap((c) => {
-    if (tooEarly(c)) return [];
+    if (castsNotYet(c)) return [];
     const { name } = c;
     const said = rows.find((r) => same(r.class, name) && isKey(r.ability))?.ability as AbilityKey | undefined;
     const ability = (same(casting.class, name) ? sheetSpellAbility(data) : undefined) ?? keyOf(c.casting?.spellcastingAbility) ?? classSpellAbility(name) ?? said;
@@ -85,7 +78,7 @@ export function castingClasses(data: unknown): CastingClass[] {
 /** Whether the sheet names a class that does not cast yet, beside exactly one that does (`casting`). */
 function namesEarly(data: unknown, casting: readonly CastingClass[]): boolean {
   const named = rec(rec(data).spellcasting).class;
-  return casting.length === 1 && sheetClassLevels(data).some((c) => same(c.name, named) && tooEarly(c));
+  return casting.length === 1 && sheetClassLevels(data).some((c) => same(c.name, named) && castsNotYet(c));
 }
 
 /** The class a choice's key names, as the sheet has it: the class itself, or the one with that subclass. */

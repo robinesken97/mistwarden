@@ -2,15 +2,18 @@
 /**
  * The ids of requests that got no answer (combat.request, feature.heal, item.use). The same again goes with its id, so the
  * server gives its first answer and nothing counts twice. Kept here and not in a component, so closing a row or changing the
- * tab loses none. An id ends when the server forgets it (backend services/answeredOnce.ts), and with the turn: the same
+ * tab loses none. An id ends a minute before the server forgets it (backend services/answeredOnce.ts), and with the turn: the same
  * press on a later turn is a new one.
  */
 
 import { useGameStore } from '@/stores/gameStore';
 import { randomId } from '@/utils/uuid';
 
-/** As long as the server keeps an answer, from when the request was first sent. */
-const KEPT_MS = 10 * 60 * 1000;
+/** From when the request was first sent: a minute less than the server keeps an answer, so that none sent at the last moment counts anew. */
+const KEPT_MS = 9 * 60 * 1000;
+
+/** Said where the server answered from memory (`repeated`): nothing was done now. The next press is a new use. */
+export const EARLIER_COUNTED = 'Your earlier use counted';
 
 interface Kept { id: string; /** Who does what, as `by` names it. */ by: string; at: number }
 const kept = new Map<string, Kept>();

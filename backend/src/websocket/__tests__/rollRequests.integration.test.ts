@@ -11,7 +11,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { FACE_REFUSAL } from '../../services/combatEvents';
+import { FACE_REFUSAL } from '../../services/typedRolls';
 import * as dice from '../../services/dice';
 import { clearRollRequests, NOT_ASKED, OPEN_REQUESTS_MAX, openRollRequests, REQUEST_TTL_MS, type CheckState } from '../../services/rollRequests';
 

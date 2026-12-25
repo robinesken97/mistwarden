@@ -32,6 +32,7 @@ import {
   nextRound,
   endTurn,
   endCombat,
+  forgetSocketOrders,
   type InitiativeActor,
   type InitiativeOutcome,
   type Recipient,
@@ -39,6 +40,7 @@ import {
 import { markLairAction, setInLair } from '../../services/lairTurn';
 import { stateRequestAllowed, withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
+import { TypedRollSchema } from '../../validators/typedRoll';
 import { InitiativeEndTurnSchema, InitiativeLairSetSchema, InitiativeLairUseSchema, InitiativePassSchema, InitiativeRollGroupSchema, InitiativeStartSchema } from '../../validators/initiative';
 
 // Routes and tests import the senders from here.
@@ -47,6 +49,8 @@ export { sendInitiativeState, resendInitiativeState, resendInitiative } from '..
 export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSocket): void {
   /** The socket as the operations' actor, read once the handler has checked it. */
   const actor = (): InitiativeActor => ({ campaignId: socket.campaignId!, userId: socket.userId!, role: socket.role });
+
+  socket.on('disconnect', () => forgetSocketOrders(socket.id));
 
   /** An operation's refusal goes to this socket as `error`. */
   function answer(outcome: InitiativeOutcome) {
@@ -107,10 +111,13 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
    * of, not a way to insert yourself into one. Everything else about initiative
    * (who is in it, the order, whose turn it is) stays GM-only.
    *
+   * `typed` ({ total, natural? }) is the total rolled with real dice, for a
+   * combatant that has no value yet, under the same checks.
+   *
    * This check is the real boundary: the tracker and the map menu only decide
    * whether to *offer* the control, and neither is trustworthy on its own.
    */
-  socket.on('initiative.roll', async (data: { tokenId: string; mapId: string; expression?: unknown; characterName?: string }) => {
+  socket.on('initiative.roll', async (data: { tokenId: string; mapId: string; expression?: unknown; characterName?: string; typed?: unknown }) => {
     // `characterName` is what older clients sent along; the server names the token itself now.
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Not authenticated to a campaign' }); return; }
@@ -132,7 +139,9 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       // A player's roll is checked where the roll has read the token and the
       // order, before anything else is awaited (rollInitiative).
       const campaignId = socket.campaignId;
-      answer(await rollInitiative(io, actor(), data, (token, existingIndex, state) => {
+      const typed = TypedRollSchema.optional().safeParse(data?.typed);
+      if (!typed.success) { socket.emit('error', { message: typed.error.issues[0]?.message ?? 'That total is not valid' }); return; }
+      answer(await rollInitiative(io, actor(), { ...data, typed: typed.data }, (token, existingIndex, state) => {
         // Authorize. `controlledBy` is the same ownership field that decides who
         // may move a token (see handlers/tokens.ts), so a player can roll for
         // exactly the tokens they can already move.
@@ -157,6 +166,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         if (playerHasRolled(campaignId, token.id)) {
           return 'You have rolled initiative for this fight already. Ask your DM to change it.';
         }
+        if (typed.data && state.combatants[existingIndex].initiative !== null) return 'That combatant has an initiative already. Ask your DM to change it.';
         markPlayerRolled(campaignId, token.id);
         return null;
       }));

@@ -53,6 +53,8 @@ import { formOfToken } from '../utils/creatureState';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
 import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller, type NamedTo } from './dice';
 import { firstDieIs } from '../utils/foretold';
+import type { TypedRoll } from '../validators/typedRoll';
+import { typedExpression, typedWords } from './typedRolls';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
 import { clearEffectConditions, ENDED_ROW_SELECT, type EndedRow } from './effectConditions';
@@ -534,7 +536,7 @@ export async function rollRowSave(
   io: Server, campaignId: string, row: Pick<ActiveEffect, 'targetCharacterId' | 'targetTokenId' | 'hidden'>, ability: AbilityKey, effectName: string, dc: number | null, cover?: { label: string; amount: number },
   /**
    * A combat event's save (services/combatEvents.ts): `roller` rolls it in place of the current GM (the
-   * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), `combat` stores it
+   * creature's player), `face` is a d20 they rolled at the table (the bonus is added here), `typed` the whole total they rolled there, `combat` stores it
    * with its event and sends it as that says, and `disadvantage` names what gives this save disadvantage (Heightened
    * Spell), weighed with the creature's own advantage and disadvantage. `keptTo`: a zone's save of a creature some player
    * is not sent (areaZones.ts zoneDamage): secret, made as this player's, or the GM's alone where null. `audience`: the
@@ -542,7 +544,7 @@ export async function rollRowSave(
    * player rolls it) as they read the zone's damage; a plain creature's or an NPC sheet's save stays the GM's.
    * `tags`: what the save is against (saveTags).
    */
-  asked?: { roller?: DiceRoller; face?: number; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags },
+  asked?: { roller?: DiceRoller; face?: number; typed?: TypedRoll; combat?: CombatRoll; disadvantage?: string; /** What gives this save advantage (Turn Resistance); never named in the roll. */ advantage?: string; keptTo?: DiceRoller | null; audience?: RollAudience; /** Who reads the creature's name on a save everybody is sent (forcedMove.ts sightNamed). */ namedTo?: NamedTo; tags?: SaveTags },
 ): Promise<{ total: number | null; passed: boolean | null; named: string[]; rollId?: string; face?: number | null; /** Whether the roll was posted secret; absent where none was rolled (a condition decided). */ secret?: boolean; /** The stat block traits its mode counted (SaveRoller): for the GMs alone. */ traits?: string[]; /** Those whose advantage was not rolled: the d20 was made at the table (`face`). For the GMs alone. */ traitsNotRolled?: string[] } | null> {
   const rollerWith = (hiddenToo: boolean) => saveRoller(campaignId, row, ability, [...(asked?.disadvantage ? [{ label: asked.disadvantage, effect: 'dis' as const }] : []), ...(asked?.advantage ? [{ label: asked.advantage, effect: 'adv' as const }] : [])], hiddenToo, asked?.tags);
   let roller = await rollerWith(true);
@@ -568,22 +570,24 @@ export async function rollRowSave(
   if (roller.mode.autoSuccess) return { total: null, passed: true, named };
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { playersSeeTargetNumbers: true } });
   if (!campaign) return null;
+  const { typed } = asked ?? {};
+  const atTable = asked?.face !== undefined || typed !== undefined;
   // A d20 rolled at the table is the kept one already: advantage and disadvantage were the player's to roll.
-  const d20 = asked?.face !== undefined ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  const d20 = atTable ? '1d20' : roller.mode.mode === 'advantage' ? '2d20kh1' : roller.mode.mode === 'disadvantage' ? '2d20kl1' : '1d20';
   // A trait is named only where the roll reaches the GMs alone: a stat block is never sent to a player, nor its controller.
   const byTrait = secret && by.role === 'GM' && !audience && !asked?.combat && roller.traits.length > 0 ? `: ${roller.traits.join(', ')}` : '';
   // The DC is named in the label only where the roll reaches the GMs alone, or the campaign shows players the target
   // numbers (playersSeeTargetNumbers): the label goes to every member the roll goes to.
   const dcText = dc === null ? 'the spell save DC' : (secret && by.role === 'GM' && !audience) || campaign.playersSeeTargetNumbers ? `DC ${dc}` : 'the save DC';
   // Its reroll rules, where `by` may use them: a roll for another player's character is made plainly, never refused. A d20 rolled at the table stands.
-  const ownRules = roller.characterId !== undefined && asked?.face === undefined && !(await spendRefusal(by, roller.characterId, 'reroll rules'));
+  const ownRules = roller.characterId !== undefined && !atTable && !(await spendRefusal(by, roller.characterId, 'reroll rules'));
   // A character's public save (a running effect's, an affliction's) names it to nobody its token keeps its name from; a combat event says so itself.
   const namedTo = asked?.namedTo ?? (row.targetCharacterId && !secret && !asked?.combat ? await sheetNamedTo(campaignId, row.targetCharacterId) : undefined);
   const rolled = await rollForMember(io, by, {
     // Cover from an area's origin adds to the save (areaZones.ts coverFromArea), named in the purpose.
-    expression: `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
+    expression: typed ? typedExpression(typed) : `${d20}${roller.dice}${formatModifier(roller.bonus + roller.mode.modifier + (cover?.amount ?? 0))}`,
     characterName: roller.characterName,
-    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${cover ? ` (${cover.label})` : ''}${roller.mode.mode === 'advantage' ? ` (Advantage${byTrait})` : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}`,
+    purpose: `${ABILITY_LABELS[ability]} Save (${effectName})${cover ? ` (${cover.label})` : ''}${roller.mode.mode === 'advantage' ? ` (Advantage${byTrait})` : roller.mode.mode === 'disadvantage' ? ' (Disadvantage)' : ''}${typed ? typedWords(typed) : ''}`,
     kind: 'save',
     label: `${effectName} · ${dcText}`,
     ...(roller.tokenId && { tokenId: roller.tokenId, mapId: roller.mapId }),
@@ -592,7 +596,7 @@ export async function rollRowSave(
     ...(secret && { secret: true }),
   }, undefined, asked?.face !== undefined ? firstDieIs(asked.face) : undefined, asked?.combat, audience, undefined, namedTo);
   if (!rolled.ok) return null;
-  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: keptD20(rolled.roll.breakdown), secret: rolled.roll.secret, ...(asked?.face === undefined ? { traits: roller.traits } : { traitsNotRolled: roller.traits }) };
+  return { total: rolled.roll.result, passed: dc === null ? null : rolled.roll.result >= dc, named, rollId: rolled.roll.id, face: typed ? typed.natural ?? null : keptD20(rolled.roll.breakdown), secret: rolled.roll.secret, ...(!atTable ? { traits: roller.traits } : { traitsNotRolled: roller.traits }) };
 }
 
 /**

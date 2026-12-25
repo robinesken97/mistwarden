@@ -33,7 +33,7 @@ import type { AskedCheck, CheckAnswer, CheckClose, CheckRequest } from '../valid
 import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
 import { bestEffort, campaignSockets, stillInCampaign } from '../websocket/utils';
-import { FACE_REFUSAL } from './combatEvents';
+import { typedRefusal } from './typedRolls';
 import { rollForMember } from './dice';
 import { effectsOn, saveRoller, skillCheck } from './effectClock';
 import { seenBy, type Seen } from './effects';
@@ -41,7 +41,7 @@ import { playersAmong } from './permissions';
 import { sheetReadByAll } from './sheetHp';
 import { fifthBlock, listedSkill, sheetHas } from './stealth';
 import { formOf, formViewOf } from './transform';
-import { campaignSettings, type EconomyActor, type Outcome } from './turnEconomy';
+import type { EconomyActor, Outcome } from './turnEconomy';
 
 const refuse = (error: string) => ({ ok: false as const, error });
 
@@ -275,7 +275,8 @@ export const NOT_ASKED = 'No check is asked of that creature of yours now';
 export async function answerCheck(io: Server, actor: EconomyActor, data: CheckAnswer): Promise<Outcome<CheckResultSent>> {
   const gm = actor.role === 'GM';
   if (data.bonus !== undefined && !gm) return refuse('Only the DM can give the bonus');
-  if (data.face !== undefined && (await campaignSettings(actor.campaignId)).automation.dice !== 'table') return refuse(FACE_REFUSAL);
+  const inApp = data.face !== undefined ? await typedRefusal(actor.campaignId) : null;
+  if (inApp) return refuse(inApp);
   const held = campaignRequests(actor.campaignId).find((r) => r.id === data.requestId);
   // Read for the whole request, or for the ids given where there is none, never by whether the creature named is among
   // those asked: how long a refusal takes says no more than its words.

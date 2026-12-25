@@ -49,7 +49,7 @@ const held = (stage: 'resolved' | 'applied', status: 'proposed' | 'applied') => 
 });
 
 const show = (ui: React.ReactNode) => render(<QueryClientProvider client={new QueryClient()}><ToastProvider><TableNoticeHost />{ui}</ToastProvider></QueryClientProvider>);
-const player = (automation: CampaignAutomation = {}, onRefused?: (e: string) => void) => show(<CombatSavePrompts socket={socket} automation={automation} onRefused={onRefused} />);
+const player = (automation: CampaignAutomation = {}, onRefused?: (e: string) => void, realDice?: boolean) => show(<CombatSavePrompts socket={socket} automation={automation} onRefused={onRefused} realDice={realDice} />);
 const gm = (automation: CampaignAutomation = {}) => show(<GmCombatCards socket={socket} automation={automation} />);
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 
@@ -108,6 +108,21 @@ describe('the player\'s save prompt', () => {
     await userEvent.clear(field);
     await userEvent.type(field, '17{Enter}');
     expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'face', face: 17 });
+  });
+
+  it('takes the whole total with the sheet\'s switch for real dice, only where the table rolls them', async () => {
+    store().promptArrived(PROMPT);
+    const { unmount } = player({ dice: 'app' }, undefined, true);
+    expect(screen.queryByRole('textbox')).toBeNull();
+    unmount();
+    player({ dice: 'table' }, undefined, true);
+    const field = screen.getByRole('textbox', { name: 'Total rolled by hand' });
+    await userEvent.type(field, '-21');
+    expect(button('Roll save')).toBeDisabled();
+    await userEvent.clear(field);
+    await userEvent.type(field, '23');
+    await userEvent.click(button('Save with 23'));
+    expect(socket.answerSave).toHaveBeenCalledExactlyOnceWith({ eventId: 'e1', tokenId: 'orc', choice: 'typed', total: 23 });
   });
 
   it('a choice of ability starts on the best bonus and sends the picked one', async () => {

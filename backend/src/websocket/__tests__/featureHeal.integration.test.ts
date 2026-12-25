@@ -149,7 +149,8 @@ describe('Lay on Hands', () => {
   it('spends and heals once for one request id, also at the same moment, and two at once never spend a point twice', async () => {
     const requestId = randomUUID();
     const answers = await Promise.all([1, 2, 3].map(() => use([{ tokenId: 'finn', points: 5 }], { requestId })));
-    expect(new Set(answers.map((a) => JSON.stringify(a))).size).toBe(1);
+    expect(answers.map((a) => (a as { repeated?: true }).repeated)).toEqual([undefined, true, true]);
+    expect(new Set(answers.map((a) => JSON.stringify({ ...a, repeated: undefined }))).size).toBe(1);
     expect(await poolUsed()).toBe(5);
     expect((await read(friendId)).hp.current).toBe(10);
     const both = await Promise.all([1, 2].map(() => use([{ tokenId: 'finn', points: 20 }])));

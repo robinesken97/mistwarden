@@ -252,6 +252,19 @@ export function startTurn(state: CombatState): CombatState {
   return state;
 }
 
+/**
+ * A turn's id as a player is told it, `sent` saying which combatants their order lists: a hidden one's turn goes by the first
+ * of the hidden turns in a row that it belongs to, so their copy does not say that the turn passed from one to the next. A
+ * new round is told, and begins a new id.
+ */
+export function toldTurnId(state: CombatState, turnId: string, sent: (tokenId: string) => boolean): string {
+  const turns = turnsOf(state);
+  let at = turns.findIndex((t) => t.turnId === turnId);
+  if (at < 0 || sent(turns[at].tokenId)) return turnId;
+  while (at > 0 && !sent(turns[at - 1].tokenId) && turns[at - 1].round === turns[at].round) at -= 1;
+  return turns[at].turnId;
+}
+
 /** The id a request to pass the turn must name: the stop's while the turn is held at count 20, else the turn's. */
 export const turnIdNow = (state: Pick<CombatState, 'turnId' | 'lairStop'>): string | undefined => state.lairStop?.turnId ?? state.turnId;
 
@@ -807,7 +820,7 @@ export function projectCombatState(
     active: state.active, round: state.round, currentTokenId, combatants,
     ...(deathSaveRolled && currentTokenId && { deathSaveRolled: true }),
     ...(state.active && deathSavesOwed.length > 0 && { deathSavesOwed: [...deathSavesOwed] }),
-    ...(state.active && state.turnId && { turnId: isGM ? turnIdNow(state) : state.turnId }),
+    ...(state.active && state.turnId && { turnId: isGM ? turnIdNow(state) : toldTurnId(state, state.turnId, (tokenId) => tokens.has(tokenId)) }),
     ...(isGM && state.lairs && { lairs: state.lairs }),
     ...(isGM && state.active && state.lairStop && { lairStop: { ...state.lairStop, ...(state.turnId && { ofTurn: state.turnId }) } }),
   };

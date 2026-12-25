@@ -104,6 +104,8 @@ export interface LibraryClass {
 
 export interface LibrarySubclass {
   name: string;
+  /** The class it belongs to, as the library's rows say it: two classes may have a subclass of one name. */
+  className?: string;
   source: string;
   progression: SubclassProgression;
   featureTexts?: Record<string, string> | null;
@@ -138,7 +140,7 @@ export interface LevelUpChoices {
   classes?: FifthEditionClassLevel[];
   /** Every class the character has, for the spell slots of a multiclass; the levelled one may be left out. */
   library?: LibraryClass[];
-  /** The subclasses the character has, for their casting (a third caster beyond the level it was chosen at, or beside another class); the library's rows by name. */
+  /** The subclasses the character has, for their features beyond the level each was chosen at and their casting (a third caster, also beside another class); the library's rows by name. */
   subclasses?: LibrarySubclass[];
   /** When, for the entry; now by default. */
   at?: Date;
@@ -278,6 +280,17 @@ export function withSubclassCasting(cls: LibraryClass, subclass?: LibrarySubclas
       levels: cls.progression.levels.map((row, i) => ({ ...row, ...casting.levels?.[i] })),
     },
   };
+}
+
+/** The row of a class's subclass by its name, never another class's of the same name. */
+const subclassRow = (rows: readonly LibrarySubclass[] | undefined, className: string, name: string | undefined): LibrarySubclass | undefined =>
+  (name ? rows?.find((s) => sameName(s.name, name) && (!s.className || sameName(s.className, className))) : undefined);
+
+/** The choices with the subclass the levelled class has already, by its row in `subclasses`, where none is chosen now: its features come at later levels too. */
+function withHeldSubclass(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LevelUpChoices {
+  const held = choices.subclass ? undefined : sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
+  const subclass = subclassRow(choices.subclasses, choices.cls.name, held);
+  return subclass ? { ...choices, subclass } : choices;
 }
 
 /**
@@ -489,7 +502,8 @@ export function offerLine(feature: string, pick: { count: number; level: number;
  * instance's mappings before the SRD table. The level-up gives the cantrips
  * itself; the spell step offers the picks.
  */
-export function learnOffers(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LearnOffer[] {
+export function learnOffers(sheet: FifthEditionCharacterData, chosen: LevelUpChoices): LearnOffer[] {
+  const choices = withHeldSubclass(sheet, chosen);
   const { cls } = choices;
   const held = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, cls.name));
   const gained = gainedFeatures(choices, previewWith(sheet, cls, choices, takenOptional(sheet, choices)), held?.name ?? cls.name, !!held?.subclass);
@@ -582,14 +596,14 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
 }
 
 /** prepareLevelUp, and the choices this level's features offer for proficiencies and expertise (profGrants.ts), with what `choices.grantPicks` chose. */
-export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choices: LevelUpChoices): { entry: PendingLevelUp; offers: GrantOffer[] } {
+export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, chosen: LevelUpChoices): { entry: PendingLevelUp; offers: GrantOffer[] } {
+  if (stored.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
+  const choices = withHeldSubclass(stored, chosen);
   // The optional features taken; a feature one replaces is gone before anything is worked out.
   const optional = takenOptional(stored, choices);
   const { sheet, removed } = withoutReplaced(stored, choices.cls.name, optional);
-  if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
   // A subclass that casts where its class does not (a third caster) makes the class a caster: the one chosen now, or the one the sheet has.
-  const heldSubclass = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
-  const cls = withSubclassCasting(choices.cls, choices.subclass ?? (choices.subclasses ?? []).find((s) => heldSubclass && sameName(s.name, heldSubclass)));
+  const cls = withSubclassCasting(choices.cls, choices.subclass);
   const prog = cls.progression;
   const preview = previewWith(sheet, cls, choices, optional);
   const out: FifthEditionCharacterData = { ...sheet, level: preview.level, proficiencyBonus: proficiencyBonusForLevel(preview.level) };
@@ -622,8 +636,9 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
   // One replaced at this level raises nothing: its replacement, not on the sheet yet, says so.
   const instead = optional.flatMap(({ name, replaces }) => (replaces ? [{ name, description: '', replaces, origin: { kind: 'class' as const, owner: levelled.name, level: preview.classLevel } }] : []));
   const taken = instead.length > 0 ? { ...out, featuresAndTraits: [...(out.featuresAndTraits ?? []), ...instead] } : out;
+  const [modsNow, modsBefore] = [sheetModifiers(taken), sheetModifiers(sheet)];
   const featureRaises = (Object.keys(ABILITY_LABELS) as AbilityKey[]).flatMap((key) => {
-    const gain = abilityScoreBonus(taken, key) - abilityScoreBonus(sheet, key);
+    const gain = abilityScoreBonus(taken, key, modsNow) - abilityScoreBonus(sheet, key, modsBefore);
     return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain] as const] : [];
   });
   if (featureRaises.length > 0) {
@@ -705,7 +720,7 @@ export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choi
     if (sameName(name, cls.name)) return prog;
     const other = library.find((c) => sameName(c.name, name));
     const subclassName = out.classes?.find((c) => sameName(c.name, name))?.subclass;
-    return other && withSubclassCasting(other, (choices.subclasses ?? []).find((s) => subclassName && sameName(s.name, subclassName))).progression;
+    return other && withSubclassCasting(other, subclassRow(choices.subclasses, name, subclassName)).progression;
   };
   // How each class casts by its row, for the readers of the sheet; a class the library does not know keeps what it has.
   out.classes = out.classes.map((c) => { const row = progressionOf(c.name); return row ? withClassCasting(c, row) : c; });

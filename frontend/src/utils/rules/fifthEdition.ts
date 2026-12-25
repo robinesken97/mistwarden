@@ -1728,15 +1728,16 @@ export function withOneBodyArmor<T>(before: unknown, after: T): T {
   return { ...after, inventory: rows.map((raw, i) => (worn.includes(i) && i !== keep ? takenOffRow(recOf(raw)) : raw)) } as T;
 }
 
-/** Class names on the sheet: the class levels where it keeps them, else its class line. */
+/** Class names on the sheet: the class levels where it keeps them, else those its class line names with their levels ("Fighter 3 / Rogue 2"), else the whole line. */
 function classNames(data: unknown): string[] {
   const sheet = recOf(data);
   const classes = Array.isArray(sheet.classes) ? sheet.classes.map((c) => recOf(c).name).filter((n): n is string => typeof n === 'string') : [];
-  const names = classes.length > 0 ? classes : typeof sheet.class === 'string' ? [sheet.class] : [];
+  const line = classes.length > 0 ? [] : sheetClassLevels(data).map((c) => c.name);
+  const names = classes.length > 0 ? classes : line.length > 0 ? line : typeof sheet.class === 'string' ? [sheet.class] : [];
   return names.map((n) => n.trim().toLowerCase());
 }
 
-/** Whether the sheet has a class, by name, at any level: a class level or the whole class line. */
+/** Whether the sheet has a class, by name, at any level: a class level, or one its class line names. */
 export const sheetHasClass = (data: unknown, className: string): boolean => classNames(data).includes(className.trim().toLowerCase());
 
 /** How many spells a class prepares: `ability`'s modifier plus the class level, or plus half of it rounded down; at least one. */
@@ -1816,6 +1817,14 @@ export function sheetClassLevels(data: unknown): ClassLevel[] {
     return entry.level > 0 ? [entry] : [];
   });
 }
+
+/** SRD 5.1, their tables: no spells at 1st level. */
+const CASTS_FROM_SECOND: ReadonlySet<string> = new Set(['paladin', 'ranger']);
+
+/** Whether a class of the sheet has no spells yet at its level: by the caster kind the sheet keeps for it (a `half-up` class casts from its 1st), else by its name. */
+export const castsNotYet = ({ name, level, casting }: ClassLevel): boolean => (casting
+  ? casting.casterKind !== 'pact' && !hasSpellcastingFeature({ kind: casting.casterKind, level }, '2014')
+  : level < 2 && CASTS_FROM_SECOND.has(name.trim().toLowerCase()));
 
 /** The levels the sheet has in a class, by name; 0 for none. */
 function levelIn(data: unknown, className: string): number {
@@ -2069,7 +2078,7 @@ export function srdArmorByName(name: string): ItemArmor | undefined {
  * SRD 5.1, "Preparing and Casting Spells" in each class: the number of spells
  * a prepared caster may prepare. Cleric and Druid: Wisdom modifier + class
  * level; Wizard: Intelligence modifier + wizard level; Paladin: Charisma
- * modifier + half the paladin level, rounded down. Each "(minimum of one
+ * modifier + half the paladin level, rounded down, from 2nd level. Each "(minimum of one
  * spell)". Domain, oath and other always-prepared spells "don't count against"
  * it, and a cantrip is never prepared. A class with a prepared count of its
  * own (ClassCasting) goes by that, whatever its name.
@@ -2089,6 +2098,9 @@ function preparedRule(c: Pick<ClassLevel, 'name' | 'casting'>): (PreparedRule & 
 
 /** SRD 5.1: these classes know their spells ("Spells Known") and prepare none; the Ranger's SRD text is the same. */
 const KNOWN_CASTERS = ['bard', 'sorcerer', 'warlock', 'ranger'];
+
+/** Whether a class is known to cast: it prepares its spells, knows them, or the sheet keeps how it casts. */
+const casts = (c: Pick<ClassLevel, 'name' | 'casting'>): boolean => !!preparedRule(c) || KNOWN_CASTERS.includes(c.name.toLowerCase()) || (!!c.casting && c.casting.casterKind !== 'none');
 
 /** The maximum of prepared spells as the sheet shows it. */
 export interface PreparedMax {
@@ -2129,10 +2141,10 @@ function preparedByClass(data: unknown, rule: PreparedRule & { name: string }, l
 export function fifthEditionPreparedMax(data: unknown, edition?: string): PreparedMax {
   const sheet = recOf(data);
   const classes = sheetClassLevels(data);
-  const prepared = classes.flatMap((c) => { const rule = preparedRule(c); return rule ? [{ ...c, rule }] : []; });
+  const prepared = classes.flatMap((c) => { const rule = castsNotYet(c) ? undefined : preparedRule(c); return rule ? [{ name: c.name, terms: preparedByClass(data, rule, c.level) }] : []; });
   const known = classes.some((c) => KNOWN_CASTERS.includes(c.name.toLowerCase()));
   const second = edition === '2024';
-  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.rule, c.level))) : null;
+  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => c.terms)) : null;
   const mode: StatMode = sheet.preparedMaxMode === 'manual' || !computed ? 'manual' : 'computed';
   const typed = typeof sheet.preparedMax === 'number' && Number.isFinite(sheet.preparedMax) ? sheet.preparedMax : undefined;
   // SRD 5.1 and 5.2, "Multiclassing", Spellcasting: "for each class individually, as if you were a single-classed member of that class".
@@ -2140,7 +2152,7 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   const byClass = computed && rows.some((r) => typeof r.class === 'string' && r.class.trim())
     ? prepared.map((c) => ({
       name: c.name,
-      max: sum(preparedByClass(data, c.rule, c.level)),
+      max: sum(c.terms),
       prepared: rows.filter((r) => typeof r.class === 'string' && r.class.trim().toLowerCase() === c.name.toLowerCase()
         && countsAsPrepared(r as { level: number; prepared?: boolean; alwaysPrepared?: boolean })).length,
     }))
@@ -2156,14 +2168,15 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
 
 /**
  * Whether a spell of the sheet is one to prepare: by the class its row names, else by the character's classes whose spell list has it
- * (`lists`, the library's), else by all of them. Unclear (one of those knows its spells, or prepares none) is no. In 2024 all prepare.
+ * (`lists`, the library's), else by all of them, those without spells yet aside. Without lists a class that casts nothing is aside too:
+ * a row beside fighter levels is the wizard's. Unclear (one of those knows its spells, or the lists name none of them) is no. In 2024 all prepare.
  */
 export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
   if (edition === '2024') return true;
   const own = rowClass?.trim().toLowerCase();
-  const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data);
+  const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data).filter((c) => !castsNotYet(c));
   const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c.name.toLowerCase()));
-  const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : classes;
+  const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : lists?.length ? classes : classes.filter(casts);
   return from.length > 0 && from.every((c) => !!preparedRule(c));
 }
 
@@ -2173,6 +2186,14 @@ export const countsAsPrepared = (spell: { level: number; prepared?: boolean; alw
 
 /** A spell that is prepared, whether chosen or always. */
 export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean }): boolean => spell.prepared === true || spell.alwaysPrepared === true;
+
+/**
+ * Whether a spell row waits to be prepared before it can be cast: a levelled one, not prepared, of a class that prepares its spells.
+ * One of a class that knows its spells is ready beside a class that prepares (SRD 5.1, "Multiclassing": "for each class individually").
+ */
+export const awaitsPreparing = (
+  data: unknown, spell: { level?: number; class?: string; prepared?: boolean; alwaysPrepared?: boolean }, lists?: readonly string[], edition?: string,
+): boolean => (spell.level ?? 0) > 0 && !isPrepared(spell) && fifthEditionPreparedMax(data, edition).prepares && spellIsToPrepare(data, spell.class, lists, edition);
 
 // ---------------------------------------------------------------------------
 // Spell slots (Mistwarden, 2026-12-12)
