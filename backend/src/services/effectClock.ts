@@ -46,7 +46,7 @@ import { ABILITY_LABELS, conditionsOnRollsMode, exhaustionRuleOf, sheetAbilitySc
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { npcStatValue } from '../utils/rules/effects/npcStat';
 import { collectModifiers, deathSaveBonus, rollDiceExpression, rollDiceTerms, rollReasons, sheetRollReasons } from '../utils/rules/effects/evaluate';
-import { gmRoller, rollForMember, type CombatRoll, type DiceRoller } from './dice';
+import { gmRoller, rollForMember, type CombatRoll, type D20Floor, type DiceRoller } from './dice';
 import { firstDieIs } from '../utils/foretold';
 import { spendRefusal } from '../utils/featureSpend';
 import { keptD20 } from '../utils/rules/combatResolve';
@@ -336,30 +336,33 @@ export async function deathSaveRoller(campaignId: string, character: { id: strin
 /**
  * A skill check a player sends as a d20 with its bonus (a contest, services/turnEconomy.ts), as the table's rules roll it: the
  * dice effects add, and where `conditionsOnRolls` is auto the advantage or disadvantage of conditions, effects, exhaustion
- * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects only the GM knows of do not count.
+ * and load, together with the mode the player picked. Everybody at the table reads the roll, so effects only the GM knows of do not count,
+ * unless `hiddenToo`: a roll the GMs alone read. `floor` is the least its d20 counts as (Reliable Talent), for rollForMember.
  */
-export async function skillCheckExpression(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions'>, skill: string, ability: AbilityKey, expression: string): Promise<string> {
+export async function skillCheck(campaignId: string, token: Pick<Token, 'id' | 'characterId' | 'conditions'>, skill: string, ability: AbilityKey, expression: string, hiddenToo = false): Promise<{ expression: string; floor?: D20Floor }> {
   const [, picked, bonus] = /^\s*(1d20|2d20k[hl]1)(.*)$/i.exec(expression) ?? [];
-  if (!picked) return expression;
+  if (!picked) return { expression };
   const character = token.characterId ? await prisma.character.findFirst({ where: { id: token.characterId, campaignId, gameSystem: 'FIFTH_EDITION' }, select: { data: true } }) : null;
   const sheet = character?.data as { conditions?: unknown; exhaustionLevel?: unknown; inventory?: unknown; stats?: { strength?: { score?: unknown } } } | undefined;
   const [applied, table] = await Promise.all([
-    effectsOn(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, false),
+    effectsOn(campaignId, { targetCharacterId: token.characterId ?? null, targetTokenId: token.id }, hiddenToo),
     prisma.campaign.findUnique({ where: { id: campaignId }, select: { automation: true, rules: true, trackEncumbrance: true } }),
   ]);
   const inForm = sheet && formOf(sheet);
   const mods = collectModifiers({ sheet, applied, mind: inForm?.mind });
   const dice = rollDiceExpression(rollDiceTerms([`skill.${skill}` as StatTarget, `check.${ability}`, 'check.all'], mods, sheet));
-  if (conditionsOnRollsMode(table?.automation) !== 'auto') return `${picked}${dice}${bonus}`;
+  const reasons = sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods);
+  const floor = reasons.filter((r) => r.effect === 'min' && !r.conditional).map((r) => ({ value: r.amount!, reason: r.label })).sort((a, b) => b.value - a.value)[0];
+  if (conditionsOnRollsMode(table?.automation) !== 'auto') return { expression: `${picked}${dice}${bonus}`, floor };
   const conditions = sheet ? sheet.conditions : token.conditions;
   const strength = sheet?.stats?.strength?.score;
   const { mode, modifier } = rollModeFor({
     kind: 'check', ability: abilityName(ability), conditions: Array.isArray(conditions) ? conditions : [], exhaustion: sheet?.exhaustionLevel, exhaustionRule: exhaustionRuleOf(table?.rules),
     chosenMode: /kh/i.test(picked) ? 'advantage' : /kl/i.test(picked) ? 'disadvantage' : 'normal',
     heavyLoad: !!sheet && !inForm && heavyLoad(tableRulesOf(table?.rules), table?.trackEncumbrance !== false, sheet.inventory, typeof strength === 'number' ? sheetAbilityScore(sheet, 'strength', strength) : 0),
-    extra: sheetRollReasons(sheet, { kind: 'check', ability, skill }, mods),
+    extra: reasons,
   });
-  return `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`;
+  return { expression: `${mode === 'advantage' ? '2d20kh1' : mode === 'disadvantage' ? '2d20kl1' : '1d20'}${dice}${bonus}${modifier ? formatModifier(modifier) : ''}`, floor };
 }
 
 /**

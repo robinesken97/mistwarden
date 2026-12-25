@@ -11,7 +11,11 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { toJson } from '../../utils/prisma-json';
-import { clearStealth, NOT_YOURS, type HiddenAgainst } from '../../services/stealth';
+import request from 'supertest';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createTestUser, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import * as stealth from '../../services/stealth';
+import { clearAllStealth, clearStealth, NOT_YOURS, type HiddenAgainst } from '../../services/stealth';
 import { clearState, getState, setState, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(15000);
@@ -126,6 +130,50 @@ describe('stealth.roll', () => {
   });
 });
 
+describe('what only the DM knows of', () => {
+  const spell = { name: 'Pass without Trace', source: { kind: 'spell', name: 'Pass without Trace' } };
+  const onStealth = { kind: 'check', ability: 'dex', skill: 'stealth' };
+  /** +10, a d4 and advantage, hidden from the players. */
+  const hide = (target: object) => prisma.activeEffect.create({ data: {
+    campaignId, ...target, hidden: true,
+    effect: toJson({ ...spell, modifiers: [{ kind: 'bonus', target: 'skill.stealth', amount: 10 }, { kind: 'bonus', target: 'skill.stealth', dice: { count: 1, sides: 4 } }, { kind: 'roll', on: onStealth, mode: 'adv' }] }),
+  } });
+  const rolled = async (socket: ClientSocket, tokenId: string) => (await prisma.diceRoll.findUniqueOrThrow({ where: { id: (await call(socket, 'stealth.roll', { tokenId })).rollId } })).expression;
+  beforeEach(async () => { await prisma.campaign.update({ where: { id: campaignId }, data: { automation: { conditionsOnRolls: 'auto' } } }); });
+  afterEach(async () => { await prisma.activeEffect.deleteMany({ where: { campaignId } }); });
+
+  it('counts in the DM\'s roll: the bonus, the dice and the advantage', async () => {
+    await hide({ targetTokenId: 'goblin' });
+    expect(await rolled(gm, 'goblin')).toBe('2d20kh1+1d4+16');
+  });
+
+  it('is left out of a player\'s own roll, which would tell them', async () => {
+    await hide({ targetCharacterId: charId });
+    expect(await rolled(player, 'brann')).toBe('1d20+5');
+    expect(await rolled(gm, 'brann')).toBe('2d20kh1+1d4+15');
+  });
+});
+
+describe('Reliable Talent', () => {
+  const rogue = (level: number, proficient: boolean) => prisma.character.update({ where: { id: charId }, data: { data: toJson({
+    ...data(9), level, class: 'Rogue', classes: [{ name: 'Rogue', level }], skills: { stealth: { bonus: 9, proficient }, perception: { proficient: true } },
+  }) } });
+  /** The total of Brann's Stealth where every d20 shows 3. */
+  const withThrees = async () => {
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.11);
+    try { return (await call(player, 'stealth.roll', { tokenId: 'brann' })).total; } finally { random.mockRestore(); }
+  };
+
+  it('counts a low d20 as 10 on the proficient Stealth of a rogue of level 11, and only there', async () => {
+    await rogue(11, true);
+    expect(await withThrees()).toBe(19);
+    await rogue(11, false);
+    expect(await withThrees()).toBe(12);
+    await rogue(10, true);
+    expect(await withThrees()).toBe(12);
+  });
+});
+
 describe('stealth.clear and what else ends a total', () => {
   it('the token\'s player clears their own, the DM every one', async () => {
     await call(player, 'stealth.roll', { tokenId: 'brann' });
@@ -160,6 +208,47 @@ describe('stealth.clear and what else ends a total', () => {
   });
 });
 
+describe('a campaign deleted, a server restored', () => {
+  it('a deletion forgets the campaign\'s totals', async () => {
+    const owner = await createTestUser({ email: `stealth-owner-${runId}@test.mistwarden.local`, displayName: 'Stealth owner' });
+    const gone = (await prisma.campaign.create({ data: { name: `Gone ${runId}`, ownerId: owner.id, vibeSettings: {} } })).id;
+    await prisma.campaignMembership.create({ data: { userId: owner.id, campaignId: gone, role: 'GM', characterIds: [] } });
+    const cleared = jest.spyOn(stealth, 'clearStealth');
+    const agent = request.agent(createTestApp());
+    expect((await agent.post('/api/auth/login').send({ email: owner.email, password: TEST_PASSWORD })).status).toBe(200);
+    expect((await agent.delete(`/api/campaigns/${gone}`)).status).toBe(200);
+    expect(cleared).toHaveBeenCalledWith(gone);
+    cleared.mockRestore();
+    await cleanupUsers([owner.id]);
+  });
+
+  it('clearAllStealth, which a restore calls, forgets every total', async () => {
+    await call(gm, 'stealth.roll', { tokenId: 'goblin' });
+    clearAllStealth();
+    expect(await hiding()).toEqual([]);
+  });
+});
+
+describe('the sides', () => {
+  it('a hostile creature with a sheet is an opponent, a neutral bystander none', async () => {
+    const npc = await prisma.character.create({ data: { userId: gmId, campaignId, name: 'Baron', gameSystem: 'FIFTH_EDITION', npc: true, data: toJson(data(30)) } });
+    await place([tokens()[0], tok('baron', { characterId: npc.id }), tok('merchant', { disposition: 'neutral', statBlock: { senses: 'passive Perception 10' } })]);
+    order('brann', 'baron', 'merchant');
+    const { total } = await call(gm, 'stealth.roll', { tokenId: 'baron' });
+    expect((await call(gm, 'stealth.compare')).hidden).toEqual([{
+      tokenId: 'baron', name: 'baron', total, opponents: [{ tokenId: 'brann', name: 'brann', passive: 14, mode: 'normal', notices: false }],
+    }]);
+    expect(await call(gm, 'surprise.suggest')).toEqual({ ok: true, surprised: ['brann'], unknown: [] });
+    await prisma.character.delete({ where: { id: npc.id } });
+  });
+
+  it('an unconscious watcher is suggested as surprised, whoever stands in the open', async () => {
+    await place(tokens().map((t) => (t.id === 'goblin' ? { ...t, conditions: ['unconscious'] } : t)));
+    order('brann', 'goblin');
+    expect(await call(gm, 'surprise.suggest')).toEqual({ ok: true, surprised: ['goblin'], unknown: [] });
+  });
+});
+
 describe('stealth.compare', () => {
   it('sets each hidden token against the other side alone, with the DM\'s modes, and an unknown one as unknown', async () => {
     await hideWell();
@@ -169,7 +258,6 @@ describe('stealth.compare', () => {
       tokenId: 'brann', name: 'brann', total, opponents: [
         { tokenId: 'goblin', name: 'goblin', passive: 14, mode: 'advantage', notices: false },
         { tokenId: 'ooze', name: 'ooze', passive: null, mode: 'normal', notices: null },
-        { tokenId: 'kept', name: 'kept', passive: null, mode: 'normal', notices: null },
       ],
     }]);
   });

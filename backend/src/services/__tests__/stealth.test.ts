@@ -1,7 +1,9 @@
 // Added for Mistwarden on 2026-12-25.
 /** The numbers of hiding and surprise (services/stealth.ts), without a database. */
 
-import { blockPassive, blockStealth, notices, passivePerception, sensesPassive, surprisedOf, type Watcher } from '../stealth';
+import { blockPassive, blockStealth, notices, opposed, passivePerception, sensesPassive, stealthSide, surprisedOf, type Side, type Watcher } from '../stealth';
+import { withD20Floor } from '../dice';
+import { rollDice } from '../../utils/dice-parser';
 import type { Effect } from '../../utils/rules/effects/model';
 import type { Token } from '../../websocket/shared';
 
@@ -18,10 +20,15 @@ const wise = { proficiencyBonus: 2, stats: { wisdom: { score: 15 } }, skills: { 
 
 describe('noticing', () => {
   it('takes a passive Perception above the total: a tie is not noticed, an unknown one stays unknown', () => {
-    expect(notices(14, 13)).toBe(true);
-    expect(notices(13, 13)).toBe(false);
-    expect(notices(12, 13)).toBe(false);
-    expect(notices(null, 1)).toBeNull();
+    expect(notices({ score: 14 }, 13)).toBe(true);
+    expect(notices({ score: 13 }, 13)).toBe(false);
+    expect(notices({ score: 12 }, 13)).toBe(false);
+    expect(notices({ score: null }, 1)).toBeNull();
+  });
+
+  it('never happens while unaware, whatever the score', () => {
+    expect(notices({ score: 30, unaware: true }, 1)).toBe(false);
+    expect(notices({ score: null, unaware: true }, 1)).toBe(false);
   });
 });
 
@@ -92,7 +99,7 @@ describe('passive Perception', () => {
 });
 
 describe('who is surprised', () => {
-  const c = (tokenId: string, side: string, stealth: number | null, passive: number | null, mapId = 'm'): Watcher => ({ tokenId, side, stealth, passive, mapId });
+  const c = (tokenId: string, side: Side, stealth: number | null, score: number | null, mapId = 'm'): Watcher => ({ tokenId, side, stealth, passive: { score }, mapId });
 
   it('a creature that notices no opponent; one of its side may notice', () => {
     expect(surprisedOf([c('a', 'party', 15, 12), c('b', 'party', 18, 12), c('x', 'hostile', null, 15), c('y', 'hostile', null, 16)]))
@@ -112,7 +119,76 @@ describe('who is surprised', () => {
     expect(surprisedOf([c('a', 'party', 15, 1), c('x', 'hostile', 15, 1, 'elsewhere')])).toEqual({ surprised: [], unknown: [] });
   });
 
+  it('an unconscious creature, though its opponents stand in the open', () => {
+    expect(surprisedOf([c('a', 'party', null, 12), { ...c('x', 'hostile', null, null), passive: { score: null, unaware: true } }])).toEqual({ surprised: ['x'], unknown: [] });
+  });
+
+  it('leaves a neutral bystander out: no threat to either side, and none to it', () => {
+    expect(surprisedOf([c('a', 'party', 20, 12), c('x', 'hostile', null, 15), c('n', 'neutral', null, 10)])).toEqual({ surprised: ['x'], unknown: [] });
+    expect(surprisedOf([c('a', 'party', 20, 10), c('n', 'neutral', 20, 10)])).toEqual({ surprised: [], unknown: [] });
+  });
+
   it('both sides at once where both hide', () => {
     expect(surprisedOf([c('a', 'party', 20, 10), c('x', 'hostile', 20, 10)])).toEqual({ surprised: ['a', 'x'], unknown: [] });
+  });
+});
+
+describe('a token\'s side', () => {
+  const side = (t: Partial<Token>, played = false, npc = false) => stealthSide(token({ disposition: null, ...t }), { played, npc });
+
+  it('is the party\'s where a player controls it, whatever else it says', () => {
+    expect(side({ disposition: 'hostile', characterId: 'c' }, true, true)).toBe('party');
+  });
+
+  it('is as its disposition says otherwise: a sheet alone does not make it the party\'s', () => {
+    expect(side({ disposition: 'hostile', characterId: 'c' }, false, true)).toBe('hostile');
+    expect(side({ disposition: 'hostile', type: 'player', characterId: 'c' })).toBe('hostile');
+    expect(side({ disposition: 'friendly' })).toBe('party');
+    expect(side({ disposition: 'neutral', characterId: 'c' })).toBe('neutral');
+  });
+
+  it('with none set: a player character\'s the party\'s, an NPC\'s hostile', () => {
+    expect(side({ type: 'player', characterId: 'c' })).toBe('party');
+    expect(side({ type: 'player', characterId: 'c' }, false, true)).toBe('hostile');
+    expect(side({ type: 'npc' })).toBe('hostile');
+  });
+
+  it('is a threat to the other one alone, a neutral to none', () => {
+    expect(opposed('party', 'hostile')).toBe(true);
+    for (const [a, b] of [['party', 'party'], ['party', 'neutral'], ['neutral', 'hostile'], ['neutral', 'neutral']] as const) expect(opposed(a, b)).toBe(false);
+  });
+});
+
+describe('a creature unaware of its surroundings', () => {
+  const unaware = async (c: Parameters<typeof passivePerception>[0]) => (await passivePerception(c, MANUAL)).unaware;
+
+  it('is unconscious, petrified or at 0 hit points, on a sheet or a token', async () => {
+    for (const condition of ['Unconscious', 'petrified']) {
+      expect(await unaware(block(goblin, { conditions: [condition] }))).toBe(true);
+      expect(await unaware(sheet({ ...wise, conditions: [condition] }))).toBe(true);
+    }
+    expect(await unaware(block(goblin, { hp: { current: 0, max: 7, temp: 0 } }))).toBe(true);
+    expect(await unaware(sheet({ ...wise, hp: { current: 0, maximum: 20, temporary: 0 } }))).toBe(true);
+    expect(await unaware(block(goblin, { conditions: ['stunned'], hp: { current: 1, max: 7, temp: 0 } }))).toBeUndefined();
+    expect(await unaware(sheet(wise))).toBeUndefined();
+  });
+});
+
+describe('the least a d20 counts as', () => {
+  /** d20s that show these faces, in order. */
+  const faces = (...values: number[]) => () => (values.shift()! - 1) / 20 + 0.001;
+  const floor = { value: 10, reason: 'Reliable Talent' };
+
+  it('raises a 9 or lower to 10, and says what the die was', () => {
+    const rolled = withD20Floor(rollDice('1d20+5', faces(3)), floor);
+    expect(rolled).toMatchObject({ total: 15, formula: '10 + 5' });
+    expect(rolled.rolls[0]).toMatchObject({ results: [10], kept: [10], total: 10, rerolls: [{ index: 0, from: 3, to: 10, reason: 'Reliable Talent' }] });
+    for (const face of [10, 17]) expect(withD20Floor(rollDice('1d20+5', faces(face)), floor).total).toBe(face + 5);
+  });
+
+  it('counts on the die that is kept', () => {
+    expect(withD20Floor(rollDice('2d20kh1+5', faces(2, 6)), floor).total).toBe(15);
+    expect(withD20Floor(rollDice('2d20kl1+5', faces(18, 6)), floor)).toMatchObject({ total: 15, rolls: [{ results: [18, 10] }, {}] });
+    expect(withD20Floor(rollDice('2d20kh1+5', faces(2, 16)), floor).total).toBe(21);
   });
 });

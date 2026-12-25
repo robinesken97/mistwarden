@@ -4,15 +4,15 @@
  *
  * - `stealth.roll`: the server rolls a token's Dexterity (Stealth) check and keeps the total. The roll is always secret:
  *   its roller and the GMs read it, nobody else.
- * - `stealth.compare`: each hidden token's total against the passive Perception of every creature of another side
- *   (services/areaZones.ts sideOf) on the map shown. A tie is not noticed.
+ * - `stealth.compare`: each hidden token's total against the passive Perception of every creature of the other side
+ *   (sidesOf) on the map shown. A tie is not noticed, and an unconscious or petrified creature notices nothing.
  * - `surprise.suggest`: which combatants notice no opponent, for the DM to pass to `initiative.start` as `surprised`.
  *
  * Both comparisons are the DM's alone and only answer: nothing here hides, reveals or marks a token, and no event is sent
  * besides the roll's own.
  *
  * Totals are kept in memory, as open contests are (services/turnEconomy.ts): one a token, the latest roll's. A total goes
- * by `stealth.clear`, with the end of the fight (services/initiative.ts endCombat), and when read once its map is no
+ * by `stealth.clear`, with the end of the fight (services/initiative.ts endCombat), with the campaign or a restore, and when read once its map is no
  * longer the one the table is on or its token is gone.
  *
  * A passive Perception that cannot be read is null, never 10: a sheet with neither a Wisdom score nor a Perception bonus, a
@@ -32,9 +32,9 @@ import { readEffects, type AbilityKey, type Effect, type StatTarget } from '../u
 import type { PerceptionAsk, StealthClear, StealthRoll } from '../validators/stealth';
 import { getState } from '../websocket/initiativeState';
 import type { Token } from '../websocket/shared';
-import { sideOf } from './areaZones';
+import { auraHolderConscious, tokenHolderConscious } from './areaZones';
 import { rolledToken, rollForMember } from './dice';
-import { skillCheckExpression } from './effectClock';
+import { skillCheck } from './effectClock';
 import { inForce } from './effects';
 import { canControlToken } from './permissions';
 import { formCreatureOf, formOf, formViewOf } from './transform';
@@ -43,28 +43,56 @@ import { campaignSettings, surpriseSkipsTurn, type CampaignSettings, type Econom
 const refuse = (error: string) => ({ ok: false as const, error });
 
 export type PerceptionMode = 'normal' | 'advantage' | 'disadvantage';
-/** A passive Perception with its advantage or disadvantage counted; null where it cannot be read. */
-export interface Passive { score: number | null; mode: PerceptionMode }
+/** A passive Perception with its advantage or disadvantage counted; null where it cannot be read. `unaware`: it notices nothing, whatever the score. */
+export interface Passive { score: number | null; mode: PerceptionMode; unaware?: true }
+
+// ── The sides ──
+
+export type Side = 'party' | 'hostile' | 'neutral';
+
+/**
+ * A token's side for hiding and surprise, its own rule beside the auras' (services/areaZones.ts sideOf): the party's where a
+ * player controls it, else as its disposition says. With none set (a player character's token carries none) a player's kind
+ * of token is the party's, unless its sheet is marked an NPC's, and any other creature hostile.
+ */
+export function stealthSide(token: Pick<Token, 'type' | 'disposition'>, by: { played: boolean; npc: boolean }): Side {
+  if (by.played) return 'party';
+  if (token.disposition) return token.disposition === 'friendly' ? 'party' : token.disposition;
+  return token.type === 'player' && !by.npc ? 'party' : 'hostile';
+}
+
+/** Whether two sides are a threat to each other: a neutral creature is none to either. */
+export const opposed = (a: Side, b: Side): boolean => a !== b && a !== 'neutral' && b !== 'neutral';
+
+/** The side of each of these tokens, by id. */
+async function sidesOf(campaignId: string, tokens: readonly Token[]): Promise<Map<string, Side>> {
+  const [players, npcs] = await Promise.all([
+    prisma.campaignMembership.findMany({ where: { campaignId, role: 'PLAYER' }, select: { userId: true } }),
+    prisma.character.findMany({ where: { campaignId, npc: true, id: { in: tokens.flatMap((t) => (t.characterId ? [t.characterId] : [])) } }, select: { id: true } }),
+  ]);
+  const [playing, npc] = [new Set(players.map((p) => p.userId)), new Set(npcs.map((c) => c.id))];
+  return new Map(tokens.map((t) => [t.id, stealthSide(t, { played: !!t.controlledBy && playing.has(t.controlledBy), npc: !!t.characterId && npc.has(t.characterId) })]));
+}
 
 // ── The comparison ──
 
-/** Whether a creature notices a hidden one: only a passive Perception above the total. Null where it is not known. */
-export const notices = (passive: number | null, stealth: number): boolean | null => (passive === null ? null : passive > stealth);
+/** Whether a creature notices a hidden one: only a passive Perception above the total, and never while unaware. Null where it is not known. */
+export const notices = ({ score, unaware }: Pick<Passive, 'score' | 'unaware'>, stealth: number): boolean | null => (unaware ? false : score === null ? null : score > stealth);
 
 /** One creature as the surprise rule reads it: its side, its Stealth total (null: it is not hiding) and its passive Perception. */
-export interface Watcher { tokenId: string; mapId: string; side: string; stealth: number | null; passive: number | null }
+export interface Watcher { tokenId: string; mapId: string; side: Side; stealth: number | null; passive: Pick<Passive, 'score' | 'unaware'> }
 
 /**
- * Who is surprised: a creature with opponents that notices none of them. One that is not hiding is noticed by all. A
+ * Who is surprised: a creature with opponents that notices none of them. One that is not hiding is noticed by all but the unaware. A
  * creature whose opponents all hide and whose passive Perception is unknown is `unknown`. With no opponent there is no
  * threat to miss.
  */
 export function surprisedOf(creatures: readonly Watcher[]): { surprised: string[]; unknown: string[] } {
   const out = { surprised: [] as string[], unknown: [] as string[] };
   for (const c of creatures) {
-    const opponents = creatures.filter((o) => o.mapId === c.mapId && o.side !== c.side);
+    const opponents = creatures.filter((o) => o.mapId === c.mapId && opposed(o.side, c.side));
     if (!opponents.length) continue;
-    const seen = opponents.map((o) => (o.stealth === null ? true : notices(c.passive, o.stealth)));
+    const seen = opponents.map((o) => (o.stealth === null ? !c.passive.unaware : notices(c.passive, o.stealth)));
     if (seen.includes(true)) continue;
     (seen.includes(null) ? out.unknown : out.surprised).push(c.tokenId);
   }
@@ -149,8 +177,17 @@ async function creaturesOf(campaignId: string, tokens: readonly Token[], hiddenT
   }));
 }
 
+/** Whether a creature is unaware of its surroundings (SRD 5.1, Conditions: unconscious, petrified), 0 hit points among them. */
+function isUnaware({ token, character }: Creature): boolean {
+  const sheet = character?.gameSystem === 'FIFTH_EDITION' ? character.data : null;
+  const conditions = sheet ? rec(sheet).conditions : token.conditions;
+  return !(sheet ? auraHolderConscious(sheet) : tokenHolderConscious(token))
+    || (Array.isArray(conditions) && conditions.some((c) => typeof c === 'string' && c.trim().toLowerCase() === 'petrified'));
+}
+
 /** The passive Perception of a creature now. The ±5 of its conditions and effects counts where the campaign counts conditions on rolls; `chosen`, the DM's word, always. */
-export async function passivePerception({ token, character, applied }: Creature, table: CampaignSettings, chosen?: 'advantage' | 'disadvantage'): Promise<Passive> {
+export async function passivePerception(creature: Creature, table: CampaignSettings, chosen?: 'advantage' | 'disadvantage'): Promise<Passive> {
+  const { token, character, applied } = creature;
   const sheet = character?.data;
   const form = character ? formOf(sheet) : null;
   const mods = collectModifiers({ sheet, applied, mind: form?.mind });
@@ -184,7 +221,7 @@ export async function passivePerception({ token, character, applied }: Creature,
     }),
   });
   // SRD 5.1, Passive Checks: advantage adds 5, disadvantage subtracts 5.
-  return { score: score === null ? null : score + modifier + (mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0), mode };
+  return { score: score === null ? null : score + modifier + (mode === 'advantage' ? 5 : mode === 'disadvantage' ? -5 : 0), mode, ...(isUnaware(creature) && { unaware: true as const }) };
 }
 
 /** A creature's Stealth bonus with its effects' numbers, or null where neither its sheet nor its stat block gives one. */
@@ -207,6 +244,11 @@ const totals = new Map<string, Map<string, { mapId: string; total: number }>>();
 /** Forget a campaign's Stealth totals (the end of the fight). */
 export function clearStealth(campaignId: string): void {
   totals.delete(campaignId);
+}
+
+/** Forget every campaign's (a restore replaces them all). */
+export function clearAllStealth(): void {
+  totals.clear();
 }
 
 /** The map the table is on and its tokens, or null for none. */
@@ -245,19 +287,22 @@ export async function rollStealth(io: Server, actor: EconomyActor, data: Stealth
   if (!found.ok) return found;
   const { token, mapId } = found;
   if (token.type === 'object') return refuse('An object does not hide');
-  const [creature] = await creaturesOf(actor.campaignId, [token], false);
+  // The GMs alone read a GM's roll, so what only they know of counts; a player's would tell them of it.
+  const hiddenToo = actor.role === 'GM';
+  const [creature] = await creaturesOf(actor.campaignId, [token], hiddenToo);
   const bonus = (await stealthBonus(creature)) ?? data.bonus ?? null;
   if (bonus === null) return refuse('This creature has no Stealth bonus to read: the DM can give one');
   const d20 = data.mode === 'advantage' ? '2d20kh1' : data.mode === 'disadvantage' ? '2d20kl1' : '1d20';
+  const { expression, floor } = await skillCheck(actor.campaignId, token, 'stealth', 'dex', `${d20}${formatModifier(bonus)}`, hiddenToo);
   const rolled = await rollForMember(io, actor, {
-    expression: await skillCheckExpression(actor.campaignId, token, 'stealth', 'dex', `${d20}${formatModifier(bonus)}`),
+    expression,
     characterName: token.name,
     purpose: 'Stealth',
     kind: 'check',
     tokenId: token.id,
     mapId,
     secret: true,
-  });
+  }, undefined, undefined, undefined, undefined, floor);
   if (!rolled.ok) return refuse(rolled.error);
   const kept = totals.get(actor.campaignId) ?? new Map<string, { mapId: string; total: number }>();
   totals.set(actor.campaignId, kept.set(token.id, { mapId, total: rolled.roll.result }));
@@ -282,8 +327,8 @@ export interface HiddenAgainst {
   tokenId: string;
   name: string;
   total: number;
-  /** `passive` and `notices` are null where the passive Perception is unknown; `mode` is counted in `passive` already. */
-  opponents: Array<{ tokenId: string; name: string; passive: number | null; mode: PerceptionMode; notices: boolean | null }>;
+  /** `passive` is null where it is unknown, and `notices` then too; `mode` is counted in `passive` already. `unaware`: unconscious or petrified, so it notices nothing. */
+  opponents: Array<{ tokenId: string; name: string; passive: number | null; mode: PerceptionMode; unaware?: true; notices: boolean | null }>;
 }
 
 const DM_ONLY = 'Only the DM can compare Stealth and Perception';
@@ -295,7 +340,9 @@ export async function compareStealth(actor: EconomyActor, data: PerceptionAsk): 
   const stands = standing(actor.campaignId, map);
   const creatures = (map?.tokens ?? []).filter((t) => t.type !== 'object');
   const hiding = creatures.filter((t) => stands.has(t.id));
-  const watching = creatures.filter((t) => hiding.some((h) => sideOf(h) !== sideOf(t)));
+  const sides = await sidesOf(actor.campaignId, creatures);
+  const against = (a: Token, b: Token) => opposed(sides.get(a.id)!, sides.get(b.id)!);
+  const watching = creatures.filter((t) => hiding.some((h) => against(h, t)));
   const passives = await passivesOf(actor.campaignId, watching, await campaignSettings(actor.campaignId), data.modes);
   return {
     ok: true,
@@ -303,9 +350,10 @@ export async function compareStealth(actor: EconomyActor, data: PerceptionAsk): 
       tokenId: h.id,
       name: h.name,
       total: stands.get(h.id)!,
-      opponents: watching.filter((t) => sideOf(t) !== sideOf(h)).map((t) => {
-        const { score, mode } = passives.get(t.id)!;
-        return { tokenId: t.id, name: t.name, passive: score, mode, notices: notices(score, stands.get(h.id)!) };
+      opponents: watching.filter((t) => against(h, t)).map((t) => {
+        const passive = passives.get(t.id)!;
+        const { score, mode, unaware } = passive;
+        return { tokenId: t.id, name: t.name, passive: score, mode, ...(unaware && { unaware }), notices: notices(passive, stands.get(h.id)!) };
       }),
     })),
   };
@@ -338,11 +386,12 @@ export async function suggestSurprise(actor: EconomyActor, data: PerceptionAsk):
     const token = byMap.get(mapId)?.get(tokenId);
     return token && token.type !== 'object' ? [{ token, mapId }] : [];
   });
-  const passives = await passivesOf(actor.campaignId, fighting.map((f) => f.token), table, data.modes);
+  const all = fighting.map((f) => f.token);
+  const [passives, sides] = await Promise.all([passivesOf(actor.campaignId, all, table, data.modes), sidesOf(actor.campaignId, all)]);
   return {
     ok: true,
     ...surprisedOf(fighting.map(({ token, mapId }) => ({
-      tokenId: token.id, mapId, side: sideOf(token), stealth: stands.get(token.id) ?? null, passive: passives.get(token.id)!.score,
+      tokenId: token.id, mapId, side: sides.get(token.id)!, stealth: stands.get(token.id) ?? null, passive: passives.get(token.id)!,
     }))),
   };
 }

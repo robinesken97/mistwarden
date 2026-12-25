@@ -2255,9 +2255,7 @@ describe('the Stealth of a hidden creature near the players', () => {
 
   beforeAll(async () => {
     before = getState(campaignId);
-    // With a stat block of its own: a token bound to a sheet is on the party's side (services/areaZones.ts sideOf).
-    const sneaking = tokens().map((t) => (t.id === HIDDEN_TOKEN ? { ...t, characterId: null, statBlock: { skills: { stealth: 6 } } } : t));
-    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(sneaking), lightingEnabled: false, wallSegments: toJson([]) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
     const place = (tokenId: string) => ({ ...before.combatants[0], tokenId, mapId, name: tokenId, characterId: null });
     setState(campaignId, { ...before, combatants: ['pc', 'bob', HIDDEN_TOKEN].map(place) });
     await barrier();
@@ -2286,7 +2284,7 @@ describe('the Stealth of a hidden creature near the players', () => {
     expect(rollsIn('gm').sort()).toEqual(Object.values(made4).sort());
     expect(JSON.stringify(live.gm)).toContain(HIDDEN_TOKEN);
     expect(compared.hidden!.find((h) => h.tokenId === HIDDEN_TOKEN)!.opponents).toEqual([
-      expect.objectContaining({ tokenId: 'pc', passive: 11 }), expect.objectContaining({ tokenId: 'bob', passive: 11 }), expect.objectContaining({ tokenId: 'warden', passive: 11 }),
+      expect.objectContaining({ tokenId: 'pc', passive: 11 }), expect.objectContaining({ tokenId: 'bob', passive: 11 }),
     ]);
     expect(suggested).toMatchObject({ ok: true, unknown: [] });
   });
