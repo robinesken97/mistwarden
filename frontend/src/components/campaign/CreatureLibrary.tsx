@@ -54,7 +54,7 @@ import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/cons
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearch } from './LibraryControls';
 import type { MenuAction } from '@/components/ui/menu';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import NoticeText from '@/components/common/NoticeText';
@@ -485,20 +485,16 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           `contents`, and by the attribute, for assistive technology ── */}
       <div ref={rowsRef} hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* ── Search & Filters ── */}
-      <LibrarySearchRow
+      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
+      <LibrarySearch
         noun="creatures"
         value={searchQuery}
         onChange={setSearchQuery}
-        // No CR to sort by in a system without ratings.
-        lead={creatureModel(campaignSystem) !== 'printed' ? <LibrarySortButton sort={sort} onNext={nextSort} value="CR" /> : undefined}
         // An empty form, in place of a creature's edit form that a wide screen may show under the list.
         add={{ label: 'New creature', buttonRef: formCreateButtonRef, run: (button) => { setEditingCreature(null); setShowCreateForm(true); formOpened(button); } }}
         imports={imports}
-      />
-
-      <LibraryScroll ref={scrollRef}>
-      {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
-      <LibraryFilterRow>
+        filters={
+          <LibraryFilterRow>
           <FilterSelect widest={['CR 1/8', 'CR 30']} short={crFilter ? `CR ${crFilter}` : 'CR'} value={crFilter} onChange={(e) => setCrFilter(e.target.value)} aria-label="Challenge rating">
             <option value="">All CRs</option>
             {CR_OPTIONS.map((cr) => (
@@ -510,7 +506,14 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             {(kinds.includes(typeFilter) || typeFilter === '' ? kinds : [...kinds, typeFilter]).map((k) => <option key={k} value={k}>{k}</option>)}
           </FilterSelect>
           <SourceFilter sources={importedSources} picks={sources} onPicks={setSources} />
-      </LibraryFilterRow>
+          </LibraryFilterRow>
+        }
+      >
+        {/* No CR to sort by in a system without ratings. */}
+        {creatureModel(campaignSystem) !== 'printed' && <LibrarySortButton sort={sort} onNext={nextSort} value="CR" />}
+      </LibrarySearch>
+
+      <LibraryScroll ref={scrollRef}>
       <div className="space-y-2 px-4 pb-3 empty:hidden">
         {seedResult && (
           <div className="text-xs text-success-ink bg-success/10 rounded-sm px-2 py-1">

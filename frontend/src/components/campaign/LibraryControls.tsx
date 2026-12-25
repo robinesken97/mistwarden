@@ -99,7 +99,7 @@ function LibraryPlus({ add, imports = [] }: { add?: LibraryAdd; imports?: MenuAc
 /** A Library tab's top: the search field with its "+", and the filters under it. */
 export function LibrarySearch({ noun, value, onChange, add, imports, filters, children }: Omit<LibrarySearchRowProps, 'lead' | 'count'> & { filters?: ReactNode }) {
   return (
-    <ListSearch label={`Search ${noun}`} value={value} onChange={onChange} buttons={<><LibraryPlus add={add} imports={imports} />{children}</>}>
+    <ListSearch label={`Search ${noun}`} value={value} onChange={onChange} buttons={<>{children}<LibraryPlus add={add} imports={imports} /></>}>
       {filters && <div className="mt-3">{filters}</div>}
     </ListSearch>
   );

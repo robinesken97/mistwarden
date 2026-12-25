@@ -15,6 +15,7 @@
 // ============================================
 
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { PLUS_BUTTON } from './panelList';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
@@ -28,7 +29,6 @@ import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
 import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
-import { LIBRARY_SQUARE } from './LibraryScroll';
 import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
@@ -265,7 +265,8 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
       title={label}
       active={sort !== 'name'}
       onClick={onNext}
-      className={LIBRARY_SQUARE}
+      // The plus beside it: a soft square.
+      className={cn(PLUS_BUTTON, 'size-11! border-0 text-ink-secondary')}
     />
   );
 }

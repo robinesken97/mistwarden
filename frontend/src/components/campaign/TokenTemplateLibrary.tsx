@@ -31,7 +31,7 @@ import StatBlockEditor from './npc-stat-blocks/StatBlockEditor';
 import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearch } from './LibraryControls';
 import { FilterSelect } from './LibraryRow';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { useServerConfigQuery } from '@/hooks/queries';
@@ -268,15 +268,13 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
           `contents`, and by the attribute, for assistive technology */}
       <div hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* Search & Filters */}
-      <LibrarySearchRow
+      <LibrarySearch
         noun="templates"
         value={searchQuery}
         onChange={setSearchQuery}
         add={{ label: 'New template', buttonRef: formCreateButtonRef, run: (button) => { setEditingTemplate(null); setShowForm(true); formOpened(button); } }}
-      />
-
-      <LibraryScroll>
-        <LibraryFilterRow>
+        filters={
+          <LibraryFilterRow>
           <FilterSelect
             widest={['Objects', 'NPCs', 'Players']}
             short={typeFilter === '' ? 'Type' : typeFilter === 'npc' ? 'NPCs' : `${typeFilter.charAt(0).toUpperCase()}${typeFilter.slice(1)}s`}
@@ -289,7 +287,11 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             <option value="npc">NPCs</option>
             <option value="player">Players</option>
           </FilterSelect>
-        </LibraryFilterRow>
+          </LibraryFilterRow>
+        }
+      />
+
+      <LibraryScroll>
 
       {/* Error */}
       {error && (

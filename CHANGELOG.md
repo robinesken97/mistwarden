@@ -6,7 +6,7 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ### Changed (the Library panel in the new look)
 
-- The Library has the sheet's tab bar, search and one "+" in a row and the filters as one track. The Spells tab lists with the sheet's rows: the ring says what a spell does, the opened row has the fact list and the source, edit and delete sit behind "..." and delete asks first.
+- The Library has the sheet's tab bar, search and one "+" in a row and the filters as one track. All five tabs have the new search and filters; the Give dialog takes an unidentified name, which the SRD's cursed items need. The Spells tab lists with the sheet's rows: the ring says what a spell does, the opened row has the fact list and the source, edit and delete sit behind "..." and delete asks first.
 
 ### Changed (the creature's stat block in the new look)
 - The creature block follows its sketch: the Multiattack's attacks, Recharge, range and save stand in the entry's second line, dice joined by "plus" roll with one die, and Dash, Disengage, Dodge and More stand under the actions.

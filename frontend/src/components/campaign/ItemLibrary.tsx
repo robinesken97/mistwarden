@@ -34,7 +34,7 @@ import { FilterSelect, ItemRow, RarityRing, SourceFilter, SourceHint, metaNodes,
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
 import { SymbolDisc } from './TokenSymbol';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow } from './LibraryControls';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearch } from './LibraryControls';
 import { fromSources, itemDisplayName, itemMeta, itemSymbol, itemType, libraryItemFacts, type SourceGroup } from '@/utils/libraryRowContent';
 import Price from '@/components/ui/Price';
 import { Block, BlockStack, Hint } from '@/components/ui/Block';
@@ -77,6 +77,9 @@ interface Variant {
   base: ItemSummary | null;
 }
 const PLAIN: Variant = { bonus: 0, base: null };
+
+/** The SRD's cursed items (backend services/srdCurses.ts): the server gives them unidentified only. */
+const CURSED = new Set(['armor of vulnerability', 'berserker axe', 'demon armor', 'shield of missile attraction']);
 
 /** What the Give dialog gives: the item, and the variant chosen in its open row. */
 interface Giving {
@@ -202,14 +205,9 @@ function ItemLibraryContent() {
     <>
       <SlideOverHeader icon={LIBRARY_ICONS.items} title="Item Library" count={shown.length} countLabel={`${shown.length} item${shown.length === 1 ? '' : 's'}`} />
 
-      <LibrarySearchRow noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }} />
-
-      {message && (
-        <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
-      )}
-
-      <LibraryScroll>
-        <LibraryFilterRow>
+      <LibrarySearch noun="items" value={search} onChange={setSearch} add={{ label: 'New item', run: () => void edit(null) }}
+        filters={
+          <LibraryFilterRow>
           <FilterSelect aria-label="Kind" widest={ITEM_KINDS.map(capital)} short={kind === '' ? 'Kind' : capital(kind)} value={kind} onChange={(e) => setKind(e.target.value)}>
             <option value="">All kinds</option>
             {kinds.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
@@ -219,7 +217,15 @@ function ItemLibraryContent() {
             {[MUNDANE, ...rarities].map((r) => <option key={r} value={r} data-color={itemType(r === MUNDANE ? null : r).color}>{capital(r)}</option>)}
           </FilterSelect>
           <SourceFilter sources={items.map((i) => i.source)} states={STATES} picks={sources} onPicks={setSources} />
-        </LibraryFilterRow>
+          </LibraryFilterRow>
+        }
+      />
+
+      {message && (
+        <p role="status" className={cn('mx-4 mt-2 text-xs rounded-sm px-2 py-1', message.ok ? 'text-success-ink bg-success/10' : 'text-danger-ink bg-danger/10')}>{message.text}</p>
+      )}
+
+      <LibraryScroll>
 
       <div ref={rowsRef} className="@container library-rows-item">
         {itemsQuery.isLoading && <p className="px-4 py-6 text-sm text-stone-gray">Loading items...</p>}
@@ -483,16 +489,19 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
     m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => ({ id: c.id, name: c.name, player: m.userName }))), [roster.data]);
   const [characterId, setCharacterId] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [unidentified, setUnidentified] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [giving, setGiving] = useState(false);
   const formId = useId();
   const characterField = useId();
   const quantityField = useId();
+  const unidentifiedField = useId();
   const chosen = characters.find((c) => c.id === characterId) ?? characters[0];
   const count = /^\d+$/.test(quantity.trim()) ? Number(quantity) : NaN;
-  const valid = chosen !== undefined && count >= 1 && count <= 10_000;
   const name = givenName(given);
   const { item, variant } = given;
+  const cursed = CURSED.has(item.name.trim().toLowerCase());
+  const valid = chosen !== undefined && count >= 1 && count <= 10_000 && (!cursed || !!unidentified.trim());
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -502,6 +511,7 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
     try {
       await api.giveItem(campaignId, chosen.id, {
         itemId: item.id, quantity: count, ...(variant.bonus ? { bonus: variant.bonus } : {}), ...(variant.base ? { baseItemId: variant.base.id } : {}),
+        ...(unidentified.trim() ? { unidentified: { name: unidentified.trim() } } : {}),
       });
       onGiven(`Gave ${count} × ${name} to ${chosen.name}.`);
     } catch (err) {
@@ -545,6 +555,12 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
                 <Input id={quantityField} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
                   aria-describedby={`${quantityField}-hint`} className="input-field-number h-11 w-22!" />
                 <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped.</Hint>
+              </Block>
+              <Block>
+                <FieldLabel htmlFor={unidentifiedField}>Unidentified name</FieldLabel>
+                <Input id={unidentifiedField} maxLength={200} required={cursed} value={unidentified} onChange={(e) => setUnidentified(e.target.value)}
+                  aria-describedby={`${unidentifiedField}-hint`} className="h-11" />
+                <Hint id={`${unidentifiedField}-hint`}>{cursed ? 'This item is cursed: players get it under this name.' : 'Players see only this name. Leave it empty to give the item openly.'}</Hint>
               </Block>
             </>
           )}

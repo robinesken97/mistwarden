@@ -45,7 +45,7 @@ import type { ClassListRow } from '@/types/classes';
 import LibraryRow, { FilterSelect, SourceFilter, SourceHint, useLibraryColumns } from './LibraryRow';
 import OptionIcon from './OptionIcon';
 import { LibraryScroll } from './LibraryScroll';
-import { LibraryEmpty, LibraryFilterRow, LibrarySearchRow, LibrarySegments, libraryPanelId } from './LibraryControls';
+import { LibraryEmpty, LibraryFilterRow, LibrarySearch, LibrarySegments, libraryPanelId } from './LibraryControls';
 
 // shortcut: the first 200 matches are drawn, as in the other tabs, so a book of thousands stays light on an old iPad; a virtual list if that is ever too few.
 const SHOWN_MAX = 200;
@@ -234,12 +234,12 @@ function OptionsLibraryContent() {
     <>
       <SlideOverHeader icon={ScrollText} title="Character Options" count={shown.length} countLabel={`${shown.length} ${shown.length === 1 ? singular : noun}`} />
 
-      <LibrarySearchRow noun={noun} value={search} onChange={setSearch} />
+      <LibrarySearch noun={noun} value={search} onChange={setSearch} />
 
       <LibraryScroll>
         <LibrarySegments label="Character options" id={id} value={segment} options={OPTION_SEGMENTS} onChange={setSegment} />
         {/* Conditions are core rules with one source: no Source filter. */}
-        {segment !== 'conditions' && <LibraryFilterRow>
+        {segment !== 'conditions' && <div className="px-4 py-3"><LibraryFilterRow>
           {feats && (
             <FilterSelect aria-label="Type" widest={['Half-feat']} short={typeFilter === '' ? 'Type' : typeFilter === 'half' ? 'Half-feat' : 'Feat'} value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
               <option value="">All types</option>
@@ -247,7 +247,7 @@ function OptionsLibraryContent() {
             </FilterSelect>
           )}
           <SourceFilter scopes={scopes} sources={rows.map((e) => e.from.source)} picks={picks} onPicks={setPicks} />
-        </LibraryFilterRow>}
+        </LibraryFilterRow></div>}
 
         <div
           key={segment}

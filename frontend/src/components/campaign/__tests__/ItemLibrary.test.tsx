@@ -239,6 +239,20 @@ describe('Library › Items', () => {
     expect(await screen.findByText('Gave 3 × Ferry Lantern to Oswin.')).toBeInTheDocument();
   });
 
+  it('gives a cursed SRD item only under an unidentified name', async () => {
+    api.getCampaignCharacters.mockResolvedValue({ roster: [{ userName: 'Ana', characters: [{ id: 'ch1', name: 'Wren', gameSystem: 'FIFTH_EDITION' }] }] });
+    api.giveItem.mockResolvedValue(undefined);
+    renderLibrary([item({ id: 'axe', name: 'Berserker Axe', campaignId: 'campaign-1', kind: 'weapon' })]);
+    await open('Berserker Axe');
+    fireEvent.click(screen.getByRole('button', { name: 'Give to a character' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Give Berserker Axe' });
+    const field = await within(dialog).findByLabelText('Unidentified name');
+    expect(within(dialog).getByRole('button', { name: 'Give' })).toBeDisabled();
+    fireEvent.change(field, { target: { value: ' Old axe ' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Give' }));
+    await waitFor(() => expect(api.giveItem).toHaveBeenCalledWith('campaign-1', 'ch1', { itemId: 'axe', quantity: 1, unidentified: { name: 'Old axe' } }));
+  });
+
   // Mistwarden, 2026-12-14 (p12): magic variants from the open row, and weight only with encumbrance.
   const CHAIN = item({ id: 'chain', name: 'Chain Mail', kind: 'armor', subtype: 'Heavy armor', armorClass: '16', strengthReq: 13, costCp: 7500, weightLb: 55 });
   const BREAST = item({ id: 'breast', name: 'Breastplate', kind: 'armor', subtype: 'Medium armor', armorClass: '14 + Dex modifier (max 2)', costCp: 40000, weightLb: 20 });
