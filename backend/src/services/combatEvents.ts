@@ -175,7 +175,7 @@ import { giveThrownBack, takeThrown } from './itemUse';
 import { againstCharmer, attackInFear } from './bindingSources';
 import { tellGms } from './falls';
 import { endHelp, entryList, helpStands, objectSlot, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
-import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
+import { askOfFeature, NotPaid, type FeatureAsk, immunityNamed } from './featureSave';
 import { castComponents } from './castComponents';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, sizeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
 import { canReact, cardsOfTurn, endOffer, eventOffers, offerLate, offerOpen, offerReaction, endOpportunity, giveOpportunityBack, offersAttack, opportunityOf, opportunityRules, reactionsBarred, reactionTimeoutMs, sideOf, skipEventCardsOf, whoNotices, withinReach, type CardMoment, type EventCardClose, type OfferWords, type ReactionAnswer, type ReactionOffer, type ReactionResolved } from './reactions';
@@ -1032,9 +1032,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
         return sheet;
       });
       spent = true;
-      if (ask?.once) {
-        await bestEffort('combat.once', () => tellMarks(io, campaignId));
-        if (ask.once.tellGm) await tellGms(campaignId, ask.name, `${ask.name}: ${ask.once.tellGm}. It was used on this creature before, named another way`);
+      if (ask?.marks) await bestEffort('combat.once', () => tellMarks(io, campaignId));
+      if (ask?.tellGm) {
+        await tellGms(campaignId, ask.name, `${ask.name}: ${ask.tellGm}. It was used on this creature before, named another way`);
       }
       if (written) await bestEffort('combat.feature', () => emitCharacterUpdated(campaignId, written, { characterId: written.id, userId: member.userId, tokensChanged: false }));
     } catch (error) {
@@ -1843,7 +1843,12 @@ async function putSpellEffectOn(io: Server, campaignId: string, event: CombatEve
   const waiting = event.targets.filter((t) => t.consequences?.some((c) => ofSpell(c) && c.status === 'proposed') && !failed.has(t.creature.tokenId) && tokens.some((k) => k.id === t.creature.tokenId));
   const safe = waiting.filter((t) => event.feature && t.outcome === 'success');
   const immunity = safe.length > 0 ? readEffects([event.feature!.immunity])?.[0] : undefined;
-  if (immunity) await putOn(io, campaignId, event, immunity, safe, true);
+  if (immunity) {
+    // One with a sheet may be named by several tokens: its immunity says by which (services/featureSave.ts isSafe).
+    const plain = safe.filter((t) => !t.creature.characterId);
+    if (plain.length > 0) await putOn(io, campaignId, event, immunity, plain, true);
+    for (const t of safe.filter((t) => !!t.creature.characterId)) await putOn(io, campaignId, event, await immunityNamed(campaignId, event.actor?.characterId, t.creature, immunity), [t], true);
+  }
   const on = waiting.filter((t) => !safe.includes(t));
   const effect = on.length > 0 ? await spellEffectOf(campaignId, event) : null;
   if (!effect) return;

@@ -30,7 +30,7 @@ import { fifthEditionCharacterDataSchema } from '../validators/game-systems/fift
 import { fifthEditionFeatureEntrySchema } from '../validators/game-systems/featureEntry.schema';
 import type { ChoiceChange, ImbueRequest } from '../validators/characterChoices';
 import { mappingRows } from './featureMappings';
-import { hiddenRows, writeHiddenRow } from './itemSecrets';
+import { hiddenRows, tellSecretsChanged, writeHiddenRow } from './itemSecrets';
 import { campaignLibrary } from './librarySources';
 import { visibleFrom } from './spellLibrary';
 
@@ -106,23 +106,30 @@ async function spellListsOf(tx: Prisma.TransactionClient, campaignId: string | n
   return (name) => found.find((f) => f.name.toLowerCase() === name.toLowerCase())?.classes;
 }
 
-/** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
+/** The DMs' open lists of its unidentified items are out of date, once the change is stored (services/itemSecrets.ts). */
+async function toldSecrets<T extends Changed | Refusal>(done: T, wroteHidden: boolean): Promise<T> {
+  if (done.ok && wroteHidden && done.character.campaignId) await tellSecretsChanged(done.character.campaignId, done.character.id);
+  return done;
+}
+
 type Changed = { ok: true; character: Character; view: ChoiceView; learn?: LearnSpells };
 
 /**
  * The sheet with the true rows behind its unidentified items at the end of its inventory, so that an option in one of them
- * counts (services/itemSecrets.ts); `off` takes them off again, out of the answer too, and `write` stores those that changed.
+ * counts (services/itemSecrets.ts); `off` takes them off again, out of the answer too, and `write` stores those that changed and says whether any did.
  */
 async function withHiddenRows(tx: Prisma.TransactionClient, fresh: Character) {
   const hidden = await hiddenRows(tx, fresh.campaignId, fresh.id);
   const { inventory } = rec(fresh.data);
   const shown = Array.isArray(inventory) ? inventory.length : 0;
-  if (hidden.length === 0) return { sheet: fresh.data as unknown, shown, off: (sheet: Record<string, unknown>, view: ChoiceView) => ({ sheet, view }), write: async () => undefined };
+  if (hidden.length === 0) return { sheet: fresh.data as unknown, shown, off: (sheet: Record<string, unknown>, view: ChoiceView) => ({ sheet, view }), write: async () => false };
   return {
     sheet: { ...rec(fresh.data), inventory: [...(shown > 0 ? (inventory as unknown[]) : []), ...hidden.map((h) => h.row)] } as unknown, shown,
     write: async (sheet: Record<string, unknown>) => {
       const all = sheet.inventory as Record<string, unknown>[];
-      for (const [i, { id, row }] of hidden.entries()) if (JSON.stringify(all[shown + i]) !== JSON.stringify(row)) await writeHiddenRow(tx, id, all[shown + i]);
+      const changed = hidden.flatMap(({ id, row }, i) => (JSON.stringify(all[shown + i]) === JSON.stringify(row) ? [] : [{ id, row: all[shown + i] }]));
+      for (const { id, row } of changed) await writeHiddenRow(tx, id, row);
+      return changed.length > 0;
     },
     off: (sheet: Record<string, unknown>, view: ChoiceView) => {
       const all = sheet.inventory as Record<string, unknown>[];
@@ -138,7 +145,8 @@ async function withHiddenRows(tx: Prisma.TransactionClient, fresh: Character) {
 /** A picked option put into an item, or taken out of it (rules/effects/choices.ts imbueItem), on the row under its lock. */
 export async function imbue(characterId: string, change: ImbueRequest): Promise<Changed | Refusal> {
   const rows = await mappingRows();
-  return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
+  let wroteHidden = false;
+  const done = await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
@@ -150,13 +158,17 @@ export async function imbue(characterId: string, change: ImbueRequest): Promise<
     const checked = fifthEditionCharacterDataSchema.pick({ inventory: true }).safeParse({ inventory: sheet.inventory });
     const refusal = checked.success ? writeRefusal(fresh.data, sheet) : checked.error.issues[0]?.message ?? 'The inventory does not check';
     if (refusal) return { ok: false, status: 400, error: refusal };
-    if (!(change.item && change.item.index >= hidden.shown)) await hidden.write(result.sheet);
+    if (!(change.item && change.item.index >= hidden.shown)) wroteHidden = await hidden.write(result.sheet);
     return { ok: true, character: await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } }), view };
   });
+  return toldSecrets(done, wroteHidden);
 }
+
+/** The changes to a character's choice, made in order on the row under its lock: all of them, or none. */
 export async function changeChoice(characterId: string, changes: readonly [ChoiceChange, ...ChoiceChange[]]): Promise<Changed | Refusal> {
   const rows = await mappingRows();
-  return prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
+  let wroteHidden = false;
+  const done = await prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<Changed | Refusal> => {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
     const fresh = await tx.character.findUnique({ where: { id: characterId } });
     if (!fresh) return notHere;
@@ -176,8 +188,9 @@ export async function changeChoice(characterId: string, changes: readonly [Choic
     const sheet = await withLibrarySpells(tx, fresh.campaignId, kept);
     const refusal = writeRefusal(fresh.data, sheet);
     if (refusal) return { ok: false, status: 400, error: refusal };
-    await hidden.write(result.sheet);
+    wroteHidden = await hidden.write(result.sheet);
     const character = await tx.character.update({ where: { id: characterId }, data: { data: toJson(sheet) } });
     return { ok: true, character, view, ...(result.learn && { learn: result.learn }) };
   });
+  return toldSecrets(done, wroteHidden);
 }
