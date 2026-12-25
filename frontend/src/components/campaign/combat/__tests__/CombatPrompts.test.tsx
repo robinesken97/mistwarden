@@ -242,12 +242,17 @@ describe('the GM\'s cards', () => {
   it('says what a hit brings besides, one row each, Apply putting it on and a told one bringing no button', async () => {
     store().eventArrived(resolved({ targets: [{
       creature: creature('imp', 'Imp'), outcome: 'fail', consequences: [{ kind: 'condition', condition: 'restrained', status: 'proposed', followUp: 0 }],
-      followUps: [{ name: 'Net', from: 'action', result: 'takes', does: 'Restrained' }, { name: 'Grapple', from: 'action', result: 'byHand', does: 'Roll it by hand' }],
+      followUps: [
+        { name: 'Net', from: 'action', result: 'takes', does: 'Strength saving throw, DC 11: Restrained', save: { ability: 'str', dc: 11 } },
+        { name: 'Grapple', from: 'action', result: 'byHand', does: 'takes a reaction' },
+      ],
     }] as CombatTargetSent[] }));
     gm();
     const rows = document.querySelector<HTMLElement>('[data-follow-ups]')!;
-    expect(rows).toHaveTextContent('NetRestrained');
-    expect(rows).toHaveTextContent('GrappleRoll it by hand');
+    // The DC and the ability stand once, in their own part.
+    expect(rows).not.toHaveTextContent('saving throw');
+    expect(rows).toHaveTextContent(/DC 11.*STR.*Restrained/i);
+    expect(rows).toHaveTextContent('GrappleTakes a reaction');
     expect(within(rows).queryByRole('button')).toBeNull();
     await userEvent.click(button('Apply Restrained'));
     expect(socket.applyCombatEvent).toHaveBeenCalledExactlyOnceWith('e1');

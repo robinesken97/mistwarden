@@ -226,7 +226,7 @@ function FollowUps({ event }: { event: CombatEventSent }) {
   })));
   if (rows.length === 0) return null;
   return (
-    <ul className="pb-3" data-follow-ups="">
+    <ul className="border-t border-hairline pb-3" data-follow-ups="">
       {rows.map(({ followUp, at, creature, condition }) => (
         <StaticLibraryRow
           key={`${creature}:${at}`}
@@ -236,7 +236,7 @@ function FollowUps({ event }: { event: CombatEventSent }) {
           parts={[
             ...(event.targets.length > 1 ? [creature] : []),
             ...(followUp.save ? [<DcPart save dc={followUp.save.dc} ability={abilityOf(followUp.save.ability)} />] : []),
-            ...(followUp.does ? [followUp.does] : []),
+            ...[followUpDoes(followUp)].filter(Boolean),
             ...(FOLLOW_UP_SAID[followUp.result] ? [FOLLOW_UP_SAID[followUp.result]] : []),
             ...(followUp.notes ?? []),
           ]}
@@ -244,6 +244,11 @@ function FollowUps({ event }: { event: CombatEventSent }) {
       ))}
     </ul>
   );
+}
+/** The server's words without the save its DcPart shows already (utils/hitFollowUps.ts wordsOf), as a part's first word. */
+function followUpDoes({ does, save }: CombatFollowUp): string {
+  const rest = save ? does.replace(/^.*? saving throw, DC \d+(: )?/, '') : does;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 const FOLLOW_UP_SAID: Partial<Record<CombatFollowUp['result'], string>> = { saved: 'Passed the save', immune: 'Immune', notFor: 'Does nothing to it' };
 
