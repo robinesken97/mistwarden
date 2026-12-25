@@ -170,7 +170,7 @@ function NameDialog({ title, before, max, hint, onSubmit, onClose }: {
     else onClose();
   };
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
       title={title}

@@ -14,7 +14,7 @@ const part: DevPart = {
     attacks: [{ name: 'Unarmed Strike', attackBonus: 7, damageRoll: '5', damageType: 'bludgeoning', range: 5 }],
   },
   // The table's Bless, which the page lays on Aldric without dice.
-  effects: [{ id: 'Bless', targetCharacterId: 'Aldric', pending: false, hidden: false, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }] } } as unknown as EffectView],
+  effects: [{ id: 'Bless', targetCharacterId: 'Aldric', pending: false, hidden: false, remainingRounds: 10, effect: { name: 'Bless', source: { kind: 'spell', name: 'Bless' }, modifiers: [{ kind: 'bonus', target: 'attack.all', dice: { count: 1, sides: 4 } }] } } as unknown as EffectView],
 };
 
 export default part;

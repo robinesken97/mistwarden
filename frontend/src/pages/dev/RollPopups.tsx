@@ -84,7 +84,7 @@ const DICE = [{ key: 'luck', label: "Add d10 (Dark One's Own Luck, 1 left)" }, {
 
 /** The popup's frame, as SheetRollPopup draws it, standing in the page. */
 function Frame({ children }: { children: React.ReactNode }) {
-  return <div className="w-[min(25rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-ink/10 bg-paper shadow-xl">{children}</div>;
+  return <div className="fields-mid w-[min(25rem,calc(100vw-2rem))] overflow-hidden rounded-lg border border-ink/10 bg-paper shadow-xl">{children}</div>;
 }
 
 export default function RollPopups() {

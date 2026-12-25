@@ -18,7 +18,8 @@ import AssetTags from './AssetTags';
 import { Select } from '@/components/ui/Input';
 import { Hint } from '@/components/ui/Block';
 import { Row, RowGroup } from '@/components/ui/Row';
-import { CAP, FIELD, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { CAP, FieldLabel } from '@/components/ui/SettingsBlocks';
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 
@@ -274,9 +275,9 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               </div>
 
               {moveScope === AssetScope.CAMPAIGN && (
-                <div className="mt-u16 flex flex-col gap-u12">
+                <div className="fields-mid mt-u16 flex flex-col gap-u12">
                   <FieldLabel htmlFor={campaignFieldId}>Campaign</FieldLabel>
-                  <Select id={campaignFieldId} value={moveCampaignId} onChange={(e) => setMoveCampaignId(e.target.value)} className={FIELD}>
+                  <Select id={campaignFieldId} value={moveCampaignId} onChange={(e) => setMoveCampaignId(e.target.value)} className={SELECT_BOX}>
                     <option value="">Choose a campaign</option>
                     {campaignTargets.map((c) => (
                       <option key={c.id} value={c.id}>

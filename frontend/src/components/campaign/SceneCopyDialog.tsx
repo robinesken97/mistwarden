@@ -94,7 +94,7 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
           data-narrow=""
           aria-labelledby={titleId}
           className={cn(
-            'flex w-full flex-col gap-2 overflow-y-auto border-float-edge bg-surface p-4',
+            'fields-mid flex w-full flex-col gap-2 overflow-y-auto border-float-edge bg-surface p-4',
             DIALOG_CARD,
             phone ? 'max-h-[calc(100dvh-1rem)] rounded-b-none pb-[calc(1rem+env(safe-area-inset-bottom))]' : 'max-h-[90dvh] max-w-[25rem]',
           )}
@@ -142,8 +142,8 @@ export default function SceneCopyDialog({ kind, sourceName, tableName, onSubmit,
               <ChoiceSegments label="Drawings" value={drawings} onChange={setDrawings} options={[['leave', 'Leave out'], ['copy', 'Copy']]} disabled={busy} className={SCENE_SEG} />
             </BlockStack>
             {/* The labels' line boxes bring most of the 12 px; the note adds 4 px of its own, so its ink is 12 px under the segments. */}
-            <Hint id={helpId} className="mt-1">{help}</Hint>
-            {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
+            <Hint id={helpId} className="mt-1 text-center">{help}</Hint>
+            {error && <p role="alert" className="text-center text-sm text-danger-ink">{error}</p>}
             <div className={cn(DIALOG_ACTIONS, 'mt-u8')}>
               <Button type="button" variant="soft" onClick={onClose} disabled={busy}>Cancel</Button>
               <Button type="submit" variant="soft-accent" disabled={busy || !name.trim()} aria-describedby={helpId}>

@@ -5,6 +5,7 @@
  * so that a list changed elsewhere (which moves the row) does not close the window.
  */
 
+import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { useState } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
 import { SpellPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
@@ -78,7 +79,7 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
     onClose();
   };
   return (
-    <Modal open onClose={onClose} title="Add spell" icon={Sparkles} size="sm" phoneSheet
+    <Modal mid open onClose={onClose} title="Add spell" icon={Sparkles} size="sm" phoneSheet
       footer={(
         <>
           <Button variant="soft" onClick={onClose}>Cancel</Button>
@@ -91,7 +92,7 @@ export function AddSpellWindow({ sheet, campaignId, changeSpells, onClose }: {
         </Field>
         <Field label="Level">
           {(props) => (
-            <Select {...props} value={level} onChange={(e) => setLevel(e.target.value)}>
+            <Select {...props} className={SELECT_BOX} value={level} onChange={(e) => setLevel(e.target.value)}>
               {LEVELS.map((l) => <option key={l} value={l}>{l ? levelName(l) : 'Cantrip'}</option>)}
             </Select>
           )}

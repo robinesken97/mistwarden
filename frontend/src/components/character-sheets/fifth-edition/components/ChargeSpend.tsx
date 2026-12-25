@@ -77,7 +77,7 @@ export default function ChargeSpend({ item, index, charges, live }: { item: Inve
   if (asking) return <SpendAsk count={n} onBack={() => setAsking(false)} onAnswer={spendAndRoll} />;
 
   return (<>
-    <Block data-charge-spend>
+    <Block data-charge-spend className="fields-mid">
       <FieldLabel as="div">Spend charges</FieldLabel>
       <ChoiceSegments
         label={`Charges of ${item.name} to spend`}

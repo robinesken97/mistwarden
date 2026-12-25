@@ -8,6 +8,7 @@
 import { useState } from 'react';
 import { Package, Plus } from 'lucide-react';
 import ItemFields from '@/components/character-sheets/fifth-edition/components/ItemFields';
+import { FIELD_BOX } from '@/components/campaign/npcEditor/shared';
 import { ItemPicker } from '@/components/character-sheets/fifth-edition/components/LibraryPicker';
 import { listFullMessage, listIsFull } from '@/components/character-sheets/ListLimitNote';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -95,7 +96,7 @@ export function ItemWindow({ title, done, start, campaignId, onSave, onClose }: 
     else setBusy(false);
   };
   return (
-    <Modal open onClose={onClose} title={title} icon={Package} size="sm" phoneSheet
+    <Modal mid open onClose={onClose} title={title} icon={Package} size="sm" phoneSheet
       footer={(
         <>
           <Button variant="soft" onClick={onClose}>Cancel</Button>
@@ -104,9 +105,9 @@ export function ItemWindow({ title, done, start, campaignId, onSave, onClose }: 
       )}>
       <div className="flex flex-col gap-6">
         <Field label="Name" error={problem ?? undefined}>
-          {(props) => <Input {...props} value={item.name} onChange={(e) => set('name', e.target.value)} maxLength={SHEET_SHORT_TEXT_MAX} autoComplete="off" data-autofocus={start.name ? undefined : ''} />}
+          {(props) => <Input {...props} value={item.name} className={cn(FIELD_BOX, 'w-full')} onChange={(e) => set('name', e.target.value)} maxLength={SHEET_SHORT_TEXT_MAX} autoComplete="off" data-autofocus={start.name ? undefined : ''} />}
         </Field>
-        <ItemFields item={item} id="item-window" campaignId={campaignId} set={set} inWindow />
+        <ItemFields item={item} id="item-window" campaignId={campaignId} set={set} />
       </div>
     </Modal>
   );
