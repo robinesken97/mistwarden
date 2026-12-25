@@ -115,7 +115,7 @@ The sheet is split into sections depending on the system. Take your time — you
 
 ### Step 3: Add a Profile Image (Optional)
 
-Want your token on the map to look like your character? The sheet editor has a token image: pick a picture, and it is uploaded when you save and becomes your token's art when your DM places you on the map.
+Want your token on the map to look like your character? The sheet editor has a token picture (**Token picture** under **Character** in the 5E editor): pick one, and it is uploaded when you save and becomes your token's art when your DM places you on the map.
 
 ### Step 4: Assign to Your Campaign
 
@@ -185,7 +185,7 @@ On a screen 1,024 pixels wide or more (an iPad held sideways, a laptop, a deskto
 
 On a phone, on a tablet held upright and in a browser window narrower than 1,024 pixels, the map fills the screen under the same top bar, and the same tabs sit in a dock along the bottom (**Sheet** in a 5E campaign, **Party**, **Initiative**, **Log**, **Notes**, **Handouts**, **Library**), folded to their row. Tap a tab and its panel rises over the map, to 40 % of the screen on a tablet and most of it on a phone. Tap the tab again, or the panel's **⌄** (**✕** on a phone), to fold it. Drag the bar at the top of the panel up for more room (on a phone, up to the top bar) or down to fold it. Your device remembers how you left it. A number on **Log** counts the messages that came in while it was folded.
 
-On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet. The map's rail on the right keeps seven cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**. **Draw** opens its tools in a strip above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
+On a phone the top bar is slimmer: **Live** is a dot, and **⋯** rises as a sheet. The map's rail on the right keeps seven cells: the zoom (tap it to fit the map; pinch to zoom), **Grid**, **Measure**, **Spell area**, **Ping**, **Draw** and **Select tokens**. **Draw** opens its tools in a card across the foot of the map, above the dock. Press and hold your token for its menu, which rises from the bottom of the screen. Turn the phone on its side and the tabs move into the top bar, with a panel opening on the left. See [The campaign page on a phone or tablet](USER_GUIDE.md#the-campaign-page-on-a-phone-or-tablet) for the whole of it.
 
 To open Mistwarden from your phone's home screen like an app, full screen, see [Adding Mistwarden to your home screen](USER_GUIDE.md#adding-mistwarden-to-your-home-screen).
 
@@ -340,7 +340,7 @@ In a 5E campaign your character's sheet has its own entry, **Sheet**, first in t
 
 In a fight, stand a **Prone** character up with **Stand up** on the Prone row of the sheet's **Effects** tab. A creature an effect lets you control is given back with **Give back** on that effect's row there.
 
-The sheet rolls at the table. Click an ability, a saving throw, a skill or an attack to roll it, or a weapon's damage to roll that. With your 5E character's token on the map, an attack can ask for its target first: press the creature on the map, or press **Without target** at the foot of the sheet just to roll. Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. In the editor of a 5E or Fantasy d20 sheet, put just the dice in the damage roll box, such as `1d8+3`, and the type in the damage type box. The roll lands in the log named for what it was, such as "Dexterity Save". On a Fantasy d20 sheet a small dice icon beside a stat says it rolls. From the **My Characters** page a 5E sheet opens on a page of its own and rolls there too: a character in a campaign rolls at its table, one without rolls on that page alone. Another system's sheet opened from there doesn't roll.
+The sheet rolls at the table. Click an ability, a saving throw, a skill or an attack to roll it, or a weapon's damage to roll that. With your 5E character's token on the map, an attack can ask for its target first: press the creature on the map, or press **Without target** at the foot of the sheet just to roll. A spell works the same: after **Cast** on the **Spells** tab, the foot of the sheet asks whom it is for, or where its area goes. A spell for several creatures is sent with **Cast on** and their number, and the slot counts only once the cast is taken. A sorcerer picks **Metamagic** in the menu **Cast** opens, and **Careful** and **Heightened** ask first whom they are for. Damage the dice can't roll, such as `1d8 slashing`, stays on the sheet as text: pointing at it or clicking it says why, and nothing is rolled. In the editor of a 5E or Fantasy d20 sheet, put just the dice in the damage roll box, such as `1d8+3`, and the type in the damage type box. The roll lands in the log named for what it was, such as "Dexterity Save". On a Fantasy d20 sheet a small dice icon beside a stat says it rolls. From the **My Characters** page a 5E sheet opens on a page of its own and rolls there too: a character in a campaign rolls at its table, one without rolls on that page alone. Another system's sheet opened from there doesn't roll.
 
 **Knowing it rolled.** The stat you click or tap gives a short pulse as its roll goes (with reduced motion turned on in your system, a brief highlight), and a phone that allows it, such as one with Chrome on Android, gives a short buzz; an iPhone lets no website vibrate. While the log is not on your screen, as on a phone where the sheet covers it, or on a computer while the panel shows another tab or is folded, a message at the top of the page gives the roll's result for a few seconds, such as "Longsword Attack: 17", with "(secret)" after a secret roll.
 
@@ -422,7 +422,7 @@ If your token ends up underneath another one anyway — your DM can place tokens
 
 ### Pointing at a token
 
-Hover any token and a card appears in the bottom-left with a large view of its picture, its **HP**, any **conditions** it has, and its **Initiative** if it is in the current fight. It stays useful while you are carrying a token: the card follows the square under your cursor, so you can see who is already standing where you are about to land. A click or a tap on a token selects it, and its card stays: it shows what you may see of the creature, and for a creature you summoned its actions, ready to roll. Taps on the map under the card still reach the map. Close it with **✕**; it shows again the next time you tap or click a token. Your own character's token opens its **Sheet** instead of the card. On a phone only a small head with name and hit points shows at the foot; tap that for the whole sheet.
+Hover any token and a card appears in the bottom-left with a large view of its picture, its **HP**, any **conditions** it has, and its **Initiative** if it is in the current fight. It stays useful while you are carrying a token: the card follows the square under your cursor, so you can see who is already standing where you are about to land. A click or a tap on a token selects it, and its card stays: it shows what you may see of the creature, and for a creature you summoned its actions, ready to roll. Its attack asks for the target on the map, as your own does. Taps on the map under the card still reach the map. Close it with **✕**; it shows again the next time you tap or click a token. Your own character's token opens its **Sheet** instead of the card. On a phone only a small head with name and hit points shows at the foot; tap that for the whole sheet.
 
 When you select a token of yours, a small bar of buttons stands over it with what you can do from its menu, such as turning it; **⋯** opens the rest of the menu.
 
@@ -529,7 +529,7 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 
 ### Drawing and pointing
 
-**Draw** (the pencil on the map's rail) opens the drawing tools in a card left of the rail, with the pen chosen; on a phone they open in a strip across the foot of the map. Sketch a plan, circle a door, label a room: everyone at the table sees it as you draw, and it stays on the map until it is erased. Click **Draw** again, the **×** on the panel (**Done** on a phone's strip), or press **Esc** to put the tools away.
+**Draw** (the pencil on the map's rail) opens the drawing tools in a card left of the rail, with the pen chosen; on a phone the card lies across the foot of the map. Sketch a plan, circle a door, label a room: everyone at the table sees it as you draw, and it stays on the map until it is erased. Click **Draw** again, the **✕** on the card, or press **Esc** to put the tools away.
 
 | Tool | How |
 |---|---|
@@ -541,7 +541,7 @@ If you ping repeatedly in quick succession, some will be quietly ignored — tha
 | **Eraser** | Click or tap one of your own drawings to erase it. |
 | **Laser pointer** | Press and drag to point at something. Everyone sees a dot in your colour follow your finger or mouse, with a short tail that is longer the faster you move. Let go and the tail runs into the dot, which stays for a second and then fades; nothing is kept. The dot is sized to the map's squares, so it grows as you zoom in. With reduced motion turned on in your system there is no tail and the dot does not fade: it goes about a second after you let go. |
 
-Pick a colour (**Your colour**, your player colour, comes first and is where the pen and the laser start), a width, and for shapes **Fill** and **Snap**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the DM can erase anyone's.
+Pick a **Color** (**Your color**, your player colour, comes first and is where the pen and the laser start), a **Width**, and for shapes **Fill** and **Snap to grid**. **Clear mine** erases every drawing of yours on the map. You can erase only your own drawings; the DM can erase anyone's.
 
 While the tools are up, a press draws, so it does not move your token. Put them away to move it. With a mouse the right button moves the map; on a touch screen, two fingers do.
 
@@ -612,9 +612,9 @@ Your DM can still roll for you (and re-roll, or type a value in by hand) — han
 | **Fantasy d20** | `d20 +` whichever stat the **Uses:** dropdown names — Perception unless your DM asks for something else |
 | **Horror d100** | Nothing is rolled. Characters act in DEX order, so the button reads **Set Initiative** and takes your DEX |
 
-**5E players — the "other bonus" box.** Your Dexterity is added automatically, and so are a Bard's Jack of All Trades and a Champion's Remarkable Athlete. Other things can add to initiative beyond that: a feat that adds a flat +5, or a subclass that lets you use a different ability. Put the total of those in **Initiative — other bonus** on the editor's **Combat** tab and it's included every time; the box takes anything from -30 to +30. The Initiative number itself is worked out for you now, so there's nothing to keep in step by hand.
+**5E players — the "other bonus" box.** Your Dexterity is added automatically, and so are a Bard's Jack of All Trades and a Champion's Remarkable Athlete. Other things can add to initiative beyond that: a feat that adds a flat +5, or a subclass that lets you use a different ability. Put the total of those in **Initiative — other bonus** under **Stats** in the editor and it's included every time; the box takes anything from -30 to +30. The Initiative number itself is worked out for you now, so there's nothing to keep in step by hand.
 
-**5E players: advantage on initiative.** If something gives your character advantage on initiative, tick **Advantage on initiative** beside the other bonus box on the editor's **Combat** tab. Initiative then rolls two d20s and keeps the higher, **Roll Initiative** shows it as `2d20kh1` plus your modifier, and the sheet marks Initiative with a green arrow up.
+**5E players: advantage on initiative.** If something gives your character advantage on initiative, tick **Advantage on initiative** under the other bonus box. Initiative then rolls two d20s and keeps the higher, **Roll Initiative** shows it as `2d20kh1` plus your modifier, and the sheet marks Initiative with a green arrow up.
 
 Advantage and disadvantage cancel out, as the rules say, and one d20 is rolled. The sheet does this for you when it shows a level of exhaustion or the **Poisoned** condition, which both give disadvantage on the roll, and the arrow goes. A sheet saved before exhaustion had levels may show exhaustion as the **Exhausted** condition instead, and that cancels it too. Only what your sheet records counts, and a condition the DM marks on your token is recorded there. Frightened gives disadvantage only while you can see what frightens you, which the sheet can't tell, so ask your DM to set your initiative by hand then. **Roll mode** does not change **Roll Initiative**.
 
@@ -666,11 +666,11 @@ Renaming a character on its sheet renames it everywhere: your library, the edito
 
 ### Levelling up (5E)
 
-Change **Level** at the top of the editor and **Proficiency Bonus** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to switch back to it.
+Change **Level** under **Character** in the editor and **Proficiency Bonus** under **Stats** moves with it: +2 at levels 1 to 4, +3 at 5 to 8, +4 at 9 to 12, +5 at 13 to 16 and +6 at 17 to 20. Every save, skill and spell number worked out from it follows. If your table uses a different bonus, type it in the box and it stays as you set it; the sheet shows what your level gives under the box, with a button to switch back to it.
 
 ### Bonuses the sheet can't work out (5E)
 
-Every skill and saving throw is worked out for you from your ability scores, your proficiency bonus and whether it is ticked as proficient or with **Expertise**, so it keeps up as your character grows. Features and worn items the sheet knows count by themselves, such as a Bard's **Jack of All Trades**, a Paladin's **Aura of Protection** or a **Ring of Protection**. Some things add to them that the sheet can't know about, such as a bonus your table made up. In **Edit**, each saving throw (under **Stats**) and each skill (under **Skills**) has a small **Other** box. Type the extra there, `1` for +1 or `-1` for a penalty, and the total, the sheet and the dice all include it.
+Every skill and saving throw is worked out for you from your ability scores, your proficiency bonus and the dot that marks it as proficient (for a skill also expertise), so it keeps up as your character grows. Features and worn items the sheet knows count by themselves, such as a Bard's **Jack of All Trades**, a Paladin's **Aura of Protection** or a **Ring of Protection**. Some things add to them that the sheet can't know about, such as a bonus your table made up. In **Edit**, each skill (under **Skills**) and saving throw (under **Stats**) has a small box, **Other**, beside its total. Type the extra there, `1` for +1 or `-1` for a penalty, and the total, the sheet and the dice all include it.
 
 An item that raises an ability score, such as Gauntlets of Ogre Power, counts while it is worn: in your checks, saves, skills, attacks and carrying capacity. The editor shows and keeps your own score. What a level-up asks of you for a second class is read from your own score too, so an item does not open one.
 
@@ -680,7 +680,7 @@ A character from an earlier version may have totals that already include somethi
 
 Thieves' tools, a musical instrument, a vehicle, or whatever your table invented — none of these are among the eighteen printed skills, but they roll the same way. In **Edit**, under **Skills**, in **Your own skills**, press **Add a skill**, type the name, choose the ability it uses, and tick **Proficient** (and **Expertise** where it applies).
 
-The bonus is worked out for you from that ability and your proficiency bonus, so it keeps up as your character grows — there's nothing to re-enter when you level. The **Other** box is for anything the maths can't know about, like a +1 set of tools.
+The bonus is worked out for you from that ability and your proficiency bonus, so it keeps up as your character grows — there's nothing to re-enter when you level. The **Other bonus** box is for anything the maths can't know about, like a +1 set of tools.
 
 Your own skills show up with the rest on your sheet and in the right-click roll menu, so rolling them is one click.
 
@@ -709,7 +709,7 @@ At the end of a short rest you can spend hit dice to get hit points back. Your p
 
 It rolls **one** die, not the whole pool — spending is one die at a time, and the rules let you decide whether to spend another after seeing each result. So press again if you want a second.
 
-**Setting your pool up.** In **Edit**, on the **Combat** tab, each row is labelled: **Class**, **Die**, **Left** and **Max**. Put a single die under Die — `d10` for a fighter, `d6` for a wizard — and how many you have at your level under Max. Left is how many are unspent, and it reads `Left / Max` the way the sheet says **3 of 5**. You don't repeat the count in the Die box; that's what Max is for.
+**Setting your pool up.** In **Edit**, under **Stats**, open a row of **Hit Dice** or press **Add a hit die**. It has **Class**, **Die**, **Left** and **Max**. Put a single die under Die — `d10` for a fighter, `d6` for a wizard — and how many you have at your level under Max. Left is how many are unspent, and the closed row says **3 of 5 left**. You don't repeat the count in the Die box; that's what Max is for.
 
 **A hit die that isn't a plain die.** If your game uses something else — a homebrew class whose hit die is `2d6`, or one with a flat bonus like `1d10+1` — type that in the die box and it rolls exactly as written, with your Constitution added on top. Anything the dice roller understands works here.
 
@@ -723,7 +723,7 @@ Press **Long rest** under **Rest** on your sheet and Mistwarden applies that for
 
 ### Weapons that do more than one thing
 
-**Properties** — Finesse, Light, Thrown and the rest — are behind **+ Property** on each of your own attacks in the editor's **Combat** tab. Tick the ones that apply and they appear as labels.
+**Properties** — Finesse, Light, Thrown and the rest — are behind **+ Property** on each of your own attacks, under **Attacks** in the editor. Tick the ones that apply and they appear as labels.
 
 The eleven in the list are the ones the rules name, not a limit. If your game has a property of its own, type it into **Add your own property** and it gets a label like any other. Clicking a label in the editor removes it.
 
