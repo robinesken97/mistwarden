@@ -8,7 +8,7 @@ import NumberField from '@/components/ui/NumberField';
 import ProficiencyPip from '@/components/ui/ProficiencyPip';
 import CheckChip from '@/components/ui/CheckChip';
 import { Select } from '@/components/ui/Select';
-import { RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import type { Ability } from '@/utils/levelUp';
@@ -35,7 +35,7 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
   return (
     <>
       <RowGroup title="Skills" note="Worked out from your ability scores, proficiency and expertise. The dot chooses proficiency and expertise; the box beside each skill is for anything else that adds to it, such as Jack of All Trades or a magic item.">
-        <div aria-hidden="true" className="flex justify-end gap-2 pb-2 text-xs text-ink-muted">
+        <div aria-hidden="true" className="flex justify-end gap-3 pb-2 text-xs text-ink-muted">
           <span className="w-14 text-center">Other</span><span className="w-10 text-center">Bonus</span>
         </div>
         {skills.map((skill) => {
@@ -44,26 +44,27 @@ export default function SkillsSection({ form, abilityOf }: { form: EditorForm; a
           const Icon = SKILL_ICONS[skill];
           const label = skillLabel(skill);
           return (
-            <div key={skill} data-skill-row className="flex min-h-11 items-center gap-2 border-hairline py-2 [&:not(:first-of-type)]:border-t">
-              <button type="button" id={`skill-prof-${skill}`} aria-label={`${label}: ${level === 'none' ? 'not proficient' : level}`}
-                // Not proficient, proficient, expertise, and round again.
-                onClick={() => {
-                  update(`skills.${skill}.proficient`, level !== 'expertise');
-                  update(`skills.${skill}.expertise`, level === 'proficient');
-                }}
-                className="relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-full after:absolute after:-inset-3.5 focus-visible:outline-2 focus-visible:outline-brand">
-                <ProficiencyPip level={level} ring />
-              </button>
-              {Icon && <Icon aria-hidden="true" className="size-4.5 shrink-0 text-ink-secondary" />}
-              <span className="min-w-0 flex-1">
-                <span className={cn(TRIM, 'block text-base leading-5 wrap-break-word')}>{label}</span>
-              </span>
-              <span className={cn(TRIM, 'text-xs text-ink-muted')}>{abilityCode(capital(abilityOf[skill]))}</span>
-              <NumberField min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0} value={row?.otherBonus ?? 0}
-                aria-label={`Other bonus to ${label}`} title="Other bonus"
-                onChange={(value) => update(`skills.${skill}.otherBonus`, value)} className={cn(NUMBER_BOX, 'w-14 px-1!')} />
-              <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', level === 'none' ? 'text-ink' : 'font-bold text-brand-ink')}>{formatModifier(row?.bonus ?? 0)}</span>
-            </div>
+            <Row key={skill} data-skill-row
+              title={<span className="flex items-center gap-2">
+                <button type="button" id={`skill-prof-${skill}`} aria-label={`${label}: ${level === 'none' ? 'not proficient' : level}`}
+                  // Not proficient, proficient, expertise, and round again.
+                  onClick={() => {
+                    update(`skills.${skill}.proficient`, level !== 'expertise');
+                    update(`skills.${skill}.expertise`, level === 'proficient');
+                  }}
+                  className="relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-full after:absolute after:-inset-3.5 focus-visible:outline-2 focus-visible:outline-brand">
+                  <ProficiencyPip level={level} ring />
+                </button>
+                {Icon && <Icon aria-hidden="true" className="size-4.5 shrink-0 text-ink-secondary" />}
+                <span className={cn(TRIM, 'min-w-0 wrap-break-word')}>{label}</span>
+              </span>}
+              trailing={<>
+                <span className={cn(TRIM, 'text-xs text-ink-muted')}>{abilityCode(capital(abilityOf[skill]))}</span>
+                <NumberField min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0} value={row?.otherBonus ?? 0}
+                  aria-label={`Other bonus to ${label}`} title="Other bonus"
+                  onChange={(value) => update(`skills.${skill}.otherBonus`, value)} className={cn(NUMBER_BOX, 'w-14 px-1!')} />
+                <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', level === 'none' ? 'text-ink' : 'font-bold text-brand-ink')}>{formatModifier(row?.bonus ?? 0)}</span>
+              </>} />
           );
         })}
       </RowGroup>

@@ -53,7 +53,7 @@ describe('the notes under a portrait', () => {
 
 describe('the four editors', () => {
   const SOURCES = import.meta.glob([
-    '/src/components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx',
+    '/src/components/character-sheets/fifth-edition/editor/CharacterSection.tsx',
     '/src/components/character-sheets/fantasy-d20/FantasyD20CharacterEditor.tsx',
     '/src/components/character-sheets/horror-d100/HorrorD100CharacterEditor.tsx',
     '/src/components/character-sheets/flexible/FlexibleCharacterSheetEdit.tsx',

@@ -6,18 +6,16 @@
  * which a checkbox does not draw, so every tick took the same colour; they are chips now, tinted per kind.
  */
 import { it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
 import { fifthEditionCharacter } from './fifthEditionFixture';
+import { goTo } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 
 function open() {
   render(<FifthEditionCharacterEditor character={fifthEditionCharacter({ exhaustionLevel: 2 })} onSave={() => Promise.resolve()} onCancel={vi.fn()} />);
-  for (const tab of ['Combat', 'Stats & Skills']) {
-    if (screen.queryByRole('button', { name: 'Exhaustion level 2' })) break;
-    fireEvent.click(screen.getByRole('tab', { name: new RegExp(`^${tab}$`) }));
-  }
+  goTo('Stats');
 }
 
 it('picks an exhaustion level in the danger colour', () => {

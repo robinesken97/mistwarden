@@ -90,10 +90,14 @@ const WIDER = new Set(['sm', 'md', 'lg', 'xl', '2xl']);
  * class, each with the reason it fits.
  */
 const KEEP_ON_A_PHONE: Record<string, string> = {
-  '/src/components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx grid-cols-[minmax(0,1fr)_3.5rem_0.75rem_3.5rem_2.75rem]':
-    "The 5E editor's hit dice rows (HIT_DICE_COLUMNS). The class takes a line of its own (col-span-5); the die, left, slash, at full and remove share the next, in about 200 px of fixed columns and gaps, which leaves the die box at least about 60 px on a 360 px phone.",
-  '/src/components/character-sheets/fifth-edition/FifthEditionCharacterEditor.tsx grid-cols-[1.5fr_repeat(6,1fr)]':
+  '/src/components/character-sheets/fifth-edition/editor/StatsSection.tsx grid-cols-6':
+    "The 5E editor's six abilities as six equal fields, as asked. A score has two digits, so a field of about 48 px on a 360 px phone holds it.",
+  '/src/components/character-sheets/fifth-edition/editor/StatsSection.tsx grid-cols-[1.5fr_repeat(6,1fr)]':
     "The 5E editor's exhaustion levels, one segment row of None and 1 to 6. The labels are one digit (None takes the wider track), so on a 360 px phone each number keeps about 35 px; touch-hit gives every level a 44 px touch area.",
+  '/src/components/character-sheets/fifth-edition/editor/InventorySection.tsx grid-cols-5':
+    "The 5E editor's five coin fields, as the sheet's purse: about 58 px each on a 360 px phone, which holds five digits.",
+  '/src/components/character-sheets/fifth-edition/editor/SpellsSection.tsx grid-cols-[2.75rem_repeat(5,minmax(0,1fr))]':
+    "The 5E editor's spell slots, a label and five levels to a row: each box keeps about 48 px on a 360 px phone and holds two digits.",
   '/src/components/character-sheets/fifth-edition/FifthEditionCharacterView.tsx grid-cols-6':
     "The 5E sheet's vital tiles. Six tracks so that a row of three tiles spans two each and a row of two spans three; Hit Points takes all six, so a phone shows at most three to a row.",
   '/src/components/character-sheets/fifth-edition/components/AttackEditor.tsx grid-cols-[2.5rem_minmax(0,1fr)_2.5rem_minmax(min-content,1fr)]':

@@ -18,11 +18,12 @@ import {
 import { castingClasses, classSpellAbility } from '@/utils/rules/spellAbility';
 import { resolveMapping } from '@/utils/rules/effects';
 import { readFeatureEntriesForEditing } from '@/utils/featureEntries';
-import { appliedSpell } from '@/utils/libraryRows';
+import { appliedSpell, libraryChanged } from '@/utils/libraryRows';
 import { SHEET_LIST_MAX, SHEET_LONG_TEXT_MAX, SHEET_SHORT_TEXT_MAX, SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { cn } from '@/utils/cn';
 import ListLimitNote, { listIsFull } from '../../ListLimitNote';
-import { LinkedSpell } from '../components/LibraryLink';
+import { LinkedSpell, useLinkedSpells } from '../components/LibraryLink';
+import type { FifthEditionSpell } from '@/types/game-systems';
 import { AddRow, ListRow, NoRows, NumberEntry, TextEntry, Worked, type EditorForm } from './shared';
 
 const LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
@@ -41,6 +42,12 @@ interface Props {
   cantripsFull: boolean;
   onCantrips: (text: string) => void;
   onAddFromLibrary: () => void;
+}
+
+/** Which rows their library entry has changed since: only a campaign's rows can, and only then is the library read. */
+function ChangedSpells({ campaignId, rows, children }: { campaignId: string; rows: readonly FifthEditionSpell[]; children: (changed: boolean[]) => React.ReactNode }) {
+  const { linked } = useLinkedSpells(campaignId, rows);
+  return children(rows.map((row, i) => !!linked[i] && libraryChanged(row, linked[i])));
 }
 
 export default function SpellsSection({
@@ -88,13 +95,91 @@ export default function SpellsSection({
     </div>
   );
 
+  const list = (changed: boolean[]) => (
+    <RowGroup title="Spells" note={casting.length > 1 ? 'Each spell uses the spellcasting ability of its class. One without a class follows the class spell lists.' : undefined}>
+      {spells.length === 0 && <NoRows>No spells added yet.</NoRows>}
+      {spells.map((spell, index) => {
+        const error = errors[`spellcasting.spells.${index}.name`];
+        const picked = casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase());
+        return (
+          <ListRow key={index}
+            symbol={<SpellSymbol row={{ spell, linked: null, index }} />}
+            tone={ringOf(spell)}
+            title={spell.name || 'New spell'}
+            parts={[
+              spell.level ? `Level ${spell.level}` : 'Cantrip',
+              spell.alwaysPrepared ? 'Always prepared' : spell.prepared ? 'Prepared' : null,
+              spell.ritual ? 'Ritual' : null,
+              // A closed row says it too: the offer to apply it is inside.
+              changed[index] ? <span key="lib" className="text-warning-ink">Library changed</span> : null,
+              spell.concentration ? 'Concentration' : null,
+            ].filter(Boolean)}
+            open={open === index || !!error}
+            onToggle={() => setOpen(open === index ? null : index)}
+            removeLabel={`Remove ${spell.name || 'spell'}`}
+            onRemove={() => { setOpen(null); update('spellcasting.spells', spells.filter((_, at) => at !== index)); }}
+          >
+            <div className="field-row grid grid-cols-[5rem_minmax(0,1fr)] gap-x-2">
+              <NumberEntry label="Level" id={`spell-${index}-level`} aria-label={`Level of spell ${index + 1}`} title="Spell Level" min={0} max={9} fallback={0}
+                value={spell.level} onChange={(v) => update(`spellcasting.spells.${index}.level`, v)} />
+              <TextEntry label="Name" id={`spell-${index}-name`} aria-label={`Name of spell ${index + 1}`} placeholder="Spell Name" maxLength={SHEET_SHORT_TEXT_MAX}
+                autoFocus={!spell.name} value={spell.name || ''} onChange={(value) => update(`spellcasting.spells.${index}.name`, value)} error={error} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <CheckChip chip="box" title="Prepared" checked={spell.prepared || false} onChange={(e) => update(`spellcasting.spells.${index}.prepared`, e.target.checked)}>Prepared</CheckChip>
+              <CheckChip chip="box" title="Always prepared: a domain, oath or subclass spell. It does not count toward the maximum."
+                checked={spell.alwaysPrepared || false} onChange={(e) => update(`spellcasting.spells.${index}.alwaysPrepared`, e.target.checked || undefined)}>Always</CheckChip>
+              <CheckChip chip="box" tone="info" title="Ritual" checked={spell.ritual || false} onChange={(e) => update(`spellcasting.spells.${index}.ritual`, e.target.checked)}>Ritual</CheckChip>
+              <CheckChip chip="box" tone="spirit" title="Concentration" checked={spell.concentration || false}
+                onChange={(e) => update(`spellcasting.spells.${index}.concentration`, e.target.checked)}>Concentration</CheckChip>
+            </div>
+            {casting.length > 1 && !spell.fromChoice && (
+              <EditorField label="Class">
+                <Select aria-label={`Class of spell ${index + 1}`} className={cn(SELECT_BOX, 'text-left')}
+                  value={picked?.name ?? (!spell.class && speciesAbility && spell.ability === speciesAbility ? ' species' : '')}
+                  onChange={(e) => {
+                    const chosen = casting.find((c) => c.name === e.target.value);
+                    const ability = e.target.value === ' species' ? speciesAbility : chosen && !classSpellAbility(chosen.name) ? chosen.ability : undefined;
+                    update(`spellcasting.spells.${index}`, { ...spell, class: chosen?.name, ability });
+                  }}>
+                  <option value="">{spell.ability && !spell.class && spell.ability !== speciesAbility ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
+                  {speciesAbility && <option value=" species">{`Species (${ABILITY_LABELS[speciesAbility]})`}</option>}
+                  {casting.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                </Select>
+              </EditorField>
+            )}
+            {spell.description !== undefined && (
+              <EditorField label="Description" htmlFor={`spell-${index}-text`}>
+                <textarea id={`spell-${index}-text`} aria-label={`Description of spell ${index + 1}`} rows={5} maxLength={SHEET_LONG_TEXT_MAX}
+                  value={spell.description} onChange={(e) => update(`spellcasting.spells.${index}.description`, e.target.value)} className={AREA_BOX} />
+              </EditorField>
+            )}
+            {campaignId && spell.librarySpellId && (
+              <LinkedSpell campaignId={campaignId} row={spell} onApply={(lib) => update(`spellcasting.spells.${index}`, appliedSpell(spell, lib))} />
+            )}
+          </ListRow>
+        );
+      })}
+      {campaignId && (
+        <AddRow disabled={listIsFull(data.spellcasting?.spells)} onClick={onAddFromLibrary}>
+          <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
+        </AddRow>
+      )}
+      <AddRow disabled={listIsFull(data.spellcasting?.spells)}
+        onClick={() => { setOpen(spells.length); update('spellcasting.spells', [...spells, newRow({ level: 1, name: '', prepared: false, ritual: false, concentration: false })]); }}>
+        Add a spell
+      </AddRow>
+      <ListLimitNote full={listIsFull(data.spellcasting?.spells)} max={SHEET_LIST_MAX} />
+    </RowGroup>
+  );
+
   return (
     <>
       <EditorHead>Spellcasting</EditorHead>
       <div className="field-row grid grid-cols-2 gap-x-2">
         <TextEntry label="Class" id="spellcasting-class" aria-label="Spellcasting Class" placeholder="e.g. Wizard" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.spellcasting?.class || ''} onChange={(value) => update('spellcasting.class', value)} />
-        <TextEntry label="Ability" id="spellcasting-ability" aria-label="Spellcasting Ability" placeholder="e.g. Intelligence" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Ability" id="spellcasting-ability" aria-label="Spellcasting Ability" placeholder="e.g., Intelligence" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.spellcasting?.ability || ''} onChange={(value) => update('spellcasting.ability', value)} />
       </div>
       <Hint>The class is the heading on your sheet. Leave both blank if you don&apos;t cast.</Hint>
@@ -110,7 +195,7 @@ export default function SpellsSection({
         <NumberEntry label="Other bonus" id="spell-attack-other" aria-label="Spell attack other bonus" min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0}
           value={data.spellcasting?.spellAttackOtherBonus} onChange={(v) => update('spellcasting.spellAttackOtherBonus', v)} />
       </div>
-      <Hint>Both are worked out from your proficiency bonus and spellcasting ability. Use &quot;Other bonus&quot; for anything else that changes them, such as a Wand of the War Mage or a Robe of the Archmagi.</Hint>
+      <Hint>Both are worked out from your proficiency bonus and spellcasting ability. Use &quot;Other bonus&quot; for anything else that changes them: a Wand of the War Mage, a Robe of the Archmagi.</Hint>
 
       {preparedLimit.prepares && (
         <NumberEntry label="Most spells you can prepare" id="fifth-edition-prepared-max" min={0} max={99} fallback={0} value={preparedLimit.max}
@@ -152,79 +237,7 @@ export default function SpellsSection({
       <Hint>{data.slotsMode === 'manual' ? 'Typed by hand: a level-up leaves the totals as they are.' : 'A level-up sets the totals from your classes.'}</Hint>
       {data.slotsMode === 'manual' && <Button type="button" variant="soft" onClick={() => update('slotsMode', 'computed')}>Set by level-ups</Button>}
 
-      <RowGroup title="Spells" note={casting.length > 1 ? 'Each spell uses the spellcasting ability of its class. One without a class follows the class spell lists.' : undefined}>
-        {spells.length === 0 && <NoRows>No spells added yet.</NoRows>}
-        {spells.map((spell, index) => {
-          const error = errors[`spellcasting.spells.${index}.name`];
-          const picked = casting.find((c) => c.name.toLowerCase() === spell.class?.trim().toLowerCase());
-          return (
-            <ListRow key={index}
-              symbol={<SpellSymbol row={{ spell, linked: null, index }} />}
-              tone={ringOf(spell)}
-              title={spell.name || 'New spell'}
-              parts={[
-                spell.level ? `Level ${spell.level}` : 'Cantrip',
-                spell.alwaysPrepared ? 'Always prepared' : spell.prepared ? 'Prepared' : null,
-                spell.ritual ? 'Ritual' : null,
-                spell.concentration ? 'Concentration' : null,
-              ].filter(Boolean)}
-              open={open === index || !!error}
-              onToggle={() => setOpen(open === index ? null : index)}
-              removeLabel={`Remove ${spell.name || 'spell'}`}
-              onRemove={() => { setOpen(null); update('spellcasting.spells', spells.filter((_, at) => at !== index)); }}
-            >
-              <div className="field-row grid grid-cols-[5rem_minmax(0,1fr)] gap-x-2">
-                <NumberEntry label="Level" id={`spell-${index}-level`} aria-label={`Level of spell ${index + 1}`} title="Spell Level" min={0} max={9} fallback={0}
-                  value={spell.level} onChange={(v) => update(`spellcasting.spells.${index}.level`, v)} />
-                <TextEntry label="Name" id={`spell-${index}-name`} aria-label={`Name of spell ${index + 1}`} placeholder="Spell Name" maxLength={SHEET_SHORT_TEXT_MAX}
-                  autoFocus={!spell.name} value={spell.name || ''} onChange={(value) => update(`spellcasting.spells.${index}.name`, value)} error={error} />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <CheckChip chip="box" title="Prepared" checked={spell.prepared || false} onChange={(e) => update(`spellcasting.spells.${index}.prepared`, e.target.checked)}>Prepared</CheckChip>
-                <CheckChip chip="box" title="Always prepared: a domain, oath or subclass spell. It does not count toward the maximum."
-                  checked={spell.alwaysPrepared || false} onChange={(e) => update(`spellcasting.spells.${index}.alwaysPrepared`, e.target.checked || undefined)}>Always</CheckChip>
-                <CheckChip chip="box" tone="info" title="Ritual" checked={spell.ritual || false} onChange={(e) => update(`spellcasting.spells.${index}.ritual`, e.target.checked)}>Ritual</CheckChip>
-                <CheckChip chip="box" tone="spirit" title="Concentration" checked={spell.concentration || false}
-                  onChange={(e) => update(`spellcasting.spells.${index}.concentration`, e.target.checked)}>Concentration</CheckChip>
-              </div>
-              {casting.length > 1 && !spell.fromChoice && (
-                <EditorField label="Class">
-                  <Select aria-label={`Class of spell ${index + 1}`} className={cn(SELECT_BOX, 'text-left')}
-                    value={picked?.name ?? (!spell.class && speciesAbility && spell.ability === speciesAbility ? ' species' : '')}
-                    onChange={(e) => {
-                      const chosen = casting.find((c) => c.name === e.target.value);
-                      const ability = e.target.value === ' species' ? speciesAbility : chosen && !classSpellAbility(chosen.name) ? chosen.ability : undefined;
-                      update(`spellcasting.spells.${index}`, { ...spell, class: chosen?.name, ability });
-                    }}>
-                    <option value="">{spell.ability && !spell.class && spell.ability !== speciesAbility ? ABILITY_LABELS[spell.ability] : 'No class'}</option>
-                    {speciesAbility && <option value=" species">{`Species (${ABILITY_LABELS[speciesAbility]})`}</option>}
-                    {casting.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
-                  </Select>
-                </EditorField>
-              )}
-              {spell.description !== undefined && (
-                <EditorField label="Description" htmlFor={`spell-${index}-text`}>
-                  <textarea id={`spell-${index}-text`} aria-label={`Description of spell ${index + 1}`} rows={5} maxLength={SHEET_LONG_TEXT_MAX}
-                    value={spell.description} onChange={(e) => update(`spellcasting.spells.${index}.description`, e.target.value)} className={AREA_BOX} />
-                </EditorField>
-              )}
-              {campaignId && spell.librarySpellId && (
-                <LinkedSpell campaignId={campaignId} row={spell} onApply={(lib) => update(`spellcasting.spells.${index}`, appliedSpell(spell, lib))} />
-              )}
-            </ListRow>
-          );
-        })}
-        {campaignId && (
-          <AddRow disabled={listIsFull(data.spellcasting?.spells)} onClick={onAddFromLibrary}>
-            <span className="inline-flex items-center gap-1.5"><BookOpen aria-hidden="true" className="size-4" />Add from library</span>
-          </AddRow>
-        )}
-        <AddRow disabled={listIsFull(data.spellcasting?.spells)}
-          onClick={() => { setOpen(spells.length); update('spellcasting.spells', [...spells, newRow({ level: 1, name: '', prepared: false, ritual: false, concentration: false })]); }}>
-          Add a spell
-        </AddRow>
-        <ListLimitNote full={listIsFull(data.spellcasting?.spells)} max={SHEET_LIST_MAX} />
-      </RowGroup>
+      {campaignId ? <ChangedSpells campaignId={campaignId} rows={spells}>{list}</ChangedSpells> : list([])}
     </>
   );
 }

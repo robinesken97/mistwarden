@@ -15,7 +15,7 @@ import StateIcon from '@/components/ui/StateIcon';
 import { Select } from '@/components/ui/Select';
 import { FieldLabel } from '@/components/ui/SettingsBlocks';
 import { Block, Hint } from '@/components/ui/Block';
-import { RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { EditorHead, EditorSwitch } from '@/components/campaign/EditorWindow';
 import { NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
@@ -101,26 +101,29 @@ export default function StatsSection({ form, levelBonus, initiativeModifier, pas
         onChange={(on) => update('inspiration', on ? Math.max(1, inspirationCount(data.inspiration)) : 0)} />
 
       <RowGroup title="Saving throws" note="Worked out from your ability scores and proficiency. The box beside each one is for anything else that adds to it, such as Aura of Protection or a Ring of Protection.">
-        <div aria-hidden="true" className="flex justify-end gap-2 pb-2 text-xs text-ink-muted">
+        <div aria-hidden="true" className="flex justify-end gap-3 pb-2 text-xs text-ink-muted">
           <span className="w-14 text-center">Other</span><span className="w-10 text-center">Bonus</span>
         </div>
         {ABILITIES.map((ability) => {
           const save = data.savingThrows?.[ability as keyof FifthEditionSavingThrows];
           const on = !!save?.proficient;
           return (
-            <div key={ability} className="flex min-h-11 items-center gap-2 border-hairline py-2 [&:not(:first-of-type)]:border-t">
-              <button type="button" id={`save-${ability}`} aria-pressed={on} aria-label={`${capital(ability)} save proficiency`}
-                onClick={() => update(`savingThrows.${ability}.proficient`, !on)}
-                className="relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-full after:absolute after:-inset-3.5 focus-visible:outline-2 focus-visible:outline-brand">
-                <ProficiencyPip level={on ? 'proficient' : 'none'} ring />
-              </button>
-              <AbilityIcon ability={ability} size={18} className="shrink-0 text-ink-secondary" />
-              <span className={cn(TRIM, 'min-w-0 flex-1 text-base leading-5')}>{capital(ability)}</span>
-              <NumberField min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0} value={save?.otherBonus ?? 0}
-                aria-label={`Other bonus to ${capital(ability)} saves`} title="Other bonus"
-                onChange={(value) => update(`savingThrows.${ability}.otherBonus`, value)} className={cn(NUMBER_BOX, 'w-14 px-1!')} />
-              <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', on ? 'font-bold text-brand-ink' : 'text-ink')}>{formatModifier(save?.bonus ?? 0)}</span>
-            </div>
+            <Row key={ability}
+              title={<span className="flex items-center gap-2">
+                <button type="button" id={`save-${ability}`} aria-pressed={on} aria-label={`${capital(ability)} save proficiency`}
+                  onClick={() => update(`savingThrows.${ability}.proficient`, !on)}
+                  className="relative grid size-4 shrink-0 cursor-pointer place-items-center rounded-full after:absolute after:-inset-3.5 focus-visible:outline-2 focus-visible:outline-brand">
+                  <ProficiencyPip level={on ? 'proficient' : 'none'} ring />
+                </button>
+                <AbilityIcon ability={ability} size={18} className="shrink-0 text-ink-secondary" />
+                <span className={cn(TRIM, 'min-w-0')}>{capital(ability)}</span>
+              </span>}
+              trailing={<>
+                <NumberField min={MIN_BONUS_OVERRIDE} max={MAX_BONUS_OVERRIDE} fallback={0} value={save?.otherBonus ?? 0}
+                  aria-label={`Other bonus to ${capital(ability)} saves`} title="Other bonus"
+                  onChange={(value) => update(`savingThrows.${ability}.otherBonus`, value)} className={cn(NUMBER_BOX, 'w-14 px-1!')} />
+                <span className={cn(TRIM, 'w-10 shrink-0 text-center text-base', on ? 'font-bold text-brand-ink' : 'text-ink')}>{formatModifier(save?.bonus ?? 0)}</span>
+              </>} />
           );
         })}
       </RowGroup>

@@ -104,7 +104,7 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
         hint={`Player: ${data.playerName || '—'}`} />
 
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Class" id="fifth-edition-class" placeholder="e.g. Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Class" id="fifth-edition-class" placeholder="e.g., Fighter" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.class || ''} onChange={(value) => update('class', value)} error={errors.class} />
         <EditorField label="Level" htmlFor="fifth-edition-level">
           <span className="contents" onFocus={onLevelFocus} onBlur={onLevelBlur}>
@@ -115,20 +115,20 @@ export default function CharacterSection({ form, pictures, colour, onLevel, onLe
         </EditorField>
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Race" id="fifth-edition-race" placeholder="e.g. Human" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Race" id="fifth-edition-race" placeholder="e.g., Human" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.race || ''} onChange={(value) => update('race', value)} error={errors.race} />
-        <TextEntry label="Background" id="fifth-edition-background" placeholder="e.g. Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Background" id="fifth-edition-background" placeholder="e.g., Acolyte" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.background || ''} onChange={(value) => update('background', value)} />
       </div>
       <div className="field-row grid grid-cols-2 gap-x-2">
-        <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g. Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
+        <TextEntry label="Alignment" id="fifth-edition-alignment" placeholder="e.g., Lawful Good" maxLength={SHEET_SHORT_TEXT_MAX}
           value={data.alignment || ''} onChange={(value) => update('alignment', value)} />
         <NumberEntry label="Experience Points" id="fifth-edition-experience" min={0} fallback={0} value={data.experiencePoints ?? 0}
           onChange={(value) => update('experiencePoints', value)} />
       </div>
 
       <EditorField label="Theme color">
-        <button type="button" title="Change theme color" aria-expanded={colour.open} onClick={() => colour.setOpen((open) => !open)}
+        <button type="button" title="Change theme color" aria-label={`Theme color: ${colour.has ? current : 'Default'}`} aria-expanded={colour.open} onClick={() => colour.setOpen((open) => !open)}
           className={cn(FIELD_BOX, 'flex w-full items-center justify-center gap-2')}>
           <Palette aria-hidden="true" className="size-4.5 text-ink-secondary" />
           <span className="[text-box:trim-both_cap_alphabetic]">{colour.has ? current : 'Default'}</span>

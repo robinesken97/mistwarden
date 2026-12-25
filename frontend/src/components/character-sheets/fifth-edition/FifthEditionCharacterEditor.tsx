@@ -1233,7 +1233,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
             {activeTab === 'story' && <StorySection form={form} />}
       </EditorSections>
       <div className="sticky bottom-0 z-10 -mx-u16 mt-u16 bg-surface px-u16 py-u16">
-        {errors.submit && <p role="alert" className="pb-3 text-center text-sm leading-5 text-danger-ink">{errors.submit}</p>}
+        {errors.submit && <p className="pb-3 text-center text-sm leading-5 text-danger-ink">{errors.submit}</p>}
         {/* Two equal buttons at every width, as in every editor. */}
         <div className="grid grid-cols-2 gap-u8">
           <Button type="button" variant="soft" onClick={onCancel}>Cancel</Button>

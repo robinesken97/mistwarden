@@ -45,7 +45,7 @@ export default function StorySection({ form }: { form: EditorForm }) {
 
       <RowGroup title="Allies and organizations">
         <div className="flex flex-col gap-6">
-          <TextEntry label="Name" id="fifth-edition-allies-name" placeholder="e.g. The Riverside Guild"
+          <TextEntry label="Name" id="fifth-edition-allies-name" placeholder="e.g., The Riverside Guild"
             value={data.alliesAndOrganizations?.name || ''} onChange={(value) => update('alliesAndOrganizations.name', value)} />
           <AreaEntry label="Description" id="fifth-edition-allies-description" placeholder="Describe your allies and organizations."
             value={data.alliesAndOrganizations?.description || ''} onChange={(value) => update('alliesAndOrganizations.description', value)} />
