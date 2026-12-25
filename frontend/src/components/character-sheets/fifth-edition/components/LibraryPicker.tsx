@@ -21,7 +21,7 @@
 import { Children, isValidElement, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Package, Sparkles, type LucideIcon } from 'lucide-react';
-import Modal, { OVER_FOOTER, SCROLL_TO_EDGE } from '@/components/ui/Modal';
+import Modal, { OVER_FOOTER } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { BlockHeader, Hint } from '@/components/ui/Block';
 import { queryKeys, useCampaignItemsQuery, useCampaignSpellsQuery } from '@/hooks/queries';
@@ -434,7 +434,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
           </div>
         )}
       </div>
-      <div ref={scroller} className={cn('relative min-h-0 flex-1 overflow-y-auto', SCROLL_TO_EDGE, (more === 'end' || more === 'both') && '[mask-image:linear-gradient(#000_calc(100%-2rem),transparent)]')}>
+      <div ref={scroller} className={cn('relative -mx-u16 min-h-0 flex-1 overflow-y-auto px-u16', (more === 'end' || more === 'both') && '[mask-image:linear-gradient(#000_calc(100%-2rem),transparent)]')}>
       <div ref={listRef} className="flow-root">
         {/* What the whole list is, and a question a pick needs ("Name the humanoids to finish."). */}
         {summary && <div className="pt-3 empty:hidden">{summary}</div>}
@@ -491,7 +491,7 @@ export function PickerDialog({ campaignId, title, subtitle, icon, what, search, 
                             aria-describedby={!chosen && r.disabled ? r.describedBy : undefined}
                             onClick={() => (chosen ? toggles!.onUnpick(r.id) : setSaid(onPick(r.id)))}
                             aria-label={chosen ? `Take back ${r.name}${where}` : `${r.action ?? action} ${r.name}${where}`}>
-                            {chosen ? <Check className="size-5 text-brand-ink" strokeWidth={2} aria-hidden="true" /> : r.action ?? action}
+                            {chosen ? <Check className="mx-auto size-5 text-brand-ink" strokeWidth={2} aria-hidden="true" /> : r.action ?? action}
                           </Button>
                         </Tooltip>
                       )}
