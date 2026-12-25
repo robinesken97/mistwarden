@@ -581,7 +581,7 @@ export function abilityScoreBonus(data: unknown, key: AbilityKey): number {
 /**
  * What items in use do to the hit point maximum through Constitution (SRD 5.1: "as though you had the new modifier from
  * 1st level"): the change of the modifier for each level. The stored maximum rests on the stored score, so only what is
- * read on top of it (`score.con`, sheetAbilityScore) counts; `ability.con` is written into the score and paid for there.
+ * read on top of it (`score.con`, sheetAbilityScore) counts; `ability.con` is written into the score and counted when the level is taken.
  */
 function constitutionHpTerms(data: unknown): BreakdownTerm[] {
   const stored = rec(rec(rec(data).stats).constitution).score;
