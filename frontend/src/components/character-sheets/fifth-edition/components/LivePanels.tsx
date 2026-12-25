@@ -12,7 +12,7 @@ import { Footprints, Minus, Plus, Shield } from 'lucide-react';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { cn } from '@/utils/cn';
 import AbilityWord from '@/components/ui/AbilityWord';
-import { DC_ABILITY_GAP } from '@/components/ui/DcPart';
+import DcPart from '@/components/ui/DcPart';
 import { CAP, SHEET_CHIP, SHEET_FIELD, SHEET_PILL, SHEET_PILL_OFF, SHEET_PILL_ON, TILE_LABEL } from '../sheetStyle';
 import type { ConcentrationCheck, DeathSaveLive, PendingHeal, SheetLive } from '../sheetLive';
 import type { EffectiveStat } from '@/utils/rules/fifthEdition';
@@ -175,10 +175,10 @@ export function ConcentrationHint({ check, live, holding }: {
         <b className="font-semibold">{damage === undefined ? 'Damage' : `${damage} damage`}</b> while concentrating on <b className="font-semibold italic">{check.spell}</b>.{' '}
         {result
           ? <span className={result.passed ? undefined : 'text-danger-ink'}>
-            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total}{dc !== undefined && ` against DC ${dc}`}
+            <b className="font-semibold">{result.passed ? 'Held' : 'Broken'}</b> · Constitution save {result.total}{dc !== undefined && <> against <DcPart save dc={dc} /></>}
             {!result.passed && live.concentrationMode === 'auto' ? ', concentration ended.' : '.'}
           </span>
-          : <span className="text-ink-secondary">{dc !== undefined && <>DC {dc}{/* A real space for readers and copy, out of the layout (as DcPart): the visible gap is DcPart's own. */}<span className="sr-only">{' '}</span></>}<AbilityWord ability="constitution" className={dc === undefined ? undefined : DC_ABILITY_GAP} /> save.</span>}
+          : <span className="text-ink-secondary">{dc !== undefined ? <DcPart save dc={dc} ability="constitution" /> : <AbilityWord ability="constitution" />} save.</span>}
       </p>
       <span className="inline-grid grid-flow-col gap-2">
         <button type="button" className={SHEET_CHIP} title="Close this without rolling: for a save rolled at the table" onClick={live.dismissConcentrationCheck}><span className={CAP}>Dismiss</span></button>

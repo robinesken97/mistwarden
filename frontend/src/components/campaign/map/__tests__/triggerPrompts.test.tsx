@@ -49,7 +49,7 @@ describe('the DM\'s trigger card', () => {
     expect(screen.getAllByRole('region', { name: 'Trigger Glyph of Warding' })).toHaveLength(1);
     expect(screen.getByText('Brann')).toBeTruthy();
     expect(screen.getByText('Hidden')).toBeTruthy();
-    expect(screen.getByText('DC 14 DEX')).toBeTruthy();
+    expect(screen.getByText((_, el) => el?.textContent === 'DC 14 DEX')).toBeTruthy();
     await userEvent.click(screen.getByRole('button', { name: 'Skip' }));
     expect(socket.resolveTrigger).toHaveBeenCalledWith({ id: 'c1', choice: 'skip' });
     send('trigger.resolved', { id: 'c1', areaId: 'a1', mapId: 'm1', choice: 'skip' });

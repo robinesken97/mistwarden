@@ -58,7 +58,7 @@ function SaveParts({ save }: { save: NonNullable<AreaDamageEvent['save']> }) {
   const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(save.ability)];
   const rolled = save.total !== undefined && save.total !== null;
   const parts = [
-    save.dc !== null ? <DcPart dc={save.dc} ability={ability} /> : <AbilityWord ability={ability} />,
+    save.dc !== null ? <DcPart save dc={save.dc} ability={ability} /> : <AbilityWord ability={ability} />,
     rolled && <span className="whitespace-nowrap"><DieIcon face={20} size={14} className={cn('mr-1 inline-block', ICON_ON_CAPS_14)} />{save.total}</span>,
     rolled && <span className={cn('font-bold', save.passed ? 'text-success-ink' : 'text-danger-ink')}>{save.passed ? 'Success' : 'Fail'}</span>,
   ].filter(Boolean);

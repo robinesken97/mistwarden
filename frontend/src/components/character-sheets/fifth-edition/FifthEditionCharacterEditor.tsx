@@ -18,6 +18,7 @@ import {
   X,
   Upload,
   Palette,
+  ShieldCheck,
 } from 'lucide-react';
 import { Character } from '../../../types';
 import type { CharacterData } from '../../../types';
@@ -2342,7 +2343,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
           of the War Mage raises the attack roll and not the DC. */}
       <div className="grid grid-cols-2 gap-4">
         <div className="bg-ink/5 border border-hairline rounded-lg p-3">
-          <div id="fifth-edition-spell-dc-label" className="block text-sm font-semibold text-ink-secondary mb-1">Spell Save DC</div>
+          <div id="fifth-edition-spell-dc-label" className="block text-sm font-semibold text-ink-secondary mb-1"><ShieldCheck aria-hidden="true" className="mr-1 inline-block size-3.5 align-[-0.125em]" />Spell Save DC</div>
           <output
             aria-labelledby="fifth-edition-spell-dc-label"
             className="block w-full px-3 py-2 bg-paper border border-ink/20 rounded-lg text-center text-xl font-bold text-ink"

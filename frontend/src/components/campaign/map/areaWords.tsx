@@ -11,6 +11,7 @@ import { DAMAGE_TYPES, type DamageType, type Effect } from '@/utils/rules/effect
 import { roundsInWords } from '@/utils/spells';
 import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import DiceTerm from '@/components/ui/DiceTerm';
+import DcPart from '@/components/ui/DcPart';
 import { areaSizeLabel } from './layers/drawOverlays';
 
 const damageType = (type: string | null): DamageType | null => ((DAMAGE_TYPES as readonly string[]).includes(type ?? '') ? type as DamageType : null);
@@ -59,6 +60,6 @@ export function areaParts(area: MapArea, tokens: readonly Token[]): ReactNode[] 
 export function triggerParts(dice: string | null, type: string | null, save: { ability: string | null; dc: number | null } | null, named = true): ReactNode[] {
   return [
     dice && <span className="whitespace-nowrap"><DiceTerm groups={[{ expression: dice, type: damageType(type) }]} size={18} tap={named} /></span>,
-    save?.ability && `${save.dc !== null ? `DC ${save.dc} ` : ''}${save.ability.toUpperCase()}`,
+    save?.ability && (save.dc !== null ? <><DcPart save dc={save.dc} /><span className="ml-1">{save.ability.toUpperCase()}</span></> : save.ability.toUpperCase()),
   ].filter(Boolean);
 }

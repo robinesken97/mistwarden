@@ -11,13 +11,12 @@
  */
 
 import React, { useId, useState } from 'react';
-import { Check, ChevronDown, Heart, Minus, Pencil, Plus, Sparkles } from 'lucide-react';
+import { Check, ChevronDown, Heart, Minus, Pencil, Plus, ShieldCheck, Sparkles } from 'lucide-react';
 import AbilityWord, { ICON_ON_CAPS_14 } from '@/components/ui/AbilityWord';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import type { Ability } from '@/utils/levelUp';
 
 const ABILITY_NAMES: readonly string[] = ['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'];
-import ElementIcon from '@/components/ui/ElementIcon';
 import { KIND_INK } from '@/components/campaign/DiceResult';
 import {
   ArmorNoCasting, DamageTypeName, UpcastLine, castBlockOf, castingTimeOf, modifiedDamage, rollHeadline, spellCost, typedPart, upcastParsed, upcastWords, useSpellCast, type CastBlock, type Cost,
@@ -225,7 +224,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
       </span>
       {/* Without a DC the second line stays as an empty box, so the first one keeps the formula's place. */}
       <span aria-hidden={save.dc === undefined || undefined} className="mt-3 flex h-[.72em] items-center justify-end whitespace-nowrap text-ink-secondary supports-[height:1cap]:h-[1cap]">
-        {save.dc !== undefined && <><ElementIcon name="dc" size={14} className="mr-1" /><span className={CAP}>DC {save.dc}</span></>}
+        {save.dc !== undefined && <><ShieldCheck size={14} aria-hidden="true" className="mr-1" /><span className={CAP}>DC {save.dc}</span></>}
       </span>
     </div>
   );
@@ -592,7 +591,7 @@ function RecoverPanel({ recovery, live, onClose }: { recovery: NonNullable<Retur
   );
 }
 
-interface TileProps { label: string; value: React.ReactNode; note: React.ReactNode }
+interface TileProps { label: React.ReactNode; value: React.ReactNode; note: React.ReactNode }
 
 const TileWords: React.FC<TileProps> = ({ label, value, note }) => (
   <>
@@ -709,8 +708,8 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
   // the recovery tile act, so each takes a whole row at every width: text left, its button in a fixed slot on the right.
   const ability = spellcasting.ability?.toLowerCase();
   const signed = (n: number) => (n >= 0 ? `+${n}` : n);
-  const tiles: Array<{ key: string; label: string; value: React.ReactNode; note: React.ReactNode }> = casts ? [
-    { key: 'dc', label: 'Spell Save DC', value: saveDC, note: character ? <SymbolTerms terms={fifthEditionSpellSaveDCBreakdown(character).terms} /> : null },
+  const tiles: Array<{ key: string; label: React.ReactNode; value: React.ReactNode; note: React.ReactNode }> = casts ? [
+    { key: 'dc', label: <><ShieldCheck aria-hidden="true" className={cn('mr-1 inline-block size-3.5', ICON_ON_CAPS_14)} />Spell Save DC</>, value: saveDC, note: character ? <SymbolTerms terms={fifthEditionSpellSaveDCBreakdown(character).terms} /> : null },
     { key: 'attack', label: 'Spell Attack', value: signed(attackBonus), note: character ? <SymbolTerms terms={fifthEditionSpellAttackBreakdown(character).terms} /> : null },
     ...(ability ? [{
       key: 'ability', label: 'Spellcasting',
