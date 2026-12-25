@@ -2,12 +2,14 @@
 /**
  * What a sheet at a table needs around it, whoever draws it: its live updates, the viewer's rights, its rolls (under the
  * public name, for the token, secret where they are), the taps' actions and dialogs, and the editor. Used by the panel
- * (SheetHost) and by the window that keeps the other systems (CharacterSheetViewerModal).
+ * (SheetHost), by the play page, which brings its own rolls, and by the window that keeps the other systems
+ * (CharacterSheetViewerModal).
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
 import CharacterSheetEditorModal from '@/components/character/CharacterSheetEditorModal';
-import { useSheetActions } from '@/components/character/useSheetActions';
+import type { PlayRolls } from '@/components/character/play/usePlayRolls';
+import { useSheetActions, type SheetActionsOptions } from '@/components/character/useSheetActions';
 import type { SheetRollHandler } from '@/components/character-sheets/useSheetRolls';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
@@ -37,9 +39,13 @@ interface SheetHostOptions {
   onCharacterChanged?: (character: Character) => void;
   /** Whether the sheet can be seen now: one kept in a folded panel leaves death saves to the table's notice. */
   visible?: boolean;
+  /** The character where the caller holds it, to read it again itself. */
+  state?: [Character, Dispatch<SetStateAction<Character>>];
+  /** Rolls of the caller's own, with or without a table (the play page's): they stand in for the socket's. */
+  own?: PlayRolls & Pick<SheetActionsOptions, 'logLine' | 'spendHitDie' | 'socket'>;
 }
 
-export function useSheetHost({ character: initialCharacter, membership, campaign, publicName, secretRolls = false, rollToken, onCharacterChanged, visible = true }: SheetHostOptions) {
+export function useSheetHost({ character: initialCharacter, membership, campaign, publicName, secretRolls = false, rollToken, onCharacterChanged, visible = true, state, own }: SheetHostOptions) {
   const { user } = useAuth();
   // Optional: this modal opens both from the campaign roster, where there is a
   // websocket, and from the character gallery, where there is not. Live updates
@@ -48,7 +54,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   const socket = ws?.socket;
   const tableRoll = useTableRoll(socket);
   const rollFeedback = useRollFeedback(socket);
-  const [character, setCharacter] = useState(initialCharacter);
+  const held = useState(initialCharacter);
+  const [character, setCharacter] = state ?? held;
   const [showEditor, setShowEditor] = useState(false);
   // The owner's name comes with the character: GET /api/characters/:id names
   // its owner to anyone who may read it. Asking GET /api/users/:id instead was
@@ -93,7 +100,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
       socket.off('character.updated', handleCharacterUpdate);
       socket.off('character.hp.updated', handleHpUpdate);
     };
-  }, [socket, character.id]);
+  }, [socket, character.id, setCharacter]);
 
   // What changed while the connection was away is not sent again.
   useOnRejoin(ws?.joinedEpoch ?? 0, () => {
@@ -149,7 +156,8 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     campaign,
     canEdit,
     visible,
-    isGm: isGmViewer,
+    // Without a campaign the owner is their own GM: they give themselves inspiration and XP, which the server accepts from the owner.
+    isGm: isGmViewer || (!character.campaignId && character.userId === user?.id),
     // The server rolls the die and heals, filed as this sheet files its rolls.
     spendHitDie: canRoll && socket
       ? (index: number) => socket.emitHitDiceSpend(hitDieSpendAtTable(character.id, index, { characterName: publicName ?? character.name, ...rollToken, ...(secretRolls ? { secret: true } : {}) }))
@@ -200,6 +208,18 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     rollName: publicName ?? character.name,
     // The sheet's own roll (below): called on a press, never while this renders.
     onRoll: canRoll && socket ? (...roll) => handleRoll(...roll) : undefined,
+    // A caller's own rolls say each of these their way; a hit die off the table is rolled here and saved.
+    ...(own && {
+      hitDiceBySave: true,
+      spendHitDie: canRoll ? own.spendHitDie : undefined,
+      logLine: own.logLine,
+      rollTotal: canRoll ? own.rollTotal : undefined,
+      rollForetold: canRoll ? own.rollForetold : undefined,
+      rollWithDie: canRoll ? own.rollWithDie : undefined,
+      rollForetoldDice: canRoll ? own.rollForetoldDice : undefined,
+      socket: canRoll ? own.socket : null,
+      onRoll: canRoll ? own.roll : undefined,
+    }),
   });
   const { sheetProblem } = actions;
   // A refused change is also said as a message where the user is: the line in the header is out of sight from a potion or a spell further down.
@@ -225,7 +245,7 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
   // Passed to the sheet views only when this viewer may roll and there is a
   // table to roll at; without it the stats render as plain text. The
   // Characters page has no socket, so its sheets offer no rolls.
-  const rollHandler = canRoll && socket ? handleRoll : undefined;
+  const rollHandler = canRoll && (own || socket) ? own?.roll ?? handleRoll : undefined;
 
   // An attack rolled for its result, so the 5E sheet can tell a natural 20 (its damage chips then roll the critical hit).
   const rollForAttack = async (expression: string, purpose: string) => {
@@ -246,9 +266,9 @@ export function useSheetHost({ character: initialCharacter, membership, campaign
     character, ownerName, canEdit, showOriginalValues, isGMEditingOtherCharacter, actions,
     onEdit: canEdit ? handleEdit : undefined,
     rollHandler,
-    onRollForResult: rollHandler ? rollForAttack : undefined,
+    onRollForResult: rollHandler ? own?.rollForResult ?? rollForAttack : undefined,
     offersRollMode,
-    onClickCapture: rollFeedback.onClickCapture,
+    onClickCapture: own?.onClickCapture ?? rollFeedback.onClickCapture,
     /** One of its dialogs or its editor is open and takes Escape. */
     dialogOpen: showEditor || actions.dialogOpen,
     dialogs: (
