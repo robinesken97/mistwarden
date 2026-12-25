@@ -779,6 +779,8 @@ A curse is `{ text, bindsAttunement?, bindsWearing?, revealOn? }`; `revealOn` is
 | `POST …/item-curses/reveal` | `{ secretId, inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, curse, character }` |
 | `POST …/item-curses/lift` | `{ inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, character }`; the curse stays with `lifted: true`, the attunement ends |
 
+The cursed items of SRD 5.1 (Armor of Vulnerability, Berserker Axe, Demon Armor, Shield of Missile Attraction) are given with `unidentified` only: without it the answer is `400`, as the player would read the curse in the library text their sheet links to. Their curse is filled in: `unidentified.curse` may be left out, name some of its fields, or be `false` for none. For any other item it needs a `text`. A `curse` beside `unidentified` means the same.
+
 Identify takes `curseToo`: whether a curse is shown with the item, or stays the DM's. The answer has `curse` with `revealed` either way.
 
 `PUT /api/characters/:id` in a campaign, by anyone but the DM: `403` with `code: "ATTUNEMENT_FULL"` for one attuned item more than the sheet may hold, and `403` with `code: "ITEM_CURSED"` for a save that gives up an item whose shown curse binds. The DM's save is refused neither.

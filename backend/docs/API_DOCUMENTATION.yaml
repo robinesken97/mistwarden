@@ -15843,6 +15843,16 @@ paths:
                       type: string
                       format: uuid
                       description: A non-magic library item the row takes its fields and link from.
+                    curse:
+                      description: >-
+                        The curse the item has, which its player does not know of.
+                        The cursed items of SRD 5.1 fill in what is left out, all of
+                        it included, and are given with `unidentified` only (400
+                        otherwise). For any other item `text` is required; false,
+                        no curse.
+                      oneOf:
+                        - $ref: '#/components/schemas/ItemCurseInput'
+                        - { type: boolean, enum: [false] }
                 inventoryIndex:
                   type: integer
                   minimum: 0

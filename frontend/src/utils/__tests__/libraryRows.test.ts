@@ -66,6 +66,11 @@ describe('a row that goes by a name of its own', () => {
     expect(next).toEqual([slim, { ...picked, quantity: 2 }]);
   });
 
+  it('nor does one that shows a curse', () => {
+    const cursed = { ...picked, curse: { text: 'Kept close', bindsAttunement: true, bindsWearing: false } };
+    expect(withLibraryItem([cursed], item())).toEqual([cursed, picked]);
+  });
+
   it('keeps its name when the library is applied again, and takes the rest', () => {
     expect(appliedItem(slim, item({ costCp: 500 }))).toMatchObject({ name: 'Slim staff', value: 5 });
   });
