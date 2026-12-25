@@ -1231,6 +1231,10 @@ Otherwise templates snap to your map's grid, so a shape covers whole squares rat
 
 **Walls and spell areas.** On a map with walls, a spell's area does not reach a square that lies wholly behind a wall or a closed door, seen from where the area starts. A wall a spell raised stops it too if nothing can pass that wall: a Wall of Force does, a Wall of Fire does not. An open door and a window stop nothing. A cube is traced from the creature that casts it; one placed on the map by hand is not stopped. Spells whose text says that they spread around corners, such as Fireball or Fog Cloud, reach round it. An area you draw by hand, without a spell, reaches through walls. A player who names a creature behind a wall is told that the wall keeps the area from it. You can still name one as a target yourself. The squares that count as difficult terrain are not cut at walls. To play without it, switch off **Walls stop spell areas** in the Rules tab.
 
+**A cast on the map.** A spell or feature with an area, cast from a sheet or a stat block with its targets on the map, shows its shape to everyone who can see its caster: it bursts once, then stands as an outline until its damage is applied, or is gone at once when it deals none. Undoing the cast or countering it takes the shape away. A creature in it that a player cannot see stays unknown to them. A template you place by hand stays until you delete it.
+
+**Darkness and Fog Cloud.** Players see them as an opaque area that covers other creatures' tokens; their own stay on top. You see through it. On a map with dynamic lighting players are not sent a creature their characters cannot see in there. On a map without it the cover is only a picture: every token that is not hidden is still sent to the players' browsers. Hide a token whose place must stay secret.
+
 > Sizes use the map's **feet per square** setting (**Grid scale** in Edit scene), which defaults to 5 ft. If your templates look twice or half the size you expect, check that value first.
 
 ### Drawing on the map

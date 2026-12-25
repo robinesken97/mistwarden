@@ -5,7 +5,7 @@
  * TableTurnPrompts is not mounted (the page's loading screen).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { allEvents, eventsAwaitingApply, eventsOfRound, openReactionCards, pendingSaves, useCombatEvents } from '@/stores/combatEventsStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -34,7 +34,7 @@ const client = {
   onReactionOffer: vi.fn((cb: (o: ReactionOffer) => void) => handlers.set('reaction.offer', cb)),
   onReactionResolved: vi.fn((cb: (r: { id: string }) => void) => handlers.set('reaction.resolved', cb)),
   ...Object.fromEntries(Object.entries({
-    onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
+    onCombatArea: 'combat.area', onCheckPrompt: 'check.prompt', onCheckAnswered: 'check.answered', onCheckOver: 'check.over', onCheckState: 'check.state', onEventPrompt: 'event.prompt', onEventPromptClosed: 'event.prompt.close',
     onStealthEnded: 'stealth.ended', onLairTurn: 'initiative.lair', onLegendaryActions: 'initiative.legendary', onCreatureState: 'token.creature.state', onTurnUndeadCard: 'undead.turn.card', onTurnUndeadClosed: 'undead.turn.closed', onUndeadTurned: 'undead.turned',
   }).map(([method, event]) => [method, (cb: (data: never) => void) => handlers.set(event, cb)])),
   off: vi.fn((event: string) => handlers.delete(event)),
@@ -73,7 +73,7 @@ const client = {
 let joinedEpoch = 1;
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: client, joinedEpoch }) }));
 
-import { useCombatEventsSync } from '../useCombatEventsSync';
+import { AREA_MOMENT_MS, useCombatEventsSync } from '../useCombatEventsSync';
 
 const store = () => useCombatEvents.getState();
 
@@ -233,6 +233,23 @@ describe('the table\'s other cards', () => {
     expect(cards().turned).toHaveLength(1);
     rerender({ id: 'c2' });
     expect(cards().turned).toEqual([]);
+  });
+});
+
+describe('an area going off', () => {
+  afterEach(() => void vi.useRealTimers());
+  const area = { eventId: 'e1', area: { mapId: 'm', shape: 'sphere', anchorX: 1, anchorY: 1, sizeFt: 20 }, secret: false };
+
+  it('is there for its moment, then gone, and a reset takes it along', () => {
+    vi.useFakeTimers();
+    renderHook(() => useCombatEventsSync('c1'));
+    push('combat.area', area);
+    expect(store().moments.e1).toMatchObject({ ...area, at: Date.now() });
+    act(() => void vi.advanceTimersByTime(AREA_MOMENT_MS));
+    expect(store().moments).toEqual({});
+    push('combat.area', area);
+    store().reset();
+    expect(store().moments).toEqual({});
   });
 });
 

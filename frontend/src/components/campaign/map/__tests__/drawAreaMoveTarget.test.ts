@@ -13,7 +13,8 @@ describe('drawAreaMoveTarget', () => {
     const area = { shape: 'sphere', sizeFt: 20, anchorX: 500, anchorY: 300, angle: 0, widthFt: null, exact: false, element: 'fire' } as unknown as MapArea;
     const frame = { gridSize: 50, width: 20, height: 20, feetPerSquare: 5, coneRule: 'width-equals-distance' } as unknown as AreaFrame;
     drawAreaMoveTarget(ctx as unknown as CanvasRenderingContext2D, { area, to: { x: 425, y: 625 }, frame }, { zoom: 0.5 } as unknown as Viewport);
-    expect(ctx.arc).toHaveBeenCalled();
+    // Its own circle, however often it is stroked: no second shape.
+    expect(new Set(ctx.arc.mock.calls.map(String)).size).toBe(1);
     const [x, y, r] = ctx.arc.mock.calls[0];
     expect([x, y]).toEqual([425, 625]);
     expect(r).toBe(200);

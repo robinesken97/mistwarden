@@ -118,7 +118,7 @@ const CombatAttackRequestSchema = z.object({
 
 const coordinate = z.number().finite().min(-1_000_000).max(1_000_000);
 /** As a placed area's fields are checked (validators/areas.ts NewAreaSchema). */
-const area = z.object({
+const placedArea = z.object({
   shape: z.enum(AREA_SHAPES),
   anchorX: coordinate,
   anchorY: coordinate,
@@ -126,7 +126,8 @@ const area = z.object({
   sizeFt: whole(AREA_LIMITS.minSizeFt, AREA_LIMITS.maxSizeFt),
   widthFt: whole(AREA_LIMITS.minWidthFt, AREA_LIMITS.maxWidthFt).optional(),
   exact: z.boolean().optional(),
-}).strict().refine((a) => a.shape === 'line' || a.widthFt === undefined, { error: 'Only a line has a width' });
+}).strict();
+const area = placedArea.refine((a) => a.shape === 'line' || a.widthFt === undefined, { error: 'Only a line has a width' });
 
 /** What a request with a `feature` may not carry (CombatSaveRequest). */
 const FROM_THE_SHEET = ['area', 'ability', 'abilities', 'dc', 'damage', 'onSuccess', 'action', 'spell', 'casting', 'castFrom', 'goesOn'] as const;
@@ -354,6 +355,7 @@ export const CombatEventSchema = z.object({
   attackKind: z.enum(REACTION_ATTACKS).optional(),
   opportunity: z.literal(true).optional(),
   bonusAttack: z.enum(BONUS_ATTACKS).optional(),
+  area: placedArea.extend({ mapId: id, damageType: damageType.optional() }).optional(),
   announced: announced.optional(),
   dmWindow: z.literal(true).optional(),
   offered: z.array(z.object({ name, spent: z.boolean(), option: name.optional() }).strict()).max(FOLLOW_UPS_MAX).optional(),

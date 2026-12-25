@@ -420,6 +420,8 @@ export interface AoEOverlayState {
   targets?: ReadonlyArray<{ x: number; y: number; r: number; position?: { x: number; y: number }; size?: { width: number; height: number } | null }>;
   /** Which side each plate is on (drawAreas.ts plateSides); the aim's is 'aim'. */
   sides?: Map<string, PlateSide>;
+  /** Takes the size plate's drawing, for the caller to do once the placed areas are drawn: their edges and lit squares strike no name through. Left out, drawn at once. */
+  plates?: Array<() => void>;
 }
 
 export interface Box { x: number; y: number; w: number; h: number }
@@ -539,9 +541,14 @@ export function drawAoEOverlay(
     labelY = areaPlateY(edge.minY - off, bottom, { x: labelX - w / 2, y: 0, w, h }, boxes, viewport.mapHeight * g, state.sides?.get('aim'));
     state.sides?.set('aim', labelY === bottom ? 'bottom' : 'top');
   }
-  drawMapTip(ctx, label, labelX, labelY, fontSize, 1 / zoom, { edge: colour });
-
   ctx.restore();
+  const plate = () => {
+    ctx.save();
+    drawMapTip(ctx, label, labelX, labelY, fontSize, 1 / zoom, { edge: colour });
+    ctx.restore();
+  };
+  if (state.plates) state.plates.push(plate);
+  else plate();
 }
 
 export interface WallSelectionOverlayState {

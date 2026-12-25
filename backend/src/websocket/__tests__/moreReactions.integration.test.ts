@@ -532,11 +532,24 @@ describe('Counterspell', () => {
     await quiet();
     expect(await stored(eventId!)).toBeUndefined();
     expect([...copies('gm', eventId), ...copies('alice', eventId)]).toEqual([]);
+    const moments = () => WHO.map((who) => heard[who].filter(([e]) => e === 'combat.area').length);
+    expect(moments()).toEqual(WHO.map(() => 0));
     const second = await fireball({ targetTokenIds: [], area });
     await until(() => offersTo('alice').length === 1, 'the second card');
     expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice')[0].id, choice: 'use' })).toEqual({ ok: true });
     await until(() => last('bob', second.eventId!)?.stage === 'applied', 'the countered cast told');
     expect(last('bob', second.eventId!)).toMatchObject({ kind: 'cast', targets: [], against: null });
+    // Its area went off nowhere; one that nobody counters does, once the card is closed.
+    expect(moments()).toEqual(WHO.map(() => 0));
+    expect(last('gm', second.eventId!)).not.toHaveProperty('area');
+    await setSheet(aliceId, counterMage());
+    fight();
+    const third = await fireball({ targetTokenIds: ['dog'], area });
+    await until(() => offersTo('alice').some((o) => o.eventId === third.eventId), 'the third card');
+    expect(last('gm', third.eventId!)).not.toHaveProperty('area');
+    expect(moments()).toEqual(WHO.map(() => 0));
+    expect(await ask('alice', 'reaction.resolve', { id: offersTo('alice').find((o) => o.eventId === third.eventId)!.id, choice: 'skip' })).toEqual({ ok: true });
+    await until(() => moments().every((n) => n === 1), 'the area on every map');
   });
 
   describe('a cast of several attacks', () => {

@@ -149,6 +149,7 @@ describe('the area layer', () => {
     // Fills of the overlay and of the buffers, the ground pass's among them.
     const fills: unknown[] = [];
     const blits: unknown[] = [];
+    const buffers = new Map<unknown, string[]>();
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
       const { ctx } = recordingContext(this);
       const full = (w: number, h: number) => {
@@ -158,6 +159,7 @@ describe('the area layer', () => {
       };
       const read = (t: object, p: string | symbol) => {
         if (p === 'getImageData') return (_x: number, _y: number, w: number, h: number) => full(w, h);
+        if (p === 'fill' || p === 'clearRect' || p === 'putImageData') buffers.set(this, [...(buffers.get(this) ?? []), p]);
         if (p === 'fill') return () => fills.push((t as { fillStyle: unknown }).fillStyle);
         if (p === 'drawImage') return (source: unknown) => blits.push(source);
         return Reflect.get(t, p);
@@ -177,13 +179,13 @@ describe('the area layer', () => {
         return Reflect.set(target, prop, value);
       },
     }) as CanvasRenderingContext2D;
-    return { ctx: recorded, calls, fills, ops, blits };
+    return { ctx: recorded, calls, fills, ops, blits, buffers };
   }
 
   it('draws every element with its colour and label, moving or still, and only paints over the overlay', () => {
     const areas = AREA_ELEMENTS.map((e) => area(e));
     for (const now of [1234, null]) {
-      const { ctx, calls, fills, ops, blits } = overlay();
+      const { ctx, calls, fills, ops, blits, buffers } = overlay();
       drawAreas(ctx, { areas, frame: frame(), showGmOnly: false, now, selectedId: 'fire', highlighted: [{ x: 1, y: 1, r: 5 }], visible: null, cache: createAreaFxCache() }, viewport);
       // `none` is the plain rim; every other element is drawn as its effect, its fill inside it.
       expect(fills).toContain(PLAIN_RIM);
@@ -191,6 +193,10 @@ describe('the area layer', () => {
       expect(blits.length).toBeGreaterThanOrEqual(AREA_ELEMENTS.length - 1);
       // Nothing that clears or replaces pixels: that would show what the fog hides.
       expect(calls.some((c) => c.method === 'clearRect' || c.method === 'putImageData')).toBe(false);
+      // What lies on the overlay in the end is a buffer cleared once, before the first area is on it, and never again.
+      const laid = calls.filter((c) => c.method === 'drawImage').map((c) => buffers.get(c.args[0]) ?? []);
+      expect(laid.length).toBeGreaterThan(0);
+      for (const drawn of laid) expect([drawn[0], drawn.lastIndexOf('clearRect'), drawn.includes('putImageData')]).toEqual(['clearRect', 0, false]);
       expect(ops.every((op) => op === 'source-over' || op === 'lighter')).toBe(true);
       vi.restoreAllMocks();
     }
@@ -284,7 +290,8 @@ describe('the area layer', () => {
     const zone = area('none', { id: 'z', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Fog Cloud' });
     const aura = area('none', { id: 'a', shape: 'sphere', anchorX: 100, anchorY: 100, sizeFt: 10, label: 'Aura', followTokenId: 'tok' });
     const base = { areas: [zone, aura], frame: frame(), showGmOnly: false, now: null, selectedId: null, highlighted: [], visible: null, cache: createAreaFxCache() };
-    const inside = { x: 100, y: 100, r: 25 };
+    // Their own: the cloud hides the others from a player, dots and all.
+    const inside = { x: 100, y: 100, r: 25, mine: true };
     const outside = { x: 400, y: 400, r: 25 };
     const draw = (show: typeof shown) => {
       const { ctx, calls } = recordingContext(document.createElement('canvas'));

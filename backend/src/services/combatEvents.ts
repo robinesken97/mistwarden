@@ -140,10 +140,10 @@ import { parryOption, reactionDice, reactionEffect, reactionOptions, reboundDice
 import { featuresOf, slotsOnCastMode, takeNamedCost, takeSpellSlot } from '../utils/featureSpend';
 import { conditionsOnRollsMode, formatModifier, spellCostKind, rerollReason, rerollsFor, spellcastingAbilityModifier } from '../utils/rules/fifthEdition';
 import type {
-  CombatAnnounced, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatEvent, CombatEventSent, CombatHit,
+  CombatAnnounced, CombatAreaMoment, CombatAttackRequest, CombatAutomatic, CombatConsequence, CombatCreature, CombatDamageAddition, CombatDamageAnswer, CombatEvent, CombatEventSent, CombatHit,
   CombatOnSuccess, CombatReaction, CombatRequest, CombatRollDice, CombatSaveAnswer, CombatSavePrompt, CombatSaveRequest, CombatTarget,
 } from '../utils/rules/effects/combatEvent';
-import { ANNOUNCED_MOMENTS, NOT_CONFIRMED, TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
+import { ANNOUNCED_MOMENTS, NOT_CONFIRMED, shapeStands, TURN_CARDS_OPEN } from '../utils/rules/effects/combatEvent';
 import { CombatEventSchema, CombatRequestSchema, EFFECT_DICE_MAX, type TurnFields } from '../validators/combatEvent';
 import {
   charismaCount, empoweredReroll, knownMetamagic, metamagicSetProblem, overchannelProblem, sculptCount, sculptProblem, OVERCHANNEL, SCULPT_SPELLS,
@@ -631,6 +631,38 @@ export async function sendCombatEvent(io: Server, campaignId: string, event: Com
 }
 
 /**
+ * The moment a save's area goes off (`combat.area`, CombatAreaMoment), before it asks anybody. Judged as an event over nobody, so that one over
+ * only creatures a member is not sent looks to them as an empty one; who is not sent the caster has it with the event alone, if at all.
+ */
+async function sendShape(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
+  if (!event.area) return;
+  await bestEffort('combat.area', async () => {
+    const members = await prisma.campaignMembership.findMany({ where: { campaignId }, select: { userId: true, role: true } });
+    const viewerOf = await viewersFor(campaignId, event, members);
+    const copies = new Map(members.map((m) => [m.userId, projectCombatEvent({ ...event, targets: [] }, viewerOf(m)) ?? projectCombatEvent(event, viewerOf(m))]));
+    const gms = new Set(members.flatMap((m) => (m.role === 'GM' ? [m.userId] : [])));
+    for (const s of stillInCampaign(await campaignSockets(io, campaignId), campaignId)) {
+      const { userId = '', role } = s as unknown as AuthenticatedFields;
+      const { area, spell, feature, secret } = copies.get(userId) ?? {};
+      if (!area || (role !== 'GM' && gms.has(userId))) continue;
+      const moment: CombatAreaMoment = { eventId: event.id, area, ...(spell && { spell }), ...(feature && { feature: { name: feature.name } }), secret: secret === true };
+      s.emit('combat.area', moment);
+    }
+  });
+}
+
+/** The cast of this event was taken back (turnEconomy.ts giveBack): its area leaves the maps, what it did stands. */
+export async function dropShape(io: Server, campaignId: string, tokenId: string, eventId: string): Promise<void> {
+  await oneAtATime(eventId, async () => {
+    const event = await readEvent(campaignId, eventId);
+    if (!event?.area || event.actor?.tokenId !== tokenId) return;
+    delete event.area;
+    await storeEvent(campaignId, event);
+    if (event.stage !== 'applied') await sendCombatEvent(io, campaignId, event);
+  });
+}
+
+/**
  * Write what these members were just sent into the event's row (CombatEvent.told). The last copy counts; "nothing" is
  * kept for who was never sent any, and never takes an earlier copy back. Raw, so `updatedAt`, which decides what outlives
  * "Clear history", stays the time of the event's own last change.
@@ -655,6 +687,7 @@ async function toldOf(campaignId: string, userId: string, events: ReadonlyMap<st
   return new Map(rows.map(({ id, copy }) => {
     const event = events.get(id)!;
     if (copy && !event.awaitsDamage) { delete copy.awaitsDamage; delete copy.damageQuestion; }
+    if (copy && !shapeStands(event)) delete copy.area;
     if (copy && !event.targets.some((t) => t.pending)) for (const target of copy.targets) delete target.pending;
     return [id, copy];
   }));
@@ -941,6 +974,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
     ...(request.spell && { spell: { id: request.spell.id ?? null, name: request.spell.name, slotLevel: request.spell.slotLevel ?? null } }),
     ...(request.kind === 'attack' && request.weapon && { weapon: { name: request.weapon.name } }),
     ...(request.kind === 'save' && request.action && { action: { name: request.action.name } }),
+    ...(request.kind === 'save' && request.area && { area: { ...request.area, mapId, ...(request.damage?.parts?.[0]?.type && { damageType: request.damage.parts[0].type }) } }),
     ...(ask && { feature: { name: ask.name, ...(ask.effect && { effect: ask.effect }), ...(ask.immunity && { immunity: ask.immunity }) } }),
     ...(thrown && { flask: thrown.flask }),
     ...(request.kind === 'attack' && isMeleeAttack(request) && { melee: true as const }),
@@ -1077,8 +1111,9 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
       event.kind = 'cast';
       event.against = null;
       delete event.onSuccess;
-      await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
     }
+    const waits = isCast && await oneAtATime(event.id, () => openAnnounced(io, campaignId, event, { ...waiting, empty: true }));
+    if (!waits) await sendShape(io, campaignId, event);
     await spoken();
     return { ok: true, eventId: event.id, groupId: null, ...told };
   }
@@ -1190,6 +1225,7 @@ async function carryOut(
     await prisma.combatEvent.delete({ where: { id: event.id } });
     return refuse('The attack could not be rolled');
   }
+  await sendShape(io, campaignId, event);
   if (extendsEffect) await settle(io, campaignId, event);
   else if (request.kind === 'save') await askSaves(io, asked, event, request, mode, audience, cast, atOnce);
   return { ok: true };
@@ -2246,6 +2282,7 @@ async function releaseGroup(io: Server, campaignId: string, first: CombatEvent):
  */
 async function failCast(io: Server, campaignId: string, event: CombatEvent): Promise<void> {
   delete event.announced;
+  delete event.area;
   event.stage = 'applied';
   event.targets = event.targets.filter((t) => !t.added);
   for (const target of event.targets) delete target.pending;
@@ -2269,6 +2306,7 @@ async function failCast(io: Server, campaignId: string, event: CombatEvent): Pro
 async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omit<CombatAnnounced, 'at'>, atOnce: boolean): Promise<void> {
   delete event.announced;
   if (ask.empty) {
+    await sendShape(io, campaignId, event);
     await prisma.combatEvent.deleteMany({ where: { id: event.id } });
     return;
   }

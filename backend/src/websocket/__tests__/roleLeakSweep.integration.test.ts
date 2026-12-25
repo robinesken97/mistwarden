@@ -186,6 +186,8 @@ const SHARED: Record<string, string[]> = {
   // checked absent below. `damage.amount` and `defenses` on a PC once applied.
   'combat.event': [
     'actor', 'actor.characterId', 'actor.mapId', 'actor.name', 'actor.tokenId', 'against.ability', 'against.kind',
+    // Where a save's area lies while it stands (CombatShape).
+    'area.anchorX', 'area.anchorY', 'area.damageType', 'area.mapId', 'area.shape', 'area.sizeFt',
     'createdAt', 'damage.parts[].amount', 'damage.parts[].type', 'damage.rollId', 'damage.total', 'damage.traits.magical',
     'groupId', 'id', 'kind', 'onSuccess.damage', 'onSuccess.from', 'roll.face', 'roll.rollId', 'roll.total', 'round',
     'secret', 'spell.id', 'spell.name', 'stage', 'targets[].creature.characterId',
@@ -199,6 +201,8 @@ const SHARED: Record<string, string[]> = {
     // A creature the viewer is not sent, as its placeholder (CombatMaskedCreature): `name` is "Unknown creature".
     'turn.masked',
   ],
+  // The moment an area goes off (services/combatEvents.ts sendShape), over whomever: see "an area over a hidden creature" below.
+  'combat.area': ['area.anchorX', 'area.anchorY', 'area.damageType', 'area.mapId', 'area.shape', 'area.sizeFt', 'eventId', 'secret', 'spell.id', 'spell.name'],
   // A refusal the page's own requests may draw.
   error: ['message'],
 };
@@ -3658,6 +3662,65 @@ describe('a cloud of fog with two creatures in it', () => {
 });
 
 /**
+ * A cast's area as the maps draw it (`combat.area`, `combat.event` area), on the lit map of the cloud above: a hidden creature casts over
+ * a player's, the orc over the hidden one alone, and the orc over nobody.
+ */
+describe('an area over a hidden creature, over nobody, and by a hidden caster', () => {
+  const swept = {} as Record<Who, Array<[string, unknown]>>;
+  const ids3 = { hiddenCaster: '', overHidden: '', overNobody: '' };
+  const shapes = (who: Who, id: string) => swept[who].filter(([, p]) => (p as { area?: unknown; eventId?: string; id?: string }).area && [(p as { eventId?: string }).eventId, (p as { id?: string }).id].includes(id)).map(([e]) => e);
+  let before: { tokens: Prisma.InputJsonValue };
+  beforeAll(async () => {
+    before = { tokens: (await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } })).tokens as Prisma.InputJsonValue };
+    const at: Record<string, [number, number]> = { pc: [1, 1], bob: [2, 1], orc: [1, 4], warden: [9, 1], [HIDDEN_TOKEN]: [6, 6] };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => ({ ...t, position: { x: at[t.id][0], y: at[t.id][1] } }))) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    const cast = async (actorTokenId: string, [x, y]: [number, number], over: object = {}) => {
+      const c = tokenCentre({ position: { x, y }, size: { width: 1, height: 1 } }, FRAME);
+      const asked = await ask('gm', 'combat.request', {
+        kind: 'save', mapId, actorTokenId, targetTokenIds: [], ability: 'dex', dc: TRIGGER_DC, spell: { name: 'Fireball', slotLevel: 3 }, secret: false,
+        area: { shape: 'sphere', anchorX: c.x, anchorY: c.y, sizeFt: 5 }, damage: { expression: '1d1+4', parts: [{ expression: '1d1+4', type: 'fire' }] }, ...over,
+      });
+      expect(asked).toMatchObject({ ok: true });
+      return asked.eventId!;
+    };
+    ids3.hiddenCaster = await cast(HIDDEN_TOKEN, [9, 9], { targetTokenIds: ['orc'] });
+    ids3.overHidden = await cast('orc', [6, 6]);
+    ids3.overNobody = await cast('orc', [4, 8]);
+    await until(() => !!last('gm', ids3.overHidden), 'the GM\'s events');
+    await barrier();
+    for (const who of WHO) swept[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    // Their events are open still: a later reload would send them again.
+    await prisma.combatEvent.deleteMany({ where: { id: { in: Object.values(ids3) } } });
+    await prisma.map.update({ where: { id: mapId }, data: before });
+    await barrier();
+  });
+
+  it('shows the GM all three', () => {
+    for (const id of Object.values(ids3)) expect(shapes('gm', id)).toContain('combat.area');
+  });
+
+  it.each(MEMBERS)('%s is sent neither the hidden caster\'s area nor a sign that the other held anybody', (who) => {
+    expect(shapes(who, ids3.hiddenCaster)).toEqual([]);
+    // Carl and the spectator see nothing on this map, the casting orc neither.
+    const heardIt = who === 'alice' || who === 'bob' ? ['combat.area'] : [];
+    expect(shapes(who, ids3.overHidden)).toEqual(heardIt);
+    expect(shapes(who, ids3.overNobody)).toEqual(heardIt);
+    expect(combatEvents(swept[who], ids3.overHidden)).toEqual([]);
+    const all = JSON.stringify(swept[who]);
+    expect(found(all, HIDDEN_FORMS)).toEqual([]);
+    expect(found(all, TRIGGER_DC_FORMS)).toEqual([]);
+    // The masked caster: Bob's token is hit by the orc this reader does not see.
+    const allowed = ALLOWED_LIT(who);
+    allowed['combat.event'] = new Set([...(allowed['combat.event'] ?? []), 'actor.masked']);
+    expect(outsideAllowlist(swept[who], allowed)).toEqual([]);
+  });
+});
+
+/**
  * Help, Grapple and Shove that name a creature (services/turnEconomy.ts), on the lit map above: Alice is sent neither the
  * orc nor the hidden creature, and no refusal tells her of one, its distance or its size.
  */
@@ -3780,6 +3843,7 @@ describe('a spell\'s effect on a creature that failed its save, one of them hidd
    */
   const ALLOWED_EFFECT: Record<string, string[]> = {
     'combat.event': ['targets[].consequences[].condition', 'targets[].consequences[].kind', 'targets[].consequences[].status', 'spell.slotLevel', 'against.dc'],
+    'combat.area': ['spell.slotLevel'],
     'map.changed': ['mapData.tokens[].conditions[]'],
     'effects.state': [
       'effects[].canAccept', 'effects[].canEnd', 'effects[].concentration', 'effects[].effect.concentration', 'effects[].effect.duration.rounds',

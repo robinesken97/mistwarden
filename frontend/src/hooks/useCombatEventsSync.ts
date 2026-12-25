@@ -23,9 +23,12 @@ import { forget } from '@/components/sheet/tab-sheet/hiding';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
-import type { CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 import type { CheckPrompt, CheckState, EventPromptCard, LairNotice, LegendaryNotice, UndeadTurnCard, UndeadTurned } from '@/types/tableCards';
+
+/** How long the moment an area goes off is on the maps: its burst and a glance at its outline, all there is where no event follows it. */
+export const AREA_MOMENT_MS = 1500;
 
 export function useCombatEventsSync(campaignId: string | undefined) {
   const { socket, joinedEpoch } = useWebSocket();
@@ -36,7 +39,12 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     const prompt = (p: CombatSavePrompt) => store().promptArrived(p);
     const offered = (o: ReactionOffer) => store().offerArrived(o);
     const resolved = ({ id }: { id: string }) => store().offerResolved(id);
+    const wentOff = (m: CombatAreaMoment) => {
+      store().areaArrived(m);
+      window.setTimeout(() => store().areaOver(m.eventId), AREA_MOMENT_MS);
+    };
     socket.onCombatEvent(event);
+    socket.onCombatArea(wentOff);
     socket.onCombatSavePrompt(prompt);
     socket.onReactionOffer(offered);
     socket.onReactionResolved(resolved);
@@ -45,6 +53,7 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     return () => {
       socket.off('stealth.ended', shown);
       socket.off('combat.event', event);
+      socket.off('combat.area', wentOff);
       socket.off('combat.save.prompt', prompt);
       socket.off('reaction.offer', offered);
       socket.off('reaction.resolved', resolved);

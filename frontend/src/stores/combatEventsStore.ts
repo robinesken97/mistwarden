@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-19.
 // ============================================
 // The fight's combat events as this member is sent them (services/socket.ts
-// onCombatEvent, onCombatSavePrompt, onReactionOffer), for the screens that
+// onCombatEvent, onCombatArea, onCombatSavePrompt, onReactionOffer), for the screens that
 // show them: the save prompt, the event log, the reaction cards, the GM's
 // apply. Written by useCombatEventsSync (its listeners); read through the
 // selectors below.
@@ -13,25 +13,29 @@
 
 import { create } from 'zustand';
 import { COMBAT_EVENT_STAGES } from '@/utils/rules/effects/combatEvent';
-import type { CombatEventSent, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatEventSent, CombatSavePrompt, CombatTargetSent } from '@/utils/rules/effects/combatEvent';
 import type { ReactionOffer } from '@/types/economy';
 
 /** shortcut: the newest MAX_EVENTS events are kept, older ones dropped; page through the history if a screen ever needs more. */
 export const MAX_EVENTS = 200;
 
-interface CombatEventsState {
+export interface CombatEventsState {
   /** By id, as last sent. */
   events: Record<string, CombatEventSent>;
   /** The open save prompts, by `promptKey`. */
   prompts: Record<string, CombatSavePrompt>;
   /** The open reaction cards (`reaction.offer`), by id. */
   offers: Record<string, ReactionOffer>;
+  /** The areas going off right now (`combat.area`), by event id, with when they came (Date.now()). */
+  moments: Record<string, CombatAreaMoment & { at: number }>;
   eventArrived: (event: CombatEventSent) => void;
   promptArrived: (prompt: CombatSavePrompt) => void;
   /** This member's own answer was taken (an ok `combat.save` ack): the prompt closes before the event comes again. */
   promptAnswered: (eventId: string, tokenId: string) => void;
   offerArrived: (offer: ReactionOffer) => void;
   offerResolved: (id: string) => void;
+  areaArrived: (moment: CombatAreaMoment) => void;
+  areaOver: (eventId: string) => void;
   /** A (re)join, a campaign switch, leaving the table: what was open is dropped, `reactions.request_state` sends what is open now. */
   reset: () => void;
   /** The fight ended: its applied events leave (a next fight counts its rounds from 1 again); what still waits stays. */
@@ -70,6 +74,7 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
   events: {},
   prompts: {},
   offers: {},
+  moments: {},
   eventArrived: (event) => set((s) => {
     if (behind(event, s.events[event.id])) return s;
     // A prompt of this event closes once the event says its target no longer waits.
@@ -93,7 +98,13 @@ export const useCombatEvents = create<CombatEventsState>((set) => ({
     delete offers[id];
     return { offers };
   }),
-  reset: () => set({ events: {}, prompts: {}, offers: {} }),
+  areaArrived: (moment) => set((s) => ({ moments: { ...s.moments, [moment.eventId]: { ...moment, at: Date.now() } } })),
+  areaOver: (eventId) => set((s) => {
+    const moments = { ...s.moments };
+    delete moments[eventId];
+    return { moments };
+  }),
+  reset: () => set({ events: {}, prompts: {}, offers: {}, moments: {} }),
   fightEnded: () => set((s) => ({ events: Object.fromEntries(Object.entries(s.events).filter(([, e]) => e.round === null || e.stage !== 'applied')) })),
 }));
 

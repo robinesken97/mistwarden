@@ -1,7 +1,7 @@
 // Dev only (/dev/area-look, nacht/briefs/5l): spell areas today (the app's own drawAreas) beside the proposed look
 // (areaLook/proposal.ts), on the practice courtyard. Nothing here is used by the app. Names are SRD 5.1 or invented.
 // ?view=bild (three panels) | film (one canvas, window.areaFrame(seconds)) | licht (light map) | bench (window.areaBench()) | rest (the older map drawings).
-// ?view=built | builtLight | builtFilm: the same scenes through the app's own layers, as MapCanvas stacks them. formen: every shape.
+// ?view=built | builtLight | bolt | builtFilm: the same scenes through the app's own layers, as MapCanvas stacks them. formen: every shape.
 import { useEffect, useRef } from 'react';
 import courtyard from '../../../../backend/assets/practice/courtyard.png';
 import { createAreaFxCache } from '@/components/campaign/map/layers/drawAreaFx';
@@ -43,6 +43,8 @@ const spell = (look: Look, label: string, element: string, shape: string, col: n
 });
 
 const FIREBALL = spell('fire', 'Fireball', 'fire', 'sphere', 4, 4, 20);
+const BOLT = spell('lightning', 'Lightning Bolt', 'lightning', 'line', 1.5, 8.5, 45, { widthFt: 5, angle: -Math.PI / 4 });
+const INSTANT = [FIREBALL, BOLT];
 const LASTING = [
   spell('web', 'Web', 'none', 'cube', 2, 11, 20),
   spell('darkness', 'Darkness', 'none', 'sphere', 8.5, 9, 15),
@@ -218,7 +220,7 @@ function paint(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, s
 
 const tokenCanvas = document.createElement('canvas');
 const overCanvas = document.createElement('canvas');
-const dots = (tokens: Token[]) => tokens.map((t) => ({ ...middle(t), r: CELL / 2, position: t.position, size: t.size }));
+const dots = (tokens: Token[]) => tokens.map((t) => ({ ...middle(t), r: CELL / 2, position: t.position, size: t.size, mine: t.id === 'tamsin' }));
 
 /** The built look: the app's token layer and its overlay on canvases of their own, as MapCanvas stacks them. */
 function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Scene, scale: number, cache: ReturnType<typeof createAreaFxCache>, castAt: string) {
@@ -235,11 +237,13 @@ function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Sce
   const over = prepare(overCanvas);
   // An instant spell's area stands from its cast until its damage is dealt.
   const instant = s.cast !== null && (s.cast ?? 9) >= 0 && (s.left ?? 1) >= 0.5;
-  const areas = s.spells.filter((x) => x !== FIREBALL || instant)
-    .map((x) => (x === FIREBALL ? { ...x.area, spellId: 'fireball', createdAt: castAt } : x.area));
+  const areas = s.spells.filter((x) => !INSTANT.includes(x) || instant)
+    .map((x) => (INSTANT.includes(x) ? { ...x.area, spellId: x.area.id, createdAt: castAt } : x.area));
   // In the app's order: the template, then the placed areas.
+  const plates: Array<() => void> = [];
   if (s.aim) {
     drawAoEOverlay(over, {
+      plates,
       ground: (draw) => onGround(over, cache, { tokenLayer: tokenCanvas }, zoom, draw),
       config: { shape: 'sphere', sizeFt: 20 }, anchor: null, hoverMapPx: s.aim, aimMapPx: null, hoverExact: true,
       feetPerSquare: 5, coneRule: 'width-equals-distance', hits: FRAME, lightMap: !s.dark,
@@ -249,8 +253,9 @@ function paintBuilt(ctx: CanvasRenderingContext2D, map: HTMLImageElement, s: Sce
   drawAreas(over, {
     areas, frame: FRAME, showGmOnly: !s.player, now: s.t * 1000, selectedId: null, highlighted: [], visible: null,
     cache, lightMap: !s.dark, dotTokens: dots(tokens), tokenLayer: tokenCanvas,
-    spells: new Map([['fireball', { name: 'Fireball', instant: true }]]),
+    spells: new Map(INSTANT.map((x) => [x.area.id, { name: x.area.label!, instant: true }])),
   }, vp);
+  for (const draw of plates) draw();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(tokenCanvas, 0, 0);
   ctx.drawImage(overCanvas, 0, 0);
@@ -289,6 +294,12 @@ const LIGHT: Array<{ title: string; note: string; scene: Scene }> = [
   { title: 'Vorschlag, helle Karte', note: 'Dieselbe Szene im Moment des Knalls, Sicht der Spielleitung.', scene: { t: 3, dark: false, spells: MAIN, cast: 0.3 } },
   { title: 'Die übrigen eigenen Looks', note: 'Fog Cloud, Spirit Guardians, Silence, Spike Growth, Entangle, Grease, Wall of Fire.', scene: { t: 3, dark: false, spells: OTHERS, cast: null } },
   { title: 'Sicht der Spieler', note: 'Darkness und Fog Cloud decken ab, was in ihnen steht.', scene: { t: 3, dark: false, player: true, spells: [LASTING[1], OTHERS[0]], cast: null } },
+];
+
+const BOLTS: typeof LIGHT = [
+  { title: 'Lightning Bolt, 0.15 s', note: 'Der Blitz schlägt durch.', scene: { t: 3, dark: true, spells: [BOLT], cast: 0.15 } },
+  { title: 'Lightning Bolt, 0.4 s', note: 'Helle Karte.', scene: { t: 3, dark: false, spells: [BOLT], cast: 0.4 } },
+  { title: 'Lightning Bolt danach', note: 'Der Rand bis zum Schaden.', scene: { t: 3, dark: true, spells: [BOLT], cast: 2 } },
 ];
 
 function useMap(then: (map: HTMLImageElement) => void) {
@@ -459,8 +470,9 @@ function Shapes({ dark, hex, hits }: { dark: boolean; hex?: boolean; hits?: bool
     const cache = createAreaFxCache();
     const state = { frame, showGmOnly: true, now: 1000, selectedId: null, highlighted: [], visible: null, cache, lightMap: !dark, dotTokens: dots(tokens), tokenLayer };
     const show = { auras: true, zones: true, names: true, dots: true, hits: !!hits };
-    drawAreas(over, { ...state, show, areas: hex ? SHAPES.slice(0, 5) : SHAPES }, vp);
+    // The sector first: it needs a call of its own (another cone rule), and only one call's names lie over all its lit squares.
     if (!hex) drawAreas(over, { ...state, show, cache: createAreaFxCache(), frame: { ...frame, coneRule: 'quarter-circle' }, areas: [SECTOR] }, vp);
+    drawAreas(over, { ...state, show, areas: hex ? SHAPES.slice(0, 5) : SHAPES }, vp);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(tokenLayer, 0, 0);
     ctx.drawImage(over.canvas, 0, 0);
@@ -488,10 +500,10 @@ export default function AreaLook() {
   }
   if (view === 'film') return <main className="bg-canvas"><Film /></main>;
   if (view === 'builtFilm') return <main className="bg-canvas"><BuiltFilm /></main>;
-  if (view === 'built' || view === 'builtLight') {
+  if (view === 'built' || view === 'builtLight' || view === 'bolt') {
     return (
       <main className="bg-canvas text-ink" style={{ width: CSS_W }}>
-        {(view === 'built' ? PANELS.slice(1) : LIGHT).map((p) => (
+        {(view === 'built' ? PANELS.slice(1) : view === 'bolt' ? BOLTS : LIGHT).map((p) => (
           <section key={p.title}>
             <h2 className="px-4 pb-2 pt-4 font-sans text-base font-bold">{p.title}</h2>
             <Panel scene={p.scene} draw={paintBuiltStill} />

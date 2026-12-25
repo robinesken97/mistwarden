@@ -184,14 +184,16 @@ describe('the combat event methods', () => {
     expect(await client.revertForm('char-1')).toEqual({ ok: true });
   });
 
-  it('hands combat.event and combat.save.prompt to their listeners', () => {
+  it('hands combat.event, combat.area and combat.save.prompt to their listeners', () => {
     const events: unknown[] = [];
     client.onCombatEvent((e) => events.push(e));
+    client.onCombatArea((m) => events.push(m));
     client.onCombatSavePrompt((p) => events.push(p));
     client.onCreatureState((c) => events.push(c));
     current().fire('combat.event', { id: 'event-1' });
+    current().fire('combat.area', { eventId: 'event-1', secret: false });
     current().fire('combat.save.prompt', { eventId: 'event-1', tokenId: 'pc' });
     current().fire('token.creature.state', { mapId: 'map-1', tokenId: 'dragon', creature: {} });
-    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', tokenId: 'pc' }, { mapId: 'map-1', tokenId: 'dragon', creature: {} }]);
+    expect(events).toEqual([{ id: 'event-1' }, { eventId: 'event-1', secret: false }, { eventId: 'event-1', tokenId: 'pc' }, { mapId: 'map-1', tokenId: 'dragon', creature: {} }]);
   });
 });

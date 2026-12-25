@@ -11,7 +11,7 @@ import type {
 import type { AfflictionAdvanceAck, AfflictionAdvanceRequest, AfflictionApplyAck, AfflictionApplyRequest, BreathOutAck, ConditionSourceRequest, GroupRollAck, WeaknessAck, WeaknessRequest } from '@/types/creatureActions';
 import type { StealthCompareAck, SurpriseSuggestAck } from '@/types/initiativeTools';
 import type { FeatureChanceAck, FeatureChanceRequest, FeatureHealAck, FeatureHealRequest } from '@/types/featureHeal';
-import type { CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
+import type { CombatAreaMoment, CombatDamageAnswer, CombatEventSent, CombatRequest, CombatSaveAnswer, CombatSavePrompt } from '@/utils/rules/effects/combatEvent';
 import { TURN_CARDS_OPEN } from '@/utils/rules/effects/combatEvent';
 import type { AmmoRecovered, ItemCast, ScrollReading } from '@/utils/rules/itemUse';
 import type { FormView, TransformRule } from '@/utils/rules/transform';
@@ -1406,6 +1406,11 @@ class SocketClient {
   /** An event as this member may see it, each time it changes (same id); open ones come again with `reactions.request_state`. */
   onCombatEvent(callback: EventCallback<CombatEventSent>) {
     this.addListener('combat.event', callback);
+  }
+
+  /** A cast's area goes off, once: it bursts on the map. Its outline stands with `CombatEventSent.area`. */
+  onCombatArea(callback: EventCallback<CombatAreaMoment>) {
+    this.addListener('combat.area', callback);
   }
 
   /** An attack or a spell ended the hiding this member rolled for this token (backend services/stealth.ts endHiding). */

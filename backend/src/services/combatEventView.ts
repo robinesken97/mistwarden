@@ -53,6 +53,8 @@
  * - A creature a feature leaves out (`leftOut`) reads as any that passed its save; that it was, and why, to GMs only.
  * - What effects on the attacker added to its roll (`roll.dice`): each die to everyone sent the event, as it stands in the roll
  *   itself; the effect's name only to who may know of it (CombatRollDice `from`), never where the actor is masked.
+ * - Where its area lies (`area`), as what the actor acts with: to none who are sent the actor masked. To nobody, a GM included, while the
+ *   event waits before its roll, nor once the area is over (combatEvent.ts shapeStands).
  * - A roll's `secret` mark goes to GMs only (the event is whole to them; `plainRoll` drops it for everyone else).
  * - `realName`, the defenses' parts and unread text, `added`, and the actor's `breakdown` (their sheet's to-hit parts) go
  *   to GMs; the breakdown also to the actor's controller, who reads their own creature by its own name (an obscured one
@@ -68,6 +70,7 @@ import { UNKNOWN_CREATURE } from '../utils/tokenDisplayName';
 import { SCULPT_SPELLS } from '../utils/rules/effects/castingOptions';
 import type { HitTraits } from '../utils/rules/effects/res';
 import { damageForOutcome } from '../utils/rules/combatResolve';
+import { shapeStands } from '../utils/rules/effects/combatEvent';
 import type {
   CombatConsequence,
   CombatCreature,
@@ -233,7 +236,9 @@ function questionOf(event: CombatEvent, viewer: CombatViewer): NonNullable<Comba
 const withoutSpellTrait = ({ spell: _spell, ...traits }: HitTraits): HitTraits => traits;
 
 /** The event as `viewer` is sent it, or null where they are sent nothing of it. */
-export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+export function projectCombatEvent(stored: CombatEvent, viewer: CombatViewer): CombatEventSent | null {
+  const { area, ...plain } = stored;
+  const event: CombatEvent = area && !stored.announced && shapeStands(stored) ? stored : plain;
   if (event.announced) {
     if (!viewer.isGm || event.announced.empty) return null;
     const { announced: _announced, ...rest } = event;
@@ -252,7 +257,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
   if (event.targets.length > 0 && targets.length === 0) return null;
   if (event.targets.length === 0 && !viewer.controlsActor && !(event.actor && sees(viewer, event.actor.tokenId))) return null;
   const ownSave = event.targets.some((t) => viewer.seen?.controlled.has(t.creature.tokenId) === true);
-  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, dmWindow, awaitsDamage, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
+  const { breakdown, reactions, roll, byPlayer: _byPlayer, actorTurnsBegun: _actorTurnsBegun, hit: _hit, missed: _missed, missedDown: _missedDown, flask: _flask, additions: _additions, action: _action, feature, melee: _melee, offered: _offered, attackKind: _attackKind, opportunity: _opportunity, bonusAttack: _bonusAttack, announced: _announced, dmWindow, awaitsDamage, area: shape, weapon, spell, options, damage, heal, kind, groupId, onSuccess, ...rest } = event;
   const slotTold = viewer.seeTargetNumbers || viewer.controlsActor || (!!event.actor && viewer.readByAll(event.actor.tokenId));
   // Of a save's event nobody is told that it waits: whose card is open would say who made the save and what it can do.
   // 'awaitingReaction' says a hit creature has a usable reaction: told only where its reactions are the viewer's to know (its sheet is read by all, or theirs).
@@ -278,6 +283,7 @@ export function projectCombatEvent(event: CombatEvent, viewer: CombatViewer): Co
       ...(feature && { feature: { name: feature.name } }),
       ...(spell && { spell: { id: spell.id, name: spell.name, ...(slotTold && { slotLevel: spell.slotLevel }) } }),
       ...(options && { options }),
+      ...(shape && { area: shape }),
     }),
     ...(damage && { damage: { rollId: damage.rollId, parts: damage.parts, total: damage.total, ...(damage.traits && !actorMasked && { traits: withoutSpellTrait(damage.traits) }) } }),
     ...(heal && { heal: { rollId: heal.rollId, total: heal.total } }),

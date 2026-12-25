@@ -12,8 +12,8 @@
 // over everything.
 //
 // Three kinds: an instant spell bursts and leaves its outline until its damage
-// is dealt (useInstantAreas); a lasting one moves quietly; one that blocks
-// sight is opaque for a player and see-through for the DM.
+// is dealt (castAreas.ts); a lasting one moves quietly; one that blocks
+// sight is opaque for a player, over the tokens of others, and see-through for the DM.
 //
 // An animated area moves on the overlay's timer, about thirty frames a second
 // while one is on the screen; it stands still when `now` is null (reduced
@@ -113,6 +113,11 @@ export function overlayTickMs(areasMoving: boolean, level: number, mist: boolean
   return live && overlayMs < 8 ? 33 : live || mist ? 100 : 500;
 }
 
+/** Whether any area this viewer is shown lies in `visible`: where none does, nothing the overlay draws follows the tokens. */
+export function areasInView(areas: readonly MapArea[], frame: AreaFrame, showGmOnly: boolean, visible: Box | null): boolean {
+  return areas.some((a) => (showGmOnly || a.audience === 'ALL') && overlaps(grown(areaBounds(placedAreaPath(a, frame).hit), frame.gridSize), visible));
+}
+
 /**
  * Whether any area this viewer is shown would move on the screen now:
  * animated, of an element that moves, and in `visible`. The overlay's timer
@@ -131,6 +136,8 @@ export interface DotToken {
   size?: { width: number; height: number } | null;
   /** The viewer's own token. */
   mine?: boolean;
+  /** Where it is drawn while it glides to its place. */
+  drawn?: { x: number; y: number };
 }
 
 export interface AreasLayerState {
@@ -238,14 +245,26 @@ function groundBuffer(ctx: CanvasRenderingContext2D, kept: Kept): CanvasRenderin
   return g;
 }
 
-/** Cut the tokens out of the ground buffer: all of the token layer, or only around the tokens named. */
-function cutTokens(g: CanvasRenderingContext2D, layer: HTMLCanvasElement, only: readonly DotToken[] | null, zoom: number) {
+const drawnAt = (t: DotToken) => t.drawn ?? t;
+
+/**
+ * Cut the tokens out of the ground buffer: all of the token layer, or only around the tokens `which` lets through. Beside one it
+ * does not, a token's cut keeps to its own width: its name may lose its ends, the other token does not show.
+ */
+function cutTokens(g: CanvasRenderingContext2D, layer: HTMLCanvasElement, tokens: readonly DotToken[], which: ((t: DotToken) => boolean) | null, zoom: number) {
   if (!layer.width || !layer.height) return;
   g.save();
-  if (only) {
+  if (which) {
     g.beginPath();
     const m = 8 / zoom;
-    for (const t of only) g.rect(t.x - t.r * 2, t.y - t.r - m, t.r * 4, t.r * 2 + NAME_PLATE_HEIGHT / zoom + m * 2);
+    const kept = tokens.filter(which).map((t) => ({ ...drawnAt(t), r: t.r }));
+    const others = tokens.filter((t) => !which(t)).map((t) => ({ ...drawnAt(t), r: t.r }));
+    for (const t of kept) {
+      const high = t.r + NAME_PLATE_HEIGHT / zoom + m;
+      const beside = others.some((o) => Math.abs(o.x - t.x) < t.r * 2 + o.r * 2 && Math.abs(o.y - t.y) < high + o.r);
+      const half = beside ? t.r : t.r * 2;
+      g.rect(t.x - half, t.y - t.r - m, half * 2, t.r + m + high);
+    }
     g.clip();
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -256,11 +275,12 @@ function cutTokens(g: CanvasRenderingContext2D, layer: HTMLCanvasElement, only: 
 
 type Under = Pick<AreasLayerState, 'tokenLayer' | 'sees' | 'dotTokens' | 'carried'>;
 
-/** The ground buffer onto `ctx`, the tokens cut out of it first: all of the token layer, or only those `sees` lets through. */
-function layDown(ctx: CanvasRenderingContext2D, buffer: CanvasRenderingContext2D, under: Under, zoom: number) {
+/** The ground buffer onto `ctx`, the tokens cut out of it first: all of the token layer, or only those `sees` lets through; `ownOnly`: the viewer's own alone. */
+function layDown(ctx: CanvasRenderingContext2D, buffer: CanvasRenderingContext2D, under: Under, zoom: number, ownOnly = false) {
   const { tokenLayer, sees, dotTokens = [], carried } = under;
   if (tokenLayer) {
-    cutTokens(buffer, tokenLayer, sees ? [...dotTokens.filter((t) => t.mine || sees(t.x, t.y)), ...(carried ? [carried] : [])] : null, zoom);
+    const which = ownOnly || sees ? (t: DotToken) => t.mine || t === carried || (!ownOnly && sees!(drawnAt(t).x, drawnAt(t).y)) : null;
+    cutTokens(buffer, tokenLayer, carried ? [...dotTokens, carried] : dotTokens, which, zoom);
   }
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -319,6 +339,15 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     if (state.dotTokens?.length && state.show?.dots !== false) dotAreas.push({ outline: path.hit, box: areaBounds(path.hit), hit: areaHitFor(area, state.frame), colour: withAlpha(entry.rgb, 0.95) });
     return { ...entry, box, spell, blind, onScreen, now };
   });
+  // Difficult terrain inside it (terrain mock 7): the painted squares' hatch, clipped to its outline; only where movement counts it.
+  const drawHatch = (g: CanvasRenderingContext2D, area: MapArea, path: { outline: AreaOutline }, box: Box) => {
+    if (area.audience !== 'ALL' || !makesDifficult(area) || isHexGrid(state.frame)) return;
+    g.save();
+    traceArea(g, path.outline);
+    g.clip();
+    hatchArea(g, box, state.frame.gridSize, zoom);
+    g.restore();
+  };
   for (const e of entries) {
     if (!e.onScreen || e.look || e.blind || e.spell?.instant) continue;
     const started = performance.now();
@@ -338,20 +367,13 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
 
   for (const e of entries) {
     if (!e.onScreen) continue;
-    const { area, path, box, look, rgb, blind, now, spell } = e;
+    if (e.blind) continue;
+    const { area, path, box, look, rgb, now, spell } = e;
     const started = performance.now();
     const d: LookDraw = { ctx: ground, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id };
     ground.save();
-    if (blind) drawBlind(d, look === 'darkness' || area.effect === 'magicalDarkness');
-    else if (look) drawGround(d);
-    // Difficult terrain inside it (terrain mock 7): the painted squares' hatch, clipped to its outline; only where movement counts it.
-    if (area.audience === 'ALL' && makesDifficult(area) && !isHexGrid(state.frame)) {
-      ground.save();
-      traceArea(ground, path.outline);
-      ground.clip();
-      hatchArea(ground, box, state.frame.gridSize, zoom);
-      ground.restore();
-    }
+    if (look) drawGround(d);
+    drawHatch(ground, area, path, box);
     // An instant spell just cast (the server's clock and this one may differ a little) bursts out from where it was cast.
     if (spell?.instant) {
       if (!kept.seen.has(area.id)) {
@@ -374,7 +396,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     // "Squares that are hit": the squares the area counts, above its filling and its edge (the label stands the same on and off).
     if (state.show?.hits) drawHitLoops(ground, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap);
     ground.restore();
-    if (look && !blind) over.push(() => drawWisps({ ...d, ctx }));
+    if (look) over.push(() => drawWisps({ ...d, ctx }));
     if (look && now !== null) {
       movingMs += performance.now() - started;
       moved = true;
@@ -387,6 +409,24 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     draw();
     ctx.restore();
   }
+
+  // What hides sight, for a player: opaque and over everybody's tokens but their own. A picture, not a secret: the server
+  // keeps back what they may not know (areaZones.ts seenBy, on a map with vision).
+  const blinds = entries.filter((e) => e.blind);
+  if (blinds.some((e) => e.onScreen)) {
+    const g = groundBuffer(ctx, kept) ?? ctx;
+    for (const { area, path, box, look, rgb, now, onScreen } of blinds) {
+      if (!onScreen) continue;
+      g.save();
+      drawBlind({ ctx: g, outline: path.outline, look, rgb, t: now === null ? STILL_T : now / 1000, cell: state.frame.gridSize, zoom, seed: area.id }, look === 'darkness' || area.effect === 'magicalDarkness');
+      drawHatch(g, area, path, box);
+      drawEdge(g, path.outline, rgb, zoom, { selected: area.id === state.selectedId });
+      if (state.show?.hits) drawHitLoops(g, areaHitLoops(area, path.hit, state.frame), withAlpha(rgb, 0.95), zoom, state.lightMap);
+      g.restore();
+    }
+    if (g !== ctx) layDown(ctx, g, state, zoom, true);
+  }
+  const covered = (p: { x: number; y: number }) => blinds.some((e) => pointInArea(e.path.outline, p));
 
   for (const { area, path } of shown) {
     if (area.kind === 'trigger') drawTrigger(ctx, area, path, state.show?.names !== false, zoom, state.visible, area.id === state.selectedId);
@@ -412,8 +452,9 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
         const w = ctx.measureText(text).width + fontSize * 2.45;
         const tokens = state.dotTokens.map((t) => ({ x: t.x - t.r, y: t.y - t.r, w: t.r * 2, h: t.r * 2 + NAME_PLATE_HEIGHT / zoom }));
         // It keeps its side until that one is taken; a new area takes over the side its aim template was on.
-        const held = kept.sides.get(area.id) ?? kept.sides.get('aim');
-        kept.sides.delete('aim');
+        const placed = kept.sides.get(area.id);
+        const held = placed ?? kept.sides.get('aim');
+        if (!placed) kept.sides.delete('aim');
         const bottom = tipBox.maxY + off;
         tipY = held && state.holdPlates ? (held === 'top' ? tipBox.minY - off : bottom)
           : areaPlateY(tipBox.minY - off, bottom, { x: cx - w / 2, y: 0, w, h: plateHeight(fontSize) }, tokens, state.frame.height * state.frame.gridSize, held);
@@ -436,6 +477,8 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
   if (dotAreas.length > 0) {
     ctx.save();
     for (const t of state.dotTokens ?? []) {
+      const at = drawnAt(t);
+      if (!t.mine && covered(at)) continue;
       // An area whose box the token's box does not reach cannot hit it: most pairs end here, before the squares are tested.
       const colours = dotAreas
         .filter((a) => t.x + t.r > a.box.minX && t.x - t.r < a.box.maxX && t.y + t.r > a.box.minY && t.y - t.r < a.box.maxY)
@@ -445,7 +488,7 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
       const d = Math.max(7 / zoom, t.r * 0.5);
       colours.forEach((colour, i) => {
         ctx.beginPath();
-        ctx.arc(t.x + t.r * 0.9 - (colours.length - 1 - i) * (d + 2 / zoom), t.y - t.r * 0.9, d / 2, 0, TAU);
+        ctx.arc(at.x + t.r * 0.9 - (colours.length - 1 - i) * (d + 2 / zoom), at.y - t.r * 0.9, d / 2, 0, TAU);
         ctx.fillStyle = colour;
         ctx.fill();
         ctx.strokeStyle = dotRim();
@@ -460,7 +503,9 @@ export function drawAreas(ctx: CanvasRenderingContext2D, state: AreasLayerState,
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
     ctx.lineWidth = 3 / zoom;
+    const own = (h: { x: number; y: number }) => state.dotTokens?.some((t) => t.mine && t.x === h.x && t.y === h.y);
     for (const h of state.highlighted) {
+      if (covered(h) && !own(h)) continue;
       ctx.beginPath();
       ctx.arc(h.x, h.y, h.r, 0, TAU);
       ctx.stroke();
