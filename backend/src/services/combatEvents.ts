@@ -104,7 +104,7 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { heldEffectsOn, immuneConditions } from '../utils/sheetConditions';
 import { fifthEditionArmorClass, fifthEditionSpellSaveDC, sheetClassLevel } from '../utils/rules/fifthEdition';
 import { tableRulesOf } from '../utils/rules/tableRules';
-import { collectModifiers, defendedNpcHit, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
+import { collectModifiers, defendedNpcHit, replacedFeatures, rollReasons, type SourcedModifier } from '../utils/rules/effects/evaluate';
 import { defensesAgainst, hitAfterDefenses, statBlockDefenses, type HitPart, type HitTraits, type PartDefense } from '../utils/rules/effects/res';
 import { cantripSaveHalf } from '../utils/rules/effects/spellMods';
 import { rageCastingHint } from '../utils/rules/effects/turn';
@@ -268,7 +268,7 @@ async function castingOf(campaignId: string, request: CombatRequest, sheet: unkn
     if (c.sculpt.length > sculptCount(level)) return `${SCULPT_SPELLS} protects at most ${creatures(sculptCount(level))}`;
   }
   if (c.overchannel) {
-    const over = overchannelProblem(sheet, { level, damage, classes: row?.classes });
+    const over = overchannelProblem(sheet, { name: request.spell.name, level, damage, classes: row?.classes });
     if (over) return over;
   }
   const passes = new Map<string, string>([...(c.careful ?? []).map((id) => [id, 'Careful Spell'] as const), ...(c.sculpt ?? []).map((id) => [id, SCULPT_SPELLS] as const)]);
@@ -306,7 +306,7 @@ async function castInFormRefusal(campaignId: string, spell: NonNullable<CombatRe
 
 /** The druid's Beast Spells: 18th level in the class, or the feature on the sheet's list. */
 function hasBeastSpells(sheet: unknown): boolean {
-  if (sheetClassLevel(sheet, 'druid') >= 18) return true;
+  if (sheetClassLevel(sheet, 'druid') >= 18 && !replacedFeatures(sheet).has('druid:beast spells')) return true;
   const list = (sheet as { featuresAndTraits?: unknown } | null)?.featuresAndTraits;
   return Array.isArray(list) && list.some((e) => {
     const name = typeof e === 'string' ? e : e && typeof e === 'object' ? (e as { name?: unknown }).name : null;
@@ -377,7 +377,8 @@ export async function evadesSave(campaignId: string, token: Token, ability: Abil
   const form = formOf(sheet.data);
   if (form && named(((await formCreatureOf(sheet.data))?.statBlock as { traits?: unknown } | null | undefined)?.traits)) return true;
   if (form && form.mind !== 'own') return false;
-  return sheetClassLevel(sheet.data, 'rogue') >= 7 || sheetClassLevel(sheet.data, 'monk') >= 7 || named(collectSheetFeatures(sheet.data));
+  const replaced = replacedFeatures(sheet.data);
+  return ['rogue', 'monk'].some((name) => sheetClassLevel(sheet.data, name) >= 7 && !replaced.has(`${name}:evasion`)) || named(collectSheetFeatures(sheet.data));
 }
 
 /**
@@ -962,7 +963,9 @@ async function resolveRequest(io: Server, member: CombatMember, request: CombatR
     if (answer.ok && request.kind === 'attack' && actor) {
       if (!unseen) await bestEffort('combat.help', () => endHelp(io, campaignId, actor, targets[0].token));
       if (claim?.frenzy) await bestEffort('combat.frenzy', () => startFrenzy(io, member, actor, event.id));
-      const stands = unseen ? await helpStands(campaignId, actor, targets[0].token) : null;
+      // The attack is made: a failed read here must not answer it as failed.
+      let stands: string | null = null;
+      if (unseen) await bestEffort('combat.help', async () => { stands = await helpStands(campaignId, actor, targets[0].token); });
       if (stands) return { ...answer, warning: [...warnings, stands].join('. ') };
     }
     return answer;

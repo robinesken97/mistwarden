@@ -151,6 +151,17 @@ function listedFeatures(data: unknown): Map<string, Record<string, unknown>> {
   return entries;
 }
 
+/**
+ * The class features an optional one of the sheet took the place of (FeatureEntry.replaces), as "ranger:favored enemy", lower case.
+ * What a class gives by its level alone, listed or not, is not given for these.
+ */
+export function replacedFeatures(data: unknown): ReadonlySet<string> {
+  return new Set(list(rec(data).featuresAndTraits).map(rec).flatMap((f) => {
+    const origin = rec(f.origin);
+    return typeof f.replaces === 'string' && origin.kind === 'class' && typeof origin.owner === 'string' ? [`${origin.owner.trim().toLowerCase()}:${baseFeatureName(f.replaces)}`] : [];
+  }));
+}
+
 /** A listed feature's own effects: none (an empty list) where they were switched to manual, undefined where its mapping speaks. */
 const ownEffects = (entry: Record<string, unknown> | undefined): Effect[] | undefined =>
   (entry ? readEffects(entry.effects) ?? (readBlocksMode(entry.blocksMode)?.effects === 'manual' ? [] : undefined) : undefined);
@@ -160,13 +171,16 @@ const hasSubclass = (data: unknown, owner: string, from: { class: string; level:
   list(rec(data).classes).map(rec).some((c) => named(c.name, '').toLowerCase() === from.class.toLowerCase() && named(c.subclass, '').toLowerCase() === owner && typeof c.level === 'number' && c.level >= from.level);
 
 /** The class whose Unarmored Defense the sheet has: the first of its classes that gives one, lower case; undefined where its class line names no level. */
-export const unarmoredDefenseClass = (data: unknown): string | undefined =>
-  sheetClassLevels(data).map((c) => c.name.toLowerCase()).find((name) => SRD_FEATURES[`class:${name}:unarmored defense`]);
+export const unarmoredDefenseClass = (data: unknown): string | undefined => {
+  const replaced = replacedFeatures(data);
+  return sheetClassLevels(data).map((c) => c.name.toLowerCase()).find((name) => SRD_FEATURES[`class:${name}:unarmored defense`] && !replaced.has(`${name}:unarmored defense`));
+};
 
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
   const unarmored = unarmoredDefenseClass(data);
+  const replaced = replacedFeatures(data);
   for (const [key, mapping] of Object.entries(SRD_FEATURES)) {
     if (!mapping.effects) continue;
     const unlisted = SRD_UNLISTED_FEATURES[key];
@@ -177,6 +191,7 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
     }
     if (!byClass(key)) continue;
     const { owner, name } = mappingKeyParts(key);
+    if (replaced.has(`${owner}:${name}`)) continue;
     // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
     if (name === 'unarmored defense' && unarmored && owner !== unarmored) continue;
     const has = mapping.level === undefined ? sheetHasClass(data, owner) : sheetClassLevel(data, owner) >= mapping.level;

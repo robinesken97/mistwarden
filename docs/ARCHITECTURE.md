@@ -149,6 +149,7 @@ src/
 │   ├── campaignItems.ts A campaign's items: members read what they are shown, the GM writes and overrides
 │   ├── campaignInventory.ts The GM gives a character an item from the library
 │   ├── campaignItemSecrets.ts Items their player does not know: the GM's list, Identify
+│   ├── campaignItemCurses.ts Curses on items: the GM sets, reveals, lifts and removes them
 │   ├── tokenTemplates.ts A campaign's token templates (GM only), copied between campaigns
 │   ├── assets.ts      File upload and retrieval
 │   ├── invitations.ts Campaign invitation lifecycle
