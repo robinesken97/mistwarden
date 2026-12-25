@@ -6713,6 +6713,73 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
 
+  /api/campaigns/{campaignId}/encounter/rate:
+    parameters:
+      - $ref: '#/components/parameters/CampaignId'
+    post:
+      tags: [Campaigns]
+      summary: Rate how hard an encounter is for the party
+      description: >-
+        GM only, in a 5E campaign (a milestone one too), by the table an
+        administrator stored (`PUT /api/admin/encounter-table`); 400 without
+        one. Creature tokens of the campaign's maps and library creatures with
+        counts are worth what `xp/preview` says. `leftOut` leaves a creature
+        out of the number the factor is read by, not out of the XP. One without
+        an XP value counts in the number, adds 0 and is in `withoutXp`. A
+        token of a player's character is no creature, in the party rated or
+        not (`partyTokenIds`); one of an NPC sheet is.
+        `characterIds` is the party; the campaign's characters where absent.
+        A token or creature the campaign does not have is in
+        `unknownTokenIds` or `unknownCreatureIds`. Nothing is written,
+        awarded or sent to anyone else.
+      operationId: rateEncounter
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: At least one token or creature.
+              properties:
+                tokens:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [tokenId]
+                    properties:
+                      tokenId: { type: string }
+                      leftOut: { type: boolean }
+                creatures:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: object
+                    required: [creatureId]
+                    properties:
+                      creatureId: { type: string }
+                      count: { type: integer, minimum: 1, maximum: 500, default: 1 }
+                      leftOut: { type: boolean }
+                characterIds: { type: array, minItems: 1, maxItems: 100, items: { type: string } }
+      responses:
+        '200':
+          description: >-
+            `rawXp`, `counted`, `factor`, `rung` (`before` and `after` the
+            party's size moved it), `adjustedXp` (raw times factor, rounded
+            down), `thresholds` (four of `name`, `xp` for this party), `step`
+            (`index`, `name`; null below the first), `perCharacter` (`each`,
+            `rest` of the raw XP), `day` (`budget`, `share`; null where the
+            table has none), `creatures`, `party`, `skipped`, `withoutXp`,
+            `partyTokenIds`, `unknownTokenIds`, `unknownCreatureIds`
+        '400':
+          description: Invalid body, not a 5E campaign, no table stored, or no character with a level (with `skipped`)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
   /api/campaigns/{campaignId}/macros:
     get:
       tags:
@@ -18339,6 +18406,76 @@ paths:
           description: '`{ mapping }` as stored, or `{ deleted }` with its key'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/admin/encounter-table:
+    get:
+      tags: [Admin]
+      summary: The table encounters are rated by
+      description: >-
+        **Platform admins only** (Mistwarden). One for the instance. The app
+        ships none: `table` and `updatedAt` are null until one is stored.
+      operationId: getEncounterTable
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ table, updatedAt }`'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Admin]
+      summary: Store the encounter table
+      description: >-
+        **Platform admins only** (Mistwarden). Replaces the stored table as a
+        whole. `factors` is a rising ladder; `counts` puts every number of
+        creatures from 1 up on one rung of it (its place in `factors`, from
+        0), without gaps or overlaps, the last range open (`to` null);
+        `partySizes` moves the rung down or up for the sizes it names, never
+        past an end of the ladder.
+      operationId: setEncounterTable
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [steps, thresholds, factors, counts]
+              properties:
+                steps: { type: array, minItems: 4, maxItems: 4, items: { type: string, maxLength: 60 }, description: 'The names of the four steps, the lowest first' }
+                thresholds: { type: array, minItems: 20, maxItems: 20, items: { type: array, minItems: 4, maxItems: 4, items: { type: integer, minimum: 1 } }, description: 'By character level, 1 to 20: four rising XP values at which the steps begin, for one character' }
+                factors: { type: array, minItems: 1, maxItems: 30, items: { type: number }, description: 'Rising, at most three decimals' }
+                counts: { type: array, minItems: 1, maxItems: 50, items: { type: object, required: [from, to, rung], properties: { from: { type: integer }, to: { type: integer, nullable: true }, rung: { type: integer, minimum: 0 } } } }
+                partySizes: { type: array, maxItems: 50, items: { type: object, required: [from, to, shift], properties: { from: { type: integer }, to: { type: integer, nullable: true }, shift: { type: integer } } } }
+                dayBudget: { type: array, minItems: 20, maxItems: 20, items: { type: integer, minimum: 1 }, description: 'By character level, 1 to 20: the adjusted XP one character can take in a day' }
+      responses:
+        '200':
+          description: '`{ table, updatedAt }` as stored'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags: [Admin]
+      summary: Delete the encounter table
+      description: '**Platform admins only** (Mistwarden). No encounter is rated until another is stored.'
+      operationId: deleteEncounterTable
+      security:
+        - cookieAuth: []
+      responses:
+        '200':
+          description: '`{ deleted: true }`'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':

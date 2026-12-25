@@ -535,6 +535,22 @@ is a ready body for the `check.request` event.
 The sheet keeps `daysWithoutFood`, `needsExhaustion` and `lastTravelDay`. Only its
 owner and the DM are sent them, and a save that leaves one out keeps it. A level
 lowered by hand takes `needsExhaustion` down with it.
+### `POST /api/campaigns/:campaignId/encounter/rate`
+
+How hard a planned encounter is for the party. **DM only**, in a 5E campaign,
+by a table the admin stored (`PUT /api/admin/encounter-table`); without one
+`400` "No encounter table is stored". It awards and writes nothing.
+
+It takes `tokens` (`tokenId`, `leftOut?`), `creatures` of the library
+(`creatureId`, `count?`, `leftOut?`), at least one of either, and
+`characterIds?` (the campaign's characters where absent). `leftOut` keeps a
+creature out of the number the factor is read by; its XP counts.
+
+It answers `rawXp`, `counted`, `factor`, `rung` (`before`, `after` the party's
+size moved it), `adjustedXp`, the party's four `thresholds`, the `step` reached
+(`null` below the first), `perCharacter`, `day` (`null` where the table has no
+budget), and who and what was read: `creatures`, `party`, `skipped`,
+`withoutXp`, `partyTokenIds`, `unknownTokenIds` and `unknownCreatureIds`.
 
 ### `GET /api/campaigns/left`, `GET /api/campaigns/left/:campaignId`, `GET /api/campaigns/left/:campaignId/notes` and `GET /api/campaigns/left/:campaignId/notes/:noteId`
 

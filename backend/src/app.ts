@@ -30,6 +30,7 @@ import campaignXpRoutes from './routes/campaignXp';
 import campaignLootRoutes from './routes/campaignLoot';
 import campaignLibraryTableRoutes from './routes/campaignLibraryTables';
 import adminLibraryTableRoutes from './routes/adminLibraryTables';
+import campaignEncounterRoutes from './routes/campaignEncounter';
 import campaignTravelRoutes from './routes/campaignTravel';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import campaignGalleryRoutes from './routes/campaignGallery';
@@ -274,6 +275,7 @@ export function createApp(options: AppOptions): express.Express {
   app.use('/api/campaigns/:campaignId/xp', campaignXpRoutes);
   app.use('/api/campaigns/:campaignId/loot', campaignLootRoutes);
   app.use('/api/campaigns/:campaignId/library-tables', campaignLibraryTableRoutes);
+  app.use('/api/campaigns/:campaignId/encounter', campaignEncounterRoutes);
   app.use('/api/campaigns/:campaignId/travel', campaignTravelRoutes);
   app.use('/api/campaigns', campaignDocumentRoutes);
   app.use('/api/campaigns', campaignGalleryRoutes);

@@ -1897,6 +1897,17 @@ model CampaignTable {
   @@index([campaignId])
 }
 
+// Mistwarden, 2026-12-26: the numbers an encounter is rated by, stored by an
+// administrator (services/encounterTable.ts). One row, or none: the app ships
+// no table and no default.
+model EncounterTable {
+  /// Always "instance" (a check in the migration keeps it to one row)
+  id        String   @id @default("instance")
+  /// An EncounterTableData, checked with EncounterTableSchema (validators/encounter.ts)
+  table     Json
+  updatedAt DateTime @updatedAt
+}
+
 // Mistwarden, 2026-12-26: a random table of the instance's library, stored by
 // an administrator under a source (services/libraryTables.ts). Every DM reads
 // and rolls it. Rows name it by source and key, so an import again keeps them.

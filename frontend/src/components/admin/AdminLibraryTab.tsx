@@ -44,8 +44,8 @@ const CARD = 'flex flex-col';
 const H3 = 'font-body text-base font-semibold leading-6 text-ink';
 const SUB = 'mt-1.5 text-sm text-ink-muted';
 const SEP = <span aria-hidden="true" className="h-7 w-px justify-self-center bg-hairline" />;
-/** The Books grid from 1024 px: icon, name, rule, nine counts, rule, actions. */
-const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_repeat(9,minmax(0,1fr))_1px_44px] items-center gap-x-3';
+/** The Books grid from 1024 px: icon, name, rule, nine counts (as wide as their headings), rule, actions. */
+const BOOK_GRID = 'grid grid-cols-[40px_260px_1px_minmax(0,1.5fr)_minmax(0,0.9fr)_minmax(0,0.85fr)_minmax(0,1.2fr)_minmax(0,1.75fr)_minmax(0,1.2fr)_minmax(0,2fr)_minmax(0,0.85fr)_minmax(0,1fr)_1px_44px] items-center gap-x-3';
 const ROW = 'min-h-[60px] py-2 border-t border-hairline';
 /** A count: below 480 px a 44-px row, label left and number right; from 480 px a 56-px tile, number over label. */
 const TILE = 'flex h-11 min-w-0 items-center justify-between gap-2 rounded-[10px] border border-hairline bg-canvas px-3 min-[480px]:h-14 min-[480px]:flex-col min-[480px]:justify-center min-[480px]:gap-1 min-[480px]:px-1';
@@ -187,7 +187,7 @@ export default function AdminLibraryTab() {
           <p className={SUB}>{sources.length} source{sources.length === 1 ? '' : 's'}{wide ? ' on this server.' : '. Open a book for its counts.'}</p>
           {wide ? (
             <div className="mt-2" role="table" aria-label="Books">
-              <div role="row" className={cn(BOOK_GRID, 'h-10 text-[1rem] font-semibold text-ink')}>
+              <div role="row" className={cn(BOOK_GRID, 'h-10 text-sm font-semibold text-ink xl:text-[1rem]')}>
                 <span />
                 <span role="columnheader">Book</span>
                 <span />

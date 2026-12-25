@@ -166,6 +166,7 @@ const ROWS: Row[] = [
   { route: 'POST /api/campaigns/:campaignId/loot/give', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/loot/give`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/characters/:characterId/item-secrets/:secretId/identify', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/characters/${NO_MAP}/item-secrets/${NO_MAP}/identify`).send({}) },
   { route: 'DELETE /api/campaigns/:campaignId/characters/:characterId/item-secrets/:secretId', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.delete(`/api/campaigns/${c.campaignId}/characters/${NO_MAP}/item-secrets/${NO_MAP}`) },
+  { route: 'POST /api/campaigns/:campaignId/encounter/rate', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/encounter/rate`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/messages', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/messages`).send({}) },
   { route: 'POST /api/campaigns/:campaignId/dice-rolls', limiter: 'gmActionLimiter', limit: GM_ACTIONS_PER_MINUTE, send: (c) => c.agent.post(`/api/campaigns/${c.campaignId}/dice-rolls`).send({}) },
   // The initiative routes: a read, an empty order to start or pass, or a body or token that is not there.

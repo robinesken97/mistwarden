@@ -80,6 +80,7 @@ const GM_ONLY = [
   'POST /api/campaigns/:campaignId/travel/preview',
   'POST /api/campaigns/:campaignId/travel/apply',
   'POST /api/campaigns/:campaignId/travel/confirm',
+  'POST /api/campaigns/:campaignId/encounter/rate',
   'GET /api/campaigns/:campaignId/token-templates',
   'GET /api/campaigns/:campaignId/token-templates/:id',
   'POST /api/campaigns/:campaignId/token-templates',

@@ -33,6 +33,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - In a fight, an attack or a cast sent to the server marks what it takes on the creature's own turn: the first weapon attack marks the action, and Extra Attack or Multiattack counts down; an off-hand attack and the bonus attacks of Martial Arts, Flurry of Blows and Frenzy take the bonus action; Haste gives one attack more, and Action Surge the action again. A cast takes what its casting time says, once for all its rays. **Standard actions** in the campaign's settings decides: automatic refuses what is over, suggest marks and warns, by hand does nothing. The DM is only told.
 - A wizard, cleric, druid or paladin is told, or refused, when a spell is not prepared; rituals, items, scrolls and spells a feature gives are left out.
 - The advantage from Help ends after the first attack of the ally it names, and a rage with Frenzy ends with one level of exhaustion.
+### Added (how hard an encounter is)
+- The server can rate a planned fight for the DM of a 5E campaign: the creatures' XP, the factor for their number and the party's size, the step it reaches and its share of the day. It reads a table the admin stores; Mistwarden ships none, and without one nothing is rated. No screen uses it yet.
 
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
