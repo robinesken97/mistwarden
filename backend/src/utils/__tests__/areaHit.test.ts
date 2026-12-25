@@ -343,6 +343,17 @@ describe('walls that stop a spell\'s area', () => {
     }
   });
 
+  it('count for a cube from where its caster stands, and not at all without one', () => {
+    const frame = behind([wall]);
+    // 15 feet on a side over x 500 to 650: its middle lies past the wall at 550, its caster before it.
+    const cube = { ...spell, shape: 'cube', anchorX: 575, anchorY: 525, sizeFt: 15 };
+    const [near, far] = [tok('near', 500, 500), tok('far', 600, 500)];
+    const cast = outlineOf({ ...cube, from: { x: 475, y: 525 } }, frame);
+    expect([near, far].map((t) => areaHitsToken(cast, touch, t, 'touch'))).toEqual([true, false]);
+    const placed = outlineOf(cube, frame);
+    expect([near, far].map((t) => areaHitsToken(placed, touch, t, 'touch'))).toEqual([true, true]);
+  });
+
   it('let a Large creature in by one square in the open, by either rule, and count on a hex map', () => {
     const half = { ...wall, y1: 510 };
     for (const rule of ['touch', 'footprint'] as const) {

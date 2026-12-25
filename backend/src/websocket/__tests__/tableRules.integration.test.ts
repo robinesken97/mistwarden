@@ -14,7 +14,7 @@ import { createWsTestServer, emitPatiently, WsTestServer } from '../../__tests__
 import { toJson } from '../../utils/prisma-json';
 import { clearStealth, type HiddenAgainst } from '../../services/stealth';
 import * as dice from '../../services/dice';
-import { clearState, setState } from '../initiativeState';
+import { clearState, getState, setState } from '../initiativeState';
 import { syncZones, zonesAfterWalls } from '../../services/areaZones';
 
 jest.setTimeout(30000);
@@ -219,6 +219,65 @@ describe('a caster that cannot speak', () => {
     });
 });
 
+describe('a silence that follows a creature the player is not sent', () => {
+  it('lets the cast through and tells the DM; once the creature is shown it refuses', async () => {
+    await place({ ogre: { visible: false } });
+    await silence({ followTokenId: 'ogre' });
+    expect(await cast()).toEqual({ ok: true, eventId: expect.any(String), groupId: null });
+    await settle();
+    expect(told('gm')).toEqual([expect.stringMatching(/aloud where it cannot speak/)]);
+    expect(told('player')).toEqual([]);
+    await place();
+    expect(await cast()).toEqual({ ok: false, error: NO_VOICE });
+  });
+});
+
+describe('a creature that casts without components', () => {
+  const trait = (requiring: string) => ({ ac: 10, skills: { stealth: 6 }, traits: [{ name: 'Innate Spellcasting', description: `The goblin's innate spellcasting ability is Charisma. The goblin can innately cast the following spells, requiring ${requiring}: At will: detect magic, shout ${runId} 1/day: gesture ${runId}` }] });
+  it('needs no voice and gives nothing away; one that needs no material does', async () => {
+    await silence();
+    await place({ goblin: { statBlock: trait('no components') } });
+    expect((await cast('Shout', gm, { actorTokenId: 'goblin' })).warning).toBeUndefined();
+    await prisma.mapArea.deleteMany({ where: { mapId } });
+    await hide(gm, 'goblin');
+    await cast('Shout', gm, { actorTokenId: 'goblin' });
+    expect(await hiding()).toEqual(['goblin']);
+    await place({ goblin: { statBlock: trait('no material components') } });
+    await cast('Shout', gm, { actorTokenId: 'goblin' });
+    expect(await hiding()).toEqual([]);
+  });
+});
+
+describe('stealth.ended', () => {
+  const ended: Array<[string, { tokenId: string }]> = [];
+  const [onGm, onPlayer] = ['gm', 'player'].map((who) => (e: { tokenId: string }) => { ended.push([who, e]); });
+  beforeAll(() => { gm.on('stealth.ended', onGm); player.on('stealth.ended', onPlayer); });
+  afterAll(() => { gm.off('stealth.ended', onGm); player.off('stealth.ended', onPlayer); });
+  beforeEach(() => { ended.length = 0; });
+
+  it.each([['an attack', () => swing()], ['a spell', () => cast()], ['a grapple', () => call(player, 'contest.start', { tokenId: 'mirel', targetTokenId: 'goblin', mapId, kind: 'grapple' })]])(
+    'tells who rolled it that %s ended it, and nobody else', async (_what, act) => {
+      await hide();
+      await act();
+      await settle();
+      expect(ended).toEqual([['player', { tokenId: 'mirel' }]]);
+      ended.length = 0;
+      // Rolled by the DM: the player learns of no total.
+      await hide(gm);
+      await act();
+      await settle();
+      expect(ended).toEqual([['gm', { tokenId: 'mirel' }]]);
+    });
+
+  it('tells nothing where a spell is only a hint', async () => {
+    await automation({ standardActions: 'suggest' });
+    await hide();
+    await cast();
+    await settle();
+    expect(ended).toEqual([]);
+  });
+});
+
 describe('a reaction spell of a creature that cannot speak', () => {
   const offers: Array<{ id: string; options?: Array<{ name: string }> }> = [];
   beforeAll(async () => {
@@ -243,6 +302,11 @@ describe('a reaction spell of a creature that cannot speak', () => {
     expect(await call(player, 'reaction.resolve', { id: offers[0].id, choice: 'use', slotLevel: 1 })).toMatchObject({ ok: false, error: 'That reaction cannot be taken now' });
     offers.length = 0;
     expect(await hit()).toEqual([]);
+    // One that follows a creature the player is not sent is not known to them.
+    await place({ ogre: { visible: false } });
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { followTokenId: 'ogre' } });
+    setState(campaignId, { ...getState(campaignId), turnId: randomUUID() });
+    expect(await hit()).toEqual(['Shield']);
   });
 
   it('is left to its player in suggest', async () => {
@@ -285,12 +349,28 @@ describe('areas and walls', () => {
     expect(await blast('Gesture')).toEqual(['goblin', 'mirel', 'ogre']);
   });
 
-  it('leave out a creature a player names behind one, with the answer of any cast; the DM may name it', async () => {
+  it('leave out a creature a player names behind one, and say so; the DM may name it', async () => {
     await walls([WALL]);
     expect(await blast('Gesture', player, { targetTokenIds: ['goblin'] })).toEqual(['mirel']);
-    expect(await call(player, 'combat.request', { kind: 'save', mapId, actorTokenId: 'mirel', targetTokenIds: ['goblin'], ability: 'dex', spell: { name: `Gesture ${runId}`, slotLevel: 1 }, area: { shape: 'sphere', anchorX: 225, anchorY: 425, sizeFt: 5, exact: true } }))
-      .toEqual({ ok: true, eventId: expect.any(String), groupId: null });
+    expect(await call(player, 'combat.request', { kind: 'save', mapId, actorTokenId: 'mirel', targetTokenIds: ['goblin'], ability: 'dex', spell: { name: `Gesture ${runId}`, slotLevel: 1 }, area: { shape: 'sphere', anchorX: 75, anchorY: 425, sizeFt: 20, exact: true } }))
+      .toEqual({ ok: true, eventId: expect.any(String), groupId: null, warning: 'A wall keeps the area from goblin' });
     expect(await blast('Gesture', gm, { targetTokenIds: ['goblin'] })).toEqual(['goblin', 'mirel']);
+  });
+
+  it('stop a cube a creature casts as seen from the creature, not from its middle', async () => {
+    // 15 feet on a side over x 1 to 3, the wall between 2 and 3: its middle lies in the caster's square, then past the wall.
+    const cube = (anchorX: number) => ({ area: { shape: 'cube', anchorX, anchorY: 425, sizeFt: 15, exact: true } });
+    expect(await blast('Gesture', player, cube(175))).toEqual(['goblin', 'mirel', 'ogre']);
+    await walls([WALL]);
+    for (const x of [125, 175]) expect(await blast('Gesture', player, cube(x))).toEqual(['mirel']);
+  });
+
+  it('a wall a spell raised stops one where nothing passes it, not where it only blocks sight', async () => {
+    const raise = (extra: Extra) => prisma.mapArea.create({ data: { mapId, authorId: gmId, audience: 'ALL', shape: 'line', anchorX: 150, anchorY: 0, angle: Math.PI / 2, sizeFt: 50, widthFt: 5, exact: true, element: 'none', effect: 'none', label: 'Raised', ...extra } as never });
+    await raise({ blocksSight: true });
+    expect(await blast('Gesture')).toEqual(['goblin', 'mirel', 'ogre']);
+    await raise({ blocksMovement: true });
+    expect(await blast('Gesture')).toEqual(['mirel']);
   });
 
   it('a zone holds who stands on its side, and is worked out again as the door opens; one drawn by hand goes through', async () => {

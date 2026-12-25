@@ -255,15 +255,15 @@ export function frameOf(map: Pick<FramedMap, 'width' | 'height' | 'gridSize' | '
 
 /**
  * frameOf for who is in an area, with the walls that stop a spell's (the campaign's `wallsStopAreas`, a 5E campaign): the
- * map's walls and closed doors, and the wall areas every player is sent, as sight has them (withAreaWalls). Which areas go
- * round corners is read from their spells' texts. A map without walls asks nothing more.
+ * map's walls and closed doors as sight has them, and the walls a spell raised that nothing passes (`blocksMovement`: a Wall of
+ * Force, not a Wall of Fire), those every player is sent. Which areas go round corners is read from their spells' texts. A map without walls asks nothing more.
  */
 export async function coveredFrame(db: Prisma.TransactionClient | typeof prisma, map: Omit<FramedMap, 'campaignId' | 'tokens'>): Promise<AreaFrame> {
   const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
   if (map.campaign.gameSystem !== 'FIFTH_EDITION' || !tableRulesOf(map.campaign.rules).wallsStopAreas) return frame;
   const drawn = (Array.isArray(map.wallSegments) ? map.wallSegments : []) as unknown as WallSegment[];
-  const raised = await db.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', blocksSight: true } });
-  const walls = [...drawn.filter(blocksSight), ...areaWalls(raised, frame).filter((w) => w.blocksSight)];
+  const raised = await db.mapArea.findMany({ where: { mapId: map.id, kind: 'area', audience: 'ALL', hiddenFromPlayers: false, blocksMovement: true } });
+  const walls = [...drawn.filter(blocksSight), ...areaWalls(raised, frame).filter((w) => w.blocksMovement)];
   if (walls.length === 0) return frame;
   const ids = (await db.mapArea.findMany({ where: { mapId: map.id, spellId: { not: null } }, select: { spellId: true }, distinct: ['spellId'] })).flatMap((a) => a.spellId ?? []);
   const spells = ids.length ? await db.spellTemplate.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, description: true } }) : [];

@@ -699,7 +699,7 @@ To only mark a use as spent, open the row and press **Use one**.
 
 In the opened text of a spell, feature or item, small symbols stand before the rule terms: damage types, distances, saving throws, actions, conditions, hit points and rests. A damage type has its colour, and hit points you regain are green.
 
-**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out. An attack, hit or miss, ends it by itself, unless your campaign keeps standard actions by hand.
+**Hide**, among the actions, rolls your Stealth in secret: you and your DM see the total, nobody else. Press **Stop hiding** when you come out. An attack, a grapple or a shove, hit or miss, ends it by itself, and a spell spoken aloud may, unless your campaign keeps standard actions by hand.
 
 **Update features** in the sheet's **...** menu brings your features to what the library says now. It lists the changes first.
 

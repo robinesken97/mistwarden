@@ -87,11 +87,10 @@ function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>)
   const open = e.attacks;
   if (open && cost.loading && shotMade(e, cost, { took: 'attack', ...(open.second && { second: true }) })) {
     // The next shot is another action's: Action Surge's, with what the first one has left beside it, else Haste's.
-    // shortcut: taking that shot back frees the action and forgets what the first one had left.
     if (!e.action) {
       const next = opened(e, cost, 1);
       const sum = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
-      return { economy: { ...next, attacks: { ...next.attacks!, left: sum(next.attacks!.left, open.left), of: sum(next.attacks!.of, open.of) } }, act: { took: 'attack', ...second(e) } };
+      return { economy: { ...next, attacks: { ...next.attacks!, left: sum(next.attacks!.left, open.left), of: sum(next.attacks!.of, open.of) } }, act: { took: 'attack', ...second(e), before: open } };
     }
     if (cost.hasted && !e.hasteUsed) return byHaste();
   }
@@ -237,7 +236,8 @@ export function giveBack(e: TurnEconomy, id: string): TurnEconomy | null {
     case 'attack': {
       const mine = next.attacks && next.attacks.second === act.second;
       if (!others('attack')) {
-        if (mine) delete next.attacks;
+        if (act.before) next.attacks = act.before;
+        else if (mine) delete next.attacks;
         freeAction();
       } else if (act.attack && next.attacks && next.attacks.left !== null) next.attacks = { ...next.attacks, left: next.attacks.left + 1 };
       break;

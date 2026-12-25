@@ -47,7 +47,9 @@ import type { CheckRoll } from '../validators/checks';
 import { GRID_FRAME_SELECT, type SceneEffect } from '../validators/maps';
 import type { PerceptionAsk, StealthClear, StealthRoll } from '../validators/stealth';
 import { getState } from '../websocket/initiativeState';
+import type { AuthenticatedFields } from '../websocket/auth';
 import type { Token } from '../websocket/shared';
+import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { auraHolderConscious, tokenHolderConscious, withAreaWalls } from './areaZones';
 import { charmReason } from './bindingSources';
 import { tellGms } from './falls';
@@ -276,7 +278,7 @@ async function skillBonus({ token, character, applied }: Creature, skill: SkillD
 // ── The totals ──
 
 /** Campaign id → token id → its Stealth total and the map it was rolled on. */
-const totals = new Map<string, Map<string, { mapId: string; total: number }>>();
+const totals = new Map<string, Map<string, { mapId: string; total: number; /** Who rolled it. */ by: string }>>();
 
 /** Forget a campaign's Stealth totals (the end of the fight). */
 export function clearStealth(campaignId: string): void {
@@ -291,20 +293,27 @@ export function clearAllStealth(): void {
 /**
  * SRD 5.1, Hiding and Unseen Attackers: an attack, hit or miss, gives the position away, and so does a spell spoken aloud. By
  * `automation.standardActions`, which Hide goes by: not in `manual`; in `suggest` an attack ends it, and of a spell the DM is
- * told alone, for whether it was heard is theirs to say. Only the DMs hear of it, the creature's own player neither: the DM
- * may have rolled its Stealth in secret. No feature of SRD 5.1 lets a creature attack and stay hidden.
+ * told alone, for whether it was heard is theirs to say. Only the DMs read of it; whoever rolled that total themselves has
+ * `stealth.ended { tokenId }`, for the sheet that keeps it. The creature's player has not where the DM rolled it, in secret. No feature of SRD 5.1 lets a creature attack and stay hidden.
  */
-export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible'>, by: 'attack' | 'spell'): Promise<void> {
+export async function endHiding(campaignId: string, token: Pick<Token, 'id' | 'name' | 'visible' | 'controlledBy'>, by: 'attack' | 'spell'): Promise<void> {
   // Read before it is known whether the creature hides, so that the time the answer takes does not tell.
   const mode = modeOf((await campaignSettings(campaignId)).automation, 'standardActions');
   const kept = totals.get(campaignId);
-  const total = kept?.get(token.id)?.total;
+  const { total, by: roller } = kept?.get(token.id) ?? {};
   if (total === undefined || mode === 'manual') return;
   if (by === 'spell' && mode === 'suggest') {
     void tellGms(campaignId, 'Hiding', `${token.name} cast a spell aloud: clear its Stealth of ${total} if it was heard.`, token.id);
     return;
   }
   kept!.delete(token.id);
+  void bestEffort('stealth.ended', async () => {
+    for (const s of stillInCampaign(await campaignSockets(getSocketInstance(), campaignId), campaignId)) {
+      const { userId, role } = s as unknown as AuthenticatedFields;
+      // A player whose token was hidden from them since, or given to another, is told nothing of it.
+      if (userId === roller && (role === 'GM' || (token.controlledBy === userId && token.visible !== false))) s.emit('stealth.ended', { tokenId: token.id });
+    }
+  });
   void tellGms(campaignId, 'Hiding', `${token.name} ${by === 'attack' ? 'attacked' : 'cast a spell aloud'} and is no longer hiding (Stealth ${total} cleared).${token.visible === false ? ' Its token is still hidden from the players.' : ''}`, token.id);
 }
 
@@ -557,8 +566,8 @@ export async function rollStealth(io: Server, actor: EconomyActor, data: Stealth
   if (token.type === 'object') return refuse('An object does not hide');
   const rolled = await rollSkill(io, actor, found, skillOf('stealth'), data, { secret: true, hiddenToo: actor.role === 'GM' });
   if (!rolled.ok) return rolled;
-  const kept = totals.get(actor.campaignId) ?? new Map<string, { mapId: string; total: number }>();
-  totals.set(actor.campaignId, kept.set(token.id, { mapId, total: rolled.total }));
+  const kept = totals.get(actor.campaignId) ?? new Map<string, { mapId: string; total: number; by: string }>();
+  totals.set(actor.campaignId, kept.set(token.id, { mapId, total: rolled.total, by: actor.userId }));
   return { ok: true, tokenId: token.id, total: rolled.total, rollId: rolled.rollId };
 }
 

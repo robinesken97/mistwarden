@@ -1029,13 +1029,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     () => (currentMap ? { ...gridFrame(currentMap), feetPerSquare: currentMap.feetPerSquare ?? 5, coneRule, areaHit, lineHit } : null),
     [currentMap, coneRule, areaHit, lineHit]
   );
-  // The same frame for who a spell's area reaches: walls, closed doors and wall areas stop it, as on the server (backend services/areaZones.ts
+  // The same frame for who a spell's area reaches: walls, closed doors and the walls spells raise that nothing passes stop it, as on the server (backend services/areaZones.ts
   // coveredFrame). Not for the terrain the ruler counts, which the server counts through walls. A secret door is sent to players as a wall.
   const reachFrame = useMemo<AreaFrame | null>(() => {
     if (!areaFrame || !wallsStopAreas || campaign?.gameSystem !== GameSystem.FIFTH_EDITION) return areaFrame;
-    const walls = [...wallSegments.filter(blocksSight), ...areaWalls(mapAreas.areas.filter((a) => a.audience === 'ALL'), areaFrame).filter((w) => w.blocksSight)];
+    const walls = [...wallSegments.filter(blocksSight), ...areaWalls(mapAreas.areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers), areaFrame).filter((w) => w.blocksMovement)];
     return walls.length > 0 ? { ...areaFrame, cover: { walls, round: (area) => goesRoundCorners(area.label) } } : areaFrame;
   }, [areaFrame, wallsStopAreas, campaign?.gameSystem, wallSegments, mapAreas.areas]);
+  // The spell or feature whose area is aimed from a sheet: traced as the server traces it, a cube from its caster.
+  const aimedArea = useTargets((s) => (s.choice?.need.kind === 'area' && s.choice.mapId === currentMap?.id ? s.choice : null));
+  const castAimed = useMemo(() => {
+    const caster = aimedArea && tokens.find((t) => t.id === aimedArea.actorTokenId);
+    return caster && areaFrame ? { spellId: 'asked', label: aimedArea.source.name, from: tokenCentre(caster, areaFrame) } : null;
+  }, [aimedArea, tokens, areaFrame]);
   // The magical darkness the map's readers are sent: darkvision and light do not work in it (visibilityRule.ts), kept while the areas are.
   const darkness = useMemo(() => (areaFrame ? darknessOutlines(mapAreas.areas, areaFrame) : []), [areaFrame, mapAreas.areas]);
   // The fog no line of sight crosses (Fog Cloud), for the same rule. The GM holds areas a player is not sent, about a token hidden from them or on the other plane: those hide nothing in a preview.
@@ -2908,7 +2914,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             follows: auraPlaced,
             avoid: aoeAvoidRef.current,
             hits: areaShowRef.current.hits && reachFrame ? { areaHit: reachFrame.areaHit, lineHit: reachFrame.lineHit, cover: reachFrame.cover } : undefined,
-            cast: { spellId: areaChoices.spellId, label: areaChoices.label },
+            cast: castAimed ?? { spellId: areaChoices.spellId, label: areaChoices.label },
             lightMap: areaShowRef.current.hits && isLightPicture(mapImageRef.current),
           }, viewport);
         }
@@ -3018,7 +3024,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // The square under the terrain brush (terrain mock 1).
       if (difficultTool.painting && hoverCoords) drawBrushSquare(ctx, { x: Math.floor(hoverCoords.x), y: Math.floor(hoverCoords.y) }, viewport);
     });
-  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, areaChoices.spellId, areaChoices.label, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, reachFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay]);
+  }, [difficultTool.painting, mist, mistOnScreen, currentMap, mapShown, mapControls.zoom, mapControls.panOffset, dpr, tokens, lightSources, selectedLightId, lightMode, wallSegments, playersWalls, wallColor, hoveredWallId, selectedWallIds, hoveredDoorId, wallMode, selectedEndpoint, wallInProgress, wallType, brushSize, splitHoverPoint, polygonPoints, showRuler, rulerColor, effectiveRulerOrigin, rulerEnd, rulerStartByTouch, showAoE, aoeConfig, aoeAnchor, aoeSnap, turnEndPlaced, areaChoices.spellId, areaChoices.label, castAimed, auraPlaced, hoverCoords, fogMode, isGM, fogGrid, viewerRevealed, viewerOwn, previewing, ruleFor, ownTokenCells, explorationEnabled, exploringAs, exploredCells, exploredRaster, heldLights, showMarkers, socket, fogDragCurrent, fogShape, fogBrushSquares, fogLasso, wallMarquee, tokenBox, pings, prefersReducedMotion, POLYGON_CLOSE_RADIUS, WALL_ERASE_RADIUS, addExplored, aoeAimRef, aoeAltHeldRef, findWallAtPoint, fogDragAnchorRef, revealOpacityRef, snapPoint, wallBrushPointsRef, wallDragEndpointRef, wallErasedIdsRef, mapDrawings.previews, mapDrawings.drawings, drawingCache, canvasSize.width, canvasSize.height, drawTool, paintStrokes, coneRule, reachFrame, mapAreas.areas, areasMoving, selectedAreaId, areaFxCache, movePath, teleportOverlay, summonOverlay, areaTargetOverlay]);
 
   // ── Layer draw dispatch + dirty-flag scheduling ──────────
   // A single rAF coalesces every repaint request; only the dirty layers

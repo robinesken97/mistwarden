@@ -170,6 +170,8 @@ export interface AreaSpec {
   /** The spell it was cast from; an area without one (drawn by hand) reaches through walls. */
   spellId?: string | null;
   label?: string | null;
+  /** Where its caster stands, for a cube a creature casts: that is what walls are traced from. */
+  from?: Pt;
 }
 
 /** A wall as cover reads it, in map pixels. */
@@ -247,9 +249,11 @@ export function aimAngle(anchor: Pt, exact: boolean, aim: Pt, frame: GridFrame):
  */
 export function areaPath(spec: AreaSpec, frame: AreaFrame): AreaPath {
   const path = plainPath(spec, frame);
-  if (!frame.cover || !spec.spellId || frame.cover.round(spec)) return path;
+  // A cube's point of origin lies on one of its faces, not in its middle, and nothing says on which: its caster's place stands in
+  // for it, and a cube without one (placed by hand, a trap) is not stopped.
+  if (!frame.cover || !spec.spellId || frame.cover.round(spec) || (spec.shape === 'cube' && !spec.from)) return path;
   // A cone or a line is traced from the middle of the square it starts in: its own first point lies on that square's edge, as a wall may.
-  const from = areaPivot({ x: spec.anchorX, y: spec.anchorY }, spec.exact, frame);
+  const from = (spec.shape === 'cube' && spec.from) || areaPivot({ x: spec.anchorX, y: spec.anchorY }, spec.exact, frame);
   const box = areaBounds(path.outline);
   const [g, minX, minY, maxX, maxY] = [frame.gridSize, Math.min(box.minX, from.x), Math.min(box.minY, from.y), Math.max(box.maxX, from.x), Math.max(box.maxY, from.y)];
   const walls = frame.cover.walls.filter((w) => Math.max(w.x1, w.x2) >= minX - g && Math.min(w.x1, w.x2) <= maxX + g && Math.max(w.y1, w.y2) >= minY - g && Math.min(w.y1, w.y2) <= maxY + g);

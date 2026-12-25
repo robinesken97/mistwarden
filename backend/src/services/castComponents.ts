@@ -28,7 +28,8 @@ import { NotPaid } from './featureSave';
 import { heldEffectsOn } from '../utils/sheetConditions';
 import { areaHitFor, areaHitsToken, areaPath, type AreaFrame } from '../utils/areaGeometry';
 import type { Token } from '../websocket/shared';
-import { areaSentTo } from './mapAreas';
+import { entriesOf } from '../utils/creatureActions';
+import { areaSentTo, followSentTo, followSight } from './mapAreas';
 import { areaSpellName } from './areaConditions';
 
 export interface CastComponentsAsk {
@@ -97,11 +98,17 @@ const isVoiceless = (name: unknown): boolean => typeof name === 'string' && VOIC
 /** Whether a component line ("V, S, M (a feather)") names a verbal one: the letters stand before the parentheses. */
 export const isVerbal = (components: unknown): boolean => typeof components === 'string' && /\bV\b/.test(components.split('(')[0]);
 
+/** Whether a stat block's Spellcasting trait gives it this spell "requiring no components": it needs no voice then. */
+export function castsWithoutComponents(statBlock: unknown, spell: string): boolean {
+  const name = new RegExp(`(?<![a-z])${spell.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z])`, 'i');
+  return entriesOf(statBlock, 'traits').some((t) => /^(?:innate\s+)?spellcasting\b/i.test(t.name.trim()) && /\brequir(?:ing|es) no components\b/i.test(t.description) && name.test(t.description));
+}
+
 /** Whether a creature is kept from speaking: `shown` by something its players are sent, `kept` by something only the DM knows of. */
 export interface Voice { shown: boolean; kept: boolean }
 
-/** Read from the token's conditions, the effects on the creature, those its sheet keeps, and the areas of Silence it stands in. */
-export async function voiceOf(campaignId: string, mapId: string, token: Token, sheet: unknown, frame: AreaFrame): Promise<Voice> {
+/** Read from the token's conditions, the effects on the creature, those its sheet keeps, and the areas of Silence it stands in. `reader`: the player whose answer it is; an area that follows a token they are not sent is one they do not know of. */
+export async function voiceOf(campaignId: string, mapId: string, token: Token, sheet: unknown, frame: AreaFrame, reader: string | null): Promise<Voice> {
   const [held, areas] = await Promise.all([
     heldEffectsOn(prisma, campaignId, token.characterId ? { characterId: token.characterId } : { tokenId: token.id }),
     prisma.mapArea.findMany({ where: { mapId, kind: 'area' } }),
@@ -115,7 +122,8 @@ export async function voiceOf(campaignId: string, mapId: string, token: Token, s
   if (Array.isArray(own) && own.some((e) => isVoiceless((e as { name?: unknown } | null)?.name))) by.push(true);
   for (const area of areas) {
     if (!areaHitsToken(areaPath(area, frame).outline, frame, token, areaHitFor(area, frame)) || !isVoiceless(await areaSpellName(prisma, area))) continue;
-    by.push(areaSentTo('PLAYER', area));
+    const sight = reader ? await followSight(campaignId, [area], { userId: reader, role: 'PLAYER' }) : null;
+    by.push(areaSentTo('PLAYER', area) && (!reader || followSentTo('PLAYER', reader, area, sight)));
   }
   return { shown: by.includes(true), kept: by.includes(false) };
 }

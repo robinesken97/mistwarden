@@ -13,7 +13,8 @@ import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websoc
 import { toJson } from '../../utils/prisma-json';
 import { emitCharacterUpdated } from '../utils';
 import { clearState, getState, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
-import { HELPED_AGAINST } from '../../services/turnEconomy';
+import { changeEconomy, HELPED_AGAINST } from '../../services/turnEconomy';
+import { giveBack } from '../../services/turnCosts';
 import * as combatCosts from '../../services/combatCosts';
 
 jest.setTimeout(30000);
@@ -195,6 +196,10 @@ describe('a weapon with the loading property', () => {
     fight();
     await bolt();
     setState(campaignId, { ...getState(campaignId), combatants: getState(campaignId).combatants.map((c) => (c.tokenId === 'brann' ? { ...c, economy: { ...c.economy!, action: false, surged: true } } : c)) });
+    const second = await bolt();
+    // Taken back, the first action's attack is still there, and the shot of the free one.
+    changeEconomy(campaignId, 'brann', (e) => giveBack(e, second.eventId!));
+    expect(economy()).toMatchObject({ action: false, attacks: { left: 1, of: 2 } });
     expect((await bolt()).ok).toBe(true);
     expect(await bolt()).toEqual({ ok: false, error: LOADED });
     // What both actions have left: one attack each.

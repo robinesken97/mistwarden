@@ -407,7 +407,7 @@ export interface AoEOverlayState {
   /** This device shows the squares that are hit: the campaign's rules for who is in an area, by which the shape's squares are lit (areaGeometry.ts hitCells). Left out, none. */
   hits?: { areaHit?: AreaHitSetting; lineHit?: LineHitSetting; cover?: AreaCover };
   /** The spell being placed: walls stop its area (`hits.cover`), unless it goes round corners. */
-  cast?: Pick<AreaSpec, 'spellId' | 'label'>;
+  cast?: Pick<AreaSpec, 'spellId' | 'label' | 'from'>;
   /** The map's picture is a light one (mapLuma.ts): the lit squares are drawn dark on it. */
   lightMap?: boolean;
 }

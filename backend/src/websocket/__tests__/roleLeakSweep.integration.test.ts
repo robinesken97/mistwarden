@@ -6762,7 +6762,7 @@ describe('an attack out of hiding, a silence kept from the players, and an area 
   const acted = {} as Record<Who, Array<[string, unknown]>>;
   let rulesBefore: Prisma.JsonValue;
   let fight: ReturnType<typeof getState>;
-  let free: Reply, silenced: Reply, walled: Reply, open: Reply;
+  let free: Reply, silenced: Reply, followed: Reply, walled: Reply, open: Reply;
 
   beforeAll(async () => {
     // An earlier fight would count the actions.
@@ -6785,9 +6785,15 @@ describe('an attack out of hiding, a silence kept from the players, and an area 
     const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
     await prisma.mapArea.create({ data: { mapId, authorId: ids.gm, audience: 'GM', shape: 'cube', anchorX: (map.width * map.gridSize) / 2, anchorY: (map.height * map.gridSize) / 2, sizeFt: 500, exact: true, element: 'none', effect: 'none', label: 'Silence' } });
     silenced = await cast();
+    // A silence every player may have, but on a creature nobody is sent.
+    await prisma.mapArea.updateMany({ where: { mapId, label: 'Silence' }, data: { audience: 'ALL', followTokenId: HIDDEN_TOKEN } });
+    followed = await cast();
+    // Hidden again by her own roll, and ended by her own attack: hers alone.
+    await ask('alice', 'stealth.roll', { tokenId: 'pc' });
+    expect(await ask('alice', 'combat.request', { mapId, kind: 'attack', actorTokenId: 'pc', targetTokenId: 'orc', roll: { expression: '1d20-30' } })).toMatchObject({ ok: true });
     await prisma.map.update({ where: { id: mapId }, data: { wallSegments: toJson([{ id: 'w', x1: 10, y1: -500, x2: 10, y2: 500, type: 'wall' }]) } });
     walled = await blast();
-    await until(() => of('gm', 'effect.hook').length >= 3, 'the notices');
+    await until(() => of('gm', 'effect.hook').length >= 5, 'the notices');
     await barrier();
     for (const who of WHO) acted[who] = [...heard[who]];
   });
@@ -6803,13 +6809,20 @@ describe('an attack out of hiding, a silence kept from the players, and an area 
     expect(found(JSON.stringify(acted.gm), HIDING_FORMS)).toEqual(['hiding', 'stealth', 'speak']);
   });
 
+  it('tells Alice alone that the hiding she rolled is over', () => {
+    for (const who of WHO) expect(acted[who].filter(([e]) => e === 'stealth.ended').map(([, p]) => p)).toEqual(who === 'alice' ? [{ tokenId: 'pc' }] : who === 'gm' ? [{ tokenId: HIDDEN_TOKEN }, { tokenId: 'pc' }] : []);
+  });
+
   it.each(MEMBERS)('%s reads nothing of it', (who) => {
-    expect(found(JSON.stringify(acted[who]), HIDING_FORMS)).toEqual([]);
+    // Her own secret roll and its end aside.
+    const own = who === 'alice' ? ['stealth.ended', 'dice.rolled', 'ack:stealth.roll'] : [];
+    expect(acted[who].filter(([e, p]) => !own.includes(e) && found(JSON.stringify(p), HIDING_FORMS).length > 0)).toEqual([]);
     expect(acted[who].filter(([e]) => e === 'effect.hook')).toEqual([]);
   });
 
   it('answers Alice the same with and without the silence, and with and without the wall', () => {
     expect({ ...silenced, eventId: '' }).toEqual({ ...free, eventId: '' });
+    expect({ ...followed, eventId: '' }).toEqual({ ...free, eventId: '' });
     expect({ ...walled, eventId: '' }).toEqual({ ...open, eventId: '' });
   });
 });

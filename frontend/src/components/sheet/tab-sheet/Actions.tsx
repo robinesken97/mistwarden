@@ -108,8 +108,7 @@ const StopHiding = ({ onStop }: { onStop: () => void }) => <SheetRowButton class
 /** Hide out of a fight: the roll alone, no action is counted. */
 function HideRow({ tokenId, mapId, socket, dim, rollMode }: { tokenId: string; mapId: string; socket: typeof socketClient; dim: boolean; rollMode?: RollMode }) {
   const { showToast } = useToast();
-  const attackEnds = useOptionalCampaign()?.campaign?.automation?.standardActions !== 'manual';
-  const hiding = useHiding({ tokenId, mapId, socket, rollMode, attackEnds, say: (problem) => showToast(problem, 'error') });
+  const hiding = useHiding({ tokenId, mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
   return (
     <div data-turn-action="hide" className="mt-3 border-t border-hairline">
       <SheetRow symbol={<ActionIcon name="hide" size={20} />} title={HIDE.name} dim={dim} parts={[hideLine(hiding.total)]}
@@ -136,7 +135,7 @@ function Turn({ characterId, combatant, socket, dim = false, rollMode, byHand }:
   const tokenId = combatant.tokenId;
   const economy: TurnEconomy = combatant.economy ?? { action: false, bonus: false, reaction: false, movementFt: 0 };
   const turn = useBonusMoves({ characterId, tokenId, economy, socket, say: (problem) => showToast(problem, 'error') });
-  const hiding = useHiding({ tokenId, mapId: combatant.mapId, socket, rollMode, attackEnds: mode !== 'manual', say: (problem) => showToast(problem, 'error') });
+  const hiding = useHiding({ tokenId, mapId: combatant.mapId, socket, rollMode, say: (problem) => showToast(problem, 'error') });
   const said = (answer: { ok: boolean; error?: string }) => { if (!answer.ok) showToast(answer.error ?? 'The server refused it', 'error'); };
   // The action first, then the roll: one the server refuses rolls nothing. A roll refused gives back the slot this press marked.
   const take = async (action: BonusAction, bonus: boolean) => {
