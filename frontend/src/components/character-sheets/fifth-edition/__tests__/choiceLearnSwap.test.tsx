@@ -222,6 +222,15 @@ describe('Replace one (a swap on a class level)', () => {
     expect(screen.getByText('Replacing Armor of Shadows with Eldritch Sight.')).toBeInTheDocument();
   });
 
+  it('a saved pick taken back without a swap leaves "Chosen" and its count', () => {
+    render(<Harness feature={INVOCATIONS} />);
+    const chosen = () => screen.getByRole('region', { name: 'Chosen' });
+    const before = within(chosen()).getAllByRole('button', { name: /^Take back/ }).length;
+    fireEvent.click(screen.getByRole('button', { name: 'Take back Beast Speech' }));
+    expect(within(chosen()).queryByRole('button', { name: /Beast Speech/ })).toBeNull();
+    expect(within(chosen()).getByRole('heading', { name: /Chosen/ }).closest('.group-head')).toHaveTextContent(String(before - 1));
+  });
+
   it('Replace one pressed again leaves the swap, and only the swap', () => {
     render(<Harness feature={INVOCATIONS} />);
     fireEvent.click(screen.getByRole('button', { name: 'Take back Beast Speech' }));

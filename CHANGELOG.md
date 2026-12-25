@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the Library's editors)
+- Creating and editing an item, spell, creature or token template happens in one window each, grouped under heads; Give item and the delete and reset questions match. A picker list without groups has a head with its count, and more pickers name the character under the title.
+
 ### Changed (the pickers in the new look)
 - Every picker (items, spells, feats, class choices, forms) is one design: who it is for under the title, the Library's search and filter track, and rows that open in place when pressed. A chosen row keeps a check, "Replace one" stands in the head of the chosen picks, and the item picker filters by source.
 

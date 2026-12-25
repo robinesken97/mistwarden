@@ -38,6 +38,7 @@ import type { SheetLive } from './sheetLive';
 import { ConcentrationTile, SpellcastingBlock, SpellSlotStrip, innateEntries, spellCounts } from './components/SpellcastingBlock';
 import { IdentityLine } from './components/IdentityLine';
 import { FeaturesSection } from './components/FeatureGroups';
+import { pickerSubtitle } from './components/LibraryPicker';
 import HeadButton from './components/HeadButton';
 import { SheetHead } from './components/SheetHead';
 import { Fact, FactList, FACT_ICON, NoFact, SenseParts, ConditionParts, ExhaustionValue, exhaustionIcon, type Sense } from './components/FactList';
@@ -1090,7 +1091,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             casting={live && hasSpellcasting(data) ? { live, campaignId: character.campaignId ?? null, edition: rollRules?.edition, outOfUse: castOutOfUse } : undefined}
             live={live}
             outOfUse={onOwnPage ? { note: outOfUse(`Your own attacks are out of use until you revert from ${held.name}.`), off: locked } : undefined} />
-          <FeaturesSection groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} pools={sheetPools(data)} gifts={grantOptions(data)} poolActions={live?.featurePools} spellcasting={data.spellcasting} choices={sheetChoices} onEdit={onEdit} />
+          <FeaturesSection subtitle={pickerSubtitle(data.characterName ?? '', data)} groups={groupFeatures(data, features, originLibrary)} campaignId={character.campaignId ?? null} foretoldValues={foretoldRolls(data)} foretold={foretold} onSetUses={onSetFeatureUses} pools={sheetPools(data)} gifts={grantOptions(data)} poolActions={live?.featurePools} spellcasting={data.spellcasting} choices={sheetChoices} onEdit={onEdit} />
           <section>
             {/* The section's one action sits in its header, at the right. */}
             <SheetHead icon={Eye} end={conditionsEdit}>Proficiencies &amp; senses</SheetHead>
