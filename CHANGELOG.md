@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Changed (the pickers in the new look)
+- Every picker (items, spells, feats, class choices, forms) is one design: who it is for under the title, the Library's search and filter track, and rows that open in place when pressed. A chosen row keeps a check, "Replace one" stands in the head of the chosen picks, and the item picker filters by source.
+
 ### Added (objects with a substance, on the server)
 - The DM can say what an object on the map is made of: its substance and sturdiness, and if they like its Armor Class, a damage threshold, the DC to break it and whether damaging areas hit it. Attacks then meet its Armor Class, poison, psychic and damage below the threshold do nothing, it fails Strength and Dexterity saves and is untouched by what asks another. Players are told none of it. No fields in the token editor yet.
 
