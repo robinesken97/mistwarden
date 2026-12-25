@@ -1,7 +1,8 @@
 // Modified for Mistwarden on 2026-12-04: campaign archives are exported as .mistwarden; .cozyvtt still imports.
 // Modified for Mistwarden on 2026-11-24: messages name Mistwarden.
 import axios, { AxiosInstance, AxiosError, InternalAxiosRequestConfig } from 'axios';
-import type { TableRollResult } from '@/types/tableCards';
+import type { CampaignTable, GiveLootRequest, LibraryTable, LibraryTableHead, TableRef, TableRoll } from '@/types/rollTables';
+import type { TravelApplied, TravelApplyRequest, TravelConfirmed, TravelConfirmRequest, TravelPreview, TravelRequest } from '@/types/travel';
 import { handleUnauthorized } from '@/services/unsavedWork';
 import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
@@ -1783,9 +1784,70 @@ class ApiClient {
     return response.data;
   }
 
-  /** GM: roll on one of the campaign's random tables; the roll is told to nobody else. */
-  async rollCampaignTable(campaignId: string, tableId: string): Promise<TableRollResult> {
-    const response = await this.client.post<TableRollResult>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, {});
+  /** GM: roll on one of the campaign's random tables. Told to nobody else, or with `share` its texts go to the chat. */
+  async rollCampaignTable(campaignId: string, tableId: string, share = false): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/tables/${tableId}/roll`, share ? { share } : {});
+    return response.data;
+  }
+
+  /** The library's tables of the sources the campaign lists, without their rows. The DM only, as all of these. */
+  async listLibraryTables(campaignId: string): Promise<LibraryTableHead[]> {
+    const response = await this.client.get<{ tables: LibraryTableHead[] }>(`/api/campaigns/${campaignId}/library-tables`);
+    return response.data.tables;
+  }
+
+  async getLibraryTable(campaignId: string, { source, key }: TableRef): Promise<LibraryTable> {
+    const response = await this.client.get<{ table: LibraryTable }>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}`);
+    return response.data.table;
+  }
+
+  async rollLibraryTable(campaignId: string, { source, key }: TableRef, share = false): Promise<TableRoll> {
+    const response = await this.client.post<TableRoll>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/roll`, share ? { share } : {});
+    return response.data;
+  }
+
+  /** A campaign table of its own with the library table's rows. */
+  async copyLibraryTable(campaignId: string, { source, key }: TableRef): Promise<CampaignTable> {
+    const response = await this.client.post<{ table: CampaignTable }>(`/api/campaigns/${campaignId}/library-tables/${encodeURIComponent(source)}/${encodeURIComponent(key)}/copy`);
+    return response.data.table;
+  }
+
+  /** `table` is a file's, which the server checks. */
+  async createCampaignTable(campaignId: string, table: object): Promise<CampaignTable> {
+    const response = await this.client.post<{ table: CampaignTable }>(`/api/campaigns/${campaignId}/tables`, table);
+    return response.data.table;
+  }
+
+  async updateCampaignTable(campaignId: string, tableId: string, table: object): Promise<CampaignTable> {
+    const response = await this.client.patch<{ table: CampaignTable }>(`/api/campaigns/${campaignId}/tables/${tableId}`, table);
+    return response.data.table;
+  }
+
+  async deleteCampaignTable(campaignId: string, tableId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/tables/${tableId}`);
+  }
+
+  /** Coins and items to several characters: every sheet or none. The same `requestId` again gives nothing more. */
+  async giveLoot(campaignId: string, request: GiveLootRequest): Promise<{ characterIds: string[] }> {
+    const response = await this.client.post<{ characterIds: string[] }>(`/api/campaigns/${campaignId}/loot/give`, request);
+    return response.data;
+  }
+
+  /** A day of travel worked out: nothing is rolled or written. The DM only, in a 5E campaign, as the two after it. */
+  async previewTravel(campaignId: string, request: TravelRequest): Promise<TravelPreview> {
+    const response = await this.client.post<TravelPreview>(`/api/campaigns/${campaignId}/travel/preview`, request);
+    return response.data;
+  }
+
+  /** The day rolled, and written where the campaign's effects are automatic. The same `dayId` again rolls and writes nothing new. */
+  async applyTravel(campaignId: string, request: TravelApplyRequest): Promise<TravelApplied> {
+    const response = await this.client.post<TravelApplied>(`/api/campaigns/${campaignId}/travel/apply`, request);
+    return response.data;
+  }
+
+  /** The numbers of a day written on the sheets. */
+  async confirmTravel(campaignId: string, request: TravelConfirmRequest): Promise<TravelConfirmed> {
+    const response = await this.client.post<TravelConfirmed>(`/api/campaigns/${campaignId}/travel/confirm`, request);
     return response.data;
   }
 
@@ -1855,8 +1917,8 @@ class ApiClient {
   }
 
   /** The campaign's random tables, oldest first. The DM only. */
-  async listCampaignTables(campaignId: string): Promise<Array<{ id: string; name: string }>> {
-    const response = await this.client.get<{ tables: Array<{ id: string; name: string }> }>(`/api/campaigns/${campaignId}/tables`);
+  async listCampaignTables(campaignId: string): Promise<CampaignTable[]> {
+    const response = await this.client.get<{ tables: CampaignTable[] }>(`/api/campaigns/${campaignId}/tables`);
     return response.data.tables;
   }
 
