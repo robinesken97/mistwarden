@@ -34,7 +34,7 @@ const die = { class: 'Fighter', die: 'd10', maximum: 1, remaining: 1 };
 
 describe.each([
   ['inventory', /Inventory/, '+ Add Item', () => ({ inventory: [item('Rope'), item('Torch')] }), () => ({ inventory: [item('Rope')] })],
-  ['attacks', /Combat/, '+ Add Attack', () => ({ attacks: [attack('Sword'), attack('Dagger')] }), () => ({ attacks: [attack('Sword')] })],
+  ['attacks', /Combat/, 'Add an attack', () => ({ attacks: [attack('Sword'), attack('Dagger')] }), () => ({ attacks: [attack('Sword')] })],
   ['hit dice', /Combat/, '+ Add Hit Die', () => ({ hitDice: [die, die] }), () => ({ hitDice: [die] })],
   ['spells', /Spells/, '+ Add Spell', () => ({ spellcasting: { ability: 'Wisdom', spells: [spell('Shield'), spell('Bless')] } }), () => ({ spellcasting: { ability: 'Wisdom', spells: [spell('Shield')] } })],
   ['features', /Features/, '+ Add Feature', () => ({ featuresAndTraits: [{ name: 'Second Wind' }, { name: 'Action Surge' }] }), () => ({ featuresAndTraits: [{ name: 'Second Wind' }] })],
@@ -98,9 +98,9 @@ describe('the lists with a lower limit of their own', () => {
     expect(screen.getByRole('button', { name: '+ Add Skill' })).toBeEnabled();
   });
 
-  it('turns + Add Damage Roll off at the limit for that attack alone', () => {
+  it('turns "Damage roll" off at the limit for that attack alone', () => {
     open(/Combat/, { attacks: [{ ...attack('Spear'), additionalDamage: damage(FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX) }, attack('Dagger')] });
-    const [spear, dagger] = screen.getAllByRole('button', { name: '+ Add Damage Roll' });
+    const [spear, dagger] = screen.getAllByRole('button', { name: 'Add damage roll' });
     expect(spear).toBeDisabled();
     expect(dagger).toBeEnabled();
     expect(screen.getByText(fullAt(FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX))).toBeInTheDocument();

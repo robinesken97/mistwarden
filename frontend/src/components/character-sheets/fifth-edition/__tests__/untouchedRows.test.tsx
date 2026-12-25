@@ -48,7 +48,7 @@ describe('rows added and never filled in', () => {
   it('are left out of the save', async () => {
     const save = open();
     tab(/Combat/);
-    add('+ Add Attack');
+    add('Add an attack');
     tab(/Inventory/);
     add('+ Add Item');
     tab(/Spells/);
@@ -63,7 +63,7 @@ describe('rows added and never filled in', () => {
   it('are kept once something is typed in them', async () => {
     const save = open();
     tab(/Combat/);
-    add('+ Add Attack');
+    add('Add an attack');
     fireEvent.change(screen.getByLabelText('Name of attack 1'), { target: { value: 'Quarterstaff' } });
 
     expect((await save()).attacks.map((a) => a.name)).toEqual(['Quarterstaff']);
@@ -85,7 +85,7 @@ describe('a row a keyboard user tabs through', () => {
   it('is still left out when nothing was typed', async () => {
     const save = open();
     tab(/Combat/);
-    add('+ Add Attack');
+    add('Add an attack');
     for (const label of ['Attack Bonus', 'Range (ft)']) {
       const box = screen.getByLabelText(label);
       fireEvent.focus(box);

@@ -29,6 +29,7 @@ import {
   type BreakdownTerm,
   type RiderDamage,
 } from '../fifthEdition';
+import { sheetSpellAbility, sheetSpellsNamed, withNamedSpellAbility } from '../spellAbility';
 import { holds, rollDiceTerms, sheetTags, statTerms, type SourcedModifier } from './evaluate';
 import { abilityKeyModifier, formulaValue, isAbilityKey } from './formula';
 import { DICE_SIDES, type AttackIgnore, type AttackOn, type DamageType, type Effect, type Formula, type StatTarget, type When } from './model';
@@ -234,6 +235,8 @@ export function itemHit(item: HitItem): { type: DamageType | null; traits: HitTr
 export interface FeatureAttack {
   name: string;
   abilities: AbilityKey[];
+  /** A spell's attack: made with the caster's ability for the spell (spellAbility.ts), these being the class lists it is on; `abilities` stand where the sheet names none. */
+  casting?: string[];
   die: { count: Formula; sides: Formula };
   damageType: DamageType;
   /** Normal range in feet, for a ranged attack. */
@@ -420,6 +423,7 @@ export function ridersOf(mods: readonly SourcedModifier[], data: unknown, target
   return mods.flatMap(({ source, effectName, modifier: m, markTargetId }) => {
     if (m.kind !== 'rider') return [];
     const r = m.rider;
+    if (r.when && !holds(r.when, sheetTags(data))) return [];
     // A spell's rider, and an aura's (a generic aura's `weaponDie`, aura.ts), is on by default.
     const spell = (source.kind === 'spell' || source.kind === 'area') && !r.slot && !r.oncePer;
     const reasonOff = !spell || !r.onlyMarked ? undefined
@@ -821,7 +825,9 @@ export function deriveAttacks(sheet: unknown, mods: readonly SourcedModifier[], 
     const name = named(attack.name);
     const origin: AttackOrigin = { feature: source.name };
     if (!name || out.some((o) => o.derivedFrom.feature === source.name && sameName(o.name, name)) || storedFor(stored, name, origin)) continue;
-    const abilities = (attack.abilities ?? []).filter(isAbilityKey);
+    const spells = attack.casting && sheetSpellsNamed(sheet, { name: source.name });
+    const cast = spells && sheetSpellAbility(withNamedSpellAbility(sheet, spells, spells.map(() => attack.casting)));
+    const abilities = cast ? [cast] : (attack.abilities ?? []).filter(isAbilityKey);
     const die = featureDie(attack, sheet);
     if (!abilities.length || !die) continue;
     out.push(build({

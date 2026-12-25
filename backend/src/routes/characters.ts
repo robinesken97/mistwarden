@@ -33,13 +33,14 @@ import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentr
 import { endAreas } from '../services/areaZones';
 import { bestEffort, broadcastToCampaign, emitCharacterUpdated, getSocketInstance } from '../websocket/utils';
 import { sheetOffEffects } from '../services/effectFollow';
-import { sheetKeepingHiddenSaves } from '../utils/concentrationSaves';
-import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp } from '../services/sheetHp';
+import { sheetKeepingHiddenSaves, withoutConcentration } from '../utils/concentrationSaves';
+import { cappedForPlayers, characterSentTo, emitHitPoints, emitSheetMarkChange, emitSheetRosterChange, emitTokensChanged, hpMaxBonuses, sheetReadByAll, sheetReadRule, withConcentrationSaveAsShown, withCurrentHp, withinMaximum } from '../services/sheetHp';
 import { resendSheetNames } from '../services/sheetNames';
 import { broadcastMapData } from '../websocket/shared';
 import {
   characterForReader, clearGmNotes, hasGmNotes, isGmOf, sheetKeepingGmNotes, sheetWithoutGmNotes,
 } from '../utils/gmNotes';
+import { campaignConcentrationMode } from '../websocket/handlers/characters';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { markDeathSaveRolled } from '../websocket/initiativeState';
 import logger from '../utils/logger';
@@ -47,15 +48,18 @@ import { noteUnversionedWrite } from '../utils/unversionedWrite';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject, sheetPortrait } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
-import { deathSavesAfterHitPoints, deathSavesMode, type DeathSaves } from '../utils/rules/hitPoints';
-import { sheetSenses } from '../utils/rules/effects/evaluate';
+import { DEAD_NOT_HEALED, deathSavesAfterHitPoints, deathSavesMode, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
+import { hpMaxBonus, sheetSenses } from '../utils/rules/effects/evaluate';
+import { isRaging } from '../utils/rules/effects/turn';
 import { droppedForm, endForm, endFormsLeaving, formOf, formsLeft, withStoredForm } from '../services/transform';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
+import { secondCopyAttuned, secondCopyReason } from '../utils/rules/itemUse';
 import { withMapsLocked } from '../utils/mapTokens';
 import { settleHitPoints, sheetOffAtZero } from '../services/bindingConditions';
 import { reconcileSheetConditions, sameConditions, sheetConditions, tokensFollowSheetConditions } from '../utils/sheetConditions';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
-import { tableRulesOf } from '../utils/rules/tableRules';
+import { classMinimums, tableRulesOf } from '../utils/rules/tableRules';
+import { listClasses } from './campaignClasses';
 import { addsLevelUpOrClass, levelUpRefusal } from '../utils/levelUpRules';
 import { optionalRulesOf } from '../utils/rules/optionalRules';
 import { holdOwnerCreates } from '../utils/ownerLimit';
@@ -98,7 +102,11 @@ function isFifthEditionLevelUp(storedData: Prisma.JsonValue, nextData: unknown):
 /** The campaign's table rules applied to the level-ups an incoming sheet adds (utils/levelUpRules.ts), for a player. Null if all are within the rules. */
 async function levelUpRuleRefusal(campaignId: string, storedData: Prisma.JsonValue, nextData: unknown) {
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { rules: true, optionalRules: true } });
-  return levelUpRefusal(tableRulesOf(campaign?.rules), optionalRulesOf(campaign?.optionalRules).multiclassing, readJsonObject(storedData), readJsonObject(nextData as Prisma.JsonValue));
+  const rules = tableRulesOf(campaign?.rules);
+  const multiclassing = optionalRulesOf(campaign?.optionalRules).multiclassing;
+  // The minimums a class of the campaign's library states itself, read from the list the level-up offers.
+  const own = multiclassing && rules.multiclassMinimums ? classMinimums((await listClasses(campaignId)).classes) : undefined;
+  return levelUpRefusal(rules, multiclassing, readJsonObject(storedData), readJsonObject(nextData as Prisma.JsonValue), own);
 }
 
 /**
@@ -845,6 +853,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const refusal = await levelUpRuleRefusal(character.campaignId, character.data, sheetData);
       if (refusal) return res.status(403).json(refusal);
     }
+    // No attunement to a second copy of an item (SRD 5.1, Attunement): a player's save in a campaign is refused, the DM's never,
+    // nor the owner's where there is no DM. Two stored before stay.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && !isGm && character.campaignId !== null) {
+      const inventoryOf = (sheet: unknown) => (sheet as { inventory?: unknown } | null)?.inventory;
+      const copy = secondCopyAttuned(inventoryOf(character.data), inventoryOf(sheetData));
+      if (copy !== null) return res.status(403).json({ error: 'Forbidden', code: 'ATTUNED_TO_A_COPY', message: secondCopyReason(copy) });
+    }
     // Inspiration is stored as a count (Mistwarden, 2026-12-07). Without the
     // campaign's "Inspiration as points" (or outside a campaign) every write,
     // the GM's too, is clamped to one, the rules default.
@@ -868,6 +883,17 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (typeof sent?.current === 'number' && typeof sent.maximum === 'number') {
         const step = sent.current - capped;
         if (step === 0 || step === sent.maximum - stored.maximum) sheetData = withCurrentHp(sheetData, stored.current + step);
+      }
+    }
+    // Dead stays dead (utils/rules/hitPoints.ts sheetIsDead): a player's save raises no hit points while the sheet it leaves
+    // still says dead. One that clears the counters is the Revive action; a level-up is kept, its hit points as they stood.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && sheetIsDead(character.data)) {
+      type Dying = { hp?: { current?: unknown }; deathSaves?: unknown; exhaustionLevel?: unknown };
+      const [stood, sheet] = [character.data as Dying, sheetData as Dying];
+      const [was, now] = [stood.hp?.current, sheet.hp?.current];
+      if (typeof was === 'number' && typeof now === 'number' && now > was && sheetIsDead({ ...sheet, hp: { ...sheet.hp, current: was } })) {
+        if (isLevelUp) sheetData = withCurrentHp(sheetData, was);
+        else if (!isGm) return res.status(403).json({ error: 'Forbidden', code: 'CHARACTER_DEAD', message: DEAD_NOT_HEALED });
       }
     }
     // Healing from 0 resets the death saves (utils/rules/hitPoints.ts), for a
@@ -898,10 +924,27 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (equipSlotsMode(campaign?.automation) === 'auto') sheetData = worn;
       }
     }
+    // "You can't ... concentrate on them while raging" (SRD 5.1, Rage): a save that starts a rage ends the concentration it still
+    // holds where the campaign's concentration rule is on Auto; the effects it held end below, as for any dropped one.
+    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined && character.campaignId !== null
+      && (sheetData as { concentration?: unknown }).concentration && isRaging(sheetData) && !isRaging(character.data)
+      && (await campaignConcentrationMode(character.campaignId)) === 'auto') sheetData = withoutConcentration(sheetData);
     // A form is the server's (services/transform.ts): a whole sheet keeps the stored one, whatever it sent.
     if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withStoredForm(character.data, sheetData);
+    // Run under the row's lock, in the transaction that writes the sheet: an effect that starts or ends meanwhile changes the
+    // maximum, and what caps its sheet (services/effectFollow.ts) waits for the same lock.
+    // Current hit points stay within the maximum the saved sheet leaves (services/sheetHp.ts withinMaximum): exhaustion 4, an
+    // item that raised Constitution taken off. The stored ones are held to it as well, so what the maximum took is no damage.
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
-    if (sheetSystem === 'FIFTH_EDITION' && data !== undefined) sheetData = withConcentrationSaveAsShown(character.data, sheetData, capped, isGm);
+    const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
+    const holdHitPoints = async (tx: Prisma.TransactionClient) => {
+      if (!settlesHitPoints) return;
+      const { gameSystem, campaignId } = character;
+      const bonus = campaignId !== null
+        ? (await hpMaxBonuses(tx, campaignId, [{ id, gameSystem, data: sheetData }])).get(id)?.all ?? 0
+        : hpMaxBonus(sheetData);
+      sheetData = withConcentrationSaveAsShown(withinMaximum(character.data, bonus), withinMaximum(sheetData, bonus), capped, isGm);
+    };
     if (name !== undefined) updateData.name = name;
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
@@ -971,13 +1014,20 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Checked in the write itself, so a change landing after the read above
       // is caught too. Without it, a sheet open while the GM took hit points
       // put the old number back on its next save.
-      const { count } = await prisma.character.updateMany({
-        where: {
-          id,
-          updatedAt: new Date(loadedAt),
-          ...(requireApprovalOnWrite ? { levelUpApproved: true } : {}),
-        },
-        data: updateData,
+      const { count } = await prisma.$transaction(async (tx) => {
+        if (settlesHitPoints) {
+          await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
+          await holdHitPoints(tx);
+          updateData.data = toJson(sheetToStore(character.data));
+        }
+        return tx.character.updateMany({
+          where: {
+            id,
+            updatedAt: new Date(loadedAt),
+            ...(requireApprovalOnWrite ? { levelUpApproved: true } : {}),
+          },
+          data: updateData,
+        });
       });
       if (count === 0) {
         return res.status(409).json({
@@ -987,7 +1037,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
-    } else if (keepsGmNotes || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
+    } else if (keepsGmNotes || settlesHitPoints || (data !== undefined && isHorrorD100(sheetSystem)) || requireApprovalOnWrite) {
       // Saved whatever changed in between, so the GM's notes and the
       // conversion record kept are the ones stored at the moment of the
       // write, under the row's lock: a GM's edit or the conversion of the
@@ -998,6 +1048,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         if (requireApprovalOnWrite && !fresh.levelUpApproved) {
           return null;
         }
+        await holdHitPoints(tx);
         return tx.character.update({
           where: { id },
           data: data === undefined ? updateData : { ...updateData, data: toJson(sheetToStore(fresh.data)) },
@@ -1263,7 +1314,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           updatedCharacter.gameSystem,
           readJsonObject(updatedCharacter.data)
         );
-        if (currentHp && !sameCharacterHp(previousHp, currentHp)) {
+        // The maximum moves with exhaustion 4 and a Constitution item as well, the stored hit points standing still.
+        const maximumMoved = sheetSystem === 'FIFTH_EDITION' && hpMaxBonus(character.data) !== hpMaxBonus(updatedCharacter.data);
+        if (currentHp && (maximumMoved || !sameCharacterHp(previousHp, currentHp))) {
           await emitHitPoints(getSocketInstance(), sheetCampaignId, updatedCharacter.id);
         }
       } catch (error) {

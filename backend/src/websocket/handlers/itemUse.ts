@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-18 (C4).
 // ============================================
 // Item use (services/itemUse.ts, utils/rules/itemUse.ts): item.ammo.spend,
-// item.ammo.recover, item.charges.cast, item.scroll.read.
+// item.ammo.recover, item.charges.cast, item.scroll.read, item.use.
 //
 // Each answers through its acknowledgement: `{ ok: true, ... }` or
 // `{ ok: false, error }`. A changed sheet goes out as `character.updated`.
@@ -14,8 +14,8 @@ import { prisma } from '../../config/database';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
-import { castFromItem, readSpellScroll, recoverAmmo, spendAmmo, type ItemActor, type Outcome } from '../../services/itemUse';
-import { AmmoRecoverSchema, AmmoSpendSchema, ChargesCastSchema, ScrollReadSchema } from '../../validators/itemUse';
+import { castFromItem, readSpellScroll, recoverAmmo, spendAmmo, useGear, type ItemActor, type Outcome } from '../../services/itemUse';
+import { AmmoRecoverSchema, AmmoSpendSchema, ChargesCastSchema, ItemUseSchema, ScrollReadSchema } from '../../validators/itemUse';
 import { ackFrom, refuseRequest } from '../ack';
 import { withinCeiling, type CeilingEvent } from '../shared';
 
@@ -57,4 +57,7 @@ export function registerItemUseHandlers(io: Server, socket: AuthenticatedSocket)
 
   /** ITEM.SCROLL.READ — read a Spell Scroll, the ability check rolled on the server where the spell is above the reader's slots (ScrollReadSchema); answered with the reading and whether the scroll is used up. */
   socket.on('item.scroll.read', (data: unknown, ack?: unknown) => handle('item.scroll.read', ScrollReadSchema, data, ack, (d, c) => readSpellScroll(io, actor(), c, d, socket)));
+
+  /** ITEM.USE — use a healer's kit (a dying creature is stable, one use spent) or antitoxin (advantage on saves against poison for an hour, one vial spent), on the character or a creature it is sent (ItemUseSchema); answered with whether it did anything, what was spent and what is left. */
+  socket.on('item.use', (data: unknown, ack?: unknown) => handle('item.use', ItemUseSchema, data, ack, (d, c) => useGear(io, actor(), c, d)));
 }

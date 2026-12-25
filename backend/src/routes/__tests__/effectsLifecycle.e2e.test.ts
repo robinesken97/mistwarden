@@ -112,6 +112,27 @@ describe('a sheet that stops concentrating', () => {
     expect(await count({ id: { in: keep.map((r) => r.id) } })).toBe(2);
   });
 
+  it('a save that starts a rage ends the concentration and what it held where the rule is on Auto, and only there', async () => {
+    const holding = { ...blank(), concentration: { spell: 'Bless' }, activeEffects: [{ id: 'c', name: 'Bless', until: 'concentration' }] };
+    const raging = { ...holding, activeEffects: [...holding.activeEffects, { id: 'r', name: 'Rage' }] };
+    const after = async (automation: object, before: object = holding) => {
+      await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson(automation) } });
+      await prisma.character.update({ where: { id: caster }, data: { data: toJson(before) } });
+      const held = await row({ targetTokenId: 'gob', concentrationOf: caster });
+      expect((await put(raging)).status).toBe(200);
+      const { concentration, activeEffects } = (await prisma.character.findUniqueOrThrow({ where: { id: caster } })).data as { concentration?: { spell: string } | null; activeEffects: Array<{ name: string }> };
+      return { spell: concentration?.spell ?? null, sheet: activeEffects.map((e) => e.name), rows: await count({ id: held.id }) };
+    };
+    const kept = { spell: 'Bless', sheet: ['Bless', 'Rage'], rows: 1 };
+    expect(await after({ concentration: 'suggest' })).toEqual(kept);
+    expect(await after({ concentration: 'manual' })).toEqual(kept);
+    // Raging already: whoever set the concentration again meant it.
+    expect(await after({ concentration: 'auto' }, raging)).toEqual(kept);
+    expect(await after({ concentration: 'auto' })).toEqual({ spell: null, sheet: ['Rage'], rows: 0 });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { automation: toJson({}) } });
+    await prisma.character.update({ where: { id: caster }, data: { data: toJson({ ...blank(), concentration: { spell: 'Bless' } }) } });
+  });
+
   it('leaves them while the sheet still concentrates, and when it never did', async () => {
     const held = await row({ targetTokenId: 'gob', concentrationOf: caster });
     expect((await put({ ...blank(), concentration: { spell: 'Bless' }, characterName: 'Caster again' })).status).toBe(200);

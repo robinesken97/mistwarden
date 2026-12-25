@@ -62,7 +62,7 @@ import { readTokens } from '../utils/prisma-json';
 import { tokenDisplayName } from '../utils/tokenDisplayName';
 import { coupledIds } from '../utils/mounts';
 import { currentHpInPlay } from '../utils/characterHp';
-import { deathSaveStatus } from '../utils/rules/hitPoints';
+import { sheetIsDead } from '../utils/rules/hitPoints';
 import { sheetAsRead } from '../legacy/sheetConversion';
 import { FogTooLargeError, loadFogState, type Token } from '../websocket/shared';
 import { areaDifficultCells, areaMovementCosts } from '../utils/areaGeometry';
@@ -151,7 +151,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
     seenBy(campaignId, members),
     prisma.character.findMany({ where: { campaignId, id: { in: characterIds } }, select: { id: true, gameSystem: true, data: true } }),
   ]);
-  const sheets = new Map(characters.map((c) => [c.id, sheetAsRead(c.gameSystem, c.data) as { hp?: unknown; deathSaves?: Parameters<typeof deathSaveStatus>[0]; exhaustionLevel?: unknown } | null]));
+  const sheets = new Map(characters.map((c) => [c.id, sheetAsRead(c.gameSystem, c.data) as { hp?: unknown } | null]));
   const own = acting.characterId ? sheets.get(acting.characterId) : undefined;
   const fogged = underFog(map, tokens);
   const shown = new Map([...seen].map(([userId, s]): [string, Shown] => [userId, { sent: s.sent, shown: new Set([...s.sent].filter((id) => s.controlled.has(id) || !fogged.has(id))) }]));
@@ -161,7 +161,7 @@ export async function moveSight(campaignId: string, mapId: string, by: { userId?
     // At 0 hit points a creature dies; a player's own is unconscious until its death saves say so.
     dead: new Set(tokens.filter((t) => {
       const sheet = t.characterId ? sheets.get(t.characterId) : undefined;
-      if (sheet && deathSaveStatus(sheet.deathSaves, sheet.exhaustionLevel).dead) return true;
+      if (sheet && sheetIsDead(sheet)) return true;
       const hp = sheet ? currentHpInPlay(sheet.hp) : t.hp && t.hp.max > 0 ? t.hp.current : null;
       return t.type !== 'player' && hp !== null && hp <= 0;
     }).map((t) => t.id)),

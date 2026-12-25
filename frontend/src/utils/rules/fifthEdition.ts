@@ -22,8 +22,9 @@
 // Evaluated at call time only: effects/ reads helpers from this module in turn.
 import { acFloor, baseCandidates, modifiedStat, speedFactor, grantedProficiencyTerms, sheetModifiers, sheetRollReasons, statTerms, type SourcedModifier } from './effects/evaluate';
 import { baseFeatureName, srdMappingByName } from './effects/srdFeatures';
-import { DAMAGE_TYPES, type ContextTag, type DamageType, type StatTarget } from './effects/model';
+import { DAMAGE_TYPES, SHEET_TAGS, type ContextTag, type DamageType, type SheetTag, type StatTarget } from './effects/model';
 import { itemDisplayName, magicNameBonus, srdWeaponByName } from './effects/attacks';
+import { carriedWeight, loadSpeedPenalty, type TableRules } from './tableRules';
 
 // ---------------------------------------------------------------------------
 // Abilities
@@ -1200,6 +1201,28 @@ export function fifthEditionCarryingCapacity(data: unknown, strengthScore: numbe
   return { ...carryingCapacity(strengthScore, steps), sources: terms.map((t) => t.label) };
 }
 
+/** The speed left while pushing or dragging more than the carrying capacity (SRD 5.1, "Lifting and Carrying"). */
+export const OVER_CAPACITY_SPEED = 5;
+
+/**
+ * What the carried weight does to a speed: `feet` off it, and under the encumbrance `variant` no more loss for heavy armor
+ * ("ignore the Strength column of the Armor table"); `over` the carrying capacity it is 5 feet at most.
+ */
+export interface SpeedLoad { feet: number; variant?: boolean; over?: boolean }
+
+/** The sheet's load by the table's rules; none where the campaign does not track weight (`tracks`: Campaign.trackEncumbrance). */
+export function sheetSpeedLoad(data: unknown, rules: Pick<TableRules, 'encumbrance'>, tracks: boolean, strengthScore: number, mods?: readonly SourcedModifier[]): SpeedLoad {
+  const { inventory } = recOf(data);
+  return {
+    feet: loadSpeedPenalty(rules, tracks, inventory, strengthScore),
+    variant: tracks && rules.encumbrance === 'variant',
+    over: tracks && strengthScore > 0 && carriedWeight(inventory) > fifthEditionCarryingCapacity(data, strengthScore, mods).carry,
+  };
+}
+
+/** A speed typed by hand with the load on it, as the worked-out one takes it. */
+export const loadedSpeed = (feet: number, load: SpeedLoad): number => Math.min(load.over ? OVER_CAPACITY_SPEED : Infinity, Math.max(0, feet - load.feet));
+
 /** How many magic items a creature may be attuned to (SRD 5.1, "Attunement"). */
 export const ATTUNEMENT_BASE = 3;
 
@@ -1703,10 +1726,57 @@ function classNames(data: unknown): string[] {
 /** Whether the sheet has a class, by name, at any level: a class level or the whole class line. */
 export const sheetHasClass = (data: unknown, className: string): boolean => classNames(data).includes(className.trim().toLowerCase());
 
-/** One class on the sheet with its level. */
+/** How many spells a class prepares: `ability`'s modifier plus the class level, or plus half of it rounded down; at least one. */
+export interface PreparedRule {
+  ability: FifthEditionAbilityName;
+  level: 'full' | 'half';
+}
+
+/**
+ * How a class of the library casts where the name tables here do not say it:
+ * written onto the sheet's class as the level-up or the builder takes a level
+ * (classCastingOf), so every reader of the sheet has it, on the server too.
+ */
+export interface ClassCasting {
+  casterKind: CasterKind;
+  spellcastingAbility?: FifthEditionAbilityName;
+  preparedSpells?: PreparedRule;
+}
+
+/** One class on the sheet with its level, and its own casting where the sheet keeps it. */
 export interface ClassLevel {
   name: string;
   level: number;
+  casting?: ClassCasting;
+}
+
+const isAbilityName = (value: unknown): value is FifthEditionAbilityName => FIFTH_EDITION_ABILITY_NAMES.includes(value as FifthEditionAbilityName);
+
+/** `casting` of a stored class; undefined where it has none that reads. */
+function readClassCasting(raw: unknown): ClassCasting | undefined {
+  const c = recOf(raw);
+  if (!CASTER_KINDS.includes(c.casterKind as CasterKind)) return undefined;
+  const p = recOf(c.preparedSpells);
+  return {
+    casterKind: c.casterKind as CasterKind,
+    ...(isAbilityName(c.spellcastingAbility) ? { spellcastingAbility: c.spellcastingAbility } : {}),
+    ...(isAbilityName(p.ability) && (p.level === 'full' || p.level === 'half') ? { preparedSpells: { ability: p.ability, level: p.level } } : {}),
+  };
+}
+
+/**
+ * What a class row of the library says of its casting, as the sheet keeps it:
+ * only for a row with a prepared count of its own or of the kind `half-up`.
+ * Undefined for any other, which the sheet reads by the class's name as before.
+ */
+export function classCastingOf(row: { casterKind: CasterKind; spellcastingAbility?: string; preparedSpells?: { ability?: string; level: 'full' | 'half' } }): ClassCasting | undefined {
+  const own = row.preparedSpells;
+  if (row.casterKind === 'none' || (row.casterKind !== 'half-up' && !own)) return undefined;
+  return readClassCasting({
+    casterKind: row.casterKind,
+    spellcastingAbility: row.spellcastingAbility,
+    ...(own ? { preparedSpells: { ability: own.ability ?? row.spellcastingAbility, level: own.level } } : {}),
+  });
 }
 
 /**
@@ -1719,7 +1789,8 @@ export function sheetClassLevels(data: unknown): ClassLevel[] {
   const kept = Array.isArray(sheet.classes)
     ? sheet.classes.flatMap((raw) => {
         const c = recOf(raw);
-        return typeof c.name === 'string' && c.name.trim() && typeof c.level === 'number' && c.level > 0 ? [{ name: c.name.trim(), level: Math.floor(c.level) }] : [];
+        const casting = readClassCasting(c.casting);
+        return typeof c.name === 'string' && c.name.trim() && typeof c.level === 'number' && c.level > 0 ? [{ name: c.name.trim(), level: Math.floor(c.level), ...(casting ? { casting } : {}) }] : [];
       })
     : [];
   if (kept.length > 0) return kept;
@@ -1811,11 +1882,11 @@ export function fifthEditionArmorClassBreakdown(data: unknown, mods: readonly So
  * Unarmored Movement (SRD 5.1, Barbarian and Monk) are data in the SRD mapping table
  * (effects/srdFeatures.class.ts). With a rule, a grappled or restrained sheet's speed is 0
  * (speedZeroCondition), as exhaustion is counted. A `speedScale` (Haste, Slow) multiplies the speed after the bonuses.
- * `load` is the feet the carried weight takes off under the table's encumbrance variant
- * (rules/tableRules.ts loadSpeedPenalty), after the bonuses and Haste or Slow, before exhaustion.
+ * `load` is what the carried weight does (sheetSpeedLoad): the feet the encumbrance variant takes off, after the
+ * bonuses and Haste or Slow, before exhaustion, and the cap at 5 feet over the carrying capacity after it.
  * Not worked out, as the sheet holds no structured data for them: spells.
  */
-export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load = 0): Breakdown | null {
+export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load: SpeedLoad = { feet: 0 }): Breakdown | null {
   const base = recOf(data).baseSpeed;
   if (typeof base !== 'number' || !Number.isFinite(base)) return null;
   const storedStrength = recOf(recOf(recOf(data).stats).strength).score;
@@ -1823,7 +1894,7 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
   const body = bestWorn(wornArmor(data), 'body');
   // Heavy armor never slows a dwarf (SRD 5.1, Dwarf, Speed).
   const dwarf = body?.kind === 'heavy' && /\bdwarf\b/i.test(String(recOf(data).race ?? ''));
-  const short = !dwarf && !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
+  const short = !load.variant && !dwarf && !!body?.strengthReq && typeof strength === 'number' && strength < body.strengthReq;
   const terms: BreakdownTerm[] = [{ label: 'Base', amount: base }, ...(short && body ? [{ label: `${body.name} (Strength ${body.strengthReq})`, amount: -10 }] : [])];
   terms.push(...statTerms(['speed.walk'], mods, data));
   // Haste doubles, Slow halves, a Haste's lethargy stops it: after the bonuses, before exhaustion. A half rounds down to 5 feet.
@@ -1833,11 +1904,12 @@ export function fifthEditionSpeedBreakdown(data: unknown, exhaustionRule?: Exhau
     const scaled = factor < 1 && factor > 0 ? Math.floor((now * factor) / 5) * 5 : now * factor;
     if (scaled !== now) terms.push({ label: `${labels.join(', ')} (×${factor})`, amount: scaled - now });
   }
-  if (load > 0 && sum(terms) > 0) terms.push({ label: load >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load, sum(terms)) });
+  if (load.feet > 0 && sum(terms) > 0) terms.push({ label: load.feet >= 20 ? 'Heavily encumbered' : 'Encumbered', amount: -Math.min(load.feet, sum(terms)) });
   const before = sum(terms);
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const slowed = exhaustionRule ? exhaustionSpeed(Math.max(0, before), level, exhaustionRule) - Math.max(0, before) : 0;
   const withExhaustion = slowed ? [...terms, { label: `Exhaustion ${level}`, amount: slowed }] : terms;
+  if (load.over && sum(withExhaustion) > OVER_CAPACITY_SPEED) withExhaustion.push({ label: 'Over the carrying capacity', amount: OVER_CAPACITY_SPEED - sum(withExhaustion) });
   // At the table (a rule given), a condition that makes the speed 0 takes what is left, bonuses included ("can't benefit from any bonus to its speed").
   const stopped = exhaustionRule ? speedZeroCondition(recOf(data).conditions) : null;
   const left = sum(withExhaustion);
@@ -1901,7 +1973,7 @@ export function fifthEditionArmorClass(data: unknown, mods: readonly SourcedModi
 }
 
 /** The speed as the sheet shows it: worked out (with exhaustion by the campaign's rule, where one is given), or the number typed. */
-export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load = 0): EffectiveStat {
+export function fifthEditionSpeed(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load?: SpeedLoad): EffectiveStat {
   const sheet = recOf(data);
   return effectiveStat(sheet.speedMode, sheet.speed, fifthEditionSpeedBreakdown(data, exhaustionRule, mods, load), fifthEditionArmorDataMissing(data));
 }
@@ -1918,9 +1990,9 @@ export type OtherSpeedKind = (typeof OTHER_SPEED_KINDS)[number];
  * takes it; a `speedScale` (Haste, Slow) multiplies each after its bonuses. A kind no feature gives a base is left out; `sources` names what
  * made it. A fly speed of 30: { kind: 'set', target: 'speed.fly', value: 30 }.
  */
-export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load = 0): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
+export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: ExhaustionRule, mods: readonly SourcedModifier[] = sheetModifiers(data), load: SpeedLoad = { feet: 0 }): Array<{ kind: OtherSpeedKind; feet: number; sources: string[] }> {
   // The walking speed before any `speedScale`, which then scales every speed once, as it does the walking speed.
-  const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale')).value ?? 0;
+  const walk = fifthEditionSpeed(data, undefined, mods.filter(({ modifier: m }) => m.kind !== 'speedScale'), { feet: 0, variant: load.variant }).value ?? 0;
   const level = exhaustionLevel(recOf(data).exhaustionLevel);
   const { factor, labels } = speedFactor(mods);
   return OTHER_SPEED_KINDS.flatMap((kind) => {
@@ -1934,8 +2006,9 @@ export function fifthEditionOtherSpeeds(data: unknown, exhaustionRule?: Exhausti
     const bonuses = statTerms([target], mods, data);
     const bonused = Math.max(0, best.feet + sum(bonuses));
     const scaled = factor < 1 && factor > 0 ? Math.floor((bonused * factor) / 5) * 5 : bonused * factor;
-    const before = Math.max(0, scaled - load);
-    const feet = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
+    const before = Math.max(0, scaled - load.feet);
+    const tired = exhaustionRule ? exhaustionSpeed(before, level, exhaustionRule) : before;
+    const feet = load.over ? Math.min(OVER_CAPACITY_SPEED, tired) : tired;
     return [{ kind, feet, sources: [...new Set([best.label, ...bonuses.map((t) => t.label), ...(factor !== 1 ? labels : [])])] }];
   });
 }
@@ -1985,14 +2058,21 @@ export function srdArmorByName(name: string): ItemArmor | undefined {
  * level; Wizard: Intelligence modifier + wizard level; Paladin: Charisma
  * modifier + half the paladin level, rounded down. Each "(minimum of one
  * spell)". Domain, oath and other always-prepared spells "don't count against"
- * it, and a cantrip is never prepared.
+ * it, and a cantrip is never prepared. A class with a prepared count of its
+ * own (ClassCasting) goes by that, whatever its name.
  */
-const PREPARED_CASTERS: Record<string, { name: string; ability: string; half: boolean }> = {
-  cleric: { name: 'Cleric', ability: 'wisdom', half: false },
-  druid: { name: 'Druid', ability: 'wisdom', half: false },
-  wizard: { name: 'Wizard', ability: 'intelligence', half: false },
-  paladin: { name: 'Paladin', ability: 'charisma', half: true },
+const PREPARED_CASTERS: Record<string, PreparedRule & { name: string }> = {
+  cleric: { name: 'Cleric', ability: 'wisdom', level: 'full' },
+  druid: { name: 'Druid', ability: 'wisdom', level: 'full' },
+  wizard: { name: 'Wizard', ability: 'intelligence', level: 'full' },
+  paladin: { name: 'Paladin', ability: 'charisma', level: 'half' },
 };
+
+/** How a class of the sheet prepares: by its own count, else by its name; undefined for one that does not. */
+function preparedRule(c: Pick<ClassLevel, 'name' | 'casting'>): (PreparedRule & { name: string }) | undefined {
+  const own = c.casting?.preparedSpells;
+  return own ? { ...own, name: c.name } : PREPARED_CASTERS[c.name.toLowerCase()];
+}
 
 /** SRD 5.1: these classes know their spells ("Spells Known") and prepare none; the Ranger's SRD text is the same. */
 const KNOWN_CASTERS = ['bard', 'sorcerer', 'warlock', 'ranger'];
@@ -2015,10 +2095,10 @@ export interface PreparedMax {
 }
 
 /** The number of spells a class prepares, with its terms, minimum one. */
-function preparedByClass(data: unknown, className: string, level: number): BreakdownTerm[] {
-  const rule = PREPARED_CASTERS[className.toLowerCase()];
+function preparedByClass(data: unknown, rule: PreparedRule & { name: string }, level: number): BreakdownTerm[] {
+  const half = rule.level === 'half';
   const terms: BreakdownTerm[] = [
-    { label: `${rule.half ? 'Half ' : ''}${rule.name} level`, amount: rule.half ? Math.floor(level / 2) : level },
+    { label: `${half ? 'Half ' : ''}${rule.name} level`, amount: half ? Math.floor(level / 2) : level },
     abilityTermOf(rule.ability, sheetAbilityModifier(data, rule.ability)),
   ];
   const total = sum(terms);
@@ -2036,10 +2116,10 @@ function preparedByClass(data: unknown, className: string, level: number): Break
 export function fifthEditionPreparedMax(data: unknown, edition?: string): PreparedMax {
   const sheet = recOf(data);
   const classes = sheetClassLevels(data);
-  const prepared = classes.filter((c) => c.name.toLowerCase() in PREPARED_CASTERS);
+  const prepared = classes.flatMap((c) => { const rule = preparedRule(c); return rule ? [{ ...c, rule }] : []; });
   const known = classes.some((c) => KNOWN_CASTERS.includes(c.name.toLowerCase()));
   const second = edition === '2024';
-  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.name, c.level))) : null;
+  const computed = !second && prepared.length > 0 ? breakdown(prepared.flatMap((c) => preparedByClass(data, c.rule, c.level))) : null;
   const mode: StatMode = sheet.preparedMaxMode === 'manual' || !computed ? 'manual' : 'computed';
   const typed = typeof sheet.preparedMax === 'number' && Number.isFinite(sheet.preparedMax) ? sheet.preparedMax : undefined;
   // SRD 5.1 and 5.2, "Multiclassing", Spellcasting: "for each class individually, as if you were a single-classed member of that class".
@@ -2047,7 +2127,7 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
   const byClass = computed && rows.some((r) => typeof r.class === 'string' && r.class.trim())
     ? prepared.map((c) => ({
       name: c.name,
-      max: sum(preparedByClass(data, c.name, c.level)),
+      max: sum(preparedByClass(data, c.rule, c.level)),
       prepared: rows.filter((r) => typeof r.class === 'string' && r.class.trim().toLowerCase() === c.name.toLowerCase()
         && countsAsPrepared(r as { level: number; prepared?: boolean; alwaysPrepared?: boolean })).length,
     }))
@@ -2068,10 +2148,10 @@ export function fifthEditionPreparedMax(data: unknown, edition?: string): Prepar
 export function spellIsToPrepare(data: unknown, rowClass: string | undefined, lists: readonly string[] | undefined, edition?: string): boolean {
   if (edition === '2024') return true;
   const own = rowClass?.trim().toLowerCase();
-  const classes = sheetClassLevels(data).map((c) => c.name.toLowerCase());
-  const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c));
-  const from = own ? [own] : listed.length ? listed : classes;
-  return from.length > 0 && from.every((c) => c in PREPARED_CASTERS);
+  const classes: Array<Pick<ClassLevel, 'name' | 'casting'>> = sheetClassLevels(data);
+  const listed = classes.filter((c) => lists?.some((l) => l.toLowerCase() === c.name.toLowerCase()));
+  const from = own ? [classes.find((c) => c.name.toLowerCase() === own) ?? { name: own }] : listed.length ? listed : classes;
+  return from.length > 0 && from.every((c) => !!preparedRule(c));
 }
 
 /** A spell that counts toward the maximum: a levelled spell marked prepared, not one that is always prepared. */
@@ -2098,12 +2178,14 @@ export const isPrepared = (spell: { prepared?: boolean; alwaysPrepared?: boolean
 //
 // Neither SRD has a third caster, nor a half caster that counts its levels
 // rounded up in SRD 5.1: both multiclass texts name only the five full
-// casters and the Paladin and Ranger. The third caster here is a generic
-// kind for a class the library calls one (an imported book's), and its
-// numbers are a convention, marked where they are used.
+// casters and the Paladin and Ranger. The third caster and the half caster
+// that rounds up (`half-up`) here are generic kinds for a class the library
+// calls one (an imported book's), and their numbers are a convention, marked
+// where they are used.
 
 /** How a class casts: its own table's shape (backend validators/classes.ts ClassProgressionSchema). */
-export type CasterKind = 'full' | 'half' | 'third' | 'pact' | 'none';
+export const CASTER_KINDS = ['full', 'half', 'half-up', 'third', 'pact', 'none'] as const;
+export type CasterKind = (typeof CASTER_KINDS)[number];
 
 /** The edition whose slot rules apply: the campaign's, 2014 where it says none. */
 export type SlotEdition = '2014' | '2024';
@@ -2164,7 +2246,7 @@ export const HALF_CASTER_SPELL_SLOTS_2014: readonly (readonly number[])[] = [
   [4, 3, 3, 3, 2],
 ];
 
-/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. */
+/** SRD 5.2, Paladin Features and Ranger Features tables, levels 1 to 20: two slots from level 1. Also a `half-up` caster's in both editions: the full table at half the level, rounded up. */
 export const HALF_CASTER_SPELL_SLOTS_2024: readonly (readonly number[])[] = [
   [2],
   [2],
@@ -2247,10 +2329,11 @@ const tableRow = (table: readonly (readonly number[])[], level: number) => table
 /**
  * Whether a class at its level has the Spellcasting feature (Pact Magic is
  * not it). A full caster from 1st level; a half caster from 2nd in SRD 5.1 and
- * from 1st in SRD 5.2 (each class's table); a third caster from 3rd (no SRD).
+ * from 1st in SRD 5.2 (each class's table); a half caster that rounds up from
+ * 1st in both, a third caster from 3rd (no SRD for either).
  */
 export function hasSpellcastingFeature(c: CasterClass, edition: SlotEdition): boolean {
-  if (c.kind === 'full') return c.level >= 1;
+  if (c.kind === 'full' || c.kind === 'half-up') return c.level >= 1;
   if (c.kind === 'half') return c.level >= (edition === '2024' ? 1 : 2);
   return c.kind === 'third' && c.level >= 3;
 }
@@ -2260,22 +2343,23 @@ export function singleClassSpellSlots(c: CasterClass, edition: SlotEdition): num
   if (!hasSpellcastingFeature(c, edition)) return nineSlots(undefined);
   const table = c.kind === 'full' ? FULL_CASTER_SPELL_SLOTS
     : c.kind === 'third' ? THIRD_CASTER_SPELL_SLOTS
-      : edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
+      : c.kind === 'half-up' || edition === '2024' ? HALF_CASTER_SPELL_SLOTS_2024 : HALF_CASTER_SPELL_SLOTS_2014;
   return nineSlots(tableRow(table, c.level));
 }
 
 /**
  * The level the Multiclass Spellcaster table is read at: all levels of a full
  * caster, half a half caster's rounded down (SRD 5.1) or up (SRD 5.2), each
- * class on its own; a third caster's third rounded down (no SRD: the
- * convention for one). Warlock levels never count. Only classes with the
+ * class on its own; a `half-up` caster's half rounded up in both, a third
+ * caster's third rounded down (no SRD: the conventions for them). Warlock levels never count. Only classes with the
  * Spellcasting feature count.
  */
 export function multiclassCasterLevel(classes: readonly CasterClass[], edition: SlotEdition): number {
   return classes.filter((c) => hasSpellcastingFeature(c, edition)).reduce((total, c) => total + (
     c.kind === 'full' ? c.level
-      : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
-        : Math.floor(c.level / 3)
+      : c.kind === 'half-up' ? Math.ceil(c.level / 2)
+        : c.kind === 'half' ? (edition === '2024' ? Math.ceil(c.level / 2) : Math.floor(c.level / 2))
+          : Math.floor(c.level / 3)
   ), 0);
 }
 
@@ -2800,6 +2884,8 @@ export const costAmount = (cost: FeatureCost, data: unknown): number => Math.max
 
 /** The most dice a rider may add. */
 export const RIDER_DICE_MAX = 40;
+/** The highest least amount an ability's bonus may have. */
+export const RIDER_BONUS_MIN_MAX = 30;
 /** The dice a rider may roll. */
 export const RIDER_DIE_SIDES: readonly number[] = [4, 6, 8, 10, 12];
 /** The creature types a rider may name. */
@@ -2838,17 +2924,24 @@ export function creatureTypeWord(text: string | undefined): string | null {
  *
  *   Hunter's Mark: { dice: { count: 1, sides: 6 }, onlyMarked: true }
  *   Divine Favor:  { dice: { count: 1, sides: 4 }, type: 'radiant' }
+ *
+ * An ability's `bonus` may have a least amount, `min` (Lifedrinker: 1). `when`: the sheet tags that must hold, else the
+ * rider is not offered (Rage: no heavy armor). `always`: on from the start where the attack allows it, for a rider that
+ * spends nothing and is not once a turn; the player may still take it off (Improved Divine Smite). Read on a feature's
+ * `rider` block, not on an effect's rider modifier.
  */
 export interface DamageRider {
   /** `sides` may follow a class's levels (a level formula with `steps`), the die stepping up at the levels listed: { class: 'rogue', steps: [{ level: 3, value: 6 }, { level: 9, value: 8 }] }. */
   dice?: { count: number | LevelFormula; sides: number | LevelFormula };
-  bonus?: number | LevelFormula | { ability: AbilityKey };
+  bonus?: number | LevelFormula | { ability: AbilityKey; min?: number };
   slot?: { fromLevel: number; perLevel: number; maxDice: number };
   versus?: { types: string[]; dice: number };
   oncePer?: 'turn';
   type?: DamageType;
   onlyMarked?: true;
   oneHit?: true;
+  when?: SheetTag[];
+  always?: true;
 }
 
 /** A rider's die as stored: one of RIDER_DIE_SIDES, or a level formula whose `steps` each give one of them. */
@@ -2877,8 +2970,9 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
     rider.dice = { count, sides };
   }
   if (r.bonus !== undefined) {
-    const ability = recOf(r.bonus).ability;
-    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
+    const { ability, min } = recOf(r.bonus);
+    if (min !== undefined && !wholeIn(min, 1, RIDER_BONUS_MIN_MAX)) return undefined;
+    const bonus = (ABILITY_KEYS as readonly unknown[]).includes(ability) ? { ability: ability as AbilityKey, ...(min !== undefined && { min }) } : readNumberOrFormula(r.bonus, 1, FORMULA_NUMBER_MAX);
     if (bonus === undefined) return undefined;
     rider.bonus = bonus;
   }
@@ -2901,7 +2995,32 @@ export function readDamageRider(raw: unknown): DamageRider | undefined {
   }
   if (r.onlyMarked === true) rider.onlyMarked = true;
   if (r.oneHit === true) rider.oneHit = true;
+  if (r.when !== undefined) {
+    if (!Array.isArray(r.when) || r.when.length === 0 || !r.when.every((tag) => (SHEET_TAGS as readonly unknown[]).includes(tag))) return undefined;
+    rider.when = [...r.when] as SheetTag[];
+  }
+  if (r.always === true) {
+    if (rider.slot || rider.oncePer) return undefined;
+    rider.always = true;
+  }
   return rider;
+}
+
+/**
+ * The rider of the feature `name` as the rules read it: a sheet's stored copy of an SRD block from before that block said its
+ * damage type (Divine Smite: radiant), when it holds (Rage), that it is always on (Improved Divine Smite) or an ability
+ * bonus's least amount (Lifedrinker) reads those from the SRD table. What the copy says itself stands.
+ */
+export function srdRider(name: string, rider: DamageRider): DamageRider {
+  const srd = srdFeatureBlocks(name)?.rider;
+  if (!srd) return rider;
+  const { type, when, always } = srd;
+  const [own, theirs] = [rider.bonus, srd.bonus];
+  const min = typeof own === 'object' && 'ability' in own && own.min === undefined && typeof theirs === 'object' && 'ability' in theirs && theirs.ability === own.ability ? theirs.min : undefined;
+  return {
+    ...(type && { type }), ...(when && { when }), ...(always && !rider.slot && !rider.oncePer && { always }), ...rider,
+    ...(min !== undefined && { bonus: { ...(own as { ability: AbilityKey }), min } }),
+  };
 }
 
 /** What a rider adds to one damage roll: the expression to append ("+3d6", "+2"), its dice, and what it spends. */
@@ -2931,13 +3050,13 @@ const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
  */
 export function riderDamage(
   name: string,
-  rider: DamageRider,
+  stored: DamageRider,
   data: unknown,
   options: { slotLevel?: number; targetType?: string; /** The player's switch: against such a creature or not, whatever `targetType` says. */ versus?: boolean } = {},
 ): RiderDamage | { problem: string } {
   const notes: string[] = [];
-  // A sheet's stored copy of an SRD block from before it named its damage type (Divine Smite: radiant) reads it from the SRD table.
-  const type = rider.type ?? srdFeatureBlocks(name)?.rider?.type;
+  const rider = srdRider(name, stored);
+  const { type } = rider;
   const sides = riderSides(rider, data);
   let dice = rider.dice && sides !== undefined ? numberOrFormula(rider.dice.count, data) : 0;
   if (rider.slot) {
@@ -2955,7 +3074,7 @@ export function riderDamage(
   }
   dice = Math.min(RIDER_DICE_MAX, dice);
   const bonus = rider.bonus === undefined ? 0
-    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)])
+    : typeof rider.bonus === 'object' && 'ability' in rider.bonus ? Math.max(rider.bonus.min ?? -Infinity, sheetAbilityModifier(data, FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(rider.bonus.ability)]))
     : numberOrFormula(rider.bonus, data);
   if (dice <= 0 && bonus <= 0) return { problem: `${name} adds nothing at this level` };
   const parts = [...(dice > 0 && sides !== undefined ? [`${dice}d${sides}`] : []), ...(bonus > 0 ? [String(bonus)] : [])];

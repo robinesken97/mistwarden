@@ -73,6 +73,8 @@ export interface MenuPanelProps {
    * each its symbol, its words and, on the chosen one, the check at its right. No groups, dots or tags.
    */
   columns?: 2;
+  /** A field or button of the menu's own under the rows (two columns only): an own weapon property. */
+  footer?: React.ReactNode;
   /** A muted line under the rows (no hairline: ROWS allows none besides the row lines and group breaks): what the menu cannot say in its rows. One column only. */
   note?: string;
   /** Exactly as wide as its trigger, a whole list row (Select `row`): long names wrap, and no margin to the screen is kept where the row has none. */
@@ -143,7 +145,7 @@ const ROW_BREAK = 'col-span-full border-t border-(--row-rule) mb-[calc(var(--grp
 const RowCheck = ({ className }: { className?: string }) => <Check aria-hidden="true" viewBox="0 -0.5 24 24" className={cn('size-4 shrink-0 text-brand-ink', className)} />;
 
 export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function MenuPanel(
-  { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, note, fit, look, ...label },
+  { id, anchor, items, active, onActive, onChoose, onKeyDown, columns, footer, note, fit, look, ...label },
   ref
 ) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -190,7 +192,7 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
           onKeyDown={onKeyDown}
           onPointerDown={(e) => e.stopPropagation()}
           onMouseDown={(e) => {
-            e.preventDefault();
+            if (!(e.target instanceof HTMLInputElement)) e.preventDefault(); // the focus stays on the trigger (not a footer's field)
             e.stopPropagation();
           }}
           onClick={(e) => e.stopPropagation()}
@@ -206,16 +208,18 @@ export const MenuPanel = forwardRef<HTMLDivElement, MenuPanelProps>(function Men
               onPointerMove={() => !it.disabled && i !== active && onActive(i)}
               onClick={() => !it.disabled && onChoose(i)}
               className={cn(
-                'flex h-8 pointer-coarse:h-11 min-w-0 cursor-pointer select-none items-center gap-2 whitespace-nowrap rounded-md px-3 outline-none',
+                'flex min-h-8 pointer-coarse:min-h-11 min-w-0 cursor-pointer select-none items-center gap-2 rounded-md px-3 py-1.5 outline-none',
                 (i === active || it.selected) && 'bg-fill',
                 it.disabled && 'cursor-not-allowed opacity-50'
               )}
             >
               {it.icon}
-              <span className={CAP}>{it.label}</span>
+              {/* A name too long for its column wraps and makes the row taller, never runs over the check. */}
+              <span className={cn(CAP, 'min-w-0 [overflow-wrap:anywhere]')}>{it.label}</span>
               {it.selected && <RowCheck className="ml-auto" />}
             </div>
           ))}
+          {footer && <div className="col-span-full">{footer}</div>}
         </div>
       </FloatingLayer>
     );

@@ -836,7 +836,7 @@ describe('what each item does', () => {
 
   it('Remove from Map asks first and closes the menu', async () => {
     const { closed } = await chooseOn(goblin(), 'Remove from Map');
-    expect(screen.getByText(/Remove "Goblin" from this map\?/)).toBeInTheDocument();
+    expect(screen.getByText(/Remove “Goblin” from this map\?/)).toBeInTheDocument();
     expect(h.api.deleteToken).not.toHaveBeenCalled();
     expect(closed).toBe(true);
   });

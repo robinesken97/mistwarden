@@ -86,6 +86,10 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   'subclass:draconic bloodline:elemental affinity': {
     effects: [{ name: 'Elemental Affinity', source: { kind: 'feature', name: 'Elemental Affinity' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, type: 'ancestry' } }] }],
   },
+  // Potent Cantrip (School of Evocation, 6th level): a creature that makes its save against any cantrip of the wizard takes half its damage, "but suffers no additional effect".
+  'subclass:school of evocation:potent cantrip': {
+    effects: [{ name: 'Potent Cantrip', source: { kind: 'feature', name: 'Potent Cantrip' }, modifiers: [{ kind: 'spellMod', mod: { do: 'saveHalf', cantrip: true } }] }],
+  },
   // Empowered Evocation (School of Evocation, 10th level): the Intelligence modifier on one damage roll of a wizard evocation spell.
   'subclass:school of evocation:empowered evocation': {
     effects: [{ name: 'Empowered Evocation', source: { kind: 'feature', name: 'Empowered Evocation' }, modifiers: [{ kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'int' }, school: 'Evocation', list: 'Wizard' } }] }],
@@ -147,9 +151,10 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
       ],
     }],
   },
-  // Nature's Ward (Circle of the Land, 10th level): "immune to poison and disease", so poison damage too.
+  // Nature's Ward (Circle of the Land, 10th level): "immune to poison and disease": poison damage, the poisoned condition and disease.
+  // "You can't be charmed or frightened by elementals or fey" stays the table's to tell: no condition immunity names the source's creature type.
   "subclass:circle of the land:nature's ward": {
-    effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }] }],
+    effects: [{ name: "Nature's Ward", source: { kind: 'feature', name: "Nature's Ward" }, modifiers: [{ kind: 'resist', damage: ['poison'], level: 'immunity' }, { kind: 'conditionImmunity', conditions: ['poisoned', 'disease'] }] }],
   },
   // Survivor (Champion, 18th level): 5 + Constitution modifier at the start of each of your turns, "if you have no more than half of your hit points left", not at 0.
   'subclass:champion:survivor': {

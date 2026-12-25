@@ -316,11 +316,12 @@ export function rollDice(expression: string, random: () => number = Math.random,
     throw new DiceParserError(`Expression too long. Maximum ${MAX_EXPRESSION_LENGTH} characters.`);
   }
 
-  const originalExpression = expression;
+  // The typographic minus too: a term copied from the app has it (DiceTerm). Stored with the ASCII one.
+  const originalExpression = expression.replace(/\u2212/g, '-');
 
   try {
     // Tokenize
-    const tokens = tokenize(expression);
+    const tokens = tokenize(originalExpression);
 
     if (tokens.length === 0) {
       throw new DiceParserError('Invalid expression');

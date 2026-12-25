@@ -71,7 +71,6 @@ const SKIPPED: Record<string, string> = {
   '/character-sheets/flexible/': "another game system's sheet",
   '/character-sheets/ErrorBoundary.tsx': 'an error message, no card title',
   '/npc-stat-blocks/': '5e',
-  '/campaign/NpcQuickEditor.tsx': "5e: a part's head inside the editor",
   '/campaign/CreatureLibrary.tsx': "5f: an editor's head inside the library",
   '/campaign/TokenTemplateLibrary.tsx': "5f: an editor's head inside the library",
   '/campaign/DisplaySettings.tsx': "5b: a part's head in the table's display popover",

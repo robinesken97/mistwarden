@@ -1794,7 +1794,7 @@ Players see the result straight away: a creature a new light shows appears on th
 |--------|-------------|----------|-------------|
 | Candle | 1 | 2 | Desk, altar |
 | Torch | 4 | 8 | Wall sconce, carried torch |
-| Lamp | 3 | 6 | Oil lamp on a table |
+| Lamp | 3 | 9 | Oil lamp on a table |
 | Lantern | 6 | 12 | Hooded lantern |
 | Campfire | 8 | 16 | Outdoor fire pit |
 

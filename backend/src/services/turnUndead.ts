@@ -3,7 +3,7 @@
  * Turn Undead and Destroy Undead (SRD 5.1, Cleric), and the weaknesses of undead the DM sets off.
  *
  * - `undead.turn` (the DM, or the player who controls a cleric's token): every undead within 30 feet of the cleric that can
- *   see or hear it makes a Wisdom save against the sheet's spell save DC. The answer comes before anything is worked out and
+ *   see or hear it makes a Wisdom save against the sheet's spell save DC as a cleric. The answer comes before anything is worked out and
  *   is the same whatever stands there. The campaign's `effects` automation, which decides the server's other saves
  *   (services/effectClock.ts), decides here: `auto` rolls them all and does what follows, `suggest` holds one card for the
  *   DMs (`undead.turn.card`, answered by `undead.turn.resolve`), `manual` only names the creatures to them.
@@ -34,6 +34,7 @@ import logger from '../utils/logger';
 import { currentHpInPlay } from '../utils/characterHp';
 import { collectSheetFeatures, readFeatureUses } from '../utils/featureEntries';
 import { fifthEditionSpellSaveDC, parseChallengeRating, sheetClassLevel } from '../utils/rules/fifthEdition';
+import { withSpellAbility } from '../utils/rules/spellAbility';
 import { turningTrait, weaknessOf, type Weakness } from '../utils/rules/creatureTraits';
 import { readEffects, type DamageType } from '../utils/rules/effects/model';
 import { tokenDistanceFt } from '../utils/rules/targetContext';
@@ -186,7 +187,7 @@ export async function turnUndead(io: Server, actor: EconomyActor, data: UndeadTu
   const targets = await undeadNear(cleric, map, destroysUpTo(level));
   const turning: Turning = {
     id: mode === 'suggest' && targets.length > 0 ? randomUUID() : null, mode, mapId: data.mapId, clericTokenId: cleric.id, clericName: cleric.name,
-    dc: fifthEditionSpellSaveDC(sheet), targets, campaignId, clericCharacterId: cleric.characterId, askedBy: actor.userId,
+    dc: fifthEditionSpellSaveDC(withSpellAbility(sheet, { class: 'Cleric' })), targets, campaignId, clericCharacterId: cleric.characterId, askedBy: actor.userId,
   };
   if (mode === 'auto' && targets.length > 0) return rollTurning(io, turning, targets);
   // A new request takes the place of the cleric's card still open.

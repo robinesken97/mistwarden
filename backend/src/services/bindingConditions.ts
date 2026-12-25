@@ -28,11 +28,12 @@ import { sheetAsRead } from '../legacy/sheetConversion';
 import { currentHpInPlay } from '../utils/characterHp';
 import { INCAPACITATING } from '../utils/creatureState';
 import { readTokens } from '../utils/prisma-json';
-import { deathSaveStatus, type DeathSaves } from '../utils/rules/hitPoints';
+import { makesDeathSave, sheetIsDead, type DeathSaves } from '../utils/rules/hitPoints';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
 import { sheetConditions } from '../utils/sheetConditions';
 import type { Token } from '../websocket/shared';
 import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated } from '../websocket/utils';
+import { closeRollProposals } from './deathSaveProposals';
 import { sheetReadByAll } from './sheetHp';
 // Cycles (each reaches effectConditions.ts, which imports this file), used at call time only.
 import { tell } from './effectClock';
@@ -60,8 +61,6 @@ export function sheetAtZero(sheet: unknown): boolean {
   return current !== null && current <= 0 && typeof hp?.maximum === 'number' && hp.maximum > 0;
 }
 
-const isDead = (sheet: unknown): boolean => deathSaveStatus(stateOf(sheet).deathSaves, stateOf(sheet).exhaustionLevel).dead;
-
 /** The first condition among these that incapacitates, as a reader is told it ("Stunned"), or null. */
 export function incapacitating(conditions: unknown): string | null {
   const held = (Array.isArray(conditions) ? conditions : []).filter((c): c is string => typeof c === 'string').map((c) => c.trim().toLowerCase());
@@ -71,7 +70,7 @@ export function incapacitating(conditions: unknown): string | null {
 
 /** Why a 5E sheet's creature can neither concentrate nor hold on to anyone, or null. */
 const sheetOut = (sheet: unknown): string | null =>
-  incapacitating(sheetConditions('FIFTH_EDITION', sheet)) ?? (sheetAtZero(sheet) ? 'At 0 hit points' : isDead(sheet) ? 'Dead' : null);
+  incapacitating(sheetConditions('FIFTH_EDITION', sheet)) ?? (sheetAtZero(sheet) ? 'At 0 hit points' : sheetIsDead(sheet) ? 'Dead' : null);
 
 const tokenOut = (token: Token): string | null =>
   incapacitating(token.conditions) ?? (token.hp && token.hp.max > 0 && token.hp.current <= 0 ? 'At 0 hit points' : null);
@@ -97,8 +96,11 @@ export async function settleHitPoints(campaignId: string, characterId: string, b
     const character = await prisma.character.findFirst({ where: { id: characterId, campaignId }, select: { id: true, userId: true, npc: true, gameSystem: true, data: true, updatedAt: true } });
     if (character?.gameSystem !== 'FIFTH_EDITION') return;
     const sheet = sheetAsRead(character.gameSystem, character.data);
+    const { hp, deathSaves, exhaustionLevel } = (sheet ?? {}) as SheetState;
+    // Healed, stable or dead: a death save still waiting for its answer has nothing left to change.
+    if (!makesDeathSave(hp, deathSaves, exhaustionLevel)) await closeRollProposals(campaignId, { characterId });
     if (!sheetAtZero(sheet)) await wake(campaignId, characterId);
-    else if (before !== undefined && (before === null || before > 0) && !isDead(sheet)) await fall(campaignId, character);
+    else if (before !== undefined && (before === null || before > 0) && !sheetIsDead(sheet)) await fall(campaignId, character);
     if (sheetAtZero(sheet) || unconscious(sheetConditions('FIFTH_EDITION', sheet))) {
       if (!asleep.has(characterId)) await fellUnconscious(campaignId, characterId);
     } else asleep.delete(characterId);
@@ -130,7 +132,7 @@ async function fall(campaignId: string, character: { id: string; userId: string;
   let made = false;
   await onCharacter(campaignId, character.id, async (tx, have, _applied, { sheet }) => {
     const none = { next: [...have] };
-    if (!sheetAtZero(sheet) || isDead(sheet)) return none;
+    if (!sheetAtZero(sheet) || sheetIsDead(sheet)) return none;
     // Healed and down again before the healing was settled: its row still stands, and goes on.
     const standing = await tx.activeEffect.findFirst({ where: atZeroRows(campaignId, character.id), select: { id: true } });
     const missing = ['Unconscious', 'Prone'].filter((c) => !have.includes(c));

@@ -582,6 +582,13 @@ describe('spellRequests', () => {
     expect(cast(row('Ice Storm', 4, '4d6 cold; 2d8 bludgeoning', '1d8'), 4)).toMatchObject({ ok: true, notCarried: [] });
   });
 
+  it('a row\'s own flags say that entries add up and which of them a higher slot grows', () => {
+    const linked = (extra: Partial<SpellSummary>) => ({ id: 'tb', name: 'Twin Blast', level: 2, school: 'Evocation', saveAbility: 'dexterity', damage: '2d8 fire; 4d6 cold', higherLevel: '1d8', ...extra } as SpellSummary);
+    const cast = (row: SpellSummary) => spellRequests(ctx, { spell: { name: row.name, level: 2 }, linked: row, slotLevel: 3, characterLevel: 9, mods: [], attackBonus: 0, targets: ['a'] });
+    expect(cast(linked({ damageAddsUp: true, scaledDamage: 'cold' }))).toMatchObject({ ok: true, notCarried: [], requests: [{ damage: { expression: '2d8+4d6+1d8' } }] });
+    expect(cast(linked({ name: 'Flame Strike', damageAddsUp: false }))).toMatchObject({ ok: false, reason: expect.stringMatching(/several damage entries/) });
+  });
+
   it('Eldritch Blast: one beam, and the request says so from level 5', () => {
     const blast: SpellSummary = { id: 'eb', name: 'Eldritch Blast', level: 0, school: 'Evocation', attackType: 'ranged', damage: '1d10 force' } as SpellSummary;
     const at = (characterLevel: number) => spellRequests(ctx, { spell: { name: 'Eldritch Blast', level: 0 }, linked: blast, slotLevel: null, characterLevel, mods: [], attackBonus: 7, targets: ['a'] });

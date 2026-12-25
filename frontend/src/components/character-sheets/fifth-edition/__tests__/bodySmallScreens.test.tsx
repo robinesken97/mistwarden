@@ -136,42 +136,27 @@ describe('the 5E editor on a phone', () => {
       columns(above(screen.getByLabelText('Blinded'), ['grid']), 'grid-cols-2', 'sm:grid-cols-3');
     });
 
-    it('wraps Hit Dice\'s and Attacks & Spellcasting\'s Add buttons under their headings', async () => {
+    it('wraps Hit Dice\'s Add button under its heading', async () => {
       await editorOn('Combat');
-      for (const name of ['Hit Dice', 'Attacks & Spellcasting']) {
-        expect(classes(screen.getByRole('heading', { name }).parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-2', 'sm:flex-nowrap']));
-      }
-      expect(classes(screen.getByText('Other Damage Rolls').parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-2', 'sm:flex-nowrap']));
+      expect(classes(screen.getByRole('heading', { name: 'Hit Dice' }).parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'gap-2', 'sm:flex-nowrap']));
     });
 
     it('sizes the chip that removes a weapon property of your own for a finger', async () => {
       await editorOn('Combat');
-      expect(classes(screen.getByTitle('Remove "Homebrew"'))).toEqual(
-        expect.arrayContaining(['touch-target', 'inline-flex', 'items-center', 'justify-center'])
-      );
+      expect(classes(screen.getByTitle('Remove "Homebrew"'))).toEqual(expect.arrayContaining(['touch-hit', 'inline-flex', 'items-center', 'justify-center']));
     });
 
-    it('lets an attack\'s name box shrink beside its delete button', async () => {
+    it('lets an attack\'s name box and own property box shrink', async () => {
       await editorOn('Combat');
       expect(classes(screen.getByLabelText('Name of attack 1'))).toContain('min-w-0');
+      await userEvent.click(screen.getByRole('combobox', { name: 'Add property to attack 1' }));
       expect(classes(screen.getByLabelText('Add a custom weapon property'))).toContain('min-w-0');
     });
 
-    it('puts an extra damage roll\'s "when" on a line of its own, and the row on one line from sm up', async () => {
+    it('puts an extra damage roll\'s "when" on a line of its own, under the fields', async () => {
       await editorOn('Combat');
       const when = screen.getByLabelText('When damage roll 1 applies');
-      expect(classes(when.parentElement)).toEqual(expect.arrayContaining(['flex', 'flex-wrap', 'sm:flex-nowrap']));
-      expect(classes(when)).toEqual(expect.arrayContaining(['min-w-0', 'basis-full', 'sm:basis-0', 'flex-1']));
-      for (const box of [screen.getByLabelText('Damage roll 1'), screen.getByLabelText('Damage type of roll 1')]) {
-        expect(classes(box)).toEqual(expect.arrayContaining(['min-w-0', 'flex-1', 'sm:flex-initial', 'w-28']));
-      }
-    });
-  });
-
-  describe('Spells', () => {
-    it('stacks the spellcasting class and ability, side by side from sm up', async () => {
-      await editorOn('Spells');
-      columns(above(screen.getByLabelText('Spellcasting Class'), ['grid']), 'grid-cols-1', 'sm:grid-cols-2');
+      expect(classes(when.parentElement)).toEqual(expect.arrayContaining(['col-start-2', 'col-span-3']));
     });
 
     it('lists the spell slots in two columns, and three from sm up', async () => {

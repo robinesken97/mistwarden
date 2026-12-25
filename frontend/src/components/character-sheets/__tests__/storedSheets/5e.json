@@ -594,8 +594,13 @@
           }
         },
         "bonus": {
-          "ability": "wis"
-        }
+          "ability": "wis",
+          "min": 1
+        },
+        "when": [
+          "noHeavyArmor"
+        ],
+        "always": true
       }
     }
   ],
@@ -673,6 +678,7 @@
         "prepared": true,
         "alwaysPrepared": true,
         "class": "class 3210",
+        "ability": "wis",
         "ritual": false,
         "concentration": true,
         "description": "Stored spell description.",
@@ -715,7 +721,15 @@
     {
       "name": "name 3201",
       "level": 5,
-      "subclass": "subclass 3202"
+      "subclass": "subclass 3202",
+      "casting": {
+        "casterKind": "half-up",
+        "spellcastingAbility": "intelligence",
+        "preparedSpells": {
+          "ability": "wisdom",
+          "level": "half"
+        }
+      }
     }
   ],
   "levelUps": [

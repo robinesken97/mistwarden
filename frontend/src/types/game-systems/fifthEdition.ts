@@ -9,7 +9,7 @@
 
 import type { SheetChrome } from './sheetChrome';
 import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
-import type { GrantedDie } from '@/utils/rules/fifthEdition';
+import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEdition';
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
@@ -338,6 +338,8 @@ export interface FifthEditionSpell {
   alwaysPrepared?: boolean;
   /** The class the spell is prepared or known for, by name; counts toward that class's own maximum (Mistwarden, 2026-12-12). */
   class?: string;
+  /** The ability it is cast with, where its class does not say: a feat's, or a class's the SRD lacks (utils/rules/spellAbility.ts; Mistwarden, 2026-12-25). */
+  ability?: AbilityKey;
   ritual: boolean;
   concentration: boolean;
   /** What a spell of the player's own does; a library spell's text is read from the library. */
@@ -586,6 +588,8 @@ export interface FifthEditionClassLevel {
   name: string;
   level: number;
   subclass?: string;
+  /** How a class of the library casts where its name does not say it, written by the level-up and the builder. */
+  casting?: ClassCasting;
 }
 
 /** One field a level-up changed: a value it replaced, or entries it appended to a list. */

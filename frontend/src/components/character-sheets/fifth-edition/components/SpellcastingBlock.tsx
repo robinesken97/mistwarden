@@ -39,7 +39,6 @@ import {
 } from '@/utils/rules/effects';
 import Tooltip from '@/components/ui/Tooltip';
 import DiceTerm from '@/components/ui/DiceTerm';
-import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { formatFormula } from '@/utils/rollFormula';
 import { BlockHeader, DieIcon, Hint, RollEntry } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
@@ -185,7 +184,7 @@ function SpellChips({ spell, linked, castLevel, attackBonus, saveDC, characterLe
   /** What a higher slot adds: the box's last line, under a hairline. */ upcast: string | null;
   spell: Spell; linked: SpellSummary | null; /** The level an innate spell goes at where it is not its own. */ castLevel?: number; attackBonus: number; saveDC: number | undefined; characterLevel: number; sheet?: FifthEditionCharacterData; mods: readonly SourcedModifier[]; onRollAttack?: SheetRollHandler; onRollDamage?: SheetRollHandler;
 }) {
-  const damage = modifiedDamage(spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, spellLevel: spell.level, slotLevel: castLevel, characterLevel }), spell, linked, castLevel ?? spell.level, sheet, mods);
+  const damage = modifiedDamage(spellDamage({ damage: linked?.damage, higherLevel: linked?.higherLevel, scaledDamage: linked?.scaledDamage, spellLevel: spell.level, slotLevel: castLevel, characterLevel }), spell, linked, castLevel ?? spell.level, sheet, mods);
   if (!linked?.attackType && !linked?.saveAbility && damage.length === 0 && !upcast) return null;
   const bonus = `${attackBonus >= 0 ? '+' : ''}${attackBonus}`;
   const rolls = !!linked?.attackType || damage.length > 0;
@@ -250,7 +249,9 @@ function higherLevelLine(spell: Spell, higherLevel: string | null | undefined): 
   if (!text) return null;
   const step = readHigherLevel(text);
   if (!step) return `At higher levels: ${text}`;
-  if (step.kind === 'cantrip') return spell.level === 0 ? `Damage grows by ${step.dice} at levels 5, 11 and 17` : null;
+  if (step.kind === 'cantrip') return spell.level === 0 ? `Damage grows by ${step.dice === 'die' ? 'one die' : step.dice} at levels 5, 11 and 17` : null;
+  // Uneven steps: the spell's own paragraph says them.
+  if (step.kind === 'steps') return null;
   return spell.level > 0 ? `At higher levels: +${step.dice} per ${step.every === 2 ? 'two slot levels' : 'slot level'} above ${levelName(spell.level).replace(' level', '')}` : null;
 }
 
@@ -291,13 +292,13 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   const higher = spell.level === 0 ? higherLevelLine(spell, linked?.higherLevel) : null;
   const parsedUpcast = upcastParsed(linked);
   const unprepared = spell.level > 0 && prepares && !isPrepared(spell) && spellIsToPrepare(sheet, spell.class, linked?.classes, edition);
-  const { button, panel, preview, upcast, offReason } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage, unprepared });
+  const { button, panel, preview, upcast, offReason, castSheet } = useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open, onRollDamage, unprepared });
   // The row's facts, whole parts with short hairlines between them: time, range, save or attack, damage or healing, then the
   // spell's state. The dice are what a cast at the spell's own level rolls (an innate spell's level where it has one).
   const cast = preview(innate?.level ?? null);
   const effect = cast.heal || cast.damage.length > 0 || /^\d+ [a-z]+$/i.test(linked?.damage ?? '');
   // Entries that are no sum stand as parts of their own, a hairline between two.
-  const apart = !cast.heal && cast.damage.length > 1 && !damageAddsUp(spell.name);
+  const apart = !cast.heal && cast.damage.length > 1 && !damageAddsUp(spell.name, linked?.damageAddsUp);
   const facts: Array<{ key: string; node: React.ReactNode; whole?: boolean }> = [
     { key: 'time', node: cost && (durationInBrief(cost) ?? cost) },
     { key: 'range', node: range ? rangeInBrief(range) : null },
@@ -326,7 +327,7 @@ const SpellRow: React.FC<Row & RowContext & { place: { col: 1 | 2; row: number }
   // The roll, the Concentrate chip, the higher levels and a sheet's own text: between a library spell's facts and its description.
   const middle = (
     <>
-      <SpellChips upcast={upcast} spell={spell} linked={linked} castLevel={innate?.level} attackBonus={innate && sheet ? innateAttack(sheet, innate) : attackBonus} saveDC={innate && sheet ? innateDC(sheet, innate) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+      <SpellChips upcast={upcast} spell={spell} linked={linked} castLevel={innate?.level} attackBonus={castSheet ? fifthEditionSpellAttackBonus(castSheet) : attackBonus} saveDC={castSheet ? fifthEditionSpellSaveDC(castSheet) : saveDC} characterLevel={characterLevel} sheet={sheet} mods={mods} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
       {/* By hand, in every rule mode: concentrate on the spell without casting it (a spell cast at another table, or the rule left to the player). */}
       {live && spell.concentration && (
         held?.spell === spell.name
@@ -662,7 +663,7 @@ const SpellsBody: React.FC<SpellcastingBlockProps & { linked: (SpellSummary | nu
     const own = at >= 0 ? spells[at] : undefined;
     const lib = (at >= 0 ? linked[at] : null) ?? linked[spells.length + k] ?? null;
     return {
-      spell: { ...own, name: own?.name ?? innate.spell!, level: lib?.level ?? own?.level ?? innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id },
+      spell: { ...own, name: own?.name ?? innate.spell!, level: lib?.level ?? own?.level ?? innate.level, prepared: true, ritual: false, concentration: innate.concentration || !!own?.concentration || !!lib?.concentration, alwaysPrepared: undefined, librarySpellId: own?.librarySpellId ?? lib?.id, ability: innate.ability, class: innate.class, fromChoice: undefined },
       linked: lib, index: -1, innate,
     };
   });

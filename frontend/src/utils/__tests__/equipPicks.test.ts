@@ -5,7 +5,7 @@ import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/typ
 import type { ItemSummary } from '@/types/items';
 import {
   equipPlaces, equipSlotWarnings, handConflict, pickArmor, pickAttuned, pickHand, pickWorn, placeOptions, takeOffHeld, takeOffQuestion, takenOffLine,
-  toggleEquip, type HandPick,
+  toggleAttune, toggleEquip, type HandPick,
 } from '../sheetMechanics';
 
 type Row = FifthEditionInventoryItem;
@@ -195,6 +195,21 @@ describe('the attuned places', () => {
   it('refuses an item that needs no attunement, as the switch does', () => {
     const plain = [pack('Backpack')];
     expect(() => pickAttuned(sheet(plain), null, ref(plain, 0))).toThrow('Backpack needs no attunement.');
+  });
+  it('refuses a second copy of an attuned item with a reason, unless the DM overrules', () => {
+    const two = [on('Ring of Protection', { requiresAttunement: true, attuned: true }), pack('Ring of Protection', { requiresAttunement: true })];
+    const reason = "Already attuned to Ring of Protection: a creature can't attune to more than one copy of an item.";
+    expect(() => pickAttuned(sheet(two), null, ref(two, 1))).toThrow(reason);
+    expect(() => toggleAttune(sheet(two), 1)).toThrow(reason);
+    expect(after(two, (s) => pickAttuned(s, null, ref(two, 1), { overrule: true })).map((r) => r.attuned)).toEqual([true, true]);
+    expect(toggleAttune(sheet(two), 1, { overrule: true }).inventory!.map((r) => r.attuned)).toEqual([true, true]);
+    // One for the other is no second copy.
+    expect(after(two, (s) => pickAttuned(s, ref(two, 0), ref(two, 1))).map((r) => r.attuned)).toEqual([false, true]);
+  });
+  it('lets a sheet that holds two attuned copies change, one of them ended', () => {
+    const two = [on('Ring of Protection', { attuned: true }), on('Ring of Protection', { attuned: true }), pack('Cloak of Protection', { requiresAttunement: true })];
+    expect(after(two, (s) => pickAttuned(s, null, ref(two, 2)))[2].attuned).toBe(true);
+    expect(toggleAttune(sheet(two), 0).inventory![0].attuned).toBe(false);
   });
 });
 

@@ -34,6 +34,7 @@ import { hitDiceMaximum } from '@/utils/hitDice';
 import { inspirationCount } from '@/utils/inspiration';
 import { attackFacts, listedAttacks, sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { itemDisplayName } from '@/utils/libraryRowContent';
+import { otherCastingSheets } from '@/utils/printSpells';
 import type { DerivedAttack } from '@/utils/rules/effects';
 import { xpText } from '@/utils/sheetMechanics';
 
@@ -67,6 +68,8 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
   const currency = data.currency;
   const caster = hasSpellcasting(data);
   const preparedLimit = fifthEditionPreparedMax(data);
+  const prepared = preparedLimit.prepares && `Prepared ${(data.spellcasting?.spells ?? []).filter(countsAsPrepared).length}${preparedLimit.max !== undefined ? ` / ${preparedLimit.max}` : ''}`;
+  const others = otherCastingSheets(data);
   const slots = slotChips(data).map((chip) => [chip.label === 'Pact' ? `Pact (${chip.level})` : chip.label, chip.total] as const);
   const looks = (['age', 'height', 'weight', 'eyes', 'skin', 'hair'] as const)
     .filter((key) => data.appearance?.[key] != null && String(data.appearance[key]).trim() !== '')
@@ -216,8 +219,18 @@ export function PrintSheet({ character, derived }: { character: Character; deriv
                     Ability {data.spellcasting?.ability || '—'}
                     {' · '}Save DC {fifthEditionSpellSaveDC(data)}
                     {' · '}Attack {formatModifier(fifthEditionSpellAttackBonus(data))}
-                    {preparedLimit.prepares && <>{' · '}Prepared {(data.spellcasting?.spells ?? []).filter(countsAsPrepared).length}{preparedLimit.max !== undefined ? ` / ${preparedLimit.max}` : ''}</>}
+                    {others.length === 0 && prepared && <>{' · '}{prepared}</>}
                   </p>
+                  {others.map(({ name, ability, sheet }) => (
+                    <p key={name}>
+                      <strong>{name}</strong>
+                      {' · '}Ability {ability}
+                      {' · '}Save DC {fifthEditionSpellSaveDC(sheet)}
+                      {' · '}Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}
+                    </p>
+                  ))}
+                  {/* The count is of all classes together. */}
+                  {others.length > 0 && prepared && <p>{prepared}</p>}
                   {slots.length > 0 && (
                     <p><strong>Slots </strong>{slots.map(([level, total]) => `${level}: ${'○'.repeat(Math.min(total, 9))}`).join('   ')}</p>
                   )}

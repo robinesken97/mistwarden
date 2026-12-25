@@ -493,14 +493,15 @@ export interface CombatSaveRequest {
    * rolls (a creature with no player, the GM's `combat.resolve`, an answer without a pick) takes the best bonus.
    */
   abilities?: AbilityKey[];
-  /** GM only; a player's DC is their sheet's spell save DC, read by the server. */
+  /** GM only; a player's DC is their sheet's for the spell, read by the server. */
   dc?: number;
   damage?: { expression: string; parts?: DamageRollPart[] };
   /** GM only: what a passed save does where the spell's row does not say. */
   onSuccess?: 'half' | 'none';
   /** The stat block entry of the actor that asks for the save, by name: what else a failed one does follows from its text. */
   action?: { name: string };
-  spell?: { id?: string; name: string; slotLevel?: number };
+  /** `castAbility`: which of the sheet's spells of that name is cast, where they differ in it (utils/rules/spellAbility.ts); one the sheet does not have counts for nothing. */
+  spell?: { id?: string; name: string; slotLevel?: number; castAbility?: AbilityKey };
   casting?: CombatCasting;
   secret?: boolean;
 }

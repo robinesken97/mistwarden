@@ -5,8 +5,10 @@
  * exact value. It saves on blur or Enter, so typing "135" is one save.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Block, Hint } from '@/components/ui/Block';
+import { FieldLabel } from '@/components/ui/SettingsBlocks';
+import { NUMBER_BOX } from './npcEditor/shared';
 import { facing } from '@/utils/tokenRotation';
 
 interface TokenRotationFieldProps {
@@ -19,6 +21,7 @@ interface TokenRotationFieldProps {
 export default function TokenRotationField({ value, onCommit }: TokenRotationFieldProps) {
   const shown = facing(value);
   const [draft, setDraft] = useState(String(shown));
+  const id = useId();
   useEffect(() => { setDraft(String(shown)); }, [shown]);
 
   const commit = () => {
@@ -29,10 +32,11 @@ export default function TokenRotationField({ value, onCommit }: TokenRotationFie
     if (degrees !== shown) onCommit(degrees);
   };
 
-  // The sub-header above ("Facing" in the quick editor) names the field, so no label of its own; the box is named for a screen reader.
   return (
     <Block>
+      <FieldLabel htmlFor={id}>Facing, in degrees</FieldLabel>
       <input
+        id={id}
         type="number"
         step={15}
         value={draft}
@@ -40,11 +44,9 @@ export default function TokenRotationField({ value, onCommit }: TokenRotationFie
         onBlur={commit}
         onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
         aria-label="Facing in degrees clockwise"
-        className="input-field input-field-number w-full text-sm"
+        className={`${NUMBER_BOX} w-22`}
       />
-      <Hint>
-        Turns the token's picture clockwise, in degrees: 0 is as uploaded, 90 a quarter turn right. Right-click the token on the map to turn it in steps of 45.
-      </Hint>
+      <Hint>Turns the picture clockwise: 90 is a quarter turn right. Right-click the token on the map to turn it in steps of 45.</Hint>
     </Block>
   );
 }

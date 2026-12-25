@@ -30,11 +30,11 @@ import { libraryChanged } from '@/utils/libraryRows';
 import { formatFormula } from '@/utils/rollFormula';
 import { attackPurpose } from '@/utils/rollPurposes';
 import { readDamageType, type SourcedModifier } from '@/utils/rules/effects';
-import { innateAttack, innateDC } from '@/utils/innateSpells';
 import { abilityCode } from '@/utils/libraryRowMeta';
 import { levelName } from '@/utils/sheetMechanics';
 import { removeSpell } from '@/utils/sheetSpells';
 import { srdSpellEffect } from '@/utils/rules/effects/srdSpells';
+import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC } from '@/utils/rules/fifthEdition';
 import { spellKind } from '@/utils/spellKinds';
 import { higherLevelsText, withoutHigherLevels } from '@/utils/spells';
 import { markOf, type SpellsRow } from './model';
@@ -73,8 +73,6 @@ export interface SpellLineProps {
   mods: readonly SourcedModifier[];
   castBlock: CastBlock | null;
   campaignId: string | null;
-  saveDC: number | undefined;
-  attackBonus: number;
   unprepared: boolean;
   open: boolean;
   onToggle: () => void;
@@ -84,12 +82,12 @@ export interface SpellLineProps {
   prepare?: { on: boolean; locked: boolean; full: boolean; set: (on: boolean) => void };
 }
 
-export default function SpellLine({ row, sheet, live, mods, castBlock, campaignId, saveDC, attackBonus, unprepared, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
+export default function SpellLine({ row, sheet, live, mods, castBlock, campaignId, unprepared, open, onToggle, onRollAttack, onRollDamage, prepare }: SpellLineProps) {
   const { spell, linked, innate } = row;
   const held = sheet.concentration ?? null;
   const running = held?.spell === spell.name;
   const spellcasting = sheet.spellcasting ?? {};
-  const { button, panel, preview, offReason } = useSpellCast({
+  const { button, panel, preview, offReason, castSheet = sheet } = useSpellCast({
     spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel: sheet.level ?? 1, campaignId, open, onRollDamage, unprepared,
   });
   // Asked twice: it is saved at once. A running concentration stays, under its own head (utils/sheetSpells).
@@ -108,7 +106,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const dice = cast.heal ? [{ expression: cast.heal.expression }]
     : cast.damage.length ? cast.damage.map(({ expression, type }) => ({ expression, type }))
       : fixed ? [{ expression: fixed[1]!, type: fixed[2]! }] : null;
-  const dc = innate ? innateDC(sheet, innate) : saveDC;
+  const dc = fifthEditionSpellSaveDC(castSheet);
   const save = linked?.saveAbility;
   const reach = range ? rangeInBrief(range) : null;
 
@@ -134,7 +132,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
       ? <><DiceTerm groups={dice} size={18} tap={false} /><Heart role="img" aria-label="Healing" className={cn('ml-1 inline size-4.5 text-success-ink', ICON_ON_CAPS_18)} /></>
       : <>{each}<DiceTerm groups={dice} size={18} tap={false} /></>);
   }
-  if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />{dc !== undefined && `DC ${dc}`}<AbilityIcon ability={save} size={18} className={cn(PART, dc !== undefined && 'ml-1.5')} />{abilityCode(save)}</>);
+  if (save) parts.push(<><ShieldCheck className={PART} aria-hidden="true" />DC {dc}<AbilityIcon ability={save} size={18} className={cn(PART, 'ml-1.5')} />{abilityCode(save)}</>);
   if (spell.concentration) parts.push(<><StateIcon name="concentrating" size={18} className={cn(PART, 'text-spirit-ink')} />Concentration</>);
   if (running && !prepare) parts.push('Running');
   const touch = reach === 'Touch' || reach === 'Self';
@@ -162,7 +160,7 @@ export default function SpellLine({ row, sheet, live, mods, castBlock, campaignI
   const paragraph = description ? higherLevelsText(description) : null;
   const higher = paragraph ?? (/\s[a-z]/i.test(linked?.higherLevel ?? '') ? linked!.higherLevel : null);
   const text = description && paragraph ? withoutHigherLevels(description) : description;
-  const bonus = innate ? innateAttack(sheet, innate) : attackBonus;
+  const bonus = fifthEditionSpellAttackBonus(castSheet);
   const d20 = `1d20${bonus >= 0 ? '+' : ''}${bonus}`;
   const prose = 'prose-notes text-sm leading-5 text-ink-secondary! [&_p]:my-2 [&>:first-child]:mt-0 [&>:last-child]:mb-0';
   // While it runs, the same button ends it (so the focus stays on it), and casting again stands in the opened row.

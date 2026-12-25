@@ -15,7 +15,8 @@
  *   from a spell of 1st level or higher;
  * - Blessed Healer (Life Domain, 6th): the same, to the caster, when the spell
  *   heals another creature;
- * - Supreme Healing (Life Domain, 17th): healing dice are the highest number.
+ * - Supreme Healing (Life Domain, 17th): healing dice are the highest number;
+ * - Potent Cantrip (School of Evocation, 6th): half a cantrip's damage on a made save.
  */
 
 import type { BreakdownTerm } from '../fifthEdition';
@@ -25,16 +26,19 @@ import { sourceTerm, type SourcedModifier } from './evaluate';
 import { ancestryDamageType } from './res';
 import { baseFeatureName } from './srdFeatures';
 
-/** What the cast says of the spell: its level (the slot's, when cast higher), its school, the class lists it is on and its name. */
-export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; name?: string | null }
+/** What the cast says of the spell: its level (the slot's, when cast higher), its school, the class lists it is on, the class it belongs to (spellAbility.ts spellClass: for a character with several casting classes) and its name. */
+export interface SpellCastFacts { level: number; school?: string | null; classes?: readonly string[] | null; class?: string; name?: string | null }
 
 const spellModsOf = (mods: readonly SourcedModifier[]) => mods.flatMap(({ source, modifier }) => (modifier.kind === 'spellMod' ? [{ source, mod: modifier.mod }] : []));
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Whether the modifier's school, class list and spell name this spell; a spell that does not say what it is fits none that asks. */
+/**
+ * Whether the modifier's school, class list and spell name this spell; a spell that does not say what it is fits none that asks.
+ * A spell known to belong to one of several classes is that class's alone, whatever other lists have it.
+ */
 const fits = (mod: { school?: string; list?: string; cantrip?: true; spell?: string }, cast: SpellCastFacts): boolean =>
-  (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || !!cast.classes?.some((c) => same(c, mod.list!)))
+  (!mod.cantrip || cast.level === 0) && (!mod.school || (!!cast.school && same(cast.school, mod.school))) && (!mod.list || (cast.class ? [cast.class] : cast.classes ?? []).some((c) => same(c, mod.list!)))
   && (!mod.spell || (!!cast.name && same(cast.name, mod.spell)));
 
 /** The damage type of the sheet's draconic ancestry, read from a listed feature named for it ("Dragon Ancestor (Red)", "Elemental Affinity (Fire)"). */
@@ -96,6 +100,10 @@ export function spellHealTerms(mods: readonly SourcedModifier[], cast: SpellCast
 
 /** The name of the feature that makes healing dice count at their highest (Supreme Healing), or undefined. */
 export const maximizesHealing = (mods: readonly SourcedModifier[]): string | undefined => spellModsOf(mods).find(({ mod }) => mod.do === 'maximize')?.source.name;
+
+/** The name of the feature that makes a cantrip deal half its damage on a made save (Potent Cantrip), or undefined for none or a spell of `level` 1 or higher. */
+export const cantripSaveHalf = (mods: readonly SourcedModifier[], level: number): string | undefined =>
+  (level === 0 ? spellModsOf(mods).find(({ mod }) => mod.do === 'saveHalf')?.source.name : undefined);
 
 /** A dice expression with every die at its highest: "2d8+3" → "16+3". */
 export const maximizeDice = (expression: string): string => expression.replace(/(\d+)d(\d+)/gi, (_, count, sides) => String(Number(count) * Number(sides)));

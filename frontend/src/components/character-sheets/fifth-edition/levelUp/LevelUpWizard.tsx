@@ -33,7 +33,8 @@ import { MULTICLASS_PREREQUISITES, levelUpHpDie, levelUpHpWays, mayMulticlassInt
 import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { cn } from '@/utils/cn';
 import { levelInWords } from '@/utils/spells';
-import { abilityModifier, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
+import { abilityModifier, fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
+import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { readProficiencyGroups } from '@/utils/proficiencies';
@@ -48,6 +49,7 @@ import {
   featureDescription,
   learnOffers,
   levelPreview,
+  pickedSpellAbility,
   prepareLevelUp,
   prepareLevelUpWithOffers,
   withSubclassCasting,
@@ -483,6 +485,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               <SpellsStep
                 before={sheet}
                 after={prepared?.after ?? null}
+                className={prepared?.entry?.className}
                 preview={preview}
                 spells={spells}
                 onChange={setSpells}
@@ -531,7 +534,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
               onDone={() => setSpellsBefore(null)}
               onPick={(s) => {
                 if (spells.some((x) => sameName(x.name, s.name))) return { refused: `${s.name} is chosen already.` };
-                setSpells((list) => [...list, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id }]);
+                setSpells((list) => [...list, { name: s.name, level: s.level, ritual: s.ritual, concentration: s.concentration, librarySpellId: s.id, ability: pickedSpellAbility(picks, s, castCls?.name) }]);
                 return `Added ${s.name}.`;
               }}
             />
@@ -558,6 +561,17 @@ function pactTile(before: FifthEditionCharacterData | null, after: FifthEditionC
   if (!was && !now) return [];
   const level = now?.level ?? was!.level;
   return [{ key: 'slot-pact', label: `Pact level ${level}`, icon: Sparkles, was: was?.total ?? 0, now: now?.total ?? 0 }];
+}
+
+/** The save DC of the levelled class's spells: the sheet's, but a second casting class's own ability gives its own (SRD 5.1, Multiclassing), with none before the class's first level. */
+function dcTile(before: FifthEditionCharacterData, after: FifthEditionCharacterData | null, className: string | undefined) {
+  const was = before.spellcasting?.spellSaveDC;
+  if (typeof was !== 'number') return [];
+  const tile = { key: 'dc', label: 'Spell save DC', icon: Target };
+  const cast = after && withSpellAbility(after, { class: className });
+  if (!cast || cast === after) return [{ ...tile, was, now: after?.spellcasting?.spellSaveDC ?? '–' }];
+  const held = castingClasses(before).some((c) => sameName(c.name, className ?? ''));
+  return [{ ...tile, was: held ? fifthEditionSpellSaveDC(withSpellAbility(before, { class: className })) : undefined, now: fifthEditionSpellSaveDC(cast) }];
 }
 
 function SplitStep({ sheet, library, subclasses, classes, unmatched, total, onChange }: {
@@ -961,9 +975,10 @@ function offerLine(feature: string, pick: { count: number; level: number; list?:
   return `${feature}: add ${pick.count} ${what}${pick.list ? `, from the ${pick.list[0].toUpperCase()}${pick.list.slice(1)} list` : ''}`;
 }
 
-function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel, offers }: {
+function SpellsStep({ before, after, className, preview, spells, onChange, onPick, maxLevel, offers }: {
   before: FifthEditionCharacterData;
   after: FifthEditionCharacterData | null;
+  className: string | undefined;
   preview: ReturnType<typeof levelPreview> | null;
   spells: NonNullable<LevelUpChoices['spells']>;
   onChange: (s: NonNullable<LevelUpChoices['spells']>) => void;
@@ -982,11 +997,10 @@ function SpellsStep({ before, after, preview, spells, onChange, onPick, maxLevel
     setName('');
   };
   const slotLevels = Array.from({ length: 9 }, (_, i) => i + 1).filter((l) => slotTotal(before, l) > 0 || slotTotal(after, l) > 0);
-  const dc = (d: FifthEditionCharacterData | null) => d?.spellcasting?.spellSaveDC;
   const tiles = [
     ...slotLevels.map((l) => ({ key: `slot-${l}`, label: `${levelInWords(l)} slots`, icon: Sparkles, was: slotTotal(before, l), now: slotTotal(after, l) })),
     ...pactTile(before, after),
-    ...(typeof dc(before) === 'number' ? [{ key: 'dc', label: 'Spell save DC', icon: Target, was: dc(before)!, now: dc(after) ?? '–' }] : []),
+    ...dcTile(before, after, className),
     // Known counts are sibling tiles in the same grid as the slots (board: Prepared as a tile).
     ...(preview?.cantripsKnown !== undefined ? [{ key: 'cantrips', label: 'Cantrips known', icon: WandSparkles, was: undefined, now: preview.cantripsKnown }] : []),
     ...(preview?.spellsKnown !== undefined ? [{ key: 'known', label: 'Spells known', icon: BookOpen, was: undefined, now: preview.spellsKnown }] : []),
@@ -1076,7 +1090,7 @@ function SummaryStep({ sheet, prepared, skipped }: {
     ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', icon: Heart, was: sheet.hp.maximum, now: after.hp.maximum }] : []),
     ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', icon: Dices, was: hdBefore, now: hdAfter }] : []),
     ...Object.keys(chosen.asi ?? {}).map((a) => ({ key: a, label: capital(a), icon: ABILITY_ICONS[a as Ability], was: sheet.stats[a as Ability].score, now: after.stats[a as Ability].score })),
-    ...(typeof sheet.spellcasting?.spellSaveDC === 'number' ? [{ key: 'dc', label: 'Spell save DC', icon: Target, was: sheet.spellcasting.spellSaveDC, now: after.spellcasting?.spellSaveDC ?? '–' }] : []),
+    ...dcTile(sheet, after, entry.className),
     { key: 'pb', label: 'Proficiency', icon: Award, was: signed(sheet.proficiencyBonus), now: signed(after.proficiencyBonus) },
     ...Array.from({ length: 9 }, (_, i) => i + 1)
       .filter((l) => slotTotal(sheet, l) !== slotTotal(after, l))

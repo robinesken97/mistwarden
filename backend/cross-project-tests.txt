@@ -27,9 +27,11 @@ src/utils/rules/__tests__/dayRules.test.ts
 src/utils/rules/__tests__/effectsParity.test.ts
 src/utils/rules/__tests__/equipCosts.test.ts
 src/utils/rules/__tests__/fifthEdition.test.ts
+src/utils/rules/__tests__/gearRules.test.ts
 src/utils/rules/__tests__/hitPoints.test.ts
 src/utils/rules/__tests__/horrorD100.test.ts
 src/utils/rules/__tests__/itemUse.test.ts
+src/utils/rules/__tests__/spellAbility.test.ts
 src/utils/rules/__tests__/spellComponents.test.ts
 src/utils/rules/__tests__/tableRules.test.ts
 src/utils/rules/__tests__/transform.test.ts

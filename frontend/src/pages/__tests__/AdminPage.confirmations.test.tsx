@@ -153,8 +153,8 @@ describe('the asset bin in the Admin Panel', () => {
     await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
 
     const inUse = await screen.findByRole('dialog', { name: 'Asset is in use' });
-    expect(inUse).toHaveTextContent('Map "Goblin Cave" (The Hollow Crown)');
-    expect(inUse).toHaveTextContent('3 tokens on the map "Ambush Road" (The Hollow Crown)');
+    expect(inUse).toHaveTextContent(/Goblin Cave.*Map.*The Hollow Crown/);
+    expect(inUse).toHaveTextContent(/Ambush Road.*Tokens on this map.*The Hollow Crown.*3/);
     expect(api.deleteAsset).toHaveBeenCalledTimes(1);
     expect(screen.getByText('Goblin Cave', { selector: 'p' })).toBeInTheDocument();
 

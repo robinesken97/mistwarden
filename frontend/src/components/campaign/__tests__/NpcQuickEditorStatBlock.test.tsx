@@ -59,9 +59,14 @@ const goblin: Token = {
   statBlock,
 };
 
+const openEditor = () => {
+  fireEvent.click(screen.getByRole('button', { name: 'More for the stat block' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+};
+
 /** Open the stat block for editing and type `text` into its Speed box, a keystroke at a time. */
 function typeSpeed(text: string) {
-  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  openEditor();
   const speed = screen.getByPlaceholderText('30 ft., fly 60 ft.');
   for (let i = 1; i <= text.length; i += 1) fireEvent.change(speed, { target: { value: text.slice(0, i) } });
   return speed;
@@ -115,7 +120,7 @@ describe('a creature\'s description on the token', () => {
   /** Open the editor's stat block and its Description section. */
   function openDescription(token: Token) {
     render(<NpcQuickEditor token={token} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    openEditor();
     fireEvent.click(screen.getByRole('button', { name: /Description/ }));
     return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Description' });
   }
@@ -142,9 +147,30 @@ describe('a creature\'s description on the token', () => {
     expect(savedStatBlocks()[0]?.description).toBe('');
   });
 
-  it('is the token\'s own where it has one', () => {
+  it('is the token\'s own where it has one', async () => {
     const field = openDescription({ ...linked, statBlock: { ...statBlock, description: 'Edited on the token.' } });
+    // The creature is still read, for its name in the row.
+    await waitFor(() => expect(getCreature).toHaveBeenCalled());
+    await act(async () => {});
     expect(field.value).toBe('Edited on the token.');
-    expect(getCreature).not.toHaveBeenCalled();
+  });
+});
+
+describe('the stat block row', () => {
+  it('asks before it takes the stat block off the token', async () => {
+    render(<NpcQuickEditor token={goblin} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'More for the stat block' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove stat block' }));
+    expect(updateToken).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    await waitFor(() => expect(updateToken.mock.calls[0]?.[3]).toEqual({ statBlock: null }));
+  });
+
+  it('names the linked creature and the challenge rating', async () => {
+    getCreature.mockResolvedValue({ id: 'creature-1', name: 'Goblin Boss', statBlock });
+    render(<NpcQuickEditor token={{ ...goblin, creatureTemplateId: 'creature-1', statBlock: { ...statBlock, challengeRating: '1' } }} campaignId="campaign-1" mapId="map-1" onClose={() => {}} onTokenUpdate={() => {}} />);
+    expect(await screen.findByText('Goblin Boss')).toBeInTheDocument();
+    expect(screen.getByText('CR 1')).toBeInTheDocument();
   });
 });

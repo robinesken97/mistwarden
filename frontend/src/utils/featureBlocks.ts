@@ -27,6 +27,7 @@ import {
   riderDamage,
   setPoolRemaining,
   slotEditionOf,
+  srdRider,
   spendFromPool,
   type DamageRider,
   type DieDo,
@@ -36,7 +37,8 @@ import {
   type RiderDamage,
 } from '@/utils/rules/fifthEdition';
 import { castLevels, sheetAfterCast, spendSlot, type SlotPool } from '@/utils/sheetMechanics';
-import { dieChoices, dieChoiceText } from '@/utils/rules/effects/dice';
+import { dieChoices, dieChoiceText, rerollText } from '@/utils/rules/effects/dice';
+import { holds, sheetTags } from '@/utils/rules/effects/evaluate';
 import { FORETOLD_D20 } from '@/utils/foretold';
 import { rollKindLabel } from '@/utils/rollKinds';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
@@ -182,7 +184,7 @@ export function dieRows(sheet: Sheet, kind: RerollRollKind | null, expression: s
   const plainD20 = FORETOLD_D20.test(expression.trim());
   const actions = dieChoices(sheet, kind, 'own').flatMap((c): DieRow[] => {
     if (c.problem || (c.action.do === 'set20' && !plainD20) || (c.action.do === 'reroll' && extraD20Expression(expression) === null)) return [];
-    const text = c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? 'Roll the d20 again' : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
+    const text = c.action.do === 'set20' ? 'The d20 counts as 20' : c.action.do === 'reroll' ? rerollText(c.action) : `${c.action.do === 'add' ? 'Add' : 'Subtract'} d${c.sides}`;
     return [{ key: `die-${c.index}`, label: `${text} (${c.name}${left(c.left)})`, use: { type: 'die', index: c.index, name: c.name, do: c.action.do, sides: c.sides } }];
   });
   const granted = heldGrantedDice(sheet).filter((d) => grantedDieFits(d, kind)).map((d): DieRow => ({
@@ -225,10 +227,13 @@ export interface RiderOption extends Placed {
  * features already added this turn (the menu keeps that), and `targetType`
  * the target's creature type where it is known. A rider that spends a slot is
  * worked out at its lowest slot with one left; with none left it shows why.
+ * One whose sheet tags do not hold (Rage in heavy armor) is not offered.
  */
 export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: readonly string[]; targetType?: string } = {}): RiderOption[] {
-  return collectSheetFeatures(sheet).flatMap((f: FeatureEntry, index) => {
-    if (!f.rider) return [];
+  const tags = sheetTags(sheet);
+  return collectSheetFeatures(sheet).flatMap(({ rider: stored, ...feature }: FeatureEntry, index) => {
+    const f = { ...feature, rider: stored && srdRider(feature.name, stored) };
+    if (!f.rider || !holds(f.rider.when, tags)) return [];
     // Pact slots count at their level, as a cast spends them.
     const slotLevels = f.rider.slot ? castLevels(sheet, f.rider.slot.fromLevel).filter((l) => l.left > 0).map((l) => l.level) : [];
     const slotLevel = slotLevels[0];
@@ -238,6 +243,15 @@ export function damageRiderOptions(sheet: Sheet, options: { usedThisTurn?: reado
     const usedThisTurn = f.rider.oncePer === 'turn' && (options.usedThisTurn ?? []).includes(f.name);
     return [{ index, name: f.name, rider: f.rider, ...(slotLevel !== undefined && { slotLevel }), slotLevels, damage, usedThisTurn }];
   });
+}
+
+/**
+ * An attack's picks with the riders that are on from the start (`always`: Improved Divine Smite) added, for `options` its
+ * attack allows. A pick by hand, one taken off included, stands; the same list where nothing is added.
+ */
+export function alwaysPicks<P extends { name: string; id: string }>(picks: P[], options: ReadonlyArray<Pick<RiderOption, 'name' | 'rider'>>): P[] {
+  const added = options.filter((o) => o.rider.always && !picks.some((p) => p.name === o.name)).map((o) => ({ name: o.name, id: `always:${o.name}` }) as P);
+  return added.length ? [...picks, ...added] : picks;
 }
 
 /**

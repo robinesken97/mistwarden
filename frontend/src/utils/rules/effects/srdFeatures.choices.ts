@@ -19,7 +19,7 @@ import type { FeatureMapping } from './srdFeatures';
 const named = (...names: string[]): ChoiceOption[] => names.map((name) => ({ name }));
 const effect = (name: string, ...modifiers: Modifier[]): Effect[] => [{ name, source: { kind: 'feature', name }, modifiers }];
 /** "You can cast <spell> ... at will, without expending a spell slot." Declared (model.ts `spell`); not evaluated yet. */
-const atWill = (name: string, spell: string): FeatureMapping => ({ effects: effect(name, { kind: 'spell', spell, noSlot: true }) });
+const atWill = (name: string, spell: string): FeatureMapping => ({ effects: effect(name, { kind: 'spell', spell, noSlot: true, class: 'Warlock' }) });
 /** "You can cast <spell> once using a warlock spell slot. You can't do so again until you finish a long rest." */
 const oncePerLongRest: FeatureMapping = { uses: { max: 1, recharge: 'long' } };
 
@@ -135,8 +135,8 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:eldritch sight': atWill('Eldritch Sight', 'Detect Magic'),
   'class:*:fiendish vigor': atWill('Fiendish Vigor', 'False Life'),
   // Lifedrinker: "extra necrotic damage equal to your Charisma modifier (minimum 1)" with the pact weapon: offered on a damage roll.
-  // shortcut: the minimum of 1 is not held (a modifier of 0 or less adds nothing), and the roll menu cannot tell the pact weapon apart.
-  'class:*:lifedrinker': { rider: { bonus: { ability: 'cha' }, type: 'necrotic' } },
+  // shortcut: the roll menu cannot tell the pact weapon apart.
+  'class:*:lifedrinker': { rider: { bonus: { ability: 'cha', min: 1 }, type: 'necrotic' } },
   'class:*:mask of many faces': atWill('Mask of Many Faces', 'Disguise Self'),
   'class:*:master of myriad forms': atWill('Master of Myriad Forms', 'Alter Self'),
   'class:*:minions of chaos': oncePerLongRest,
@@ -152,7 +152,7 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   'class:*:visions of distant realms': atWill('Visions of Distant Realms', 'Arcane Eye'),
   'class:*:whispers of the grave': atWill('Whispers of the Grave', 'Speak with Dead'),
   // Pact of the Chain: "You learn the find familiar spell and can cast it as a ritual" (a ritual takes no slot). Declared, as atWill's.
-  'class:*:pact of the chain': { effects: effect('Pact of the Chain', { kind: 'spell', spell: 'Find Familiar', noSlot: true }) },
+  'class:*:pact of the chain': { effects: effect('Pact of the Chain', { kind: 'spell', spell: 'Find Familiar', noSlot: true, class: 'Warlock' }) },
   // Pact of the Tome: "choose three cantrips from any class's spell list": the level-up's spell step reads `learn`.
   'class:*:pact of the tome': { learn: { pick: { count: 3, level: 0 } } },
 };

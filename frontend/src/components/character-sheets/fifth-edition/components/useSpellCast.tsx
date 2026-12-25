@@ -22,9 +22,10 @@ import { WINDOW_ACTIONS } from '@/components/ui/Modal';
 import { usePending } from '@/hooks/usePending';
 import { levelName, castLevels, type SlotAutomation, concentrationOnCast, spendsOnCast, unproficientArmor, remainingSlots } from '@/utils/sheetMechanics';
 import { spellcastingAbilityKey, spellcastingAbilityModifier, type BreakdownTerm } from '@/utils/rules/fifthEdition';
+import { spellClass, withSpellAbility } from '@/utils/rules/spellAbility';
 import { higherLevelsText, readTargetBase, readTargetScaling, withoutHigherLevels } from '@/utils/spells';
 import { damagePurpose, healPurpose } from '@/utils/rollPurposes';
-import { NO_DAMAGE_ON_CAST, damageAddsUp, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
+import { noDamageOnCast, damageAddsUp, damageParts, readHigherLevel, spellDamage, spellHealing, type DamagePart } from '@/utils/spellDice';
 import { spellHeal, type SpellHeal } from '@/utils/spellHeal';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import {
@@ -223,7 +224,7 @@ export const typedPart = (part: Pick<DamagePart, 'expression' | 'type'>): Damage
 
 /** A spell's damage with the sheet's spell modifiers in it (Empowered Evocation, Elemental Affinity); each part names what it was given. */
 export function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellSummary | null, level: number, sheet: FifthEditionCharacterData | undefined, mods: readonly SourcedModifier[]) {
-  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes, name: spell.name });
+  return withSpellDamageMods(parts, sheet, mods, { level, school: linked?.school ?? spell.school, classes: linked?.classes, class: spellClass(sheet, spell, linked?.classes), name: spell.name });
 }
 
 /**
@@ -231,12 +232,16 @@ export function modifiedDamage(parts: DamagePart[], spell: Spell, linked: SpellS
  * level, targets per level read from the higher-level text), else that text whole, else "no extra effect". Null where the text is not
  * known (still loading, or withheld from this viewer) or for a cantrip, whose growth is its own line.
  */
-export function upcastWords(level: number, linked: Pick<SpellSummary, 'higherLevel' | 'projectilesPerSlot' | 'damage' | 'healing'> | null, higherText: string | null | undefined): string | null {
+export function upcastWords(level: number, linked: Pick<SpellSummary, 'higherLevel' | 'projectilesPerSlot' | 'damage' | 'healing' | 'scaledDamage'> | null, higherText: string | null | undefined): string | null {
   if (level < 1 || !linked) return null;
   const above = `above ${levelName(level).replace(' level', '')}`;
   const step = readHigherLevel(linked.higherLevel);
   if (step?.kind === 'slot') {
-    const what = linked.healing ? ' healing' : (/^\s*\d*d\d+(?:[+-]\d+)?\s+([a-z]+)/i.exec(linked.damage ?? '')?.[1] ?? '').replace(/^(.)/, ' $1').toLowerCase();
+    // The type of the entry that grows; none where all of several types do.
+    const parts = damageParts(linked.damage);
+    const types = new Set((linked.scaledDamage === 'all' ? parts : parts.filter((p) => linked.scaledDamage?.split(', ').includes(p.type)).slice(0, 1)).map((p) => p.type));
+    const type = types.size > 1 ? '' : [...types][0] ?? parts[0]?.type ?? '';
+    const what = linked.healing ? ' healing' : type.replace(/^(.)/, ' $1').toLowerCase();
     return `+${step.dice}${what} per ${step.every === 2 ? 'two levels' : 'level'} ${above}`;
   }
   if (linked.projectilesPerSlot) return `+${linked.projectilesPerSlot} ${linked.projectilesPerSlot === 1 ? 'projectile' : 'projectiles'} per level ${above}`;
@@ -320,13 +325,15 @@ export const upcastParsed = (linked: SpellSummary | null) => readHigherLevel(lin
  * `upcast` what a higher slot adds, `offReason` why Cast is off for want of a slot. `single`, where several rows share one window (a weapon's Cast rows): this row's is open only
  * while it is `mine`, and opening it takes it with `claim`. `open`: the row's details show too, which read the Upcast line.
  */
-export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live, held, mods, castBlock, characterLevel, campaignId, open = false, onRollDamage, single, unprepared = false }: {
+export function useSpellCast({ spell, linked, innate, spellcasting, sheet: stored, live, held, mods, castBlock, characterLevel, campaignId, open = false, onRollDamage, single, unprepared = false }: {
   spell: Spell; linked: SpellSummary | null; innate?: InnateSpell; spellcasting: Spellcasting; sheet?: FifthEditionCharacterData; live?: SheetLive; held: FifthEditionConcentration | null;
   mods: readonly SourcedModifier[]; castBlock: CastBlock | null; characterLevel: number; campaignId?: string | null; open?: boolean; onRollDamage?: SheetRollHandler;
   single?: { mine: boolean; claim: () => void };
   /** A spell the character has not prepared: never cast on the first press, the menu says so. */
   unprepared?: boolean;
 }) {
+  // The sheet as it casts this spell: with the ability of the spell's own class.
+  const sheet = stored && withSpellAbility(stored, spell, linked?.classes);
   const [flow, setFlow] = useState<Flow | null>(null);
   const [metamagic, setMetamagic] = useState<Metamagic[]>([]);
   const [overchannel, setOverchannel] = useState(false);
@@ -389,7 +396,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
   // What the menu and the window show for a level: the heal, and the damage the spell does at it with the sheet's spell modifiers.
   const preview = (slotLevel: number | null): CastPreview => ({
     heal: healAt(slotLevel),
-    damage: linked?.damage ? modifiedDamage(spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel, characterLevel }), spell, linked, slotLevel ?? spell.level, sheet, mods)
+    damage: linked?.damage ? modifiedDamage(spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: spell.level, slotLevel, characterLevel }), spell, linked, slotLevel ?? spell.level, sheet, mods)
       .map((part) => ({ expression: part.expression, type: part.type, purpose: damagePurpose(spell.name, [...(slotLevel !== null ? [levelName(slotLevel)] : []), ...part.terms.map(spellTermText)].join(', ') || undefined) })) : [],
   });
   // The cast as the sheet is asked for it: a higher slot rolls the damage it grows to; a concentration spell carries what to concentrate on.
@@ -401,13 +408,13 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     // Extended Spell: the concentration held lasts twice as long (castingOptions.ts extendedDuration).
     const lasts = metamagic.includes('Extended Spell') ? extendedDuration(duration) ?? duration : duration;
     // Overchannel rolls the damage with the cast (at its most), at the spell's own level too.
-    const entries = at !== null && (at > spell.level || overchannel) && linked?.damage && !NO_DAMAGE_ON_CAST.has(linked.name)
-      ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, spellLevel: spell.level, slotLevel: at, characterLevel }) : [];
+    const entries = at !== null && (at > spell.level || overchannel) && linked?.damage && !noDamageOnCast(linked.name, linked.noCastDamage)
+      ? spellDamage({ damage: linked.damage, higherLevel: linked.higherLevel, scaledDamage: linked.scaledDamage, spellLevel: spell.level, slotLevel: at, characterLevel }) : [];
     // Entries that add up are one roll, a typed part each (as combatRequests sends them); else they are alternatives and the first rolls.
-    const raised = damageAddsUp(spell.name) ? entries : entries.slice(0, 1);
+    const raised = damageAddsUp(spell.name, linked?.damageAddsUp) ? entries : entries.slice(0, 1);
     const grown = raised.length ? modifiedDamage(raised, spell, linked, at!, sheet, mods) : null;
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the cast window.
-    const healed = live?.slotsOnCast === 'auto' ? healAt(at) : null;
+    const healed = live?.slotsOnCast === 'auto' && !(linked && noDamageOnCast(linked.name, linked.noCastDamage)) ? healAt(at) : null;
     return {
       name: spell.name, spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
       // Quickened Spell makes it a bonus action; a ritual takes 10 minutes more, no action of the turn.
@@ -512,7 +519,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
     if (rises && upcast === 'no extra effect') return { text: <span className="text-ink-muted">same effect</span> };
     const shown = preview(level);
     // Damage that is no part of casting it (Dimension Door's mishap) is not what a slot does.
-    const damage = linked && NO_DAMAGE_ON_CAST.has(linked.name) ? [] : shown.damage;
+    const damage = linked && noDamageOnCast(linked.name, linked.noCastDamage) ? [] : shown.damage;
     const symbol = (type: string) => { const known = readDamageType(type); return known && <DamageTypeIcon type={known} size={14} named />; };
     if (linked?.projectiles) {
       const count = linked.projectiles + (linked.projectilesPerSlot ?? 0) * (level - spell.level);
@@ -520,14 +527,14 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
       return part ? { after: symbol(part.type), text: <>{count} × {dice(part.expression)}</> } : { text: `${count} projectiles` };
     }
     // A higher-level paragraph the app cannot reduce to dice or targets says it itself.
-    if (rises && upcast && !upcast.startsWith('+')) return { text: upcast.length <= SHORT_TEXT ? upcast : 'more in its details' };
+    if (rises && upcast && !upcast.startsWith('+') && readHigherLevel(linked?.higherLevel)?.kind !== 'steps') return { text: upcast.length <= SHORT_TEXT ? upcast : 'more in its details' };
     if (shown.heal) return { after: <Heart role="img" aria-label="Healing" className="size-3.5 text-success-ink" strokeWidth={1.8} />, text: dice(shown.heal.plain) };
     if (damage.length === 1) return { after: symbol(damage[0].type), text: dice(damage[0].expression) };
     // Several damages: each with its symbol behind its own dice.
     if (damage.length) {
       const groups = damage.map((part) => ({ expression: rollHeadline(part.expression), type: part.type }));
       const term = (of: typeof groups) => <DiceTerm groups={of} size={14} tap={false} />;
-      return { text: damageAddsUp(spell.name) ? term(groups) : <PartsLine spoken className="text-sm" parts={groups.map((group) => term([group]))} /> };
+      return { text: damageAddsUp(spell.name, linked?.damageAddsUp) ? term(groups) : <PartsLine spoken className="text-sm" parts={groups.map((group) => term([group]))} /> };
     }
     if (targets) {
       const count = targets.base + targets.per * (level - spell.level);
@@ -634,5 +641,5 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet, live,
       )}
     </>
   );
-  return { button, panel, focusHeld, upcast, preview, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
+  return { button, panel, focusHeld, upcast, preview, /** The sheet with the spell's own casting ability: its save DC and attack are read from it. */ castSheet: sheet, /** Why Cast is off for want of a slot, to say in the row's opened part. */ offReason: live && noSlot ? 'No spell slot left.' : null };
 }

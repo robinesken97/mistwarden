@@ -64,6 +64,8 @@ interface TableChromeState {
   libraryClose: { back: string } | 'fold' | null;
   /** The Party tab is on screen. Off it, it lives on (tableHosts.tsx), but a number typed there and never applied goes. */
   partyShown: boolean;
+  /** Counts the presses on a phone's bottom tabs: the token editor, which lies over them, closes on one. */
+  tabPresses: number;
 }
 
 /**
@@ -107,6 +109,7 @@ export const useTableChrome = create<TableChromeState>(() => ({
   rail: 0,
   libraryClose: null,
   partyShown: true,
+  tabPresses: 0,
   ...storedLibrary(),
 }));
 
