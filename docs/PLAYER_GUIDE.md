@@ -564,6 +564,8 @@ When you're done, click **End turn** under the turn banner and the focus moves t
 
 If your DM marked your character **surprised** when the fight started, you can't move or act on your first turn and can't take reactions until it ends; just click **End turn**.
 
+**Gear on others.** Open a healer's kit or an antitoxin in your sheet's Inventory and press **Use on** to pick whom it is for. For a creature that is not yours, select it on the map first. **Coat a weapon** puts basic poison on a weapon or ammunition you carry. Mistwarden counts the use. To find out what an item is, choose **Ask DM** in its **...**.
+
 **Cards.** When the DM asks your character for a check or a saving throw, a card comes up: press **Roll**. At a table with real dice you can type the d20 instead. The card names the DC only if the DM shows it. When something lets you react, the card lists what you can do: pick one, choose the slot for a spell, and press **Use**, or **Skip**.
 
 *Screenshot pending — Your name highlighted in the initiative order.*

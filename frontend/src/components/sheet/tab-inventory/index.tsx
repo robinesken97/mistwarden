@@ -4,13 +4,14 @@
  * (nacht/skizzen/bogen-offen, "3 inventory"). A row opens to its facts, its place, its actions and its source.
  * What each control does is the old sheet's (InventoryList.tsx, EquipmentPlaces.tsx), through the same `live`.
  * "Add item" ends Carried; a row's menu ("..." on the opened row, right click, long press, the context menu key) edits or
- * removes it (ItemWindows.tsx).
+ * removes it (ItemWindows.tsx). An opened row shows at most three buttons, the others stand in that menu.
+ * At a campaign's table a row also has what only the server does (gear.tsx) and, for the DM, what its player does not know (secrets.tsx).
  */
 
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type FC, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Coins, FlameKindling, Hand, Hash, Heart, Plus, ShieldHalf, Sparkles, Sword, Weight } from 'lucide-react';
+import { Coins, FlameKindling, Hand, Hash, Heart, Plus, ShieldHalf, Skull, Sparkles, Sword, Weight } from 'lucide-react';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency } from '@/types/game-systems';
 import type { ItemSummary } from '@/types/items';
 import { pickConflict, type SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
@@ -52,12 +53,21 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { statTerms } from '@/utils/rules/effects';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax } from '@/utils/rules/fifthEdition';
 import { carriedWeight, tableRulesOf } from '@/utils/rules/tableRules';
-import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, type ItemSpell } from '@/utils/rules/itemUse';
+import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, usedGearOf, type ItemSpell } from '@/utils/rules/itemUse';
 import { chargesHint, chargeSpendChoice, seenRow, weaponMarksOf, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import { useTabFoot } from '../SheetFrame';
 import type { TabProps } from '../types';
+import { useOptionalCampaign } from '@/contexts/CampaignContext';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
+import { useToast } from '@/contexts/ToastContext';
+import type { socketClient } from '@/services/socket';
+import { CampaignRole, type Campaign } from '@/types';
+import type { CurseRef, ItemCurse, ItemSecretEntry, RowRef } from '@/types/itemSecrets';
+import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+import { GearPanel, useTableItems } from './gear';
+import { CurseWindow, entryName, hiddenCurse, IdentifyWindow, LostItems, SecretNotes, ShownCurse, useItemSecrets, useSecretChange } from './secrets';
 import { AddItemRow, ItemLibrary, ItemWindow } from './ItemWindows';
 import { chargesLeft, footKinds, groupRows, placeFact, pounds, quantityInRow, rowParts, rowWeight, spotsOf, takeOffCost, weaponOf, type GroupId, type Spot } from './model';
 import '@/styles/note-markdown.css';
@@ -78,8 +88,16 @@ const UNDER_PRESS = 'pointer-fine:-my-1.5 pointer-fine:[&_[role=combobox]]:h-8!'
 /** The same for the line's end only, where it ends the opened row. */
 const INK_END = 'last:mb-[calc((1cap-2.75rem)/2)] pointer-fine:last:[&_[role=combobox]]:h-8!';
 
+/** The buttons an opened row shows; the others stand behind its "...". */
+const BUTTONS_SHOWN = 3;
+/** One thing to do with a row: a button of its own, or a line of its menu. */
+interface RowAct { id: string; word: string; /** The whole of it, for a screen reader and the menu. */ label: string; run: () => void; disabled?: boolean; loading?: boolean; /** A mark that is on or off. */ on?: boolean; /** It asks something in the opened row. */ asks?: boolean }
+
+/** What the DM is asked before it is done. */
+interface SecretQuestion { title: string; message: string; confirm: string; work: () => Promise<void>; said: string }
+
 /** What "Use" does on a row. `off`: no charge left. */
-interface Press { label: string; verb: 'Drink' | 'Use'; off?: boolean; press: () => void }
+interface Press { label: string; verb: 'Drink' | 'Use'; off?: boolean; asks?: boolean; press: () => void }
 
 /** A healing item's dice carry the sketch's green heart (rules §5 "Dice terms"). */
 function partNodes(row: InventoryItem, parts: MetaPart[]): ReactNode[] {
@@ -189,7 +207,20 @@ function CarriedHead({ weight, sort, showWeight, onSort }: { weight: ReactNode; 
   );
 }
 
-const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }> = ({ data, roll, live, core, openRow, props, inventory, linked }) => {
+/** What a campaign's table adds to the rows (AtTable below); absent on a character's own page and without a campaign. */
+interface TableKit {
+  campaignId: string;
+  isDm: boolean;
+  /** The player's own characters; null for the DM. */
+  own: ReadonlySet<string> | null;
+  gear: ReturnType<typeof useTableItems>;
+  secrets: ReturnType<typeof useItemSecrets>;
+  secretBusy: boolean;
+  /** One change of the DM's, `said` once the server made it. */
+  changeSecret: (work: () => Promise<void>, said: string) => void;
+}
+
+const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; kit?: TableKit }> = ({ data, roll, live, core, openRow, props, inventory, linked, kit }) => {
   const campaignId = props.character.campaignId ?? null;
   const showWeight = props.trackEncumbrance ?? true;
   const areaCampaign = useContext(SpellAreaCampaign);
@@ -201,7 +232,12 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const [askingPlace, setAskingPlace] = useState<{ index: number; spot: Spot } | null>(null);
   const [askingUse, setAskingUse] = useState<{ index: number; was: string } | null>(null);
   const [askingCast, setAskingCast] = useState<{ index: number; was: string; spell: ItemSpell } | null>(null);
+  const [askingGear, setAskingGear] = useState<{ index: number; was: string } | null>(null);
   const placeBar = useRef<HTMLDivElement>(null);
+  const dm = kit?.isDm ? kit : undefined;
+  const [identifying, setIdentifying] = useState<{ entry: ItemSecretEntry; row: RowRef | null } | null>(null);
+  const [cursing, setCursing] = useState<{ name: string; target: CurseRef; start: ItemCurse | null; shown: boolean } | null>(null);
+  const [question, setQuestion] = useState<SecretQuestion | null>(null);
   useEffect(() => { if (askingPlace) placeBar.current?.focus({ preventScroll: true }); }, [askingPlace]);
   // The row a question was asked on takes the focus back once it is answered, and again if the answer moves it.
   const back = useRef<{ name: string; from: InventoryItem[] | null } | null>(null);
@@ -274,6 +310,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const row = inventory[index];
     const link = linked[index];
     const name = row.name;
+    // At a table the server uses these on somebody and counts it: a second count here would take two.
+    if (kit && usedGearOf(row)) return [];
     const charges = readFeatureUses(row.charges);
     const quantity = row.quantity ?? 1;
     const ammo = live.items && (ammoKindOf(row) || (row.ammoSpent ?? 0) > 0);
@@ -292,6 +330,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     if ((row.useRoll && row.useRollPerCharge) || (live.items?.table && itemSpellsOf(row)?.spells.length && !row.useRoll)) return presses;
     return [...presses, {
       ...use,
+      asks: chargeSpendChoice(live.ammoCharges ?? 'auto') === 'ask',
       press: () => {
         // The ammunition and charges rule, as the Spend charges die follows it: auto spends, suggest asks, by hand only rolls.
         const choice = chargeSpendChoice(live.ammoCharges ?? 'auto');
@@ -300,6 +339,76 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       },
     }];
   };
+
+  /** Everything a press does with the row, the first ones as its buttons. The DM's come first: they are what the DM opened it for. */
+  const actsOf = (index: number): RowAct[] => {
+    if (!live) return [];
+    const row = inventory[index];
+    const link = linked[index] ?? null;
+    const { name } = row;
+    const quantity = row.quantity ?? 1;
+    const items = live.items;
+    const table = items?.table;
+    const spent = row.ammoSpent ?? 0;
+    const ammo = items && (ammoKindOf(row) || spent > 0);
+    const attack = attackOf(name);
+    const shownName = itemDisplayName(name);
+    const at: RowRef = { inventoryIndex: index, expectedName: name };
+    const acts: RowAct[] = [];
+    if (dm) {
+      const { secretBusy } = dm;
+      for (const entry of dm.secrets.of(index)) {
+        if (entry.kind === 'unidentified') acts.push({ id: `identify ${entry.id}`, word: 'Identify', label: `Identify ${entryName(entry)}`, run: () => setIdentifying({ entry, row: at }) });
+        if (hiddenCurse(entry) && !row.curse) acts.push({ id: `reveal ${entry.id}`, word: 'Reveal', label: `Reveal the curse of ${entryName(entry)}`, disabled: secretBusy, run: () => setQuestion({
+          title: 'Reveal the curse', message: `The player reads the curse of ${shownName} on the sheet from now on.`, confirm: 'Reveal', said: `The curse of ${shownName} is revealed.`,
+          work: () => api.revealItemCurse(dm.campaignId, props.character.id, entry.id, at) }) });
+      }
+      if (row.curse && !row.curse.lifted) acts.push({ id: 'lift', word: 'Lift', label: `Lift the curse of ${shownName}`, disabled: secretBusy, run: () => setQuestion({
+        title: 'Lift the curse', message: `The attunement to ${shownName} ends and it can be given up. The curse stays with the item.`, confirm: 'Lift', said: `The curse of ${shownName} is lifted.`,
+        work: () => api.liftItemCurse(dm.campaignId, props.character.id, at) }) });
+    }
+    for (const p of pressesOf(index)) acts.push({ id: p.label, word: p.verb, label: p.label, disabled: p.off, asks: p.asks, run: p.press });
+    const used = kit && quantity >= 1 ? usedGearOf(row) : null;
+    if (used) acts.push({ id: 'use-on', word: used === 'basicPoison' ? 'Coat a weapon' : 'Use on', label: used === 'basicPoison' ? `Coat a weapon with ${shownName}` : `Use ${shownName} on someone`, disabled: kit!.gear.busy, asks: true, run: () => {
+      setAskingGear({ index, was: JSON.stringify(row) });
+    } });
+    if (quantity >= 1 && scrollSpellOf(row) && table) acts.push({ id: 'read', word: 'Read', label: `Read ${name}`, loading: items!.busy === `read ${index}`, disabled: !!items!.busy, run: () => table.read(index, name) });
+    if (ammo) acts.push({ id: 'spend', word: 'Spend', label: `Spend one of ${name}`, disabled: quantity < 1, run: () => items!.fire(index, name) });
+    if (ammo && table) acts.push({ id: 'recover', word: 'Recover', label: `Recover ${name}`, loading: items!.busy === 'recover' && !!spent, disabled: !spent || !!table.noSearch || !!items!.busy, run: () => table.recover() });
+    if (onAttack && attack && row.equipped) acts.push({ id: 'attack', word: 'Attack', label: `Attack with ${name}`, run: () => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name)) });
+    if (live.markWeapon) for (const mark of weaponMarksOf(data)) if (canCarryMark(row, link, mark)) acts.push({ id: mark, word: MARK_NAMES[mark], label: `${MARK_NAMES[mark]}: ${name}`, on: !!row[mark], run: () => live.markWeapon!(index, name, mark, !row[mark]) });
+    if (row.attuned) acts.push({ id: 'unattune', word: 'Unattune', label: `Unattune ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); } });
+    if (row.requiresAttunement && !row.attuned) acts.push({ id: 'attune', word: 'Attune', label: `Attune to ${name}`, run: () => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); } });
+    return acts;
+  };
+
+  /** What stands in a row's menu alone. The owner may ask about any item: that one can be asked about tells nothing of it. */
+  const menuActsOf = (index: number): MenuItem[] => {
+    const row = inventory[index];
+    const shownName = itemDisplayName(row.name);
+    const at: RowRef = { inventoryIndex: index, expectedName: row.name };
+    if (!kit) return [];
+    if (!dm) return [{ kind: 'command', id: 'ask', label: `Ask ${CAMPAIGN_ROLE_SHORT[CampaignRole.GM]}`, disabled: kit.gear.busy, run: () => void kit.gear.ask(index, row.name) }];
+    const characterId = props.character.id;
+    const entries = dm.secrets.of(index);
+    // Of several entries of one name each is changed by its own id; the server refuses to guess.
+    const curses: Array<{ target: CurseRef; start: ItemCurse | null; of: string }> = row.curse
+      ? [{ target: at, start: { text: row.curse.text, bindsAttunement: row.curse.bindsAttunement, bindsWearing: row.curse.bindsWearing, revealOn: 'dm' }, of: '' }]
+      : entries.length > 0 ? entries.map((e) => ({ target: { secretId: e.id }, start: hiddenCurse(e), of: entries.length > 1 ? ` of ${entryName(e)}` : '' })) : [{ target: at, start: null, of: '' }];
+    return [
+      ...curses.map(({ target, start, of }, i): MenuItem => ({ kind: 'command', id: `curse ${i}`, label: `${start ? 'Change curse' : 'Curse'}${of}`, run: () => setCursing({ name: shownName, target, start, shown: !!row.curse }) })),
+      ...curses.filter(({ start }) => start).map(({ target, of }, i): MenuItem => ({ kind: 'command', id: `uncurse ${i}`, label: `Remove curse${of}`, tone: 'danger', run: () => setQuestion({
+        title: 'Remove the curse', message: `${shownName} is cursed no more. This cannot be undone.`, confirm: 'Remove', said: `The curse of ${shownName} is removed.`,
+        work: () => api.removeItemCurse(dm.campaignId, characterId, target) }) })),
+      ...entries.filter((e) => e.kind === 'unidentified').map((e): MenuItem => ({ kind: 'command', id: `forget ${e.id}`, label: `Forget ${entryName(e)}`, tone: 'danger', run: () => askForget(e) })),
+    ];
+  };
+  const askForget = (entry: ItemSecretEntry) => setQuestion({
+    title: 'Forget the item', confirm: 'Forget', said: `${entryName(entry)} is forgotten.`,
+    message: entry.kind === 'curse' ? `The hidden curse of ${entryName(entry)} is forgotten. This cannot be undone.`
+      : `What ${itemDisplayName(entry.visibleName)} truly is, ${entryName(entry)}, is forgotten. The sheet stays as the player knows it. This cannot be undone.`,
+    work: () => api.forgetItemSecret(dm!.campaignId, props.character.id, entry.id),
+  });
 
   /** Whether a closed row shows its quantity at its end; where it does not, the opened row does. An attuned row never. */
   const counts = (group: GroupId, index: number) => group !== 'attuned'
@@ -376,23 +485,16 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     const spells = table ? itemSpellsOf(row)?.spells.filter((spell) => !(scales && spell.perCharge)) ?? [] : [];
     const max = chargesOf(row);
     const left = max ? max.max - max.used : 0;
-    const attack = attackOf(name);
     const { spots, current } = spotsOf(inventory, index, linked, attacks);
-    const presses = pressesOf(index);
     // A row whose item changed since the question was asked shows its buttons again.
     const usesAsk = askingUse?.index === index && askingUse.was === JSON.stringify(row);
+    const gearAsk = !!kit && askingGear?.index === index && askingGear.was === JSON.stringify(row);
     const castAsk = askingCast?.index === index && askingCast.was === JSON.stringify(row) ? askingCast.spell : null;
-    const buttons: ReactNode[] = presses.map((p) => (
-      <Button key={p.label} variant="soft" disabled={p.off} aria-label={p.label} onClick={p.press}>{p.verb}</Button>
+    const acts = actsOf(index);
+    // Without the row's menu (a sheet whose rows are not changed) every button stands here.
+    const buttons: ReactNode[] = (canChange ? acts.slice(0, BUTTONS_SHOWN) : acts).map((a) => (
+      <Button key={a.id} variant={a.on ? 'primary' : 'soft'} aria-pressed={a.on} aria-label={a.label} disabled={a.disabled} loading={a.loading} onClick={a.run}>{a.word}</Button>
     ));
-    if (scroll && table) buttons.push(<Button key="read" variant="soft" loading={items!.busy === `read ${index}`} disabled={!!items!.busy} aria-label={`Read ${name}`} onClick={() => table.read(index, name)}>Read</Button>);
-    if (ammo) buttons.push(<Button key="spend" variant="soft" disabled={quantity < 1} aria-label={`Spend one of ${name}`} onClick={() => items!.fire(index, name)}>Spend</Button>);
-    if (ammo && table) buttons.push(<Button key="recover" variant="soft" loading={items!.busy === 'recover' && !!spent} disabled={!spent || !!table.noSearch || !!items!.busy} aria-label={`Recover ${name}`} onClick={() => table.recover()}>Recover</Button>);
-    if (onAttack && attack && row.equipped) buttons.push(<Button key="attack" variant="soft" aria-label={`Attack with ${name}`} onClick={() => onAttack(`1d20${attack.attackBonus >= 0 ? '+' : ''}${attack.attackBonus}`, attackPurpose(attack.name))}>Attack</Button>);
-    if (live?.markWeapon) for (const mark of weaponMarksOf(data)) if (canCarryMark(row, link, mark)) buttons.push(
-      <Button key={mark} variant={row[mark] ? 'primary' : 'soft'} aria-pressed={!!row[mark]} aria-label={`${MARK_NAMES[mark]}: ${name}`} onClick={() => live.markWeapon!(index, name, mark, !row[mark])}>{MARK_NAMES[mark]}</Button>);
-    if (live && row.attuned) buttons.push(<Button key="unattune" variant="soft" aria-label={`Unattune ${name}`} onClick={() => { answered(name, true); live.pickEquipment('attuned', { index, name }, null); }}>Unattune</Button>);
-    if (live && row.requiresAttunement && !row.attuned) buttons.push(<Button key="attune" variant="soft" aria-label={`Attune to ${name}`} onClick={() => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); }}>Attune</Button>);
 
     const choose = (value: string) => {
       const picked = (opened.current?.spots ?? spots).find((s) => s.value === value);
@@ -411,8 +513,13 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         <SpendAsk key="ask-cast" count={castAsk.charges} without="Just cast" onBack={() => { answered(name); setAskingCast(null); }}
           onAnswer={(spend) => { answered(name, spend); setAskingCast(null); table!.cast(index, name, castAsk.name, spend); }} />
       ),
+      gearAsk && (
+        <GearPanel key="ask-gear" row={row} inventory={inventory} character={props.character} busy={kit.gear.busy} own={kit.own} suggest={chargeSpendChoice(live!.ammoCharges ?? 'auto') === 'ask'}
+          onBack={() => { answered(name); setAskingGear(null); }}
+          onUse={(how, onWhom) => void kit.gear.use(index, name, how, onWhom).then((taken) => { if (taken) { answered(name, true); setAskingGear(null); } })} />
+      ),
       // Over the quantity's tap area, which reaches up to it on touch.
-      buttons.length > 0 && !usesAsk && <div key="buttons" className="relative z-10 flex flex-wrap gap-2">{buttons}</div>,
+      buttons.length > 0 && !usesAsk && !gearAsk && <div key="buttons" className="relative z-10 flex flex-wrap gap-2">{buttons}</div>,
       spells.length > 0 && !castAsk && (
         <ul key="spells" aria-label={`Spells of ${name}`}>
           {spells.map((spell) => (
@@ -438,6 +545,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       </div>
     );
     const first = [
+      row.curse && <ShownCurse key="curse" curse={row.curse} />,
+      !!dm?.secrets.of(index).length && <div key="secrets" className="flex flex-col gap-3"><SecretNotes entries={dm.secrets.of(index)} /></div>,
       ...pressed,
       // The link's own box is lower than the words around it: the margin keeps its ink off what follows.
       live && charges && !scales && <div key="charges-hint" className="mb-1"><AutomationHint ruleKey="ammoCharges">{chargesHint(live.ammoCharges ?? 'auto')}</AutomationHint></div>,
@@ -511,8 +620,16 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
 
   const menuIndex = menu ? Number(menu.key.split(':')[1]) : -1;
   const menuRow = menuList.rows[menuIndex];
+  // Only while the row is the one the menu was opened on: what they do goes by the list as it is now.
+  const menuActs = menu && menuRow && inventory[menuIndex]?.name === menuRow.name ? [
+    ...actsOf(menuIndex).slice(BUTTONS_SHOWN).map((a): MenuItem => ({ kind: 'command', id: a.id, label: a.word, disabled: a.disabled || a.loading, checked: a.on, run: () => { if (a.asks && openRow.key !== menu.key) openRow.toggle(menu.key); a.run(); } })),
+    ...menuActsOf(menuIndex),
+  ] : [];
+  const isDanger = (item: MenuItem) => item.kind === 'command' && item.tone === 'danger';
   const menuItems: MenuItem[] = menu && menuRow ? [
+    ...menuActs.filter((item) => !isDanger(item)),
     { kind: 'command', id: 'edit', label: 'Edit', run: () => setEditing({ index: menuIndex, start: menuRow, seen: seenRow(menuList.rows, menuIndex) }) },
+    ...menuActs.filter(isDanger),
     { kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run: () => setRemoving({ index: menuIndex, name: menuRow.name, key: menu.key, seen: seenRow(menuList.rows, menuIndex) }) },
   ] : [];
 
@@ -531,6 +648,22 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
         <ItemWindow title="Edit item" done="Save" start={editing.start} campaignId={campaignId} onClose={() => setEditing(null)}
           onSave={(item) => (JSON.stringify(item) === JSON.stringify(editing.start) ? Promise.resolve(true) : live.changeItem!(editing.index, editing.start, item, editing.seen))} />
       )}
+      {dm && identifying && <IdentifyWindow {...identifying} campaignId={dm.campaignId} characterId={props.character.id} refetch={dm.secrets.refetch} onClose={() => setIdentifying(null)} />}
+      {dm && cursing && <CurseWindow {...cursing} campaignId={dm.campaignId} characterId={props.character.id} refetch={dm.secrets.refetch} onClose={() => setCursing(null)} />}
+      <ConfirmDialog
+        isOpen={!!dm && question !== null}
+        variant="quiet"
+        icon={question?.confirm === 'Reveal' || question?.confirm === 'Lift' ? Skull : undefined}
+        title={question?.title ?? ''}
+        message={question?.message ?? ''}
+        confirmLabel={question?.confirm}
+        onCancel={() => setQuestion(null)}
+        onConfirm={() => {
+          const { work, said } = question!;
+          setQuestion(null);
+          dm!.changeSecret(work, said);
+        }}
+      />
       <ConfirmDialog
         isOpen={removing !== null}
         variant="quiet"
@@ -659,6 +792,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
           )}
         </RowGroup>
       )}
+      {dm?.secrets.failed && <Hint role="alert" className="mt-4">The hidden notes on these items could not be read. Open the sheet again.</Hint>}
+      {dm && <LostItems entries={dm.secrets.lost} onIdentify={(entry) => setIdentifying({ entry, row: null })} onForget={askForget} />}
       <RowGroup as="div" title="Purse">
         <Purse currency={data.currency ?? { pp: 0, gp: 0, ep: 0, sp: 0, cp: 0 }} live={live} />
       </RowGroup>
@@ -668,11 +803,31 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   );
 };
 
+/** The rows with what the campaign's table does with them. Mounted at a table alone. */
+const AtTable: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[]; campaign: Campaign; isDm: boolean; socket: typeof socketClient }> = ({ campaign, isDm, socket, ...tab }) => {
+  const { character } = tab.props;
+  const { showToast } = useToast();
+  const gear = useTableItems(socket, character.id);
+  const secrets = useItemSecrets(isDm ? { campaignId: campaign.id, characterId: character.id } : null, socket, tab.inventory);
+  const { busy: secretBusy, change } = useSecretChange(secrets.refetch);
+  const own = isDm ? null : new Set((campaign.characters ?? []).filter((c) => c.userId === character.userId).map((c) => c.id));
+  return <Inventory {...tab} kit={{ campaignId: campaign.id, isDm, own, gear, secrets, secretBusy, changeSecret: (work, said) => void change(work, () => showToast(said, 'success')) }} />;
+};
+
+const NO_ITEMS: InventoryItem[] = [];
+
 const InventoryTab: FC<TabProps> = (tab) => {
-  const inventory = tab.data.inventory ?? [];
+  const inventory = tab.data.inventory ?? NO_ITEMS;
+  const { campaign, userRole } = useOptionalCampaign() ?? {};
+  const socket = useOptionalWebSocket()?.socket;
+  const { character } = tab.props;
+  // The DM's, or the owner's, whose controls the sheet has (`live`): a reader and a spectator get the rows alone.
+  const atTable = !!tab.live && !!socket && !!campaign && campaign.id === character.campaignId && (userRole === CampaignRole.GM || userRole === CampaignRole.PLAYER);
   return (
     <WithLinkedItems campaignId={tab.props.character.campaignId ?? null} rows={inventory}>
-      {(linked) => <Inventory {...tab} inventory={inventory} linked={linked} />}
+      {(linked) => (atTable
+        ? <AtTable {...tab} inventory={inventory} linked={linked} campaign={campaign} isDm={userRole === CampaignRole.GM} socket={socket} />
+        : <Inventory {...tab} inventory={inventory} linked={linked} />)}
     </WithLinkedItems>
   );
 };

@@ -1433,6 +1433,15 @@ The ring uses a gold band edged in black so it stays visible over any map image,
 
 Players who have the operating system's *reduce motion* setting turned on get the same ring without the pulse.
 
+### Unidentified and Cursed Items
+
+Open the character's sheet and its **Inventory** tab. A row whose item its player does not know carries a **DM only** note with the true name; players see none of it.
+
+- **Identify** puts the true item on the sheet. Say how it was identified, which words the chat line, and for a cursed item whether the player learns of the curse.
+- **Curse** in the row's **...** sets a curse: what it does, whether it holds the attunement or keeps the item on, and what makes it show itself. **Change curse** and **Remove curse** stand there afterwards.
+- **Reveal** shows a hidden curse on the sheet. **Lift** is for Remove Curse: the attunement ends and the item can be given up, the curse stays with it.
+- **Forget** drops what an item truly is and leaves the sheet as the player knows it. An item its player renamed, gave away or used up stands under **DM only, not on the sheet**, where you can still identify it as a new row.
+
 ### Cards the Table Asks You
 
 What waits for you comes up as a card over the map. The newest stands open, the older ones are one line each; press one to open it.

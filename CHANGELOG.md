@@ -32,6 +32,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The token's and the door's menu look like the app's other menus: a symbol before each entry, hairlines between groups, a check mark on what is on. The token menu is shorter: **Rotate**, **Size**, **Height**, **Move to Map**, **Players see** and **More** open submenus, and it offers **Apply effect**.
 - A saving throw's DC has the shield with the check before it wherever it shows; an ability check's DC keeps the target.
 
+### Added (items on the sheet at the table)
+- In the sheet's Inventory, a healer's kit and an antitoxin have **Use on** with a target, basic poison has **Coat a weapon**, and **Ask DM** in a row's "..." asks what an item is. The server counts the use.
+- The DM reads there what an unidentified item truly is and which curse its player does not know of, and can identify it, set, change, reveal, lift or remove a curse, and forget the entry. Players are sent none of it.
+- A curse that has shown itself is written on its row. An opened row shows at most three buttons, the others stand in its "...".
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
 
