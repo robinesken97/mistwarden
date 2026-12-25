@@ -73,7 +73,7 @@ const breakdown = z
 
 /** What an attack's damage roll is made of, as the request sends it and as a hit keeps it (CombatHit). */
 const attackDamage = z.object({ expression, parts: damageParts.optional(), weapon: z.boolean().optional() }).strict();
-const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional() }).strict();
+const weaponAttack = z.object({ range: whole(0, 10_000).nullable().optional(), properties: z.array(z.string().min(1).max(40)).max(20).optional(), ability: ability.optional(), twoHanded: z.boolean().optional(), thrown: z.boolean().optional() }).strict();
 
 /** What a cast is made from besides the sheet's prepared spells: none of these asks for a prepared one. */
 export const CAST_FROM = ['ritual', 'item', 'scroll', 'feature'] as const;

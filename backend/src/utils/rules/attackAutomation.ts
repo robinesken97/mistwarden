@@ -24,11 +24,11 @@
  */
 
 import { readFormHp } from '../characterHp';
-import { deriveAttacks } from './effects/attacks';
-import { collectModifiers } from './effects/evaluate';
+import { deriveAttacks, isHeavy, srdWeaponByName } from './effects/attacks';
+import { collectModifiers, type SourcedModifier } from './effects/evaluate';
 import type { Effect } from './effects/model';
-import { fifthEditionOtherSpeeds } from './fifthEdition';
-import { autoCritReason, targetContext, type AttackerWeapon, type ContextEffect, type ContextMap, type ContextToken } from './targetContext';
+import { fifthEditionOtherSpeeds, type RollModeReason } from './fifthEdition';
+import { autoCritReason, speciesSize, targetContext, type AttackerWeapon, type ContextEffect, type ContextMap, type ContextToken } from './targetContext';
 import { baseWeaponName } from './worldRules';
 
 /** A campaign automation rule's mode (the client's types/librarySources.ts AutomationMode). */
@@ -104,4 +104,23 @@ export function attackerWeapon(sheet: unknown, name: string, applied: readonly E
     // A form's speeds are its stat block's, which the sheet does not hold.
     swimSpeedFt: swim === 0 && readFormHp(data.hp?.form) ? null : swim,
   };
+}
+
+/** Why a Small creature has disadvantage with a heavy weapon (SRD 5.1, Heavy). It tells the creature's size: said to its roller and the DM, never in a roll's text. */
+export const HEAVY_FOR_SMALL = 'Heavy weapon for a Small creature';
+
+/**
+ * The disadvantage of the attack `name` of this sheet where a Small character makes it with a heavy weapon, or null. The
+ * weapon is the row's, worked out or stored, else the SRD's of that name. In a form the size is the form's, which the sheet
+ * does not hold: null.
+ */
+export function heavyReason(sheet: unknown, name: string, mods: readonly SourcedModifier[]): RollModeReason | null {
+  const data = (sheet ?? {}) as { race?: unknown; attacks?: unknown; hp?: { form?: unknown } | null };
+  if (speciesSize(data.race) !== 'Small' || readFormHp(data.hp?.form)) return null;
+  const key = name.trim().toLowerCase();
+  const rows = [...deriveAttacks(sheet, mods), ...(Array.isArray(data.attacks) ? data.attacks : [])] as Array<{ name?: unknown; properties?: unknown; spellAttack?: unknown } | null>;
+  const row = rows.find((r) => typeof r?.name === 'string' && r.name.trim().toLowerCase() === key);
+  if (row?.spellAttack) return null;
+  const properties = Array.isArray(row?.properties) && row.properties.length > 0 ? row.properties.filter((p): p is string => typeof p === 'string') : srdWeaponByName(name)?.properties;
+  return isHeavy(properties) ? { label: HEAVY_FOR_SMALL, effect: 'dis' } : null;
 }

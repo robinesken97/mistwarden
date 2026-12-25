@@ -215,6 +215,50 @@ describe('condition immunity', () => {
   });
 });
 
+describe('Sleep on a creature with Fey Ancestry', () => {
+  const fey = { featuresAndTraits: ['Fey Ancestry'], race: 'Elf' };
+  const said = 'Sleep: Immune to magical sleep (Fey Ancestry): the condition was not set';
+  const setTrait = async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => (t.id === 'gob' ? { ...t, controlledBy: pId, statBlock: { traits: [{ name: 'Fey Ancestry', description: '' }] } } : t))) } });
+  };
+  afterEach(async () => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson((map.tokens as Array<Record<string, unknown>>).map((t) => (t.id === 'gob' ? { ...t, controlledBy: null, statBlock: undefined } : t))) } });
+  });
+
+  it.each(['a character', 'a creature'])('sets no condition on %s, and the DM alone is told why', async (which) => {
+    if (which === 'a character') await setSheet(fey);
+    else await setTrait();
+    const toGm = collect<{ text: string }>(gm, 'effect.hook');
+    const toPlayer = collect<{ text: string }>(player, 'effect.hook');
+    const [id] = await apply([which === 'a character' ? { characterId: charA } : { tokenId: 'gob' }], srdSpellEffect('sleep'));
+    toGm.stop(); toPlayer.stop();
+    expect([(await sheetOf()).conditions, await tokenConditions('tokA'), await tokenConditions('gob')]).toEqual([[], [], []]);
+    expect((await prisma.activeEffect.findUniqueOrThrow({ where: { id } })).setConditions).toEqual([]);
+    expect(toGm.got.map((t) => t.text)).toEqual([said]);
+    expect(toPlayer.got).toEqual([]);
+  });
+
+  it('puts one without it to sleep, and knocks one with it out by any other means', async () => {
+    await apply([{ characterId: charA }, { tokenId: 'gob' }], srdSpellEffect('sleep'));
+    expect([(await sheetOf()).conditions, await tokenConditions('gob')]).toEqual([['unconscious'], ['Unconscious']]);
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await setSheet(fey);
+    await apply([{ characterId: charA }], gives('Heavy Blow', 'unconscious'));
+    expect((await sheetOf()).conditions).toEqual(['unconscious']);
+  });
+
+  it('does not take over a knock-out that ends while the spell still runs', async () => {
+    await setSheet(fey);
+    await apply([{ characterId: charA }], srdSpellEffect('sleep'));
+    const [blow] = await apply([{ characterId: charA }], gives('Heavy Blow', 'unconscious'));
+    expect((await sheetOf()).conditions).toEqual(['unconscious']);
+    await end(blow);
+    expect((await sheetOf()).conditions).toEqual([]);
+  });
+});
+
 // Mistwarden (2026-12-25): a feature's timed state (utils/rules/effects/states.ts), switched on by the player with effect.apply.
 describe('a feature\'s state', () => {
   const features = [{ name: 'Mindless Rage', description: '' }, { name: 'Channel Divinity: Sacred Weapon', description: '' }];
