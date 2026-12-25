@@ -82,7 +82,7 @@ import { sheetHpRule, sheetIdsSentTo, sheetReadByAll } from './sheetHp';
 import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
-import { typedExpression, typedRefusal, typedWords } from './typedRolls';
+import { typedExpression, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { turnPassRefusal } from './combatEvents';
@@ -732,9 +732,6 @@ export async function rollInitiative(
       throw err;
     }
   }
-
-  const inApp = data.typed ? await typedRefusal(actor.campaignId) : null;
-  if (inApp) return refuse(409, inApp);
 
   // Fetch token name from DB for logging, with the campaign's current map:
   // a prepared map is the GM's until they switch to it (canReadMap).

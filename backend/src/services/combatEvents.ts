@@ -2599,7 +2599,7 @@ export async function answerSave(io: Server, member: CombatMember, answer: Comba
     // A secret event's saves are the GM's (askSaves): a player's answer to one stored waiting from before is refused as any other not theirs.
     if (!event || !target || !token || !canControlToken(member.role, token.controlledBy, member.userId) || (event.secret && member.role !== 'GM')) return refuse('That save is not yours to answer');
     if (!target.pending) return refuse('That save is answered already');
-    const inApp = answer.choice === 'face' || answer.choice === 'typed' ? await typedRefusal(member.campaignId) : null;
+    const inApp = answer.choice === 'face' ? await typedRefusal(member.campaignId) : null;
     if (inApp) return refuse(inApp);
     const against = event.against?.kind === 'dc' ? event.against : null;
     if (answer.choice !== 'fail' && answer.ability && !(against?.abilities ?? [against?.ability]).includes(answer.ability)) return refuse('That save is not made with that ability');

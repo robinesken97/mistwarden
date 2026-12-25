@@ -44,7 +44,7 @@ import { emitCharacterUpdated } from '../websocket/utils';
 import { creatureTypeOf } from './areaTriggers';
 import { rollForMember } from './dice';
 import { answeredOnce, type Repeated } from './answeredOnce';
-import { typedExpression, typedRefusal, typedWords } from './typedRolls';
+import { typedExpression, typedWords } from './typedRolls';
 import { applyEffect, endEffect, resolveTargets } from './effects';
 import { resendInitiativeState } from './initiative';
 import { sheetReadByAll } from './sheetHp';
@@ -238,8 +238,6 @@ export async function readSpellScroll(io: Server, actor: ItemActor, character: C
   const scroll = scrollSpellOf(at.row);
   if (!scroll) return refuse(`${at.row.name} is no Spell Scroll`);
   if (!scroll.spell) return refuse('The scroll names no spell: name its spell first');
-  const inApp = data.typed ? await typedRefusal(actor.campaignId) : null;
-  if (inApp) return refuse(inApp);
   const spellName = scroll.spell;
   const library = await librarySpell(actor.campaignId, spellName);
   const level = scroll.level ?? library?.level ?? null;
