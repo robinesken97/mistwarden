@@ -62,7 +62,9 @@ function part(from: [Node, number], to: [Node, number]): HTMLElement {
   return column;
 }
 
-function lay(root: HTMLElement, always: boolean) {
+function lay(root: HTMLElement) {
+  // Read off the node: the pass after the fonts load keeps the first render's closure.
+  const always = root.dataset.always !== undefined;
   const [held, columns] = [root.firstElementChild!, root.lastElementChild!];
   const src = held.firstElementChild as HTMLElement;
   delete root.dataset.split;
@@ -76,7 +78,8 @@ function lay(root: HTMLElement, always: boolean) {
     : []));
   const best = cuts[levelCut(cuts, pitch)];
   // Where a list or a table keeps them from ending level, the text stays whole.
-  if (best && Math.abs(best.left - best.right) <= pitch + 0.5) {
+  // Counted in lines: the air between two paragraphs makes no column a line longer.
+  if (best && Math.abs(lines.length - 2 * best.at) <= 1) {
     const start = lines[best.at]!.start!;
     columns.append(part([src, 0], start), part(start, [src, src.childNodes.length]));
     root.dataset.split = '';
@@ -92,10 +95,10 @@ export function Flow({ text, lead, always = false }: { text: string; lead?: Reac
   const again = () => {
     const src = root.current?.firstElementChild?.firstElementChild as HTMLElement | undefined;
     if (!src) return;
-    const now = `${src.offsetWidth} ${src.offsetHeight} ${always} ${src.innerHTML}`;
+    const now = `${src.offsetWidth} ${src.offsetHeight} ${root.current!.dataset.always} ${src.innerHTML}`;
     if (now === laid.current) return;
     laid.current = now;
-    lay(root.current!, always);
+    lay(root.current!);
   };
   useLayoutEffect(again);
   useEffect(() => {
@@ -103,10 +106,9 @@ export function Flow({ text, lead, always = false }: { text: string; lead?: Reac
       laid.current = '';
       again();
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the fonts have loaded
   }, []);
   return (
-    <div ref={root} className="pp-flow">
+    <div ref={root} className="pp-flow" data-always={always || undefined}>
       <div className="pp-flow-src"><div>{lead}<Markdown>{text}</Markdown></div></div>
       <div className="pp-flow-cols" />
     </div>
