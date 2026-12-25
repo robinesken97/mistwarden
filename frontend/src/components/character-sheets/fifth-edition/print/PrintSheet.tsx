@@ -106,7 +106,7 @@ function FeatureSymbol({ name, group }: { name: string; group: FeatureGroup | un
 }
 
 function Mark({ on, expert }: { on: boolean; expert?: boolean }) {
-  return <span aria-label={expert ? 'expertise' : on ? 'proficient' : undefined}>{expert ? '◉' : on ? '●' : '○'}</span>;
+  return <span className="pp-mark" role={on || expert ? 'img' : undefined} aria-label={expert ? 'expertise' : on ? 'proficient' : undefined}><i data-on={on || expert || undefined} />{expert && <i data-on />}</span>;
 }
 
 /** `derived`: the worked-out attacks, as the page read them with the library (utils/sheetAttacks.ts); absent, the SRD weapon table alone. */
@@ -205,25 +205,27 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                 const own = data.skills?.[skill.key as keyof NonNullable<typeof data.skills>];
                 const Glyph = SKILL_ICONS[skill.key] ?? Circle;
                 return (
-                  <li key={skill.key}>
+                  <li key={skill.key} data-trained={own?.proficient === true || own?.expertise === true || undefined}>
                     <Mark on={own?.proficient === true} expert={own?.expertise === true} />
-                    <span><Ico><Glyph /></Ico>{skill.label} <span className="pp-muted pp-of"><Ability name={skill.ability} /></span></span>
+                    <span><Ico><Glyph /></Ico>{skill.label}</span>
+                    <span className="pp-muted pp-of"><Ability name={skill.ability} /></span>
                     <span className="pp-num">{formatModifier(fifthEditionSkillBonus(data, skill.key))}</span>
                   </li>
                 );
               })}
               {customSkills.map((custom, idx) => (
-                <li key={`custom-${idx}`}>
+                <li key={`custom-${idx}`} data-trained={custom.proficient === true || custom.expertise === true || undefined}>
                   <Mark on={custom.proficient === true} expert={custom.expertise === true} />
                   <span><PrintPicture src={classPicture({ name: classNames[0]! })} />{custom.name}</span>
                   <span className="pp-num">{formatModifier(fifthEditionCustomSkillBonus(data, custom))}</span>
                 </li>
               ))}
             </ul>
+            <p className="pp-marks" aria-hidden="true"><span><Mark on />Proficient</span><span><Mark on expert />Expertise</span></p>
           </div>
           <div>
             <h2 className="pp-h print-heading">Combat</h2>
-            <div className="print-keep">
+            <div className="print-keep pp-mid">
               {(data.hitDice ?? []).length > 0 && (
                 <p>
                   <strong>Hit dice </strong>
@@ -242,13 +244,13 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
                 ))} />
               </p>
               <p>
-                <Parts parts={[
-                  <>
-                    <strong>Conditions </strong>
+                <strong>Conditions </strong>
                     {(data.conditions ?? []).length > 0
                       ? data.conditions!.map((name, i) => <Fragment key={name}>{i > 0 && ' '}<span className="pp-one"><Ico><StateIcon name={conditionState(name).icon} /></Ico>{name}{i < data.conditions!.length - 1 && ','}</span></Fragment>)
                       : 'none'}
-                  </>,
+              </p>
+              <p>
+                <Parts parts={[
                   <><Ico><StateIcon name={conditionState('Exhaustion').icon} /></Ico><strong>Exhaustion </strong>{exhaustionLevel(data.exhaustionLevel)}</>,
                   data.inspiration !== undefined && <><Ico><Star /></Ico><strong>Inspiration </strong>{inspirationCount(data.inspiration)}</>,
                 ]} />
@@ -256,7 +258,7 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             </div>
             <h2 className="pp-h print-heading">Attacks</h2>
             {attacks.length > 0 ? (
-              <table className="pp-table">
+              <table className="pp-table pp-values">
                 <thead><tr><th>Weapon</th><th>Hit</th><th>Damage</th><th>Range</th></tr></thead>
                 <tbody>
                   {attacks.map((attack, idx) => {
@@ -288,25 +290,25 @@ export function PrintSheet({ character, derived, linked }: { character: Characte
             {caster && (
               <>
                 <h2 className="pp-h print-heading">Spellcasting</h2>
-                <div className="print-keep">
+                <div className="print-keep pp-mid">
                   {[
                     { name: data.spellcasting?.class, ability: data.spellcasting?.ability ?? '', sheet: data, extra: others.length === 0 && prepared },
                     ...others.map((other) => ({ ...other, extra: false as const })),
                   ].map(({ name, ability, sheet, extra }) => (
                     <p key={name ?? ''}>
+                      {name && <strong className="block"><PrintPicture src={classPicture({ name })} />{name}</strong>}{' '}
                       <Parts parts={[
-                        name && <><PrintPicture src={classPicture({ name })} /><strong>{name}</strong></>,
                         <>Ability <Ability name={ability} /></>,
                         <><Ico><ShieldCheck /></Ico>Save DC {fifthEditionSpellSaveDC(sheet)}</>,
                         <><Ico><Crosshair /></Ico>Attack {formatModifier(fifthEditionSpellAttackBonus(sheet))}</>,
-                        extra,
                       ]} />
+                      {extra && <span className="block">{extra}</span>}
                     </p>
                   ))}
                   {/* The count is of all classes together. */}
                   {others.length > 0 && prepared && <p>{prepared}</p>}
                   {slots.length > 0 && (
-                    <p><strong>Slots </strong><Parts parts={slots.map(([level, total]) => `${level}: ${'○'.repeat(Math.min(total, 9))}`)} /></p>
+                    <p className="pp-slots"><strong className="block">Slots</strong><Parts parts={slots.map(([level, total]) => `${level}: ${'○'.repeat(Math.min(total, 9))}`)} /></p>
                   )}
                 </div>
               </>

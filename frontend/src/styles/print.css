@@ -175,10 +175,66 @@
 .pp-one {
   white-space: nowrap;
 }
+/* Short single lines in the middle under their head: no hairline before a line's first part. */
+.pp-mid {
+  text-align: center;
+}
+.pp-mid .pp-parts {
+  display: flex;
+  justify-content: center;
+  margin-left: 0;
+  clip-path: none;
+}
+.pp-mid strong + .pp-parts {
+  display: inline-flex;
+}
+.pp-mid .pp-parts > :first-child,
+.pp-slots .pp-parts > :nth-child(3n + 1) {
+  border-left: 0;
+}
+.pp-mid .pp-slots .pp-parts {
+  display: inline-grid;
+  grid-template-columns: repeat(3, auto);
+  row-gap: 0.5mm;
+}
+
+/* Trained at a glance: an empty ring, a dot for proficiency, two for expertise, and the whole row bold. Borders, as a browser leaves backgrounds out. */
+.pp-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6mm;
+}
+.pp-mark i {
+  width: 2.6mm;
+  height: 2.6mm;
+  border: 0.75pt solid var(--pp-ink);
+  border-radius: 50%;
+}
+.pp-mark i[data-on] {
+  width: 0;
+  height: 0;
+  border-width: 1.3mm;
+}
+.pp-checklist .pp-mark {
+  flex: 0 0 5.8mm;
+}
+.pp-checklist li[data-trained] {
+  font-weight: 700;
+}
+.pp-checklist li[data-trained] .pp-muted {
+  color: var(--pp-ink);
+}
+
+/* A skill's ability: a column of its own beside the bonus, symbol under symbol. */
+.pp-checklist .pp-of + .pp-num {
+  margin-left: 0;
+}
 .pp-of {
-  margin-left: 1.5mm;
+  margin-left: auto;
+  width: 13mm;
 }
 .pp-of .pp-ico {
+  width: 1.3em;
   margin-right: 0.75mm;
 }
 
@@ -275,6 +331,8 @@ p > strong + .pp-parts {
 }
 .pp-checklist .pp-num {
   margin-left: auto;
+  min-width: 7mm;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 .pp-table {
@@ -288,6 +346,28 @@ p > strong + .pp-parts {
   color: var(--pp-muted);
   border-bottom: 0.75pt solid var(--pp-rule);
   padding: 0.5mm 1mm;
+}
+/* What the marks say, under the list. */
+.pp-marks {
+  display: flex;
+  justify-content: center;
+  gap: 4mm;
+  margin-top: 1.5mm;
+  font-size: 7.5pt;
+  color: var(--pp-muted);
+}
+.pp-marks > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 1mm;
+}
+
+/* The attacks' values stand on their column's middle, under their heads; the names stay left. */
+.pp-values :is(th, td):not(:first-child) {
+  text-align: center;
+}
+.pp-table.pp-values td {
+  vertical-align: middle;
 }
 .pp-table td {
   border-bottom: 0.5pt solid #ddd;
