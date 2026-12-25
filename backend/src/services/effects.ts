@@ -51,6 +51,7 @@ import { effectiveGlobalIllumination } from '../utils/lightsDecide';
 import { ownerStillIn } from '../utils/characterCampaign';
 import { GRID_FRAME_SELECT } from '../validators/maps';
 import { aurasAfterEffects, withMagicalDarkness } from './areaZones';
+import { readConditionSource } from './areaConditions';
 import { effectGivesAura } from '../utils/rules/effects/aura';
 import type { EffectApply } from '../validators/effects';
 import { readEffects, type Effect } from '../utils/rules/effects/model';
@@ -268,7 +269,8 @@ export function projectEffects(rows: readonly ActiveEffect[], viewer: Viewer, se
     const byArea = effect.source.kind === 'area';
     if (viewer.isGm) {
       out.push({
-        ...base, ...stored, canEnd: !byArea, canAccept: row.pending, effect,
+        // A condition an area's save gave is the DM's to end: a creature breaks free (services/areaConditions.ts).
+        ...base, ...stored, canEnd: !byArea || !!readConditionSource(effect.source.id), canAccept: row.pending, effect,
         ...(controlView && { control: { ...controlView, returnsTo: control.returnsTo ?? null } }),
         ...(control?.held && { canGiveBack: true as const }),
         ...(row.hidden && { hidden: true as const }),
@@ -796,7 +798,7 @@ export async function endEffect(io: Server, member: EffectMember, id: string): P
   const row = await prisma.activeEffect.findFirst({ where: { id, campaignId: member.campaignId } });
   if (!row) return refuse('Effect not found');
   const effect = readEffects([row.effect])?.[0];
-  if (effect?.source.kind === 'area') return refuse('It ends when the creature leaves the area, or the area ends');
+  if (effect?.source.kind === 'area' && !(member.role === 'GM' && readConditionSource(effect.source.id))) return refuse('It ends when the creature leaves the area, or the area ends');
   if (!(await mayEnd(member, row))) return refuse('You cannot end that effect');
   const { count } = await prisma.activeEffect.deleteMany({ where: { id, campaignId: member.campaignId } });
   await resendEffects(member.campaignId, io);

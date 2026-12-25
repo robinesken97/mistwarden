@@ -1,0 +1,347 @@
+// Added for Mistwarden on 2026-12-25.
+/**
+ * Areas and traps that give a condition, over the socket (services/areaConditions.ts, areaZones.ts, areaTriggers.ts):
+ * a GM, a wizard's player, a goblin and an ooze that can't be knocked prone or restrained.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma } from '../../config/database';
+import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { readTokens, toJson } from '../../utils/prisma-json';
+import { tokenCentre } from '../../utils/tokenCentre';
+import { onAreaTurn } from '../../services/areaZones';
+import { emitCharacterUpdated } from '../utils';
+import { clearState, setState } from '../initiativeState';
+import type { TriggerFiredEvent } from '../../services/areaTriggers';
+
+jest.setTimeout(30000);
+
+const runId = randomUUID().slice(0, 8);
+let server: WsTestServer;
+let gmId: string;
+let playerId: string;
+let campaignId: string;
+let mapId: string;
+let wizard: string;
+let gm: ClientSocket;
+const spells: Record<string, string> = {};
+
+type Answer = { ok: boolean; error?: string; id?: string };
+const FRAME = { width: 20, height: 20, gridSize: 50, gridType: 'square', gridOffsetX: 0, gridOffsetY: 0 };
+const tok = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) => ({
+  id, name: id, imageUrl: '', position: { x, y }, size: { width: 1, height: 1 }, layer: 'token', rotation: 0,
+  conditions: [], metadata: {}, visible: true, controlledBy: null, characterId: null, type: 'npc', disposition: 'hostile',
+  hp: { current: 60, max: 60, temp: 0 }, ...extra,
+});
+const call = (socket: ClientSocket, event: string, payload: unknown) => new Promise<Answer>((resolve) => { socket.emit(event, payload, resolve); });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+async function eventually<T>(read: () => Promise<T>, ok: (value: T) => boolean): Promise<T> {
+  for (let i = 0; i < 100; i += 1) {
+    const value = await read();
+    if (ok(value)) return value;
+    await sleep(50);
+  }
+  throw new Error(`never held: ${JSON.stringify(await read())}`);
+}
+/** How long a test waits to see that nothing appears. */
+const QUIET_MS = 600;
+
+const tokenNow = async (id: string) => readTokens((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens).find((t) => t.id === id)!;
+const conditionsOf = async (id: string) => (await tokenNow(id)).conditions ?? [];
+const hpOf = async (id: string) => (await tokenNow(id)).hp?.current;
+/** The condition rows on a token, not the zone's own marks. */
+const rowsOn = async (tokenId: string) => (await prisma.activeEffect.findMany({ where: { campaignId, targetTokenId: tokenId } }))
+  .filter((r) => String((r.effect as { source?: { id?: string } }).source?.id).startsWith('cond:'));
+const has = (id: string, condition: string) => eventually(() => conditionsOf(id), (c) => c.includes(condition));
+const lacks = (id: string, condition: string) => eventually(() => conditionsOf(id), (c) => !c.includes(condition));
+
+/** A square on cell (10, 10) to (13, 13). */
+const at = (x: number, y: number) => tokenCentre({ position: { x, y }, size: { width: 1, height: 1 } }, FRAME);
+const square = (over: Record<string, unknown>) => ({
+  shape: 'cube', sizeFt: 20, anchorX: at(11, 11).x + 25, anchorY: at(11, 11).y + 25, exact: true, element: 'none', ...over,
+});
+const place = async (over: Record<string, unknown>) => {
+  const placed = await call(gm, 'area:add', { mapId, area: square({ ...(over.saveDc !== undefined && !over.saveAbility && { saveAbility: 'dex' }), ...over }) });
+  expect(placed.error).toBeUndefined();
+  return placed.id!;
+};
+async function move(tokenId: string, x: number, y: number): Promise<void> {
+  const moved = waitForEvent(gm, 'token.moved');
+  gm.emit('token.move.start', { tokenId, mapId });
+  gm.emit('token.move.end', { tokenId, mapId, x, y });
+  await moved;
+}
+const setMode = (effects: 'auto' | 'suggest' | 'manual') => prisma.campaign.update({ where: { id: campaignId }, data: { automation: { effects, attackDamage: effects } } });
+/** A DC no d20 here meets, and one every d20 does. */
+const HARD = 30;
+const EASY = 1;
+
+beforeAll(async () => {
+  const users = await Promise.all(['gm', 'player'].map((name) =>
+    prisma.user.create({ data: { email: `cond-${name}-${runId}@test.mistwarden.local`, passwordHash: 'x', displayName: `Cond ${name}` } })));
+  [gmId, playerId] = users.map((u) => u.id);
+  campaignId = (await prisma.campaign.create({ data: { name: `Cond ${runId}`, ownerId: gmId, vibeSettings: {}, status: 'ACTIVE', gameSystem: 'FIFTH_EDITION' } })).id;
+  const sheet = { characterName: 'Aldra', level: 5, hp: { current: 30, maximum: 30, temporary: 0 }, stats: { intelligence: { score: 16 } } };
+  wizard = (await prisma.character.create({ data: { userId: playerId, campaignId, name: 'Aldra', gameSystem: 'FIFTH_EDITION', data: toJson(sheet) } })).id;
+  await prisma.campaignMembership.createMany({ data: [
+    { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+    { userId: playerId, campaignId, role: 'PLAYER', characterIds: [wizard] },
+  ] });
+  for (const name of ['Web', 'Entangle', 'Grease', 'Black Tentacles']) {
+    spells[name] = (await prisma.spellTemplate.create({ data: { name, source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId, description: '' } })).id;
+  }
+  mapId = (await prisma.map.create({ data: {
+    campaignId, name: 'Cellar', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 20, height: 20, gridSize: 50, annotations: [], tokens: [],
+  } })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  gm = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+});
+
+beforeEach(async () => {
+  clearState(campaignId);
+  await prisma.mapArea.deleteMany({ where: { mapId } });
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.triggerCard.deleteMany({ where: { campaignId } });
+  await setMode('auto');
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([
+    tok('goblin', 2, 2, { statBlock: { abilities: { str: 10, dex: 10, con: 10 } } }),
+    tok('ooze', 2, 4, { statBlock: { abilities: { str: 10, dex: 10, con: 10 }, conditionImmunities: 'prone, restrained' } }),
+  ]) } });
+});
+
+afterAll(async () => {
+  clearState(campaignId);
+  gm?.disconnect();
+  await server?.close();
+  await prisma.activeEffect.deleteMany({ where: { campaignId } });
+  await prisma.triggerCard.deleteMany({ where: { campaignId } });
+  await prisma.spellTemplate.deleteMany({ where: { campaignId } });
+  await prisma.character.deleteMany({ where: { campaignId } });
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: null } });
+  await prisma.map.deleteMany({ where: { campaignId } });
+  await prisma.campaign.deleteMany({ where: { id: campaignId } });
+  await prisma.user.deleteMany({ where: { id: { in: [gmId, playerId] } } });
+  await prisma.$disconnect();
+});
+
+describe('a zone with a condition', () => {
+  it('restrains on a failed save while inside, without dice, and lets go on leaving', async () => {
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
+    await move('goblin', 2, 2);
+    await lacks('goblin', 'Restrained');
+    expect(await rowsOn('goblin')).toEqual([]);
+  });
+
+  it('gives nothing on a passed save', async () => {
+    await place({ spellId: spells.Web, label: 'Web', saveDc: EASY });
+    await move('goblin', 10, 10);
+    await sleep(QUIET_MS);
+    expect(await conditionsOf('goblin')).toEqual([]);
+    expect(await rowsOn('goblin')).toEqual([]);
+  });
+
+  it('takes it off as the area is removed', async () => {
+    const id = await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
+    expect(await call(gm, 'area:remove', { mapId, areaId: id })).toMatchObject({ ok: true });
+    await lacks('goblin', 'Restrained');
+  });
+
+  it('respects an immunity', async () => {
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('ooze', 10, 10);
+    await eventually(() => rowsOn('ooze'), (rows) => rows.length === 1);
+    await sleep(QUIET_MS);
+    expect(await conditionsOf('ooze')).toEqual([]);
+  });
+
+  it('proposes it in suggest, for the DM to accept and later end', async () => {
+    await setMode('suggest');
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('goblin', 10, 10);
+    const [row] = await eventually(() => rowsOn('goblin'), (rows) => rows.length === 1);
+    expect(row.pending).toBe(true);
+    expect(await conditionsOf('goblin')).toEqual([]);
+    expect(await call(gm, 'effect.accept', { id: row.id })).toMatchObject({ ok: true });
+    await has('goblin', 'Restrained');
+    // It broke free with its action.
+    expect(await call(gm, 'effect.end', { id: row.id })).toMatchObject({ ok: true });
+    await lacks('goblin', 'Restrained');
+  });
+
+  it('only says it in manual', async () => {
+    await setMode('manual');
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    const line = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await move('goblin', 10, 10);
+    expect((await line).text).toBe('Web: goblin, Dexterity saving throw, DC 30: restrained on a failure.');
+    expect(await rowsOn('goblin')).toEqual([]);
+  });
+
+  it('gives no second one to a creature that has the spell\'s effect from its cast', async () => {
+    await prisma.activeEffect.create({ data: {
+      id: randomUUID(), campaignId, targetTokenId: 'goblin',
+      effect: { name: 'Web', source: { kind: 'spell', name: 'Web' }, modifiers: [{ kind: 'condition', condition: 'restrained' }] },
+    } });
+    await place({ spellId: spells.Web, label: 'Web', saveDc: HARD });
+    await move('goblin', 10, 10);
+    await sleep(QUIET_MS);
+    expect(await rowsOn('goblin')).toEqual([]);
+  });
+
+  it('lets the DM decide where there is no DC (Grease without one), on appearing', async () => {
+    await move('goblin', 10, 10);
+    await place({ spellId: spells.Grease, label: 'Grease' });
+    const [row] = await eventually(() => rowsOn('goblin'), (rows) => rows.length === 1);
+    expect(row.pending).toBe(true);
+  });
+
+  it('knocks prone as Grease appears, and the area\'s end leaves it prone', async () => {
+    await move('goblin', 10, 10);
+    const id = await place({ spellId: spells.Grease, label: 'Grease', saveDc: HARD });
+    await has('goblin', 'Prone');
+    expect(await call(gm, 'area:remove', { mapId, areaId: id })).toMatchObject({ ok: true });
+    await sleep(QUIET_MS);
+    expect(await conditionsOf('goblin')).toContain('Prone');
+  });
+
+  it('saves against Grease at a turn\'s end, never at its start, and once a turn', async () => {
+    await setMode('suggest');
+    await move('goblin', 10, 10);
+    await place({ spellId: spells.Grease, label: 'Grease', saveDc: EASY });
+    const saves = async () => prisma.diceRoll.count({ where: { campaignId, purpose: { contains: 'Save (Grease)' } } });
+    await sleep(QUIET_MS);
+    const appeared = await saves();
+    const combatants = [{ tokenId: 'goblin', name: 'goblin', initiative: 15 }, { tokenId: 'ooze', name: 'ooze', initiative: 5 }];
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'goblin', combatants, turnsBegun: { goblin: 1 }, turnId: 'one' } as never);
+    await onAreaTurn(server.io, campaignId, { prev: null, next: 'goblin', roundWrapped: false });
+    expect(await saves()).toBe(appeared);
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'ooze', combatants, turnsBegun: { goblin: 1, ooze: 1 }, turnId: 'two' } as never);
+    await onAreaTurn(server.io, campaignId, { prev: 'goblin', next: 'ooze', roundWrapped: false });
+    await eventually(saves, (n) => n === appeared + 1);
+    // Out and in again within one turn: one save for the two entries.
+    await move('goblin', 2, 2);
+    await move('goblin', 10, 10);
+    await eventually(saves, (n) => n === appeared + 2);
+    await move('goblin', 2, 2);
+    await move('goblin', 10, 10);
+    await sleep(QUIET_MS);
+    expect(await saves()).toBe(appeared + 2);
+  });
+
+  it('saves for Entangle only as it is cast, and holds until the area ends', async () => {
+    await move('goblin', 10, 10);
+    const id = await place({ spellId: spells.Entangle, label: 'Entangle', saveDc: HARD });
+    await has('goblin', 'Restrained');
+    await move('ooze', 11, 11);
+    await sleep(QUIET_MS);
+    expect(await rowsOn('ooze')).toEqual([]);
+    expect(await call(gm, 'area:remove', { mapId, areaId: id })).toMatchObject({ ok: true });
+    await lacks('goblin', 'Restrained');
+  });
+
+  it('deals Black Tentacles\' dice with the condition, none on a success, and at a turn\'s start to one already held', async () => {
+    await place({ spellId: spells['Black Tentacles'], label: 'Black Tentacles', saveDc: EASY });
+    await move('goblin', 10, 10);
+    await sleep(QUIET_MS);
+    expect(await hpOf('goblin')).toBe(60);
+    await move('goblin', 2, 2);
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { saveDc: HARD } });
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
+    const entered = await eventually(() => hpOf('goblin'), (hp) => hp! < 60);
+    // Already restrained: no save, the damage all the same, though this DC every roll meets.
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { saveDc: EASY } });
+    await onAreaTurn(server.io, campaignId, { prev: null, next: 'goblin', roundWrapped: false });
+    await eventually(() => hpOf('goblin'), (hp) => hp! < entered!);
+  });
+
+  it('takes it off as the caster\'s concentration ends, the DC being the caster\'s', async () => {
+    const data = (await prisma.character.findUniqueOrThrow({ where: { id: wizard } })).data as Record<string, unknown>;
+    await prisma.character.update({ where: { id: wizard }, data: { data: toJson({ ...data, concentration: { spell: 'Web', librarySpellId: spells.Web } }) } });
+    await setMode('manual');
+    await place({ spellId: spells.Web, label: 'Web', concentrationOf: wizard });
+    const line = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await move('goblin', 10, 10);
+    // 8 + proficiency 3 + Intelligence 3 is not read without a casting ability: the sheet decides.
+    expect((await line).text).toContain('restrained on a failure');
+    await setMode('auto');
+    await prisma.mapArea.updateMany({ where: { mapId }, data: { saveDc: HARD } });
+    await move('goblin', 2, 2);
+    await move('goblin', 10, 10);
+    await has('goblin', 'Restrained');
+    const character = await prisma.character.update({ where: { id: wizard }, data: { data: toJson(data) } });
+    await emitCharacterUpdated(campaignId, character, { characterId: wizard, tokensChanged: false });
+    await eventually(() => prisma.mapArea.count({ where: { mapId } }), (n) => n === 0);
+    await lacks('goblin', 'Restrained');
+  });
+});
+
+describe('a trap with a condition', () => {
+  const trap = (over: Record<string, unknown> = {}) => place({
+    label: 'Needle Trap', kind: 'trigger', sizeFt: 5, anchorX: at(10, 10).x, anchorY: at(10, 10).y, exact: false,
+    saveAbility: 'con', saveDc: HARD, condition: 'poisoned', conditionLasts: 'rounds', conditionRounds: 600, ...over,
+  });
+  async function spring(choice: 'resolve' | 'skip' = 'resolve'): Promise<TriggerFiredEvent> {
+    const fired = waitForEvent<TriggerFiredEvent>(gm, 'trigger.fired');
+    await move('goblin', 10, 10);
+    const card = await fired;
+    expect(await call(gm, 'trigger.resolve', { id: card.id, choice })).toMatchObject({ ok: true });
+    return card;
+  }
+
+  it('poisons for its rounds on Resolve, though the once-only trap is gone', async () => {
+    await trap();
+    expect(await spring()).toMatchObject({ condition: 'poisoned', dice: null });
+    await has('goblin', 'Poisoned');
+    expect((await rowsOn('goblin'))[0]).toMatchObject({ remainingRounds: 600, clockTokenId: 'goblin' });
+    await move('goblin', 2, 2);
+    await sleep(QUIET_MS);
+    expect(await conditionsOf('goblin')).toContain('Poisoned');
+  });
+
+  it('carries the repeat save where a save ends it', async () => {
+    await trap({ conditionLasts: 'save', conditionSave: 'con' });
+    await spring();
+    await has('goblin', 'Poisoned');
+    expect((await rowsOn('goblin'))[0].effect).toMatchObject({ hooks: [{ at: 'turnEnd', of: 'target', action: { save: { ability: 'con', dc: HARD }, onSuccess: 'end' } }] });
+  });
+
+  it('as a glyph with dice deals them and gives the condition', async () => {
+    await trap({ damage: '5d8', damageType: 'thunder', burstFt: 20 });
+    await spring();
+    await has('goblin', 'Poisoned');
+    await eventually(() => hpOf('goblin'), (hp) => hp! < 60);
+  });
+
+  it('proposes in suggest and only says in manual; Skip gives nothing', async () => {
+    await setMode('suggest');
+    await trap();
+    await spring();
+    const [row] = await eventually(() => rowsOn('goblin'), (rows) => rows.length === 1);
+    expect(row.pending).toBe(true);
+
+    await prisma.activeEffect.deleteMany({ where: { campaignId } });
+    await move('goblin', 2, 2);
+    await setMode('manual');
+    await trap();
+    const line = waitForEvent<{ text: string }>(gm, 'effect.hook');
+    await spring();
+    expect((await line).text).toContain('poisoned on a failure');
+    expect(await rowsOn('goblin')).toEqual([]);
+
+    await move('goblin', 2, 2);
+    await setMode('auto');
+    await trap();
+    await spring('skip');
+    await sleep(QUIET_MS);
+    expect(await rowsOn('goblin')).toEqual([]);
+  });
+});

@@ -995,6 +995,14 @@ model MapArea {
   damageType          String?
   saveAbility         String?
   saveDc              Int?
+  /// The condition a failed save gives (services/areaConditions.ts); null: none
+  condition           String?
+  /// How long it lasts (validators/areaLimits.ts AREA_CONDITION_LASTS): inside (also where null), area, rounds, save or removed
+  conditionLasts      String?
+  /// The rounds it lasts (rounds; save: at most)
+  conditionRounds     Int?
+  /// The ability of the save at the end of each of its turns that ends it (conditionLasts save)
+  conditionSave       String?
   /// A wall (a line): whether it blocks sight, and movement
   blocksSight         Boolean         @default(false)
   blocksMovement      Boolean         @default(false)
