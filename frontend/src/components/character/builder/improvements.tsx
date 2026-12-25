@@ -38,7 +38,7 @@ function FeatText({ row }: { row: FeatRow }) {
     <>
       {row.data.prerequisite && <p><b className="text-ink">Prerequisite:</b> {row.data.prerequisite}</p>}
       {bonus && <p><b className="text-ink">+{bonus.value} {capital(bonus.from[0])}</b></p>}
-      {row.description && <div className="prose-notes text-[0.875rem]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown>{row.description}</Markdown></div>}
+      {row.description && <div className="prose-notes text-[0.875rem]" style={{ color: 'rgb(var(--rgb-ink-muted))' }}><Markdown terms>{row.description}</Markdown></div>}
     </>
   );
 }

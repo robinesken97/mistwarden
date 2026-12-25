@@ -141,7 +141,7 @@ export function optionEntries(segment: OptionSegment, options: CharacterOptions 
       return FIFTH_EDITION_CONDITIONS.map((name) => ({
         id: name, name, from: { source: 'srd', campaignId: null }, readable: true, kind: 'condition' as const,
         line: { value: CONDITION_TEXTS[name]?.summary ?? '', facts: [] },
-        text: () => <Markdown>{CONDITION_TEXTS[name]?.text ?? ''}</Markdown>,
+        text: () => <Markdown terms>{CONDITION_TEXTS[name]?.text ?? ''}</Markdown>,
       }));
   }
 }
@@ -318,8 +318,8 @@ function OptionText({ description, featureTexts, omit }: { description: string |
   if (!description.trim() && features.length === 0) return null;
   return (
     <>
-      {description.trim() !== '' && <Markdown>{description}</Markdown>}
-      {features.map(([name, text]) => <Markdown key={name}>{`**${name}.** ${text}`}</Markdown>)}
+      {description.trim() !== '' && <Markdown terms>{description}</Markdown>}
+      {features.map(([name, text]) => <Markdown key={name} terms>{`**${name}.** ${text}`}</Markdown>)}
     </>
   );
 }
@@ -376,5 +376,5 @@ function SubraceText({ r }: { r: Subrace }) {
     .map((key) => [traitUnder(sub.name, key), row.featureTexts?.[key]?.trim() ?? ''] as const)
     .filter(([, text]) => text !== '');
   if (parts.length === 0) return null;
-  return <>{parts.map(([name, text]) => <Markdown key={name}>{`**${name}.** ${text}`}</Markdown>)}</>;
+  return <>{parts.map(([name, text]) => <Markdown key={name} terms>{`**${name}.** ${text}`}</Markdown>)}</>;
 }

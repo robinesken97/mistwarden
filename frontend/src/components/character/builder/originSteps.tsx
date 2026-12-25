@@ -21,6 +21,7 @@ import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { BigStepper, CARD, DotList, SECTION, SECTION_LABEL, Tile } from './ui';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
+import RuleText from '@/components/ui/RuleText';
 
 export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX', constitution: 'CON', intelligence: 'INT', wisdom: 'WIS', charisma: 'CHA' };
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -269,7 +270,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
                     <div className="mt-1.5">
                       <DotList items={numbers.traits.map((t) => ({
                         key: t, origin: 'species',
-                        children: <><b className="text-brand-ink">{t}.</b> <span>{firstSentence(featureText(row.featureTexts, t)) || (row.featureTexts ? '' : 'Text in the character options.')}</span></>,
+                        children: <><b className="text-brand-ink">{t}.</b> <span><RuleText text={firstSentence(featureText(row.featureTexts, t)) || (row.featureTexts ? '' : 'Text in the character options.')} /></span></>,
                       }))} />
                     </div>
                   </div>
@@ -353,7 +354,7 @@ export function ClassStep({ state, set, classes, subclasses, detail }: OriginSte
                   <div className={SECTION_LABEL}>Level 1</div>
                   <ul className="mt-1.5 flex flex-col gap-1.5 text-[0.875rem] leading-[1.4]">
                     {features.map((f) => (
-                      <li key={f} className="line-clamp-2"><b className="text-brand-ink">{f}.</b> <span className="text-ink-muted">{firstSentence(featureText(detail?.featureTexts, f))}</span></li>
+                      <li key={f} className="line-clamp-2"><b className="text-brand-ink">{f}.</b> <span className="text-ink-muted"><RuleText text={firstSentence(featureText(detail?.featureTexts, f))} /></span></li>
                     ))}
                     {prog.subclassTitle && <li><b className="text-brand-ink">Subclass</b> <span className="text-ink-muted">from level {prog.subclassLevel} ({prog.subclassTitle}).</span></li>}
                   </ul>
@@ -440,7 +441,7 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
                 {d.feature && (
                   <div className={SECTION}>
                     <div className={SECTION_LABEL}>Feature</div>
-                    <p className="mt-1.5 text-[0.875rem] leading-[1.4]"><b className="text-brand-ink">{d.feature}.</b> <span className="text-ink-muted">{firstSentence(featureText(row.featureTexts, d.feature))}</span></p>
+                    <p className="mt-1.5 text-[0.875rem] leading-[1.4]"><b className="text-brand-ink">{d.feature}.</b> <span className="text-ink-muted"><RuleText text={firstSentence(featureText(row.featureTexts, d.feature))} /></span></p>
                   </div>
                 )}
                 {d.equipment.length > 0 && (

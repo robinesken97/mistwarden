@@ -225,4 +225,38 @@ describe('Markdown', () => {
       expect(container.querySelector('img')).toBeNull();
     });
   });
+
+  describe('rule terms', () => {
+    const terms = (text: string) => [...render(<Markdown terms>{text}</Markdown>).container.querySelectorAll('[data-rule-term]')].map((el) => el.textContent);
+
+    it('draws none unless it is asked to', () => {
+      const { container } = render(<Markdown>{'You take 2d6 fire damage within 5 feet.'}</Markdown>);
+      expect(container.querySelector('[data-rule-term], [data-dice-term]')).toBeNull();
+    });
+
+    it('draws them in paragraphs, lists and table cells, and keeps the words', () => {
+      const { container } = render(<Markdown terms>{'Take *fire damage*.\n\n- within 5 feet\n\n| Range |\n|---|\n| 30 ft. |'}</Markdown>);
+      expect(container.querySelector('p em [data-rule-term="damage"]')).not.toBeNull();
+      expect(container.querySelector('li [data-rule-term="distance"]')).not.toBeNull();
+      expect(container.querySelector('td [data-rule-term="distance"]')).not.toBeNull();
+      expect(container.querySelector('p')!.textContent).toBe('Take fire damage.');
+      expect(container.querySelector('rule-term')).toBeNull();
+    });
+
+    it('finds a term half in bold, and reads its sentence to the end', () => {
+      expect(terms('**fire** damage')).toEqual(['fire']);
+      const { container } = render(<Markdown terms>{'You regain **5** hit points.'}</Markdown>);
+      expect(container.querySelector('[data-rule-term="hitPoints"] svg')).toHaveClass('text-success-ink');
+    });
+
+    it('leaves headings, links and code alone', () => {
+      expect(terms('# Fire damage\n\n[fire damage](https://example.com) `5 feet`\n\n```\n5 feet\n```')).toEqual([]);
+    });
+
+    it('stays as safe as without them', () => {
+      const { container } = render(<Markdown terms>{'<rule-term>fire damage</rule-term> <script>5 feet</script>\n\n[x](javascript:alert(1)) ![y](https://example.com/a.png)'}</Markdown>);
+      expect(container.querySelector('script, rule-term, img')).toBeNull();
+      expect(container.querySelector('a')?.getAttribute('href') || '').toBe('');
+    });
+  });
 });

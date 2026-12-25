@@ -163,7 +163,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
             )))}
           </span>
         ) : undefined}
-        details={{ text: <div className="break-words"><Markdown>{item.description}</Markdown></div> }}
+        details={{ text: <div className="break-words"><Markdown terms>{item.description}</Markdown></div> }}
         open={open === key}
         onToggle={toggle(key)}
       >
