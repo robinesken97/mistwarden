@@ -121,6 +121,7 @@ Object.assign(api, {
     const cls = CLASSES.find((c) => c.id === id)!;
     return Object.assign({ description: '', featureTexts: {} }, cls, ABOUT[cls.name], { subclasses: cls.name === 'Bard' ? [LORE] : [] });
   },
+  getCampaignSources: async () => ({ edition: '2014', sources: [] }),
   listCampaignCharacterOptions: async () => ({ species: [], backgrounds: [], feats: q.get('c') === 'half' ? [{ id: 'f-stance', name: 'Steady Stance', source: 'custom', gameSystem: 'FIFTH_EDITION', campaignId: null, data: { abilityBonus: { value: 1, from: ['strength', 'dexterity'] } }, description: 'You stand your ground.', featureTexts: null }] : [] }),
   listFeatureMappings: async () => [],
   listCampaignSpells: async () => SPELLS,
@@ -206,17 +207,17 @@ async function drive(alive: () => boolean) {
       await press('Add Shatter');
       await press('Done');
     }
+    // ?replace=list: the known spell's row open with its candidates (spells step only); ?replace=done: one replaced.
+    if (title === TITLES.spells && q.get('replace')) {
+      await press('Replace a spell');
+      if (q.get('replace') === 'done') {
+        await press('Healing Word');
+        await press('Add Burning Hands');
+      }
+    }
     await wait();
     if (title === goal) break;
     await press('Next');
-  }
-  // ?replace=list / =done: the known spell's row, open with its candidates or with the new one chosen.
-  if (goal === TITLES.spells && q.get('replace')) {
-    await press('Replace a spell');
-    if (q.get('replace') === 'done') {
-      await press('Healing Word');
-      await press('Add Burning Hands');
-    }
   }
   if (q.get('c') === 'saving' || q.get('c') === 'fail') await press(`Advance to level ${from + 1}`);
   await wait();
