@@ -65,6 +65,7 @@ import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import PassTime from '@/components/campaign/PassTime';
 import { openSheet } from '@/stores/openSheetStore';
+import { pressTarget, takesCreatures, useTargets } from '@/stores/targetStore';
 
 import type { CombatantEntry, Token, TokenHpChange } from '@/types';
 import { CampaignRole, TokenType } from '@/types';
@@ -363,6 +364,10 @@ function CombatantRow({
     </button>
   );
 
+  // While an action's targets are chosen, a press on the row takes this creature and does nothing else (targetStore.ts).
+  const taking = useTargets(takesCreatures);
+  const take = () => pressTarget(entry.tokenId);
+
   const nameButton = (props: React.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button
       type="button"
@@ -393,9 +398,9 @@ function CombatantRow({
       onPointerMove={hasMenu ? longPress.onPointerMove : undefined}
       onPointerUp={hasMenu ? longPress.onPointerUp : undefined}
       onPointerCancel={hasMenu ? longPress.onPointerCancel : undefined}
-      onClick={onToggle ? (e) => {
+      onClick={taking || onToggle ? (e) => {
         // The value, the die, the grip, a symbol's tooltip and the name keep their own press.
-        if (!(e.target as Element).closest('input, button, [role="img"]')) onToggle();
+        if (!(e.target as Element).closest('input, button, [role="img"]')) (taking ? take : onToggle)?.();
       } : undefined}
       // With nothing to offer, the browser keeps its own menu, as it does in
       // a value being typed. Android's own long-press is the hook's.
@@ -432,7 +437,7 @@ function CombatantRow({
       // The name; a long name wraps, never cut off. Behind it: Down, then the state symbols.
       title={(
         <span className={cn('flex flex-wrap items-center gap-x-2 gap-y-3', hidden && 'text-ink-muted')}>
-          {onToggle
+          {taking ? nameButton({ title: undefined, onClick: take }) : onToggle
             ? nameButton({ 'aria-expanded': open, onClick: onToggle })
             : hasMenu
               // From the keyboard (a click with no mouse button count) the cursor goes into the menu. The second click of a

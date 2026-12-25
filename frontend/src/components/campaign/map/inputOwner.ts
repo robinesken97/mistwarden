@@ -10,9 +10,12 @@
 // The Select tool is the lightest owner: a press on empty ground draws its
 // box, a press on a token still goes to the token tool, and the right button
 // pans, so no right-click menu opens; a finger's long-press still does.
+//
+// While targets are chosen (stores/targetStore.ts) a press takes a creature or
+// pans, so it selects, opens and moves nothing.
 // ============================================
 
-export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'select' | null;
+export type MapInputOwner = 'paint' | 'draw' | 'gm-tool' | 'target' | 'select' | null;
 
 export interface MapInputState {
   /** Paint is on. */
@@ -21,15 +24,18 @@ export interface MapInputState {
   drawing: boolean;
   /** The GM has a wall, fog or light tool armed. */
   gmTool: boolean;
+  /** Targets are chosen on this map. */
+  choosing?: boolean;
   /** The Select tool is on. */
   selecting?: boolean;
 }
 
-/** Paint first, then Draw, then a GM tool, then Select; null while none is up. */
+/** Paint first, then Draw, then a GM tool, then the targets, then Select; null while none is up. */
 export function mapInputOwner(state: MapInputState): MapInputOwner {
   if (state.painting) return 'paint';
   if (state.drawing) return 'draw';
   if (state.gmTool) return 'gm-tool';
+  if (state.choosing) return 'target';
   if (state.selecting) return 'select';
   return null;
 }

@@ -75,6 +75,7 @@ import { LIBRARY_TABS, WIDE_TAB_GROUP, WIDE_TAB_LOOKS, isSessionTab, tabOfLibrar
 import TokenSymbol from '@/components/campaign/TokenSymbol';
 import { LeaveCampaignDialog } from './LeaveCampaign';
 import CampaignInfo from '@/components/campaign/CampaignInfo';
+import TargetFoot, { useTargetFold } from '@/components/campaign/TargetFoot';
 import AiWriteCard from '@/components/campaign/AiWriteCard';
 import TopBarMenu, { BAR_BUTTON_ON, BAR_ICON, MenuRow, MenuSeparator } from '@/components/campaign/TopBarMenu';
 import Tooltip from '@/components/ui/Tooltip';
@@ -422,11 +423,18 @@ export default function DesktopTable({
   });
   useEffect(() => { if (raised !== raisedSeen) onRaised(); }, [raised, raisedSeen]);
   // An area is placed on the map: the panel beside it stays, one that lies over it folds.
-  const onPlaceArea = useEffectEvent(() => { if (layout !== 'wide' && panel.open) panel.choose({ open: false, part: panel.part }); });
+  const fold = () => panel.choose({ open: false, part: panel.part });
+  const onPlaceArea = useEffectEvent(() => { if (layout !== 'wide' && panel.open) fold(); });
   useEffect(() => {
     window.addEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
     return () => window.removeEventListener(PLACE_SPELL_AREA_EVENT, onPlaceArea);
   }, []);
+  // The same for an action's targets (TargetFoot.tsx), whose bar stands in the sheet, in another tab's panel or over the map.
+  const targeting = useTargetFold({ open: panel.open, over: layout !== 'wide', fold, unfold: () => panel.choose({ open: true, part: panel.part }) });
+  const panelShown = panel.open && library === null;
+  const targetsInPanel = targeting && panelShown && part !== 'sheet';
+  const targetsOnMap = targeting && !panelShown;
+  const targetCard = useRef<HTMLDivElement>(null);
   /** Where the sheet ends at the top: under the top cards, and under the cards' lines while it is held in front of them. */
   const sheetTop = held === 'sheet' && stackFoot ? Math.max(underTopCards, stackFoot + 8) : underTopCards;
   /** The panel's height at each snap, in px, from the screen's height and the room under the bar. */
@@ -498,15 +506,18 @@ export default function DesktopTable({
       if (drag.current) return;
       const next = { ...NO_COVER };
       const sheet = docked && dock.open ? dockPanel.current : null;
+      // A choice's bar over the tabs covers the map as a sheet does.
+      const foot = docked ? targetCard.current : null;
+      const lying = sheet ?? foot;
       // A tablet's sheet is narrow and centred: where it leaves the map tools' strip free, they reach down to the tabs.
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      const aside = !!sheet && !!tabList.current && room.clientWidth - sheet.offsetLeft - sheet.offsetWidth >= TOOLS_STRIP_REM * rem;
+      const aside = !!lying && !!tabList.current && room.clientWidth - lying.offsetLeft - lying.offsetWidth >= TOOLS_STRIP_REM * rem;
       useTableChrome.setState({ sheetUp: !!sheet && !aside, toolbarFoot: aside ? room.clientHeight - tabList.current!.offsetTop : null });
       const bar = titleBar.current;
       next.top = bar ? bar.offsetTop + bar.offsetHeight + banner : 0;
       // A phone on its side has its tabs in the top bar, so only its panel lies on the left.
       const rail = layout === 'wide' ? tabList.current : null;
-      const edge = docked ? sheet ?? tabList.current : (sideShown ? sideCard.current : rail);
+      const edge = docked ? lying ?? tabList.current : (sideShown ? sideCard.current : rail);
       if (edge && docked) next.bottom = room.clientHeight - edge.offsetTop;
       else if (edge) next.left = edge.offsetLeft + edge.offsetWidth;
       // The same object while the cover stays as it is, so a resize that changes nothing draws nothing.
@@ -526,9 +537,9 @@ export default function DesktopTable({
     };
     measure();
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
+    for (const el of [room, titleBar.current, tabList.current, sideCard.current, dockPanel.current, targetCard.current, ...(titleBar.current?.children ?? [])]) if (el) observer?.observe(el);
     return () => observer?.disconnect();
-  }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner, peek, notices, mapRail]);
+  }, [layout, docked, dock.open, dock.size, dragHeight, keyboard, sideShown, banner, peek, notices, mapRail, targetsOnMap]);
   useLayoutEffect(() => () => { useTableChrome.setState({ mapCover: NO_COVER, headerRoom: null, sheetHead: null }); }, []);
   const coverLeft = useTableChrome((st) => st.mapCover.left);
   const dockStyle = (dragged = dockDrag, size = dock.size): React.CSSProperties => {
@@ -693,6 +704,7 @@ export default function DesktopTable({
       <div className={cn('flex h-full flex-col', panelWidth, library && 'invisible')} inert={library !== null || undefined}>
         {panelHeader}
         {panelBody}
+        {targetsInPanel && <TargetFoot className="shrink-0 border-t border-hairline" />}
       </div>
     </section>
   );
@@ -740,6 +752,7 @@ export default function DesktopTable({
       {panelHeader}
       {/* Kept mounted, so what was typed stays. */}
       <div className={peek ? 'h-0 overflow-hidden' : 'contents'} inert={peek || undefined}>{panelBody}</div>
+      {targetsInPanel && !peek && <TargetFoot className="shrink-0 border-t border-hairline" />}
     </section>
   );
 
@@ -967,6 +980,15 @@ export default function DesktopTable({
         <main ref={mapSlot.ref} className={cn('absolute inset-0 bg-canvas', layout !== 'wide' && 'finger-controls')} />
 
         {docked && dockSection}
+        {targetsOnMap && (
+          <TargetFoot
+            ref={targetCard}
+            style={docked ? { bottom: dockFoot } : { left: coverLeft + 8 }}
+            className={docked
+              ? cn(TABLET_SHEET, layout === 'tablet' && TABLET_SHEET_WIDTH, 'z-40')
+              : cn(TABLE_CARD, 'absolute bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[34] w-96')}
+          />
+        )}
         {librarySheet}
         {docked && tabs}
       </div>

@@ -100,6 +100,8 @@ import { drawPaintPreview } from './map/paint/paintShapes';
 import { releaseCanvas } from './map/paint/blankPicture';
 import { draftTime, dropDrafts, paintDraftStore } from './map/paint/paintDrafts';
 import { mapInputOwner } from './map/inputOwner';
+import { useChoiceOn, useTargetTool, type TargetDrawn } from './map/useTargetTool';
+import { escapeTargets, placeTargetArea, useTargets } from '@/stores/targetStore';
 import { usePaintStore } from '@/stores/paintStore';
 import { buttonBit, clickRoom, createClickCounter, fromMouseEvent, fromPointerEvent, CLICK_COUNT_PX, DOUBLE_TAP_PX, PEN_ERASER_BUTTON, type MapPointer, type PointerKind } from './map/mapPointer';
 import { createGestureRecognizer, TAP_SLOP_PX, type Gesture } from './map/gestures';
@@ -673,6 +675,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The placed area tapped, whose popover lists what it covers.
   const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
 
+  // An action's targets are chosen on this map (map/useTargetTool.ts).
+  const choosing = useChoiceOn(currentMap?.id);
+
   // The ruler and the AoE template (map/tools/useMeasureTools.ts).
   const {
     tool: measuring, track: trackMeasure,
@@ -683,13 +688,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     isGM, markDirty,
     // Place for everyone: set below, once the areas are.
     onPlace: (anchor, aim) => placeAreaRef.current(anchor, aim),
+    placing: choosing === 'area',
     // Asked at a press, by when all three are known.
     measuresFromToken: () => myToken !== null,
     picksUpAt: (point) => getMovableTokenAtPosition(point.x, point.y) !== null,
     holdsToken: () => draggedToken !== null,
   });
   // What a click would place (SpellAreaCard zone()): a Flaming Sphere stands in a square, so its preview does too.
-  const zoned = showAoE ? areaChoices.zone(aoeConfig.shape, isGM) : null;
+  const zoned = showAoE && choosing !== 'area' ? areaChoices.zone(aoeConfig.shape, isGM) : null;
   // An aura (an area that follows a creature) counts by its own rule, which the lit squares of its aim show too.
   const auraPlaced = zoned !== null && typeof zoned !== 'string' && !!zoned.followTokenId && tokens.some((t) => t.id === zoned.followTokenId);
   const turnEndPlaced = zoned !== null && typeof zoned !== 'string' && zoned.kind !== 'trigger' && zoned.damageWhen === 'turnEnd';
@@ -1179,7 +1185,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Who takes the map's presses (and with Paint its keys) from the token
   // tool and the rest (map/inputOwner.ts), read at every place that keeps
   // them out.
-  const inputOwner = mapInputOwner({ painting: paint.on, drawing: drawKind !== null, gmTool: gmTool !== null && isGM, selecting: selecting && !!currentMap });
+  const inputOwner = mapInputOwner({ painting: paint.on, drawing: drawKind !== null, gmTool: gmTool !== null && isGM, choosing: choosing !== null, selecting: selecting && !!currentMap });
   // Paint, Draw or a GM tool: the owners that take every left press. Select takes only the empty ground's.
   const pressOwner = inputOwner !== null && inputOwner !== 'select';
 
@@ -2213,9 +2219,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       // and light tools, so it can sit armed while a wall is half-drawn.
       // Esc has to cancel the more transient thing first, or it would
       // quietly close the template instead.
+      // The targets come before the Select tool: what was said, an area's pinned template (below), the marks, the choice.
+      if (inputOwner === 'target' && (!aoeAnchor || useTargets.getState().refusal) && escapeTargets()) return;
       for (const tool of [paint.tool, teleport.tool, areaMove.tool, difficultTool.tool, fogTool, wallTool, lightTool, drawTool.tool, measuring]) {
         if (tool.escape?.()) return;
       }
+      // The result of the last action, with no choice open any more.
+      if (escapeTargets()) return;
       if (selecting) {
         toggleSelect();
         return;
@@ -2232,8 +2242,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // first, so the walls keep the arrows while the select tool holds some.
     if (isGM && currentMap && wallSelectKey(e)) return;
 
-    // The keys that act on the selected token, behind their own guard.
-    if (tokenKey(e)) return;
+    // The keys that act on the selected token, behind their own guard; while targets are chosen they are theirs.
+    if (targets.key(e) || tokenKey(e)) return;
 
     // Only handle undo/redo for GM with active map
     if (!isGM || !currentMap) return;
@@ -2559,6 +2569,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     });
   }, [lightPreview, gmFogTintOn, fogMode, ruleFor, wholeMapSights, mist, currentMap, terrainSource, paint.on, mapControls.panOffset, mapControls.zoom, dpr, userRole, campaign?.spiritLayerEnabled, playerSpiritVisible, gmViewBothPlanes, showGrid, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, isGM, revealOpacityRef, canvasSize.width, canvasSize.height, mapDrawings.drawings, drawingCache]);
 
+  // What the token layer draws of a choice of targets, set below once its tool is.
+  const targetDrawnRef = useRef<React.RefObject<TargetDrawn> | null>(null);
+
   /**
    * Draw the TOKENS layer (middle canvas): every token + the drag ghost.
    * The hot path — repaints each frame of a token drag. No raycasting here.
@@ -2613,7 +2626,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             currentMap,
           ))
           : null,
-        hoverTokenId: hoverToken?.id ?? null,
+        hoverTokenId: hoverToken?.id ?? targetDrawnRef.current?.current.cursor ?? null,
+        targets: targetDrawnRef.current?.current.look,
         revealedCells: viewerRevealed,
         isGM: renderIsGM,
         gmShowSpiritTokens,
@@ -3109,6 +3123,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Place for everyone: the template as the preview shows it, stored with the panel's element and label.
   placeAreaRef.current = (anchor, aim) => {
     if (!currentMap) return;
+    // An action's area goes to its choice, never onto the map: nothing is stored or shown to the table here.
+    if (choosing === 'area') {
+      const grid = gridFrame(currentMap);
+      const { shape, sizeFt, widthFt } = aoeConfig;
+      const exact = anchor.exact || isHexGrid(grid);
+      placeTargetArea({ shape, sizeFt, widthFt: shape === 'line' ? widthFt ?? 5 : null, exact, anchorX: anchor.point.x, anchorY: anchor.point.y, angle: aim ? aimAngle(anchor.point, exact, aim, grid) : 0 });
+      return;
+    }
     const zone = areaChoices.zone(aoeConfig.shape, isGM);
     if (typeof zone === 'string') { showToast(zone, 'error'); return; }
     const frame = gridFrame(currentMap);
@@ -3729,6 +3751,27 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     },
   };
 
+  // First the action, then the target (map/useTargetTool.ts).
+  const targets = useTargetTool({
+    map: currentMap, tokens, drawn: drawnTokens, drawnIds, previewing, owns: inputOwner === 'target',
+    resultEnds: `${currentTurnTokenId}|${joinedEpoch}`,
+    mapControls, markDirty, tokenAt: getHoverTokenAt, setHoverToken, keepInView: (token) => keepInView(token), mapElement: () => layersRef.current,
+    onOpen: ({ need }) => {
+      if (draggedToken) cancelHold();
+      closeTokenMenu();
+      setDoorContextMenu(null);
+      putRailCardsAway(need.kind === 'area' ? 'aoe' : 'target');
+      if (paint.on) paint.close();
+      if (need.kind !== 'area') return;
+      if (!showAoE) handleToggleAoE();
+      setAoEConfig(need.area);
+      setAoEAnchor(null);
+    },
+    templateUp: showAoE,
+    putTemplateAway: () => { if (showAoE) handleToggleAoE(); },
+  });
+  targetDrawnRef.current = targets.drawnRef;
+
   /**
    * The tools a press or a move is offered to, in this order, until one takes
    * it: the armed Ping, the draw tool, a GM tool, then doors, the fog boxes,
@@ -3736,7 +3779,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * when two tools are up at once. When the button lifts each finishes what
    * it holds, in the same order.
    */
-  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, doorTool, fogTool, measuring, tokenTool];
+  const pointerTools: MapTool[] = [paint.tool, pingTool, teleport.tool, areaMove.tool, difficultTool.tool, drawTool.tool, wallTool, lightTool, targets.tool, doorTool, fogTool, measuring, tokenTool];
 
   // A mouse and a pen reach the tools as they happen. The mouse is never
   // captured, so a press that leaves the canvas behaves as it always has: a
@@ -5175,7 +5218,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Hovering the selected token keeps its selection card (with its actions) rather than the hover card.
   const hoverCardShown = !!hoverToken && hoverCoords !== null
     && !(selectedToken && hoverToken.id === selectedToken.id && selectionDetailsClosedFor !== selectedToken.id && !(lastPressKind === 'mouse' && draggedToken));
-  const drawnSelected = selectedToken && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
+  const drawnSelected = selectedToken && inputOwner !== 'target' && !hoverCardShown && selectionDetailsClosedFor !== selectedToken.id
     && !(lastPressKind === 'mouse' && draggedToken)
     ? drawnTokens.find((t) => t.id === selectedToken.id) ?? null
     : null;
@@ -5185,7 +5228,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     : '';
 
   /** Opening one of the rail's cards puts the others away, so one card shows beside the rail. */
-  const putRailCardsAway = (keep: RailCardKey | 'grid' | 'ping' | 'select') => {
+  const putRailCardsAway = (keep: RailCardKey | 'grid' | 'ping' | 'select' | 'target') => {
     if (keep !== 'draw') setDrawKind(null);
     if (keep !== 'select') setSelecting(false);
     if (keep !== 'measure' && keep !== 'aoe') putRulerAway();
@@ -5683,7 +5726,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     teleport: teleportToken !== null,
     draw: drawPanel !== null,
     measure: showRuler,
-    aoe: showAoE,
+    aoe: showAoE && choosing !== 'area',
     spirit: isGM && railPopover === 'spirit',
     effects: isGM && railPopover === 'effects',
     gm: isGM && stackShown && !(compact && paint.on),
@@ -6027,6 +6070,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             wallMode === 'wall-select' ? (wallDragEndpointRef.current ? 'cursor-grabbing' : nearEndpoint ? 'cursor-grab' : hoveredWallId ? 'cursor-pointer' : 'cursor-default') :
             lightMode === 'light-place' ? 'cursor-crosshair' :
             lightMode === 'light-select' ? (draggingLightRef.current ? 'cursor-grabbing' : 'cursor-pointer') :
+            choosing === 'area' ? 'cursor-crosshair' :
             (hoverToken || hoveredDoorId) ? 'cursor-pointer' :
             'cursor-move'
           }`}
@@ -6043,7 +6087,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       </div>
 
       <p id={mapHintId} className="sr-only">{MAP_KEYS_HINT}</p>
-      <p role="status" aria-live="polite" className="sr-only">{selectionAnnouncement}</p>
+      <p role="status" aria-live="polite" className="sr-only">{targets.said || selectionAnnouncement}</p>
 
       {/* Vibe hue tint overlay — color tint layered on top of canvas */}
       {tint && (

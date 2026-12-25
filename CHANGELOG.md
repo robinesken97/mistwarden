@@ -4,6 +4,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (choosing targets on the map)
+- When an action asks for its target, a press on a creature on the map, on its row in Initiative, or Tab and Enter chooses it: one creature, several, several rays, or a place for an area. What is out of reach is dimmed and can still be chosen. Escape takes back the last step, and on a phone or an upright tablet the panel folds away until the result is closed.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.

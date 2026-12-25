@@ -2,7 +2,7 @@
 /** The one choice of targets: its marks, what sending makes of it, and what the map takes from it. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  WITHOUT_TARGET, cancelTargets, changeTargetCount, chooseTargets, clearTargetResult, pickTargetMode, placeTargetArea, pressTarget, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
+  WITHOUT_TARGET, cancelTargets, changeTargetCount, chooseTargets, clearTargetResult, escapeTargets, pickTargetMode, placeTargetArea, pressTarget, rollWithoutTarget, sendTargets, tableSeen, takeBackRay,
   targetAgain, targetsComplete, useTargets, type Sent, type TargetChoice,
 } from '../targetStore';
 
@@ -17,7 +17,7 @@ const settled = () => vi.waitFor(() => expect(state().sending).toBe(false));
 const held = () => { let answer!: (sent: Sent) => void; return { send: vi.fn(() => new Promise<Sent>((r) => { answer = r; })), answer: (sent: Sent) => answer(sent) }; };
 const there = new Set(['pc', 'orc', 'wolf']);
 
-beforeEach(() => useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null }));
+beforeEach(() => useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, drawn: null }));
 
 describe('choosing', () => {
   it('one target is sent as it is pressed, with the mode picked, and leaves its result', async () => {
@@ -41,6 +41,27 @@ describe('choosing', () => {
     expect(state().choice?.source.key).toBe('bow');
     chooseTargets(choice({ source: { key: 'bow', name: 'Longbow', symbol: null } }));
     expect(state().choice).toBeNull();
+  });
+
+  it('only a token drawn for this viewer can be marked', () => {
+    chooseTargets(choice({ need: { kind: 'several', max: 3 } }));
+    tableSeen({ mapId: 'm', there, drawn: new Set(['pc', 'orc']) });
+    pressTarget('wolf');
+    pressTarget('orc');
+    expect(state().marks).toEqual(['orc']);
+  });
+
+  it('Escape lets go of what was said, then the marks, then the choice, then nothing', () => {
+    chooseTargets(choice({ need: { kind: 'several', max: 3 } }));
+    pressTarget('orc');
+    useTargets.setState({ refusal: { text: 'No.', anyway: false } });
+    expect(escapeTargets()).toBe(true);
+    expect(state()).toMatchObject({ refusal: null, marks: ['orc'] });
+    expect(escapeTargets()).toBe(true);
+    expect(state()).toMatchObject({ marks: [], choice: { mapId: 'm' } });
+    expect(escapeTargets()).toBe(true);
+    expect(state().choice).toBeNull();
+    expect(escapeTargets()).toBe(false);
   });
 
   it('several are marked and unmarked up to the count, the own token only where it may be', async () => {
