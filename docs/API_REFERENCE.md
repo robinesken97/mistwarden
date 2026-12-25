@@ -783,6 +783,22 @@ The DM gives an item whose true nature the player does not have: the sheet holds
 
 An unidentified item's bonus, effects and charges do not count until it is identified. Identify keeps the row's place, quantity, equipped state and notes, and leaves it unattuned.
 
+### Cursed items and attunement (5E)
+
+A curse is `{ text, bindsAttunement?, bindsWearing?, revealOn? }`; `revealOn` is `attune` (default), `equip` or `dm`. The routes are the DM's alone, under `/api/campaigns/:campaignId/characters/:characterId`. A curse its player does not know of is in `GET …/item-secrets` as `{ id, kind: "curse", visibleName, curse, rows }`, or as `trueRow.curse` of an unidentified item.
+
+| Route | Body | Answers |
+|-------|------|---------|
+| `POST …/inventory` | a gift with `curse`, also with `unidentified` | as a gift; always a new row. Any gift that adds a row also answers `matchingEntries: [{ id, kind, visibleName }]` where entries of the DM's list would be taken for it |
+| `PUT …/item-curses` | `{ curse }` with `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed, id?, curse }`; `409` where the row has another name, or several rows or entries have this one |
+| `POST …/item-curses/remove` | `{ inventoryIndex, expectedName }` or `{ secretId }` | `200 { message, revealed }` |
+| `POST …/item-curses/reveal` | `{ secretId, inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, curse, character }` |
+| `POST …/item-curses/lift` | `{ inventoryIndex, expectedName }` | `200 { message, inventoryIndex, name, character }`; the curse stays with `lifted: true`, the attunement ends |
+
+Identify takes `curseToo`: whether a curse is shown with the item, or stays the DM's. The answer has `curse` with `revealed` either way.
+
+`PUT /api/characters/:id` in a campaign, by anyone but the DM: `403` with `code: "ATTUNEMENT_FULL"` for one attuned item more than the sheet may hold, and `403` with `code: "ITEM_CURSED"` for a save that gives up an item whose shown curse binds. The DM's save is refused neither.
+
 ### Random tables
 
 The DM's alone (`403` for players and spectators). Writes and rolls share the table-action limit.

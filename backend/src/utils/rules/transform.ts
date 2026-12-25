@@ -40,9 +40,9 @@
  * True Polymorph. The PR that added this lists each rule with its source.
  */
 
-import { abilityModifier, parseChallengeRating, FIFTH_EDITION_SKILLS, type BreakdownTerm } from './fifthEdition';
+import { abilityModifier, parseChallengeRating, sheetClassLevel, FIFTH_EDITION_SKILLS, type BreakdownTerm } from './fifthEdition';
 import { npcSpeedOf, npcStatValue, npcWalkSpeed } from './effects/npcStat';
-import type { SourcedModifier } from './effects/evaluate';
+import { replacedFeatures, type SourcedModifier } from './effects/evaluate';
 import { readDamageType } from './effects/res';
 import type { TransformLimits, TransformSpeed } from './effects/srdFeatures';
 
@@ -50,6 +50,9 @@ export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 export type Ability = (typeof ABILITIES)[number];
 const SHEET_ABILITY: Record<Ability, string> = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' };
 const PHYSICAL: readonly Ability[] = ['str', 'dex', 'con'];
+
+/** Archdruid (SRD 5.1, Druid 20): Wild Shape an unlimited number of times, unless an optional feature took its place. */
+export const wildShapeUnlimited = (sheet: unknown): boolean => sheetClassLevel(sheet, 'druid') >= 20 && !replacedFeatures(sheet).has('druid:archdruid');
 
 /** One round is six seconds: an hour is 600 rounds (SRD 5.1, Combat: The Order of Combat). */
 export const ROUNDS_PER_HOUR = 600;

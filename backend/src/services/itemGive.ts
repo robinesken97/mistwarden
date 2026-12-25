@@ -249,7 +249,8 @@ export function addPlanned(inventory: InventoryRow[], planned: Plan, quantity: n
   // The same item is the same root, bonus and base: "+2 Chain Mail" never adds to a plain Chain Mail row. And the same
   // name: a row called otherwise may be an item its player does not know yet (services/itemSecrets.ts), or one they
   // renamed, and either way a second row says nothing about the first.
-  const at = inventory.findIndex((row) => row?.libraryItemId === planned.root
+  // Nor to one that shows a curse: more of the item is not cursed.
+  const at = inventory.findIndex((row) => row?.libraryItemId === planned.root && !row.curse
     && row.name === planned.row.name
     && (Number(row.libraryBonus) || 0) === planned.bonus
     && ((row.libraryBaseItemId as string | undefined) ?? null) === planned.baseRoot);

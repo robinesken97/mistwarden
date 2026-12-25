@@ -152,6 +152,7 @@ src/
 │   ├── campaignLibraryTables.ts The library's random tables for a campaign's GM: read, roll, copy
 │   ├── adminLibraryTables.ts An administrator stores a source's random tables
 │   ├── campaignLoot.ts Coins and items to several characters in one transaction
+│   ├── campaignItemCurses.ts Curses on items: the GM sets, reveals, lifts and removes them
 │   ├── tokenTemplates.ts A campaign's token templates (GM only), copied between campaigns
 │   ├── assets.ts      File upload and retrieval
 │   ├── invitations.ts Campaign invitation lifecycle

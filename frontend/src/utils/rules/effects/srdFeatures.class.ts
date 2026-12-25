@@ -139,7 +139,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     uses: { max: { class: 'fighter', steps: [{ level: 9, value: 1 }, { level: 13, value: 2 }, { level: 17, value: 3 }] }, recharge: 'long' },
     die: { do: 'reroll', on: ['save'], whose: 'own' },
   },
-  'class:fighter:second wind': { uses: { max: 1, recharge: 'short' } },
+  // Second Wind: a bonus action, 1d10 + the fighter level hit points back (heal.ts).
+  'class:fighter:second wind': {
+    uses: { max: 1, recharge: 'short' },
+    effects: [{ name: 'Second Wind', source: { kind: 'feature', name: 'Second Wind' }, modifiers: [{ kind: 'heal', dice: { count: 1, sides: 10 }, amount: { class: 'fighter' }, to: 'self', action: 'bonus' }] }],
+  },
   // Martial Arts: an unarmed strike with Dexterity or Strength, whichever is higher, and the Monk table's Martial Arts die; monk weapons use both too. Only without armor and shield (else the plain unarmed strike stands).
   'class:monk:martial arts': {
     effects: [{
@@ -230,7 +234,11 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
     level: 10,
     effects: [{ name: 'Aura of Courage', source: { kind: 'feature', name: 'Aura of Courage' }, modifiers: [{ kind: 'aura', effect: 'courage', feet: { class: 'paladin', steps: [{ level: 10, value: 10 }, { level: 18, value: 30 }] } }] }],
   },
-  'class:paladin:lay on hands': { pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' } },
+  // Lay on Hands: an action and a touch, hit points from the pool, or 5 points for each disease or poison ended; nothing for undead and constructs.
+  'class:paladin:lay on hands': {
+    pool: { max: { class: 'paladin', times: 5 }, used: 0, recharge: 'long' },
+    effects: [{ name: 'Lay on Hands', source: { kind: 'feature', name: 'Lay on Hands' }, modifiers: [{ kind: 'heal', points: 'pool', to: 'one', feet: 5, notOn: ['undead', 'construct'], action: 'action', cure: 5 }] }],
+  },
   // Extra Attack, from 5th level: two attacks with the Attack action (several sources do not add up).
   'class:ranger:extra attack': {
     level: 5,

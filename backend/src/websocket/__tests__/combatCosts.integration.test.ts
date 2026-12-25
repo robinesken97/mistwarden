@@ -14,6 +14,7 @@ import { toJson } from '../../utils/prisma-json';
 import { emitCharacterUpdated } from '../utils';
 import { clearState, getState, setState, type CombatantEntry, type TurnEconomy } from '../initiativeState';
 import { HELPED_AGAINST } from '../../services/turnEconomy';
+import * as combatCosts from '../../services/combatCosts';
 
 jest.setTimeout(30000);
 
@@ -517,6 +518,10 @@ describe('Help and Frenzy', () => {
     await swing({ actorTokenId: 'mira', weapon: { name: 'Club' } }, gm);
     await swing({ targetTokenId: 'mira' });
     expect(await effects()).toHaveLength(1);
+    // A failed read after a secret attack does not answer the attack as failed: a retry would make a second one.
+    const spy = jest.spyOn(combatCosts, 'helpStands').mockRejectedValueOnce(new Error('boom'));
+    expect((await swing({ secret: true }, gm)).ok).toBe(true);
+    spy.mockRestore();
     // A DM's secret attack leaves it, and says so.
     expect((await swing({ secret: true }, gm)).warning).toMatch(/Help for this attack still stands/);
     expect(await effects()).toHaveLength(1);
