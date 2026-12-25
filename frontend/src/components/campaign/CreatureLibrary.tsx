@@ -937,11 +937,11 @@ export function CreatureForm({ campaignId, gameSystem, editingCreature, campaign
           emptyMessage="No token images yet. Upload one to get started."
         />
       </Block>
-      <div className="grid grid-cols-2 gap-x-2">
+      <div className="field-row grid grid-cols-2 gap-x-2">
         {text('type', 'Creature type', creatureType, setCreatureType, 'Small humanoid', STAT_BLOCK_LIMITS.maxCreatureTypeLength)}
         {text('alignment', 'Alignment', alignment, setAlignment, 'neutral evil', STAT_BLOCK_LIMITS.maxAlignmentLength)}
       </div>
-      <div className="flex gap-x-2">
+      <div className="field-row flex gap-x-2">
         <EditorField label="AC" htmlFor={`${id}-ac`}>
           <NumberField id={`${id}-ac`} value={ac} onChange={setAc} className={cn(NUMBER_BOX, 'w-18')} />
         </EditorField>

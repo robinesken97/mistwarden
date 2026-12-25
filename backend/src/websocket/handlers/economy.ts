@@ -2,6 +2,7 @@
 // ============================================
 // Turn economy handlers (services/turnEconomy.ts, services/reactions.ts):
 // economy.use / economy.set / economy.equip, contest.start / contest.roll,
+// effect.escape (services/escape.ts),
 // reaction.resolve, ready.fire, reactions.request_state; token.teleport
 // (services/teleport.ts, C-p08); token.push (services/forcedMove.ts, D2)
 // and area.move (services/areaMove.ts, D2).
@@ -28,6 +29,8 @@ import { AreaMoveSchema, ForcedMoveSchema, TeleportSchema } from '../../validato
 import { asSentence, forceMove } from '../../services/forcedMove';
 import { moveArea } from '../../services/areaMove';
 import { ContestRollSchema, ContestStartSchema, EconomyEquipSchema, EconomySetSchema, EconomyUseSchema, ReactionResolveSchema, ReadyFireSchema } from '../../validators/economy';
+import { EffectEscapeSchema } from '../../validators/effects';
+import { escapeEffect } from '../../services/escape';
 import { ackFrom, refuseRequest } from '../ack';
 import { getState, toldEconomy, type TurnEconomy } from '../initiativeState';
 import { stateRequestAllowed, withinCeiling, type CeilingEvent } from '../shared';
@@ -81,6 +84,9 @@ export function registerEconomyHandlers(io: Server, socket: AuthenticatedSocket)
 
   /** CONTEST.ROLL — one side of a contest rolls its check on the server (ContestRollSchema). */
   socket.on('contest.roll', (data: unknown, ack?: unknown) => handle('contest.roll', ContestRollSchema, data, ack, (d) => rollContest(io, actor(), d)));
+
+  /** EFFECT.ESCAPE — a creature spends its action on the check that frees it from an effect or a grapple (EffectEscapeSchema, services/escape.ts); the server rolls, a success ends the effect; answered with whether it is free and the total. */
+  socket.on('effect.escape', (data: unknown, ack?: unknown) => handle('effect.escape', EffectEscapeSchema, data, ack, (d) => escapeEffect(io, actor(), d)));
 
   /** REACTION.RESOLVE — the holder's player or the DM uses a reaction card or lets it pass (ReactionResolveSchema). */
   socket.on('reaction.resolve', (data: unknown, ack?: unknown) => handle('reaction.resolve', ReactionResolveSchema, data, ack, (d) => resolveReaction(io, actor(), d.id, d.choice, { option: d.option, slotLevel: d.slotLevel })));

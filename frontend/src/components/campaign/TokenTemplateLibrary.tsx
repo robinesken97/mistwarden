@@ -625,7 +625,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
       </Block>
 
       <EditorHead>On the map</EditorHead>
-      <div className="flex gap-x-2">
+      <div className="field-row flex gap-x-2">
         <EditorField label="Width">
           <NumberField value={width} onChange={setWidth} min={0.25} max={10} step={0.25} integer={false} fallback={1} aria-label="Width in squares" className={cn(NUMBER_BOX, 'w-18')} />
         </EditorField>

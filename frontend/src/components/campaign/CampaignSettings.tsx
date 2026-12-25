@@ -811,7 +811,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       {/* Remove member confirm dialog, named for the member's role */}
       <ConfirmDialog
         isOpen={!!memberToRemove}
-        title={`Remove ${removingRole}`}
+        title={`Remove ${removingRole.toLowerCase()}`}
         icon={UserMinus}
         message={`Remove ${memberToRemove?.user?.displayName ?? `this ${removingRole.toLowerCase()}`} from "${campaign.name}"? They will lose access to the campaign immediately.`}
         confirmLabel="Remove"
@@ -844,10 +844,10 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
       {/* Final delete confirm dialog */}
       <ConfirmDialog
         isOpen={showDeleteConfirm}
-        title="Delete Campaign"
+        title="Delete campaign"
         icon={Trash2}
         message={`Are you absolutely sure you want to permanently delete "${campaign.name}"? This cannot be undone.`}
-        confirmLabel="Delete Forever"
+        confirmLabel="Delete forever"
         cancelLabel="Cancel"
         variant="danger"
         isLoading={deletingCampaign}

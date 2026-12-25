@@ -45,16 +45,14 @@ export const NEXT_COLUMN = 'flex min-w-0 flex-col max-md:[&>section:first-child>
 export const BLOCK_ROW = 'row row-stack';
 /** A row whose control sits at its right from the tablet up, under its label (12 px) on a phone. */
 export const SEG_ROW = 'row row-stack-phone';
-/** What a segment looks like in a settings row: the chosen one filled, the others plain on the track. */
-const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-fill-on [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
-/** The settings board's chosen segment is lilac, as its sketch has it. */
-const SEG_LILAC = '[&_[role=radio][aria-checked=true]]:bg-brand/22!';
+/** What a segment looks like in a settings row: the chosen one lilac, the others plain on the track. */
+const SEG_FILLED = '[&_[role=radio]]:rounded-lg [&_[role=radio]]:text-ink-secondary [&_[role=radio][aria-checked=true]]:bg-brand/22 [&_[role=radio][aria-checked=true]]:text-ink [&_[role=radio][aria-checked=true]]:ring-0 [&_[role=radio][aria-checked=true]]:shadow-none';
 /** The filled track for a segment control that is the radiogroup itself (the ruleset picker). */
-export const TRACK = cn('bg-fill! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED, SEG_LILAC);
+export const TRACK = cn('bg-fill! rounded-[10px]! p-0.5! gap-0.5!', SEG_FILLED);
 /** The same track on a segment control inside a row: the wrapper's radiogroup. */
 export const TRACK_SEG = cn('[&_[role=radiogroup]]:bg-fill [&_[role=radiogroup]]:rounded-[10px] [&_[role=radiogroup]]:p-0.5 [&_[role=radiogroup]]:gap-0.5', SEG_FILLED);
 /** A segment control in a settings row: the row's width, under its label (the settings board's columns are narrow). */
-export const SEG = cn('w-full', TRACK_SEG, SEG_LILAC);
+export const SEG = cn('w-full', TRACK_SEG);
 /** The segments of the scene windows as sketched: a 44 px track, the chosen one lilac. */
 export const SCENE_SEG = cn(SEG, '[&_[role=radio]]:h-10! [&_[role=radio]]:font-semibold pointer-coarse:[&_[role=radio]]:h-11!');
 /** A text box in the settings board: 44 px high, on the darker well. */

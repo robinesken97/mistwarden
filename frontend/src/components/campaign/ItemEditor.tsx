@@ -22,7 +22,8 @@ import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { EditorField, EditorHead, EditorSwitch, EditorWindow } from './EditorWindow';
 import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
-import type { DamageType } from '@/utils/rules/effects/model';
+import type { DamageType, Effect } from '@/utils/rules/effects/model';
+import { withItemName } from '@/utils/itemEffects';
 import {
   DAMAGE_DICE, EMPTY_STRUCTURE, MATERIALS_BY_KIND, WEAPON_PILLS, filledStructure, propertyName,
   type ArmorCategory, type ItemMaterial, type ItemStructure, type WeaponCategory, type WeaponHands, type WeaponPill, type WeaponRange,
@@ -84,6 +85,9 @@ interface Draft {
   weight: string;
   description: string;
   hidden: boolean;
+  effects: readonly Effect[];
+  /** The name the item opened with: effects that go by it follow a new one. */
+  opened: string;
 }
 
 const text = (n: number | null) => (n === null ? '' : String(n));
@@ -118,6 +122,8 @@ export function draftOf(item: ItemSummary | null, description: string): Draft {
     weight: item?.weightLb === null || item?.weightLb === undefined ? '' : String(item.weightLb),
     description,
     hidden: item?.hidden ?? false,
+    effects: item?.effects ?? [],
+    opened: item?.name ?? '',
   };
 }
 
@@ -170,6 +176,7 @@ export function draftInput(d: Draft): ItemInput | string {
     weightLb,
     description: d.description,
     hidden: d.hidden,
+    effects: withItemName(d.effects, d.opened, d.name.trim()),
   };
 }
 
@@ -180,7 +187,7 @@ function DiceFields({ value, onChange, of = '', type }: {
   const [count, die] = splitDice(value);
   const countId = useId();
   return (
-    <div className="grid grid-cols-[4.5rem_5rem_1fr] items-start gap-x-2">
+    <div className="field-row grid grid-cols-[4.5rem_5rem_1fr] items-start gap-x-2">
       <EditorField label="Dice" htmlFor={countId}>
         <input id={countId} aria-label={`Dice${of}`} inputMode="numeric" maxLength={2} value={count} onChange={(e) => onChange(`${e.target.value.replace(/\D/g, '')}${die}`)} className={cn(NUMBER_BOX, 'w-full!')} />
       </EditorField>
@@ -209,8 +216,8 @@ export interface ItemFormProps {
   showWeight: boolean;
   /** The second line of a new item's window: where it goes. */
   campaignName?: string;
-  /** The last groups of the form (the drawing of the item's effects). */
-  extra?: ReactNode;
+  /** A group of its own at the end of the form (an item's effects), over the form's own draft. */
+  extra?: (form: { name: string; effects: readonly Effect[]; setEffects: (effects: Effect[]) => void }) => ReactNode;
   onSave: (input: ItemInput) => Promise<void>;
   onClose: () => void;
 }
@@ -321,7 +328,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
 
       {kind === 'weapon' && (<>
         <EditorHead>Weapon</EditorHead>
-        <div className="grid grid-cols-2 gap-x-2">
+        <div className="field-row grid grid-cols-2 gap-x-2">
           <ChoiceSegments label="Category" value={draft.weaponCategory ?? ''} onChange={(v) => v && set('weaponCategory', v)} className={SCENE_SEG}
             options={[['simple', 'Simple'], ['martial', 'Martial']]} />
           <ChoiceSegments label="Range" value={draft.weaponRange ?? ''} onChange={(v) => v && set('weaponRange', v)} className={SCENE_SEG}
@@ -342,7 +349,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
           </Select>
         </EditorField>
         {(hasPill('thrown') || hasPill('ammunition')) && (
-          <div className="flex gap-x-2">
+          <div className="field-row flex gap-x-2">
             {coinBox('range', 'Range (ft)', 'Normal range in feet', draft.rangeNormal, (v) => set('rangeNormal', v))}
             {coinBox('long', 'Long (ft)', 'Long range in feet', draft.rangeLong, (v) => set('rangeLong', v))}
           </div>
@@ -355,7 +362,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         <ChoiceSegments label="Category" value={draft.armorCategory ?? ''} onChange={(v) => v && set('armorCategory', v)} className={SCENE_SEG}
           options={[['light', 'Light'], ['medium', 'Medium'], ['heavy', 'Heavy']]} />
         <Block>
-          <div className="grid grid-cols-[5.5rem_1fr] items-start gap-x-2">
+          <div className="field-row grid grid-cols-[5.5rem_1fr] items-start gap-x-2">
             {coinBox('ac', 'Base AC', 'Base AC', draft.baseAc, (v) => set('baseAc', v))}
             <ChoiceSegments label="Strength requirement" value={String(draft.strengthReq ?? '')} disabled={mithral} className={SCENE_SEG}
               onChange={(v) => set('strengthReq', v ? Number(v) : null)}
@@ -377,7 +384,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       </>)}
 
       <EditorHead>{showWeight ? 'Value and weight' : 'Value'}</EditorHead>
-      <div className="flex gap-x-2">
+      <div className="field-row flex gap-x-2">
         {(['gp', 'sp', 'cp'] as const).map((coin) => coinBox(coin, coin, `Value, ${coin}`, draft.coins[coin], (v) => setCoin(coin, v)))}
         {showWeight && coinBox('weight', 'Weight (lb)', 'Weight in pounds', draft.weight, (v) => set('weight', v), 'decimal')}
       </div>
@@ -388,7 +395,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       <EditorHead>Players</EditorHead>
       <EditorSwitch label="Hidden from players" hint="Players see it once a character of theirs holds it." checked={draft.hidden} onChange={(v) => set('hidden', v)} />
 
-      {extra}
+      {extra?.({ name: draft.name, effects: draft.effects, setEffects: (effects) => set('effects', effects) })}
     </EditorWindow>
   );
 }

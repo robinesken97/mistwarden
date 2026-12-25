@@ -26,6 +26,8 @@ import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
 import { FieldLabel, OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
 import { levelInWords } from '@/utils/spells';
 import SpellAreaPicker from './SpellAreaPicker';
+import TrapRulesWindow from './TrapRulesWindow';
+import { trapRulesLine } from './trapRules';
 import { Seg } from './cardParts';
 import { triggerParts } from './areaWords';
 import { DC_BOX, DICE_BOX, SaveRow, type AreaChoices } from './SpellAreaCard';
@@ -93,7 +95,8 @@ function DetectionFold({ choices }: { choices: AreaChoices }) {
 
 const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
-export default function TriggerFields({ campaignId, choices, more }: { campaignId: string | undefined; choices: AreaChoices; /** Sketch: the window for the rest of a trap's rules; `line` says what is set in it. */ more?: { line: string; onOpen: () => void } }) {
+export default function TriggerFields({ campaignId, choices, doors }: { campaignId: string | undefined; choices: AreaChoices; doors: ReadonlyArray<{ id: string; name: string }> }) {
+  const [rulesOpen, setRulesOpen] = useState(false);
   const roundsId = useId();
   const dice = choices.dice.trim();
   const level = choices.spell?.about?.level;
@@ -145,8 +148,11 @@ export default function TriggerFields({ campaignId, choices, more }: { campaignI
     {/* The save as a row, as the area card's (SaveRow); nothing works a trigger's DC out, so it is typed. */}
     <BlockRows>
       <SaveRow choices={choices} />
-      {more && <Row as="button" onClick={more.onOpen} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={more.line} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />}
+      <Row as="button" onClick={() => setRulesOpen(true)} className="w-full text-left" fill="hover:before:bg-fill" title="More trap rules" line={trapRulesLine(choices.trapRules, !!choices.saveAbility)} trailing={<ChevronRight aria-hidden="true" className="size-4 text-ink-muted" />} />
     </BlockRows>
+    {rulesOpen && (
+      <TrapRulesWindow rules={choices.trapRules} card={{ deals: !!dice, saveAbility: choices.saveAbility, saveDc: choices.saveDc, fallFt: choices.fallFt }} doors={doors} onDone={choices.setTrapRules} onClose={() => setRulesOpen(false)} />
+    )}
     <DetectionFold choices={choices} />
     <Block>
       <FieldLabel as="div">Stays</FieldLabel>

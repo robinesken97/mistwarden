@@ -82,6 +82,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
     console.warn('[Button] iconOnly buttons need an aria-label for screen readers.');
   }
 
+  // The main button off is grey, not pale lilac; while it loads it keeps its lilac.
+  const grey = disabled && !loading && (variant === 'primary' || variant === 'soft-accent') && 'disabled:bg-fill disabled:text-ink-muted disabled:cursor-not-allowed';
   const soft = SOFT_VARIANTS[variant];
   if (soft) {
     return (
@@ -89,7 +91,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         ref={ref}
         disabled={disabled || loading}
         aria-busy={loading || undefined}
-        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target disabled:opacity-60 disabled:cursor-not-allowed', className)}
+        className={cn(soft, iconOnly && 'w-11 px-0!', 'touch-target', grey || 'disabled:opacity-60 disabled:cursor-not-allowed', className)}
         {...rest}
       >
         {loading ? <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" /> : Icon ? <Icon className="size-4 shrink-0" aria-hidden="true" /> : null}
@@ -116,7 +118,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
         // Mistwarden (2026-11-24): centred for every pointer, since the box
         // can be wider than icon plus padding with a mouse too.
         iconOnly && '[&>svg]:mx-auto',
-        'disabled:opacity-50 disabled:cursor-not-allowed',
+        grey || 'disabled:opacity-50 disabled:cursor-not-allowed',
         className
       )}
       {...rest}

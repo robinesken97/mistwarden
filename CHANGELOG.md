@@ -15,6 +15,20 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.
 - What a roll finds is given out in its window: coins shared evenly among those you choose, each item to one character. It is given once, however often **Give** is pressed.
 
+### Changed (shared parts of the look)
+- Fields beside each other in a window have their name in the middle over their own box. A field with a line to itself keeps it at the left.
+- A chosen segment is tinted in the accent colour, a main button that is off is grey, menu rows are lower with a mouse and a submenu stands in its menu's place, every question has its own symbol, window titles and buttons are in sentence case, and the walls' settings in DM tools are ruled rows.
+
+### Added (an item's effects in the item editor)
+- The Library's item window has a group **Effects**: a bonus, a set value, advantage or disadvantage, damage resistance, condition immunity or a sense, each a row in words, written in a window of its own. They belong to the library item and come along when it is given, added to a sheet, changed for a campaign, exported and imported. An item whose rules the app knows by its name shows them as built in.
+
+### Changed (one field style in the newer windows)
+- Ask for a check, Identify item, Curse, the weapon and target choice of an item in the inventory, and healing by a feature use the same framed fields and switches. Compare Stealth lists who notices whom as rows under each hiding creature.
+
+### Added (more trap rules, and breaking free)
+- **More trap rules** on the trigger card opens a window for what a trap does beyond one save and one damage: attack rolls, extra damage, what a made save leaves, a condition with how long it lasts and the check to get free, a door or the DM's hand that sets it off, a burst, and a stored spell.
+- **Escape** on an effect that holds a creature (a net, a grapple) spends its action on the check to get free. The server rolls it, against the DC or against the creature that holds it, and a success ends the effect. The button stands on the effect and, in a fight, over the Actions.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
@@ -31,6 +45,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - The scene's conditions the players know of stand in the top bar beside the time of day.
 - The token editor has **Substance** for an object: what it is made of, its Armor Class, damage threshold and DC to break it, whether areas hit it, and the hit points the rules suggest.
 - Moving a grappler takes the grappled creature along. **Take along** in its token menu switches that off, and the measured path counts the double cost.
+
+### Fixed (dialogs)
+- A field entered right as a dialog opens keeps the focus, so on a slow device no typed character is lost.
 
 ### Fixed (what the map draws)
 - A fog cloud on a lit map hides what lies in it and behind it on a player's screen, as the server's rule has it.

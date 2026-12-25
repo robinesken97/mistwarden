@@ -309,7 +309,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
               </ul>
             ) : (
               <BlockStack>
-                <div className="flex items-start gap-2">
+                <div className="field-row flex items-start gap-2">
                   {heal.to === 'one' && (
                     <div className="min-w-0 flex-1">
                       <EditorField label="Target">

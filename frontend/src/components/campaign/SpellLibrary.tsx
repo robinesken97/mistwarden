@@ -495,7 +495,7 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
           <Hint id={`${id}-for`}>All campaigns means every campaign on this server.</Hint>
         </Block>
       )}
-      <div className="grid grid-cols-2 gap-x-2">
+      <div className="field-row grid grid-cols-2 gap-x-2">
         <EditorField label="Level">
           <Select aria-label="Level" value={draft.level} onChange={(e) => set('level', e.target.value)} className={SELECT_BOX}>
             {LEVELS.map((l) => <option key={l} value={l}>{levelInWords(l)}</option>)}
@@ -509,15 +509,15 @@ export function SpellForm({ initial, campaignName, isAdmin, isGM, onSave, onClos
           </Select>
         </EditorField>
       </div>
-      <div className="grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time')}{text('range', 'Range')}</div>
-      <div className="grid grid-cols-2 gap-x-2">{text('components', 'Components')}{text('duration', 'Duration')}</div>
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('castingTime', 'Casting time')}{text('range', 'Range')}</div>
+      <div className="field-row grid grid-cols-2 gap-x-2">{text('components', 'Components')}{text('duration', 'Duration')}</div>
       <div className="flex flex-wrap gap-2">
         {pill('concentration', 'Concentration', <StateIcon name="concentrating" size={16} />)}
         {pill('ritual', 'Ritual', <CircleStar aria-hidden="true" className="size-4" strokeWidth={1.8} />)}
       </div>
 
       <EditorHead>On the map</EditorHead>
-      <div className="flex items-start gap-x-2">
+      <div className="field-row flex items-start gap-x-2">
         <div className="min-w-0 flex-1">
           <EditorField label="Area">
             <Select aria-label="Area shape" value={draft.shape} onChange={(e) => set('shape', e.target.value as AreaShape | '')} className={SELECT_BOX}>

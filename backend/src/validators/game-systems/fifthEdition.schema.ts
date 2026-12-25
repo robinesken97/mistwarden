@@ -297,6 +297,8 @@ const libraryId = z.string().max(36).regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}
 const libraryLink = {
   libraryAppliedId: libraryId.optional(),
   librarySyncedAt: z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'librarySyncedAt is a date and time').optional(),
+  /** The row's `effects` came with the library item: only those are taken off when the item has none any more. */
+  libraryEffects: z.boolean().optional(),
 };
 
 /**

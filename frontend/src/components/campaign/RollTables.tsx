@@ -212,6 +212,7 @@ export function useRollTables({ campaignId, enabled, gives, search, picks, title
         <ConfirmDialog
           isOpen={deleting !== null}
           title="Delete table"
+          icon={Trash2}
           message={`Delete ${deleting?.name ?? ''} from this campaign? Rows of other tables that roll on it keep their text. This cannot be undone.`}
           confirmLabel="Delete"
           variant="danger"
