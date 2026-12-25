@@ -22,6 +22,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (the character builder)
 - The builder and New character have the look of the rest of the app: a rail of steps with the choices still open, what is chosen in the head, rows instead of cards, and closing with something chosen asks whether to save a draft first.
 
+### Added (one line per feature)
+- Every class and subclass feature, species trait, background feature and feat of SRD 5.1 has one short sentence that says what it does at the table, with the numbers of the character's level. Nothing shows it yet: the printed sheet will.
+- A class feature, species trait or feat of an imported book may bring its own line, as a first paragraph `**In short:** One sentence.` in its text. Players read it only where they may read the text, and a campaign archive carries it.
+
 ### Changed (the stat block editor)
 - The stat block editor of a token and a token template has four sections, **Stats**, **Skills**, **Actions** and **Details**, in place of one long column of folds. Traits and actions are rows that open to their fields, damage types, condition immunities and senses are menus with check marks, and hit points and hit dice have fields.
 

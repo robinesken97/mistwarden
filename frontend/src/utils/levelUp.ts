@@ -98,6 +98,8 @@ export interface LibraryClass {
   source: string;
   progression: ClassProgression;
   featureTexts?: Record<string, string> | null;
+  /** A feature's own short line by its name, null where the texts are (utils/featureLines.ts). */
+  shorts?: Record<string, string> | null;
 }
 
 export interface LibrarySubclass {
@@ -105,6 +107,8 @@ export interface LibrarySubclass {
   source: string;
   progression: SubclassProgression;
   featureTexts?: Record<string, string> | null;
+  /** A feature's own short line by its name, null where the texts are (utils/featureLines.ts). */
+  shorts?: Record<string, string> | null;
 }
 
 export interface LevelUpChoices {

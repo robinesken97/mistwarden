@@ -21,7 +21,7 @@ import { campaignLibrary } from '../services/librarySources';
 
 const router = Router({ mergeParams: true });
 
-const SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, data: true, description: true, featureTexts: true } as const;
+const SELECT = { id: true, name: true, source: true, gameSystem: true, campaignId: true, data: true, description: true, featureTexts: true, shorts: true } as const;
 
 /** The species, backgrounds and feats of a campaign (the sources it lists only), or with campaignId null of the instance alone (routes/classes.ts), as this reader may read them; with `all`, a book's row of an SRD row's name keeps both. */
 export async function characterOptions(campaignId: string | null, readsText: boolean, all = false) {
@@ -35,7 +35,7 @@ export async function characterOptions(campaignId: string | null, readsText: boo
     prisma.backgroundTemplate.findMany(query),
     prisma.featTemplate.findMany(withIcon),
   ]);
-  const forReader = <T extends { name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown }>(rows: T[]) => (all ? rows : preferBookRows(rows, library?.prefers)).map((r) => classRowForReader(r, readsText));
+  const forReader = <T extends { name: string; source: string; campaignId: string | null; description: string; featureTexts: unknown; shorts: unknown }>(rows: T[]) => (all ? rows : preferBookRows(rows, library?.prefers)).map((r) => classRowForReader(r, readsText));
   return { species: forReader(species), backgrounds: forReader(backgrounds), feats: forReader(feats) };
 }
 

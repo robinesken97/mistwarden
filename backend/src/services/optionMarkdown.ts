@@ -43,13 +43,15 @@
  * of skills, tools), background fields are read unbolded too, and so are
  * penalties, a document's own "Ability Score Increases" rule, and subraces or
  * variants that stand on their own, which join their species by its name. What
- * has no place is a warning.
+ * has no place is a warning. A paragraph "**In short:** …" at the start of a
+ * trait's or feat's text stays in it: the import stores it apart (shortLine.ts).
  */
 
 import { ZodError } from 'zod';
 import { issueMessages } from '../validators/issueMessages';
 import { transformBackground, speciesNumbers, LANGUAGES } from './characterOptionSeed';
 import { skillsNamed } from './classSeed';
+import { IN_SHORT } from './shortLine';
 import { HeadingNotFoundError, plainLatex } from './statblockMarkdown';
 import { cleanText, docWords, finishedTextWarnings, withoutComments, type DocWords } from './markdownText';
 
@@ -287,7 +289,8 @@ function traitsIn(lines: string[], doc: DocWords, notes: string[]): { before: st
   const before: string[] = [];
   const traits: Array<[string, string[]]> = [];
   for (const [i, line] of lines.entries()) {
-    const m = TRAIT.exec(line) ?? (i === 0 || !lines[i - 1].trim() ? PLAIN_TRAIT.exec(line.trim()) : null);
+    // "**In short:** …" is the first paragraph of the trait above it, not a trait.
+    const m = IN_SHORT.test(line) ? null : TRAIT.exec(line) ?? (i === 0 || !lines[i - 1].trim() ? PLAIN_TRAIT.exec(line.trim()) : null);
     if (m) traits.push([m[1].trim(), [m[2]]]);
     else if (traits.length) traits[traits.length - 1][1].push(line);
     else before.push(line);
@@ -605,7 +608,14 @@ function prerequisiteLine(line: string): string | null | undefined {
 }
 
 function feat(name: string, body: string[], line: number, doc: DocWords, heldPrerequisite: string | undefined, bare: OptionBlockRow[]): OptionBlockRow {
-  const first = body.findIndex((l) => l.trim() && !NOISE.test(l));
+  const filled = (from: number) => body.findIndex((l, i) => i >= from && l.trim() && !NOISE.test(l));
+  let first = filled(0);
+  // The prerequisite may stand below the feat's "In short" paragraph.
+  if (first >= 0 && IN_SHORT.test(body[first])) {
+    const after = body.findIndex((l, i) => i > first && !l.trim());
+    const next = after < 0 ? -1 : filled(after);
+    if (next >= 0 && prerequisiteLine(body[next]) !== undefined) first = next;
+  }
   const read = first >= 0 ? prerequisiteLine(body[first]) : undefined;
   const warnings: string[] = [];
   const text = textOf(read === undefined ? body : body.filter((_l, i) => i !== first), doc, warnings);
