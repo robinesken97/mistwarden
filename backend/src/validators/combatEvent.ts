@@ -293,6 +293,7 @@ const announced = z.object({
   empowered: whole(0, 100).optional(),
   overchannel: z.literal(true).optional(),
   frenzy: z.literal(true).optional(),
+  piece: z.object({ characterId: id, row: z.looseObject({ name: z.string() }) }).strict().optional(),
   empty: z.literal(true).optional(),
   behind: id.optional(),
   turnId: id.optional(),

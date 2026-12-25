@@ -500,12 +500,13 @@ export const OILED_EFFECT = {
 
 /**
  * What basic poison puts on who coats `row` with it: a hit with that weapon, or with one that fires that ammunition, asks a
- * save or deals the poison's damage. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition that pierces.
+ * save or deals the poison's damage. Why not, for an item it does not go on: only a slashing or piercing weapon, or ammunition of
+ * any kind. A weapon that shoots is none: its ammunition is coated, three pieces of it.
  */
 export function basicPoisonEffect(row: UseRow, damageType: string | undefined): UseOutcome<{ effect: Effect }> {
   const ammo = ammoKindOf(row);
-  const pierces = ammo ? ammo !== 'bullet' : damageType === 'slashing' || damageType === 'piercing';
-  if (!pierces) return { ok: false, error: `Basic poison coats a slashing or piercing weapon or ammunition, not ${row.name}` };
+  if (!ammo && (weaponAmmoKind(row) || usesAmmunition(row))) return { ok: false, error: `Basic poison goes on the ammunition, not on ${row.name}` };
+  if (!ammo && damageType !== 'slashing' && damageType !== 'piercing') return { ok: false, error: `Basic poison coats a slashing or piercing weapon or ammunition, not ${row.name}` };
   const { save, damage, minutes, ammunition } = VIALS.basicPoison;
   const pieces = Math.min(ammunition, quantityOf(row));
   const [count, sides] = damage.dice.split('d').map(Number);

@@ -161,7 +161,8 @@ import { attackerModifiers, isMeleeAttack, offerFollowUps, proposeFollowUps, put
 import { canControlToken, canReadMap } from './permissions';
 import { againstCharmer, attackInFear } from './bindingSources';
 import { oilStands, spared, throwOf, wasSpared, withOil } from './thrownFlasks';
-import { takeThrown } from './itemUse';
+import { giveBack } from './turnCosts';
+import { giveThrownBack, takeThrown } from './itemUse';
 import { endHelp, helpStands, slotClaim, takeClaim, startFrenzy, turnClaim } from './combatCosts';
 import { askOfFeature, NotPaid, type FeatureAsk } from './featureSave';
 import { campaignSettings, changeEconomy, emitToTokenPeople, incapacitatedRefusal, mapTokens, modeOf, surpriseRefusal, type EconomyActor } from './turnEconomy';
@@ -1010,7 +1011,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   // What it waits with, should somebody be able to answer it before its roll.
   const waiting: Omit<CombatAnnounced, 'at'> = {
     request: carried, by: { userId: member.userId, role: member.role === 'GM' ? 'GM' : 'PLAYER' }, ...at,
-    ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }), ...(claim?.frenzy && { frenzy: true as const }),
+    ...(cast?.empowered && { empowered: cast.empowered }), ...(cast?.overchannel && { overchannel: true as const }), ...(claim?.frenzy && { frenzy: true as const }), ...(piece?.piece && { piece: piece.piece }),
   };
   // A cast somebody may see being made: not one gone on with, nor a later attack of it.
   const isCast = !!request.spell && !request.goesOn && !(request.kind === 'attack' && request.groupId) && !request.casting?.metamagic?.includes('Subtle Spell');
@@ -1074,7 +1075,7 @@ async function resolveRequest(io: Server, member: CombatMember, sent: CombatRequ
   } finally {
     // So does the turn: an attack or cast that failed with no die rolled took nothing.
     if (!stands && !event.roll && !event.heal && !event.damage && !event.targets.some((t) => t.roll) && counted.undo?.()) await resendInitiativeState(io, campaignId);
-    if (!stands && !waits && !event.roll && piece?.back) await bestEffort('combat.flask', piece.back);
+    if (!stands && !waits && !event.roll && piece?.piece) await bestEffort('combat.flask', () => giveThrownBack(member, piece.piece!));
     // Every exit where nothing was rolled (the store failed, the roll was refused or threw) gives the reaction back.
     if (reacting && !waits && !event.roll) await giveReactionBack(io, campaignId, reacting.id);
   }
@@ -2127,6 +2128,11 @@ async function goOn(io: Server, campaignId: string, event: CombatEvent, ask: Omi
   event.stage = 'applied';
   await storeEvent(campaignId, event);
   await sendCombatEvent(io, campaignId, event);
+  // As an attack that did not wait: with no die rolled it took nothing of the turn, and no flask.
+  if (request?.kind === 'attack' && !request.spell && event.actor && !event.roll) {
+    if (changeEconomy(campaignId, event.actor.tokenId, (e) => giveBack(e, event.id)).ok) await resendInitiativeState(io, campaignId);
+    if (ask.piece) await bestEffort('combat.flask', () => giveThrownBack(member, ask.piece!));
+  }
   if (request?.kind === 'attack' && request.reaction && event.actor) await giveReactionBack(io, campaignId, event.actor.tokenId);
 }
 

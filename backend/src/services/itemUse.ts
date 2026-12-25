@@ -62,6 +62,7 @@ import {
 import type { AmmoSpend, ChargesCast, ItemUse, ScrollRead } from '../validators/itemUse';
 
 export type Outcome<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
+const lower = (name: string) => name.trim().toLowerCase();
 const refuse = (error: string) => ({ ok: false as const, error });
 
 /** Who acts: a member's socket. */
@@ -119,30 +120,32 @@ function rowAt(inventory: readonly UseRow[], index: number, name: string | undef
   return { ok: true, row };
 }
 
-/** What a throw took of the inventory: `back` puts it there again. */
-export interface ThrownPiece { taken: boolean; warning?: string; back?: () => Promise<void> }
+/** What a throw took of the inventory (`piece`: the row it was of, as it stood), for giveThrownBack. */
+export interface ThrownPiece { warning?: string; piece?: { characterId: string; row: UseRow } }
 
 /** One piece of the row named `name` taken for a throw (services/thrownFlasks.ts), by the mode that rules ammunition. A player is refused where none is left; the DM throws on, told so. */
 export async function takeThrown(actor: ItemActor, characterId: string, name: string, spend: boolean | undefined): Promise<Outcome<ThrownPiece>> {
   const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId } });
   if (!character) return refuse('Character not found');
   const spending = spends(await ammoChargesMode(actor.campaignId), spend);
-  const done = await changeInventory<ThrownPiece>(actor, character, (sheet) => {
+  return changeInventory<ThrownPiece>(actor, character, (sheet) => {
     const inventory = inventoryOf(sheet);
     const index = carriedFlask(sheet, name)?.index ?? null;
-    if (index === null) return actor.role === 'GM' ? { ok: true, inventory: null, taken: false, warning: `No ${name} left` } : refuse(`No ${name} left`);
-    return spending ? { ok: true, ...afterUse(sheet, useUpOne(inventory, index), index), taken: true } : { ok: true, inventory: null, taken: false };
+    if (index === null) return actor.role === 'GM' ? { ok: true, inventory: null, warning: `No ${name} left` } : refuse(`No ${name} left`);
+    return spending ? { ok: true, ...afterUse(sheet, useUpOne(inventory, index), index), piece: { characterId, row: inventory[index] } } : { ok: true, inventory: null };
   });
-  if (!done.ok || !done.taken) return done;
-  const row = inventoryOf(sheetOf(character.data)).find((r) => r.name === name);
-  const back = async () => {
-    await changeInventory(actor, character, (sheet) => {
-      const inventory = inventoryOf(sheet);
-      const index = inventory.findIndex((r) => r.name === name);
-      return { ok: true, inventory: index >= 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: quantityOf(r) + 1 } : r)) : [...inventory, { ...(row ?? { name }), quantity: 1 }] };
-    });
-  };
-  return { ...done, back };
+}
+
+/** The piece of a throw that was not rolled back in the inventory: onto its row, found by its name as carriedFlask finds it, else as a row of its own. */
+export async function giveThrownBack(actor: ItemActor, { characterId, row }: NonNullable<ThrownPiece['piece']>): Promise<void> {
+  const character = await prisma.character.findFirst({ where: { id: characterId, campaignId: actor.campaignId } });
+  if (!character) return;
+  await changeInventory(actor, character, (sheet) => {
+    const inventory = inventoryOf(sheet);
+    const same = (r: UseRow) => typeof r.name === 'string' && lower(r.name) === lower(row.name);
+    const index = inventory.findIndex(same);
+    return { ok: true, inventory: index >= 0 ? inventory.map((r, i) => (i === index ? { ...r, quantity: quantityOf(r) + 1 } : r)) : [...inventory, { ...row, quantity: 1 }] };
+  });
 }
 
 /** What `item.ammo.spend` answers. */

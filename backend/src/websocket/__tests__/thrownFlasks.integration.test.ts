@@ -195,6 +195,24 @@ describe('a flask thrown', () => {
     expect(await inventory()).toMatchObject({ 'Acid (vial)': 1 });
   });
 
+  it('gives the flask and the action back where it waited on a reaction card and could not be rolled then', async () => {
+    const effects = [{ name: 'Test Guard', source: { kind: 'feature', name: 'Test Guard' }, modifiers: [{ kind: 'reaction', reaction: { on: 'allyAttacked', do: 'disadvantage' } }] }];
+    const guard = await prisma.character.create({ data: { userId: otherId, campaignId, name: 'Mira', gameSystem: 'FIFTH_EDITION', data: toJson(sheet({ characterName: 'Mira', featuresAndTraits: [{ name: 'Test Guard', description: '', effects }] })) } });
+    await setSheet({ inventory: [{ name: 'acid (vial)', notes: 'from the cellar' }] });
+    await place({ mira: { characterId: guard.id, hp: null, statBlock: null, disposition: 'hostile' } });
+    const card = new Promise<{ id: string }>((resolve) => { gm.once('reaction.offer', resolve); });
+    const { ok, eventId } = await lob('Acid (vial)');
+    expect(ok).toBe(true);
+    expect((await stored(eventId!)).announced).toMatchObject({ at: 'allyAttacked', piece: { characterId: charId } });
+    expect([await inventory(), economy()!.action]).toEqual([{}, true]);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as Extra[]).filter((t) => t.id !== 'troll')) } });
+    await call(gm, 'reaction.resolve', { id: (await card).id, choice: 'skip' });
+    for (let i = 0; i < 60 && Object.keys(await inventory()).length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    expect(await inventory()).toEqual({ 'acid (vial)': 1 });
+    expect(((await prisma.character.findUniqueOrThrow({ where: { id: charId } })).data as { inventory: object[] }).inventory[0]).toMatchObject({ notes: 'from the cellar' });
+    expect(economy()).toMatchObject({ action: false });
+  });
+
   it('is an ordinary attack where a stored attack row of the name stands', async () => {
     await setSheet({ inventory: FLASKS, attacks: [{ name: 'Acid (vial)', attackBonus: 3, damageRoll: '1d4', damageType: 'acid' }] });
     const { eventId } = await lob('Acid (vial)', { roll: { expression: '1d1+99' }, damage: { expression: '1d1+4' } });
@@ -309,6 +327,14 @@ describe('basic poison', () => {
     expect((await effectsOn('brann'))[0].name).toBe('Basic Poison: 3 of Arrows (end it once they are shot)');
     expect((await stored((await stab('Shortbow', 1)).eventId!)).targets[0].followUps).toHaveLength(1);
     expect((await stored((await stab('Longsword', 1)).eventId!)).targets[0].followUps).toBeUndefined();
+  });
+
+  it('does not go on a weapon that shoots, whose every shot would be poisoned; sling bullets take it', async () => {
+    await setSheet({ inventory: [...FLASKS, { name: 'Sling' }, { name: 'Sling bullets', quantity: 20 }, { name: 'Test Launcher', damage: '1d6', damageType: 'piercing', properties: ['Ammunition (range 80/320)'] }] });
+    for (const weapon of ['Shortbow', 'Sling', 'Test Launcher']) expect(await coat(weapon)).toEqual({ ok: false, error: `Basic poison goes on the ammunition, not on ${weapon}` });
+    expect([await inventory(), economy()?.action ?? false]).toMatchObject([{ 'Poison, basic (vial)': 2 }, false]);
+    expect(await coat('Sling bullets')).toMatchObject({ ok: true, spent: true });
+    expect((await stored((await stab('Sling', 1)).eventId!)).targets[0].followUps).toHaveLength(1);
   });
 
   it('is refused for a bludgeoning weapon, one not carried and none, and for what needs none, taking nothing', async () => {
