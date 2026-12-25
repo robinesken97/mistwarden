@@ -4,8 +4,8 @@
  * the whole text is too long (the printed sheet). In our own words. A number that grows with the level is read from the rules engine
  * (rules/effects/srdFeatures.ts), never written here a second time; where the engine has none, the line goes without.
  *
- * Keys are the engine's (`kind:owner:name`, lower case, `*` for a feature several owners share). A feature that is not in the
- * list gets the short line of its library entry, or the first sentence of its own text that fits (lineFromText).
+ * Keys are the engine's (`kind:owner:name`, lower case, `*` for a feature several owners share). A library entry's own short
+ * line goes before the list. A feature with neither gets the first sentence of its own text that fits (lineFromText).
  */
 
 import { formulaValue } from './rules/effects/formula';
@@ -21,7 +21,7 @@ export interface FeatureLineOf {
   origin?: Pick<FeatureOrigin, 'kind' | 'owner'>;
   /** The level in the feature's class, for a species trait the character's. */
   level: number;
-  /** The short line its library entry brings (`shorts`, by the feature's name: featureText(row.shorts, name)), taken before its text. */
+  /** The short line its library entry brings (shortOf(row.shorts, name)), taken before the list: a book's version of a class may differ. */
   short?: string | null;
   /** The feature's own text, read where the list has no line for it. */
   text?: string | null;
@@ -85,7 +85,7 @@ const LINES: Readonly<Record<string, Line>> = {
   // ── Barbarian ──
   'class:barbarian:rage': ({ n }) => `As a bonus action, +${n(engine('class:barbarian:rage').rider?.bonus)} STR damage and resist bludgeoning, piercing, slashing.`,
   'class:barbarian:unarmored defense': 'Without armor your AC is 10 + DEX + CON, and a shield still adds.',
-  'class:barbarian:reckless attack': 'Your STR melee attacks have advantage this turn, as do attacks against you.',
+  'class:barbarian:reckless attack': 'Your STR melee attacks have advantage this turn, attacks on you until your next.',
   'class:barbarian:danger sense': 'You have advantage on DEX saves against effects you can see.',
   'class:barbarian:primal path': chosen('Choose the path your rage follows'),
   'class:barbarian:extra attack': attacks('barbarian'),
@@ -107,12 +107,12 @@ const LINES: Readonly<Record<string, Line>> = {
   'class:bard:jack of all trades': 'Add half your proficiency bonus to ability checks that do not include it.',
   'class:bard:song of rest': ({ n }) => {
     const hook = modifier('class:bard:song of rest', 'rest')?.hook;
-    return `Allies who spend Hit Dice in a short rest regain 1d${n(hook?.do === 'heal' ? hook.die.sides : undefined)} more hit points.`;
+    return `You and allies who spend Hit Dice in a short rest regain 1d${n(hook?.do === 'heal' ? hook.die.sides : undefined)} more hit points.`;
   },
   'class:bard:bard college': chosen('Choose the college you belong to'),
   'class:bard:expertise': EXPERTISE,
   'class:bard:font of inspiration': 'Your uses of Bardic Inspiration return on a short rest too.',
-  'class:bard:countercharm': 'As an action, allies within 30 ft gain advantage against charm and fear.',
+  'class:bard:countercharm': 'As an action, you and allies in 30 ft have advantage on charm and fear saves.',
   'class:bard:magical secrets': 'Learn two spells of any class, which count as bard spells for you.',
   'class:bard:superior inspiration': 'If you roll initiative with no Bardic Inspiration left, regain one use.',
 
@@ -148,7 +148,7 @@ const LINES: Readonly<Record<string, Line>> = {
 
   // ── Fighter ──
   'class:fighter:second wind': ({ n }) => `As a bonus action, regain 1d10 + ${n(modifier('class:fighter:second wind', 'heal')?.amount)} hit points, once per short or long rest.`,
-  'class:fighter:action surge': 'On your turn, take one more action.',
+  'class:fighter:action surge': 'Take one more action on your turn, a use that returns on a short or long rest.',
   'class:fighter:martial archetype': chosen('Choose the archetype you follow'),
   'class:fighter:extra attack': attacks('fighter'),
   'class:fighter:indomitable': ({ n }) => `Reroll a save you fail and use the new roll, ${times(n(engine('class:fighter:indomitable').uses?.max))} per long rest.`,
@@ -216,7 +216,7 @@ const LINES: Readonly<Record<string, Line>> = {
 
   // ── Rogue ──
   'class:rogue:expertise': EXPERTISE,
-  'class:rogue:sneak attack': ({ n }) => `Once a turn, +${n(engine('class:rogue:sneak attack').rider?.dice?.count)}d6 damage with advantage or an ally beside the target.`,
+  'class:rogue:sneak attack': ({ n }) => `Once a turn, +${n(engine('class:rogue:sneak attack').rider?.dice?.count)}d6 on a finesse or ranged hit with advantage or an ally near it.`,
   "class:rogue:thieves' cant": 'Hide messages in talk, and read the secret signs of thieves.',
   'class:rogue:cunning action': 'Dash, Disengage or Hide as a bonus action.',
   'class:rogue:roguish archetype': chosen('Choose the archetype you follow'),
@@ -327,7 +327,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'subclass:champion:remarkable athlete': 'Add half your proficiency bonus to STR, DEX and CON checks without it.',
   'subclass:champion:additional fighting style': 'Choose a second fighting style.',
   'subclass:champion:superior critical': 'Your weapon attacks are critical hits on an 18, 19 or 20.',
-  'subclass:champion:survivor': 'At half your hit points or less, regain 5 + CON at the start of your turn.',
+  'subclass:champion:survivor': 'From 1 hit point to half, regain 5 + CON hit points at the start of your turn.',
 
   'subclass:way of the open hand:open hand technique': 'Flurry of Blows hits can knock prone, push 15 ft or stop reactions.',
   'subclass:way of the open hand:wholeness of body': ({ n }) => `As an action, regain ${n(modifier('subclass:way of the open hand:wholeness of body', 'heal')?.amount)} hit points, once per long rest.`,
@@ -343,7 +343,7 @@ const LINES: Readonly<Record<string, Line>> = {
   'subclass:oath of devotion:turn the unholy': TURN_UNHOLY,
   'subclass:oath of devotion:aura of devotion': aura('subclass:oath of devotion:aura of devotion', 'cannot be charmed'),
   'subclass:oath of devotion:purity of spirit': 'You are always under a Protection from Evil and Good spell.',
-  'subclass:oath of devotion:holy nimbus': 'As an action, shine for 1 minute and deal 10 radiant damage to foes in 30 ft.',
+  'subclass:oath of devotion:holy nimbus': 'For 1 minute, foes that start their turn within 30 ft take 10 radiant damage.',
 
   "subclass:hunter:hunter's prey": 'Choose how you hunt strong foes, giants or hordes.',
   'subclass:hunter:colossus slayer': 'Once a turn, +1d8 damage to a creature below its hit point maximum.',
@@ -380,7 +380,7 @@ const LINES: Readonly<Record<string, Line>> = {
   },
   "subclass:fiend:dark one's own luck": 'Add a d10 to an ability check or save, once per short or long rest.',
   'subclass:fiend:fiendish resilience': 'After a short or long rest, choose a damage type to resist.',
-  'subclass:fiend:hurl through hell': 'On a hit, send the target through hell for 10d10 psychic damage.',
+  'subclass:fiend:hurl through hell': 'On a hit, hurl the target through hell for 10d10 psychic, once per long rest.',
 
   'subclass:school of evocation:evocation savant': 'Copying evocation spells takes you half the gold and time.',
   'subclass:school of evocation:sculpt spells': 'Protect 1 + the spell\'s level creatures from your evocation spell.',
@@ -420,9 +420,9 @@ const LINES: Readonly<Record<string, Line>> = {
   'species:lightfoot:naturally stealthy': 'You can hide behind a creature at least one size larger than you.',
   'species:tiefling:hellish resistance': 'You take half fire damage.',
   'species:tiefling:infernal legacy': ({ level }) => {
-    const spells = (engine('species:tiefling:infernal legacy').effects ?? []).flatMap((e) => e.modifiers)
+    const [cantrip, ...daily] = (engine('species:tiefling:infernal legacy').effects ?? []).flatMap((e) => e.modifiers)
       .flatMap((m) => (m.kind === 'spell' && m.spell && level >= (m.minLevel ?? 1) ? [m.spell] : []));
-    return `You can cast ${spells.join(', ').replace(/, ([^,]+)$/, ' and $1')} without a slot.`;
+    return `Cast ${cantrip} at will${daily.length > 1 ? ',' : daily.length ? ' and' : ''}${daily.length ? ` ${daily.join(' and ')} once per long rest${daily.length > 1 ? ' each' : ''}` : ''}.`;
   },
 
   // ── Background and feat ──
@@ -455,8 +455,8 @@ function lineOf(name: string, origin: FeatureLineOf['origin']): Line | undefined
 }
 
 /**
- * One sentence that says what the feature does at the table: of at most FEATURE_LINE_MAX characters for one of SRD 5.1, else the
- * short line its library entry brings, else the sentence lineFromText finds in its text. Null where there is none.
+ * One sentence that says what the feature does at the table: the short line its library entry brings, else one of at most
+ * FEATURE_LINE_MAX characters for a feature of SRD 5.1, else the sentence lineFromText finds in its text. Null where there is none.
  */
 export function featureLine(name: string, { origin, level, short, text }: FeatureLineOf): string | null {
   const base = baseFeatureName(name);
@@ -472,7 +472,16 @@ export function featureLine(name: string, { origin, level, short, text }: Featur
     }
   };
   // "Fighting Style: Archery", "Hunter's Prey: Colossus Slayer": the option picked says more than the choice, which comes last.
-  return say(base) ?? (colon < 0 ? null : say(base.slice(colon + 2))) ?? (short?.trim() || null) ?? lineFromText(text) ?? (colon < 0 ? null : say(base.slice(0, colon)));
+  return (short?.trim() || null) ?? say(base) ?? (colon < 0 ? null : say(base.slice(colon + 2))) ?? lineFromText(text) ?? (colon < 0 ? null : say(base.slice(0, colon)));
+}
+
+/**
+ * A feature's own short line among its library row's `shorts`, by its exact name without what stands in brackets. Not by a name's
+ * beginning, as featureText finds a text: "Channel Divinity: X" is not "Channel Divinity".
+ */
+export function shortOf(shorts: Record<string, string> | null | undefined, name: string): string | null {
+  const base = baseFeatureName(name);
+  return Object.entries(shorts ?? {}).find(([key]) => baseFeatureName(key) === base)?.[1] ?? null;
 }
 
 /** An engine formula at a level of the class it names, or at a character's level. A part that reads an ability score counts 0: the line names it. */

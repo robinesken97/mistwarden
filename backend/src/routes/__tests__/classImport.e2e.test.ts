@@ -105,9 +105,9 @@ describe('POST /api/classes/import', () => {
     try {
       const res = await admin.agent.post('/api/classes/import').send({ sourceTag: ownTag, edition: '2014', classes: [cls], subclasses: [sub] });
       expect(res.body.counts).toMatchObject({ imported: 2, errors: 0 });
-      expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings)).toEqual([[], ['"Warm Hands": "In short" has 156 characters, at most 110 fit: left out']]);
+      expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings)).toEqual([[], ['"Warm Hands": "In short" has 156 characters, at most 110 fit: not taken as the short line, the text is kept as it is']]);
       expect(await prisma.classTemplate.findFirst(where)).toMatchObject({ featureTexts: { Kindle: 'You light a lamp.' }, shorts: { Kindle: 'Light a lamp as an action.' } });
-      expect(await prisma.subclassTemplate.findFirst(where)).toMatchObject({ featureTexts: { 'Warm Hands': 'Your hands are warm.' }, shorts: {} });
+      expect(await prisma.subclassTemplate.findFirst(where)).toMatchObject({ featureTexts: { 'Warm Hands': sub.featureTexts['Warm Hands'] }, shorts: {} });
     } finally {
       await prisma.subclassTemplate.deleteMany(where);
       await prisma.classTemplate.deleteMany(where);

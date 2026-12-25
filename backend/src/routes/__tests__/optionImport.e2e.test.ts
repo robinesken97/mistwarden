@@ -149,14 +149,25 @@ describe('a short line of its own ("In short")', () => {
   });
 
   it.each([
-    ['too long', LONG, `has ${LONG.length} characters, at most 110 fit: left out`],
-    ['two sentences', 'You glow. You shine.', 'is more than one sentence: left out'],
-  ])('is left out where it is %s, and the preview says so', async (_what, line, said) => {
+    ['too long', LONG, `has ${LONG.length} characters, at most 110 fit: not taken as the short line, the text is kept as it is`],
+    ['two sentences', 'You glow. You shine.', 'is more than one sentence: not taken as the short line, the text is kept as it is'],
+  ])('leaves the text as it is where the line is %s, and the preview says so', async (_what, line, said) => {
     const markdown = `### Short Ward ${run}\n*Prerequisite: Wisdom 13 or higher*\n\n**In short:** ${line}\n\nYou can keep one lamp lit without oil.`;
     const dry = await importInto('feats', markdown, { dryRun: true });
     expect(warningsOf(dry.body)).toEqual([`"Short Ward ${run}": "In short" ${said}`]);
     await importInto('feats', markdown);
-    expect(await prisma.featTemplate.findFirst({ where: { source, name: `Short Ward ${run}` } })).toMatchObject({ description: 'You can keep one lamp lit without oil.', shorts: {} });
+    expect(await prisma.featTemplate.findFirst({ where: { source, name: `Short Ward ${run}` } })).toMatchObject({ description: `**In short:** ${line}\n\nYou can keep one lamp lit without oil.`, shorts: {} });
+  });
+
+  it('never empties a text: not one refused as a single paragraph, nor one that is the line alone', async () => {
+    const feat = (text: string) => `### Short Ward ${run}\n*Prerequisite: Wisdom 13 or higher*\n\n${text}`;
+    const read = () => prisma.featTemplate.findFirst({ where: { source, name: `Short Ward ${run}` } });
+    await importInto('feats', feat('You can keep one lamp lit without oil.'));
+    const paragraph = '**In short:** You glow.\nAs an action, you shed light for 1 hour.';
+    await importInto('feats', feat(paragraph), { replaceExisting: true });
+    expect(await read()).toMatchObject({ description: paragraph, shorts: {} });
+    await importInto('feats', feat('**In short:** You glow.'), { replaceExisting: true });
+    expect(await read()).toMatchObject({ description: 'You glow.', shorts: { [`Short Ward ${run}`]: 'You glow.' } });
   });
 });
 

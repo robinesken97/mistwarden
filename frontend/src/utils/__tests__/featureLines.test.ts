@@ -1,6 +1,6 @@
 // Added for Mistwarden on 2026-12-25.
 import { describe, expect, it } from 'vitest';
-import { FEATURE_LINE_KEYS, FEATURE_LINE_MAX, featureLine, lineFromText, TEXT_LINE_MAX } from '../featureLines';
+import { FEATURE_LINE_KEYS, FEATURE_LINE_MAX, featureLine, lineFromText, shortOf, TEXT_LINE_MAX } from '../featureLines';
 import { mappingKeyParts, SRD_FEATURES, type FeatureKind } from '../rules/effects/srdFeatures';
 
 /**
@@ -107,8 +107,8 @@ describe('featureLine: every shipped feature has a line', () => {
 
 describe('featureLine: numbers that grow come from the rules engine', () => {
   it.each<[FeatureKind, string, string, number, string]>([
-    ['class', 'Rogue', 'Sneak Attack', 5, 'Once a turn, +3d6 damage with advantage or an ally beside the target.'],
-    ['class', 'Rogue', 'Sneak Attack', 19, 'Once a turn, +10d6 damage with advantage or an ally beside the target.'],
+    ['class', 'Rogue', 'Sneak Attack', 5, 'Once a turn, +3d6 on a finesse or ranged hit with advantage or an ally near it.'],
+    ['class', 'Rogue', 'Sneak Attack', 19, 'Once a turn, +10d6 on a finesse or ranged hit with advantage or an ally near it.'],
     ['class', 'Barbarian', 'Rage', 9, 'As a bonus action, +3 STR damage and resist bludgeoning, piercing, slashing.'],
     ['class', 'Barbarian', 'Brutal Critical (2 dice)', 13, 'Roll two more weapon dice on a critical hit with a melee attack.'],
     ['class', 'Bard', 'Bardic Inspiration (d8)', 5, 'As a bonus action, give a creature in 60 ft a d8 for a check, attack or save.'],
@@ -122,7 +122,9 @@ describe('featureLine: numbers that grow come from the rules engine', () => {
     ['subclass', 'Life Domain', 'Channel Divinity: Preserve Life', 3, 'As an action, share 15 healing within 30 ft, to at most half of each maximum.'],
     ['subclass', 'The Fiend', 'Dark One\u2019s Blessing', 3, 'When you drop a foe to 0 hit points, gain CHA + 3 temporary hit points.'],
     ['species', 'Dragonborn', 'Breath Weapon', 6, 'As an action, breathe for 3d6 damage, half on a save, once per rest.'],
-    ['species', 'Tiefling', 'Infernal Legacy', 5, 'You can cast Thaumaturgy, Hellish Rebuke and Darkness without a slot.'],
+    ['species', 'Tiefling', 'Infernal Legacy', 1, 'Cast Thaumaturgy at will.'],
+    ['species', 'Tiefling', 'Infernal Legacy', 3, 'Cast Thaumaturgy at will and Hellish Rebuke once per long rest.'],
+    ['species', 'Tiefling', 'Infernal Legacy', 5, 'Cast Thaumaturgy at will, Hellish Rebuke and Darkness once per long rest each.'],
   ])('%s %s: %s at %i', (kind, owner, name, level, line) => {
     expect(at(kind, owner, name, level)).toBe(line);
   });
@@ -130,7 +132,7 @@ describe('featureLine: numbers that grow come from the rules engine', () => {
   it('takes the number the engine lacks from the name on the sheet, or leaves it out', () => {
     expect(at('class', 'Cleric', 'Destroy Undead (CR 2)', 11)).toBe('Undead of CR 2 or lower that fail against Turn Undead are destroyed.');
     expect(at('class', 'Cleric', 'Destroy Undead', 11)).toBe('Weak undead that fail their save against your Turn Undead are destroyed.');
-    expect(at('class', 'Fighter', 'Action Surge (two uses)', 17)).toBe('On your turn, take one more action.');
+    expect(at('class', 'Fighter', 'Action Surge (two uses)', 17)).toBe('Take one more action on your turn, a use that returns on a short or long rest.');
   });
 });
 
@@ -155,11 +157,18 @@ describe('featureLine: whose feature it is', () => {
     expect(at('species', 'Mossling', 'Darkvision', 1)).toBeNull();
   });
 
-  it("takes a library entry's own short line before the text, never before the list", () => {
+  it("takes a library entry's own short line before the list and before the text", () => {
     const own = { short: 'You glow while you sing.', text: 'As an action, you can shed light.' };
     expect(featureLine('Glowsong', { origin: { kind: 'subclass', owner: 'Order of the Ember' }, level: 3, ...own })).toBe(own.short);
     expect(featureLine('Glowsong', { origin: { kind: 'subclass', owner: 'Order of the Ember' }, level: 3, text: own.text, short: null })).toBe(own.text);
-    expect(featureLine('Cunning Action', { origin: { kind: 'class', owner: 'Rogue' }, level: 2, ...own })).toBe('Dash, Disengage or Hide as a bonus action.');
+    expect(featureLine('Cunning Action', { origin: { kind: 'class', owner: 'Rogue' }, level: 2, ...own })).toBe(own.short);
+    expect(featureLine('Cunning Action', { origin: { kind: 'class', owner: 'Rogue' }, level: 2, text: own.text, short: null })).toBe('Dash, Disengage or Hide as a bonus action.');
+  });
+
+  it("finds an entry's short line by the feature's exact name, not by its beginning", () => {
+    const shorts = { 'Channel Divinity': 'Call on your deity.', 'Song of Rest': 'Sing while others rest.' };
+    expect(shortOf(shorts, 'Song of Rest (d6)')).toBe('Sing while others rest.');
+    expect([shortOf(shorts, 'Channel Divinity: Glow'), shortOf(shorts, 'Song'), shortOf(null, 'Song of Rest')]).toEqual([null, null, null]);
   });
 
   it('reads the text of a feature held before its first number', () => {
