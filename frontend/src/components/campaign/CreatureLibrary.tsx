@@ -19,11 +19,8 @@ import { RowGroup } from '@/components/ui/Row';
 import SheetRow, { SheetRowButton } from '@/components/sheet/SheetRow';
 import LibraryBlock from './map/creature/LibraryBlock';
 import ScenesMenu from './ScenesMenu';
-import { useState, useEffect, useEffectEvent, useCallback, useRef, type ReactNode, type RefObject } from 'react';
+import { useState, useEffect, useEffectEvent, useCallback, useId, useRef, type ReactNode } from 'react';
 import {
-  Loader2,
-  ChevronDown,
-  ChevronRight,
   BookOpen,
   Image,
   Skull,
@@ -53,7 +50,6 @@ import { FANTASY_D20_ATTRIBUTE_LABELS, readAttributeModifiers } from './npc-stat
 import PrintedSkillsEditor from './npc-stat-blocks/PrintedSkillsEditor';
 import { creatureModel, scoreLabel, withGameSystem } from './npc-stat-blocks/creatureModel';
 import NumberField from '@/components/ui/NumberField';
-import { SCORE_BOX_CLASS } from './npc-stat-blocks/scoreBox';
 import { ABILITY_KEYS, CHALLENGE_RATINGS, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem, playedGameSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
@@ -70,10 +66,13 @@ import { extractAssetId } from '@/utils/assetUrl';
 import { cn } from '@/utils/cn';
 import { showHpBarByDefault } from '@/utils/tokenFlags';
 import { sizeOnMap } from '@/utils/tokenSize';
-import { BackToList, useLibraryFormStep } from './libraryFormStep';
+import { EditorField, EditorHead, EditorWindow } from './EditorWindow';
+import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
+import FoldHead from './npcEditor/FoldHead';
+import { FieldLabel, SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import FramedPicture from '@/components/assets/FramedPicture';
 import { Select } from '@/components/ui/Input';
-import { Block, BlockHeader, Hint } from '@/components/ui/Block';
+import { Block, Hint } from '@/components/ui/Block';
 
 // ============================================
 // Constants
@@ -155,15 +154,6 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   const [editingCreature, setEditingCreature] = useState<CreatureTemplate | null>(null);
   // The creature whose Delete button was clicked, until it is confirmed or cancelled.
   const [creatureToDelete, setCreatureToDelete] = useState<CreatureTemplate | null>(null);
-  // On a narrow screen the form is a step of its own, in place of the list.
-  const {
-    asStep: formAsStep,
-    compact,
-    headingRef: formHeadingRef,
-    createButtonRef: formCreateButtonRef,
-    opened: formOpened,
-    closed: formClosed,
-  } = useLibraryFormStep(showCreateForm);
 
   // ── Favorites state ──
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set());
@@ -383,22 +373,16 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     }
   }, [campaign, expandedId]);
 
-  // ── Edit creature (opens form with pre-filled data) ──
-  // A wide screen folds the row away to make room for the form under the
-  // list. On a narrow one the list is out of sight while the form is open,
-  // and the row stays open so its Edit button can take focus back.
-  const handleEdit = useCallback((creature: CreatureTemplate, opener: HTMLElement) => {
+  // ── Edit creature (opens the form's window with its data) ──
+  const handleEdit = useCallback((creature: CreatureTemplate) => {
     setEditingCreature(creature);
     setShowCreateForm(true);
-    if (!compact) setExpandedId(null);
-    formOpened(opener);
-  }, [compact, formOpened]);
+  }, []);
 
   const closeForm = useCallback(() => {
     setShowCreateForm(false);
     setEditingCreature(null);
-    formClosed();
-  }, [formClosed]);
+  }, []);
 
   // ── Handle edit completion ──
   const handleEdited = useCallback((updated: CreatureTemplate) => {
@@ -513,20 +497,13 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       {/* ── Header ── */}
       <SlideOverHeader icon={Skull} title="Creature Library" />
 
-      {/* ── The list, with its search and filters: out of sight while the
-          form is a step of its own, and kept mounted, so the control that
-          opened the form is there to take focus back. Hidden by its class,
-          which needs no help from the base styles' [hidden] rule against
-          `contents`, and by the attribute, for assistive technology ── */}
-      <div hidden={formAsStep} className={formAsStep ? 'hidden' : 'contents'}>
       {/* ── Search & Filters ── */}
       {/* Filters: CR and source side by side, as on Spells. The campaign's game system alone, with no choice of another. */}
       <LibrarySearch
         noun="creatures"
         value={searchQuery}
         onChange={setSearchQuery}
-        // An empty form, in place of a creature's edit form that a wide screen may show under the list.
-        add={{ label: 'New creature', buttonRef: formCreateButtonRef, run: (button) => { setEditingCreature(null); setShowCreateForm(true); formOpened(button); } }}
+        add={{ label: 'New creature', run: () => { setEditingCreature(null); setShowCreateForm(true); } }}
         imports={imports}
         filters={bare ? undefined : (
           <LibraryFilterRow>
@@ -600,35 +577,24 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         <SrdCredit className="border-t border-hairline p-4" />
       )}
       </LibraryScroll>
-      </div>{/* the list */}
-
-      {formAsStep && <BackToList onClick={closeForm} />}
-
-      {/* ── Create / Edit Custom Form: under the list, or in its place on a
-          narrow screen ── */}
-      {showCreateForm && (
-        // Keyed on the creature being edited so switching directly from
-        // one creature to another remounts the form. handleEdit leaves
-        // showCreateForm true, so without this the form kept the previous
-        // creature's field state and saving wrote those stats onto the
-        // newly selected creature.
-        <CreatureForm
-          key={editingCreature?.id ?? 'new'}
-          campaignId={campaign?.id || ''}
-          gameSystem={campaignSystem}
-          editingCreature={editingCreature}
-          asStep={formAsStep}
-          headingRef={formHeadingRef}
-          onCreated={(creature) => {
-            setCreatures((prev) => [creature, ...prev]);
-            setTotal((prev) => prev + 1);
-            closeForm();
-          }}
-          onEdited={handleEdited}
-          onCancel={closeForm}
-        />
-      )}
     </SlideOver>
+    {showCreateForm && (
+      // Keyed on the creature, so another one starts from its own values.
+      <CreatureForm
+        key={editingCreature?.id ?? 'new'}
+        campaignId={campaign?.id || ''}
+        campaignName={campaign?.name}
+        gameSystem={campaignSystem}
+        editingCreature={editingCreature}
+        onCreated={(creature) => {
+          setCreatures((prev) => [creature, ...prev]);
+          setTotal((prev) => prev + 1);
+          closeForm();
+        }}
+        onEdited={handleEdited}
+        onCancel={closeForm}
+      />
+    )}
     {menu && menuCreature && (
       <ScenesMenu
         key={`${menu.key}:${menu.rect.left}:${menu.rect.top}`}
@@ -639,7 +605,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         align={menu.align}
         onClose={() => setMenu(null)}
         items={[
-          ...(own(menuCreature) ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuCreature, menu.from.matches('button') ? menu.from : menu.from.querySelector<HTMLElement>('button')!) }] : []),
+          ...(own(menuCreature) ? [{ kind: 'command' as const, id: 'edit', label: 'Edit', icon: Pencil, run: () => handleEdit(menuCreature) }] : []),
           { kind: 'command' as const, id: 'duplicate', label: 'Duplicate', icon: Copy, run: () => void handleDuplicate(menuCreature.id) },
           favoriteIds.has(menuCreature.id)
             ? { kind: 'command' as const, id: 'favorite', label: 'Remove from favorites', icon: StarOff, run: () => void handleToggleFavorite(menuCreature.id) }
@@ -654,7 +620,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     <ConfirmDialog
       isOpen={creatureToDelete !== null}
       title="Delete creature"
-      message={`Delete "${creatureToDelete?.name ?? ''}" from this campaign's creature library? Tokens already on a map keep their own copy of its stats. This cannot be undone.`}
+      icon={Trash2}
+      subtitle={creatureToDelete?.name}
+      message="Delete it from this campaign's creature library? Tokens already on a map keep their own copy of its stats. This cannot be undone."
       confirmLabel="Delete"
       variant="danger"
       onConfirm={() => creatureToDelete && handleDelete(creatureToDelete.id)}
@@ -728,66 +696,38 @@ function CreatureRow({ creature, open, onToggle, placing, onPlace, gameSystem, m
 
 function NameDescriptionList({
   label,
+  add,
   items,
   onChange,
 }: {
   label: string;
+  /** The add button's words ("Add trait"). */
+  add: string;
   items: Array<{ name: string; description: string }>;
   onChange: (items: Array<{ name: string; description: string }>) => void;
 }) {
+  const change = (i: number, field: 'name' | 'description', value: string) =>
+    onChange(items.map((item, idx) => idx === i ? { ...item, [field]: value } : item));
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <label className="text-xs text-stone-gray font-medium">{label}</label>
-        <button
-          type="button"
-          onClick={() => onChange([...items, { name: '', description: '' }])}
-          disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries}
-          className="text-xs text-brand-ink hover:underline flex items-center gap-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          <Plus className="w-2.5 h-2.5" /> Add
-        </button>
-      </div>
-      {items.map((item, i) => (
-        <div key={i} className="flex gap-1.5 items-start">
-          <div className="flex-1 space-y-1">
-            <input
-              type="text"
-              value={item.name}
-              onChange={(e) => {
-                const updated = [...items];
-                updated[i] = { ...updated[i], name: e.target.value };
-                onChange(updated);
-              }}
-              placeholder="Name"
-              maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength}
-              className="input-field w-full text-xs"
-            />
-            <textarea
-              value={item.description}
-              onChange={(e) => {
-                const updated = [...items];
-                updated[i] = { ...updated[i], description: e.target.value };
-                onChange(updated);
-              }}
-              placeholder="Description"
-              maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength}
-              rows={2}
-              className="input-field w-full text-xs resize-y"
-            />
+    <Block className="min-w-0">
+      <FieldLabel as="div">{label}</FieldLabel>
+      <div className="space-y-2">
+        {items.map((item, i) => (
+          <div key={i} className="space-y-2">
+            <div className="flex items-center gap-2">
+              <input type="text" value={item.name} onChange={(e) => change(i, 'name', e.target.value)} placeholder="Name" aria-label={`${label}: name`} maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength} className={cn(FIELD_BOX, 'flex-1')} />
+              <Button variant="soft" onClick={() => onChange(items.filter((_, idx) => idx !== i))} title="Remove" aria-label="Remove" className="size-11 shrink-0 p-0!">
+                <Trash2 aria-hidden="true" className="size-4.5 text-danger-ink" />
+              </Button>
+            </div>
+            <textarea value={item.description} onChange={(e) => change(i, 'description', e.target.value)} placeholder="Description" aria-label={`${label}: description`} maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength} rows={2} className={AREA_BOX} />
           </div>
-          <button
-            type="button"
-            onClick={() => onChange(items.filter((_, idx) => idx !== i))}
-            className="p-1 text-danger-ink hover:text-danger-ink shrink-0 mt-0.5"
-            title="Remove"
-            aria-label="Remove"
-          >
-            <Trash2 className="w-3 h-3" />
-          </button>
-        </div>
-      ))}
-    </div>
+        ))}
+        <Button variant="soft" onClick={() => onChange([...items, { name: '', description: '' }])} disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries} className="w-full">
+          <Plus aria-hidden="true" className="size-4" /> {add}
+        </Button>
+      </div>
+    </Block>
   );
 }
 
@@ -799,16 +739,15 @@ interface CreatureFormProps {
   campaignId: string;
   gameSystem: GameSystem | null;
   editingCreature: CreatureTemplate | null;
-  /** The form is a step of its own, in the list's place: it fills the panel. */
-  asStep: boolean;
-  /** For the heading, which takes focus as the step opens. */
-  headingRef: RefObject<HTMLHeadingElement | null>;
+  /** The second line of a new creature's window: where it goes. */
+  campaignName?: string;
   onCreated: (creature: CreatureTemplate) => void;
   onEdited: (creature: CreatureTemplate) => void;
   onCancel: () => void;
 }
 
-function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, headingRef, onCreated, onEdited, onCancel }: CreatureFormProps) {
+export function CreatureForm({ campaignId, gameSystem, editingCreature, campaignName, onCreated, onEdited, onCancel }: CreatureFormProps) {
+  const id = useId();
   const isEdit = !!editingCreature;
   const sb = editingCreature?.statBlock;
 
@@ -834,7 +773,6 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
   const [imageUrl, setImageUrl] = useState(editingCreature?.imageUrl ?? '');
 
   // ── Advanced stat block fields ──
-  const [showAdvanced, setShowAdvanced] = useState(isEdit && !!(sb?.traits?.length || sb?.actions?.length || sb?.description));
   const [traits, setTraits] = useState<Array<{ name: string; description: string }>>(sb?.traits ?? []);
   const [actions, setActions] = useState<Array<{ name: string; description: string }>>(sb?.actions ?? []);
   const [bonusActions, setBonusActions] = useState<Array<{ name: string; description: string }>>(sb?.bonusActions ?? []);
@@ -970,39 +908,26 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
     }
   };
 
+  const entries = [traits, actions, bonusActions, reactions, legendaryActions].reduce((n, list) => n + list.length, 0);
+  const text = (key: string, label: string, value: string, set: (value: string) => void, placeholder: string, maxLength: number) => (
+    <EditorField label={label} htmlFor={`${id}-${key}`}>
+      <input id={`${id}-${key}`} type="text" value={value} onChange={(e) => set(e.target.value)} placeholder={placeholder} maxLength={maxLength} className={cn(FIELD_BOX, 'w-full')} />
+    </EditorField>
+  );
+  const applyProficiencies = (updated: NpcStatBlock) =>
+    setProficiencyFields({ savingThrows: updated.savingThrows, skills: updated.skills, proficiencies: updated.proficiencies });
+
   return (
-    <div
-      className={cn(
-        'bg-parchment/40 p-4 space-y-3 overflow-y-auto',
-        asStep ? 'flex-1 min-h-0' : 'border-t border-hairline max-h-[70vh]'
-      )}
-    >
-      <BlockHeader tone="sub" ref={headingRef} tabIndex={-1} className="[--sub-above:1rem]">{isEdit ? 'Edit Creature' : 'Create Custom Creature'}</BlockHeader>
-
-      {formError && (
-        <div className="text-xs text-danger-ink bg-danger/10 rounded-sm px-2 py-1">{formError}</div>
-      )}
-
-      {/* Name */}
-      <div>
-        <label className="text-xs text-stone-gray block mb-0.5">Name *</label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Hobgoblin"
-          maxLength={STAT_BLOCK_LIMITS.maxNameLength}
-          className="input-field w-full text-sm"
-        />
-      </div>
-
-      {/* Image — browse the campaign's token assets or upload a new one.
-          Uploads go through the same endpoint as before, so magic-byte
-          validation and the campaign scope are unchanged. */}
-      {/* A block of its own: 24 px above, so Clear's 44 px area stays off the name field. */}
-      <div className="pt-3">
+    <EditorWindow icon={Skull} title={isEdit ? 'Edit creature' : 'New creature'} subtitle={editingCreature?.name ?? campaignName} verb={isEdit ? 'Save' : 'Create'}
+      values={{ name, imageUrl, creatureType, alignment, cr, level, ac, hpMax, speed, abilities: workingStatBlock.abilities, attributeModifiers, proficiencyFields, disposition,
+        traits, actions, bonusActions, reactions, legendaryActions, damageVulnerabilities, damageResistances, damageImmunities, conditionImmunities, senses, languages, description }}
+      canSubmit={!!name.trim()} busy={isSubmitting} onSubmit={() => void handleSubmit()} error={formError} onClose={onCancel}>
+      <EditorHead>Basics</EditorHead>
+      {text('name', 'Name', name, setName, 'e.g. Hobgoblin', STAT_BLOCK_LIMITS.maxNameLength)}
+      {/* Browse the campaign's token assets or upload a new one. */}
+      <Block className="min-w-0">
         <AssetPicker
-          label="Token Image"
+          label="Token image"
           type={AssetType.TOKEN}
           campaignId={campaignId}
           selectedAssetId={extractAssetId(imageUrl)}
@@ -1011,48 +936,20 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           searchPlaceholder="Search token images..."
           emptyMessage="No token images yet. Upload one to get started."
         />
+      </Block>
+      <div className="grid grid-cols-2 gap-x-2">
+        {text('type', 'Creature type', creatureType, setCreatureType, 'Small humanoid', STAT_BLOCK_LIMITS.maxCreatureTypeLength)}
+        {text('alignment', 'Alignment', alignment, setAlignment, 'neutral evil', STAT_BLOCK_LIMITS.maxAlignmentLength)}
       </div>
-
-      {/* Type & Alignment */}
-      <div className="grid grid-cols-2 gap-2">
-        <div>
-          <label className="text-xs text-stone-gray block mb-0.5">Creature Type</label>
-          <input
-            type="text"
-            value={creatureType}
-            onChange={(e) => setCreatureType(e.target.value)}
-            placeholder="Small humanoid"
-            maxLength={STAT_BLOCK_LIMITS.maxCreatureTypeLength}
-            className="input-field w-full text-xs"
-          />
-        </div>
-        <div>
-          <label className="text-xs text-stone-gray block mb-0.5">Alignment</label>
-          <input
-            type="text"
-            value={alignment}
-            onChange={(e) => setAlignment(e.target.value)}
-            placeholder="neutral evil"
-            maxLength={STAT_BLOCK_LIMITS.maxAlignmentLength}
-            className="input-field w-full text-xs"
-          />
-        </div>
-      </div>
-
-      {/* AC, CR, HP, Speed */}
-      <div className="grid grid-cols-4 gap-2">
-        <div>
-          <label className="text-xs text-stone-gray block mb-0.5">AC</label>
-          <input
-            type="number"
-            value={ac}
-            onChange={(e) => setAc(parseInt(e.target.value, 10) || 0)}
-            className="input-field w-full text-xs"
-          />
-        </div>
+      <div className="flex gap-x-2">
+        <EditorField label="AC" htmlFor={`${id}-ac`}>
+          <NumberField id={`${id}-ac`} value={ac} onChange={setAc} className={cn(NUMBER_BOX, 'w-18')} />
+        </EditorField>
+        <EditorField label="HP max" htmlFor={`${id}-hp`}>
+          <NumberField id={`${id}-hp`} value={hpMax} onChange={setHpMax} min={1} className={cn(NUMBER_BOX, 'w-18')} />
+        </EditorField>
         {isFantasyD20 ? (
-          <div>
-            <label className="text-xs text-stone-gray block mb-0.5" htmlFor="creature-level">Level</label>
+          <EditorField label="Level" htmlFor="creature-level">
             <input
               id="creature-level"
               type="number"
@@ -1064,12 +961,11 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
                 setLevel(Number.isFinite(parsed) ? parsed : undefined);
               }}
               placeholder="5"
-              className="input-field w-full text-xs text-center"
+              className={cn(NUMBER_BOX, 'w-18')}
             />
-          </div>
+          </EditorField>
         ) : model === 'derived' ? (
-          <div>
-            <label className="text-xs text-stone-gray block mb-0.5" htmlFor="creature-cr">CR</label>
+          <EditorField label="CR" htmlFor="creature-cr">
             {/* A select, not free text: CR determines the proficiency bonus, so a
                 typo would silently change every derived save and skill. */}
             <Select
@@ -1079,216 +975,85 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
                 setCr(e.target.value);
                 changeNumbers({ challengeRating: e.target.value || undefined });
               }}
-              className="w-full text-xs"
+              className={cn(SELECT_BOX, 'w-20')}
             >
               <option value="">—</option>
               {CR_OPTIONS.map((option) => (
                 <option key={option} value={option}>{option}</option>
               ))}
             </Select>
-          </div>
+          </EditorField>
         ) : null}
-        <div>
-          <label className="text-xs text-stone-gray block mb-0.5">HP Max</label>
-          <input
-            type="number"
-            value={hpMax}
-            onChange={(e) => setHpMax(Math.max(1, parseInt(e.target.value, 10) || 1))}
-            min={1}
-            className="input-field w-full text-xs"
-          />
-        </div>
-        <div>
-          <label className="text-xs text-stone-gray block mb-0.5">Speed</label>
-          <input
-            type="text"
-            value={speed}
-            onChange={(e) => setSpeed(e.target.value)}
-            maxLength={STAT_BLOCK_LIMITS.maxSpeedLength}
-            className="input-field w-full text-xs"
-          />
-        </div>
       </div>
-
-      {/* Ability scores, or a Fantasy d20 creature's attribute modifiers */}
-      {isFantasyD20 ? (
-        <div>
-          <label className="text-xs text-stone-gray block mb-0.5">Attribute Modifiers</label>
-          <div className="grid grid-cols-6 gap-1.5">
-            {ABILITY_KEYS.map((ability) => (
-              <div key={ability} className="text-center">
-                <label className="text-xs font-bold text-brand-ink block">{FANTASY_D20_ATTRIBUTE_LABELS[ability]}</label>
-                <input
-                  type="number"
-                  value={attributeModifiers[ability]}
-                  onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
-                    setAttributeModifiers((prev) => ({ ...prev, [ability]: Number.isFinite(parsed) ? parsed : 0 }));
-                  }}
-                  className={SCORE_BOX_CLASS}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      ) : (
-        <div>
-          <label className="text-xs text-stone-gray block mb-0.5">Ability Scores</label>
-          <div className="grid grid-cols-6 gap-1.5">
-            {ABILITY_KEYS.map((ability) => (
-              <div key={ability} className="text-center">
-                <label className="text-xs font-bold text-brand-ink block">{scoreLabel(gameSystem, ability)}</label>
-                <NumberField
-                  aria-label={scoreLabel(gameSystem, ability)}
-                  min={minScore}
-                  max={maxScore}
-                  fallback={null}
-                  value={workingStatBlock.abilities[ability]}
-                  onChange={(value) => changeScore(ability, value)}
-                  className={SCORE_BOX_CLASS}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Saves & skills: in 5E derived from the ability scores and CR
-          above, elsewhere typed as printed. This form had no fields for these
-          at all, which is why editing a duplicated SRD creature used to delete
-          them. */}
-      <div>
-        {/* The 5E editor has heads of its own; a title over them would be a second one. */}
-        {(model === 'printed' || isFantasyD20) && <label className="text-xs text-stone-gray block mb-1">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</label>}
-        {model === 'printed' ? (
-          <PrintedSkillsEditor
-            statBlock={workingStatBlock}
-            gameSystem={gameSystem}
-            onChange={(updated) =>
-              setProficiencyFields({
-                savingThrows: updated.savingThrows,
-                skills: updated.skills,
-                proficiencies: updated.proficiencies,
-              })
-            }
-          />
-        ) : isFantasyD20 ? (
-          <FantasyD20ProficiencyEditor
-            statBlock={workingStatBlock}
-            onChange={(updated) =>
-              setProficiencyFields({
-                savingThrows: updated.savingThrows,
-                skills: updated.skills,
-                proficiencies: updated.proficiencies,
-              })
-            }
-          />
-        ) : (
-          <ProficiencyEditor
-            statBlock={workingStatBlock}
-            onChange={(updated) =>
-              setProficiencyFields({
-                savingThrows: updated.savingThrows,
-                skills: updated.skills,
-                proficiencies: updated.proficiencies,
-              })
-            }
-          />
-        )}
-      </div>
-
-      {/* Disposition */}
-      <div>
+      {text('speed', 'Speed', speed, setSpeed, '30 ft.', STAT_BLOCK_LIMITS.maxSpeedLength)}
+      <Block>
         <ChoiceSegments
           label="Disposition"
           value={disposition}
           options={[[TokenDisposition.FRIENDLY, 'Friendly'], [TokenDisposition.NEUTRAL, DISPOSITION_WORDS.neutral], [TokenDisposition.HOSTILE, 'Hostile']]}
           onChange={setDisposition}
           chosenClass={DISPOSITION_PICKED}
+          className={SCENE_SEG}
         />
-      </div>
+      </Block>
 
-      {/* ── Advanced Stats (collapsible) ── */}
-      <div className="border-t border-hairline pt-2">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced(!showAdvanced)}
-          className="flex min-h-10 pointer-coarse:min-h-11 items-center gap-1 text-xs text-brand-ink hover:underline font-medium"
-        >
-          {showAdvanced ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-          Advanced Stats
-        </button>
-
-        {showAdvanced && (
-          <div className="mt-2 space-y-3">
-            {/* Text fields — damage/conditions/senses/languages */}
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="text-xs text-stone-gray block mb-0.5">Damage Vulnerabilities</label>
-                <input type="text" value={damageVulnerabilities} onChange={(e) => setDamageVulnerabilities(e.target.value)} placeholder="fire" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-field w-full text-xs" />
-              </div>
-              <div>
-                <label className="text-xs text-stone-gray block mb-0.5">Damage Resistances</label>
-                <input type="text" value={damageResistances} onChange={(e) => setDamageResistances(e.target.value)} placeholder="cold, bludgeoning" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-field w-full text-xs" />
-              </div>
-              <div>
-                <label className="text-xs text-stone-gray block mb-0.5">Damage Immunities</label>
-                <input type="text" value={damageImmunities} onChange={(e) => setDamageImmunities(e.target.value)} placeholder="poison" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-field w-full text-xs" />
-              </div>
-              <div>
-                <label className="text-xs text-stone-gray block mb-0.5">Condition Immunities</label>
-                <input type="text" value={conditionImmunities} onChange={(e) => setConditionImmunities(e.target.value)} placeholder="charmed, frightened" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-field w-full text-xs" />
-              </div>
-              <div>
-                <label className="text-xs text-stone-gray block mb-0.5">Senses</label>
-                <input type="text" value={senses} onChange={(e) => setSenses(e.target.value)} placeholder="darkvision 60 ft." maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-field w-full text-xs" />
-              </div>
-              <div>
-                <label className="text-xs text-stone-gray block mb-0.5">Languages</label>
-                <input type="text" value={languages} onChange={(e) => setLanguages(e.target.value)} placeholder="Common, Goblin" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-field w-full text-xs" />
-              </div>
-            </div>
-
-            {/* Name/description lists — traits, actions, etc. */}
-            <NameDescriptionList label="Traits" items={traits} onChange={setTraits} />
-            <NameDescriptionList label="Actions" items={actions} onChange={setActions} />
-            <NameDescriptionList label="Bonus Actions" items={bonusActions} onChange={setBonusActions} />
-            <NameDescriptionList label="Reactions" items={reactions} onChange={setReactions} />
-            <NameDescriptionList label="Legendary Actions" items={legendaryActions} onChange={setLegendaryActions} />
-            <label className="block">
-              <span className="text-xs text-stone-gray block mb-0.5">Description</span>
-              <textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={STAT_BLOCK_LIMITS.maxCreatureDescriptionLength} rows={6} className="input-field w-full text-xs resize-y" />
-            </label>
+      {/* Ability scores, or a Fantasy d20 creature's attribute modifiers */}
+      <EditorHead>{isFantasyD20 ? 'Attribute modifiers' : 'Ability scores'}</EditorHead>
+      <Block className="grid grid-cols-6 gap-x-2">
+        {ABILITY_KEYS.map((ability) => (
+          <div key={ability} className="min-w-0 text-center">
+            <FieldLabel as="div" className="mb-3 justify-center!">{isFantasyD20 ? FANTASY_D20_ATTRIBUTE_LABELS[ability] : scoreLabel(gameSystem, ability)}</FieldLabel>
+            {isFantasyD20 ? (
+              <NumberField
+                aria-label={FANTASY_D20_ATTRIBUTE_LABELS[ability]}
+                value={attributeModifiers[ability]}
+                onChange={(value) => setAttributeModifiers((prev) => ({ ...prev, [ability]: value }))}
+                className={cn(NUMBER_BOX, 'w-full px-1')}
+              />
+            ) : (
+              <NumberField
+                aria-label={scoreLabel(gameSystem, ability)}
+                min={minScore}
+                max={maxScore}
+                fallback={null}
+                value={workingStatBlock.abilities[ability]}
+                onChange={(value) => changeScore(ability, value)}
+                className={cn(NUMBER_BOX, 'w-full px-1')}
+              />
+            )}
           </div>
-        )}
-      </div>
+        ))}
+      </Block>
 
-      {/* Submit */}
-      <div className="flex gap-2 pt-1">
-        <Button
-          onClick={handleSubmit}
-          disabled={isSubmitting || !name.trim()}
-          className="flex-1 text-xs py-2"
-        >
-          {isSubmitting ? (
-            <>
-              <Loader2 className="w-3 h-3 animate-spin inline mr-1" />
-              {isEdit ? 'Saving...' : 'Creating...'}
-            </>
+      <FoldHead title="Advanced stats" className="[--sub-above:1.5rem] [--sub-has:1.5rem]" value={entries ? `${entries} ${entries === 1 ? 'entry' : 'entries'}` : ''}>
+        {/* Saves & skills: in 5E derived from the ability scores and CR
+            above, elsewhere typed as printed. */}
+        <Block className="min-w-0">
+          {/* The 5E editor has heads of its own; a title over them would be a second one. */}
+          {(model === 'printed' || isFantasyD20) && <FieldLabel as="div">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</FieldLabel>}
+          {model === 'printed' ? (
+            <PrintedSkillsEditor statBlock={workingStatBlock} gameSystem={gameSystem} onChange={applyProficiencies} />
+          ) : isFantasyD20 ? (
+            <FantasyD20ProficiencyEditor statBlock={workingStatBlock} onChange={applyProficiencies} />
           ) : (
-            isEdit ? 'Save Changes' : 'Create Creature'
+            <ProficiencyEditor statBlock={workingStatBlock} onChange={applyProficiencies} />
           )}
-        </Button>
-        <Button onClick={onCancel} variant="secondary" className="text-xs py-2 px-4">
-          Cancel
-        </Button>
-      </div>
-
-      {!isEdit && (
-        <Hint>
-          Expand "Advanced Stats" to add traits, actions, and detailed stat block fields.
-        </Hint>
-      )}
-    </div>
+        </Block>
+        {text('vulnerable', 'Damage vulnerabilities', damageVulnerabilities, setDamageVulnerabilities, 'fire', STAT_BLOCK_LIMITS.maxDetailLength)}
+        {text('resistant', 'Damage resistances', damageResistances, setDamageResistances, 'cold, bludgeoning', STAT_BLOCK_LIMITS.maxDetailLength)}
+        {text('immune', 'Damage immunities', damageImmunities, setDamageImmunities, 'poison', STAT_BLOCK_LIMITS.maxDetailLength)}
+        {text('conditions', 'Condition immunities', conditionImmunities, setConditionImmunities, 'charmed, frightened', STAT_BLOCK_LIMITS.maxDetailLength)}
+        {text('senses', 'Senses', senses, setSenses, 'darkvision 60 ft.', STAT_BLOCK_LIMITS.maxDetailLength)}
+        {text('languages', 'Languages', languages, setLanguages, 'Common, Goblin', STAT_BLOCK_LIMITS.maxDetailLength)}
+        <NameDescriptionList label="Traits" add="Add trait" items={traits} onChange={setTraits} />
+        <NameDescriptionList label="Actions" add="Add action" items={actions} onChange={setActions} />
+        <NameDescriptionList label="Bonus actions" add="Add bonus action" items={bonusActions} onChange={setBonusActions} />
+        <NameDescriptionList label="Reactions" add="Add reaction" items={reactions} onChange={setReactions} />
+        <NameDescriptionList label="Legendary actions" add="Add legendary action" items={legendaryActions} onChange={setLegendaryActions} />
+        <EditorField label="Description" htmlFor={`${id}-description`}>
+          <textarea id={`${id}-description`} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={STAT_BLOCK_LIMITS.maxCreatureDescriptionLength} rows={6} className={AREA_BOX} />
+        </EditorField>
+      </FoldHead>
+    </EditorWindow>
   );
 }

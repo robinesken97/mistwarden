@@ -2,21 +2,21 @@
 // Server shapes: modifierSchema (validators/effects.ts) for items; LastingGiveSchema (branch lasting-changes) for the DM's own feature.
 import { useState, type ReactNode } from 'react';
 import { ChevronRight, Plus, Shield, ShieldCheck, Sparkles } from 'lucide-react';
-import Modal, { SCROLL_TO_EDGE } from '@/components/ui/Modal';
 import { cn } from '@/utils/cn';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import DamageTypeIcon from '@/components/ui/DamageTypeIcon';
 import DamageTypeSelect from '@/components/ui/DamageTypeSelect';
-import { Input, Select } from '@/components/ui/Input';
-import { SettingsGroup, SettingsRow } from '@/components/ui/SettingsBlocks';
-import { BlockRows } from '@/components/ui/Block';
+import { Select } from '@/components/ui/Input';
+import { Block, BlockRows, Hint } from '@/components/ui/Block';
+import { EditorField, EditorHead, EditorWindow } from '@/components/campaign/EditorWindow';
+import { FIELD_BOX, NUMBER_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import NumberField from '@/components/ui/NumberField';
+import { SCENE_SEG } from '@/components/ui/SettingsBlocks';
 import { Row } from '@/components/ui/Row';
 import { RingSymbol } from '@/components/common/ChangeList';
 import { ItemForm } from '@/components/campaign/ItemEditor';
-import { NUMBER_BOX } from '@/components/campaign/map/SpellAreaCard';
 import type { DamageType } from '@/utils/rules/effects/model';
-import { Footer, nothing } from './kit';
+import { nothing } from './kit';
 
 const ITEM = { id: 'i1', name: 'Ring of Warding', kind: 'wondrous', magical: true, rarity: 'rare', requiresAttunement: true, costCp: 500000, hidden: false, properties: [] } as never;
 
@@ -27,7 +27,9 @@ function EffectRow({ symbol, title, line, onOpen }: { symbol: ReactNode; title: 
 function EffectsGroup({ empty, onOpen }: { empty: boolean; onOpen: () => void }) {
   return (
     <div ref={(el) => { setTimeout(() => el?.scrollIntoView({ block: 'end' }), 300); }}>
-      <SettingsGroup title="Effects">
+      <Block>
+      <EditorHead>Effects</EditorHead>
+      <BlockRows>
         {!empty && (
           <>
             <EffectRow onOpen={onOpen} symbol={<Shield aria-hidden="true" />} title="+1 to Armor Class" line="While in use" />
@@ -36,7 +38,8 @@ function EffectsGroup({ empty, onOpen }: { empty: boolean; onOpen: () => void })
           </>
         )}
         <Row as="button" className="w-full text-left" onClick={onOpen} lead={<RingSymbol grey><Plus aria-hidden="true" /></RingSymbol>} title="Add effect" line={empty ? 'What the item does while equipped or attuned.' : undefined} />
-      </SettingsGroup>
+      </BlockRows>
+      </Block>
     </div>
   );
 }
@@ -45,11 +48,11 @@ const WHEN = ['While in use', 'Without armor', 'Without a shield', 'Against spel
 const STATS = ['Armor Class', 'Initiative', 'Every save', 'STR save', 'DEX save', 'CON save', 'INT save', 'WIS save', 'CHA save', 'Every check', 'Attack rolls', 'Damage rolls', 'Spell save DC', 'Spell attack', 'Walking speed', 'Hit point maximum'];
 
 const opts = (list: string[]) => list.map((o) => <option key={o} value={o}>{o}</option>);
-function Pick({ label, hint, list, value, onChange }: { label: string; hint: string; list: string[]; value: string; onChange: (v: string) => void }) {
+function Pick({ label, hint, list, value, onChange }: { label: string; hint?: string; list: string[]; value: string; onChange: (v: string) => void }) {
   return (
-    <SettingsRow label={label} hint={hint}>
-      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className="-mr-2 min-h-11! w-auto shrink-0 text-base">{opts(list)}</Select>
-    </SettingsRow>
+    <EditorField label={label} hint={hint}>
+      <Select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} className={SELECT_BOX}>{opts(list)}</Select>
+    </EditorField>
   );
 }
 
@@ -63,54 +66,51 @@ function EffectWindow({ state, onClose }: { state: string; onClose: () => void }
   const [what, setWhat] = useState(lasting ? 'Lower hit point maximum' : state === 'resist' ? 'Damage resistance' : 'Bonus');
   const [stat, setStat] = useState('Armor Class');
   const [amount, setAmount] = useState(lasting ? 7 : 1);
-  const [die, setDie] = useState('');
+  const [dice, setDice] = useState('');
+  const [die, setDie] = useState('None');
   const [when, setWhen] = useState('While in use');
   const [level, setLevel] = useState<'resistance' | 'immunity' | 'vulnerability'>('resistance');
   const [type, setType] = useState<DamageType>('fire');
   const [ends, setEnds] = useState('A long rest');
   const [from, setFrom] = useState('Vampire bite');
+  const number = (label: string, min: number) => (
+    <EditorField label={label} htmlFor="amount"><NumberField id="amount" value={amount} onChange={setAmount} min={min} className={cn(NUMBER_BOX, 'w-full!')} /></EditorField>
+  );
   return (
-    <Modal open onClose={onClose} title={lasting ? 'Lasting change' : 'Add effect'} icon={Sparkles} size="sm" phoneSheet fitContent
-      footer={<Footer primary={lasting ? 'Give' : 'Add'} onPrimary={onClose} onCancel={onClose} />}>
-      {/* The item editor's rows, in one order for both windows: what, how much, when; the free text last. */}
-      <BlockRows className={cn('min-h-0 overflow-y-auto', SCROLL_TO_EDGE)}>
-        <Pick label="What" hint="Kind of change." list={lasting ? LASTING_KINDS : ITEM_KINDS} value={what} onChange={setWhat} />
-        {what === 'Bonus' && <Pick label="To" hint="What it adds to." list={STATS} value={stat} onChange={setStat} />}
-        {what === 'Bonus' && (
-          <SettingsRow label="Amount" hint="Below zero for a penalty.">
-            <NumberField value={amount} onChange={setAmount} min={-10} aria-label="Amount" className={NUMBER_BOX} />
-          </SettingsRow>
-        )}
-        {what === 'Bonus' && (
-          <SettingsRow label="Die" hint="Added on top, as 1d4.">
-            <Input value={die} onChange={(e) => setDie(e.target.value)} aria-label="Die" placeholder="None" maxLength={5} className={`${NUMBER_BOX} w-18!`} />
-          </SettingsRow>
-        )}
-        {what === 'Lower hit point maximum' && (
-          <SettingsRow label="Amount" hint="Hit points taken off the maximum.">
-            <NumberField value={amount} onChange={setAmount} min={1} aria-label="Amount" className={NUMBER_BOX} />
-          </SettingsRow>
-        )}
-        {what === 'Damage resistance' && (
-          <SettingsRow stacked label="Level" hint="How much of the damage counts.">
-            <ChoiceSegments hideLabel label="Resistance level" value={level} onChange={setLevel}
-              options={lasting ? [['resistance', 'Resistance'], ['immunity', 'Immunity']] : [['resistance', 'Resistance'], ['immunity', 'Immunity'], ['vulnerability', 'Vulnerability']]} />
-          </SettingsRow>
-        )}
-        {what === 'Damage resistance' && (
-          <SettingsRow label="Damage" hint="The type it is about.">
-            <DamageTypeSelect aria-label="Damage type" value={type} onChange={(t) => t && setType(t)} className="-mr-2 min-h-11! w-auto shrink-0 text-base" />
-          </SettingsRow>
-        )}
-        {lasting ? <Pick label="Ends" hint="What takes it away." list={ENDS} value={ends} onChange={setEnds} />
-          : <Pick label="When" hint="It counts only then." list={WHEN} value={when} onChange={setWhen} />}
-        {lasting && (
-          <SettingsRow stacked label="From" hint="Shown to the player as the source.">
-            <Input value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" className="h-11! rounded-xl! border-transparent! px-3! text-base" />
-          </SettingsRow>
-        )}
-      </BlockRows>
-    </Modal>
+    <EditorWindow icon={Sparkles} title={lasting ? 'Lasting change' : 'New effect'} subtitle={lasting ? 'Aldric' : 'Ring of Warding'} verb={lasting ? 'Give' : 'Add'}
+      values={null} canSubmit busy={false} onSubmit={onClose} onClose={onClose}>
+      <EditorHead>Effect</EditorHead>
+      <Pick label="What" list={lasting ? LASTING_KINDS : ITEM_KINDS} value={what} onChange={setWhat} />
+      {what === 'Bonus' && <Pick label="To" list={STATS} value={stat} onChange={setStat} />}
+      {what === 'Bonus' && (
+        <Block>
+          <div className="grid grid-cols-[4.5rem_4.5rem_1fr] items-start gap-x-2">
+            {number('Amount', -10)}
+            <EditorField label="Dice" htmlFor="dice"><input id="dice" inputMode="numeric" maxLength={2} placeholder="0" value={dice} onChange={(e) => setDice(e.target.value)} className={cn(NUMBER_BOX, 'w-full!')} /></EditorField>
+            <EditorField label="Die"><Select aria-label="Die" value={die} onChange={(e) => setDie(e.target.value)} className={SELECT_BOX}>{opts(['None', 'd4', 'd6', 'd8', 'd10', 'd12'])}</Select></EditorField>
+          </div>
+          <Hint>The dice come on top. Below zero for a penalty.</Hint>
+        </Block>
+      )}
+      {what === 'Damage resistance' && (
+        <ChoiceSegments label="Level" value={level} onChange={setLevel} className={SCENE_SEG}
+          options={lasting ? [['resistance', 'Resistance'], ['immunity', 'Immunity']] : [['resistance', 'Resistance'], ['immunity', 'Immunity'], ['vulnerability', 'Vulnerability']]} />
+      )}
+      {what === 'Damage resistance' && (
+        <EditorField label="Damage type"><DamageTypeSelect aria-label="Damage type" value={type} onChange={(t) => t && setType(t)} className={SELECT_BOX} /></EditorField>
+      )}
+      {lasting ? (
+        <div className="grid grid-cols-[4.5rem_1fr] items-start gap-x-2 has-[>:only-child]:grid-cols-1">
+          {what === 'Lower hit point maximum' && number('Amount', 1)}
+          <Pick label="Ends" hint="What takes it away." list={ENDS} value={ends} onChange={setEnds} />
+        </div>
+      ) : <Pick label="When" hint="It counts only then." list={WHEN} value={when} onChange={setWhen} />}
+      {lasting && (
+        <EditorField label="From" htmlFor="from" hint="Shown to the player as the source.">
+          <input id="from" value={from} onChange={(e) => setFrom(e.target.value)} className={cn(FIELD_BOX, 'w-full')} />
+        </EditorField>
+      )}
+    </EditorWindow>
   );
 }
 

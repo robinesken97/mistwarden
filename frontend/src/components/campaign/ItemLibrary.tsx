@@ -20,7 +20,7 @@ import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, ShieldHalf, Trash2, Weight, type LucideIcon } from 'lucide-react';
+import { Check, Coins, Eye, EyeOff, Gift, Heart, Info, Pencil, RotateCcw, Shield, ShieldHalf, Trash2, Weight, type LucideIcon } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import api from '@/services/api';
 import { queryKeys, useCampaignItemsQuery } from '@/hooks/queries';
@@ -28,7 +28,6 @@ import { apiErrorMessage } from '@/utils/errors';
 import { coinsInWords, priceForRow } from '@/utils/itemCost';
 import SlideOver, { SlideOverHeader } from '@/components/ui/SlideOver';
 import { Button, Modal } from '@/components/ui';
-import { Input, Select } from '@/components/ui/Input';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { FilterSelect, SourceFilter, metaNodes, useLibrarySources } from './LibraryRow';
 import { ItemForm, draftInput, draftOf } from './ItemEditor';
@@ -38,7 +37,10 @@ import { LibraryFilterRow, LibrarySearch, LibraryStatus, OpenedRowActions } from
 import { LIST_SCROLL, NONE, RowMore, useRowMenu } from './panelList';
 import ScenesMenu from './ScenesMenu';
 import SheetRow, { SheetRowButton, type SheetFact } from '@/components/sheet/SheetRow';
-import { RowGroup } from '@/components/ui/Row';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { characterRing } from '@/components/character/characterFacts';
+import { EditorField, EditorHead } from './EditorWindow';
+import { FIELD_BOX, NUMBER_BOX } from './npcEditor/shared';
 import { ICON_ON_CAPS_18 } from '@/components/ui/AbilityWord';
 import type { MenuItem } from '@/components/ui/menu';
 import { fromSources, itemDisplayName, itemKindWord, itemMeta, itemSourceTitle, itemSymbol, itemType, libraryItemFacts, pounds, type SourceGroup } from '@/utils/libraryRowContent';
@@ -296,7 +298,7 @@ function ItemLibraryContent() {
           asPanel opened={menu} align={menu.align} onClose={() => setMenu(null)} items={menuItems} />
       )}
       {editing && (
-        <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance}
+        <ItemForm item={editing.item} description={editing.description} origin={editing.item ? itemOrigin(editing.item) : 'campaign'} showWeight={trackEncumbrance} campaignName={campaign?.name}
           onSave={save} onClose={() => setEditing(null)} />
       )}
       {giving && campaignId && (
@@ -309,9 +311,11 @@ function ItemLibraryContent() {
       <ConfirmDialog
         isOpen={confirming !== null}
         title={confirming?.reset ? 'Reset item' : 'Delete item'}
+        icon={confirming?.reset ? RotateCcw : Trash2}
+        subtitle={confirming?.item.name}
         message={confirming?.reset
-          ? `Drop this campaign’s changes to ${confirming.item.name}? The campaign gets the server’s version again. Sheets holding it offer to apply that.`
-          : `Delete ${confirming?.item.name ?? ''} from this campaign? Sheets holding it keep their copy. This cannot be undone.`}
+          ? 'Drop this campaign’s changes? The campaign gets the server’s version again. Sheets holding it offer to apply that.'
+          : 'Delete it from this campaign? Sheets holding it keep their copy. This cannot be undone.'}
         confirmLabel={confirming?.reset ? 'Reset' : 'Delete'}
         variant={confirming?.reset ? 'warning' : 'danger'}
         onConfirm={confirmed}
@@ -559,7 +563,7 @@ function BasePicker({ campaignId, entry, items, chosenId, onPick, onClose }: {
 }
 
 /** The Give dialog (mock itemvar 15 to 17): its title names the variant; the character, whose player the hint names; the quantity. */
-function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
+export function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
   campaignId: string;
   giving: Giving;
   onClose: () => void;
@@ -568,14 +572,13 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
   const roster = useQuery({ queryKey: ['campaign-roster', campaignId], queryFn: () => api.getCampaignCharacters(campaignId) });
   // The server gives items to a 5E character only.
   const characters = useMemo(() => (roster.data?.roster ?? []).flatMap((m) =>
-    m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => ({ id: c.id, name: c.name, player: m.userName }))), [roster.data]);
+    m.characters.filter((c) => c.gameSystem === 'FIFTH_EDITION').map((c) => ({ id: c.id, name: c.name, tokenImageUrl: c.tokenImageUrl, player: m.userName }))), [roster.data]);
   const [characterId, setCharacterId] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [unidentified, setUnidentified] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [giving, setGiving] = useState(false);
   const formId = useId();
-  const characterField = useId();
   const quantityField = useId();
   const unidentifiedField = useId();
   const chosen = characters.find((c) => c.id === characterId) ?? characters[0];
@@ -609,14 +612,16 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
       onClose={onClose}
       closeDisabled={giving}
       size="sm"
-      title={`Give ${name}`}
+      title="Give item"
+      subtitle={name}
       footer={<>
         {/* Two equal buttons at every width (mock itemvar 15). */}
         <Button type="button" variant="soft" className="sm:grow! sm:basis-0!" onClick={onClose} disabled={giving}>Cancel</Button>
         <Button type="submit" variant="soft-accent" className="sm:grow! sm:basis-0!" form={formId} loading={giving} disabled={!valid}>Give</Button>
       </>}
     >
-      <form id={formId} onSubmit={(e) => void submit(e)}>
+      {/* A first group head brings the whole 28 px under the window's line, as in the editors. */}
+      <form id={formId} onSubmit={(e) => void submit(e)} className="has-[>*>.group-head:first-child,>*>*:first-child>.group-head]:-mt-u16">
         <BlockStack>
           {roster.isLoading && <p className="text-sm text-ink-muted">Loading characters</p>}
           {roster.isError && <p className="text-sm text-danger-ink">{apiErrorMessage(roster.error) ?? 'Could not load the characters.'}</p>}
@@ -625,25 +630,33 @@ function GiveDialog({ campaignId, giving: given, onClose, onGiven }: {
           )}
           {characters.length > 0 && (
             <>
+              <RowGroup as="div" title="Party" count={characters.length}>
+                {characters.map((c) => (
+                  <Row
+                    key={c.id}
+                    as="label"
+                    className="cursor-pointer has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand"
+                    lead={characterRing(c, 'border-token-player text-ink')}
+                    title={c.name}
+                    line={`Played by ${c.player}`}
+                    trailing={<>
+                      <input type="radio" name={formId} className="peer sr-only" checked={chosen?.id === c.id} onChange={() => setCharacterId(c.id)} />
+                      <Check aria-hidden="true" className="invisible size-5 text-brand-ink peer-checked:visible" />
+                    </>}
+                  />
+                ))}
+              </RowGroup>
+              <EditorHead>How many</EditorHead>
               <Block>
-                <FieldLabel htmlFor={characterField}>Character</FieldLabel>
-                <Select id={characterField} value={chosen?.id ?? ''} onChange={(e) => setCharacterId(e.target.value)} aria-describedby={`${characterField}-hint`}>
-                  {characters.map((c) => <option key={c.id} value={c.id} data-hint={c.player}>{c.name}</option>)}
-                </Select>
-                {chosen && <Hint id={`${characterField}-hint`}>Played by {chosen.player}</Hint>}
-              </Block>
-              <Block>
-                <FieldLabel htmlFor={quantityField}>Quantity</FieldLabel>
-                <Input id={quantityField} type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
-                  aria-describedby={`${quantityField}-hint`} className="input-field-number h-11 w-22!" />
+                <input type="number" inputMode="numeric" min={1} max={10_000} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)}
+                  aria-label="Quantity" aria-describedby={`${quantityField}-hint`} className={cn(NUMBER_BOX, 'w-18')} />
                 <Hint id={`${quantityField}-hint`}>The copy lands in the backpack, not equipped.</Hint>
               </Block>
-              <Block>
-                <FieldLabel htmlFor={unidentifiedField}>Unidentified name</FieldLabel>
-                <Input id={unidentifiedField} maxLength={200} required={cursed} value={unidentified} onChange={(e) => setUnidentified(e.target.value)}
-                  aria-describedby={`${unidentifiedField}-hint`} className="h-11" />
-                <Hint id={`${unidentifiedField}-hint`}>{cursed ? 'This item is cursed: players get it under this name.' : 'Players see only this name. Leave it empty to give the item openly.'}</Hint>
-              </Block>
+              <EditorField label="Unidentified name" htmlFor={unidentifiedField} hintId={`${unidentifiedField}-hint`}
+                hint={cursed ? 'This item is cursed: players get it under this name.' : 'Players see only this name. Leave it empty to give the item openly.'}>
+                <input id={unidentifiedField} maxLength={200} required={cursed} value={unidentified} onChange={(e) => setUnidentified(e.target.value)}
+                  aria-describedby={`${unidentifiedField}-hint`} className={cn(FIELD_BOX, 'w-full')} />
+              </EditorField>
             </>
           )}
           {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}

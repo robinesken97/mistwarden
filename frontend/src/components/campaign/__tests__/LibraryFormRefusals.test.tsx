@@ -96,7 +96,7 @@ describe('the Creature Library', () => {
     await waitForDialogFocus();
     await userEvent.click(await screen.findByRole('button', { name: 'New creature' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Hobgoblin'), 'Hobgoblin');
-    await userEvent.click(screen.getByRole('button', { name: 'Create Creature' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
 
@@ -104,7 +104,7 @@ describe('the Creature Library', () => {
     api.updateCreature.mockRejectedValue(refusal(TOO_LARGE));
     await openBat();
     await pickCreature('Edit');
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
 
@@ -131,11 +131,11 @@ describe('the Creature Library', () => {
     expect(maxLength(screen.getByPlaceholderText('neutral evil'))).toBe(STAT_BLOCK_LIMITS.maxAlignmentLength);
     expect(maxLength(screen.getByDisplayValue('30 ft.'))).toBe(STAT_BLOCK_LIMITS.maxSpeedLength);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Advanced Stats' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Advanced stats' }));
     for (const placeholder of ['fire', 'cold, bludgeoning', 'poison', 'charmed, frightened', 'darkvision 60 ft.', 'Common, Goblin']) {
       expect(maxLength(screen.getByPlaceholderText(placeholder))).toBe(STAT_BLOCK_LIMITS.maxDetailLength);
     }
-    const traits = screen.getByText('Traits', { selector: 'label' }).parentElement!.parentElement!;
+    const traits = within(screen.getByRole('dialog', { name: /Edit creature/ })).getByText('Traits').parentElement!.parentElement!;
     await userEvent.click(within(traits).getByRole('button', { name: /Add/ }));
     expect(maxLength(within(traits).getByPlaceholderText('Name'))).toBe(STAT_BLOCK_LIMITS.maxEntryNameLength);
     expect(maxLength(within(traits).getByPlaceholderText('Description'))).toBe(STAT_BLOCK_LIMITS.maxEntryDescriptionLength);
@@ -148,7 +148,8 @@ describe('the Creature Library', () => {
     });
     await openBat();
     await pickCreature('Edit');
-    const traits = screen.getByText('Traits', { selector: 'label' }).parentElement!.parentElement!;
+    await userEvent.click(screen.getByRole('button', { name: /Advanced stats/ }));
+    const traits = within(screen.getByRole('dialog', { name: /Edit creature/ })).getByText('Traits').parentElement!.parentElement!;
     expect((within(traits).getByRole('button', { name: /Add/ }) as HTMLButtonElement).disabled).toBe(true);
   });
 });
@@ -170,8 +171,9 @@ async function openGoblin() {
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);
     await waitForDialogFocus();
     await userEvent.click(await screen.findByRole('button', { name: /New template/ }));
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'New token template' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), 'Chest');
-    await userEvent.click(screen.getByRole('button', { name: 'Create Template' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Create' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
 
@@ -179,8 +181,9 @@ async function openGoblin() {
     api.updateTokenTemplate.mockRejectedValue(refusal(TOO_LARGE));
     await openGoblin();
     await editGoblin();
+    await waitForDialogFocus(screen.getByRole('dialog', { name: 'Edit template' }));
     await userEvent.type(screen.getByPlaceholderText('e.g. Treasure Chest'), ' Boss');
-    await userEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(TOO_LARGE)).toBeTruthy();
   });
 
@@ -206,7 +209,7 @@ async function openGoblin() {
     await openGoblin();
     await editGoblin();
     expect(maxLength(screen.getByPlaceholderText('e.g. Treasure Chest'))).toBe(STAT_BLOCK_LIMITS.maxNameLength);
-    expect(maxLength(screen.getByPlaceholderText('Optional description or notes'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
+    expect(maxLength(screen.getByPlaceholderText('Only you see these notes.'))).toBe(STAT_BLOCK_LIMITS.maxNotesLength);
   });
 });
 

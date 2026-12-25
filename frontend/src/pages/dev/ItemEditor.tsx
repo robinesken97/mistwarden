@@ -8,10 +8,22 @@
 //   /dev/item-editor?plate    Edit Plate: heavy armor, Strength 15, Stealth (mock 16 to 20)
 //   /dev/item-editor?cloak    Edit Cloak of Protection: wondrous, attunement, note empty (mock 21 to 23)
 //   /dev/item-editor?shield   Edit Shield: AC bonus +2 (mock 24, 25)
+//   /dev/item-editor?cutlass  New item with the sketch's content (bibliothek, ed-item)
+//   /dev/item-editor?spell    New spell with the sketch's content (bibliothek, ed-spell)
+//   /dev/item-editor?creature    New creature with the sketch's content (bibliothek, ed-creature)
+//   /dev/item-editor?give        the Give dialog with the sketch's party (bibliothek, dlg-give)
+//   /dev/item-editor?template    New token template with the sketch's content (bibliothek, ed-tpl)
 // Item names are SRD 5.1.
 // ============================================
 
 import { ItemForm } from '@/components/campaign/ItemEditor';
+import { SpellForm, type SpellDraft } from '@/components/campaign/SpellLibrary';
+import { CreatureForm } from '@/components/campaign/CreatureLibrary';
+import { GameSystem } from '@/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { GiveDialog } from '@/components/campaign/ItemLibrary';
+import { CampaignContext } from '@/contexts/CampaignContext';
+import { TemplateForm } from '@/components/campaign/TokenTemplateLibrary';
 import { EMPTY_STRUCTURE } from '@/utils/rules/effects/itemFields';
 import type { ItemSummary } from '@/types/items';
 
@@ -30,6 +42,14 @@ const STATES: Record<string, { item: ItemSummary; description: string; isNew?: b
     }),
     description: 'A silvered trident. You have a +1 bonus to attack and damage rolls made with this magic weapon.',
   },
+  cutlass: {
+    isNew: true,
+    item: item('cutlass', 'Harbour Cutlass', {
+      kind: 'weapon', rarity: 'uncommon', bonus: 1, requiresAttunement: true, weaponCategory: 'martial', weaponRange: 'melee', damageDice: '1d8', damageType: 'slashing',
+      hands: 'one', properties: ['Finesse', 'Light'], costCp: 1500, weightLb: 2,
+    }),
+    description: 'A short heavy blade from the docks, its grip wrapped in tarred cord.',
+  },
   plate: {
     item: item('plate', 'Plate', { kind: 'armor', subtype: 'Heavy Armor', armorClass: '18', armorCategory: 'heavy', baseAc: 18, strengthReq: 15, stealthDisadvantage: true, costCp: 150_000, weightLb: 65 }),
     description: 'Plate consists of shaped, interlocking metal plates to cover the entire body.',
@@ -45,12 +65,54 @@ const STATES: Record<string, { item: ItemSummary; description: string; isNew?: b
 };
 
 const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-const STATE = STATES[['plate', 'cloak', 'shield'].find((k) => query.has(k)) ?? 'trident'];
+const STATE = STATES[['cutlass', 'plate', 'cloak', 'shield'].find((k) => query.has(k)) ?? 'trident'];
 
-export default function ItemEditorPage() {
+const SPELL: SpellDraft = {
+  id: null, scope: 'campaign', name: 'Harbour Mist', level: '2', school: 'Conjuration', castingTime: '1 action', range: '60 ft.', components: 'V, S',
+  duration: '1 minute', concentration: true, ritual: false, description: 'A cold grey mist rolls in from the water and fills the area. It is heavily obscured.',
+  shape: 'sphere', sizeFt: '20', widthFt: '5', element: 'cold',
+};
+
+function Give() {
+  const queryClient = useQueryClient();
+  queryClient.setQueryData(['campaign-roster', 'dev'], { roster: ['Sam', 'Kim', 'Alex'].map((userName, i) => ({
+    userName, characters: [{ id: `c${i}`, name: ['Aldric', 'Mira', 'Odo'][i], tokenImageUrl: null, gameSystem: 'FIFTH_EDITION' }],
+  })) });
   return (
     <main className="min-h-page bg-canvas">
-      <ItemForm item={STATE.isNew ? null : STATE.item} from={STATE.isNew ? STATE.item : undefined} description={STATE.description} origin="campaign" showWeight
+      <GiveDialog campaignId="dev" giving={{ item: { id: 'potion', name: 'Potion of Healing', kind: 'potion' } as never, variant: {} as never }} onClose={() => {}} onGiven={() => {}} />
+    </main>
+  );
+}
+
+export default function ItemEditorPage() {
+  if (query.has('creature')) {
+    return (
+      <main className="min-h-page bg-canvas">
+        <CreatureForm campaignId="dev" campaignName="Harbour of Glass" gameSystem={GameSystem.FIFTH_EDITION} editingCreature={null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+      </main>
+    );
+  }
+  if (query.has('give')) return <Give />;
+  if (query.has('template')) {
+    return (
+      <main className="min-h-page bg-canvas">
+        <CampaignContext.Provider value={{ campaign: { id: 'dev', name: 'Harbour of Glass', gameSystem: GameSystem.FIFTH_EDITION } } as never}>
+          <TemplateForm campaignId="dev" editingTemplate={null} onCreated={() => {}} onEdited={() => {}} onCancel={() => {}} />
+        </CampaignContext.Provider>
+      </main>
+    );
+  }
+  if (query.has('spell')) {
+    return (
+      <main className="min-h-page bg-canvas">
+        <SpellForm initial={SPELL} campaignName="Harbour of Glass" isAdmin isGM onSave={async () => {}} onClose={() => {}} />
+      </main>
+    );
+  }
+  return (
+    <main className="min-h-page bg-canvas">
+      <ItemForm item={STATE.isNew ? null : STATE.item} from={STATE.isNew ? STATE.item : undefined} description={STATE.description} origin={query.has('server') ? 'changed' : 'campaign'} showWeight campaignName="Harbour of Glass"
         onSave={async () => {}} onClose={() => {}} />
     </main>
   );
