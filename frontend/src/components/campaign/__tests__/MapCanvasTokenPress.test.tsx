@@ -212,6 +212,7 @@ const scout = { ...alices, id: 'tok-scout', name: 'Scout', characterId: null, po
 /** Player Preview as Alice. */
 function previewAlice() {
   fireEvent.click(within(slot).getByRole('button', { name: 'View' }));
+  fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Players' }));
   fireEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Alice' }));
   fireEvent.keyDown(document.body, { key: 'Escape' });
 }
