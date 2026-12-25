@@ -58,7 +58,7 @@ export default function InventorySection({ form, onRemove, onAddFromLibrary }: P
           >
             <TextEntry label="Name" id={`item-${index}-name`} aria-label={`Name of item ${index + 1}`} placeholder="Item Name"
               autoFocus={!item.name} maxLength={SHEET_SHORT_TEXT_MAX} onFocus={() => setOpen(index)} value={item.name || ''} onChange={(value) => update(`inventory.${index}.name`, value)} error={error} />
-            <ItemFields item={item} id={`item-${index}`} campaignId={campaignId} inEditor
+            <ItemFields item={item} id={`item-${index}`} campaignId={campaignId}
               set={(path, value) => update(path ? `inventory.${index}.${path}` : `inventory.${index}`, value)} />
           </ListRow>
         );

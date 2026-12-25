@@ -38,9 +38,9 @@ import { replacedFeatures } from '@/utils/rules/effects/evaluate';
 import { featureHealOf, healPointsLeft, healsNothing } from '@/utils/rules/effects/heal';
 import type { FeatureHeal } from '@/utils/rules/effects/model';
 import { costPayerNames, sheetClassLevel } from '@/utils/rules/fifthEdition';
-import { randomId } from '@/utils/uuid';
 import { chooseTargets } from '@/stores/targetStore';
 import { SheetRowButton } from '../SheetRow';
+import { sending } from '../target/keptIds';
 import type { useAimPlace } from '../target/useWeaponAim';
 import { useOwnToken } from './ownToken';
 
@@ -197,8 +197,6 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
   const [choosing, setChoosing] = useState(false);
   const [question, setQuestion] = useState<Question | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Sent again after no answer came, the same use has the same id: the server gives its first answer.
-  const unanswered = useRef<{ what: string; id: string } | null>(null);
   // Only on its user, and nothing to choose: Second Wind, Stillness of Mind.
   const plain = heal.to === 'self' && heal.points === undefined;
   // One creature is chosen on the map; `listed` is "Without target", the window's own list.
@@ -206,13 +204,13 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
   const onMap = heal.to === 'one' && !!place && !listed;
   const close = () => { setChoosing(false); setQuestion(null); setProblem(null); setListed(false); };
   const heals = async (targets?: FeatureHealTarget[], anyway?: true) => {
-    const what = JSON.stringify([targets, anyway]);
-    const id = unanswered.current?.what === what ? unanswered.current.id : randomId();
+    // Sent again after no answer came, the same use has the same id: the server gives its first answer.
+    const kept = sending(JSON.stringify(['feature.heal', table.characterId, index, feature.name]), [targets, anyway]);
     const answer = await table.socket.healByFeature({
-      requestId: id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }),
+      requestId: kept.id, characterId: table.characterId, featureIndex: index, featureName: feature.name, ...(targets && { targets }), ...(anyway && { anyway }),
     });
     const lost = !answer.ok && 'local' in answer && !!answer.local;
-    unanswered.current = lost ? { what, id } : null;
+    kept.answered({ lost, taken: answer.ok });
     return { answer, lost };
   };
   /** The window's points and cure, for the creature pressed on the map. */
@@ -229,8 +227,8 @@ function HealUse({ table, sheet, index, feature, icon, heal, off, place }: UsePr
         if (answer.warning) told(answer.warning);
         return { ok: true, eventIds: [] };
       },
-    // Other points for a choice that is open start it anew; pressed again from the row it would end it.
-    }, true);
+    // Other points for a choice that is open start it anew; pressed again from the row it ends.
+    }, Object.keys(given).length > 0);
   };
   const send = (targets?: FeatureHealTarget[], anyway?: true) => once(async () => {
     setProblem(null);
@@ -317,7 +315,7 @@ function HealWindow({ table, sheet, feature, icon, heal, busy, choosing, questio
     wrong && <span key="wrong" role="alert" className="block text-danger-ink">{wrong}</span>,
   ].filter(Boolean);
   return (
-    <Modal open onClose={question && choosing ? onBack : onClose} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
+    <Modal mid open onClose={question && choosing ? onBack : onClose} closeDisabled={busy} icon={icon} title={feature.name} size="sm" phoneSheet
       footer={question ? (
         <>
           <Button type="button" variant="soft" disabled={busy} onClick={choosing ? onBack : onClose}>{choosing ? 'Back' : 'Cancel'}</Button>

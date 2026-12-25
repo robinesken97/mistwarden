@@ -327,7 +327,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
 
   return (
     <>
-      <Modal
+      <Modal mid
         open
         onClose={handleClose}
         title="Time of day"

@@ -384,7 +384,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
 
       {kind === 'shield' && (<>
         <EditorHead>Shield</EditorHead>
-        <EditorField label="AC bonus" htmlFor={`${id}-shield`} hint="Added to AC while carried in a hand." hintId={`${id}-shield-hint`}>
+        <EditorField label="AC bonus" icon={<Shield />} htmlFor={`${id}-shield`} hint="Added to AC while carried in a hand." hintId={`${id}-shield-hint`}>
           <input id={`${id}-shield`} inputMode="numeric" value={draft.shieldAc === '' ? '' : `+${draft.shieldAc.replace(/^\+/, '')}`} onChange={(e) => set('shieldAc', e.target.value.replace(/^\+/, ''))}
             maxLength={3} aria-describedby={`${id}-shield-hint`} className={cn(NUMBER_BOX, 'w-full')} />
         </EditorField>

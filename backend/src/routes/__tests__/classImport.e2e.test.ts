@@ -101,11 +101,11 @@ describe('POST /api/classes/import', () => {
     const ownTag = `s${run}`;
     const where = { where: { source: `custom:${ownTag}` } };
     const cls = { ...invented, name: `Shortkeeper ${run}`, featureTexts: { Kindle: '**In short:** Light a lamp as an action.\n\nYou light a lamp.' } };
-    const sub = { ...inventedSub, className: cls.name, featureTexts: { 'Warm Hands': `**In short:** ${'Warm '.repeat(30)}hands.\n\nYour hands are warm.` } };
+    const sub = { ...inventedSub, className: cls.name, featureTexts: { 'Warm Hands': `**In short:** ${'Warm '.repeat(40)}hands.\n\nYour hands are warm.` } };
     try {
       const res = await admin.agent.post('/api/classes/import').send({ sourceTag: ownTag, edition: '2014', classes: [cls], subclasses: [sub] });
       expect(res.body.counts).toMatchObject({ imported: 2, errors: 0 });
-      expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings)).toEqual([[], ['"Warm Hands": "In short" has 156 characters, at most 110 fit: not taken as the short line, the text is kept as it is']]);
+      expect(res.body.rows.map((r: { warnings: string[] }) => r.warnings)).toEqual([[], ['"Warm Hands": "In short" has 206 characters, at most 180 fit: not taken as the short line, the text is kept as it is']]);
       expect(await prisma.classTemplate.findFirst(where)).toMatchObject({ featureTexts: { Kindle: 'You light a lamp.' }, shorts: { Kindle: 'Light a lamp as an action.' } });
       expect(await prisma.subclassTemplate.findFirst(where)).toMatchObject({ featureTexts: { 'Warm Hands': sub.featureTexts['Warm Hands'] }, shorts: {} });
     } finally {

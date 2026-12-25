@@ -14952,7 +14952,7 @@ paths:
         options' (`backend/src/validators/characterOptions.ts`: name,
         description, data, featureTexts), with no campaign, under the source `custom:<sourceTag>`.
         A feature's text (a feat's description) that begins with a paragraph
-        `**In short:** One sentence.` of at most 110 characters has it stored
+        `**In short:** One sentence.` of at most 180 characters has it stored
         in `shorts` by the feature's name and taken out of the text, here and
         in the Markdown imports. One that does not fit is a warning, and the
         text is stored as it was sent; a line that is the whole text stays the

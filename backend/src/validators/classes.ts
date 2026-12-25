@@ -122,8 +122,8 @@ export const SubclassProgressionSchema = z.object({
 
 const name = z.string().trim().min(1).max(CLASS_LIMITS.maxNameLength);
 const description = z.string().max(CLASS_LIMITS.maxDescriptionLength).default('');
-/** The longest short line of a feature (services/shortLine.ts). */
-export const SHORT_LINE_MAX = 110;
+/** The longest short line of a feature (services/shortLine.ts): room for a rule with two conditions, three lines in half a printed page. */
+export const SHORT_LINE_MAX = 180;
 /** Feature name to its own short line, one sentence. */
 export const featureShorts = z.record(featureName, z.string().trim().min(1).max(SHORT_LINE_MAX))
   .refine((shorts) => Object.keys(shorts).length <= CLASS_LIMITS.maxFeatureTexts, { message: `At most ${CLASS_LIMITS.maxFeatureTexts} short lines` })

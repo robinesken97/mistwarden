@@ -153,14 +153,22 @@ describe('the order is sent again when a member\'s view of it changes', () => {
     player.disconnect();
   });
 
-  it('through the live toggle of any token, not only a combatant', async () => {
+  it('but not through a change that leaves it the same: only the DM is sent it again, and a player who asks', async () => {
     const gm = await server.connectAndAuth(gmCookie, campaignId);
     const player = await server.connectAndAuth(playerCookie, campaignId);
     await addAll(gm, [HERO]);
+    await sleep(300);
 
-    const toggled = waitForEvent<State>(player, 'initiative.state');
+    const heard: State[] = [];
+    player.on('initiative.state', (state: State) => { heard.push(state); });
+    const toggled = waitForEvent<State>(gm, 'initiative.state');
     gm.emit('spirit_layer.token.toggle', { mapId: mapA, tokenId: SCOUT, visible: false });
     expect(ids(await toggled)).toEqual([HERO]);
+    await sleep(300);
+    expect(heard).toEqual([]);
+    const asked = waitForEvent<State>(player, 'initiative.state');
+    player.emit('initiative.request_state');
+    expect(ids(await asked)).toEqual([HERO]);
     gm.disconnect();
     player.disconnect();
   });

@@ -33,6 +33,8 @@ export type TurnCost =
     /** A grapple or shove: "you can use the Attack action to make a special melee attack" (SRD 5.1), so no part of a Multiattack, nor Haste's one weapon attack. */
     contest?: boolean;
     light?: boolean; monk?: boolean;
+    /** Made with a net: "you can make only one attack regardless of the number of attacks you can normally make" (SRD 5.1, Special Weapons). */
+    net?: boolean;
     /** Haste is on the creature: its extra action may pay. `haste`: the player asks for it before the action is used up. */
     hasted?: boolean; haste?: boolean;
   }
@@ -63,10 +65,16 @@ const second = (e: TurnEconomy) => (e.surged ? { second: true as const } : {});
 const opened = (e: TurnEconomy, { count, multi }: { count: number | null; multi?: boolean }, made: 0 | 1): TurnEconomy =>
   ({ ...e, action: true, attacks: { left: count === null ? null : Math.max(0, count - made), of: count, ...second(e), ...(multi && { multi: true }) } });
 
+export const NET_ALONE = 'With a net you make only one attack with the action, and another was made with it';
+/** Whether the open Attack action has an attack behind it, so that a net is not its only one. */
+const attacked = ({ attacks }: TurnEconomy): boolean => !!attacks && !attacks.multi && attacks.left !== null && attacks.of !== null && attacks.left > 0 && attacks.left < attacks.of;
+
 /** One weapon attack out of the Attack action, Action Surge's or Haste's; null where none is left. */
 function takeAttack(e: TurnEconomy, cost: Extract<TurnCost, { kind: 'attack' }>): { economy: TurnEconomy; act: Omit<CountedAct, 'id'> } | null {
   const byHaste = () => ({ economy: { ...e, hasteUsed: true as const }, act: { took: 'haste' as const } });
   if (cost.haste) return cost.hasted && !e.hasteUsed ? byHaste() : null;
+  // Haste's action gives the net the one attack it has.
+  if (cost.net && cost.hasted && !e.hasteUsed && attacked(e)) return byHaste();
   const open = e.attacks;
   if (open && !(cost.contest && open.multi) && (open.left === null || open.left > 0)) {
     return { economy: { ...e, attacks: { ...open, left: open.left === null ? null : open.left - 1 } }, act: { took: 'attack', ...(open.second && { second: true }) } };
@@ -148,7 +156,7 @@ export function takeTurn(e: TurnEconomy, id: string, cost: TurnCost, spend = tru
       const facts = { attack: true as const, ...(cost.light && { light: true as const }), ...(cost.monk && { monk: true as const }) };
       if (!spend) return pay(e, facts);
       const taken = takeAttack(e, cost);
-      if (taken) return pay(taken.economy, { ...facts, ...taken.act });
+      if (taken) return pay(taken.economy, { ...facts, ...taken.act }, cost.net && taken.act.took === 'attack' && attacked(e) ? NET_ALONE : null);
       return pay(e, facts, cost.haste ? (cost.hasted ? 'Haste\'s extra action is used this turn' : 'Haste is not on this creature') : e.attacks ? 'The attacks of this turn are used' : USED.action);
     }
     case 'multiattackUse':

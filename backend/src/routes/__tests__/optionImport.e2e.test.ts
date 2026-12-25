@@ -121,7 +121,7 @@ describe('POST /api/character-options/feats/import-markdown', () => {
 });
 
 describe('a short line of its own ("In short")', () => {
-  const LONG = `You ${'glow and '.repeat(15)}shine.`;
+  const LONG = `You ${'glow and '.repeat(20)}shine.`;
   const importInto = (kind: string, markdown: string, more = {}) => admin.post(`/api/character-options/${kind}/import-markdown`).send({ markdown, sourceTag: tag, edition: '2024', ...more });
   const warningsOf = (body: { rows: Array<{ warnings?: string[] }> }) => body.rows.flatMap((r) => r.warnings ?? []);
   afterEach(async () => {
@@ -149,7 +149,7 @@ describe('a short line of its own ("In short")', () => {
   });
 
   it.each([
-    ['too long', LONG, `has ${LONG.length} characters, at most 110 fit: not taken as the short line, the text is kept as it is`],
+    ['too long', LONG, `has ${LONG.length} characters, at most 180 fit: not taken as the short line, the text is kept as it is`],
     ['two sentences', 'You glow. You shine.', 'is more than one sentence: not taken as the short line, the text is kept as it is'],
   ])('leaves the text as it is where the line is %s, and the preview says so', async (_what, line, said) => {
     const markdown = `### Short Ward ${run}\n*Prerequisite: Wisdom 13 or higher*\n\n**In short:** ${line}\n\nYou can keep one lamp lit without oil.`;

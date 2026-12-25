@@ -337,7 +337,7 @@ export default function CreateMapModal({
   );
 
   return (
-    <Modal open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : (start === 'drawing' ? 'Blank scene' : 'Create scene')} subtitle={aligning ? undefined : campaignName} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
+    <Modal mid open={isOpen} onClose={aligning ? () => setAligning(false) : handleClose} title={aligning ? 'Fit the grid' : (start === 'drawing' ? 'Blank scene' : 'Create scene')} subtitle={aligning ? undefined : campaignName} icon={aligning ? Grid3x3 : MapPin} panelClassName="p-u16 border-float-edge bg-surface sm:max-w-[45rem]" closeDisabled={isSubmitting} fitViewport footer={aligning ? undefined : footer}>
             {aligning && previewImageUrl && (
               <GridAlign
                 imageUrl={previewImageUrl}
@@ -439,7 +439,7 @@ export default function CreateMapModal({
                   {/* Map Dimensions */}
                   <div>
                     <BlockHeader tone="sub" className="[--sub-above:1.5rem]">Size</BlockHeader>
-                    <div className="flex flex-wrap gap-x-2 gap-y-6">
+                    <div className="field-row grid auto-cols-fr grid-flow-col items-end gap-x-2">
                       <MapDimensionField
                         label="Width (squares)"
                         value={width}

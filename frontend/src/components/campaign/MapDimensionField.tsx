@@ -59,7 +59,7 @@ export default function MapDimensionField({
         min={min}
         max={max}
         step={decimals ? 'any' : undefined}
-        className={cn(NUMBER_BOX, 'w-18!')}
+        className={cn(NUMBER_BOX, 'w-full')}
       />
     </Block>
   );

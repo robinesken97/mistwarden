@@ -7,8 +7,8 @@
  * trait or action a row that opens to its fields. Used by the NpcQuickEditor panel and the token template window.
  */
 
-import { useCallback, useId, useState } from 'react';
-import { ArrowRightFromLine, Ruler, Trash2 } from 'lucide-react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
+import { ArrowRightFromLine, Footprints, Heart, Ruler, Shield, Trash2 } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
 import { ABILITY_KEYS, CHALLENGE_RATINGS } from '@/utils/rules/fifthEdition';
 import { DAMAGE_TYPES, SENSES } from '@/utils/rules/effects/model';
@@ -103,8 +103,8 @@ export default function StatBlockEditor({
 
   const update = (changes: Partial<NpcStatBlock>) => onChange({ ...statBlock, ...changes });
 
-  const text = (field: 'creatureType' | 'alignment' | 'speed' | 'hitDice' | 'languages', label: string, maxLength: number, placeholder?: string) => (
-    <EditorField label={label} htmlFor={`${id}-${field}`}>
+  const text = (field: 'creatureType' | 'alignment' | 'speed' | 'hitDice' | 'languages', label: string, maxLength: number, placeholder?: string, icon?: ReactNode) => (
+    <EditorField label={label} icon={icon} htmlFor={`${id}-${field}`}>
       <input
         id={`${id}-${field}`}
         type="text"
@@ -133,10 +133,10 @@ export default function StatBlockEditor({
         <>
           <EditorHead>Basics</EditorHead>
           <div className="field-row grid grid-cols-4 gap-x-2">
-            <EditorField label="AC" htmlFor={`${id}-ac`}>
+            <EditorField label="AC" icon={<Shield />} htmlFor={`${id}-ac`}>
               <NumberField id={`${id}-ac`} value={statBlock.ac} onChange={(ac) => update({ ac })} className={cn(NUMBER_BOX, 'w-full')} />
             </EditorField>
-            <EditorField label="Hit points" htmlFor={`${id}-hp`}>
+            <EditorField label="Hit points" icon={<Heart />} htmlFor={`${id}-hp`}>
               <input
                 id={`${id}-hp`}
                 type="number"
@@ -152,7 +152,7 @@ export default function StatBlockEditor({
             </EditorField>
             <div className="col-span-2">{text('hitDice', 'Hit dice', STAT_BLOCK_LIMITS.maxHitDiceLength, '2d8 + 2')}</div>
           </div>
-          {text('speed', 'Speed', STAT_BLOCK_LIMITS.maxSpeedLength, '30 ft., fly 60 ft.')}
+          {text('speed', 'Speed', STAT_BLOCK_LIMITS.maxSpeedLength, '30 ft., fly 60 ft.', <Footprints />)}
 
           {/* Fantasy d20 stat blocks print modifiers ("Str +4") with no score behind them. */}
           <EditorHead>{isFantasyD20 ? 'Attribute modifiers' : 'Ability scores'}</EditorHead>

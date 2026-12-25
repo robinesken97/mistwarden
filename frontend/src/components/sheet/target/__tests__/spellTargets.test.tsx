@@ -576,5 +576,5 @@ it('a creature gone from the viewer\'s map loses its mark, and is not in the cas
   await mark('ally', 'orc');
   act(() => tableSeen({ mapId: 'm', there: new Set(['pc', 'ally', 'orc']), drawn: new Set(['pc', 'ally']) }));
   await answer('Cast on 1');
-  expect(sent()[0].targetTokenIds).toEqual(['ally']);
+  await waitFor(() => expect(sent()[0]?.targetTokenIds).toEqual(['ally']));
 });

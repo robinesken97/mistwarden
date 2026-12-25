@@ -26,6 +26,8 @@ export interface FieldControlProps {
 
 export interface FieldProps {
   label: string;
+  /** The symbol of the game element the field holds, before the label. */
+  icon?: React.ReactNode;
   /** Appends the * marker and aria-required. */
   required?: boolean;
   /** Muted helper line under the control. */
@@ -36,7 +38,7 @@ export interface FieldProps {
   children: (controlProps: FieldControlProps) => React.ReactNode;
 }
 
-export default function Field({ label, required, hint, error, className, children }: FieldProps) {
+export default function Field({ label, icon, required, hint, error, className, children }: FieldProps) {
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
@@ -44,7 +46,7 @@ export default function Field({ label, required, hint, error, className, childre
 
   return (
     <Block className={className}>
-      <FieldLabel htmlFor={id}>
+      <FieldLabel htmlFor={id} icon={icon}>
         {label}
         {required && (
           <>

@@ -2,7 +2,7 @@
  * What an attack or a cast takes of the turn (services/turnCosts.ts), as pure changes of the economy.
  */
 
-import { clearedByHand, giveBack, giveRayBack, NOT_OPEN, openBonuses, takeTurn, surge, type TurnCost } from '../turnCosts';
+import { clearedByHand, giveBack, giveRayBack, NET_ALONE, NOT_OPEN, openBonuses, takeTurn, surge, type TurnCost } from '../turnCosts';
 import { straightWalk } from '../movement';
 import { opensBonus, unlockedDamage, type AttackFacts, type BonusAttackHook, type BonusEvent, type BonusUnlock } from '../../utils/rules/effects/bonusAttacks';
 import { multiattackCount, preparedProblem } from '../combatCosts';
@@ -48,6 +48,20 @@ describe('the Attack action', () => {
     expect(first.problems.flat()).toEqual([]);
     expect(first.economy.attacks).toBeUndefined();
     expect(run([attack(2, { haste: true })]).problems).toEqual([['Haste is not on this creature']]);
+  });
+
+  it('is all a net has: before other weapons and after them, but for Haste\'s and Action Surge\'s action', () => {
+    const net = (extra: object = {}) => attack(1, { net: true, ...extra });
+    expect(run([net(), attack(2)]).problems).toEqual([[], ['The attacks of this turn are used']]);
+    const after = run([attack(3), net()]);
+    expect(after.problems).toEqual([[], [NET_ALONE]]);
+    expect(after.economy.attacks).toEqual({ left: 1, of: 3 });
+    expect(giveBack(after.economy, 'b')!.attacks).toEqual({ left: 2, of: 3 });
+    expect(run([attack(2), net({ hasted: true })])).toMatchObject({ problems: [[], []], economy: { hasteUsed: true, attacks: { left: 1, of: 2 } } });
+    // All its attacks made: used up, as for any weapon.
+    expect(run([attack(1), net()]).problems).toEqual([[], ['The attacks of this turn are used']]);
+    const surged = surge(run([attack(2), attack(2)]).economy) as TurnEconomy;
+    expect(run([net()], surged).problems).toEqual([[]]);
   });
 
   it('comes a second time with Action Surge, and what the first has left stays', () => {
