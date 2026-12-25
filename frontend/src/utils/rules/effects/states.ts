@@ -16,7 +16,8 @@
  *
  * Rage is the state `rage` by the name its active effect has on the sheet, so
  * a stored sheet needs no change; what Rage itself does stays where it was
- * (res.ts, turn.ts isRaging, featureTempHp.ts).
+ * (res.ts, turn.ts isRaging, featureTempHp.ts), and counts for nothing while
+ * its holder is unconscious.
  */
 
 import { currentHpInPlay } from '../../characterHp';
@@ -35,10 +36,11 @@ export const isRageName = (name: unknown): boolean => /^rag(e|ing)$/.test(nameKe
 const STATE_PREFIX = 'state:';
 export const isStateTag = (tag: unknown): tag is StateTag => typeof tag === 'string' && tag.startsWith(STATE_PREFIX);
 
-/** Whether a sheet's holder is unconscious: 0 hit points in play (a form's while in one), or the condition. False for no sheet. */
-function unconscious(sheet: unknown): boolean {
-  const hp = currentHpInPlay(rec(sheet).hp);
-  return (hp !== null && hp <= 0) || list(rec(sheet).conditions).some((c) => nameKey(c) === 'unconscious');
+/** Whether a sheet's holder is unconscious: 0 hit points in play (a form's while in one), or the condition. False for no sheet; one with no maximum yet keeps no hit points. */
+export function unconscious(sheet: unknown): boolean {
+  const block = rec(rec(sheet).hp);
+  const hp = currentHpInPlay(block);
+  return (hp !== null && hp <= 0 && typeof block.maximum === 'number' && block.maximum > 0) || list(rec(sheet).conditions).some((c) => nameKey(c) === 'unconscious');
 }
 
 /**
@@ -60,18 +62,22 @@ export function stateEffect(definition: Effect): Effect | undefined {
 /**
  * The states a creature is in, by key, each once however often it was switched on: `applied` are the table's effects that
  * count on it, `defined` the effects its features carry, whose states an active effect of the sheet switches on by name.
- * One that ends when its holder falls unconscious is off while the sheet says so, also before anyone took the effect off.
+ * One that ends when its holder falls unconscious, as a rage does, is off while the sheet says so, also before anyone took the
+ * effect off. An active effect with numbers of its own (modifiers, an Armor Class) speaks for itself and switches nothing on,
+ * so nothing counts twice; a Rage is a rage whatever it carries.
  */
 export function statesOn({ sheet, applied, defined }: { sheet?: unknown; applied?: readonly Effect[]; defined?: readonly Effect[] }): ReadonlySet<string> {
   const down = unconscious(sheet);
   const on = new Set<string>();
   const add = (state: { key?: unknown; ends?: unknown } | undefined) => {
-    if (typeof state?.key === 'string' && !(down && list(state.ends).includes('unconscious' satisfies StateEnd))) on.add(state.key);
+    if (typeof state?.key === 'string' && !(down && (state.key === RAGE_STATE || list(state.ends).includes('unconscious' satisfies StateEnd)))) on.add(state.key);
   };
   for (const effect of applied ?? []) if (!effect.off) add(effect.inState);
   for (const raw of list(rec(sheet).activeEffects)) {
-    const name = nameKey(rec(raw).name);
-    if (isRageName(name)) on.add(RAGE_STATE);
+    const entry = rec(raw);
+    const name = nameKey(entry.name);
+    if (isRageName(name)) add({ key: RAGE_STATE });
+    if (list(entry.modifiers).length > 0 || entry.acBonus || typeof entry.acBase === 'number') continue;
     for (const effect of defined ?? []) if (name && effect.state && !effect.off && nameKey(effect.name) === name) add(effect.state);
   }
   return on;

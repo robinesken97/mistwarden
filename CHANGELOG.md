@@ -101,8 +101,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Fixed (the slot level menu)
 - In the Cast and Add menus "level", the dice and "left" stand under each other in every row; on a narrow phone a long pact count wraps instead of running off the screen.
 
-### Added (a feature's timed state)
-- A feature can have a state of its own that is switched on for a number of rounds or until a rest, and other modifiers can wait for it. Mindless Rage (no charmed or frightened while raging) and Sacred Weapon (Charisma modifier on weapon attack rolls for 1 minute) work this way; an instance's own feature mappings can too.
+### Added (Mindless Rage and Sacred Weapon)
+- While **Rage** is among a character's active effects, a berserker with Mindless Rage can't be charmed or frightened. A paladin of the Oath of Devotion (3rd level) who adds **Sacred Weapon** to the active effects gets the Charisma modifier (at least +1) on weapon attack rolls until it ends. At 0 hit points or unconscious neither counts, nor does Rage's resistance.
 
 ### Fixed (a higher slot rolls every damage of a spell)
 - Flame Strike and Ice Storm cast with a higher slot, and Ice Storm with Overchannel, roll both damage types as one roll, not only the first one.

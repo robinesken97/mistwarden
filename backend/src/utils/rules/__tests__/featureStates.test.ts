@@ -6,7 +6,7 @@
  * (effects/res.ts defensesAgainst).
  */
 import {
-  collectModifiers, conditionImmunities, defendedNpcHit, defensesAgainst, deriveAttacks, hitAfterDefenses, isStateTag, readEffects, sheetRollReasons,
+  collectModifiers, conditionImmunities, defendedNpcHit, defensesAgainst, deriveAttacks, hitAfterDefenses, isStateTag, readEffects, SRD_FEATURES, sheetRollReasons,
   stateEffect, statesOn, switchableStates, weaponHitTraits, type Effect, type Modifier, type SourcedModifier,
 } from '../effects';
 import { isRaging, rageEndHint } from '../effects/turn';
@@ -58,6 +58,14 @@ describe('a feature with a state of its own', () => {
 
   it('counts once however often it is on', () => {
     expect(ac(withStance({ activeEffects: hand('Test Stance', 'test stance ') }), ON, ON)).toBe(14);
+  });
+
+  it('an entry of that name with numbers of its own speaks for itself: the state is not on beside them', () => {
+    const own = (extra: Record<string, unknown>) => ac(withStance({ activeEffects: [{ id: 'h', name: 'Test Stance', ...extra }] }));
+    expect(own({ modifiers: [{ kind: 'bonus', target: 'ac', amount: 2 }] })).toBe(14);
+    expect(own({ acBonus: 2 })).toBe(14);
+    expect(own({ acBase: 13 })).toBe(15);
+    expect(own({ modifiers: [], acBonus: 0 })).toBe(14);
   });
 
   it('is on by name among the sheet\'s active effects, only where the sheet has the feature', () => {
@@ -136,6 +144,25 @@ describe('Rage and the state `rage`', () => {
     expect([...statesOn({ sheet: barbarian(hand('Persistent Rage', 'Outrage')) })]).toEqual([]);
   });
 
+  it.each<[string, Record<string, unknown>]>([
+    ['0 hit points', { hp: { current: 0, maximum: 20, temporary: 0 } }],
+    ['the condition unconscious', { conditions: ['unconscious'] }],
+  ])('is over at %s: neither the resistance nor Mindless Rage counts, by whatever the rage is on', (_name, down) => {
+    const features = { featuresAndTraits: [{ name: 'Mindless Rage', description: '' }] };
+    const applied: Effect[] = [{ name: 'Rage', source: { kind: 'feature', name: 'Rage' }, modifiers: [], inState: { key: 'rage' } }];
+    const own = [{ id: 'r', name: 'Rage', modifiers: [{ kind: 'resist', damage: ['slashing'], level: 'resistance' }] }];
+    for (const [active, on] of [[hand('Rage'), []], [own, []], [[], applied]] as Array<[unknown[], Effect[]]>) {
+      const mods = (extra: Record<string, unknown>) => collectModifiers({ sheet: barbarian(active, { ...features, ...extra }), applied: on });
+      expect(conditionImmunities(mods({}))).toHaveLength(2);
+      expect(conditionImmunities(mods(down))).toEqual([]);
+      expect(hitAfterDefenses([{ amount: 9, type: 'slashing' }], false, mods(down)).amount).toBe(9);
+    }
+  });
+
+  it('a sheet that keeps no hit points yet is not unconscious', () => {
+    expect([...statesOn({ sheet: barbarian(hand('Rage'), { hp: { current: 0, maximum: 0, temporary: 0 } }) })]).toEqual(['rage']);
+  });
+
   it('stands beside another state', () => {
     const data = withStance({ activeEffects: hand('Rage') });
     expect([...statesOn({ sheet: data, applied: [ON] })].sort()).toEqual(['rage', 'test-stance']);
@@ -161,6 +188,26 @@ describe('Sacred Weapon', () => {
     featuresAndTraits: [{ name: 'Channel Divinity: Sacred Weapon', description: '' }],
     inventory: [{ name: 'Mace', equipped: true }, { name: 'Shortbow', equipped: true }],
   });
+  const classes = (level: number, subclass?: string, name = 'Paladin') => [{ name, level, ...(subclass && { subclass }) }];
+  // The library's class seed lists the feature as "Channel Divinity" alone (services/classSeed.ts).
+  const SEEDED = [{ name: 'Oath Spells', description: '' }, { name: 'Channel Divinity', description: '' }];
+
+  it.each<[string, Record<string, unknown>, number]>([
+    ['the seeded name', { classes: classes(3, 'Oath of Devotion'), featuresAndTraits: SEEDED }, 1],
+    ['the oath in other letters, nothing listed', { classes: classes(3, ' oath of devotion ') }, 1],
+    ['the oath and its own name listed: once', { classes: classes(3, 'Oath of Devotion'), featuresAndTraits: [...SEEDED, { name: 'Channel Divinity: Sacred Weapon', description: '' }] }, 1],
+    ['its own name listed alone', { featuresAndTraits: [{ name: 'Channel Divinity: Sacred Weapon', description: '' }] }, 1],
+    ['2nd level', { classes: classes(2, 'Oath of Devotion'), featuresAndTraits: SEEDED }, 0],
+    ['another oath', { classes: classes(9, 'Test Oath'), featuresAndTraits: SEEDED }, 0],
+    ['no oath', { classes: classes(9), featuresAndTraits: SEEDED }, 0],
+    ['the oath on another class', { classes: [...classes(9, 'Oath of Devotion', 'Cleric'), ...classes(5)] }, 0],
+  ])('counts for a sheet with %s', (_name, extra, times) => {
+    const data = { ...paladin(), classes: undefined, featuresAndTraits: [], ...extra };
+    expect(switchableStates(data).map((s) => s.key)).toEqual(Array(times).fill('sacred-weapon'));
+    const terms = attack(data, 'Mace', stateEffect(SRD_FEATURES['subclass:oath of devotion:channel divinity: sacred weapon'].effects![0])!).toHit.terms;
+    expect(terms.filter((t) => t.label === 'Sacred Weapon')).toHaveLength(times);
+  });
+
   const attack = (data: unknown, name: string, ...applied: Effect[]) => deriveAttacks(data, collectModifiers({ sheet: data, applied })).find((a) => a.name === name)!;
 
   it('is a state of one minute the sheet can switch on', () => {

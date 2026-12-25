@@ -236,8 +236,14 @@ const WAITS_FOR_STATE: readonly unknown[] = ['bonus', 'set', 'roll', 'minRoll', 
 /** A kind that cannot wait for a state is refused where it is told to: some kinds drop a field they do not know, and the modifier would then always hold. */
 export const modifierSchema = z.preprocess((raw, ctx) => {
   const { kind, when: waits } = (raw && typeof raw === 'object' ? raw : {}) as { kind?: unknown; when?: unknown };
-  if (Array.isArray(waits) && waits.some((tag) => typeof tag === 'string' && tag.startsWith('state:')) && !WAITS_FOR_STATE.includes(kind)) {
+  const waitsForState = Array.isArray(waits) && waits.some((tag) => typeof tag === 'string' && tag.startsWith('state:'));
+  if (waitsForState && !WAITS_FOR_STATE.includes(kind)) {
     ctx.addIssue({ code: 'custom', path: ['when'], message: 'This kind of modifier cannot wait for a state' });
+    return z.NEVER;
+  }
+  // Read off the table's effects without their state (rules/targetContext.ts effectsAgainst): it would always hold.
+  if (kind === 'roll' && waitsForState && (raw as { on?: { kind?: unknown } }).on?.kind === 'attackAgainst') {
+    ctx.addIssue({ code: 'custom', path: ['when'], message: 'A modifier of attack rolls against its holder cannot wait for a state yet' });
     return z.NEVER;
   }
   return raw;

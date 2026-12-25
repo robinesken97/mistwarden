@@ -34,7 +34,8 @@ import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey } from './
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type When } from './model';
 import { damageAfterDefenses, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
-import { stateEffect, statesOn, whileInState } from './states';
+import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
+import { isRageName, stateEffect, statesOn, unconscious, whileInState } from './states';
 
 /** One modifier with the effect and source it comes from; `markTargetId` is the effect instance's (model.ts). */
 export interface SourcedModifier { source: EffectSource; effectName: string; modifier: Modifier; markTargetId?: string }
@@ -84,6 +85,8 @@ function activeEffectModifiers(data: unknown, counted: readonly Effect[]): Sourc
     const name = named(e.name, 'Effect');
     if (running.has(name.toLowerCase())) return [];
     const source: EffectSource = { kind: 'manual', name };
+    // A rage is over once its holder falls unconscious (SRD 5.1), also before anyone took it off the sheet.
+    if (isRageName(name) && unconscious(data)) return [];
     const mods: Modifier[] = [];
     if (typeof e.acBase === 'number' && Number.isFinite(e.acBase)) mods.push({ kind: 'set', target: 'ac', value: e.acBase, plusAbility: 'dex', ifHigher: true, when: ['noBodyArmor'] });
     if (typeof e.acBonus === 'number' && e.acBonus !== 0) mods.push({ kind: 'bonus', target: 'ac', amount: e.acBonus });
@@ -147,11 +150,22 @@ function listedFeatures(data: unknown): Map<string, Record<string, unknown>> {
 const ownEffects = (entry: Record<string, unknown> | undefined): Effect[] | undefined =>
   (entry ? readEffects(entry.effects) ?? (readBlocksMode(entry.blocksMode)?.effects === 'manual' ? [] : undefined) : undefined);
 
-/** The effects the sheet's features carry: the class features by its classes, then each listed feature's own or its SRD mapping's. */
+/** Whether the sheet has the class at that level with the subclass (`owner`, lower case), as its class rows say. */
+const hasSubclass = (data: unknown, owner: string, from: { class: string; level: number }): boolean =>
+  list(rec(data).classes).map(rec).some((c) => named(c.name, '').toLowerCase() === from.class.toLowerCase() && named(c.subclass, '').toLowerCase() === owner && typeof c.level === 'number' && c.level >= from.level);
+
+/** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
   for (const [key, mapping] of Object.entries(SRD_FEATURES)) {
-    if (!byClass(key) || !mapping.effects) continue;
+    if (!mapping.effects) continue;
+    const unlisted = SRD_UNLISTED_FEATURES[key];
+    if (unlisted) {
+      const { owner, name } = mappingKeyParts(key);
+      if (!entries.has(name) && hasSubclass(data, owner, unlisted)) out.push(...mapping.effects); // a listed one speaks below
+      continue;
+    }
+    if (!byClass(key)) continue;
     const { owner, name } = mappingKeyParts(key);
     const has = mapping.level === undefined ? sheetHasClass(data, owner) : sheetClassLevel(data, owner) >= mapping.level;
     if (has && !ownEffects(entries.get(name))) out.push(...mapping.effects); // a listed entry with its own effects speaks below

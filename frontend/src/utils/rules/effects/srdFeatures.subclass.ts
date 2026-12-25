@@ -10,6 +10,14 @@ import type { FeatureMapping } from './srdFeatures';
 /** The Bardic Inspiration die by bard level: the die Cutting Words and Peerless Skill roll. */
 const BARDIC_DIE = { class: 'bard', steps: [{ level: 1, value: 6 }, { level: 5, value: 8 }, { level: 10, value: 10 }, { level: 15, value: 12 }] };
 
+/**
+ * Subclass features the library lists under another name (Sacred Weapon stands in the text of "Channel Divinity"): the class
+ * whose level, with the subclass the key names, gives each without being listed.
+ */
+export const SRD_UNLISTED_FEATURES: Readonly<Record<string, { class: string; level: number }>> = {
+  'subclass:oath of devotion:channel divinity: sacred weapon': { class: 'Paladin', level: 3 },
+};
+
 export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   // Domain Spells (Life Domain, 1st level): always prepared, not counted against the spells prepared each day, by cleric level.
   'subclass:life domain:domain spells': {
@@ -33,6 +41,7 @@ export const SRD_SUBCLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Channel Divinity: Sacred Weapon (Oath of Devotion, 3rd level): for 1 minute the Charisma modifier (at least +1) on attack rolls with
   // one weapon, not on its damage. Over early where the paladin falls unconscious; the use of Channel Divinity is that feature's.
+  // The library lists it only as "Channel Divinity", so the oath at 3rd level gives it too.
   // shortcut: every weapon attack gets it, not only the imbued weapon's, and the player ends it when the weapon is let go; name the weapon once an effect can.
   'subclass:oath of devotion:channel divinity: sacred weapon': {
     effects: [{
