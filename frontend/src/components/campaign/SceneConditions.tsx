@@ -9,7 +9,7 @@ import Modal from '@/components/ui/Modal';
 import { Button, Input, Select } from '@/components/ui';
 import { Row, RowGroup } from '@/components/ui/Row';
 import { Block, BlockRow, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
-import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { FIELD, FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import { NUMBER_BOX } from './npcEditor/shared';
 import ScenesMenu from './ScenesMenu';
 import { RowMore, useRowMenu } from './panelList';
@@ -179,7 +179,7 @@ function ConditionDialog({ initial, sceneName, onClose, onSave }: { initial: Sce
       <BlockStack className="min-h-0 overflow-y-auto overscroll-contain">
         <Block>
           <FieldLabel htmlFor={nameId}>Name</FieldLabel>
-          <Input id={nameId} value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} />
+          <Input id={nameId} value={label} maxLength={60} onChange={(e) => setLabel(e.target.value)} className={FIELD} />
         </Block>
         <BlockRows>
           <BlockRow label="Shown to players" hint="Off, only the DM sees it and no public roll counts it.">
