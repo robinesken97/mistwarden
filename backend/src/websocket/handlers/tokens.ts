@@ -30,6 +30,8 @@ import { bodyWalls } from '../../services/forcedMove';
 import { tokenDisplayName } from '../../utils/tokenDisplayName';
 import { DragSchema } from '../../validators/movement';
 import { resendInitiativeState } from '../../services/initiative';
+import { ChangedOnly } from '../changedOnly';
+import { getState as getCombatState } from '../initiativeState';
 import { sightMapReader, withMagicalDarkness } from '../../services/areaZones';
 import { tokenSheetIdsSentTo } from '../../services/sheetHp';
 import { cellOnMap, isHexGrid, shiftCell, tokenCentre } from '../../utils/tokenCentre';
@@ -738,6 +740,10 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         await putBack();
         return;
       }
+      // The move may spend the turn's movement: a member is sent the order only where their own copy of it changes, so that
+      // moving a hidden creature tells a player nothing. The copies as they stand before it.
+      const unchanged = new ChangedOnly();
+      if (!placeAnyway && getCombatState(campaignId).active) await unchanged.prime(() => resendInitiativeState(io, campaignId, unchanged));
       const dropped = await withMapsLocked([mapId], async (tx) => {
         const fresh = await tx.map.findUniqueOrThrow({
           where: { id: mapId },
@@ -964,7 +970,7 @@ export function registerTokenHandlers(io: Server, socket: AuthenticatedSocket): 
         // Placed anyway is a correction or a shove: areas notice it, no reach is left by it (services/reactions.ts).
         await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, byUserId: socket.userId, kind: placeAnyway ? 'drop' : 'move', group, groupFrom });
       }
-      if (spent) await resendInitiativeState(io, campaignId);
+      if (spent) await resendInitiativeState(io, campaignId, unchanged);
       await tellMove(campaignId, told);
       await tellFear(frightened);
       for (const { token: t, others } of taken?.over ?? []) await tellGms(campaignId, 'Grappled', `${tokenDisplayName(t)} is dragged into the space of ${others.map((o) => tokenDisplayName(o)).join(', ')}, which the player who drags it does not see.`, t.id);

@@ -126,7 +126,7 @@ A token with no picture is drawn as a symbol for its creature type or class. The
 
 ### Library symbols
 
-In the Library, a spell is drawn with a symbol of its own where it has one (the `glyph-` files, named for the picture), else one for what it does (healing: a cross), else one for its school, and an item with one for its kind (`spell.svg` and `item.svg` for any other), and an option of the Options tab (species, class, background, feat, condition) with its own (a class has one of the `class-` symbols, named for the picture; `class-swords.svg` is `option-class.svg` again), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
+In the Library, a spell is drawn with a symbol of its own where it has one (the `glyph-` files, named for the picture), else one for what it does (healing: a cross), else one for its school, and an item with one for its kind (`spell.svg` and `item.svg` for any other), and an option of the Options tab (species, class, background, feat, condition) with its own (a class has one of the `class-` symbols, named for the picture; `class-swords.svg` is `option-class.svg` again; an SRD species has its `species-` drawing, and a feat the drawing of its kind, `feat-`, or one of the item and spell drawings), on the same disc as a token's symbol. They are from [game-icons.net](https://game-icons.net/) under the same licence (CC BY 3.0), downloaded and changed as the token symbols above (2026-12-05).
 
 | File | Icon | Credit |
 |------|------|--------|
@@ -207,6 +207,20 @@ In the Library, a spell is drawn with a symbol of its own where it has one (the 
 | `frontend/src/assets/library-icons/option-condition.svg` | heart-beats | Icons by Delapouite from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-feat.svg` | laurel-crown | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/option-species.svg` | woman-elf-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-dwarf.svg` | dwarf-face | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-elf.svg` | fruit-tree | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-halfling.svg` | clover | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-human.svg` | compass | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-dragonborn.svg` | double-dragon | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-gnome.svg` | gears | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-half-elf.svg` | linked-rings | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-half-orc.svg` | muscle-up | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/species-tiefling.svg` | ram-profile | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/feat-skill.svg` | tinker | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/feat-body.svg` | biceps | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/feat-mind.svg` | brain | Icons by Lorc from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/feat-luck.svg` | rolling-dices | Icons by Delapouite from game-icons.net, CC BY 3.0 |
+| `frontend/src/assets/library-icons/feat-movement.svg` | run | Icons by Lorc from game-icons.net, CC BY 3.0 |
 | `frontend/src/assets/library-icons/item-bow.svg` | bow-arrow | Icons by Delapouite from game-icons.net, CC BY 3.0, lines thickened and re-centred |
 | `frontend/src/assets/library-icons/weapon-ammunition.svg` | – | Mistwarden's own drawing (2026-12-21) |
 | `frontend/src/assets/library-icons/weapon-two-handed.svg` | two-handed-sword | by Akaru44, shared in [game-icons/icons issue 635](https://github.com/game-icons/icons/issues/635) and offered to game-icons.net in [pull request 863](https://github.com/game-icons/icons/pull/863) (not merged there); used with credit, removed on request |

@@ -1,6 +1,6 @@
 /**
  * Administration › Library: the books in order with their counts, as a row
- * each below 1024 px, Delete with its confirmation, a class's icon,
+ * each below 1024 px, Delete with its confirmation, a class's, species' and feat's icon,
  * who reads the imported texts, and Import book's dry run.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -17,6 +17,8 @@ const api = vi.hoisted(() => ({
   updateAdminLibrarySource: vi.fn(),
   deleteAdminLibrarySource: vi.fn(),
   setClassIcon: vi.fn(),
+  listCampaignCharacterOptions: vi.fn(),
+  setOptionIcon: vi.fn(),
   importCreatureMarkdown: vi.fn(),
   importSpellMarkdown: vi.fn(),
   importItemMarkdown: vi.fn(),
@@ -64,6 +66,8 @@ beforeEach(() => {
   api.listCampaignClasses.mockResolvedValue(CLASSES);
   api.deleteAdminLibrarySource.mockResolvedValue({ tag: 'custom:abc', deleted: ZERO });
   api.setClassIcon.mockResolvedValue({ id: 'c1', icon: 'gear' });
+  api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
+  api.setOptionIcon.mockResolvedValue({ id: 'x', icon: null });
   adminService.getSettings.mockResolvedValue({ usersReadImportedTexts: false });
   adminService.updateSettings.mockImplementation(async (body) => ({ usersReadImportedTexts: false, ...body }));
 });
@@ -139,6 +143,21 @@ describe('Administration › Library', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Gear' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(api.setClassIcon).toHaveBeenCalledWith('c1', 'gear'));
+  });
+
+  it('saves a species’ and a feat’s icon the same way', async () => {
+    api.listCampaignCharacterOptions.mockResolvedValue({
+      species: [{ id: 'sp1', name: 'Moss Folk', source: 'custom', data: {}, icon: null }],
+      backgrounds: [],
+      feats: [{ id: 'ft1', name: 'Invented Feat', source: 'custom', data: {}, icon: null }],
+    });
+    renderTab();
+    for (const [name, pick, call] of [['Moss Folk', 'Half-Elf', ['species', 'sp1', 'half-elf']], ['Invented Feat', 'Armor', ['feat', 'ft1', 'armour']]] as const) {
+      await userEvent.click(await screen.findByRole('button', { name: `Change icon for ${name}` }));
+      await userEvent.click(screen.getByRole('radio', { name: pick }));
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(api.setOptionIcon).toHaveBeenLastCalledWith(...call));
+    }
   });
 
   it('lets other accounts read book texts with the May read switch, saved at once', async () => {

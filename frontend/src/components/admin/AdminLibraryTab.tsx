@@ -7,9 +7,9 @@
  * of counts; below, a row per book with its counts under it.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Castle, Copy, Dices, Eye, GraduationCap, Pencil, Trash2, Upload, UserRound } from 'lucide-react';
+import { BookOpen, Castle, Copy, Dices, Eye, GraduationCap, Pencil, Trash2, Upload, UserRound, type LucideIcon } from 'lucide-react';
 import api from '@/services/api';
 import { adminService } from '@/services/admin.service';
 import { useToast } from '@/contexts/ToastContext';
@@ -17,6 +17,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
 import { apiErrorMessage } from '@/utils/errors';
 import { classSymbol } from '@/utils/libraryRowContent';
+import { CHOICE_RING, originSymbol } from '@/utils/optionIcons';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Row, RowGroup, RowText } from '@/components/ui/Row';
@@ -42,6 +43,7 @@ import {
 const ADMIN_LIBRARY = ['admin-library'] as const;
 const ADMIN_SETTINGS = ['admin-settings'] as const;
 const INSTANCE_CLASSES = ['campaign-classes', 'instance'] as const;
+const INSTANCE_OPTIONS = ['character-options', 'instance'] as const;
 
 /** Every list a book's rows reach, by key prefix: the campaigns' and the instance's Library tabs and the builder's. The last two are this tab's own (LibraryData). */
 const LIBRARY_QUERIES = ['admin-library', 'campaign-classes', 'campaign-class', 'character-options', 'campaign-sources', 'campaign-spells', 'instance-spells', 'campaign-items', 'instance-items', 'admin-encounter-table', 'admin-feature-mappings'];
@@ -78,6 +80,26 @@ function BookLoses({ counts, kinds }: { counts: LibrarySource['counts']; kinds: 
   );
 }
 
+/** One kind's rows with their symbols, each opening the symbol choice. Nothing while the library has none. */
+function IconGroup({ title, icon, note, rows }: { title: string; icon: LucideIcon; note: string; rows: { id: string; name: string; line: ReactNode; symbol: { src: string; ring: string }; open: () => void }[] }) {
+  if (!rows.length) return null;
+  const half = Math.ceil(rows.length / 2);
+  return (
+    <RowGroup title={title} icon={icon} headAs="h2" count={rows.length} note={note}>
+      {/* Two columns from 768 px, each its own run of rows so its hairlines stay its own. */}
+      <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
+        {[rows.slice(0, half), rows.slice(half)].map((column, i) => (
+          <div key={i} className={i ? 'max-md:border-t max-md:border-hairline' : undefined}>
+            {column.map((r) => (
+              <OpenRow key={r.id} lead={<SymbolDisc {...r.symbol} className="size-10" />} title={r.name} line={r.line} label={`Change icon for ${r.name}`} onOpen={r.open} trailing={ROW_CHEVRON} />
+            ))}
+          </div>
+        ))}
+      </div>
+    </RowGroup>
+  );
+}
+
 export default function AdminLibraryTab() {
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -85,13 +107,14 @@ export default function AdminLibraryTab() {
 
   const library = useQuery({ queryKey: ADMIN_LIBRARY, queryFn: () => api.getAdminLibrary() });
   const classes = useQuery({ queryKey: INSTANCE_CLASSES, queryFn: () => api.listCampaignClasses(null) });
+  const options = useQuery({ queryKey: INSTANCE_OPTIONS, queryFn: () => api.listCampaignCharacterOptions(null) });
   const settings = useQuery({ queryKey: ADMIN_SETTINGS, queryFn: () => adminService.getSettings() });
 
   const [editing, setEditing] = useState<LibrarySource | null>(null);
   const [deleting, setDeleting] = useState<LibrarySource | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
-  const [iconFor, setIconFor] = useState<ClassListRow | null>(null);
+  const [iconFor, setIconFor] = useState<{ kind: 'class' | 'species' | 'feat'; row: { id: string; name: string; icon?: string | null } } | null>(null);
   const [textsSaving, setTextsSaving] = useState(false);
   const [allDuplicates, setAllDuplicates] = useState(false);
   const { menu, setMenu, toggleMenu, handlers } = useRowMenu(true);
@@ -108,7 +131,6 @@ export default function AdminLibraryTab() {
 
   const classRows = [...(classes.data?.classes ?? [])].sort((a, b) => a.name.localeCompare(b.name));
   const subclassCount = (c: ClassListRow) => (classes.data?.subclasses ?? []).filter((s) => s.className === c.name).length;
-  const half = Math.ceil(classRows.length / 2);
 
   const setTexts = async (on: boolean) => {
     setTextsSaving(true);
@@ -245,34 +267,25 @@ export default function AdminLibraryTab() {
 
       <LibraryData tables={library.data && hasTables ? (summed as LibrarySource['counts']).tables : undefined} onTables={() => void refresh()} />
 
-      {classRows.length > 0 && (
-        <RowGroup
-          title="Classes"
-          icon={GraduationCap}
-          headAs="h2"
-          count={classRows.length}
-          note={`${classRows.length} after duplicates. The icon shows in the Library, the builder and on sheets.`}
-        >
-          {/* Two columns from 768 px, each its own run of rows so its hairlines stay its own. */}
-          <div className="md:grid md:grid-cols-2 md:items-start md:gap-x-8">
-            {[classRows.slice(0, half), classRows.slice(half)].map((column, i) => (
-              <div key={i} className={i ? 'max-md:border-t max-md:border-hairline' : undefined}>
-                {column.map((c) => (
-                  <OpenRow
-                    key={c.id}
-                    lead={<SymbolDisc {...classSymbol(c)} className="size-10" />}
-                    title={c.name}
-                    line={facts(tagLabel(c.source), countOf('subclasses', subclassCount(c)))}
-                    label={`Change icon for ${c.name}`}
-                    onOpen={() => setIconFor(c)}
-                    trailing={ROW_CHEVRON}
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-        </RowGroup>
-      )}
+      <IconGroup
+        title="Classes"
+        icon={GraduationCap}
+        note={`${classRows.length} after duplicates. The icon shows in the Library, the builder and on sheets.`}
+        rows={classRows.map((c) => ({ id: c.id, name: c.name, line: facts(tagLabel(c.source), countOf('subclasses', subclassCount(c))), symbol: classSymbol(c), open: () => setIconFor({ kind: 'class', row: c }) }))}
+      />
+      {(['species', 'feat'] as const).map((kind) => {
+        const key = kind === 'feat' ? 'feats' : 'species';
+        const rows = [...(options.data?.[key] ?? [])].sort((a, b) => a.name.localeCompare(b.name));
+        return (
+          <IconGroup
+            key={kind}
+            title={KIND_LABELS[key]}
+            icon={KIND_ICONS[key]}
+            note={`${rows.length} after duplicates. The icon shows in the Library, the builder and on sheets.`}
+            rows={rows.map((r) => ({ id: r.id, name: r.name, line: tagLabel(r.source), symbol: { src: originSymbol(kind, r).src, ring: CHOICE_RING }, open: () => setIconFor({ kind, row: r }) }))}
+          />
+        );
+      })}
 
       {menu && menuSource && (
         <ScenesMenu
@@ -301,7 +314,7 @@ export default function AdminLibraryTab() {
         }}
       />
       {editing && <EditBookDialog key={editing.tag} source={editing} onClose={() => setEditing(null)} onSaved={() => void refresh()} />}
-      {iconFor && <ClassIconDialog key={iconFor.id} row={iconFor} onClose={() => setIconFor(null)} onSaved={() => void refresh()} />}
+      {iconFor && <ClassIconDialog key={iconFor.row.id} kind={iconFor.kind} row={iconFor.row} onClose={() => setIconFor(null)} onSaved={() => void refresh()} />}
       <ConfirmDialog
         isOpen={deleting !== null}
         title={deleting ? `Delete ${sourceName(deleting)}` : 'Delete book'}

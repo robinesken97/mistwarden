@@ -548,7 +548,8 @@ describe('the cursed items of SRD 5.1', () => {
     const base_ = await prisma.itemTemplate.create({ data: { name: 'Armor of Vulnerability', source: `test-${randomUUID()}`, kind: 'wondrous' } });
     const own = await prisma.itemTemplate.create({ data: { campaignId, baseItemId: base_.id, name: 'Old Faithful', kind: 'wondrous' } });
     const send = (more: object) => gm.agent.post(`${base()}/inventory`).send({ itemId: own.id, ...more });
-    expect((await send({})).status).toBe(400);
+    const refused = await send({});
+    expect([refused.status, refused.body.message]).toEqual([400, expect.stringMatching(/^Old Faithful is cursed/)]);
     const { secret } = (await send({ unidentified: { name: 'Odd mail' } })).body;
     expect(secret.trueRow).toMatchObject({ name: 'Old Faithful', curse: { bindsAttunement: true } });
     // And its curse is told by the Identify spell, as that armor's text says.

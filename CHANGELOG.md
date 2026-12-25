@@ -7,6 +7,11 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (one field style in the newer windows)
 - Ask for a check, Identify item, Curse, the weapon and target choice of an item in the inventory, and healing by a feature use the same framed fields and switches. Compare Stealth lists who notices whom as rows under each hiding creature.
 
+### Added (a day of travel, roll tables and treasure)
+- **Pass time** has a **Travel day** in a 5E campaign: pace, hours, food and water, and at once what the forced march, hunger and thirst may do to each character. **Travel** rolls the saves, writes the levels or asks you first, as the campaign's effects are set, lets the hours pass and can ask for a Survival check. Rations are counted, never taken off a sheet.
+- **Library, Options, Tables** lists your random tables and the library's, for the DM alone. **Roll** is for your eyes, **Roll and tell** posts the text in the chat. A table can be imported from a file, downloaded, replaced, deleted, or copied from the library.
+- What a roll finds is given out in its window: coins shared evenly among those you choose, each item to one character. It is given once, however often **Give** is pressed.
+
 ### Changed (the character sheet on its own page)
 - The page of a 5E character shows the same sheet as the panel beside the map, and from 1100 px its blocks stand side by side. "View" on the Characters page opens this page, and the sheet shown after editing a character is the same one.
 - Turning an iPad keeps what is typed and open on this page. On a phone held sideways the whole sheet scrolls. A player is asked for their own save on any sheet's page.
@@ -54,8 +59,24 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - Slow Fall and Blindsense say their numbers in their row, and the Spells tab says while a rage forbids casting.
 - **Update features** in the sheet's "..." menu shows what the library would change on the character, then makes it so.
 
+### Added (symbols for species and feats)
+- Every SRD species has a symbol of its own, and a feat shows what kind it is (weapon, armor, magic, skill, body, mind, luck, movement), in the Library, the builder, the feat picker and on sheets. An administrator can change either in Administration, Library.
+
+### Fixed (small server and rules leftovers)
+- A refused gift of a cursed item names the item the DM chose, not the library item it was copied from.
+- The DM's roll log no longer marks a group initiative such as Wolf x3 as hidden where the table reads the creatures.
+- Dragging a creature in a fight sends the players the initiative order only where their own copy changed, so a hidden creature's move tells them nothing.
+- A trap's proposed hit is dealt once, also where two DM windows apply it.
+- Cackle Fever's third failed save names the token menu entry, and Affliction with more than 20 creatures selected puts it on all of them.
+- Character templates show their classes and levels with the class symbol, as the character lists do.
+- The DM's attack preview counts a scene condition as soon as it is added, changed or removed, without a change of map.
+- "Summarize session" asks before Escape, the X or a click outside throws a written draft away.
+
 ### Changed (Scenes panel and its windows)
 - The Scenes panel (Scenes, Tokens, Templates), Create scene, Edit scene and the copy and delete questions have the new look: pictures and name on top, size and grid beside the preview, lighting and fog under it. Edit scene also lists the scene's conditions (rain, a hot day): add, edit and remove them there.
+
+### Added (placing summoned and raised creatures)
+- After a conjuring spell, Animate Dead or Create Undead was cast from a sheet, the DM's log has **Place creatures** under that line, and the caster's token menu has it too. The DM picks how many creatures and which, then presses a square for each. They appear for the table all at once with **Done**. Until then **Undo last** and Escape take the choice back.
 
 ### Added (tables and rules of your own books, table rules and house rules)
 - **Administration, Library, Tables and rules** imports three JSON files: the encounter budget a DM rates encounters by, which can be removed again, every roll table of one book, checked before it is stored, and what features of your own books do on a sheet, with a download of what is stored. What the server refuses or warns of is listed.
