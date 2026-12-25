@@ -1,7 +1,7 @@
 // Added for Mistwarden on 2026-12-23.
 /** The new Inventory tab keeps what the old sheet's Inventory and equipment places do (5d S3), inside the real Sheet. */
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
 import { api } from '@/services/api';
@@ -76,13 +76,13 @@ describe('Inventory tab', () => {
     fireEvent.click(button('More for Javelin'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Remove item' })).getByRole('button', { name: 'Remove' }));
-    expect(removeItem).toHaveBeenCalledWith(5, 'Javelin');
+    expect(removeItem).toHaveBeenCalledWith(5, 'Javelin', { row: gear.inventory[5], twice: false });
     open('Greatsword');
     fireEvent.click(button('More for Greatsword'));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Old Greatsword' } });
     fireEvent.click(button('Save'));
-    expect(changeItem).toHaveBeenCalledWith(2, gear.inventory[2], expect.objectContaining({ name: 'Old Greatsword', weight: 6 }));
+    expect(changeItem).toHaveBeenCalledWith(2, gear.inventory[2], expect.objectContaining({ name: 'Old Greatsword', weight: 6 }), { row: gear.inventory[2], twice: false });
     fireEvent.click(await screen.findByRole('button', { name: 'Add item' }));
     fireEvent.click(button('Add'));
     expect(screen.getByText('Name this item.')).toBeTruthy();
@@ -365,5 +365,77 @@ describe('Inventory tab', () => {
     expect(panel.textContent).toContain('1d10');
     fireEvent.click(button('Attack with Longsword'));
     expect(onRoll).toHaveBeenCalled();
+  });
+
+  describe('while the list changes under it', () => {
+    const daggers = [{ name: 'Dagger', quantity: 1, notes: 'the old one' }, { name: 'Dagger', quantity: 1, notes: 'the silvered one' }, { name: 'Javelin', quantity: 5 }];
+    /** The tab, and a way to show it another inventory as a save elsewhere does. */
+    const shown = (live: SheetLive, inventory: object[]) => {
+      const client = new QueryClient();
+      const page = (rows: object[]) => <QueryClientProvider client={client}><Sheet character={character({ ...gear, inventory: rows }, { campaignId: null })} live={live} trackEncumbrance /></QueryClientProvider>;
+      const { rerender } = render(page(inventory));
+      fireEvent.click(screen.getByRole('tab', { name: 'Inventory' }));
+      return (rows: object[]) => rerender(page(rows));
+    };
+    const rows = () => fake({ addItems: vi.fn(async () => true), changeItem: vi.fn(async () => true), removeItem: vi.fn(async () => true) });
+    const seen = { row: daggers[0], twice: true };
+
+    it('removes and edits the row its menu opened on, not the one that stands there now', async () => {
+      const live = rows();
+      const elsewhere = shown(live, daggers);
+      fireEvent.contextMenu(screen.getAllByRole('button', { name: 'Dagger' })[0]);
+      elsewhere(daggers.slice(1));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' }));
+      expect(live.removeItem).toHaveBeenCalledWith(0, 'Dagger', seen);
+    });
+
+    it('sets the quantity of the row the select opened on', () => {
+      const live = rows();
+      const elsewhere = shown(live, [{ ...daggers[0], quantity: 2 }, daggers[2]]);
+      fireEvent.click(screen.getByRole('combobox', { name: 'Quantity of Dagger' }));
+      elsewhere([daggers[2]]);
+      fireEvent.click(screen.getByRole('option', { name: '4' }));
+      expect(live.setItemQuantity).toHaveBeenCalledWith(0, 'Dagger', 4, { row: { ...daggers[0], quantity: 2 }, twice: false });
+    });
+
+    it('puts the row the Place select opened on in its place', () => {
+      const live = rows();
+      const [plain, silvered] = [{ name: 'Longsword', equippable: true }, { name: 'Longsword', equippable: true, notes: 'silvered' }];
+      const elsewhere = shown(live, [plain, silvered]);
+      open('Longsword');
+      fireEvent.click(screen.getByRole('combobox', { name: 'Place of Longsword' }));
+      elsewhere([silvered]);
+      fireEvent.click(screen.getByRole('option', { name: 'Main hand' }));
+      expect(live.pickEquipment).toHaveBeenCalledWith('main', null, expect.objectContaining({ index: 0, name: 'Longsword', seen: { row: plain, twice: true } }));
+    });
+
+    it('moves the open mark with its row once one above it is removed, and leaves it for one below', async () => {
+      const list = [{ name: 'Bell' }, { name: 'Chalk' }, { name: 'Lamp' }];
+      const removeRow = async (name: string) => {
+        fireEvent.contextMenu(screen.getByRole('button', { name }));
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+        await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' })); });
+      };
+      const openNow = () => screen.getAllByRole('button', { expanded: true }).map((b) => b.textContent);
+      const elsewhere = shown(rows(), list);
+      open('Chalk');
+      await removeRow('Bell');
+      elsewhere(list.slice(1));
+      expect(openNow()).toEqual(['Chalk']);
+      await removeRow('Lamp');
+      elsewhere(list.slice(1, 2));
+      expect(openNow()).toEqual(['Chalk']);
+    });
+
+    it('leaves the open mark where the removal was refused', async () => {
+      const live = { ...rows(), removeItem: vi.fn(async () => false) } as unknown as SheetLive;
+      shown(live, [{ name: 'Bell' }, { name: 'Chalk' }]);
+      open('Chalk');
+      fireEvent.contextMenu(screen.getByRole('button', { name: 'Bell' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+      await act(async () => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove' })); });
+      expect(screen.getAllByRole('button', { expanded: true }).map((b) => b.textContent)).toEqual(['Chalk']);
+    });
   });
 });

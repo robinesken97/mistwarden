@@ -52,7 +52,7 @@ import { attackPurpose } from '@/utils/rollPurposes';
 import { statTerms } from '@/utils/rules/effects';
 import { carryingCapacity, equipPlaces, equipSlotWarnings, fifthEditionAttunementMax } from '@/utils/rules/fifthEdition';
 import { ammoKindOf, chargesOf, itemSpellsOf, scrollSpellOf, type ItemSpell } from '@/utils/rules/itemUse';
-import { chargesHint, chargeSpendChoice } from '@/utils/sheetMechanics';
+import { chargesHint, chargeSpendChoice, seenRow, type ItemRef, type RowSeen } from '@/utils/sheetMechanics';
 import { SpellAreaCampaign } from '@/utils/spells';
 import SheetRow, { SheetRowButton, type SheetFact } from '../SheetRow';
 import type { TabProps } from '../types';
@@ -219,8 +219,20 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const { menu, setMenu, toggleMenu, handlers: menuHandlers } = useRowMenu(canChange);
   const [library, setLibrary] = useState(false);
   // The window over a row, holding the row as it was opened; 'new' is one typed by hand.
-  const [editing, setEditing] = useState<{ index: number; start: InventoryItem } | 'new' | null>(null);
-  const [removing, setRemoving] = useState<{ index: number; name: string; key: string } | null>(null);
+  const [editing, setEditing] = useState<{ index: number; start: InventoryItem; seen?: RowSeen } | 'new' | null>(null);
+  const [removing, setRemoving] = useState<{ index: number; name: string; key: string; seen?: RowSeen } | null>(null);
+  // The list as it stood when the "..." menu opened, and when a select did: another player may move the rows under either.
+  const [menuList, setMenuList] = useState<{ menu: typeof menu; rows: InventoryItem[] }>({ menu: null, rows: inventory });
+  if (menuList.menu !== menu) setMenuList({ menu, rows: inventory });
+  const opened = useRef<{ rows: InventoryItem[]; spots?: Spot[] } | null>(null);
+  /** The row a select's pick means, as the select opened on it; only where the list changed since. */
+  const seenAtOpening = (index: number) => (opened.current && opened.current.rows !== inventory ? seenRow(opened.current.rows, index) : undefined);
+  const refSeen = <T extends ItemRef>(ref: T | null): T | null => {
+    const seen = ref && seenAtOpening(ref.index);
+    return ref && seen ? { ...ref, seen } : ref;
+  };
+  const openRowNow = useRef(openRow);
+  useEffect(() => { openRowNow.current = openRow; });
   const [kept, setSort] = useInventorySort(props.character.id);
   const sort = effectiveSort(kept, showWeight);
   const attacks = data.attacks ?? [];
@@ -291,7 +303,14 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   const quantityControl = (index: number, className: string) => {
     const { name, quantity = 1 } = inventory[index];
     return live?.setItemQuantity
-      ? <span className={className}><QuantitySelect value={quantity} onChange={(n) => live.setItemQuantity!(index, name, n)} aria-label={`Quantity of ${name}`} /></span>
+      ? <span className={className}><QuantitySelect value={quantity} onOpen={() => { opened.current = { rows: inventory }; }} aria-label={`Quantity of ${name}`}
+          onChange={(n) => {
+            const seen = seenAtOpening(index);
+            // A second number typed goes by the row the first one left.
+            opened.current = null;
+            if (seen) live.setItemQuantity!(index, seen.row.name, n, seen);
+            else live.setItemQuantity!(index, name, n);
+          }} /></span>
       : <span className="text-base font-semibold text-ink tabular-nums">{quantity}</span>;
   };
 
@@ -369,8 +388,9 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
     if (live && row.requiresAttunement && !row.attuned) buttons.push(<Button key="attune" variant="soft" aria-label={`Attune to ${name}`} onClick={() => { answered(name, true); live.pickEquipment('attuned', null, { index, name }); }}>Attune</Button>);
 
     const choose = (value: string) => {
-      const spot = spots.find((s) => s.value === value);
-      if (!spot) return;
+      const picked = (opened.current?.spots ?? spots).find((s) => s.value === value);
+      if (!picked) return;
+      const spot = { ...picked, from: refSeen(picked.from), pick: refSeen(picked.pick) };
       setAskingPlace(null);
       if (spot.pick && live!.equipSlots === 'suggest' && pickConflict(inventory, spot.place, spot.from, spot.pick)) setAskingPlace({ index, spot });
       else live!.pickEquipment(spot.place, spot.from, spot.pick);
@@ -429,7 +449,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
               const spot = spots.find((s) => s.value === value);
               return spot?.pick ? takeOffCost(inventory, pickConflict(inventory, spot.place, spot.from, spot.pick), live.equipFoot) : undefined;
             }}
-            onChange={(e) => choose(e.target.value)} className="-mr-2 w-auto gap-1.5! text-sm text-ink-secondary! [&_svg]:size-3.5!">
+            onOpen={() => { opened.current = { rows: inventory, spots }; }} onChange={(e) => choose(e.target.value)} className="-mr-2 w-auto gap-1.5! text-sm text-ink-secondary! [&_svg]:size-3.5!">
             {spots.map((spot) => <option key={spot.value} value={spot.value}>{spot.label}</option>)}
           </Select>
         </div>
@@ -483,10 +503,10 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
   };
 
   const menuIndex = menu ? Number(menu.key.split(':')[1]) : -1;
-  const menuRow = inventory[menuIndex];
+  const menuRow = menuList.rows[menuIndex];
   const menuItems: MenuItem[] = menu && menuRow ? [
-    { kind: 'command', id: 'edit', label: 'Edit', run: () => setEditing({ index: menuIndex, start: menuRow }) },
-    { kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run: () => setRemoving({ index: menuIndex, name: menuRow.name, key: menu.key }) },
+    { kind: 'command', id: 'edit', label: 'Edit', run: () => setEditing({ index: menuIndex, start: menuRow, seen: seenRow(menuList.rows, menuIndex) }) },
+    { kind: 'command', id: 'remove', label: 'Remove', tone: 'danger', run: () => setRemoving({ index: menuIndex, name: menuRow.name, key: menu.key, seen: seenRow(menuList.rows, menuIndex) }) },
   ] : [];
 
   /** The library's picker, the window over one row and the question before a row goes. */
@@ -502,7 +522,7 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
       )}
       {editing && editing !== 'new' && live?.changeItem && (
         <ItemWindow title="Edit item" done="Save" start={editing.start} campaignId={campaignId} onClose={() => setEditing(null)}
-          onSave={(item) => (JSON.stringify(item) === JSON.stringify(editing.start) ? Promise.resolve(true) : live.changeItem!(editing.index, editing.start, item))} />
+          onSave={(item) => (JSON.stringify(item) === JSON.stringify(editing.start) ? Promise.resolve(true) : live.changeItem!(editing.index, editing.start, item, editing.seen))} />
       )}
       <ConfirmDialog
         isOpen={removing !== null}
@@ -516,7 +536,12 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
           setRemoving(null);
           // The rows below move up: the opened one would be another item's.
           if (openRow.key === gone.key) openRow.toggle(gone.key);
-          void live?.removeItem?.(gone.index, gone.name);
+          const key = openRow.key;
+          const [group, at] = key?.split(':') ?? [];
+          void live?.removeItem?.(gone.index, gone.name, gone.seen).then((saved) => {
+            // An opened row below it moved up by one, and its mark with it, unless another was opened meanwhile.
+            if (saved && key && Number(at) > gone.index && openRowNow.current.key === key) openRowNow.current.toggle(`${group}:${Number(at) - 1}`);
+          });
         }}
       />
     </>
@@ -593,7 +618,8 @@ const Inventory: FC<TabProps & { inventory: InventoryItem[]; linked: Linked[] }>
                   aria-label="Attune an item"
                   value=""
                   note={groups.attuned.length >= attunementMax ? 'Limit reached.' : undefined}
-                  onChange={(e) => { if (e.target.value === '') return; const index = Number(e.target.value); live!.pickEquipment('attuned', null, { index, name: inventory[index].name }); }}
+                  onOpen={() => { opened.current = { rows: inventory }; }}
+                  onChange={(e) => { if (e.target.value === '') return; const index = Number(e.target.value); live!.pickEquipment('attuned', null, refSeen({ index, name: (opened.current?.rows ?? inventory)[index].name })); }}
                   display={(
                     <span className="flex items-center gap-3 text-base font-semibold text-ink-secondary">
                       <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full border-[1.5px] border-dashed border-ink/30"><Plus className="size-5" /></span>
