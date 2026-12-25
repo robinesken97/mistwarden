@@ -7,9 +7,29 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Added (more reactions, on the server)
 - In a fight the server offers more reactions than Shield and Uncanny Dodge: Counterspell when a creature you see casts, Hellish Rebuke when one damages you, the Protection fighting style before an attack on a creature next to you is rolled, Deflect Missiles against a ranged weapon, and to the DM a stat block's Parry. An attack or a cast that somebody can answer waits for them, as a hit does. Uncanny Dodge is offered only against an attacker the character sees.
 
+### Added (the cursed items of SRD 5.1, server only)
+- Armor of Vulnerability, Berserker Axe, Demon Armor and Shield of Missile Attraction come with their curse filled in, and the DM can give them unidentified only, as their library text tells the curse.
+- The DM is told when a player lays down an item whose curse they do not know, and when a character attuned to something dies. The sheet's own library list adds nothing to an item that shows a curse, and the DM may take one off on the sheet.
+
+### Added (a lair's turn)
+- The server stops at initiative count 20 for creatures the DM marks as in their lair, tells the DM which lair actions there are and which was used last round, and after each turn who has legendary actions left. Players are told nothing of it. The turn order's Next passes the stop; marking a lair has no button yet.
+
 ### Added (cursed items, server only) and changed (attunement limit)
 - The DM can put a curse on an item that its player does not know of. It shows itself when the item is attuned or put on, or when the DM says so, and may then keep the item attuned or worn until the DM lifts it (Remove Curse). No screen sets one yet.
 - **A player attunes to three items at most** (more where a feature or an effect says so): the sheet and the server refuse the next one and say why. The DM may attune it all the same, and so may the owner of a character outside a campaign, with the **Attuned** box in the sheet's editor. A sheet that holds more already keeps them.
+
+### Added (secret doors, on the server)
+- The DM can make a door secret, with a DC to find it: while it is shut, players are sent a plain wall and it answers them as one. The DM is told when a character's passive Perception finds it. A door can also be stuck or barred, which Knock ends, and have its own DC to force it. A wall split in two keeps its lock and what it holds.
+
+### Added (traps can be found and disarmed, on the server)
+- A trigger can hold a DC to notice it, one to disarm it and, for a magical one, one to dispel it. The server tells the DM who would notice a trap by passive Perception, with the light on it counted, and says so unasked when a character passes within 30 feet. The DM marks a trap found or hidden, records a check to disarm or dispel it, and gets what **Find Traps** senses as a line to read out. No screen uses it yet.
+
+### Changed (what players are sent of a shown trap)
+- Players are sent a trap that is shown to them by its place, shape, label and look only. Its damage, saving throw, condition, whom it waits for and whether it fires once stay the DM's. A glyph a player placed keeps its own values for that player.
+
+### Added (library tables and treasure, server only)
+- An administrator can store random tables under a library source. Every DM can roll them, copy them into a campaign and name them in the rows of the campaign's own tables. The app ships none. No screen uses it yet.
+- A table's row can give coins, items, creatures and further rolls. The result sums them, links what the campaign's library has, and the DM can give coins and items to several characters at once.
 
 ### Added (lairs and lore of imported creatures)
 - The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
@@ -47,6 +67,9 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 - An imported class can list optional features, added at a level or taken in the place of another feature. The new optional rule for them is off by default and is checked on the server; undoing the level-up brings a replaced feature back with its uses and your own text. No screen offers either yet.
 - An older server drops these fields (`listSpells`, `optionalFeatures`) without a word.
 
+### Added (how hard an encounter is)
+- The server can rate a planned fight for the DM of a 5E campaign: the creatures' XP, the factor for their number and the party's size, the step it reaches and its share of the day. It reads a table the admin stores; Mistwarden ships none, and without one nothing is rated. No screen uses it yet.
+
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.
 - **Improved Divine Smite** is on by itself for every melee weapon hit and can be taken off. **Lifedrinker** adds at least 1.
@@ -60,6 +83,8 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (dialogs that list things)
 - Questions that list what happens or changes (remove several tokens, leave or hand over a campaign, reset, switch rules, import a map with walls outside its picture, undo a level-up, delete a file in use or a character, save over a shared map picture, ZIP import results) show it as grouped rows with symbols and pictures instead of long sentences and bullet lists.
 - Undoing a level-up also lists current hit points, removed proficiencies, expertise and the subclass, and a refused save stays in view. The character import and campaign import results use the same rows. The reset question says the sample character's sheet is put back, the handover question that the NPC sheets move to the new DM, and object tokens are drawn in the grey object ring everywhere, not in a disposition's colour.
+- The admin panel's questions (delete a book, restore a backup, give or take admin rights, clear a sign-in lock, delete an asset) and the book import's check show what happens as the same grouped rows, with the check's warnings as their own group above fixed buttons. The role questions now say that the person is signed out.
+- Behind a shown handout picture the map is darkened to 70 %; every other window stays at 50 %.
 
 ### Changed (spells of a character with two casting classes)
 - **Each spell uses the ability of its own class.** A cleric and wizard casts Fire Bolt with Intelligence and Sacred Flame with Wisdom, in the save DC, the attack bonus and the modifier, on the sheet, on the map and on the server. A character with one casting class sees the same numbers as before.

@@ -311,6 +311,7 @@ export function featureAuraAreas(mapId: string, tokens: readonly Token[], sheets
       damage: null, damageType: null, saveAbility: null, saveDc: null, blocksSight: false, blocksMovement: false, kind: 'area',
       triggerFiresOn: null, triggerCreatureType: null, onceOnly: true, hiddenFromPlayers: false, difficultTerrain: false, createdAt: new Date(0),
       triggerOn: 'enter', triggerDoorId: null, burstFt: null, storedSpellId: null, storedSpellName: null, storedSpellLevel: null, glyphSlotLevel: null,
+      detectDc: null, disableDc: null, magical: null, dispelDc: null, disabled: false,
       movementCost: null, damageWhen: 'enter', concentrationOf: null, condition: null, conditionLasts: null, conditionRounds: null, conditionSave: null,
       ...(aura.grants && { grant: auraGrantEffect(aura.grants, sheet), ...(aura.reach && { reach: aura.reach }) }),
     }));

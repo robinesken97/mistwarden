@@ -36,10 +36,10 @@ describe.each(['ACTIVE', 'PAUSED'])('Delete Character in a campaign that is %s',
 });
 
 describe('Delete Character', () => {
-  it('names the classes of the sheet, each behind its symbol', async () => {
+  it('names the classes of the sheet, each behind its symbol, and the game system', async () => {
     render(<DeleteCharacterModal isOpen character={character} onClose={vi.fn()} onConfirm={vi.fn()} />);
     expect(await screen.findByText('Fighter')).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Deleted' }).textContent).toBe('AAldraFighter 3Rogue 1');
+    expect(screen.getByRole('list', { name: 'Deleted' }).textContent).toBe('AAldraFighter 3Rogue 15E (SRD 5.1)');
     expect(getCharacter).toHaveBeenCalledWith('char-1');
   });
 

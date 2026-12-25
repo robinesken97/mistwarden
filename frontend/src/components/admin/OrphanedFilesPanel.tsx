@@ -94,7 +94,7 @@ export default function OrphanedFilesPanel() {
           <p className="text-xs text-warm-gray mt-1">
             Files in the uploads folder that no asset names, such as a file that could not be removed when its asset
             was deleted, or one a restored backup brought back. Nothing in Mistwarden uses them. Checking only lists
-            them; nothing is deleted until you confirm.
+            them. Nothing is deleted until you confirm.
           </p>
         </div>
         <Button onClick={check} disabled={checking || deleting} variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3">

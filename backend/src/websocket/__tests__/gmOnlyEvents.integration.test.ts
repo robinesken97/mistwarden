@@ -26,6 +26,7 @@ import { createWsTestServer, waitForEvent, expectNoEvent, type WsTestServer } fr
 import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
 import { getSocketInstance } from '../utils';
 import { clearTurnings, openTurnCards, turnUndead } from '../../services/turnUndead';
+import { tellDeath } from '../../services/deathNotice';
 import { tellCurses } from '../../services/itemCurses';
 import { tellSecretsChanged } from '../../services/itemSecrets';
 import { clearRollRequests, openRollRequests, requestCheck } from '../../services/rollRequests';
@@ -56,6 +57,8 @@ let clericId = '';
 let turnCardId = '';
 /** A check asked of token D (services/rollRequests.ts) that waits for its roll, made fresh before each test. */
 let checkId = '';
+/** A hidden trap (services/trapDetection.ts), made fresh before each test. */
+const trapId = randomUUID();
 /** A disease on token C for affliction.advance, made fresh before each test. */
 let afflictionRowId = '';
 /** Combat events (services/combatEvents.ts), made fresh before each test: one waiting for a save (combat.resolve), one resolved (combat.apply), each on token D. */
@@ -65,6 +68,9 @@ const wall = { id: wallId, x1: 100, y1: 100, x2: 200, y2: 100, type: 'wall' };
 /** A door with a mundane lock, for Knock: players are sent it as a closed door. */
 const lockedDoorId = randomUUID();
 const lockedDoor = { id: lockedDoorId, x1: 300, y1: 100, x2: 400, y2: 100, type: 'door-locked', lockDc: 15 };
+/** A secret door (services/trapDetection.ts noticeDoor): players are sent it as a wall. */
+const secretDoorId = randomUUID();
+const secretDoor = { id: secretDoorId, x1: 500, y1: 100, x2: 600, y2: 100, type: 'door-locked', secret: true, findDc: 15 };
 const light = { id: lightId, x: 300, y: 300, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true };
 const token = (id: string) => ({ id, name: id, x: 1, y: 1, size: 1, imageUrl: '', type: 'npc', visible: true });
 /** Token B is a stat block creature with legendary actions, for the GM's own creature events. */
@@ -89,7 +95,7 @@ const entry = (tokenId: string, initiative: number): CombatantEntry => ({
 /** What the map holds at the start of every test, with one drawing (below). */
 const MAP_CONTENTS = {
   tokens: toJson([token(tokenA), creatureB(), undeadC()]),
-  wallSegments: toJson([wall, lockedDoor]),
+  wallSegments: toJson([wall, lockedDoor, secretDoor]),
   lights: toJson([light]),
   fogData: Prisma.DbNull,
 };
@@ -103,6 +109,7 @@ const PAYLOADS: Record<string, () => unknown> = {
   'atmosphere.effect.set': () => ({ effect: 'rain' }),
   'dice.clearHistory': () => undefined,
   'door.knock': () => ({ mapId, doorId: lockedDoorId }),
+  'door.notice': () => ({ mapId, wallId: secretDoorId }),
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
   'check.close': () => ({ requestId: checkId }),
   'check.request': () => ({ targets: [{ tokenId: tokenD }], check: { kind: 'ability', ability: 'str' } }),
@@ -115,6 +122,8 @@ const PAYLOADS: Record<string, () => unknown> = {
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
   'initiative.end': () => undefined,
+  'initiative.lair.set': () => ({ tokenId: tokenB, inLair: true }),
+  'initiative.lair.use': () => ({ tokenId: tokenB, action: 'Soot falls' }),
   'initiative.next': () => undefined,
   'initiative.nextRound': () => undefined,
   'initiative.remove': () => ({ tokenId: tokenA }),
@@ -136,6 +145,10 @@ const PAYLOADS: Record<string, () => unknown> = {
   'token.creature.get': () => ({ mapId, tokenId: tokenB }),
   'token.creature.update': () => ({ mapId, tokenId: tokenB, legendary: { spend: 'Detect' } }),
   'token.damage': () => ({ mapId, tokenId: tokenC, parts: [{ amount: 1, type: 'fire' }] }),
+  'trap.disarm': () => ({ areaId: trapId, tokenId: tokenA, total: 20, how: 'tools' }),
+  'trap.notice': () => ({ areaId: trapId }),
+  'trap.sense': () => ({ tokenId: tokenA }),
+  'trap.state': () => ({ areaId: trapId, disabled: true }),
   'undead.turn.resolve': () => ({ id: turnCardId, choice: 'skip' }),
   'undead.weakness': () => ({ mapId, tokenId: tokenC, weakness: 'runningWater' }),
   'vibe.update': () => ({ period: 'night' }),
@@ -199,10 +212,11 @@ const REACHES_TABLE_AS: Record<string, string> = {
  * ever sent, and Knock on a locked door, which players were sent as closed
  * before and still see closed after (services/doorLocks.ts), who notices a
  * hidden creature or would be surprised (services/stealth.ts), and a Turn
- * Undead card let pass (services/turnUndead.ts). Answered to the
+ * Undead card let pass (services/turnUndead.ts), what the DM asks and changes of a trap the players do not have
+ * or of a secret door (services/trapDetection.ts), and which creature is in its lair and what the lair did (services/lairTurn.ts). Answered to the
  * GM and sent to the GM's pages alone.
  */
-const GM_ALONE = ['door.knock', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve'];
+const GM_ALONE = ['door.knock', 'door.notice', 'initiative.lair.set', 'initiative.lair.use', 'stealth.compare', 'surprise.suggest', 'token.creature.get', 'token.creature.update', 'undead.turn.resolve', 'trap.disarm', 'trap.notice', 'trap.sense', 'trap.state'];
 
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
@@ -224,6 +238,18 @@ async function snapshot(): Promise<string> {
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
 const PRESENCE = new Set(['user.joined', 'user.left', 'presence.state']);
+
+/** A joined socket. This file joins more often than one user may in a short while: on a fast machine a join waits for its turn. */
+async function join(cookie: string): Promise<ClientSocket> {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await server.connectAndAuth(cookie, campaignId);
+    } catch (error) {
+      if (tries >= 20 || !/Too many attempts to join/.test(String(error))) throw error;
+      await new Promise((r) => setTimeout(r, 500));
+    }
+  }
+}
 
 /** Every event a socket receives from now on, presence aside. */
 function record(client: ClientSocket): string[] {
@@ -266,10 +292,12 @@ beforeEach(async () => {
   // Every case joins anew: more joins in ten seconds than one user is allowed, and no limit is what this file is about.
   jest.spyOn(RateLimiter.prototype, 'checkAll').mockReturnValue(true);
   // Token A is the player's, for the reaction card ready.fire offers.
-  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1] }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
+  await prisma.map.update({ where: { id: mapId }, data: { ...MAP_CONTENTS, tokens: toJson([{ ...token(tokenA), controlledBy: userIds[1], layer: 'token', position: { x: 5, y: 5 }, size: { width: 1, height: 1 } }, creatureB(), undeadC(), clericE(), { ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 3, y: 3 } }]) } });
   // One drawing for everyone, which only the GM may clear.
   await prisma.mapDrawing.deleteMany({ where: { mapId } });
   await prisma.mapDrawing.create({ data: { mapId, authorId: null, kind: 'line', color: '#1a1a1a', width: 2, points: [[0, 0], [50, 50]] } });
+  await prisma.mapArea.deleteMany({ where: { mapId } });
+  await prisma.mapArea.create({ data: { id: trapId, mapId, authorId: userIds[0], shape: 'cube', anchorX: 525, anchorY: 525, sizeFt: 5, kind: 'trigger', hiddenFromPlayers: true, detectDc: 15, disableDc: 15 } });
   await prisma.activeEffect.deleteMany({ where: { campaignId } });
   pendingEffectId = (await prisma.activeEffect.create({
     data: { campaignId, targetTokenId: tokenA, pending: true, effect: { name: 'Bane', source: { kind: 'spell', name: 'Bane' }, modifiers: [] } },
@@ -290,7 +318,7 @@ beforeEach(async () => {
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [
     { ...entry(tokenA, 15), economy: { action: true, bonus: false, reaction: false, movementFt: 0, readied: { trigger: 'When the door opens' } } },
     entry(tokenB, 10),
-  ] });
+  ], lairs: { [tokenB]: {} }, lairRound: 1 });
   clearTurnings();
   await turnUndead(getSocketInstance(), { campaignId, userId: userIds[0], role: 'GM' }, { mapId, tokenId: tokenE }, () => {});
   turnCardId = openTurnCards(campaignId, 'GM')[0].id!;
@@ -324,10 +352,10 @@ it('knows what the table hears from the DM for every one of those events', () =>
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
   it('is refused every DM-only event, and nobody else hears of it or sees it stored', async () => {
-    const gm = await server.connectAndAuth(cookies.GM, campaignId);
+    const gm = await join(cookies.GM);
     const otherRole = role === 'PLAYER' ? 'SPECTATOR' : 'PLAYER';
-    const other = await server.connectAndAuth(cookies[otherRole], campaignId);
-    const sender = await server.connectAndAuth(cookies[role], campaignId);
+    const other = await join(cookies[otherRole]);
+    const sender = await join(cookies[role]);
     const heardByGm = record(gm);
     const heardByOther = record(other);
     const before = await snapshot();
@@ -355,8 +383,8 @@ describe('the DM, sending the same payloads', () => {
   let player: ClientSocket;
 
   beforeEach(async () => {
-    gm = await server.connectAndAuth(cookies.GM, campaignId);
-    player = await server.connectAndAuth(cookies.PLAYER, campaignId);
+    gm = await join(cookies.GM);
+    player = await join(cookies.PLAYER);
   });
 
   afterEach(() => {
@@ -390,6 +418,22 @@ describe('the DM, sending the same payloads', () => {
   });
 });
 
+describe('door.noticed', () => {
+  it('reaches the DM as a character passes a secret door, and neither the player nor a spectator', async () => {
+    const [gm, player, spectator] = [await server.connectAndAuth(cookies.GM, campaignId), await server.connectAndAuth(cookies.PLAYER, campaignId), await server.connectAndAuth(cookies.SPECTATOR, campaignId)];
+    const heard = [record(player), record(spectator)];
+    const noticed = waitForEvent(gm, 'door.noticed');
+    // Token D is the player's; its passive cannot be read, so the DM is asked to judge.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([{ ...token(tokenD), controlledBy: userIds[1], layer: 'token', position: { x: 10, y: 14 }, size: { width: 1, height: 1 } }]) } });
+    player.emit('token.move.start', { tokenId: tokenD, mapId });
+    player.emit('token.move.end', { tokenId: tokenD, mapId, x: 10, y: 15 });
+    expect(await noticed).toMatchObject({ mapId, wallId: secretDoorId, characters: [{ tokenId: tokenD, notices: null }] });
+    await expectNoEvent(player, 'never-sent', 400);
+    for (const events of heard) expect(events.filter((e) => e.startsWith('door.'))).toEqual([]);
+    for (const client of [gm, player, spectator]) client.disconnect();
+  });
+});
+
 /** Events the server sends to the DMs alone, whoever set them off (services/itemSecrets.ts). */
 describe('what only the DM is sent of an item its player does not know', () => {
   it('a player\'s question and a changed list reach the DM, and neither the player nor a spectator', async () => {
@@ -417,6 +461,10 @@ describe('what only the DM is sent of an item its player does not know', () => {
     const notice = waitForEvent(gm, 'item.curse.notice');
     await tellCurses(campaignId, hero, [{ event: 'notice', payload: { name: 'Odd ring', secretId: hero.id, revealOn: 'attune', why: 'unclear' } }]);
     expect(await notice).toMatchObject({ characterId: hero.id, name: 'Odd ring' });
+    const died = waitForEvent(gm, 'character.died');
+    const attuned = { inventory: [{ name: 'Odd ring', attuned: true }] };
+    await tellDeath(campaignId, hero.id, attuned, { ...attuned, exhaustionLevel: 6 });
+    expect(await died).toEqual({ characterId: hero.id, attuned: 1 });
     await expectNoEvent(player, 'never-sent', 300);
     expect(heard).toEqual([[], []]);
 
@@ -427,8 +475,8 @@ describe('what only the DM is sent of an item its player does not know', () => {
 
 describe('ping', () => {
   it('is answered to the socket that sent it, and to nobody else', async () => {
-    const gm = await server.connectAndAuth(cookies.GM, campaignId);
-    const player = await server.connectAndAuth(cookies.PLAYER, campaignId);
+    const gm = await join(cookies.GM);
+    const player = await join(cookies.PLAYER);
     const heardByGm = record(gm);
 
     const pong = waitForEvent<{ timestamp: string }>(player, 'pong');

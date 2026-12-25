@@ -31,15 +31,16 @@ import { weaponBonus } from '../utils/rules/effects/attacks';
 import { isBaseDependent, itemFamilyOf } from '../utils/rules/effects/itemVariants';
 import { itemMappingKey, SRD_FEATURES } from '../utils/rules/effects/srdFeatures';
 import {
-  GiveUnidentifiedSchema, IdentifySchema, MakeUnidentifiedSchema, type IdentifyAsk, type IdentifyWay, type Unidentified,
+  GiveUnidentifiedSchema, IdentifySchema, MakeUnidentifiedSchema, type Curse, type IdentifyAsk, type IdentifyWay, type Unidentified,
 } from '../validators/itemSecrets';
 import { issueMessages } from '../validators/issueMessages';
 import { bestEffort, getSocketInstance } from '../websocket/utils';
 import { sendChatMessage } from './chat';
 import { changeInventory, characterRefusal, inventoryRowFrom, outcome, plannedGift, sheetInventory, summary, type Refusal } from './itemGive';
-import { addCurse, curseOf, curseView, shownCurse, takeCurseOf, toGms } from './itemCurses';
+import { addCurse, curseOf, curseOfGift, curseView, libraryNameOf, shownCurse, takeCurseOf, toGms } from './itemCurses';
 import { gmItem } from './itemLibrary';
 import { sheetReadByAll } from './sheetHp';
+import { identifyTellsCurse } from './srdCurses';
 
 type Row = Record<string, unknown>;
 
@@ -140,12 +141,14 @@ export async function giveUnidentified(campaignId: string, characterId: string, 
   if (refusal) return refusal;
   const planned = await plannedGift(campaignId, parsed.data);
   if ('status' in planned) return planned;
+  const curse = curseOfGift(planned.itemName, parsed.data.unidentified.curse ?? parsed.data.curse);
+  if (curse && 'status' in curse) return curse;
   const looks = await plainItem(campaignId, parsed.data.unidentified.looksLike);
   if ('status' in looks) return looks;
 
   return changeInventory(campaignId, characterId, async (inventory, tx) => {
     inventory.push(visibleRow(parsed.data.unidentified, looks.plain, planned.row));
-    const secret = await addSecret(tx, campaignId, characterId, parsed.data.unidentified.name, { ...planned.row, ...(parsed.data.curse && { curse: parsed.data.curse }) });
+    const secret = await addSecret(tx, campaignId, characterId, parsed.data.unidentified.name, { ...planned.row, ...(curse && { curse }) });
     return { body: { message: 'Item given', added: true, quantity: planned.row.quantity, secret: viewOf(secret, inventory) } };
   });
 }
@@ -169,7 +172,12 @@ export async function makeUnidentified(campaignId: string, characterId: string, 
     // As many entries as rows of this name: this row is one of them, and hiding it again would lose what it truly is.
     const entries = await tx.itemSecret.count({ where: { campaignId, characterId, kind: 'unidentified', visibleName: expectedName } });
     if (entries >= inventory.filter((r) => rec(r).name === expectedName).length) return outcome(409, 'Conflict', 'This item is unidentified already');
-    const curse = await takeCurseOf(tx, campaignId, characterId, inventory, row);
+    // What the DM says now; else the hidden curse it has; else, as with a gift, the one a cursed SRD item comes with.
+    const itemName = await libraryNameOf(tx, row);
+    const said = unidentified.curse === undefined ? null : curseOfGift(itemName, unidentified.curse);
+    if (said && 'status' in said) return said;
+    const hidden = await takeCurseOf(tx, campaignId, characterId, inventory, row);
+    const curse = unidentified.curse === undefined ? hidden ?? curseOfGift(itemName, undefined) as Curse | null : said;
     inventory[inventoryIndex] = { ...visibleRow(unidentified, looks.plain, row), ...kept(row, ['equipped', 'hand']) };
     const secret = await addSecret(tx, campaignId, characterId, unidentified.name, { ...row, ...(curse && { curse }) });
     return { body: { message: PLAYER_HAD_SEEN, playerHadSeen: true, secret: viewOf(secret, inventory), typedAttacks: typedAttacks(sheet, inventoryIndex) } };
@@ -197,13 +205,6 @@ async function notesWithoutSummary(tx: Prisma.TransactionClient, row: Row): Prom
   const made = [own, plain ? summary(plain) : ''].find((made) => made && (notes === made || notes.startsWith(`${made}\n`)));
   return made ? notes.slice(made.length).trimStart() : notes;
 }
-
-/**
- * Items whose text says that identifying them tells the curse too. SRD 5.1, Armor of Vulnerability: "a fact that is revealed
- * only when an identify spell is cast on the armor or you attune to it".
- */
-const CURSE_TOLD = /^armor of vulnerability\b/i;
-const tellsCurse = (name: string, how: IdentifyWay): boolean => CURSE_TOLD.test(name.trim()) && (how === 'spell' || how === 'attuned');
 
 /**
  * The true row in place of the visible one: the player's quantity, notes and how they hold it stay, and a curse it shows.
@@ -238,7 +239,7 @@ export async function identifyItem(campaignId: string, characterId: string, secr
     const onSheet = 'inventoryIndex' in asked ? rec(inventory[index]) : null;
     if ('inventoryIndex' in asked && onSheet?.name !== asked.expectedName) return outcome(409, 'Conflict', ROW_CHANGED);
     const shown = onSheet?.curse as RowCurse | undefined;
-    const curse = shown ?? (hidden && (asked.curseToo ?? tellsCurse(text(trueRow.name), asked.how)) ? shownCurse(hidden) : undefined);
+    const curse = shown ?? (hidden && (asked.curseToo ?? identifyTellsCurse(await libraryNameOf(tx, trueRow), asked.how)) ? shownCurse(hidden) : undefined);
     inventory[index] = onSheet
       ? identifiedRow(trueRow, onSheet, await notesWithoutSummary(tx, onSheet), curse)
       : { ...trueRow, equipped: false, attuned: false, ...(curse && { curse }) };

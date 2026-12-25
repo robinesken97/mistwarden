@@ -1,6 +1,6 @@
 /**
  * The GM giving a character of the campaign an Item Library item
- * (services/itemGive.ts). Mounted at
+ * (services/itemGive.ts, itemCurses.ts). Mounted at
  * /api/campaigns/:campaignId/characters/:characterId/inventory.
  */
 
@@ -10,7 +10,7 @@ import { campaignGM } from '../middleware/compose';
 import { entriesTakenFor, giveCursed } from '../services/itemCurses';
 import { giveItem } from '../services/itemGive';
 import { giveUnidentified, makeUnidentified, tellSecretsChanged } from '../services/itemSecrets';
-import { emitCharacterUpdated } from '../websocket/utils';
+import { bestEffort, emitCharacterUpdated } from '../websocket/utils';
 import { characterForReader } from '../utils/gmNotes';
 import logger from '../utils/logger';
 
@@ -33,11 +33,13 @@ router.post('/', campaignGM, async (req: AuthenticatedRequest, res: Response) =>
       logger.error('Failed to broadcast a given item; the item stands', { err: error });
     }
     if ('secret' in given.body) await tellSecretsChanged(campaignId, characterId);
-    // A new row may be taken for one that an older entry of the DM's is about.
-    const inventory = (given.character.data as { inventory?: unknown[] } | null)?.inventory ?? [];
-    const entries = 'added' in given.body && given.body.added
-      ? await entriesTakenFor(campaignId, characterId, inventory.at(-1), 'secret' in given.body ? (given.body.secret as { id: string }).id : undefined)
-      : [];
+    // A new row may be taken for one that an older entry of the DM's is about. The gift stands by now: failing to look is no failure to give.
+    let entries: Awaited<ReturnType<typeof entriesTakenFor>> = [];
+    if ('added' in given.body && given.body.added) {
+      const { inventory } = given.character.data as { inventory: unknown[] };
+      const own = 'secret' in given.body ? (given.body.secret as { id: string }).id : undefined;
+      await bestEffort('the entries a gift matches', async () => { entries = await entriesTakenFor(campaignId, characterId, inventory.at(-1), own); });
+    }
     return res.status(200).json({ ...given.body, ...(entries.length > 0 && { matchingEntries: entries }), character: characterForReader(given.character, true) });
   } catch (error) {
     logger.error('Error giving an item:', error);

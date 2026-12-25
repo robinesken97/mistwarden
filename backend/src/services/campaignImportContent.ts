@@ -33,7 +33,7 @@ import {
   type ImportToken,
   ImportTableSchema,
 } from '../validators/campaignImport';
-import { prepareRows } from './randomTables';
+import { mapTableIds, prepareRows } from './randomTables';
 import { MAP_LIMITS, GEOMETRY_MARGIN_SQUARES, wallWithinMap, lightWithinMap } from '../validators/maps';
 import { WallSegmentSchema, LightSourceSchema, MAX_WALL_SEGMENTS, MAX_LIGHT_SOURCES } from '../validators/walls';
 import { NewAreaSchema, areaOutsideMap, AREA_LIMITS, type NewArea } from '../validators/areas';
@@ -816,7 +816,8 @@ export function prepareItem(raw: unknown, report: ImportReport): { row: ItemRow;
  * The archive's random tables as rows to create, each under a new id, its
  * rows naming the import's own copies. A table that cannot be read, or whose
  * rows do not cover its die, is left out; a row that named it, or a table the
- * archive does not hold, keeps its text and rolls on nothing.
+ * archive does not hold, keeps its text and rolls on nothing. A library table
+ * a row names stays named: this instance may have it, or get it later.
  */
 export function prepareTables(raws: readonly unknown[], report: ImportReport, campaignId: string): Prisma.CampaignTableCreateManyInput[] {
   const newIds = new Map<string, string>(); // archive id → new id
@@ -836,9 +837,9 @@ export function prepareTables(raws: readonly unknown[], report: ImportReport, ca
   return tables.map((table) => ({
     ...table,
     campaignId,
-    rows: toJson(table.rows.map(({ tableId, ...row }) => {
-      const named = tableId ? newIds.get(tableId) : undefined;
-      return named && named !== table.id ? { ...row, tableId: named } : row;
+    rows: toJson(mapTableIds(table.rows, (tableId) => {
+      const named = newIds.get(tableId);
+      return named !== table.id ? named : undefined;
     })),
   }));
 }

@@ -54,6 +54,7 @@ import { nightPictureSizeProblem } from '../services/nightPicture';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
+import { tellCountPassed } from '../services/lairTurn';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { lockedDoorRefusal } from '../websocket/handlers/walls';
@@ -73,7 +74,7 @@ import { resetExploration } from '../websocket/handlers/exploration';
 import { gmActionLimiter } from '../middleware/gmActionLimiter';
 import { Prisma, type Character, type Map as MapRow } from '@prisma/client';
 import { cellOnMap, isHexGrid, tokenCentre } from '../utils/tokenCentre';
-import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
+import { arcaneLockApplied, arcaneLocksApplied, DOOR_LOCKED, freed, lockedDoorCrossed, openedDoors, storedWalls } from '../services/doorLocks';
 import { dropStaleCrossings, triggersAfterDoorOpened } from '../services/areaTriggers';
 import { loadFogState, applyWsFogOperation, broadcastFogState, broadcastExplorationState, revealedCellIndices, type Token, broadcastMapData, resendSightAfterChange, fogFits, FogTooLargeError } from '../websocket/shared';
 import { FolderOrderSchema, FolderPlaceSchema } from '../validators/folders';
@@ -1695,8 +1696,10 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     await bestEffort('map deleted: area conditions', () => endOrphanedConditions(getSocketInstance(), campaignId));
 
     // Combatants that stood on it leave the order with it.
+    const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     }
     // A turn this removal began leaves the last one's crossing cards behind (services/areaTriggers.ts).
     await bestEffort('map deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
@@ -2939,8 +2942,10 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
     // player's spirit-layer token), so the order is sent again then too.
+    const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     } else {
       await resendInitiative(campaignId);
     }
@@ -3410,7 +3415,7 @@ router.patch('/:id/walls/:sid', campaignGM, async (req: AuthenticatedRequest, re
         return { status: 404, error: 'Not Found', message: 'Wall segment not found' };
       }
       const before = existing[segIndex];
-      existing[segIndex] = { ...before, type: type.data };
+      existing[segIndex] = freed({ ...before, type: type.data });
       await tx.map.update({ where: { id }, data: { wallSegments: toJson(existing) } });
       return { done: { before, after: existing[segIndex] } };
     });

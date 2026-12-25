@@ -401,7 +401,13 @@ async function loadPage(who: Who): Promise<void> {
  */
 async function barrier(): Promise<void> {
   const label = `barrier ${randomUUID().slice(0, 8)}`;
-  expect(await ask('gm', 'dice.roll', { expression: '1d1', label })).toMatchObject({ ok: true });
+  let rolled = await ask('gm', 'dice.roll', { expression: '1d1', label });
+  // This file makes more marks than the 200 rolls a minute one user has: on a fast machine a mark waits for its turn.
+  for (let i = 0; i < 60 && !rolled.ok && /^Rate limit exceeded/.test(rolled.error ?? ''); i++) {
+    await new Promise((r) => setTimeout(r, 500));
+    rolled = await ask('gm', 'dice.roll', { expression: '1d1', label });
+  }
+  expect(rolled).toMatchObject({ ok: true });
   await until(() => WHO.every((who) => of(who, 'dice.rolled').some((p) => (p as { label?: string }).label === label)), 'the barrier roll on every socket');
 }
 
@@ -1212,6 +1218,69 @@ describe('a roll on the DM\'s random table', () => {
 });
 
 /**
+ * A library table rolled by the DM and what it gave put on a player's and an NPC's sheet (services/libraryTables.ts,
+ * loot.ts): no member is sent a table, a roll or a creature of it, only the changed sheets each of them reads.
+ */
+describe('a library table, its roll and the gift of it', () => {
+  const SOURCE = `custom:sweep-${runId}`;
+  const TABLE = `Hoard table ${runId}`;
+  const TEXT = `Chest of ${runId}`;
+  const GEM = `Blue stone ${runId}`;
+  const SECRETS = new RegExp([SOURCE, TABLE, TEXT, `Beast of ${runId}`].join('|'));
+  const live = {} as Record<Who, Array<[string, unknown]>>;
+  const refused = {} as Record<Member, Array<{ status: number; body: unknown }>>;
+  const before = new Map<string, Prisma.JsonValue>();
+  let rolled: Record<string, unknown>;
+
+  beforeAll(async () => {
+    const agents = {} as Record<Who, ReturnType<typeof request.agent>>;
+    for (const who of WHO) {
+      agents[who] = request.agent(app);
+      expect((await agents[who].post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
+    }
+    for (const id of [wizardId, npcId]) before.set(id, (await prisma.character.findUniqueOrThrow({ where: { id } })).data);
+    await prisma.libraryTable.create({ data: { source: SOURCE, key: 'hoard', name: TABLE, die: 'd10', rows: [{ from: 1, to: 10, text: TEXT, gives: { coins: [{ dice: 10, coin: 'gp' }], items: [{ name: GEM, value: 10 }], creatures: [{ name: `Beast of ${runId}` }] } }] } });
+    const url = (rest: string) => `/api/campaigns/${campaignId}${rest}`;
+    const table = `/library-tables/${encodeURIComponent(SOURCE)}/hoard`;
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    expect((await agents.gm.get(url('/library-tables'))).status).toBe(200);
+    const res = await agents.gm.post(url(`${table}/roll`)).send({});
+    expect(res.status).toBe(200);
+    rolled = res.body;
+    const gives = [wizardId, npcId].map((characterId) => ({ characterId, coins: { gp: 10 }, items: [{ name: GEM, value: 10 }] }));
+    expect((await agents.gm.post(url('/loot/give')).send({ requestId: `gift-${runId}`, gives })).status).toBe(200);
+    for (const who of MEMBERS) {
+      refused[who] = [
+        await agents[who].get(url('/library-tables')), await agents[who].get(url(table)), await agents[who].post(url(`${table}/roll`)).send({ share: true }),
+        await agents[who].post(url(`${table}/copy`)).send({}), await agents[who].post(url('/loot/give')).send({ requestId: 'theirs', gives }),
+      ];
+    }
+    await barrier();
+    for (const who of WHO) live[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    for (const [id, data] of before) await prisma.character.update({ where: { id }, data: { data: toJson(data) } });
+    await prisma.libraryTable.deleteMany({ where: { source: SOURCE } });
+  });
+
+  it('answers the DM with all of it, so its absence below is meaningful', () => {
+    expect(rolled).toMatchObject({ steps: [{ tableName: TABLE, result: TEXT }], coins: { gp: 10 }, items: [{ name: GEM }], creatures: [{ name: `Beast of ${runId}` }] });
+    expect(live.gm.filter(([e]) => e === 'character.updated')).toHaveLength(2);
+  });
+
+  it.each(MEMBERS)('%s is refused each route, and is sent the PC\'s sheet alone', (who) => {
+    expect(refused[who].map((r) => r.status)).toEqual([403, 403, 403, 403, 403]);
+    const text = JSON.stringify([live[who], refused[who].map((r) => r.body)]);
+    expect(text).not.toMatch(SECRETS);
+    expect(text).not.toContain(npcId);
+    // The order goes out again after any change of a combatant's sheet.
+    const events = live[who].filter(([e]) => e !== 'dice.rolled' && e !== 'initiative.state');
+    expect(events.map(([e, p]) => [e, (p as { characterId: string }).characterId])).toEqual([['character.updated', wizardId]]);
+  });
+});
+
+/**
  * A character in a form (services/transform.ts viewForm): its page (the printed stat block, its attacks, its Armor Class)
  * goes to whoever reads the sheet whole, as the sheet does: a PC's to every member, an NPC's to the GM alone. Only the
  * owner and the GM may revert it (`canRevert`); a member who sees only the NPC's token learns nothing of its form.
@@ -1509,6 +1578,235 @@ describe('a hidden trigger\'s save on a plain creature', () => {
     expect((await agent.post('/api/auth/login').send({ email: email(who), password: TEST_PASSWORD })).status).toBe(200);
     const { rolls } = (await agent.get(`/api/campaigns/${campaignId}/dice-rolls?limit=100`)).body as { rolls: Array<{ kind: string; purpose: string | null }> };
     expect(rolls.filter((r) => r.kind === 'save' && r.purpose?.includes(TRIGGER_NAME))).toEqual([]);
+  });
+});
+
+/**
+ * A hidden trap of the GM's (services/trapDetection.ts) with DCs nobody but the GM may read: Alice's wizard passes beside it, she asks
+ * for the areas and names its id in every event about traps and areas; the GM disarms it, arms it and lets a failure go by. Then it is
+ * found, and every member is sent a trap without one of its rules.
+ */
+describe('a hidden trap a player passes, then found', () => {
+  const DETECT = 17;
+  const DISPEL = 19;
+  const DISABLE = 23;
+  const LABEL = `Dart trap ${runId}`;
+  const RULES: Forms = {
+    'a dc': new RegExp(`Dc":(${DETECT}|${DISPEL}|${DISABLE})\\b`), 'a field of it': /detectDc|disableDc|dispelDc|"disabled"/, dice: /9d10|"necrotic"/, condition: /"condition"|poisoned/, kind: /"undead"/, 'the save': /"saveDc":\d|"saveAbility":"con"/,
+  };
+  const quiet = {} as Record<Who, Array<[string, unknown]>>;
+  const passing = {} as Record<Who, Array<[string, unknown]>>;
+  /** What the one move beside the armed trap sent, and no more. */
+  const beside = {} as Record<Who, Array<[string, unknown]>>;
+  const shown = {} as Record<Who, Array<[string, unknown]>>;
+  const guesses: Array<[string, Reply, Reply]> = [];
+  let trapId = '';
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([]) } });
+    await barrier();
+    const { x, y } = tokenCentre({ position: { x: 3, y: 3 }, size: { width: 1, height: 1 } }, FRAME);
+    const placed = await ask('gm', 'area:add', { mapId, area: {
+      kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: x, anchorY: y, label: LABEL, damage: '9d10', damageType: 'necrotic', saveAbility: 'con', saveDc: 21, condition: 'poisoned',
+      triggerFiresOn: 'kind', triggerCreatureType: 'undead', hiddenFromPlayers: true, onceOnly: false, detectDc: DETECT, disableDc: DISABLE, magical: true, dispelDc: DISPEL,
+    } });
+    expect(placed).toMatchObject({ ok: true });
+    trapId = placed.id!;
+    // A passive nobody can read, so the GM is told.
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ characterName: 'Aldra' }) } });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    // One move far from it with the trap disabled, one near it armed: what the members hear of the two is compared.
+    expect(await ask('gm', 'trap.state', { areaId: trapId, disabled: true })).toMatchObject({ ok: true });
+    await move('pc', 1, 2);
+    await barrier();
+    for (const who of WHO) { quiet[who] = [...heard[who]]; heard[who] = []; }
+    expect(await ask('gm', 'trap.state', { areaId: trapId, disabled: false })).toMatchObject({ ok: true });
+    await move('pc', 2, 2);
+    await until(() => of('gm', 'trap.noticed').length === 1, 'the GM\'s report');
+    await barrier();
+    for (const who of WHO) { passing[who] = [...heard[who]]; beside[who] = [...heard[who]]; }
+    const nowhere = randomUUID();
+    const tries: Array<[string, (areaId: string) => object]> = [
+      ['trap.notice', (areaId) => ({ areaId })], ['trap.state', (areaId) => ({ areaId, hidden: false })], ['trap.disarm', (areaId) => ({ areaId, tokenId: 'pc', total: 99, how: 'tools', setsOff: true })],
+      ['trap.sense', () => ({ tokenId: 'pc' })], ['area:remove', (areaId) => ({ mapId, areaId })], ['trigger.fire', (areaId) => ({ mapId, areaId, tokenId: 'pc' })], ['area.move', (areaId) => ({ mapId, areaId, to: { x: 100, y: 100 } })],
+    ];
+    for (const [event, payload] of tries) guesses.push([event, await ask('alice', event, payload(trapId)), await ask('alice', event, payload(nowhere))]);
+    for (const total of [DISABLE - 1, DISABLE]) expect(await ask('gm', 'trap.disarm', { areaId: trapId, tokenId: 'pc', total, how: 'tools' })).toMatchObject({ ok: true, disabled: total === DISABLE });
+    expect(await ask('gm', 'trap.sense', { tokenId: 'pc' })).toMatchObject({ ok: true });
+    for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
+    await barrier();
+    const hiddenPart = Object.fromEntries(WHO.map((who) => [who, [...heard[who]]])) as Record<Who, Array<[string, unknown]>>;
+    for (const who of WHO) { passing[who] = [...passing[who], ...hiddenPart[who]]; heard[who] = []; }
+    expect(await ask('gm', 'trap.state', { areaId: trapId, hidden: false })).toMatchObject({ ok: true, hidden: false });
+    for (const who of WHO) sockets[who].emit('areas:request', { mapId });
+    await until(() => WHO.every((who) => of(who, 'areas:state').length > 0), 'the areas on every socket');
+    await barrier();
+    for (const who of WHO) shown[who] = [...heard[who]];
+  });
+  afterAll(async () => {
+    await prisma.mapArea.deleteMany({ where: { id: trapId } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()) } });
+  });
+
+  it('tells the GM of it, so its absence below is meaningful', () => {
+    const gm = JSON.stringify(passing.gm);
+    for (const text of [trapId, LABEL, `"detectDc":${DETECT}`, `"dispelDc":${DISPEL}`, 'trap.noticed']) expect(gm).toContain(text);
+  });
+
+  it.each(MEMBERS)('%s is sent neither its id, its name nor a number of it while it is hidden', (who) => {
+    const text = JSON.stringify(passing[who]);
+    for (const secret of [trapId, LABEL]) expect(text).not.toContain(secret);
+    expect(found(text, RULES)).toEqual([]);
+    // `magical` is a word of combat events too; elsewhere it would be the trap's.
+    expect(passing[who].filter(([e, p]) => e !== 'combat.event' && JSON.stringify(p).includes('"magical"')).map(([e]) => e)).toEqual([]);
+    expect(passing[who].filter(([e]) => e.startsWith('trap.') || e === 'area:added' || e === 'area:removed')).toEqual([]);
+  });
+
+  it.each(MEMBERS)('%s hears the same events of a move past it as of one with nothing to notice', (who) => {
+    expect(beside[who].map(([e]) => e)).toEqual(quiet[who].map(([e]) => e));
+  });
+
+  it('answers Alice\'s guess at its id as it answers any other id', () => {
+    for (const [event, real, none] of guesses) {
+      expect({ event, ok: real.ok }).toEqual({ event, ok: false });
+      expect({ event, real }).toEqual({ event, real: none });
+    }
+  });
+
+  it.each(MEMBERS)('%s is sent the found trap by its place, shape, label and look, and none of its rules', (who) => {
+    const areas = shown[who].flatMap(([e, p]) => (e === 'area:added' ? [(p as { area: { id: string } }).area] : e === 'areas:state' ? (p as { areas: Array<{ id: string }> }).areas : [])).filter((a) => a.id === trapId);
+    expect(areas).toHaveLength(2);
+    for (const area of areas) {
+      expect(area).toMatchObject({ kind: 'trigger', label: LABEL, shape: 'cube', damage: null, triggerFiresOn: null, triggerCreatureType: null, onceOnly: true });
+      expect(found(JSON.stringify(area), RULES)).toEqual([]);
+      expect(area).not.toHaveProperty('magical');
+    }
+  });
+});
+
+/**
+ * A locked secret door beside a plain wall of the same length (utils/spirit-layer.ts playersWall): Alice loads the map, tries to open
+ * each, drags her wizard across each by socket and REST, casts Knock on each and names each as a glyph's door. All she gets of the
+ * two is equal but for the id and the place. Then the GM changes its DC, shows it, hides it, opens it, and Alice shuts it.
+ */
+describe('a secret door beside a plain wall', () => {
+  const WALL = randomUUID();
+  const DOOR = randomUUID();
+  const FIELDS = /"(findDc|breakDc|stuck|lockDc)"|door-|door\.noticed/;
+  // On the line between the squares 5 and 6: the wall beside rows 0 and 1, the door beside rows 2 and 3.
+  const wall = { id: WALL, x1: 300, y1: 500, x2: 300, y2: 600, type: 'wall' };
+  const place = { id: DOOR, x1: 300, y1: 400, x2: 300, y2: 500 };
+  const door = (over: Record<string, unknown> = {}) => ({ ...place, type: 'door-locked', secret: true, findDc: 17, breakDc: 20, lockDc: 15, ...over });
+  const ROW = { [WALL]: 1, [DOOR]: 3 };
+  const all = {} as Record<Who, Array<[string, unknown]>>;
+  const got = {} as Record<string, unknown>;
+  const loaded: unknown[] = [];
+  let changed = {} as Record<Who, Array<[string, unknown]>>;
+  let shown = {} as Record<Who, Array<[string, unknown]>>;
+  let hiddenAgain = {} as Record<Who, Array<[string, unknown]>>;
+  let opened = {} as Record<Who, Array<[string, unknown]>>;
+  let shut = {} as Record<Who, Array<[string, unknown]>>;
+  /** What everyone hears while this runs, the barrier's own roll aside. */
+  const during = async (run: () => Promise<unknown> | unknown) => {
+    for (const who of WHO) heard[who] = [];
+    await run();
+    await barrier();
+    return Object.fromEntries(WHO.map((who) => {
+      all[who] = [...(all[who] ?? []), ...heard[who]];
+      return [who, heard[who].filter(([e]) => !e.includes('dice'))];
+    })) as Record<Who, Array<[string, unknown]>>;
+  };
+  /** With both ids, the places and the rows taken out. */
+  const alike = (value: unknown) => JSON.parse(JSON.stringify(value).replaceAll(WALL, 'ID').replaceAll(DOOR, 'ID'), (key, v: unknown) => (['x1', 'y1', 'x2', 'y2', 'y', 'updatedAt', 'timestamp', 'opId'].includes(key) ? 0 : v)) as unknown;
+  const put = (id: string) => prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens().map((t) => (t.id === 'pc' ? { ...t, position: { x: 5, y: ROW[id] } } : t))) } });
+
+  beforeAll(async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), lightingEnabled: false, wallSegments: toJson([wall, door()]) } });
+    const { playersMayDraw, status } = await prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } });
+    // A passive nobody can read, so the GM is told of the door.
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson({ characterName: 'Aldra' }) } });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw: true, status: 'ACTIVE' } });
+    const agent = request.agent(app);
+    expect((await agent.post('/api/auth/login').send({ email: email('alice'), password: TEST_PASSWORD })).status).toBe(200);
+    const url = `/api/campaigns/${campaignId}/maps/${mapId}`;
+    await during(async () => {
+      for (const who of WHO) { sockets[who].disconnect(); await join(who); await loadPage(who); }
+      loaded.push((await agent.get(url).expect(200)).body, (await agent.get(`${url}/walls`).expect(200)).body);
+    });
+    // Under fog Alice would have to see the open door to shut it.
+    await prisma.map.update({ where: { id: mapId }, data: { fogEnabled: false } });
+    for (const id of [WALL, DOOR]) {
+      const answers: Record<string, unknown> = {};
+      const segment = { ...(id === WALL ? wall : place), type: 'door-open' };
+      answers.open = (await during(() => { sockets.alice.emit('wall:update', { mapId, segment, opId: 'try' }); })).alice;
+      await put(id);
+      answers.drag = (await during(async () => {
+        sockets.alice.emit('token.move.start', { tokenId: 'pc', mapId });
+        sockets.alice.emit('token.move.end', { tokenId: 'pc', mapId, x: 6, y: ROW[id] });
+        await until(() => of('alice', 'token.moved').length > 0, 'Alice\'s move');
+      })).alice;
+      await put(id);
+      answers.rest = (await during(async () => {
+        const { status: code, body } = await agent.put(`${url}/tokens/pc`).send({ position: { x: 6, y: ROW[id] } });
+        answers.body = { code, message: (body as { message?: string }).message };
+        await until(() => WHO.every((who) => of(who, 'map.changed').length > 0), 'the map after the move');
+      })).alice;
+      answers.knock = await ask('alice', 'door.knock', { mapId, doorId: id });
+      answers.notice = await ask('alice', 'door.notice', { mapId, wallId: id });
+      answers.glyph = await ask('alice', 'area:add', { mapId, area: { kind: 'trigger', shape: 'cube', sizeFt: 5, anchorX: 275, anchorY: 475, triggerOn: 'door', triggerDoorId: id, hiddenFromPlayers: true, onceOnly: true } });
+      answers.patch = (await agent.patch(`${url}/walls/${id}`).send({ type: 'door-open' })).status;
+      got[id] = alike(answers);
+    }
+    await until(() => all.gm.some(([e]) => e === 'door.noticed'), 'the GM\'s report');
+    const write = (over: Record<string, unknown>) => () => { sockets.gm.emit('wall:update', { mapId, segment: door(over) }); };
+    changed = await during(write({ findDc: 18, lockDc: 12, type: 'door-closed' }));
+    shown = await during(write({ secret: undefined }));
+    hiddenAgain = await during(write({}));
+    opened = await during(write({ type: 'door-open' }));
+    shut = await during(() => { sockets.alice.emit('wall:update', { mapId, segment: { ...place, type: 'door-closed' }, opId: 'alice-shuts' }); });
+    await prisma.campaign.update({ where: { id: campaignId }, data: { playersMayDraw, status } });
+  });
+  afterAll(async () => {
+    await prisma.mapArea.deleteMany({ where: { mapId, triggerDoorId: { in: [WALL, DOOR] } } });
+    await prisma.character.update({ where: { id: wizardId }, data: { data: toJson(wizard()) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens()), fogEnabled: true, wallSegments: toJson([]) } });
+  });
+  const walls = (list: Array<[string, unknown]>) => list.filter(([e]) => e.startsWith('wall'));
+
+  it('is a door to the GM, who is told of it, so its absence below is meaningful', () => {
+    const text = JSON.stringify(all.gm);
+    for (const part of ['"findDc":17', '"secret":true', 'door-locked', 'door.noticed']) expect(text).toContain(part);
+  });
+
+  it('answers Alice as the wall does, whatever she tries', () => {
+    expect(got[DOOR]).toEqual(got[WALL]);
+    expect(got[DOOR]).toMatchObject({
+      open: [['error', { message: 'Players may only toggle doors' }], ['wall:updated', { mapId, segment: { id: 'ID', x1: 0, y1: 0, x2: 0, y2: 0, type: 'wall' } }]],
+      body: { code: 200 }, knock: { ok: false }, notice: { ok: false }, glyph: { ok: false }, patch: 403,
+    });
+  });
+
+  it('is loaded as a wall in its place, by the map and by its walls', () => {
+    for (const body of loaded) {
+      expect(JSON.stringify(body)).not.toMatch(FIELDS);
+      expect(JSON.stringify(body)).toContain(DOOR);
+    }
+    expect((loaded[1] as { segments?: unknown }).segments ?? loaded[1]).toEqual([wall, { ...place, type: 'wall' }]);
+  });
+
+  it.each(MEMBERS)('%s is sent it as a wall until it is shown, then one door', (who) => {
+    const lists = all[who].filter(([e]) => e === 'walls:replaced').map(([, p]) => (p as { segments: unknown[] }).segments);
+    expect(lists.length).toBeGreaterThan(0);
+    for (const list of lists) expect(list).toEqual([wall, { ...place, type: 'wall' }]);
+    expect(changed[who]).toEqual([]);
+    expect(shown[who]).toEqual([['wall:updated', { mapId, segment: { ...place, type: 'door-closed' } }]]);
+    expect(walls(hiddenAgain[who])).toEqual([['wall:updated', { mapId, segment: { ...place, type: 'wall' } }]]);
+    expect(walls(opened[who])).toEqual([['wall:updated', { mapId, segment: { ...place, type: 'door-open' } }]]);
+    expect(walls(shut[who])).toEqual([['wall:updated', { mapId, segment: { ...place, type: 'wall' } }]]);
+    const before = all[who].slice(0, all[who].findIndex(([e, p]) => e === 'wall:updated' && JSON.stringify(p).includes('door-')));
+    expect(before.filter((entry) => FIELDS.test(JSON.stringify(entry)))).toEqual([]);
+    expect(JSON.stringify(all[who])).not.toMatch(/"(findDc|breakDc|stuck|lockDc)"|door\.noticed/);
   });
 });
 
@@ -2101,6 +2399,92 @@ describe('undead turned by a player, some of them not in her sight', () => {
     expect(history).not.toMatch(/Turn Undead|Mournful Shade/);
     expect(await visibleLog(campaignId, ids[who], false, from, new Date())).not.toMatch(/Turn Undead|Mournful Shade/);
     expect(found(JSON.stringify(turned[who]), FORMS)).toEqual([]);
+  });
+});
+
+/**
+ * A lair's turn at count 20 (services/lairTurn.ts): the same round watched twice, once with a hidden creature in its lair
+ * in the order and once without the lair. The DM presses Next once more; every member's events, their answers included,
+ * are the same but for ids and times.
+ */
+describe('a round with a hidden creature in its lair, and the same without', () => {
+  const LURKER = `mothqueen-${runId}`;
+  const LAIR = `Soot falls ${runId}`;
+  const runs = { lair: {}, plain: {} } as Record<'lair' | 'plain', Record<Who, Array<[string, unknown]>>>;
+  const presses = { lair: 0, plain: 0 };
+  const pressesARound = { lair: 0, plain: 0 };
+  let before: unknown;
+  let fight: ReturnType<typeof getState>;
+  /** Ids and times taken out; the rolls that mark the end of a stretch are the test's own. */
+  const same = (list: Array<[string, unknown]>) => list.filter(([, p]) => !String((p as { label?: string } | null)?.label ?? '').startsWith('barrier ')).map(([event, p]) => [event, JSON.stringify(p)
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'id').replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, 'time')]);
+
+  async function round(which: 'lair' | 'plain'): Promise<void> {
+    clearState(campaignId);
+    const entry = (tokenId: string, initiative: number, characterId: string | null = null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId });
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [entry('bob', 25, bobPcId), entry('pc', 21, wizardId), entry('orc', 15), entry(LURKER, 5)] });
+    await barrier();
+    for (const who of WHO) heard[who] = [];
+    if (which === 'lair') expect(await ask('gm', 'initiative.lair.set', { tokenId: LURKER, inLair: true })).toEqual({ ok: true });
+    expect(await ask('gm', 'initiative.start', {})).toEqual({ ok: true });
+    const next = async () => {
+      presses[which]++;
+      const { lairStop, turnId } = getState(campaignId);
+      expect(await ask('gm', 'initiative.next', { turnId: lairStop?.turnId ?? turnId })).toEqual({ ok: true, advanced: true });
+    };
+    await next();
+    // Alice ends her own turn, the last before count 20.
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: getState(campaignId).turnId })).toEqual({ ok: true, advanced: true });
+    if (which === 'lair') {
+      expect(getState(campaignId).lairStop).toBeDefined();
+      expect(await ask('gm', 'initiative.lair.use', { tokenId: LURKER, action: LAIR })).toEqual({ ok: true });
+      await next();
+    }
+    for (let i = 0; i < 3; i++) await next();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'pc' });
+    pressesARound[which] = presses[which];
+    // Again on Alice's turn, held this time by the DM's press: Bob's and Alice's End turn are answered as without a stop.
+    if (which === 'lair') {
+      await next();
+      expect(getState(campaignId).lairStop).toBeDefined();
+    }
+    const { turnId } = getState(campaignId);
+    expect(await ask('bob', 'initiative.endTurn', { tokenId: 'pc', turnId })).toEqual({ ok: false, error: 'You can only end your own turn' });
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId })).toEqual({ ok: true, advanced: true });
+    if (which === 'lair') await next();
+    expect(getState(campaignId)).toMatchObject({ round: 2, currentTokenId: 'orc' });
+    await barrier();
+    for (const who of WHO) runs[which][who] = [...heard[who]];
+  }
+
+  beforeAll(async () => {
+    before = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens;
+    fight = structuredClone(getState(campaignId));
+    const lurker = { ...base, id: LURKER, name: HIDDEN_NAME, visible: false, position: { x: 4, y: 3 }, controlledBy: null, type: 'npc', disposition: 'hostile', hp: null,
+      statBlock: { ...block, lairActions: [{ name: 'Lair Actions', description: LAIR }], legendaryDescription: 'It can take 3 legendary actions.', legendaryActions: [{ name: 'Glide', description: 'It moves.' }] } };
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...tokens(), lurker]) } });
+    await round('plain');
+    await round('lair');
+  });
+
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before) } });
+  });
+
+  it('the DM presses once more and is told of the lair and the legendary actions, so their absence below is meaningful', () => {
+    expect(pressesARound.lair - pressesARound.plain).toBe(1);
+    const events = runs.lair.gm.map(([e]) => e);
+    expect(events).toEqual(expect.arrayContaining(['initiative.lair', 'initiative.legendary']));
+    expect(JSON.stringify(runs.lair.gm)).toContain(LAIR);
+  });
+
+  it.each(MEMBERS)('%s is sent the same events, no more and no other', (who) => {
+    expect(runs.plain[who].filter(([e]) => e === 'initiative.state').length).toBeGreaterThan(3);
+    // The answers apart from the events: the one to Alice's held End turn comes before the turn passes, as the DM has still to press.
+    const parts = (list: Array<[string, unknown]>) => [same(list.filter(([e]) => e.startsWith('ack:'))), same(list.filter(([e]) => !e.startsWith('ack:')))];
+    expect(parts(runs.lair[who])).toEqual(parts(runs.plain[who]));
+    for (const text of [LAIR, LURKER, HIDDEN_NAME, 'legendary', 'lair']) expect({ text, found: JSON.stringify(runs.lair[who]).includes(text) }).toEqual({ text, found: false });
   });
 });
 

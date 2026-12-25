@@ -19,6 +19,14 @@ describe('a door\'s lock', () => {
     expect(lockDcOf({ lockDc: null, arcaneLock: true, suppressedRounds: 0 })).toBeNull();
   });
 
+  it('has a DC of its own to force it, the lock\'s where none is set', () => {
+    const both = doorLockOf(door({ lockDc: 15, breakDc: 20 }))!;
+    expect([lockDcOf(both), lockDcOf(both, 'force')]).toEqual([15, 20]);
+    const held = doorLockOf(door({ lockDc: 15, breakDc: 20, arcaneLock: true }))!;
+    expect([lockDcOf(held), lockDcOf(held, 'force')]).toEqual([25, 30]);
+    expect(lockDcOf(doorLockOf(door({ lockDc: 15 }))!, 'force')).toBe(15);
+  });
+
   it('sets and takes off a DC; taking the spell off takes its names and Knock\'s rounds too', () => {
     expect(withDoorLock(door(), { lockDc: 18 }).lockDc).toBe(18);
     expect('lockDc' in withDoorLock(door({ lockDc: 18 }), { lockDc: null })).toBe(false);

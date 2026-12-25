@@ -117,6 +117,19 @@ describe('the places and their menus', () => {
     useGameStore.setState({ effects: [] });
   });
 
+  it('lets the DM take off an item a curse holds, and nobody else', async () => {
+    const bound: FifthEditionInventoryItem[] = [{ name: 'Plate Armor', equipped: true, attuned: true, curse: { text: 'Kept on', bindsAttunement: true, bindsWearing: true } }];
+    const { unmount } = show(bound);
+    chooseOption(place('Armor'), '');
+    expect(await screen.findByText(/^Plate Armor is cursed/)).toBeInTheDocument();
+    expect(mocks.updateCharacter).not.toHaveBeenCalled();
+    unmount();
+    show(bound, { isGm: true });
+    chooseOption(place('Armor'), '');
+    await saved();
+    expect(row('Plate Armor').equipped).toBe(false);
+  });
+
   it('tells two rows of one name apart', async () => {
     show([{ name: 'Dagger', notes: 'plain' }, { name: 'Dagger', notes: 'silvered' }]);
     chooseOption(place('Main hand'), '1');

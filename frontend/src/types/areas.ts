@@ -78,6 +78,12 @@ export interface MapArea {
   storedSpellLevel: number | null;
   /** The slot a spell glyph is cast with, when above 3rd: it then holds a spell up to that level. Null: 3rd. */
   glyphSlotLevel: number | null;
+  /** A trap's, to the DM alone and on a trigger alone: the DCs to notice, disable and dispel it, whether it is magical, and whether it is disarmed. */
+  detectDc?: number | null;
+  disableDc?: number | null;
+  magical?: boolean | null;
+  dispelDc?: number | null;
+  disabled?: boolean;
   createdAt: string;
 }
 
@@ -140,6 +146,12 @@ export interface NewArea {
   storedSpellName?: string | null;
   storedSpellLevel?: number | null;
   glyphSlotLevel?: number | null;
+  /** A trap's, from the DM alone and on a trigger alone: the DCs to notice, disable and dispel it, whether it is magical, and whether it is disarmed. */
+  detectDc?: number | null;
+  disableDc?: number | null;
+  magical?: boolean | null;
+  dispelDc?: number | null;
+  disabled?: boolean;
 }
 
 export interface AreaAddEvent { mapId: string; area: NewArea; opId?: string }

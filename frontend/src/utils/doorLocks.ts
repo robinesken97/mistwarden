@@ -15,6 +15,8 @@ export interface DoorLock {
   arcaneLock: boolean;
   /** Rounds Knock still suppresses the Arcane Lock; 0 for none. */
   suppressedRounds: number;
+  /** The DC to force it, where it is not the lock's. */
+  breakDc?: number;
 }
 
 /** What Arcane Lock adds to the DC to pick or force the door (backend ARCANE_LOCK_DC_BONUS). */
@@ -25,13 +27,14 @@ const isDoor = (wall: WallSegment) => wall.type === 'door-closed' || wall.type =
 /** A door's lock, or null for a wall that is no door. */
 export function doorLockOf(wall: WallSegment): DoorLock | null {
   if (!isDoor(wall)) return null;
-  return { lockDc: wall.lockDc ?? null, arcaneLock: wall.arcaneLock === true, suppressedRounds: wall.lockSuppressedRounds ?? 0 };
+  return { lockDc: wall.lockDc ?? null, arcaneLock: wall.arcaneLock === true, suppressedRounds: wall.lockSuppressedRounds ?? 0, ...(wall.breakDc !== undefined && { breakDc: wall.breakDc }) };
 }
 
-/** The DC to pick or force the door: its own, 10 more under an Arcane Lock Knock does not suppress; null where none is set. */
-export function lockDcOf(lock: DoorLock): number | null {
-  if (lock.lockDc === null) return null;
-  return lock.lockDc + (lock.arcaneLock && !lock.suppressedRounds ? ARCANE_LOCK_DC_BONUS : 0);
+/** The DC to pick the door's lock, or to force the door (its `breakDc`, else its lock's), 10 more under an Arcane Lock Knock does not suppress; null where none is set. */
+export function lockDcOf(lock: DoorLock, how: 'pick' | 'force' = 'pick'): number | null {
+  const dc = how === 'force' ? lock.breakDc ?? lock.lockDc : lock.lockDc;
+  if (dc === null) return null;
+  return dc + (lock.arcaneLock && !lock.suppressedRounds ? ARCANE_LOCK_DC_BONUS : 0);
 }
 
 /**
