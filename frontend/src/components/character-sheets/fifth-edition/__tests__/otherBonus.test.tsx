@@ -12,13 +12,14 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { FifthEditionCharacterEditor } from '../FifthEditionCharacterEditor';
-import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
+import WideSheet from '@/test/wideSheet';
 import type { CharacterData } from '../../../../types';
 import { FIFTH_EDITION_SHEET, fifthEditionCharacter } from './fifthEditionFixture';
 import { goTo } from './editorNav';
 
 vi.mock('@/hooks/queries', () => ({
   useServerConfigQuery: () => ({ data: undefined }),
+  useCampaignItemsQuery: () => ({ data: undefined }), useCampaignSpellsQuery: () => ({ data: undefined }),
 }));
 
 type Entry = { proficient: boolean; expertise?: boolean; bonus: number; otherBonus?: number };
@@ -176,7 +177,7 @@ describe('the read-only sheet', () => {
       skills: { ...skills, athletics: { proficient: true, expertise: false, bonus: 0, otherBonus: 1 } },
     });
 
-    render(<FifthEditionCharacterView character={character} />);
+    render(<WideSheet character={character} />);
 
     // Strength 10 and proficiency +2, plus 1: the stored 0 is out of date.
     const row = screen.getByText('Athletics').closest('div')!.parentElement!;

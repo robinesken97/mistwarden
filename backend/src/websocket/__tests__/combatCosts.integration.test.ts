@@ -221,8 +221,8 @@ describe('the Attack action', () => {
     const requestId = randomUUID();
     const [a, b] = await Promise.all([swing({ requestId }), swing({ requestId })]);
     expect(a.ok).toBe(true);
-    expect(b).toEqual(a);
-    expect(await swing({ requestId })).toEqual(a);
+    expect(b).toEqual({ ...a, repeated: true });
+    expect(await swing({ requestId })).toEqual({ ...a, repeated: true });
     expect(economy()).toMatchObject({ attacks: { left: 1, of: 2 } });
   });
 

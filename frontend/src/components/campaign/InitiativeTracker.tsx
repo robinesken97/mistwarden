@@ -82,6 +82,7 @@ import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/ut
 import type { DamageRollPart } from '@/utils/rules/effects/damageParts';
 import { controlsToken } from '@/utils/tokenOwnership';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
+import { typedTotal } from '@/utils/typedTotal';
 import { playedGameSystem } from '@/constants/game-systems';
 import CombatantPicture, { combatantDown, tokenPictureEntry } from './CombatantPicture';
 
@@ -253,6 +254,9 @@ interface CombatantRowProps {
    * sees one die, beside their own name.
    */
   canRoll: boolean;
+  /** A press on the die opens the value's box: the player types the total of real dice. */
+  typesRoll: boolean;
+  onTyped: (tokenId: string, total: number) => void;
   isDragOver: boolean;
   /** Id of the hidden hint that tells a keyboard user how the grip moves a row. */
   reorderHintId: string;
@@ -297,7 +301,7 @@ function menuPoint(e: React.MouseEvent): { x: number; y: number; byKeyboard: boo
 }
 
 function CombatantRow({
-  token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
+  token, entry, isActive, isPeeked, isGM, coarsePointer, canRoll, typesRoll, onTyped, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onDragStart, onDragOver, onDrop, onDragEnd, onMove,
   hasMenu, hasSheet, onOpenMenu, controller, states, open, onToggle, more, editRequested, onEditStarted,
 }: CombatantRowProps) {
@@ -342,6 +346,12 @@ function CombatantRow({
 
   function commitEdit() {
     setEditing(false);
+    if (!isGM) {
+      const total = typedTotal(inputVal.trim());
+      if (total !== null && entry.initiative === null) onTyped(entry.tokenId, total);
+      else setInputVal('');
+      return;
+    }
     const parsed = parseInt(inputVal, 10);
     const newVal = isNaN(parsed) ? null : parsed;
     if (newVal !== entry.initiative) {
@@ -484,7 +494,7 @@ function CombatantRow({
       )}
       trailing={(
         <span className="-my-0.5 flex min-h-11 w-11 items-center justify-center">
-          {isGM && editing ? (
+          {(isGM || (typesRoll && entry.initiative === null)) && editing ? (
             <input
               ref={inputRef}
               type="number"
@@ -501,10 +511,11 @@ function CombatantRow({
             />
           ) : entry.initiative === null && canRoll ? (
             <button
+              ref={valueButtonRef}
               type="button"
-              onClick={() => onRoll(entry.tokenId)}
-              aria-label={`Roll initiative for ${name}`}
-              title={isGM ? 'Roll initiative for this token.' : 'Roll your initiative.'}
+              onClick={() => (typesRoll ? setEditing(true) : onRoll(entry.tokenId))}
+              aria-label={typesRoll ? `Type the initiative of ${name}` : `Roll initiative for ${name}`}
+              title={isGM ? 'Roll initiative for this token.' : typesRoll ? 'Type the total of your real dice.' : 'Roll your initiative.'}
               className="touch-target inline-grid size-9 place-items-center rounded-lg bg-fill hover:bg-hover focus-visible:outline-2 focus-visible:outline-brand"
             >
               <DieIcon face={20} size={24} className="[&]:text-ink" />
@@ -550,7 +561,8 @@ function LairRow({ names, current }: { names: string[]; current: boolean }) {
 // Main InitiativeTracker component
 // ---------------------------------------------------------------------------
 
-export default function InitiativeTracker() {
+/** `realDice`: the player rolls real dice (the sheet's switch), so their own die takes the total, where the campaign rolls at the table. */
+export default function InitiativeTracker({ realDice = false }: { realDice?: boolean } = {}) {
   const { userRole, currentMap, viewedMap, campaign } = useCampaign();
   const { user } = useAuth();
   // Initiative reads token names/ids, not coordinates — skip move re-renders.
@@ -792,6 +804,12 @@ export default function InitiativeTracker() {
     socket.emitInitiativeRoll({ tokenId, mapId: onMap, characterName: token ? tokenPublicName(token) : undefined });
   }, [socket, mapOf, tokens]);
 
+  const typesRoll = realDice && !isGM && campaign?.automation?.dice === 'table';
+  const handleTyped = useCallback((tokenId: string, total: number) => {
+    const onMap = mapOf(tokenId);
+    if (socket && onMap) socket.emitInitiativeRoll({ tokenId, mapId: onMap, typed: { total } });
+  }, [socket, mapOf]);
+
   // The campaign's surprise rule: the 2014 one (its default) skips a surprised creature's first turn, so the GM marks
   // who is surprised as the fight starts; the 2024 one skips nothing, and the fight starts at once.
   const surpriseSkipsTurn = campaign?.rules?.surprise !== '2024-disadvantage-initiative';
@@ -1020,7 +1038,7 @@ export default function InitiativeTracker() {
     ? (isGM ? 'No combatants yet. Add tokens from the map to begin.' : 'No combatants yet.')
     : combatState.active ? undefined
       : isGM ? 'Drag to reorder. Tap a value to edit it.'
-        : playerNeedsToRoll ? 'Tap the die to roll your initiative.' : undefined;
+        : playerNeedsToRoll ? (typesRoll ? 'Tap the die to type your initiative.' : 'Tap the die to roll your initiative.') : undefined;
 
   const lairRow = lairAt >= 0 && <LairRow key="lair" names={lairs.map((c) => tokenDisplayName(c))} current={!!lairStop} />;
   const rows = combatState.combatants.map((entry) => {
@@ -1037,6 +1055,8 @@ export default function InitiativeTracker() {
         isGM={isGM}
         coarsePointer={coarsePointer}
         canRoll={canRollFor(entry.tokenId)}
+        typesRoll={typesRoll}
+        onTyped={handleTyped}
         isDragOver={isGM && dragOverTokenId === entry.tokenId}
         reorderHintId={reorderHintId}
         onSetInitiative={handleSetInitiative}

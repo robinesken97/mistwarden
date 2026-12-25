@@ -2340,7 +2340,10 @@ export interface InitiativeSetEvent    { tokenId: string; mapId: string; value: 
  * either and because some systems (Horror d100) do not roll for initiative
  * at all. Send one only for a combatant nothing can be derived for.
  */
-export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; }
+/** A total rolled with real dice, bonuses included, as the player types it; `natural` where they say the d20 showed it (backend validators/typedRoll.ts). */
+export interface TypedRoll { total: number; natural?: 1 | 20 }
+/** `typed`: only for a combatant without a value, and only where the campaign rolls its dice at the table. */
+export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; typed?: TypedRoll; }
 export interface InitiativeReorderEvent { orderedTokenIds: string[]; }
 /** `surprised`: the combatants surprised at the start (SRD 5.1, Surprise); left out, the marks already set stand. */
 export interface InitiativeStartEvent  { surprised?: string[]; }

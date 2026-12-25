@@ -43,9 +43,6 @@ import { baseFeatureName, formulaValue, hitDieHealing, restHooks, revival, reviv
 
 export { spellCostKind, type SpellCostKind, type EquipPlaces, equipConflicts, equipPlaces, equipSlotsMode, equipSlotUse, equipSlotWarnings, rowWeapon, unproficientArmor } from '@/utils/rules/fifthEdition';
 
-/** Items attuned at once (SRD 5.1, "Attunement"); the inventory shows the same three. */
-export const ATTUNEMENT_MAX = 3;
-
 type Sheet = FifthEditionCharacterData;
 type SlotLevel = keyof NonNullable<NonNullable<Sheet['spellcasting']>['slots']>;
 
@@ -475,6 +472,13 @@ export function riderUsed(sheet: Pick<Sheet, 'riderUses'>, name: string, turn: s
   return uses.length > 0 && !uses[uses.length - 1].turn;
 }
 
+/** One use taken back within its turn, and the slot of `pool` it spent given back (real dice: the switch spends, so it gives back). */
+export function takeBackRiderUse(sheet: Sheet, id: string, pool?: SlotPool): Sheet {
+  if (!sheet.riderUses?.some((u) => u.id === id)) return sheet;
+  const out = { ...sheet, riderUses: sheet.riderUses.filter((u) => u.id !== id) };
+  return pool === undefined ? out : markSlot(out, pool, false);
+}
+
 /** The rider's uses of this turn taken back. */
 export const resetRiderUse = (sheet: Sheet, name: string, turn: string | null): Sheet =>
   ({ ...sheet, riderUses: (sheet.riderUses ?? []).filter((u) => u.name !== name || (u.turn ?? null) !== turn) });
@@ -512,13 +516,6 @@ const names = (conflict: EquipConflict) => {
 /** What the Auto rule says it did: "Shield taken off: Greatsword needs both hands". */
 export const takenOffLine = (conflict: EquipConflict) =>
   `${[conflict.takeOff.length && `${names(conflict)} taken off`, conflict.oneHand && `${conflict.oneHand.name} held in one hand`].filter(Boolean).join(' and ')}: ${conflict.reason}`;
-
-/** What Suggest asks: "Greatsword needs both hands. Take off the Shield?" */
-export const takeOffQuestion = (conflict: EquipConflict) => {
-  const ask = [conflict.takeOff.length && `take off the ${names(conflict)}`, conflict.oneHand && `hold the ${conflict.oneHand.name} in one hand`].filter(Boolean).join(' and ');
-  const upper = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`;
-  return `${upper(conflict.reason)}. ${upper(ask)}?`;
-};
 
 // ── The equipment places (Mistwarden, 2026-12-15): what a pick in one of them does. Each sets, never flips: applied again after a 409 it changes nothing more. ──
 

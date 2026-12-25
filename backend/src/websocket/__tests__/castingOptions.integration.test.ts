@@ -245,7 +245,7 @@ describe('material components at a cast', () => {
     const requestId = `opal-${runId}`;
     const first = await cast({ requestId });
     expect(first).toMatchObject({ ok: true });
-    expect(await cast({ requestId })).toEqual(first);
+    expect(await cast({ requestId })).toEqual({ ...first, repeated: true });
     expect(await left()).toEqual([['Blue opal', 1], ['Rope', undefined]]);
     expect(await cast()).toMatchObject({ ok: true });
     expect(await left()).toEqual([['Rope', undefined]]);

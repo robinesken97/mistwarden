@@ -44,7 +44,7 @@ import { Prisma, type ActiveEffect, type Character } from '@prisma/client';
 import { prisma } from '../config/database';
 import logger from '../utils/logger';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
+import { filterTokensByRole, getSpiritVisibilityBatch, NO_SHEET_IDS, TIME_OF_DAY_SELECT, tokensSentTo, type MapTokenSight, type SheetIdSent } from '../utils/spirit-layer';
 import { tokenSentTo } from '../utils/tokenMask';
 import type { Token } from '../websocket/shared';
 import { effectiveGlobalIllumination } from '../utils/lightsDecide';
@@ -165,6 +165,8 @@ export interface Seen {
   owned?: ReadonlySet<string>;
   /** Every token sent to this player at all, masked as obscured included (a creature they may attack unseen). */
   sent: Set<string>;
+  /** Every token the turn order lists for this player: those of the map shown that the role filter keeps, in their sight or not. */
+  listed?: ReadonlySet<string>;
 }
 
 /** Stands in for a bound token's hit points while sentTokenHp asks the rule: such a token keeps `hp` null, its sheet holds them. */
@@ -382,7 +384,7 @@ export async function seenBy(campaignId: string, players: ReadonlyArray<{ userId
   const owners = await campaignCharacters(campaignId, behind);
   for (const { userId, role } of players) {
     const owned = new Set([...owners].flatMap(([id, owner]) => (owner === userId ? [id] : [])));
-    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set(), ...(owned.size > 0 && { owned }) };
+    const seen: Seen = { tokenIds: new Set(), characterIds: new Set(), controlled: new Set(), raw, sent: new Set(), listed: new Set(filterTokensByRole([...raw.values()], role, spirit.get(userId) ?? false, userId).map((t) => t.id)), ...(owned.size > 0 && { owned }) };
     for (const t of shown ? tokensSentTo(shown, role, spirit.get(userId) ?? false, userId) : []) {
       seen.sent.add(t.id);
       const own = role === 'PLAYER' && t.controlledBy === userId;

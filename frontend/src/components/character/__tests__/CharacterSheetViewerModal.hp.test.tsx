@@ -36,8 +36,8 @@ vi.mock('@/services/api', () => ({
     getCharacter: (id: string) => getCharacter(id),
   },
 }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ character }: { character: Character }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ character }: { character: Character }) => (
     <p>HP {(character.data as { hp: { current: number } }).hp.current}</p>
   ),
 }));

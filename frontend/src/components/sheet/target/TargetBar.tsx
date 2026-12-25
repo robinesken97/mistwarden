@@ -295,9 +295,11 @@ const oneOf = (types: readonly string[]) => types.map((t) => (t === 'undead' || 
 const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: string }> = ({ props, core, event, ask: kept, who }) => {
   // As the sheet stands now: a hit may wait while slots go elsewhere, and after a reload nothing is kept of the press.
   const now = core && menuRiders(core.data).find((o) => (kept ? o.name === kept.option.name : !!o.rider.slot));
-  const ask: HitAsk | undefined = now?.slotLevels.length ? { ...kept, option: now } : undefined;
+  // With no slot left to list, a smite that is on (its slot taken off by hand) asks its kind alone and spends nothing.
+  const noSlot = !!now && !now.slotLevels.length;
+  const ask: HitAsk | undefined = now && (!noSlot || (!!now.rider.versus && !!kept?.picked && !kept.picked.spend)) ? { ...kept, option: now } : undefined;
   const socket = useOptionalWebSocket()?.socket;
-  const [level, setLevel] = useState<number | undefined>(() => ask && (ask.option.slotLevels.includes(ask.picked?.level ?? -1) ? ask.picked!.level : ask.option.slotLevel));
+  const [level, setLevel] = useState<number | undefined>(() => ask && (noSlot || ask.option.slotLevels.includes(ask.picked?.level ?? -1) ? ask.picked!.level : ask.option.slotLevel));
   const [yes, setYes] = useState(false);
   const [sending, setSending] = useState(false);
   // Only a sheet's hit is asked anything (`ask`).
@@ -311,7 +313,7 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
 
   // As the row does: by hand none is taken, and where the table asks, the row's answer counts. One saved already is not taken twice.
   const mode = spendsOnCast(props?.live?.slotsOnCast ?? 'auto');
-  const spends = !!ask?.option.rider.slot && !!props?.live?.recordRiders && (mode === 'spend' || (mode === 'ask' && !!ask.picked?.spend))
+  const spends = !noSlot && !!ask?.option.rider.slot && !!props?.live?.recordRiders && (mode === 'spend' || (mode === 'ask' && !!ask.picked?.spend))
     && !data?.riderUses?.some((u) => u.id === ask.picked?.id);
 
   const send = async (withIt: boolean, against?: boolean) => {
@@ -336,8 +338,9 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
     if (!sent.spent) warnResult('The slot could not be saved. Take it off by hand.');
   };
 
-  if (!ask) {
-    return <Button variant="soft-accent" className="w-full" disabled={sending} onClick={() => void send(false)}>Roll damage</Button>;
+  // With no slot to list and the kind known to this viewer, nothing is left to ask.
+  if (!ask || (noSlot && targetType !== undefined)) {
+    return <Button variant="soft-accent" className="w-full" disabled={sending} onClick={() => void send(!!ask)}>Roll damage</Button>;
   }
   const shown = adds(askKind ? false : undefined);
   const extra = askKind && versus && 'expression' in shown ? `+${versus.dice}${/d\d+/.exec(shown.expression)?.[0] ?? ''}` : null;
@@ -349,7 +352,7 @@ const HitQuestion: FC<BarProps & { event: CombatEventSent; ask?: HitAsk; who: st
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <p className={`text-base font-semibold text-ink ${CAPS}`}>{askKind ? `Is ${who} ${oneOf(versus!.types)}?` : ask.option.name}</p>
           {askKind
-            ? <PartsLine spoken parts={[ask.option.name, `${nth(level ?? 1)} level slot`]} className="text-ink-muted" />
+            ? <PartsLine spoken parts={noSlot ? [ask.option.name] : [ask.option.name, `${nth(level ?? 1)} level slot`]} className="text-ink-muted" />
             : <p className={QUIET}>{nth(level ?? 1)} level slot{spends ? '' : ', taken off by hand'}</p>}
         </div>
         {!askKind && ask.option.slotLevels.length > 1 && (

@@ -71,6 +71,7 @@ import {
 } from '../websocket/initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../websocket/utils';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import type { TypedRoll } from '../validators/typedRoll';
 import type { ChangedOnly } from '../websocket/changedOnly';
 import { promptDeathSave } from './deathSavePrompt';
 import { onTurnChange } from './effectClock';
@@ -83,6 +84,7 @@ import { sheetHpRule, sheetIdsSentTo, sheetReadByAll, sheetReadRule } from './sh
 import { fightMoment, storedFight } from './rollFight';
 import { rollFactsSentTo } from '../utils/logVisibility';
 import { campaignSettings, mapTokens, surpriseSkipsTurn } from './turnEconomy';
+import { typedExpression, typedRefusal, typedWords } from './typedRolls';
 // Cycles (both import this file), used at call time only.
 import { lairNotice, lairRoundDue, lairTokens, liftStop, sendLairNotice, startsBelow, tellCountPassed, tellHeld, tellLegendary } from './lairTurn';
 import { turnPassRefusal } from './combatEvents';
@@ -157,13 +159,19 @@ async function formsIn(campaignId: string, state: CombatState, readers: readonly
   return (reader, tokens) => tokens.map((token) => ({ ...token, form: formOf(reader, token) }));
 }
 
-/** Campaigns with a send to everyone started and not yet made, as services/effects.ts keeps them. */
+/** Campaigns with a send started and not yet made: one that is overtaken leaves what it had to say to the send that overtook it, a `changed` one too. */
 const owedToAll = new Set<string>();
 
 /** The copy each socket was last sent, as a digest, by campaign: a member whose copy is still that one is sent nothing. */
 const lastSent = new Map<string, Map<string, string>>();
+/** A socket is gone: its copies go with it. */
+export function forgetSocketOrders(socketId: string): void {
+  for (const [campaignId, sent] of lastSent) if (sent.delete(socketId) && sent.size === 0) lastSent.delete(campaignId);
+}
 /** Forget them: for tests that put a fight in place without sending it. */
 export const forgetSentOrders = (): void => lastSent.clear();
+/** How many sockets' copies are kept for a campaign: for tests. */
+export const sentOrdersKept = (campaignId: string): number => lastSent.get(campaignId)?.size ?? 0;
 const digest = (order: CombatState): string => createHash('sha1').update(JSON.stringify(order)).digest('base64');
 
 /**
@@ -185,7 +193,9 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   // of the last send to everyone.
   // Priming records copies and sends none, so it overtakes no send on its way.
   const sendNumber = only || changed?.priming ? latestSend(campaignId) : startSend(campaignId);
-  if (!only && !changed) owedToAll.add(campaignId);
+  // Before this one's own: a `changed` send alone tells only what its caller changed.
+  const owed = owedToAll.has(campaignId);
+  if (!only && !changed?.priming) owedToAll.add(campaignId);
   // A change that lands while this send is still reading starts its own
   // send with the newer state or tokens; this one would arrive after it and
   // show the older, so it is dropped instead. Checked before every emit.
@@ -200,7 +210,7 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   const send = (r: Recipient, order: CombatState) => {
     const copy = digest(order);
     const news = r.id === undefined || sent.get(r.id) !== copy;
-    const passes = changed ? changed.passes(r, 'initiative.state', order) || (!changed.priming && news && owedToAll.has(campaignId)) : !!only || r.role === 'GM' || news;
+    const passes = changed ? changed.passes(r, 'initiative.state', order) || (!changed.priming && news && owed) : !!only || r.role === 'GM' || news;
     if (!passes) return;
     if (r.id !== undefined) sent.set(r.id, copy);
     r.emit('initiative.state', order);
@@ -252,12 +262,12 @@ export async function sendInitiativeState(io: Server, campaignId: string, only?:
   // Without the hit points behind a hidden name (tokenSheetIdsSentTo): the order shows no bound token's, and says nothing new here.
   const sheetIdsOf = await sheetIdsSentTo(campaignId, recipients, shown ? readTokens(shown.tokens).map((t) => t.characterId) : []);
   // A death save still owed from a passed turn: the GM is told of every one, a player of their own characters' only.
-  const owed = deathSavesOwedNow(campaignId);
-  const owners = owed.length ? await prisma.character.findMany({ where: { id: { in: owed }, campaignId }, select: { id: true, userId: true } }) : [];
+  const owedSaves = deathSavesOwedNow(campaignId);
+  const owners = owedSaves.length ? await prisma.character.findMany({ where: { id: { in: owedSaves }, campaignId }, select: { id: true, userId: true } }) : [];
   if (overtaken()) return;
   for (const r of stillInCampaign(recipients, campaignId)) {
     if (r.role === 'GM') {
-      send(r, projectCombatState(state, byId(withForms(r, tokens)), true, deathSaveRolledNow(campaignId), undefined, budgets, owed));
+      send(r, projectCombatState(state, byId(withForms(r, tokens)), true, deathSaveRolledNow(campaignId), undefined, budgets, owedSaves));
       continue;
     }
     if (!r.userId) continue;
@@ -583,11 +593,12 @@ async function resolveInitiative(actor: InitiativeActor, mapId: string, tokens: 
 }
 
 /** A roll made: `dice` null where the value is no roll. */
-interface ThrownInitiative { value: number; dice: ReturnType<typeof rollDice> | null; expression: string }
+interface ThrownInitiative { value: number; dice: ReturnType<typeof rollDice> | null; expression: string; /** The total was rolled with real dice. */ typed?: TypedRoll }
 
-function throwInitiative(campaignId: string, { resolution, rerolls }: Pick<ResolvedInitiative, 'resolution' | 'rerolls'>, fallback: string): ThrownInitiative {
+function throwInitiative(campaignId: string, { resolution, rerolls }: Pick<ResolvedInitiative, 'resolution' | 'rerolls'>, fallback: string, typed?: TypedRoll): ThrownInitiative {
   // No dice. The value *is* the answer.
   if (resolution?.kind === 'fixed') return { value: resolution.value, dice: null, expression: '' };
+  if (typed) return { value: typed.total, dice: rollDice(typedExpression(typed)), expression: typedExpression(typed), typed };
   let expression = resolution ? resolution.expression : fallback;
   try {
     parseDiceExpression(expression);
@@ -666,7 +677,7 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
     // the GM hides (Mistwarden, 2026-11-27).
     const publicName = isUnnamed(token) ? 'Unknown creature' : token.name;
     const again = dice.rolls.flatMap((r) => r.rerolls ?? []);
-    const purposeFor = (name: string) => `${name} Initiative${again.length > 0 ? ` (${rerollLogText(again)})` : ''}`;
+    const purposeFor = (name: string) => `${name} Initiative${again.length > 0 ? ` (${rerollLogText(again)})` : ''}${rolled.typed ? typedWords(rolled.typed) : ''}`;
     // Rolled while the fight runs (a creature that joins it): the round and turn, as services/dice.ts keeps them.
     const moment = fightMoment(campaignId);
     const facts = moment ? { fight: await storedFight(campaignId, moment, { userId: actor.userId, tokenId: token.id }) } : {};
@@ -720,12 +731,12 @@ async function logInitiative(io: Server, actor: InitiativeActor, mapId: string, 
  * Roll initiative for a token. The GM may roll for anything on the map; any
  * other role only through `playerGate`, which decides whether they may. The
  * server works out what is rolled; a client's `expression` is a fallback
- * used for the GM alone.
+ * used for the GM alone. `typed` is the total rolled with real dice, taken for a combatant that has none yet.
  */
 export async function rollInitiative(
   io: Server,
   actor: InitiativeActor,
-  data: { tokenId: string; mapId: string; expression?: unknown },
+  data: { tokenId: string; mapId: string; expression?: unknown; typed?: TypedRoll },
   playerGate: PlayerRollGate | null,
 ): Promise<InitiativeOutcome<{ value: number; rolled: boolean }>> {
   const { tokenId, mapId, expression } = data;
@@ -743,6 +754,9 @@ export async function rollInitiative(
       throw err;
     }
   }
+
+  const inApp = data.typed ? await typedRefusal(actor.campaignId) : null;
+  if (inApp) return refuse(409, inApp);
 
   // Fetch token name from DB for logging, with the campaign's current map:
   // a prepared map is the GM's until they switch to it (canReadMap).
@@ -772,7 +786,7 @@ export async function rollInitiative(
   // always gets the default: they may control a token with no sheet and no
   // stat block (a GM can assign one to them), and without this they could
   // send `1d20+9999` and hand themselves the top of the order.
-  const rolled = throwInitiative(actor.campaignId, what, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION);
+  const rolled = throwInitiative(actor.campaignId, what, actor.role === 'GM' && expression ? expression : DEFAULT_INITIATIVE_EXPRESSION, data.typed);
 
   // Persist to token, in the list as it is under the map's lock: the
   // copy fetched before the character lookups above is stale by now. A

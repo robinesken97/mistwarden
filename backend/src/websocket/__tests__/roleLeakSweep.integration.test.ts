@@ -3172,6 +3172,58 @@ describe('a hidden creature\'s stench at a turn\'s start, and another\'s burst a
   });
 });
 
+/** The turn passes from one hidden creature to the next: nobody but the DM hears a thing, and who asks is told what they were told before. */
+describe('the turn of one hidden creature after another\'s', () => {
+  const LURKERS = [`firstlurker-${runId}`, `secondlurker-${runId}`];
+  type Order = { turnId?: string; currentTokenId: string | null };
+  const told = {} as Record<Who, { first: Order | undefined; passed: Array<[string, unknown]>; asked: Order | undefined }>;
+  let before: { tokens: unknown };
+  let fight: ReturnType<typeof getState>;
+  let real: Array<string | undefined>;
+
+  beforeAll(async () => {
+    before = await prisma.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true } });
+    const now = readTokens(before.tokens as never);
+    const hidden = now.find((t) => t.id === HIDDEN_TOKEN)!;
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson([...now, ...LURKERS.map((id) => ({ ...hidden, id, name: id, characterId: null, hp: null }))]) } });
+    fight = getState(campaignId);
+    clearState(campaignId);
+    const entry = (tokenId: string, initiative: number) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId: null });
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [entry('orc', 20), entry(LURKERS[0], 15), entry(LURKERS[1], 10)] });
+    const orders = (who: Who) => of(who, 'initiative.state') as unknown as Order[];
+    const next = async () => expect(await ask('gm', 'initiative.next', { turnId: getState(campaignId).turnId })).toEqual({ ok: true, advanced: true });
+    expect(await ask('gm', 'initiative.start', {})).toEqual({ ok: true });
+    await next();
+    await barrier();
+    const first = getState(campaignId).turnId;
+    for (const who of WHO) told[who] = { first: orders(who).at(-1), passed: [], asked: undefined };
+    for (const who of WHO) heard[who] = [];
+    await next();
+    await barrier();
+    real = [first, getState(campaignId).turnId];
+    for (const who of WHO) told[who].passed = heard[who].filter(([, p]) => !String((p as { label?: string } | null)?.label ?? '').startsWith('barrier '));
+    for (const who of WHO) { heard[who] = []; sockets[who].emit('initiative.request_state'); }
+    await until(() => WHO.every((who) => orders(who).length > 0), 'every answer');
+    for (const who of WHO) told[who].asked = orders(who).at(-1);
+  });
+
+  afterAll(async () => {
+    setState(campaignId, fight);
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(before.tokens) } });
+  });
+
+  it('the DM hears the pass', () => {
+    expect(told.gm.passed.some(([event]) => event === 'initiative.state')).toBe(true);
+    expect(told.gm.asked).toMatchObject({ currentTokenId: LURKERS[1], turnId: real[1] });
+  });
+
+  it.each(MEMBERS)('%s hears nothing, and asked is told the same turn', (who) => {
+    expect(told[who].passed).toEqual([]);
+    expect(told[who].first).toMatchObject({ currentTokenId: null, turnId: real[0] });
+    expect(told[who].asked).toEqual(told[who].first);
+  });
+});
+
 /**
  * A lair's turn at count 20 (services/lairTurn.ts): the same round watched twice, once with a hidden creature in its lair
  * in the order and once without the lair. The DM presses Next once more; every member's events, their answers included,

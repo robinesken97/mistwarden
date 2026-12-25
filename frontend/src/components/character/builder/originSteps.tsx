@@ -25,7 +25,7 @@ import { featureText, type Ability } from '@/utils/levelUp';
 import { proficiencyBonusForLevel } from '@/utils/rules/fifthEdition';
 import { xpText } from '@/utils/sheetMechanics';
 import { XP_BY_LEVEL, backgroundSkillOptions, backgroundSkillPicks, speciesNumbers, type BuilderState } from '@/utils/characterBuilder';
-import { PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
+import { MULTICLASS_PREREQUISITES } from '@/utils/rules/tableRules';
 import type { BackgroundData, BackgroundRow, SpeciesNumbers, SpeciesRow } from '@/types/characterOptions';
 import type { ClassDetail, ClassListRow, SubclassListRow } from '@/types/classes';
 import { CHOICE_RING, originSymbol, type OriginRow } from '@/utils/optionIcons';
@@ -37,35 +37,41 @@ export const SHORT: Record<Ability, string> = { strength: 'STR', dexterity: 'DEX
 const terms = (text: string) => text ? <RuleText text={text} /> : undefined;
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 const contains = (name: string, search: string) => name.toLowerCase().includes(search.trim().toLowerCase());
-const firstSentence = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
+export const firstSentence = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').match(/^.*?[.!?](\s|$)/)?.[0].trim() ?? '';
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${n}`;
 const COUNT_WORDS = ['', 'one', 'two', 'three', 'four'];
 const CAP = '[text-box:trim-both_cap_alphabetic]';
 const PROSE = 'text-sm leading-5 text-ink-secondary';
 
-/** The SRD classes' marks, drawn for Mistwarden: an icon and its ring's colour. */
-const CLASS_MARKS: Record<string, { icon: string; ring: string }> = {
-  barbarian: { icon: 'M6 21 18 9M14 3c3 0 7 4 7 7l-4 1-4-4z', ring: '#e05a4f' },
-  bard: { icon: 'M14 4l6 6M9 11a5 5 0 1 0 4 4l5-5-4-4z', ring: '#e07ab8' },
-  cleric: { icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3', ring: '#e8c45a' },
-  druid: { icon: 'M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7', ring: '#5bbf7a' },
-  fighter: { icon: 'M20 3v4L9 18l-3-3L17 4zM5 16l3 3M3 21l3-3', ring: '#9aa3b5' },
-  monk: { icon: 'M7 11V6a2 2 0 0 1 4 0v4M11 9V5a2 2 0 0 1 4 0v5M15 10V7a2 2 0 0 1 4 0v6c0 4-3 8-7 8s-6-2-7-5l-1-3a2 2 0 0 1 3-2z', ring: '#4fc0b0' },
-  paladin: { icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z', ring: '#f0d98a' },
-  ranger: { icon: 'M5 3c8 2 14 8 16 16M5 3l14 14M5 3v6M5 3h6', ring: '#8fb85a' },
-  rogue: { icon: 'M14 3l7 7-9 9-3-3zM9 16l-6 6', ring: '#8d8b96' },
-  sorcerer: { icon: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z', ring: '#e8774a' },
-  warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', ring: '#a06ee0' },
-  wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', ring: '#5b9be0' },
+/** The SRD classes' marks, drawn for Mistwarden: a drawing, the box round it (its larger side 20 of 24, as a line icon's, so that all read one size) and its ring's colour. */
+const CLASS_MARKS: Record<string, { icon: string; view: string; ring: string }> = {
+  barbarian: { icon: 'M6 21 18 9M14 3c3 0 7 4 7 7l-4 1-4-4z', view: '2.7 1.2 21.6 21.6', ring: '#e05a4f' },
+  bard: { icon: 'M14 4l6 6M9 11a5 5 0 1 0 4 4l5-5-4-4z', view: '1.39 2.31 20.3 20.3', ring: '#e07ab8' },
+  cleric: { icon: 'M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zM12 1v3M12 20v3M1 12h3M20 12h3', view: '-1.2 -1.2 26.4 26.4', ring: '#e8c45a' },
+  druid: { icon: 'M5 19c0-9 6-14 15-14 0 9-5 15-14 15M5 19l7-7', view: '3.5 3.5 18 18', ring: '#5bbf7a' },
+  fighter: { icon: 'M20 3v4L9 18l-3-3L17 4zM5 16l3 3M3 21l3-3', view: '0.7 1.2 21.6 21.6', ring: '#9aa3b5' },
+  monk: { icon: 'M7 11V6a2 2 0 0 1 4 0v4M11 9V5a2 2 0 0 1 4 0v5M15 10V7a2 2 0 0 1 4 0v6c0 4-3 8-7 8s-6-2-7-5l-1-3a2 2 0 0 1 3-2z', view: '0.69 1.2 21.6 21.6', ring: '#4fc0b0' },
+  paladin: { icon: 'M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5z', view: '0 0 24 24', ring: '#f0d98a' },
+  ranger: { icon: 'M5 3c8 2 14 8 16 16M5 3l14 14M5 3v6M5 3h6', view: '3.4 1.4 19.2 19.2', ring: '#8fb85a' },
+  rogue: { icon: 'M14 3l7 7-9 9-3-3zM9 16l-6 6', view: '0.6 1.1 22.8 22.8', ring: '#8d8b96' },
+  sorcerer: { icon: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-3-1-6 1-9z', view: '1.2 0.2 21.6 21.6', ring: '#e8774a' },
+  warlock: { icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', view: '0 0 24 24', ring: '#a06ee0' },
+  wizard: { icon: 'M12 2 6 20h12L12 2zM9 14h6', view: '1.2 0.2 21.6 21.6', ring: '#5b9be0' },
 };
-const OWN_MARK = { icon: 'M12 5v14M5 12h14', ring: 'rgb(var(--rgb-brand))' };
+const OWN_MARK = { icon: 'M12 5v14M5 12h14', view: '3.6 3.6 16.8 16.8', ring: 'rgb(var(--rgb-brand))' };
+
+/** A class's mark, bare, in the ink of where it stands. */
+export function ClassGlyph({ name, className }: { name: string; className?: string }) {
+  const m = CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
+  return <svg className={cn('shrink-0', className)} viewBox={m.view} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={m.icon} vectorEffect="non-scaling-stroke" /></svg>;
+}
 
 /** A class's ring in its colour; one of the player's own has a plus. */
 export function ClassRing({ name, className = 'size-10', plain }: { name: string; className?: string; /** Its features' rows: the class's symbol, a grey ring. */ plain?: boolean }) {
   const m = CLASS_MARKS[name.toLowerCase()] ?? OWN_MARK;
   return (
     <span aria-hidden="true" className={cn('grid shrink-0 place-items-center rounded-full border-[1.5px] text-ink-secondary', plain && 'border-ink/22', className)} style={plain ? undefined : { borderColor: m.ring }}>
-      <svg className="size-1/2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={m.icon} /></svg>
+      <ClassGlyph name={name} className="size-[calc(50%+1.5px)]" />
     </span>
   );
 }
@@ -76,13 +82,13 @@ export const backgroundDisc = (className = 'size-10') => <SymbolDisc icon={BookO
 
 /** A class's main abilities: the SRD's multiclass prerequisites, else its spellcasting ability. */
 function primary(row: ClassListRow): Ability[] {
-  const p = PREREQUISITES[row.name.toLowerCase()];
+  const p = MULTICLASS_PREREQUISITES[row.name.toLowerCase()];
   if (p?.any) return [...p.any];
   if (p?.all) return [...p.all];
   return row.progression.spellcastingAbility ? [row.progression.spellcastingAbility] : [];
 }
 
-const abilityWords = (list: readonly Ability[]) => (
+export const abilityWords = (list: readonly Ability[]) => (
   <span className="flex flex-wrap items-center gap-x-4">{list.map((a) => <AbilityWord key={a} ability={a} inherit />)}</span>
 );
 const parts = (list: ReactNode[]) => <span className="library-row-parts">{list.filter(Boolean).map((p, i) => <span key={i}>{p}</span>)}</span>;
@@ -131,8 +137,8 @@ const Detail = ({ label, empty, children }: { label: string; empty: string; chil
 );
 
 // The sketch's calm list here: no lines, a row 20 px, 4 px between rows.
-const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
-const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
+export const FACTS = '[&>[data-fact]]:border-t-0 [&>[data-fact]]:py-0! [&>[data-fact]]:min-h-5 [&>[data-fact]]:items-center gap-x-6 gap-y-1';
+export const factIcon = (Icon: typeof Ruler) => <Icon className="mr-1.5 inline-block size-3.5 align-[-2px]" aria-hidden="true" />;
 
 export function SpeciesStep({ state, set, species }: OriginStepProps & { species: SpeciesRow[] }) {
   const [search, setSearch] = useState('');
@@ -216,7 +222,7 @@ export function SpeciesStep({ state, set, species }: OriginStepProps & { species
   );
 }
 
-const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Half caster', third: 'Third caster', pact: 'Pact caster', none: 'None' } as const;
+export const CASTER = { full: 'Full caster', half: 'Half caster', 'half-up': 'Half caster', third: 'Third caster', pact: 'Pact caster', none: 'None' } as const;
 
 /** The starting level: minus, the number, plus, and what the level is worth. */
 function LevelStepper({ level, onChange }: { level: number; onChange: (n: number) => void }) {
@@ -224,9 +230,9 @@ function LevelStepper({ level, onChange }: { level: number; onChange: (n: number
     <div className="flex flex-col gap-3">
       <div className={cn(CAP, 'text-sm font-semibold')}>Starting level</div>
       <div className="flex items-center gap-2">
-        <Button type="button" variant="soft" className="w-11 px-0" aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
+        <Button type="button" variant="soft" iconOnly aria-label="Lower starting level" disabled={level <= 1} onClick={() => onChange(level - 1)}><Minus className="size-5" aria-hidden="true" /></Button>
         <output aria-live="polite" className={cn(NUMBER_BOX, 'grid h-11 w-16 place-items-center')}>{level}</output>
-        <Button type="button" variant="soft" className="w-11 px-0" aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
+        <Button type="button" variant="soft" iconOnly aria-label="Raise starting level" disabled={level >= 20} onClick={() => onChange(level + 1)}><Plus className="size-5" aria-hidden="true" /></Button>
         <Marks className="ml-2 text-ink-muted">{[`Proficiency +${proficiencyBonusForLevel(level)}`, `${xpText(XP_BY_LEVEL[level - 1])} XP`]}</Marks>
       </div>
     </div>
@@ -396,7 +402,8 @@ export function BackgroundStep({ state, set, backgrounds, numbers }: OriginStepP
         <ChoiceList>
           {found.map((b) => (
             <ChoiceRow key={b.id} selected={b.id === row?.id} title={b.name} lead={backgroundDisc()}
-              line={parts([...b.data.skills.map(skillWord), skillChoiceText(b.data), b.data.feature])}
+              // Opened on a phone, the body says the skills and the feature.
+              line={phone && b.id === row?.id ? undefined : parts([...b.data.skills.map(skillWord), skillChoiceText(b.data), b.data.feature])}
               onClick={() => choose(b)} open={phone && b.id === row?.id ? opened : undefined} />
           ))}
         </ChoiceList>

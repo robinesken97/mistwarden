@@ -212,6 +212,18 @@ describe('sending', () => {
     expect(new Set([a, c, d, e, f]).size).toBe(5);
   });
 
+  it('answered from memory, it says that the earlier use counted, and the next press is a new one', async () => {
+    const answers: CombatRequestAck[] = [{ ok: false, error: 'No answer from the server.', local: true }, { ok: true, eventId: 'e1', groupId: null, warning: 'Long range', repeated: true }, ok()];
+    const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);
+    const send = sendPress({ pressed: club1(), ask });
+    await send(['orc']);
+    expect(await send(['orc'])).toMatchObject({ ok: true, warning: 'Your earlier use counted. Long range.' });
+    expect(await send(['orc'])).toEqual({ ok: true, eventIds: ['e1'] });
+    const [a, b, c] = idsOf(ask);
+    expect(b).toBe(a);
+    expect(c).not.toBe(a);
+  });
+
   it('a refusal of another target does not forget the id of the one that was not answered', async () => {
     const answers: CombatRequestAck[] = [{ ok: false, error: 'No answer from the server.', local: true }, { ok: false, error: 'Out of sight' }, ok()];
     const ask = vi.fn(async (_r: CombatRequest) => answers.shift()!);

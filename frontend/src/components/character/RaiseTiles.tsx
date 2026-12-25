@@ -17,7 +17,7 @@ export function nextPicks(picked: readonly Ability[], pressed: Ability, places: 
   return [...picked, pressed].slice(-places);
 }
 
-export default function RaiseTiles({ scores, picked, places, label, onPick }: {
+export default function RaiseTiles({ scores, picked, places, label, onPick, whole = false }: {
   /** The scores without this improvement. */
   scores: Record<Ability, number>;
   picked: readonly Ability[];
@@ -26,6 +26,8 @@ export default function RaiseTiles({ scores, picked, places, label, onPick }: {
   /** Before each tile's spoken name: "Level 4". */
   label: string;
   onPick: (picked: Ability[]) => void;
+  /** A score that cannot take the whole raise is off: the level-up places every point. */
+  whole?: boolean;
 }) {
   const by = places === 1 ? 2 : 1;
   return (
@@ -33,7 +35,7 @@ export default function RaiseTiles({ scores, picked, places, label, onPick }: {
       <div role="group" aria-label={`${label}: +${by} to ${places === 1 ? 'one score' : 'two scores'}`} className="grid grid-cols-3 gap-2 @min-[29rem]:grid-cols-6">
         {ABILITIES.map((a) => {
           const on = picked.includes(a);
-          const full = scores[a] >= MAX_SCORE && !on;
+          const full = scores[a] + (whole ? by : 1) > MAX_SCORE && !on;
           return (
             <button key={a} type="button" aria-pressed={on} disabled={full} aria-label={`${label}: +${by} to ${a}`} title={full ? 'No score goes above 20.' : undefined}
               onClick={() => onPick(nextPicks(picked, a, places))}

@@ -31,9 +31,11 @@ interface SlotAddProps {
   onAdd: (slot: { level: number; spend: boolean; pool?: SlotPool }) => void;
   onClose: () => void;
   versus?: { types: readonly string[]; dice: string; on: boolean; onChange: (on: boolean) => void };
+  /** Real dice: the slot is spent on the choice, since no damage roll comes. */
+  atOnce?: boolean;
 }
 
-export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds, onAdd, onClose, versus }: SlotAddProps) {
+export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds, onAdd, onClose, versus, atOnce }: SlotAddProps) {
   const open = levels.filter((l) => mode === 'leave' || l.left > 0);
   const only = open.length === 1 ? open[0] : null;
   // On suggest one slot goes straight to the question; else the menu stands, also with one row (it has the switch).
@@ -76,13 +78,13 @@ export default function SlotAdd({ anchor, name, sheet, mode, levels, what, adds,
               const picked = levels.find((l) => (choice === 'pact' ? l.pool === 'pact' : l.pool !== 'pact' && l.level === choice))!;
               if (mode === 'ask') setSlot(picked); else add(picked, mode === 'spend');
             }} />
-          {mode === 'spend' && <p className={`mt-u12 mb-u12 px-3 text-sm text-ink-muted ${CAP}`}>The slot is spent with the damage roll.</p>}
+          {mode === 'spend' && <p className={`mt-u12 mb-u12 px-3 text-sm text-ink-muted ${CAP}`}>{atOnce ? 'The slot is spent right away.' : 'The slot is spent with the damage roll.'}</p>}
         </>
       ) : (
         <div data-autofocus role="group" aria-label={`Add ${name}`} tabIndex={-1} className="text-sm text-ink outline-none">
           <BlockStack>
             <p className="text-base/5 font-semibold text-accent-ink [text-box:trim-both_cap_alphabetic]">Spend a {slotName}?</p>
-            <AutomationHint ruleKey="slotsOnCast" stop>Adds {adds(level)} to the next damage roll, also with Keep slot. <span className="whitespace-nowrap">Spend slot uses one of {left}</span> with that roll.</AutomationHint>
+            <AutomationHint ruleKey="slotsOnCast" stop>Adds {adds(level)} to the next damage roll, also with Keep slot. <span className="whitespace-nowrap">Spend slot uses one of {left}</span> {atOnce ? 'right away' : 'with that roll'}.</AutomationHint>
             {switchRow}
           </BlockStack>
           <div className={`mt-1 ${WINDOW_ACTIONS}`}>

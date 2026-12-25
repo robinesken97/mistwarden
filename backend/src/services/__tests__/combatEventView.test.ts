@@ -138,6 +138,8 @@ describe('projectCombatEvent', () => {
     expect(others.damageQuestion).toBeUndefined();
     expect(projectCombatEvent(waiting, player({ controlsActor: true }))!.damageQuestion).toEqual({ turnId: 't7' });
     expect(projectCombatEvent(waiting, player({ controlsActor: true, knowsType: type }))!.damageQuestion).toEqual({ turnId: 't7', targetType: 'fiend' });
+    // A hidden creature's turn goes by the id their copy of the order has.
+    expect(projectCombatEvent(waiting, player({ controlsActor: true, turnTold: () => 't6' }))!.damageQuestion).toEqual({ turnId: 't6' });
     for (const sent of [others, projectCombatEvent(waiting, player({ controlsActor: true }))]) expect(JSON.stringify(sent)).not.toMatch(/8471|fiend|"hit":\{/);
   });
 

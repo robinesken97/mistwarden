@@ -16,8 +16,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => undefined,
 }));
 vi.mock('@/services/api', () => ({ api: {} }));
-vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll, onSpendHitDie }: { onRoll?: unknown; onSpendHitDie?: unknown }) => (
+vi.mock('../../sheet/Sheet', () => ({
+  default: ({ onRoll, onSpendHitDie }: { onRoll?: unknown; onSpendHitDie?: unknown }) => (
     <div>
       {onRoll ? <button type="button">Roll Stealth</button> : <span>Stealth</span>}
       {onSpendHitDie ? <button type="button">Spend hit die</button> : null}
