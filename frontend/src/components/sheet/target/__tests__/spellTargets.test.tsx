@@ -1,0 +1,390 @@
+// Added for Mistwarden on 2026-12-25.
+/** "First the spell, then the target" on the sheet's Spells tab: what each kind of spell sends, and what the sheet spends for it. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { ToastProvider } from '@/contexts/ToastContext';
+import { queryKeys } from '@/hooks/queries';
+import { queryClient } from '@/lib/queryClient';
+import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
+import { useGameStore } from '@/stores/gameStore';
+import { WITHOUT_TARGET, placeTargetArea, pressTarget, tableSeen, useTargets } from '@/stores/targetStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
+import type { Character, Token } from '@/types';
+import type { SpellSummary } from '@/types/spells';
+import Sheet from '../../Sheet';
+
+const socket = vi.hoisted(() => ({
+  requestCombat: vi.fn(async (_request: Record<string, unknown>, _quiet: boolean): Promise<object> => ({ ok: true, eventId: 'e1', groupId: 'g1' })),
+  answerDamage: vi.fn(), emitEffectEnd: vi.fn(), on: vi.fn(), off: vi.fn(),
+}));
+const campaign = vi.hoisted(() => ({ campaign: { automation: { attackDamage: 'auto' } } as object, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 3000, height: 3000 } as object | null }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, status: 'connected' }) }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => campaign }));
+vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u' } }) }));
+
+const CAMPAIGN = 'k-aim';
+const library: SpellSummary[] = [];
+function spell(name: string, level: number, range: string, more: Partial<SpellSummary> = {}, description = '', own: object = {}) {
+  const id = `aim-${name.toLowerCase().replace(/\W+/g, '-')}`;
+  library.push({
+    id, name, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, level, school: 'evocation', castingTime: '1 action', range, components: 'V, S', duration: 'Instantaneous',
+    concentration: false, ritual: false, area: null, updatedAt: '2026-01-01T00:00:00Z', ...more,
+  } as unknown as SpellSummary);
+  queryClient.setQueryData(['campaign-spell', CAMPAIGN, id], { ...library[library.length - 1], description });
+  return { name, level, prepared: true, concentration: !!more.concentration, ritual: !!more.ritual, librarySpellId: id, libraryAppliedId: id, librarySyncedAt: '2026-01-02T00:00:00Z', ...own };
+}
+const HIGHER = (text: string) => `\n\n**At Higher Levels.** ${text}`;
+// Only in the library: a feature gives it.
+spell('Hellish Rebuke', 1, '60 feet', { saveAbility: 'dexterity', damage: '2d10 fire' });
+const spells = [
+  spell('Fire Bolt', 0, '120 feet', { attackType: 'ranged', damage: '1d10 fire', higherLevel: 'cantrip:1d10' }),
+  spell('Eldritch Blast', 0, '120 feet', { attackType: 'ranged', damage: '1d10 force' }),
+  spell('Acid Splash', 0, '60 feet', { saveAbility: 'dexterity', damage: '1d6 acid' }, 'Choose one creature within range, or choose two creatures within range that are within 5 feet of each other.'),
+  spell('Bless', 1, '30 feet', { duration: 'Concentration, up to 1 minute', concentration: true }, `You bless up to three creatures of your choice within range.${HIGHER('When you cast this spell using a spell slot of 2nd level or higher, you can target one additional creature for each slot level above 1st.')}`),
+  spell('Cure Wounds', 1, 'Touch', { healing: '1d8+mod', higherLevel: '1d8' }, 'A creature you touch regains a number of hit points.'),
+  spell('Guiding Bolt', 1, '120 feet', { attackType: 'ranged', damage: '4d6 radiant', higherLevel: '1d6' }),
+  spell('Magic Missile', 1, '120 feet', { damage: '1d4+1 force', projectiles: 3, projectilesPerSlot: 1 }),
+  spell('Scorching Ray', 2, '120 feet', { attackType: 'ranged', damage: '2d6 fire', projectiles: 3, projectilesPerSlot: 1 }),
+  spell('Fireball', 3, '150 feet', { saveAbility: 'dexterity', damage: '8d6 fire', higherLevel: '1d6', area: { shape: 'sphere', sizeFt: 20 } as never }),
+  spell('Costly Bolt', 3, '60 feet', { attackType: 'ranged', damage: '6d6 fire', components: 'V, S, M (a ruby worth at least 50 gp)' }),
+  spell('Blight', 3, '30 feet', { saveAbility: 'constitution', damage: '8d8 necrotic' }, 'Necromantic energy washes over a creature of your choice.'),
+];
+queryClient.setQueryData(queryKeys.campaignSpells(CAMPAIGN), library);
+
+const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
+const full = { '1': { total: 4, expended: 0 } } as Record<string, { total: number; expended: number }>;
+const caster = (slots: object = full, more: object = {}, casting: object = {}, level = 5): Character => ({
+  id: 'c1', name: 'Ilse', gameSystem: 'FIFTH_EDITION', campaignId: CAMPAIGN,
+  data: {
+    characterName: 'Ilse', class: 'Sorcerer', level, classes: [{ name: 'Sorcerer', level }], proficiencyBonus: 3,
+    stats: { strength: score(10), dexterity: score(14), constitution: score(14), intelligence: score(10), wisdom: score(10), charisma: score(18) },
+    skills: {}, speed: 30, inventory: [], attacks: [], conditions: [], hp: { current: 30, maximum: 40, temporary: 0 }, armorClass: 13,
+    spellcasting: { ability: 'charisma', slots, spells, ...casting }, ...more,
+  },
+}) as unknown as Character;
+/** With Metamagic and the points for it. */
+const sorcerer = (...options: string[]) => caster({ '1': { total: 4, expended: 0 } , '3': { total: 2, expended: 0 } }, {
+  choices: options.map((option) => ({ feature: 'class:sorcerer:metamagic', option })), featuresAndTraits: [{ name: 'Font of Magic', description: '', pool: { max: 5, used: 0, recharge: 'long' } }],
+});
+
+const cast = vi.fn();
+const live = (over: Partial<SheetLive> = {}) => ({ slotsOnCast: 'auto', concentrationMode: 'suggest', cast, markSlot: vi.fn(), setPrepared: vi.fn(), setInnateUsed: vi.fn(), ...over }) as unknown as SheetLive;
+async function open(character = caster(), over?: Partial<SheetLive>) {
+  render(<QueryClientProvider client={queryClient}><ToastProvider><Sheet character={character} live={live(over)} onRoll={vi.fn()} /></ToastProvider></QueryClientProvider>);
+  await userEvent.click(screen.getByRole('tab', { name: /^Spells/ }));
+}
+const button = (name: string | RegExp) => screen.getByRole('button', { name });
+const row = (name: string) => within(screen.getByRole('button', { name }).closest<HTMLElement>('[data-row-item]')!);
+/** The row's Cast pressed; its text is read first where it counts. */
+const press = async (name: string) => { await userEvent.click(row(name).getByRole('button', { name: /^Cast/ })); await act(async () => { await Promise.resolve(); }); };
+const bar = () => waitFor(() => { expect(useTargets.getState().choice).not.toBeNull(); return useTargets.getState().choice!; });
+const mark = (...ids: string[]) => act(async () => { for (const id of ids) pressTarget(id); });
+const place = () => act(async () => placeTargetArea({ shape: 'sphere', anchorX: 500, anchorY: 500, angle: 0, sizeFt: 20, widthFt: null, exact: true }));
+const sent = () => socket.requestCombat.mock.calls.map(([request]) => request);
+const answer = async (name: string | RegExp) => { await userEvent.click(button(name)); };
+/** The row of the level menu. */
+const level = (name: string) => userEvent.click(screen.getByRole('menuitem', { name: new RegExp(`^${name}`) }));
+const pick = (name: RegExp) => userEvent.click(screen.queryByRole('radio', { name }) ?? screen.getByRole('switch', { name }));
+const token = (id: string, x: number, more: object = {}) => ({ id, name: id, position: { x, y: 2 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, conditions: [], ...more }) as unknown as Token;
+
+beforeEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  Object.assign(campaign, { campaign: { automation: { attackDamage: 'auto' } }, userRole: 'PLAYER', viewedMap: { id: 'm', gridSize: 50, width: 3000, height: 3000 } });
+  useGameStore.getState().clearGameState();
+  useGameStore.setState({ tokens: { pc: token('pc', 2, { characterId: 'c1' }), orc: token('orc', 5), wolf: token('wolf', 6), ally: token('ally', 3) }, tokenOrder: ['pc', 'orc', 'wolf', 'ally'] });
+  useTargets.setState({ choice: null, marks: [], area: null, picked: null, sending: false, refusal: null, result: null, last: null, drawn: null, sent: {}, aside: [] });
+  useTableChrome.setState({ targetFootSlot: null });
+});
+
+describe('a press goes to the map first', () => {
+  it('a spell attack: at the pressed creature, the slot spent once after the server took it', async () => {
+    await open();
+    await press('Guiding Bolt');
+    expect(await bar()).toMatchObject({ need: { kind: 'one' }, mode: 'normal', reachFt: { near: 120 } });
+    expect([cast.mock.calls.length, socket.requestCombat.mock.calls.length]).toEqual([0, 0]);
+    await mark('orc');
+    expect(sent()).toEqual([expect.objectContaining({ kind: 'attack', targetTokenId: 'orc', spell: expect.objectContaining({ name: 'Guiding Bolt' }) })]);
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: 1, spend: true, onServer: true, damage: undefined }));
+  });
+
+  it('a refusal and an answer that never came spend nothing, and the same press again counts once', async () => {
+    socket.requestCombat.mockResolvedValueOnce({ ok: false, error: 'You are in a form' }).mockResolvedValueOnce({ ok: false, error: 'No answer', local: true });
+    await open();
+    await press('Guiding Bolt');
+    await bar();
+    await mark('orc');
+    expect(useTargets.getState().refusal?.text).toBe('You are in a form');
+    await mark('orc');
+    expect(cast).not.toHaveBeenCalled();
+    await mark('orc');
+    expect(cast).toHaveBeenCalledTimes(1);
+    const ids = sent().map((r) => r.requestId);
+    expect(ids[2]).toBe(ids[1]);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it('pressed again the choice ends, and nothing is cast', async () => {
+    await open();
+    await press('Guiding Bolt');
+    await bar();
+    await press('Guiding Bolt');
+    expect(useTargets.getState().choice).toBeNull();
+    expect(cast).not.toHaveBeenCalled();
+  });
+
+  it('a cantrip spends no slot', async () => {
+    await open();
+    await press('Fire Bolt');
+    await bar();
+    await mark('orc');
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ slotLevel: null, spend: false }));
+  });
+
+  it('Eldritch Blast asks for each of its beams from 5th level on, one creature as often as wanted', async () => {
+    await open();
+    await press('Eldritch Blast');
+    expect((await bar()).need).toEqual({ kind: 'rays', count: 2 });
+    await mark('orc', 'orc');
+    await answer('Cast 2 of 2');
+    expect(sent().map((r) => [r.targetTokenId, r.groupId])).toEqual([['orc', undefined], ['orc', 'g1']]);
+    expect(cast).toHaveBeenCalledTimes(1);
+  });
+
+  it('Scorching Ray has a ray more with a higher slot, and the slot chosen in the bar is the one spent', async () => {
+    await open(caster({ '2': { total: 1, expended: 0 }, '3': { total: 1, expended: 0 } }));
+    await press('Scorching Ray');
+    expect((await bar()).need).toEqual({ kind: 'rays', count: 3 });
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot level' }));
+    await userEvent.click(screen.getByRole('option', { name: '3rd level' }));
+    await mark('orc', 'orc', 'wolf', 'wolf');
+    await answer('Cast 4 of 4');
+    expect(sent()).toHaveLength(4);
+    expect(cast.mock.calls.map(([request]) => request.slotLevel)).toEqual([3]);
+  });
+
+  it('a save on one creature, and Acid Splash on two', async () => {
+    await open(caster({ '3': { total: 1, expended: 0 } }));
+    await press('Blight');
+    expect((await bar()).need).toEqual({ kind: 'one' });
+    await mark('orc');
+    expect(sent()).toEqual([expect.objectContaining({ kind: 'save', targetTokenIds: ['orc'] })]);
+    await press('Acid Splash');
+    await waitFor(() => expect(useTargets.getState().choice?.need).toEqual({ kind: 'several', max: 2 }));
+  });
+
+  it('an area is placed: the request names the place and no creature', async () => {
+    await open(caster({ '3': { total: 1, expended: 0 } }));
+    await press('Fireball');
+    expect((await bar()).need).toMatchObject({ kind: 'area', area: { shape: 'sphere', sizeFt: 20 } });
+    await place();
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0]).toMatchObject({ kind: 'save', area: expect.any(Object) });
+    expect(sent()[0].targetTokenIds ?? []).toEqual([]);
+    expect(cast).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Bless, heals and touch', () => {
+  it('Bless takes three, one more with each level, and casts at the level in the bar', async () => {
+    await open(caster({ '1': { total: 4, expended: 0 }, '2': { total: 2, expended: 0 } }));
+    await press('Bless');
+    const choice = await bar();
+    expect(choice).toMatchObject({ need: { kind: 'several', max: 3 }, self: true, levels: { at: 1, of: [1, 2] } });
+    expect(choice.source.ring).toContain('ring-help');
+    expect(screen.getByText('Choose up to 3 targets on the map.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('combobox', { name: 'Slot level' }));
+    await userEvent.click(screen.getByRole('option', { name: '2nd level' }));
+    expect(screen.getByText('Choose up to 4 targets on the map.')).toBeInTheDocument();
+    await mark('pc', 'ally');
+    await answer('Cast on 2');
+    expect(sent()).toEqual([expect.objectContaining({ kind: 'effect', targetTokenIds: ['pc', 'ally'] })]);
+    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend, r.onServer])).toEqual([[2, true, true]]);
+  });
+
+  it('Cure Wounds reaches 5 feet, and the server rolls it whatever the campaign does with slots', async () => {
+    await open(caster(), { slotsOnCast: 'manual' });
+    await press('Cure Wounds');
+    expect((await bar()).reachFt).toEqual({ near: 5 });
+    await mark('ally');
+    expect(sent()).toEqual([expect.objectContaining({ kind: 'heal', targetTokenIds: ['ally'] })]);
+    expect(cast).toHaveBeenCalledWith(expect.objectContaining({ spend: false, heal: expect.objectContaining({ onServer: true }) }));
+  });
+});
+
+describe('what is asked before', () => {
+  it('a pact slot is spent at its own level', async () => {
+    await open(caster({}, {}, { pactSlots: { level: 3, total: 2, expended: 0 } }));
+    await press('Guiding Bolt');
+    expect(useTargets.getState().choice).toBeNull();
+    await level('3rd level');
+    await bar();
+    await mark('orc');
+    expect(sent()[0]).toMatchObject({ spell: { slotLevel: 3 } });
+    expect(cast.mock.calls.map(([r]) => [r.slotLevel, r.spend])).toEqual([[3, true]]);
+  });
+
+  it('concentration is asked about once, before the target', async () => {
+    await open(caster(full, { concentration: { spell: 'Hex' } }));
+    await press('Bless');
+    await waitFor(() => expect(screen.getByRole('dialog', { name: /Bless/ })).toHaveTextContent('End concentration on Hex?'));
+    expect(useTargets.getState().choice).toBeNull();
+    await answer('End it');
+    await bar();
+    await mark('ally');
+    await answer('Cast on 1');
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(cast.mock.calls[0][0].keepConcentration).toBeFalsy();
+  });
+
+  it('Careful Spell: whom to spare first, then the place', async () => {
+    await open(sorcerer('careful spell'));
+    await press('Fireball');
+    await pick(/^Careful/);
+    await level('3rd level');
+    expect((await bar()).words).toEqual({ line: 'Choose up to 4 creatures to spare.', done: 'Spare' });
+    expect(screen.queryByRole('button', { name: 'Without target' })).toBeNull();
+    await mark('ally');
+    await answer('Spare 1');
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    await waitFor(() => expect(useTargets.getState().choice?.need.kind).toBe('area'));
+    await place();
+    expect(sent()[0]).toMatchObject({ kind: 'save', casting: { metamagic: ['Careful Spell'], careful: ['ally'] } });
+    expect(cast.mock.calls.map(([r]) => [r.metamagic, r.slotLevel])).toEqual([[['Careful Spell'], 3]]);
+  });
+
+  it('Twinned Spell takes a second creature, and is not offered where the spell takes several', async () => {
+    await open(sorcerer('twinned spell'));
+    await press('Guiding Bolt');
+    await pick(/^Twinned/);
+    await level('1st level');
+    expect((await bar()).need).toEqual({ kind: 'several', max: 2 });
+    await mark('orc', 'wolf');
+    await answer('Cast on 2');
+    expect(sent().map((r) => r.targetTokenId)).toEqual(['orc', 'wolf']);
+    expect(cast.mock.calls.map(([r]) => [r.metamagic, r.spend])).toEqual([[['Twinned Spell'], true]]);
+    await press('Bless');
+    await bar();
+    expect(screen.queryByRole('radio', { name: /^Twinned/ })).toBeNull();
+  });
+
+  it('Heightened Spell names its creature first', async () => {
+    await open(sorcerer('heightened spell', 'careful spell'));
+    await press('Blight');
+    expect(screen.queryByRole('radio', { name: /^Careful/ })).toBeNull();
+    await pick(/^Heightened/);
+    await level('3rd level');
+    expect((await bar()).words?.line).toBe('Choose who has Disadvantage on the save.');
+    await mark('wolf');
+    await waitFor(() => expect(useTargets.getState().choice?.words).toBeUndefined());
+    expect([socket.requestCombat.mock.calls.length, cast.mock.calls.length]).toEqual([0, 0]);
+    await mark('wolf');
+    expect(sent()).toEqual([expect.objectContaining({ targetTokenIds: ['wolf'], casting: { metamagic: ['Heightened Spell'], heightened: 'wolf' } })]);
+  });
+
+  it('"Without target" drops what only targets give', async () => {
+    await open(sorcerer('twinned spell'));
+    await press('Guiding Bolt');
+    await pick(/^Twinned/);
+    await level('1st level');
+    await bar();
+    await answer('Without target');
+    expect(cast.mock.calls.map(([r]) => r.metamagic ?? [])).toEqual([[]]);
+  });
+
+  it('a missing costed material is asked about before, and the server is not made to ask again', async () => {
+    const materials = { asked: 'costly', rule: 'suggest', dm: false } as never;
+    await open(caster({ '3': { total: 1, expended: 0 } }), { materials });
+    await press('Costly Bolt');
+    expect(useTargets.getState().choice).toBeNull();
+    await userEvent.click(within(screen.getByRole('group', { name: 'Cast Costly Bolt' })).getByRole('button', { name: 'Cast' }));
+    await bar();
+    await mark('orc');
+    expect(sent()[0]).toMatchObject({ anyway: true });
+    expect(cast).toHaveBeenCalledTimes(1);
+  });
+
+  it('an innate spell spends its use, no slot; a save of a player\'s stays as it was, for its DC is not the sheet\'s', async () => {
+    const tiefling = caster({}, { race: 'Tiefling', featuresAndTraits: [{ name: 'Infernal Legacy' }] });
+    await open(tiefling);
+    await press('Hellish Rebuke');
+    expect(useTargets.getState()).toMatchObject({ choice: null, refusal: { text: WITHOUT_TARGET } });
+    expect(cast).toHaveBeenCalledTimes(1);
+    cleanup();
+    cast.mockClear();
+    campaign.userRole = 'GM';
+    await open(tiefling);
+    await press('Hellish Rebuke');
+    await bar();
+    await mark('orc');
+    expect(sent()[0]).toMatchObject({ kind: 'save', castFrom: 'feature', dc: 15, spell: { slotLevel: 2 } });
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(cast.mock.calls[0][0]).toMatchObject({ slotLevel: null, innate: expect.any(Object) });
+  });
+});
+
+describe('as before', () => {
+  it('"Without target" is the cast of today', async () => {
+    await open();
+    await press('Guiding Bolt');
+    await bar();
+    await answer('Without target');
+    expect(socket.requestCombat).not.toHaveBeenCalled();
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(cast.mock.calls[0][0]).toMatchObject({ slotLevel: 1, spend: true });
+    expect(cast.mock.calls[0][0].onServer).toBeUndefined();
+  });
+
+  it.each([
+    ['damage by hand', () => { campaign.campaign = { automation: { attackDamage: 'manual' } }; }],
+    ['no map', () => { campaign.viewedMap = null; }],
+    ['no token on it', () => { useGameStore.setState({ tokens: {}, tokenOrder: [] }); }],
+  ])('%s: the press casts at once', async (_what, without) => {
+    without();
+    await open();
+    await press('Guiding Bolt');
+    expect(useTargets.getState().choice).toBeNull();
+    expect(cast).toHaveBeenCalledTimes(1);
+    expect(cast.mock.calls[0][0]).toMatchObject({ slotLevel: 1 });
+    expect(useTargets.getState().refusal).toBeNull();
+  });
+
+  it('a spell no event can say is cast as before, and that is said', async () => {
+    await open();
+    await press('Magic Missile');
+    await waitFor(() => expect(cast).toHaveBeenCalledTimes(1));
+    expect(useTargets.getState()).toMatchObject({ choice: null, refusal: { text: WITHOUT_TARGET } });
+  });
+
+  it('the DM casts for a player with the sheet\'s own save DC', async () => {
+    campaign.userRole = 'GM';
+    await open(caster({ '3': { total: 1, expended: 0 } }));
+    await press('Blight');
+    await bar();
+    await mark('orc');
+    expect(sent()[0]).toMatchObject({ actorTokenId: 'pc', dc: 15 });
+    expect(cast).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('the row pressed stands out while its target is chosen', async () => {
+  await open();
+  await press('Guiding Bolt');
+  await bar();
+  expect(document.querySelectorAll('[data-aiming]')).toHaveLength(1);
+  await answer('Cancel');
+  expect(document.querySelector('[data-aiming]')).toBeNull();
+});
+
+it('a creature gone from the viewer\'s map loses its mark, and is not in the cast', async () => {
+  await open();
+  await press('Bless');
+  await bar();
+  await mark('ally', 'orc');
+  act(() => tableSeen({ mapId: 'm', there: new Set(['pc', 'ally', 'orc']), drawn: new Set(['pc', 'ally']) }));
+  await answer('Cast on 1');
+  expect(sent()[0].targetTokenIds).toEqual(['ally']);
+});

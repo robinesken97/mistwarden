@@ -4,6 +4,10 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 
 ## [Unreleased]
 
+### Added (first the spell, then the target)
+- On a map with the character's token, **Cast** on the sheet's Spells tab asks for its targets in the bar at the sheet's foot: a spell attack, each ray, a save, healing, an effect such as Bless, or the place of an area. Where a higher slot only takes more creatures, the bar holds the slot level. The slot, the components and the concentration count once, after the server has taken the cast, and a refused cast costs nothing. "Without target" casts as before.
+- The Metamagic options Careful, Empowered, Heightened and Twinned Spell are offered where the cast goes to targets. Careful and Heightened Spell ask first whom they are for.
+
 ### Added (first the attack, then the target: the bar at the foot of the sheet)
 - On a map with the character's token, a press on a weapon attack of the sheet asks for its target in a bar at the sheet's foot, with Disadvantage, Normal and Advantage and "Without target". The bar shows the result and, at a hit, asks about Divine Smite. Without a map or with damage by hand the row rolls as before.
 

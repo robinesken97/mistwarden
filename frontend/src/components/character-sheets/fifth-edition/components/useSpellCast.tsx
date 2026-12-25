@@ -500,8 +500,8 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const facts = factsAt(choice);
     const known = !slotless && sheet ? knownMetamagic(sheet).filter((o) => !metamagicProblem(o, facts)) : [];
     const need = !unaimed && known.some((o) => NEEDS_TARGETS.has(o)) ? needAt(choice) : null;
-    // Twinned Spell: only a spell that takes one creature at this level.
-    const fitting = known.filter((o) => !NEEDS_TARGETS.has(o) || (need && (o !== 'Twinned Spell' || need.kind === 'one')));
+    // Twinned Spell only where the spell takes one creature at this level, Careful Spell only where it may take more.
+    const fitting = known.filter((o) => !NEEDS_TARGETS.has(o) || (need && (o === 'Twinned Spell' ? need.kind === 'one' : o !== 'Careful Spell' || need.kind !== 'one')));
     const overchannels = !slotless && !!sheet && !overchannelProblem(sheet, { name: spell.name, level, damage: !!linked?.damage, classes: linked?.classes });
     return { level, fitting, overchannels, picked: metamagic.filter((o) => fitting.includes(o)), overchanneled: overchannel && overchannels };
   };

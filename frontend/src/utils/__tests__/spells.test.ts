@@ -122,6 +122,8 @@ describe('readTargetBase', () => {
   it('reads the count a spell starts with, and guesses none', () => {
     expect(readTargetBase('You bless up to three creatures of your choice within range.', 'creature')).toBe(3);
     expect(readTargetBase('Choose a humanoid that you can see within range.', 'humanoid')).toBe(1);
+    // Acid Splash: the most it may be.
+    expect(readTargetBase('Choose one creature within range, or choose two creatures within range that are within 5 feet of each other.', 'creature')).toBe(2);
     expect(readTargetBase('Creatures in a 20-foot cube must save.', 'humanoid')).toBeNull();
   });
 });

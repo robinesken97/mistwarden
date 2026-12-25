@@ -39,6 +39,7 @@ import { tokenDisplayName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
 import type { SheetCore } from '../model/core';
 import { riderAdds } from '../tab-sheet/fight/model';
+import { SMALL_SELECT } from '../smallSelect';
 import { Ask } from '../states/FootStrips';
 import type { SheetProps } from '../types';
 import { menuRiders } from '@/components/character-sheets/fifth-edition/components/attackParts';
@@ -160,7 +161,7 @@ const Bar: FC<BarProps & { openHit?: CombatEventSent }> = ({ props, core, openHi
                 </Button>
               )}
               {levels && (
-                <Select aria-label="Slot level" className="-ml-2 w-auto shrink-0" value={String(levels.at)} onChange={(e) => pickTargetLevel(Number(e.target.value))}>
+                <Select aria-label="Slot level" className={`-ml-2 shrink-0 ${SMALL_SELECT}`} value={String(levels.at)} onChange={(e) => pickTargetLevel(Number(e.target.value))}>
                   {levels.of.map((level) => <option key={level} value={level}>{levelName(level)}</option>)}
                 </Select>
               )}
