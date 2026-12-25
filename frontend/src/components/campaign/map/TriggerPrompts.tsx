@@ -82,14 +82,20 @@ function shareOf(outcome: AreaDamageEvent | undefined, key: string): Share | und
 /** `sending`, then `applied`; `unsure` where no answer came, so the change may have been made and is not offered again. */
 type ShareState = 'sending' | 'applied' | 'unsure';
 
-/** Applies shares, each once: a refusal says so and offers it again. Kept by the table above its cards, which go and come back with the player preview. */
-type Dealing = ReturnType<typeof useDealing>;
-function useDealing() {
-  const socket = useOptionalWebSocket()?.socket;
-  const { showToast } = useToast();
+/** What was applied. Kept by the table above its cards, which go and come back with the player preview. */
+type Dealt = ReturnType<typeof useDealt>;
+function useDealt() {
   const [states, setStates] = useState<Record<string, ShareState>>({});
   // Read before the state has rendered, so a double tap deals one hit.
   const taken = useRef(new Set<string>());
+  return { states, setStates, taken };
+}
+
+/** Applies shares, each once: a refusal says so and offers it again. */
+type Dealing = ReturnType<typeof useDealing>;
+function useDealing({ states, setStates, taken }: Dealt) {
+  const socket = useOptionalWebSocket()?.socket;
+  const { showToast } = useToast();
   const apply = async ({ key, outcome, parts }: Share): Promise<boolean> => {
     if (!socket || taken.current.has(key)) return false;
     // Nothing was sent, so nothing was made: it stays on offer.
@@ -243,14 +249,15 @@ function FiredLine({ fired }: { fired: TriggerFiredEvent }) {
   return <><Who>{fired.tokenName}</Who> enters the <What>{fired.name}</What> square.</>;
 }
 
-export function TriggerCard({ card, dealing, onClose }: { card: TriggerCardState; /** What was applied already, where it outlives the card. */ dealing?: Dealing; onClose: () => void }) {
+export function TriggerCard({ card, dealt, onClose }: { card: TriggerCardState; /** What was applied already, where it outlives the card. */ dealt?: Dealt; onClose: () => void }) {
   const socket = useOptionalWebSocket()?.socket;
   const { showToast } = useToast();
   const campaignId = useOptionalCampaign()?.campaign?.id ?? null;
   const { fired } = card;
   const outcome = card.outcomes[0] ?? null;
-  const own = useDealing();
-  const { states, apply: applyShare } = dealing ?? own;
+  const own = useDealt();
+  const dealing = useDealing(dealt ?? own);
+  const { states, apply: applyShare } = dealing;
   const spells = useCampaignSpellsQuery(campaignId, !!campaignId && !!fired.spellId);
   const spell = fired.spellId ? spells.data?.find((s) => s.id === fired.spellId) : undefined;
   const [busy, setBusy] = useState(false);
@@ -268,7 +275,7 @@ export function TriggerCard({ card, dealing, onClose }: { card: TriggerCardState
   };
 
   if (card.resolved) {
-    if (fired.attack || fired.extra || fired.fallFt || fired.conditionAlways || (!fired.dice && fired.condition)) return <TrapOutcome card={card} title={title} gone={gone} dealing={dealing ?? own} onClose={onClose} />;
+    if (fired.attack || fired.extra || fired.fallFt || fired.conditionAlways || (!fired.dice && fired.condition)) return <TrapOutcome card={card} title={title} gone={gone} dealing={dealing} onClose={onClose} />;
     // Suggest: the damage waits for the DM, dealt with its type as any typed hit is (the target's defenses act on it).
     const share = outcome && shareOf(outcome, `${fired.id}:d`);
     const toApply = share ? outcome!.amount! : null;
@@ -338,7 +345,7 @@ export function TriggerCard({ card, dealing, onClose }: { card: TriggerCardState
 export function TableTriggerPrompts() {
   const { socket } = useWebSocket();
   const [cards, setCards] = useState<TriggerCardState[]>([]);
-  const dealing = useDealing();
+  const dealtShares = useDealt();
   // While the DM looks at the map as a player none of this shows; it is all still here afterwards.
   const asPlayer = useTableChrome((s) => s.playerPreview);
   useEffect(() => {
@@ -372,7 +379,7 @@ export function TableTriggerPrompts() {
       <TableTrapNotices away={asPlayer} />
       {!asPlayer && cards.map((card) => (
         <TableNotice key={card.fired.id} data-trigger-card>
-          <TriggerCard card={card} dealing={dealing} onClose={() => setCards((list) => list.filter((c) => c.fired.id !== card.fired.id))} />
+          <TriggerCard card={card} dealt={dealtShares} onClose={() => setCards((list) => list.filter((c) => c.fired.id !== card.fired.id))} />
         </TableNotice>
       ))}
     </>
