@@ -640,7 +640,7 @@ export function TemplateForm({ campaignId, editingTemplate, onCreated, onEdited,
             onChange={(e) => setHpMaxText(e.target.value)}
             min={1}
             max={MAX_TEMPLATE_HP}
-            className={cn(NUMBER_BOX, 'w-18')}
+            className={cn(NUMBER_BOX, 'w-18 placeholder:font-bold')}
             placeholder="None"
           />
         </EditorField>
