@@ -5,7 +5,7 @@ import type { NpcStatBlock } from '@/types';
 /** Form state equivalent to opening the editor on `source` and changing nothing. */
 function formFrom(source: NpcStatBlock): CreatureFormFields {
   return {
-    ac: source.ac,
+    ac: source.ac ?? 10,
     hpMax: source.hpMax ?? 10,
     speed: source.speed,
     abilities: source.abilities,

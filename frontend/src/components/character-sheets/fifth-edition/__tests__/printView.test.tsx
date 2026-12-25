@@ -4,7 +4,7 @@
  * it to this reader. The spells are SRD 5.1 ones plus one invented "imported"
  * spell whose text the server keeps from a player.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
@@ -13,7 +13,12 @@ import type { Character } from '@/types';
 import { fifthEditionCharacter } from './fifthEditionFixture';
 import WideSheet from '@/test/wideSheet';
 import { PrintSheet } from '../print/PrintSheet';
-import { cardText, collectPrintSpells, inPages, CARD_TEXT_MAX } from '@/utils/printSpells';
+import { equipmentSection } from '../print/PrintEquipment';
+import { balanced, collectPrintSpells, columnLists, deckRows, levelCut, defaultPaper, packPages } from '@/utils/printSpells';
+import { section } from '../print/PrintPages';
+import { evenSymbols } from '../print/PrintSymbol';
+import { contrastRatio } from '@/utils/color';
+import printCss from '@/styles/print.css?raw';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
 const api = vi.hoisted(() => ({
@@ -21,6 +26,8 @@ const api = vi.hoisted(() => ({
   getCampaignSpell: vi.fn(),
   getServerConfig: vi.fn(),
   getSheetForm: vi.fn(),
+  listCampaignClasses: vi.fn(),
+  getCampaignClass: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 const characterService = vi.hoisted(() => ({ getCharacter: vi.fn() }));
@@ -35,7 +42,7 @@ const summary = (over: Partial<SpellSummary>): SpellSummary => ({
 });
 const LIBRARY = [
   summary({}),
-  summary({ id: 'shield', name: 'Shield', castingTime: '1 reaction', range: 'Self', components: 'V, S', duration: '1 round', school: 'Abjuration' }),
+  summary({ id: 'shield', name: 'Shield', castingTime: '1 reaction', range: 'Self', components: 'V, S', duration: '1 round', school: 'Abjuration', classes: ['Sorcerer', 'Wizard'] }),
   summary({ id: 'glimmer', name: 'Glimmerweave', source: 'custom:test', level: 2, school: 'Illusion', concentration: true }),
 ];
 const TEXT: Record<string, string | null> = {
@@ -93,20 +100,130 @@ describe('the spells a spellbook prints', () => {
     expect(rows.map((r) => r.name)).toEqual(['Light', 'Fire Bolt', 'Magic Missile', 'Shield', 'Homebrew Ward', 'Glimmerweave']);
   });
 
-  it('puts nine to a card page and cuts a long text at a word', () => {
-    expect(inPages(Array.from({ length: 19 }, (_, i) => i), 9).map((p) => p.length)).toEqual([9, 9, 1]);
-    const long = 'word '.repeat(400);
-    const cut = cardText(long);
-    expect(cut.cut).toBe(true);
-    expect(cut.text.length).toBeLessThanOrEqual(CARD_TEXT_MAX + 1);
-    expect(cut.text.endsWith('word…')).toBe(true);
-    expect(cardText('Short.')).toEqual({ text: 'Short.', cut: false });
-    expect(cardText('One.\n\nTwo.')).toEqual({ text: 'One.\nTwo.', cut: false });
+  /** A card's height at each width it can take. */
+  const sized = (third: number, half = third, two = half, whole = two) => ({ 2: third, 3: half, 4: two, 6: whole });
+  const laid = (heights: ReturnType<typeof sized>[], page = { used: 0, room: 0 }) => {
+    const rows = deckRows(heights, { ...page, head: 0, again: 0, gap: 12 });
+    // Every row fills the width, and the cards keep their order.
+    expect(rows.map((r) => r.widths.reduce<number>((a, b) => a + b, 0))).toEqual(rows.map(() => 6));
+    expect(rows.flatMap((r) => r.cards)).toEqual(heights.map((_, i) => i));
+    return rows;
+  };
+
+  it('fills every row with thirds, halves, two thirds and a third or one card, the long text in the wide place', () => {
+    const short = sized(100);
+    expect(laid([short, short, short, short]).map((r) => r.widths)).toEqual([[2, 2, 2], [6]]);
+    expect(laid([short]).map((r) => r.widths)).toEqual([[6]]);
+    expect(laid([sized(300, 200, 150, 100), sized(150, 100)]).map((r) => r.widths)).toEqual([[4, 2]]);
+    expect(laid([sized(150, 100), sized(300, 200, 150, 100)])[0]).toMatchObject({ widths: [2, 4], height: 150 });
+    // Two cards share a row, however unlike.
+    expect(laid([sized(900, 600, 450, 300), short])).toHaveLength(1);
+  });
+
+  it('cuts two columns of a text so that they end level', () => {
+    const cut = (left: number, right: number) => ({ left, right });
+    // Level before lower, and the first column the longer one on a tie.
+    expect(levelCut([cut(20, 80), cut(40, 60), cut(50, 50), cut(60, 40)], 10)).toBe(2);
+    expect(levelCut([cut(45, 55), cut(55, 45)], 10)).toBe(1);
+    // Nothing comes level: the nearest.
+    expect(levelCut([cut(10, 90), cut(70, 30)], 10)).toBe(1);
+    expect(levelCut([], 10)).toBe(-1);
+  });
+
+  it('never cuts a row at a page, and keeps no empty foot over 40 mm where a split avoids it', () => {
+    const long = sized(350, 250, 200, 140);
+    // 300 px left: three thirds would leave them empty, so a card over the whole width goes first.
+    expect(laid([long, long, long], { used: 700, room: 1000 })[0]!.height + 12).toBeLessThanOrEqual(300);
+    // Higher than a page beside each other: one under another, over the whole width.
+    const huge = sized(2000, 1500, 1200, 700);
+    expect(laid([huge, huge, huge], { used: 0, room: 1000 }).map((r) => r.widths)).toEqual([[6], [6], [6]]);
+    expect(laid([huge, huge], { used: 0, room: 1000 }).map((r) => r.widths)).toEqual([[6], [6]]);
+  });
+});
+
+describe('the artwork of the printed sheet', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  it('packs blocks onto pages without splitting one, and takes the frame off a block taller than a page', () => {
+    expect(packPages([50, 40, 40], [true, false, false], 100)).toEqual([{ blocks: [0, 1], framed: true }, { blocks: [2], framed: true }]);
+    expect(packPages([10, 10], [true, true], 100)).toHaveLength(2);
+    expect(packPages([10, 150, 10], [true, false, false], 100)).toEqual([{ blocks: [0], framed: true }, { blocks: [1], framed: false }, { blocks: [2], framed: true }]);
+    // A block the next page takes brings its head there, which counts against that page's room.
+    expect(packPages([60, 50, 45], [true, false, false], 100, [0, 10, 10])).toHaveLength(3);
+    // Not measured (no layout): one page to a group.
+    expect(packPages([0, 0], [true, false], 0)).toEqual([{ blocks: [0, 1], framed: true }]);
+    // The spells' part never stands on the first page, though it would fit; unmeasured there is one page.
+    expect(packPages([10, 10, 10], [true, false, false], 100, [], [false, true, false])).toEqual([{ blocks: [0], framed: true }, { blocks: [1, 2], framed: true }]);
+    expect(packPages([0, 0], [true, false], 0, [], [false, true])).toHaveLength(1);
+  });
+
+  it('stands behind every sheet page, hidden from readers, the night scene only on the first', async () => {
+    // With nothing measured a page is one flow, and the spellbook alone is no sheet page: two groups come from a tall block.
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('pp-room') ? 100 : this.dataset.measure?.startsWith('block-') ? 60 : 0; });
+    renderPage('?show=sheet');
+    await screen.findByRole('switch', { name: 'Artwork' });
+    const pages = [...document.querySelectorAll('section.print-page')];
+    const art = pages.map((page) => page.querySelector('svg.pp-art'));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(art.every((svg) => svg?.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(art.map((svg) => svg!.getAttribute('data-art-scene'))).toEqual(pages.map((_, i) => (i === 0 ? 'night' : 'hills')));
+  });
+
+  it('is on until switched off, and off leaves the same pages without it', async () => {
+    renderPage('?show=sheet');
+    const toggle = await screen.findByRole('switch', { name: 'Artwork' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(document.querySelector('.pp-art')).toBeNull());
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(document.querySelector('.print-root')).not.toHaveAttribute('data-art');
+    expect(document.querySelectorAll('section.print-page')).toHaveLength(1);
+  });
+
+  it('sets the paper and the frame from the address, Letter by default where it is the office paper', async () => {
+    expect(['en-US', 'en-CA', 'es-MX', 'de-DE', 'en-GB', 'en', ''].map(defaultPaper)).toEqual(['letter', 'letter', 'letter', 'a4', 'a4', 'a4', 'a4']);
+    renderPage('?show=sheet&paper=letter');
+    await screen.findByText('Ilsa');
+    const root = () => document.querySelector<HTMLElement>('.print-root')!;
+    expect(document.body.textContent).toContain('size: letter;');
+    expect(root().style.getPropertyValue('--pp-height')).toBe('258mm');
+    fireEvent.click(screen.getByRole('radio', { name: 'A4' }));
+    await waitFor(() => expect(root().style.getPropertyValue('--pp-height')).toBe('279mm'));
+    expect(document.body.textContent).toContain('size: A4;');
+  });
+
+  it('draws every coloured mark at 3 to 1 or more on white', () => {
+    const colours = [...printCss.matchAll(/(?:--pp-head: |\[aria-label='\w+'\]\) svg \{ color: )(#[0-9a-f]{6})/g)].map((m) => m[1]!);
+    expect(colours).toHaveLength(14); // the heads and the thirteen damage types
+    for (const colour of colours) {
+      const rgb = [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16)) as [number, number, number];
+      expect(contrastRatio(rgb, [255, 255, 255]), colour).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe('a feature the sheet holds as a pointer to the library', () => {
+  it('prints the library’s text and short line, says where there is none for this reader, and keeps the sentence where the library cannot be read', async () => {
+    const owners = ['Lamplighter', 'Snuffer', 'Ghost'];
+    api.listCampaignClasses.mockResolvedValue({ classes: owners.map((name) => ({ id: name, name, source: 'custom:test' })), subclasses: [] });
+    api.getCampaignClass.mockImplementation(async (_c: string, id: string) => {
+      if (id === 'Ghost') throw new Error('offline');
+      if (id === 'Snuffer') return { featureTexts: null, shorts: null, subclasses: [] };
+      return { featureTexts: { 'Lamp Trick': 'You light a lamp with a word. It burns for an hour.' }, shorts: { 'Lamp Trick': 'Light a lamp by word.' }, subclasses: [] };
+    });
+    const pointer = (name: string, owner: string) => ({ name, description: `See ${owner} in the class library.` });
+    const data = { featuresAndTraits: [pointer('Lamp Trick', 'Lamplighter'), pointer('Wick Trick', 'Lamplighter'), pointer('Dim Trick', 'Snuffer'), pointer('Lost Trick', 'Ghost')] };
+    const { container } = renderPage('?show=sheet', { ...fifthEditionCharacter(data), campaignId: 'c1' });
+    await screen.findByText('Light a lamp by word.');
+    const text = [...container.querySelectorAll('.pp-text')].map((p) => p.textContent).join('|');
+    expect(text).toContain('You light a lamp with a word. It burns for an hour.');
+    expect(text).toContain('Wick Trick. The library has no text for this.');
+    expect(text).toContain('Dim Trick. The DM has not shared this text.');
+    expect(text).toContain('Lost Trick. See Ghost in the class library.');
   });
 });
 
 describe('the print view', () => {
-  it('prints the sheet with what the player typed by hand, each part on its own page', async () => {
+  it('prints the sheet with what the player typed by hand, one part right under another', async () => {
     const { container } = renderPage('?show=sheet');
     expect(await screen.findByText('Ilsa')).toBeInTheDocument();
     expect(screen.getByText('Cartography')).toBeInTheDocument();
@@ -114,43 +231,162 @@ describe('the print view', () => {
     expect(screen.getByText('Arcane Recovery.')).toBeInTheDocument();
     expect(screen.getByText('Rope')).toBeInTheDocument();
     const pages = container.querySelectorAll('section.print-page');
-    expect(pages.length).toBe(2); // no biography written, so no third page
+    expect(pages.length).toBe(1); // nothing starts a page of its own (jsdom has no heights to fill one)
     pages.forEach((page) => expect(page.getAttribute('data-print-part')).toBe('sheet'));
     expect(container.querySelectorAll('.print-heading').length).toBeGreaterThan(4);
     expect(container.querySelector('[data-print-hide]')).not.toBeNull();
   });
 
-  it('prints the spellbook as cards, nine to a page, a new page for the spellbook', async () => {
-    const { container } = renderPage('?show=both&layout=cards');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
-    const spellbook = container.querySelector('section[data-print-part="spells"]')!;
-    expect(spellbook.classList.contains('print-page')).toBe(true);
-    expect(spellbook.querySelectorAll('.print-card-page').length).toBe(1);
-    const cards = spellbook.querySelectorAll('[data-spell-card]');
-    expect(cards.length).toBe(6);
-    const missile = within(cards[2] as HTMLElement);
-    expect(missile.getByText('Magic Missile')).toBeInTheDocument();
-    expect(missile.getByText('120 feet')).toBeInTheDocument();
-    expect(missile.getByText(TEXT.mm!)).toBeInTheDocument();
-    // Typed by hand: name and flags, no text and no hint.
-    const ward = within(cards[4] as HTMLElement);
-    expect(ward.getByText('Homebrew Ward')).toBeInTheDocument();
-    expect(ward.getByText('ritual')).toBeInTheDocument();
-    expect(ward.queryByText('Text available to the DM')).toBeNull();
+  it('says nothing of Spellcasting twice and repeats no bare name under Features & Traits', async () => {
+    const base = wizard();
+    renderPage('?show=sheet', { ...base, campaignId: 'c1', data: { ...(base.data as object), featuresAndTraits: [{ name: 'Spellcasting', description: 'A long rules text on casting.' }, { name: 'Bare thing' }] } });
+    expect(await screen.findByText('Bare thing')).toBeInTheDocument();
+    expect(screen.queryByText('Bare thing.')).toBeNull();
+    expect(screen.queryByText('Spellcasting.')).toBeNull();
+    expect(document.body.textContent).not.toContain('A long rules text on casting.');
+    expect(screen.queryByText('Features & Traits')).toBeNull();
   });
 
-  it('prints a text the server keeps from this reader as a hint, with name and stats', async () => {
-    renderPage('?show=spells&layout=list');
-    const entry = (await screen.findByText('Glimmerweave')).closest('[data-spell-entry]') as HTMLElement;
-    await waitFor(() => expect(within(entry).getByText('Text available to the DM')).toBeInTheDocument());
-    expect(within(entry).getByText(/2nd-level illusion/)).toBeInTheDocument();
-    expect(within(entry).getByText('concentration')).toBeInTheDocument();
-    expect(screen.getByText(TEXT.mm!)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Cantrips' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Level 2' })).toBeInTheDocument();
+  const ready = () => waitFor(() => expect(screen.getByRole('button', { name: 'Print' })).toBeEnabled());
+  const card = (name: string) => [...document.querySelectorAll<HTMLElement>('[data-spell-card]')].find((c) => c.querySelector('.pp-card-name > :last-child')!.textContent === name)!;
+
+  it('prints Spellcasting directly over the spells, a head a level and their cards, in the sheet’s own pages', async () => {
+    const { container } = renderPage('?show=both');
+    await ready();
+    expect(container.querySelector('section[data-print-part="spells"]')).toBeNull();
+    const heads = [...container.querySelectorAll('h2.pp-h')].map((h) => h.textContent!.trim());
+    expect(heads.slice(heads.indexOf('Spellcasting'))).toEqual(['Spellcasting', 'Cantrips', '1st level', '2nd level']);
+    expect(heads.filter((h) => h === 'Spellcasting')).toHaveLength(1);
+    expect(container.querySelectorAll('section.print-page [data-spell-card]')).toHaveLength(6);
+    const missile = card('Magic Missile');
+    expect(within(missile).getByText('120 feet')).toBeInTheDocument();
+    expect(within(missile).getByText(TEXT.mm!)).toBeInTheDocument();
+    // The school alone under the level's head.
+    expect(missile.querySelector('.pp-card-line')!.textContent).toBe('evocation');
+    // Typed by hand: name and marks, no text and no hint.
+    expect(within(card('Homebrew Ward')).getByRole('img', { name: 'Ritual' })).toBeInTheDocument();
+    expect(card('Homebrew Ward').querySelector('.pp-card-text')!.textContent).toBe('');
+    // Slots stand in the level heads, never in the Spellcasting block.
+    expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('[aria-label="2 1st level slots"]')).not.toBeNull();
+    expect(container.querySelector('.pp-slots')).toBeNull();
+    expect(document.body.textContent).toMatch(/Prepare \d/);
+  });
+
+  it('prints nothing as prepared: a circle to tick where the class prepares, "Always" for a spell always prepared', async () => {
+    const c = wizard();
+    const data = c.data as unknown as FifthEditionCharacterData;
+    data.spellcasting!.spells!.push({ name: 'Detect Magic', level: 1, prepared: false, alwaysPrepared: true, ritual: true, concentration: true });
+    renderPage('?show=spells', { ...c, campaignId: 'c1' });
+    await ready();
+    const tick = (name: string) => card(name).querySelector('.pp-tick')?.querySelector('i') ? 'circle' : card(name).querySelector('.pp-tick')?.textContent ?? null;
+    // Magic Missile is prepared in the app, Shield is not: the same empty circle. Cantrips have none.
+    expect(['Magic Missile', 'Shield', 'Detect Magic', 'Fire Bolt', 'Light'].map(tick)).toEqual(['circle', 'circle', 'Always', null, null]);
+    expect(document.querySelector('.pp-circles i[data-on]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Prepared \d|\d \/ \d/);
+    expect(screen.getByText('Prepared', { exact: false, selector: '.pp-marks span' })).toBeInTheDocument();
+  });
+
+  it('gives a class that knows its spells no circle, and a level with slots but no spell its head, pact slots apart', async () => {
+    const warlock = fifthEditionCharacter({
+      characterName: 'Vex', class: 'Warlock', level: 5, classes: [{ name: 'Warlock', level: 5 }],
+      spellcasting: {
+        class: 'Warlock', ability: 'Charisma', slots: { 1: { total: 2, expended: 2 } }, pactSlots: { level: 3, total: 2, expended: 0 },
+        spells: [{ name: 'Hex Ward', level: 1, prepared: true, ritual: false, concentration: false }],
+      },
+    });
+    const { container } = renderPage('?show=spells', { ...warlock, campaignId: null });
+    await ready();
+    expect(container.querySelector('.pp-tick')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Prepare/);
+    const third = screen.getByRole('heading', { name: /3rd level/ });
+    expect(third.querySelector('.pp-pact [aria-label="2 pact slots"]')).not.toBeNull();
+    // The head alone, side by side with the other levels that hold nothing: no sentence under it.
+    expect(third.parentElement).toHaveClass('pp-bare');
+    expect(document.body.textContent).not.toContain('Slots for spells');
+    expect(screen.getByRole('heading', { name: /1st level/ }).querySelector('.pp-pact')).toBeNull();
+  });
+
+  it('says on every card what it is cast with, once the spells have more than one source', async () => {
+    const two = fifthEditionCharacter({
+      characterName: 'Teck', class: 'Cleric', level: 8, classes: [{ name: 'Cleric', level: 5 }, { name: 'Wizard', level: 3 }],
+      spellcasting: {
+        class: 'Cleric', ability: 'Wisdom', slots: { 1: { total: 4, expended: 0 } },
+        spells: [
+          { name: 'Zeal', level: 1, class: 'Cleric', prepared: false, ritual: false, concentration: false },
+          { name: 'Aura Sight', level: 1, class: 'Wizard', prepared: false, ritual: false, concentration: false },
+        ],
+      },
+    });
+    const data = two.data as unknown as FifthEditionCharacterData;
+    data.stats = { ...data.stats, wisdom: { score: 16, modifier: 3 }, intelligence: { score: 14, modifier: 2 } };
+    renderPage('?show=spells', { ...two, campaignId: null });
+    await ready();
+    const line = (name: string) => card(name).querySelector('.pp-card-cast')!.textContent;
+    expect(line('Zeal')).toContain('Cleric');
+    expect(line('Zeal')).toContain('WIS');
+    expect(line('Aura Sight')).toContain('INT');
+    // One list a level, by name.
+    expect([...document.querySelectorAll('.pp-card-name')].map((n) => n.textContent)).toEqual(['Aura Sight', 'Zeal']);
+  });
+
+  it('gives a feat’s spell its own ability, DC and source, and leaves the line off a single source', async () => {
+    const c = wizard();
+    const data = c.data as unknown as FifthEditionCharacterData;
+    data.stats = { ...data.stats, charisma: { score: 18, modifier: 4 } };
+    data.spellcasting!.spells!.push({ name: 'Feather Fall', level: 1, prepared: true, ritual: false, concentration: false, ability: 'cha', fromChoice: { feature: 'feat:magic initiate:magic initiate', option: '' } });
+    renderPage('?show=spells', { ...c, campaignId: 'c1' });
+    await ready();
+    const feat = card('Feather Fall');
+    expect(feat.querySelector('.pp-card-cast')!.textContent).toContain('Magic Initiate');
+    expect(feat.querySelector('.pp-card-cast')!.textContent).toContain('CHA');
+    expect(feat.querySelector('.pp-tick')).toBeNull();
+    expect(card('Shield').querySelector('.pp-card-cast')!.textContent).toContain('INT');
+  });
+
+  it('names the feat of a feat’s spell, though one of two classes has it on its list', async () => {
+    const c = wizard();
+    const data = c.data as unknown as FifthEditionCharacterData;
+    data.classes = [{ name: 'Cleric', level: 3 }, { name: 'Wizard', level: 3 }];
+    data.spellcasting!.spells = [{ name: 'Shield', level: 1, prepared: true, ritual: false, concentration: false, librarySpellId: 'shield', ability: 'cha', fromChoice: { feature: 'feat:magic initiate:magic initiate', option: '' } }];
+    renderPage('?show=spells', { ...c, campaignId: 'c1' });
+    await ready();
+    expect(card('Shield').querySelector('.pp-card-cast')!.textContent).toContain('Magic Initiate');
+    expect(card('Shield').querySelector('.pp-card-cast')!.textContent).not.toContain('Wizard');
+    expect(card('Shield').querySelector('.pp-tick')).toBeNull();
+  });
+
+  it('leaves the casting line off where one class casts everything', async () => {
+    renderPage('?show=spells', { ...wizard(), campaignId: null });
+    await ready();
+    expect(document.querySelector('.pp-card-cast')).toBeNull();
+  });
+
+  it('prints a spell a feature gives without a slot, with its source and uses', async () => {
+    const c = fifthEditionCharacter({
+      characterName: 'Mira', class: 'Wizard', level: 5, classes: [{ name: 'Wizard', level: 5 }], race: 'Tiefling',
+      featuresAndTraits: [{ name: 'Infernal Legacy', source: 'Tiefling', level: 1, description: '', origin: { kind: 'species', owner: 'Tiefling' } }],
+      spellcasting: { class: 'Wizard', ability: 'Intelligence', slots: {}, spells: [] },
+    });
+    renderPage('?show=spells', { ...c, campaignId: null });
+    await ready();
+    expect(card('Hellish Rebuke').querySelector('.pp-card-cast')!.textContent).toContain('Infernal Legacy');
+    expect(card('Hellish Rebuke').querySelector('[aria-label="1 uses"]')).not.toBeNull();
+    expect(card('Hellish Rebuke').querySelector('.pp-tick')).toBeNull();
+  });
+
+  it('prints a text the server keeps from this reader as a hint, with name and stats, and marks in bold', async () => {
+    TEXT.shield = 'A barrier. **At Higher Levels.** It holds longer.';
+    renderPage('?show=spells');
+    await ready();
+    expect(within(card('Glimmerweave')).getByText('Text available to the DM')).toBeInTheDocument();
+    expect(card('Glimmerweave').querySelector('.pp-card-line')!.textContent).toBe('illusion');
+    expect(within(card('Glimmerweave')).getByRole('img', { name: 'Concentration' })).toBeInTheDocument();
+    expect(within(card('Shield')).getByText('At Higher Levels.').tagName).toBe('STRONG');
+    expect(document.body.textContent).not.toContain('**');
     // Read through the campaign's spell endpoints, once per linked spell.
     expect(api.getCampaignSpell.mock.calls.map((c) => c[1]).sort()).toEqual(['glimmer', 'mm', 'shield']);
     expect(api.getCampaignSpell.mock.calls.every((c) => c[0] === 'c1')).toBe(true);
+    expect(document.querySelector('section[data-print-part="spells"] .pp-title')).toHaveTextContent('Spellbook of Ilsa');
   });
 
   it('prints the worked-out attacks after the stored ones, with the numbers the sheet shows', async () => {
@@ -173,21 +409,18 @@ describe('the print view', () => {
     expect([...rows].map((row) => row.querySelector('.pp-facts')?.getAttribute('aria-label'))).toEqual([undefined, 'Finesse, Light', 'Finesse, Light, Thrown', 'Bonus action', undefined]);
   });
 
-  it('keeps a damage typed as words as it stands, and lets a long list of conditions break', async () => {
+  it('keeps a damage typed as words as it stands, and leaves the conditions of the moment off paper', async () => {
     const hero = fifthEditionCharacter({
-      characterName: 'Brann', conditions: ['Blinded', 'Charmed', 'Deafened'], inventory: [],
+      characterName: 'Brann', conditions: ['Blinded', 'Charmed'], inventory: [],
       attacks: [{ name: 'Oar', attackBonus: 2, damageRoll: '1d8 (1d10 two-handed)', damageType: 'bludgeoning' }],
     });
     renderPage('?show=sheet', { ...hero, campaignId: null });
     expect(await screen.findByText('1d8 (1d10 two-handed) bludgeoning')).toBeInTheDocument();
-    // The space stands between the names, not inside one that keeps its line.
-    const names = [...document.querySelectorAll('.pp-one')].filter((n) => /Blinded|Charmed|Deafened/.test(n.textContent!));
-    expect(names.map((n) => n.textContent)).toEqual(['Blinded,', 'Charmed,', 'Deafened']);
-    expect(names[1].previousSibling?.textContent).toBe(' ');
+    expect(document.body.textContent).not.toMatch(/Blinded|Charmed|Conditions/);
   });
 
   it('prints a character outside any campaign from the sheet alone', async () => {
-    renderPage('?show=spells&layout=list', { ...wizard(), campaignId: null });
+    renderPage('?show=spells', { ...wizard(), campaignId: null });
     expect(await screen.findByText('Magic Missile')).toBeInTheDocument();
     expect(api.listCampaignSpells).not.toHaveBeenCalled();
     expect(api.getCampaignSpell).not.toHaveBeenCalled();
@@ -250,8 +483,9 @@ describe('the print view’s Form PDF', () => {
     const data = c.data as Record<string, unknown>;
     const stats = { ...(data.stats as object), intelligence: stat(18), wisdom: stat(16) };
     const { container, rerender } = render(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 3 }, { name: 'Cleric', level: 3 }] } as never }} />);
-    expect(container).toHaveTextContent('Wizard Ability INT Save DC 15 Attack +7');
-    expect(container).toHaveTextContent('Cleric Ability WIS Save DC 14 Attack +6');
+    // With no spells printed the slots stand here, once over both classes.
+    expect(container).toHaveTextContent(/Slots 1st Wizard INT Save DC 15 Attack \+7 Prepare 7/);
+    expect(container).toHaveTextContent('Cleric WIS Save DC 14 Attack +6 Prepare 6');
     rerender(<PrintSheet character={{ ...c, data: { ...data, stats, level: 6, proficiencyBonus: 3, classes: [{ name: 'Wizard', level: 6 }] } as never }} />);
     expect(container.textContent!.match(/Save DC/g)).toHaveLength(1);
   });
@@ -274,5 +508,171 @@ describe('the print view’s Form PDF', () => {
     const { container } = render(<PrintSheet character={{ ...c, data: { ...c.data, skills: { arcana: { proficient: true, expertise: true }, history: { proficient: true } } } as never }} />);
     const row = (name: string) => [...container.querySelectorAll('.pp-checklist li')].find((li) => li.textContent!.startsWith(name))!;
     expect(['Arcana', 'History', 'Stealth'].map((name) => [row(name).querySelector('.pp-mark i')!.getAttribute('data-on'), row(name).hasAttribute('data-trained')])).toEqual([['expert', true], ['on', true], [null, false]]);
+  });
+});
+
+describe('page one of the printed sheet', () => {
+  const printed = (over: Partial<FifthEditionCharacterData>) =>
+    render(<PrintSheet character={fifthEditionCharacter({ class: 'Fighter', level: 5, conditions: ['Blinded'], ...over })} derived={[]} linked={[]} art={false} paper="a4" />).container;
+  const rows = (container: HTMLElement) => Object.fromEntries([...container.querySelectorAll('.pp-feats li')].map((li) => [li.querySelector('.pp-feat-name')!.textContent, li.querySelector('.pp-field')!]));
+
+  it('gives every feature a row, with its field where there is something to fill in', () => {
+    const container = printed({
+      featuresAndTraits: [
+        { name: 'Ember Breath', description: '', uses: { max: 3, used: 2, recharge: 'short' } },
+        { name: 'Mending Well', description: '', pool: { max: 25, used: 5, recharge: 'long' } },
+        { name: 'Foreseen Rolls', description: '', foretold: { count: 2 } },
+        { name: 'Grand Foresight', description: '', foretold: { count: 3 } },
+        { name: 'Night Manners', description: 'You have advantage on saves against coughs. The longer rule stands on the later page.' },
+      ],
+    });
+    const field = rows(container);
+    // Empty on paper, whatever is spent today.
+    expect(field['Ember Breath']!.querySelectorAll('.pp-circles i')).toHaveLength(3);
+    expect(field['Ember Breath']).toHaveTextContent('short');
+    expect(field['Mending Well']).toHaveTextContent('of 25');
+    expect(field['Mending Well']!.querySelector('.pp-write')).not.toBeNull();
+    expect(field['Foreseen Rolls']!.querySelectorAll('.pp-write')).toHaveLength(2);
+    expect(field['Grand Foresight']!.querySelectorAll('.pp-write')).toHaveLength(3);
+    expect(field['Night Manners']).toBeEmptyDOMElement();
+    expect(field['Night Manners']!.nextElementSibling).toHaveTextContent('You have advantage on saves against coughs.');
+    // What page one says whole is not said again; what has a text is.
+    const later = [...container.querySelectorAll('.pp-text')].map((p) => p.textContent).filter(Boolean);
+    expect(later).toEqual([expect.stringContaining('Night Manners')]);
+  });
+
+  it('gives the uses the app counts nowhere their circle, Mystic Arcanum its levels and Ki its save DC', () => {
+    const field = rows(printed({
+      class: 'Warlock',
+      level: 13,
+      classes: [{ name: 'Warlock', level: 13 }],
+      proficiencyBonus: 5,
+      stats: { wisdom: { score: 16, modifier: 3 } } as FifthEditionCharacterData['stats'],
+      featuresAndTraits: ['Stroke of Luck', 'Divine Intervention', 'Mystic Arcanum', 'Ki'].map((name) => ({ name, description: '' })),
+    }));
+    expect(field['Stroke of Luck']!.querySelectorAll('.pp-circles i')).toHaveLength(1);
+    expect(field['Stroke of Luck']).toHaveTextContent('short');
+    expect(field['Divine Intervention']).toHaveTextContent('7 days');
+    expect(field['Mystic Arcanum']!.textContent).toMatch(/^6th .*7th /);
+    expect(field['Mystic Arcanum']).not.toHaveTextContent('8th');
+    expect(field['Ki']).toHaveTextContent('DC 16');
+  });
+
+  it('says short for uses a class level gives back in a short rest', () => {
+    const bard = (level: number) => rows(printed({
+      class: 'Bard',
+      level,
+      classes: [{ name: 'Bard', level }],
+      featuresAndTraits: [{ name: 'Bardic Inspiration', description: '', uses: { max: 4, used: 0, recharge: 'long' } }],
+    }))['Bardic Inspiration']!.textContent;
+    // Font of Inspiration, from level 5.
+    expect(bard(4)).toContain('long');
+    expect(bard(5)).toContain('short');
+  });
+
+  it('gives each class its own hit die and as many circles as it has levels', () => {
+    const container = printed({
+      class: 'Paladin',
+      level: 12,
+      classes: [{ name: 'Paladin', level: 7 }, { name: 'Sorcerer', level: 5 }],
+      hitDice: [{ die: 'd10', maximum: 7, remaining: 7, class: 'Paladin' }, { die: 'd6', maximum: 5, remaining: 5, class: 'Sorcerer' }],
+    });
+    expect(container.querySelector('[aria-label="7 hit dice"]')!.parentElement).toHaveTextContent(/d10.*Paladin/);
+    expect(container.querySelector('[aria-label="5 hit dice"]')!.parentElement).toHaveTextContent(/d6.*Sorcerer/);
+    // The head line: each class a part of its own, with its symbol; a class without one gets the general one.
+    const parts = [...container.querySelectorAll('.pp-subtitle .pp-parts > span')].filter((part) => /Paladin|Sorcerer/.test(part.textContent!));
+    expect(parts.map((part) => part.textContent!.trim())).toEqual(['Paladin 7', 'Sorcerer 5']);
+    expect(parts.map((part) => part.querySelectorAll('img, svg').length)).toEqual([1, 1]);
+  });
+
+  it('puts race, class and the rest on one line and leaves fields to write into', () => {
+    const container = printed({ race: 'Human', background: 'Acolyte', alignment: 'Neutral', playerName: 'Sam', experiencePoints: 6500, hp: { current: 12, maximum: 44, temporary: 5 }, hitDice: [{ die: 'd10', maximum: 5, remaining: 1, class: 'Fighter' }] });
+    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].map((part) => part.textContent!.trim())).toEqual(['Level 5', 'Human', 'Fighter', 'Acolyte', 'Neutral', 'XP 6500']);
+    expect(container.querySelector('.pp-title .pp-player')).toHaveTextContent(/^Sam$/);
+    expect([...container.querySelectorAll('.pp-subtitle .pp-parts > span')].slice(1, 4).map((part) => part.querySelectorAll('img, svg').length)).toEqual([1, 1, 1]);
+    const tiles = [...container.querySelectorAll('.pp-tile')];
+    expect(tiles.find((t) => t.textContent!.startsWith('Hit Points'))).toHaveTextContent(/^Hit Pointsof 44Temp$/);
+    expect(container.querySelector('[aria-label="5 hit dice"]')!.children).toHaveLength(5);
+    expect(container.querySelector('[aria-label="6 levels of exhaustion"]')!.children).toHaveLength(6);
+    expect(container.querySelector('[aria-label="1 inspiration"]')).not.toBeNull();
+    expect(container.textContent).not.toContain('Blinded');
+  });
+});
+
+describe('the printed equipment', () => {
+  it('sorts the carried things into groups and counts what is attuned', () => {
+    const character = { ...wizard(), data: { treasure: 'A silver locket.', inventory: [
+      { name: 'Longsword', kind: 'weapon', equipped: true },
+      { name: 'Ring of Jumping', kind: 'ring', attuned: true },
+      { name: 'Potion of Healing', quantity: 6 },
+      { name: 'Rope' },
+      { name: 'Gold bar', kind: 'trade' },
+    ] } } as unknown as Character;
+    const text = render(<>{equipmentSection(character, undefined).blocks}</>).container.textContent!;
+    const order = ['Attuned 1 / 3', 'Worn and held', 'Longsword', 'Ring of Jumping', 'Potions and scrolls', 'x 6', 'Gear', 'Rope', 'Treasure', 'Gold bar', 'A silver locket.'];
+    expect([...order].sort((a, b) => text.indexOf(a) - text.indexOf(b))).toEqual(order);
+    expect(order.filter((part) => !text.includes(part))).toEqual([]);
+    expect(text).not.toContain('x 1');
+  });
+
+  it('centres a treasure of one line and frames a longer one', () => {
+    const printed = (treasure: string) => render(<>{equipmentSection({ ...wizard(), data: { treasure } } as unknown as Character, undefined).blocks}</>).container;
+    expect(printed('A silver locket.').querySelector('p.pp-center')).toHaveTextContent('A silver locket.');
+    expect(printed(`A locket.\n\nA map.`).querySelectorAll('.pp-box')).toHaveLength(2);
+  });
+});
+
+describe('a sheet of many classes', () => {
+  it('groups the hit dice by die size and sets the casting classes in a table', async () => {
+    const classes = [['Fighter', 10], ['Cleric', 8], ['Wizard', 6], ['Sorcerer', 6]] as const;
+    const base = wizard();
+    renderPage('', { ...base, data: { ...(base.data as object), class: 'Fighter / Cleric / Wizard / Sorcerer', classes: classes.map(([name]) => ({ name, level: 1 })),
+      hitDice: classes.map(([name, die]) => ({ die: `d${die}`, maximum: 1, remaining: 1, class: name })), spellcasting: { ...(base.data as { spellcasting: object }).spellcasting, class: 'Cleric' } } });
+    await waitFor(() => expect(document.querySelectorAll('.pp-casting tbody tr').length).toBeGreaterThan(0));
+    const rows = [...document.querySelector('.pp-casting')!.querySelectorAll('tbody tr')].map((row) => row.firstElementChild!.textContent);
+    expect([...new Set(rows)].sort()).toEqual(['Cleric', 'Sorcerer', 'Wizard']);
+    // d10, d8 and the two d6 together.
+    const circles = [...document.querySelectorAll('[aria-label$=" hit dice"]')].map((c) => c.childElementCount);
+    expect([...new Set(circles)].sort()).toEqual([1, 2]);
+  });
+});
+
+describe('the symbols of the printed pages', () => {
+  it('sets each view box round its ink, so that they look one size', () => {
+    const host = document.createElement('div');
+    host.innerHTML = '<span class="pp-ico"><svg viewBox="0 0 24 24"></svg></span>';
+    const svg = host.querySelector('svg')!;
+    Object.assign(svg, { getBBox: () => ({ x: 6, y: 8, width: 9, height: 4 }) });
+    Object.defineProperty(svg, 'viewBox', { value: { baseVal: { width: 24 } } });
+    evenSymbols(host);
+    expect(svg.getAttribute('viewBox')).toBe('5.5 5 10 10');
+  });
+});
+
+describe('a group on the printed pages', () => {
+  it('keeps its head with two rows and says "continued" over the rows a next page takes', () => {
+    const made = section('gear', 'Equipment', ['Rope', 'Torch', 'Flint', false]);
+    expect(made.blocks).toHaveLength(2);
+    const first = render(<>{made.blocks[0]}</>).container;
+    expect(first.textContent).toBe('EquipmentRopeTorch');
+    expect(made.heads.has(made.blocks[0])).toBe(false);
+    expect(render(<>{made.heads.get(made.blocks[1])}</>).container.textContent).toBe('Equipment continued');
+    expect(section('none', 'Equipment', []).blocks).toEqual([]);
+  });
+
+  it('sets page one’s class features and feats in two level columns, cut only where the page is full', () => {
+    const list = (...heights: number[]) => ({ heights, head: 10, again: 10 });
+    const room = { used: 0, room: 100, tail: 0, firstPage: true };
+    expect(balanced([20, 20, 30, 10])).toEqual({ cut: 2, height: 40 });
+    // The left column is the longer one.
+    expect(balanced([10, 10, 10])).toEqual({ cut: 2, height: 20 });
+    expect(balanced([])).toEqual({ cut: 0, height: 0 });
+    // Both fit: one chunk each, class features first.
+    expect(columnLists([list(20, 20), list(20, 20)], room).map((c) => [c.list, c.from, c.to, c.breaks])).toEqual([[0, 0, 2, false], [1, 0, 2, false]]);
+    // The feats would leave page one behind the long class list: they come first.
+    expect(columnLists([list(20, 20, 20, 20, 20, 20, 20, 20, 20, 20), list(20, 20)], room).map((c) => [c.list, c.from, c.to, c.breaks])).toEqual([[1, 0, 2, false], [0, 0, 6, false], [0, 6, 10, true]]);
+    // Not two entries behind what stands on the page: the list starts the next one, never one entry alone behind a break.
+    expect(columnLists([list(30, 30, 30, 30, 30)], { ...room, used: 80, firstPage: false }).map((c) => [c.from, c.to, c.breaks])).toEqual([[0, 5, true]]);
+    expect(columnLists([list(40, 40, 40, 40, 40)], room).map((c) => [c.from, c.to])).toEqual([[0, 3], [3, 5]]);
   });
 });

@@ -100,10 +100,12 @@ async function place(
   seen.add(key);
 
   const fields = { ...withSpellMechanics(row.spell), area: spellAreaJson(row.spell.area) };
+  // A spell on no class's list is offered to none: said, as the file may only have lost the line.
+  const read = row.spell.classes?.length ? row.warnings : [...row.warnings, 'No classes: the spell is on no class\'s list'];
   // Said, not guessed in silence: a null saveEffect halves (combatEvents.ts spellSaveEffect). Not for a kept row, which may say it.
   const warnings = fields.saveAbility && fields.damage && !fields.saveEffect
-    ? [...row.warnings, "What a passed save does to the damage was not read: it halves it unless the spell's entry says otherwise"]
-    : row.warnings;
+    ? [...read, "What a passed save does to the damage was not read: it halves it unless the spell's entry says otherwise"]
+    : read;
   const stored = byName.get(key);
   if (stored) {
     // Left alone when nothing changed, so its updatedAt says when the library last did.
