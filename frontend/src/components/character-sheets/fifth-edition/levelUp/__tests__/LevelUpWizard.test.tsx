@@ -11,6 +11,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { ClassDetail, ClassListRow } from '@/types/classes';
+import type { FeatRow } from '@/types/characterOptions';
 import minimal from '../../../__tests__/storedSheets/minimal/5e.json';
 import LevelUpWizard from '../LevelUpWizard';
 import { chooseOption, optionLabels } from '@/test/select';
@@ -22,6 +23,7 @@ const api = vi.hoisted(() => ({
   updateCharacter: vi.fn(),
   listFeatureMappings: vi.fn(),
   listCampaignSpells: vi.fn(),
+  listCampaignCharacterOptions: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ default: api, api }));
 // The viewer's place in the campaign: the DM is not bound by the table's level-up rules (the server lets the DM through).
@@ -68,6 +70,7 @@ beforeEach(() => {
   viewerRole = null;
   api.listFeatureMappings.mockResolvedValue([]);
   api.listCampaignSpells.mockResolvedValue([]);
+  api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: [] });
   api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER], subclasses: [] });
   api.getCampaignClass.mockResolvedValue(detail(FIGHTER, { 'Action Surge': 'Starting at 2nd level, you can push yourself beyond your normal limits for a moment.' }));
 });
@@ -433,5 +436,98 @@ describe('the level-up under the table rules', () => {
       await waitFor(() => expect(next).toBeEnabled());
       expect(screen.getByText('SRD 5.1 asks for these; this campaign ignores them.')).toBeInTheDocument();
     });
+  });
+});
+
+// Mistwarden, 2026-12-25: the level-up takes a library feat with what it gives, through the builder's picker.
+describe('a feat of the library at level-up', () => {
+  const featRow = (name: string, data: FeatRow['data'], description = 'Made-up feat text.'): FeatRow =>
+    ({ id: `f-${name}`, name, source: 'custom:test', gameSystem: 'FIFTH_EDITION', campaignId: null, updatedAt: '2026-01-01T00:00:00.000Z', description, data, featureTexts: {} }) as FeatRow;
+  const FEATS = [
+    featRow('Test Drill', { uses: { max: 3, recharge: 'long' }, abilityBonus: { value: 1, from: ['strength'] } }),
+    featRow('Test Nerves', { abilityBonus: { value: 1, from: ['constitution', 'wisdom'] } }),
+    featRow('Test Study', { prerequisite: 'Strength 13 or higher' }),
+  ];
+  const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
+  const stats = (strength: number) => ({ stats: { strength: score(strength), dexterity: score(10), constitution: score(20), intelligence: score(10), wisdom: score(10), charisma: score(10) } });
+
+  async function toFeats(data: Partial<FifthEditionCharacterData> = stats(12)) {
+    const fighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [fighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(fighter, {}));
+    api.listCampaignCharacterOptions.mockResolvedValue({ species: [], backgrounds: [], feats: FEATS });
+    const c = character({ level: 3, classes: [{ name: 'Fighter', level: 3 }], ...data });
+    api.getCharacter.mockResolvedValue({ character: c });
+    api.updateCharacter.mockImplementation(async (_id: string, body: { data: unknown }) => ({ character: { ...c, data: body.data } }));
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Ability scores or feat');
+    fireEvent.click(screen.getByRole('radio', { name: 'A feat instead' }));
+  }
+  const pick = async (name: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat…' }));
+    fireEvent.click(await screen.findByRole('button', { name: `Add ${name}` }));
+  };
+  const save = async () => {
+    await nextUntil('Summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 4' }));
+    await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
+    return (api.updateCharacter.mock.calls[0] as [string, { data: FifthEditionCharacterData }])[1].data;
+  };
+  const featureNamed = (data: FifthEditionCharacterData, name: string) =>
+    (data.featuresAndTraits as Array<{ name: string; description?: string; uses?: unknown }>).find((f) => f.name === name);
+
+  it('gives its uses and its ability point', async () => {
+    await toFeats();
+    await pick('Test Drill');
+    const saved = await save();
+    expect(saved.stats.strength).toEqual({ score: 13, modifier: 1 });
+    expect(featureNamed(saved, 'Test Drill')).toMatchObject({ uses: { max: 3, used: 0, recharge: 'long' }, description: 'See Test Drill in the character options.' });
+  });
+
+  it('holds Next until the ability is chosen, and never goes above 20', async () => {
+    await toFeats();
+    await pick('Test Nerves');
+    expect(screen.getByRole('button', { name: /^Next/ })).toBeDisabled();
+    chooseOption(screen.getByLabelText('Ability the feat raises'), 'constitution');
+    const saved = await save();
+    expect(saved.stats.constitution.score).toBe(20);
+    expect(saved.stats.wisdom.score).toBe(10);
+  });
+
+  it('warns of a prerequisite not met and lets it be chosen all the same', async () => {
+    await toFeats();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat…' }));
+    expect(await screen.findByText('Not met')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Test Study' }));
+    expect(featureNamed(await save(), 'Test Study')).toBeDefined();
+  });
+
+  it('marks a feat the sheet has already, whose text does not allow it again', async () => {
+    await toFeats({ ...stats(13), featuresAndTraits: [{ name: 'Test Study', description: 'Made-up feat text.' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a feat…' }));
+    expect(await screen.findByText('Taken already')).toBeInTheDocument();
+    expect(screen.queryByText('Not met')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Add Test Study' })).toBeDisabled();
+  });
+
+  it('takes a feat of one\'s own by name and text', async () => {
+    await toFeats();
+    fireEvent.click(screen.getByRole('button', { name: 'Own feat' }));
+    fireEvent.change(screen.getByLabelText('Feat name'), { target: { value: ' Test Habit ' } });
+    fireEvent.change(screen.getByLabelText('What it does (optional)'), { target: { value: 'Made up.' } });
+    const saved = await save();
+    expect(featureNamed(saved, 'Test Habit')).toMatchObject({ description: 'Made up.' });
+    expect(saved.stats.strength.score).toBe(12);
+  });
+
+  it('asks for the choices of the feat where the feat is taken', async () => {
+    api.listFeatureMappings.mockResolvedValue([{ kind: 'feat', owner: 'test study', name: 'test study', mapping: { grants: [{ what: 'skill', pick: { count: 1 } }] } }]);
+    await toFeats(stats(13));
+    await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
+    await pick('Test Study');
+    fireEvent.click(await screen.findByRole('button', { name: 'Stealth' }));
+    const saved = await save();
+    expect(saved.skills?.stealth?.proficient).toBe(true);
   });
 });

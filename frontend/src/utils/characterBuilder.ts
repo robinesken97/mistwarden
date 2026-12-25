@@ -309,7 +309,7 @@ function textFor(row: { name: string; source: string; featureTexts: Record<strin
 }
 
 /** A feat as the sheet's feature: a library feat's text (by textFor's rule) and uses, or the player's own text. */
-function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
+export function feat(chosen: BuilderFeat, rows: FeatRow[] | undefined) {
   const row = chosen.id ? rows?.find((f) => f.id === chosen.id) : undefined;
   return {
     name: chosen.name.trim(),
@@ -419,7 +419,12 @@ const PREVIEW_STARTER = {
 
 /** The proficiency and expertise choices the chosen species, class, subclass, background and feats offer, with the picks made (`state.grantPicks`). */
 export function grantOffersForBuild(state: BuilderState, ctx: BuildContext): GrantOffer[] {
-  try { return build(PREVIEW_STARTER, state, ctx).offers; } catch { return []; }
+  return previewBuild(state, ctx).offers;
+}
+
+/** The sheet the choices make so far, on a blank of the builder's own, with the offers. */
+export function previewBuild(state: BuilderState, ctx: BuildContext): { sheet?: FifthEditionCharacterData; offers: GrantOffer[] } {
+  try { return build(PREVIEW_STARTER, state, ctx); } catch { return { offers: [] }; }
 }
 
 function build(starter: FifthEditionCharacterData, state: BuilderState, ctx: BuildContext): { sheet: FifthEditionCharacterData; offers: GrantOffer[] } {

@@ -11,6 +11,8 @@ import { cn } from '@/utils/cn';
 import { ABILITIES, asiLevels, finalScores, type BuilderFeat, type BuilderState, type Improvement } from '@/utils/characterBuilder';
 import type { Ability, ClassProgression } from '@/utils/levelUp';
 import type { FeatRow, SpeciesNumbers } from '@/types/characterOptions';
+import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { featStanding } from '@/utils/featPrerequisite';
 import { AddButton, CARD, CARD_TITLE, RemoveButton, Segmented } from './ui';
 
 const MODES: Array<{ value: Improvement['mode']; label: string }> = [{ value: 'one', label: '+2 to one' }, { value: 'two', label: '+1 to two' }, { value: 'feat', label: 'Feat' }];
@@ -26,6 +28,9 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const DONE_QUERY = { isLoading: false, isError: false, error: null };
 
+/** What the picker's rows are read against: the sheet, the library's species names, and whether the sheet holds this row's own feat already (the builder's preview does). */
+export interface FeatFacts { sheet?: FifthEditionCharacterData; species: readonly string[]; holdsChoice?: boolean }
+
 /** The feat as the campaign lists it: prerequisite, a fixed ability bonus, text. */
 function FeatText({ row }: { row: FeatRow }) {
   const bonus = row.data.abilityBonus?.from.length === 1 ? row.data.abilityBonus : undefined;
@@ -40,7 +45,7 @@ function FeatText({ row }: { row: FeatRow }) {
 const hasFeatText = (row: FeatRow) => !!(row.data.prerequisite || (row.data.abilityBonus?.from.length === 1) || row.description);
 
 /** The campaign's feats in a dialog (search, a description under each row), or one of the player's own, and beside it the ability where the feat raises one of several; `className` places both in the row. */
-function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className: string }) {
+export function FeatSelect({ feat, feats, onChange, className, facts }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat | null) => void; className?: string; facts?: FeatFacts }) {
   const [picking, setPicking] = useState(false);
   const [search, setSearch] = useState('');
   const bonus = feats.find((f) => f.id === feat?.id)?.data.abilityBonus;
@@ -63,7 +68,14 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
       )}
       {picking && (
         <PickerDialog title="Choose a feat" icon={Star} what="feats" search={search} onSearch={setSearch} filters={null} query={DONE_QUERY} total={feats.length}
-          rows={shown.map((f) => ({ id: f.id, name: f.name, meta: f.data.prerequisite ?? '', details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined }))}
+          rows={shown.map((f) => {
+            const s = facts?.sheet && featStanding(f, facts.sheet, facts.species, facts.holdsChoice ? feat?.name : undefined);
+            return {
+              id: f.id, name: f.name, disabled: s?.blocked,
+              parts: [f.data.prerequisite, s?.unmet && <span className="text-warning-ink">Not met</span>, s?.taken && 'Taken already'].filter(Boolean),
+              details: hasFeatText(f) ? <div className="flex flex-col gap-1 text-[0.875rem] leading-5 text-ink-muted"><FeatText row={f} /></div> : undefined,
+            };
+          })}
           onPick={(id) => { onChange({ id, name: feats.find((f) => f.id === id)!.name }); setPicking(false); return ''; }}
           onClose={() => setPicking(false)} />
       )}
@@ -72,7 +84,7 @@ function FeatSelect({ feat, feats, onChange, className }: { feat: BuilderFeat | 
 }
 
 /** A row's second line: the library feat's prerequisite, fixed bonus and text, or the fields of the player's own. */
-function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat) => void }) {
+export function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feats: FeatRow[]; onChange: (f: BuilderFeat) => void }) {
   if (feat && !feat.id) {
     return (
       <>
@@ -90,8 +102,9 @@ function FeatDetails({ feat, feats, onChange }: { feat: BuilderFeat | null; feat
   );
 }
 
-export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowed = true, freeFeat = false }: {
+export function ImprovementsCard({ state, set, numbers, prog, feats, facts, featsAllowed = true, freeFeat = false }: {
   state: BuilderState; set: (patch: Partial<BuilderState>) => void; numbers: SpeciesNumbers; prog: ClassProgression | undefined; feats: FeatRow[];
+  facts?: FeatFacts;
   /** The campaign's Feats rule: off, an improvement is scores only and no extra feat is offered. A species feat stays: it is the species'. */
   featsAllowed?: boolean;
   /** The campaign's free feat at level 1 (tableRules.ts freeFeatAtLevel1): the first extra feat is offered from the start and has no remove button. Only with Feats on. */
@@ -131,7 +144,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
         </div>
         {chosen.mode === 'feat' ? (
           <>
-            <FeatSelect feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} className={cn(COL_B, 'lg:row-start-1')} />
+            <FeatSelect facts={facts} feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} className={cn(COL_B, 'lg:row-start-1')} />
             <FeatDetails feat={chosen.feat} feats={feats} onChange={(feat) => change({ feat })} />
           </>
         ) : (
@@ -160,7 +173,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
           return (
             <div key={`s${i}`} role="group" aria-label={`Species feat ${i + 1}`} className={cn(ROW, 'border-l-success-ink')}>
               <div className={LABEL}>Species feat</div>
-              <FeatSelect feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} className={FEAT_AB} />
+              <FeatSelect facts={facts} feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} className={FEAT_AB} />
               <FeatDetails feat={feat} feats={feats} onChange={(f) => setSpecies(i, f)} />
             </div>
           );
@@ -174,7 +187,7 @@ export function ImprovementsCard({ state, set, numbers, prog, feats, featsAllowe
                 <RemoveButton label={`Remove extra feat ${feat?.name ?? ''}`.trim()} onClick={() => set({ extraFeats: state.extraFeats.filter((_, j) => j !== i) })} />
               </div>
             )}
-            <FeatSelect feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
+            <FeatSelect facts={facts} feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} className={FEAT_AB} />
             <FeatDetails feat={feat} feats={feats} onChange={(f) => setExtra(i, f)} />
           </div>
         ))}

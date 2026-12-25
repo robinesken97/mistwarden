@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import Modal from '@/components/ui/Modal';
-import { Input, Select, Textarea } from '@/components/ui/Input';
+import { Input, Select } from '@/components/ui/Input';
 import api from '@/services/api';
 import { useFeatureMappingsQuery } from '@/hooks/useFeatureMappings';
 import { useCampaignSpellsQuery } from '@/hooks/queries';
@@ -62,6 +62,10 @@ import type { Character } from '@/types';
 import type { FifthEditionCharacterData, FifthEditionClassLevel } from '@/types/game-systems/fifthEdition';
 import type { ClassListRow, SubclassListRow } from '@/types/classes';
 import { SpellPicker } from '../components/LibraryPicker';
+import { FeatDetails, FeatSelect, type FeatFacts } from '@/components/character/builder/improvements';
+import { feat as featEntry, featBonus, type BuilderFeat } from '@/utils/characterBuilder';
+import { speciesNamesOf } from '@/utils/featPrerequisite';
+import type { FeatRow } from '@/types/characterOptions';
 import Markdown from '@/components/common/Markdown';
 import '@/styles/note-markdown.css';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -245,7 +249,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const [chosenImprovement, setImprovement] = useState<ImprovementMode>('two');
   const improvement: ImprovementMode = chosenImprovement === 'feat' && !optional.feats ? 'two' : chosenImprovement;
   const [points, setPoints] = useState<Partial<Record<Ability, number>>>({});
-  const [feat, setFeat] = useState({ name: '', description: '' });
+  const [feat, setFeat] = useState<BuilderFeat | null>(null);
   const [spells, setSpells] = useState<NonNullable<LevelUpChoices['spells']>>([]);
   const [grantPicks, setGrantPicks] = useState<GrantPicks>({});
   const [skipped, setSkipped] = useState<ReadonlySet<StepId>>(new Set());
@@ -280,6 +284,11 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
   const pointsPlaced = placed.reduce((sum, [, n]) => sum + n, 0);
   const asi: LevelUpChoices['asi'] = preview?.asi && improvement !== 'feat' && !skipped.has('asi') && pointsPlaced === 2
     ? Object.fromEntries(placed) : undefined;
+  // The library's feats and species (the builder's query); without them a feat of one's own is still possible.
+  const options = useQuery({ queryKey: ['character-options', campaignId ?? 'instance'], queryFn: () => api.listCampaignCharacterOptions(campaignId ?? null), enabled: !!preview?.asi && optional.feats }).data;
+  const feats = options?.feats ?? [];
+  // A library feat that raises one of several abilities is not chosen until the ability is.
+  const abilityOpen = !!feat && (feats.find((f) => f.id === feat.id)?.data.abilityBonus?.from.length ?? 0) > 1 && !featBonus(feat, feats);
   // The instance's mappings, read before the SRD table; the SRD table alone while they load or if the read fails.
   const mappings = useFeatureMappingsQuery().data;
   // The campaign's spells, for the always-prepared spells a feature gives (Domain Spells): their level, ritual and concentration. The level-up works without them.
@@ -289,7 +298,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     ...(subclass && preview?.subclassDue ? { subclass } : {}),
     hp: hpMode === 'average' ? 'average' : { roll },
     ...(asi ? { asi } : {}),
-    ...(preview?.asi && improvement === 'feat' && feat.name.trim() && !skipped.has('asi') ? { feat: { name: feat.name.trim(), description: feat.description } } : {}),
+    ...(preview?.asi && improvement === 'feat' && feat?.name.trim() && !skipped.has('asi') ? { feat: { ...featEntry(feat, feats), asi: featBonus(feat, feats) } } : {}),
     ...(spells.length && !skipped.has('spells') ? { spells } : {}),
     ...(needsSplit ? { classes } : {}),
     library,
@@ -310,6 +319,9 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
       return { entry: null, offers: [] as GrantOffer[], after: null, error: err instanceof Error ? err.message : 'This level-up cannot be worked out.' };
     }
   })();
+
+  // A feat's own choices (skills, a tool) are asked for where the feat is taken, not in the features step before it.
+  const featOffer = (o: GrantOffer) => !!choices?.feat && sameName(o.feature, choices.feat.name);
 
   // Spells a new feature lets the character pick (Bonus Cantrip), offered in the spell step; the cantrips it gives outright the level-up adds itself.
   const picks = (() => {
@@ -342,7 +354,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
     : step === 'class' ? !!classRow && !!preview && !subclassMissing && !minimumsUnmet
       : step === 'hp' ? hpMode === 'average' || rolled
       : notNeeded ? true
-      : step === 'asi' ? improvement === 'feat' ? !!feat.name.trim() : !!asi
+      : step === 'asi' ? improvement === 'feat' ? !!feat?.name.trim() && !abilityOpen : !!asi
         : true;
 
   const go = (delta: number) => { setProblem(null); setStepIndex((i) => Math.max(0, Math.min(steps.length - 1, i + delta))); };
@@ -465,7 +477,7 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
             )}
             {step === 'features' && cls && preview && (
               <FeaturesStep cls={detailQuery.data ?? cls} subclass={subclass} preview={preview} existingSubclass={current?.subclass} feat={choices?.feat} loading={detailQuery.isLoading}
-                offers={prepared?.offers ?? []} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))} />
+                offers={(prepared?.offers ?? []).filter((o) => !featOffer(o))} onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))} />
             )}
             {notNeeded && <p className="text-sm text-ink-muted">{notNeeded}</p>}
             {step === 'asi' && !notNeeded && (
@@ -478,6 +490,10 @@ export default function LevelUpWizard({ character, onClose, onApplied, edition }
                 placed={pointsPlaced}
                 feat={feat}
                 onFeat={setFeat}
+                feats={feats}
+                facts={{ sheet, species: speciesNamesOf(options?.species ?? []) }}
+                offers={(prepared?.offers ?? []).filter(featOffer)}
+                onPick={(id, names) => setGrantPicks((p) => ({ ...p, [id]: names }))}
                 featsAllowed={optional.feats}
               />
             )}
@@ -895,11 +911,13 @@ function GrantPicker({ offer, onPick }: { offer: GrantOffer; onPick: (names: str
 
 type ImprovementMode = 'two' | 'one' | 'feat';
 
-function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, featsAllowed = true }: {
+function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, feats, facts, offers, onPick, featsAllowed = true }: {
   sheet: FifthEditionCharacterData;
   mode: ImprovementMode; onMode: (m: ImprovementMode) => void;
   points: Partial<Record<Ability, number>>; onPoints: (p: Partial<Record<Ability, number>>) => void; placed: number;
-  feat: { name: string; description: string }; onFeat: (f: { name: string; description: string }) => void;
+  feat: BuilderFeat | null; onFeat: (f: BuilderFeat | null) => void; feats: FeatRow[]; facts: FeatFacts;
+  /** What the chosen feat lets the player pick. */
+  offers: GrantOffer[]; onPick: (id: string, names: string[]) => void;
   /** The campaign's Feats rule: off, no feat segment. */
   featsAllowed?: boolean;
 }) {
@@ -925,12 +943,9 @@ function AsiStep({ sheet, mode, onMode, points, onPoints, placed, feat, onFeat, 
       </div>
       {mode === 'feat' ? (
         <>
-          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">Feat
-            <Input value={feat.name} onChange={(e) => onFeat({ ...feat, name: e.target.value })} placeholder="The feat's name" className="min-h-11" />
-          </label>
-          <label className="flex flex-col gap-[0.375rem] text-sm text-ink-muted">What it does (optional)
-            <Textarea value={feat.description} onChange={(e) => onFeat({ ...feat, description: e.target.value })} rows={4} />
-          </label>
+          <FeatSelect feat={feat} feats={feats} onChange={onFeat} facts={facts} />
+          <FeatDetails feat={feat} feats={feats} onChange={onFeat} />
+          {offers.map((o) => <GrantPicker key={o.id} offer={o} onPick={(names) => onPick(o.id, names)} />)}
         </>
       ) : (
         <>
