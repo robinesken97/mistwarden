@@ -99,8 +99,8 @@ export interface CombatTurnFields {
   /** No new cast: it goes on with a spell that runs on the caster (Spiritual Weapon's attack on a later turn). `slot` is what that takes, for a spell the server does not know. */
   goesOn?: { slot?: 'action' | 'bonus' };
   bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature' | 'unlocked';
-  /** With `bonus: 'unlocked'`: the feature that opened it (`economy.open`). */
-  feature?: string;
+  /** With `bonus: 'unlocked'`: the feature that opened it (`economy.open`). On a save it is the request's own: the feature that asks for it. */
+  feature?: string | { index: number; name: string };
   haste?: true;
 }
 
