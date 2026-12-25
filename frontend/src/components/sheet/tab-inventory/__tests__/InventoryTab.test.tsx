@@ -347,6 +347,18 @@ describe('Inventory tab', () => {
     vi.restoreAllMocks();
   });
 
+  it('says who may attune, and a weapon\'s properties while it is in the pack', async () => {
+    const item = { id: 'i1', name: 'Ring of Jumping', source: 'srd', campaignId: null, kind: 'ring', properties: [], updatedAt: '2026-12-22', description: null, requiresAttunement: true, attunementNote: 'by a wizard' };
+    vi.spyOn(api, 'listCampaignItems').mockResolvedValue([item] as never);
+    vi.spyOn(api, 'getCampaignItem').mockResolvedValue(item as never);
+    const panel = show({ campaignId: 'k1', data: { ...gear, inventory: [{ name: 'Ring of Jumping', libraryItemId: 'i1' }, { name: 'Dagger' }] } });
+    open('Ring of Jumping');
+    expect(await within(panel).findByText('Requires attunement by a wizard.')).toBeInTheDocument();
+    open('Dagger');
+    expect(within(panel).getByText(/finesse, light, thrown/)).toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+
   it('puts a heart after a healing potion\'s dice', () => {
     show({ data: { ...gear, inventory: [{ name: 'Potion of Healing', useRoll: '2d4+2', heals: true, consumable: true }] } });
     expect(screen.getByRole('img', { name: 'Healing' })).toBeTruthy();
