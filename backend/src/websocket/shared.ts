@@ -401,6 +401,7 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 50, windowMs: SECOND }],
     refusal: 'Too many effects hidden at once. Wait a moment, then try again.',
   },
+  'condition.source': gmEvent('condition sources set'),
   'effect.mark': {
     windows: [{ limit: 20, windowMs: SECOND }],
     refusal: 'Too many marks moved at once. Wait a moment, then try again.',
@@ -488,6 +489,7 @@ export const SOCKET_CEILINGS = {
   'item.charges.cast': gmEvent('spells cast from items'),
   'item.scroll.read': gmEvent('scrolls read'),
   'item.use': gmEvent('items used'),
+  'item.identify.ask': gmEvent('questions about items'),
   // A teleport (Mistwarden, C-p08): a spell cast, or the dialog's preview as the destination is picked.
   'token.teleport': gmEvent('teleports'),
   // Forced movement and a moving area (Mistwarden, D2): a push, a pull, a Flaming Sphere moved, or their previews.

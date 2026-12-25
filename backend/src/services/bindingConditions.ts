@@ -16,6 +16,7 @@
  *   grapples nobody. `automation.concentration` `auto` ends the concentration; `suggest` and `manual` say it to the
  *   owner and the DM once, as a failed save leaves it to them. A grapple ends in every mode, as it does when the target
  *   is moved out of reach (services/reactions.ts).
+ *   The DM's word on where a charm or a fear comes from goes with the condition (services/bindingSources.ts).
  *
  * No loop: conditions never change hit points here, both ends read what is stored under its lock and do nothing where
  * there is nothing left to end, and a concentration that ends other creatures' conditions only takes conditions off.
@@ -36,6 +37,7 @@ import { bestEffort, emitCharacterUpdated, getSocketInstance, onCharacterUpdated
 import { closeRollProposals } from './deathSaveProposals';
 import { sheetReadByAll } from './sheetHp';
 // Cycles (each reaches effectConditions.ts, which imports this file), used at call time only.
+import { dropLooseSources } from './bindingSources';
 import { tell } from './effectClock';
 import { campaignEffectsMode, endConcentration, endRows, inForce, resendEffects } from './effects';
 import { clearEffectConditions, onCharacter, type EndedRow } from './effectConditions';
@@ -198,6 +200,7 @@ const told = new Map<string, string>();
  * grapples it holds end. A token bound to a character is that character's sheet's to settle.
  */
 export async function settleIncapacitated(campaignId: string, creature: Creature): Promise<void> {
+  await bestEffort('conditions.sources', () => dropLooseSources(campaignId, creature));
   await bestEffort('conditions.incapacitated', async () => {
     if ('characterId' in creature) await settleSheet(campaignId, creature.characterId);
     else await settleToken(campaignId, creature.tokenId);

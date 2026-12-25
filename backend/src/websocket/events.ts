@@ -38,6 +38,7 @@ import { registerStealthHandlers } from './handlers/stealth';
 import { registerRollRequestHandlers } from './handlers/rollRequests';
 import { registerCheckHandlers } from './handlers/checks';
 import { registerItemUseHandlers } from './handlers/itemUse';
+import { registerItemSecretHandlers } from './handlers/itemSecrets';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
@@ -389,6 +390,7 @@ export function registerEventHandlers(io: Server): void {
     registerRollRequestHandlers(io, socket);
     registerCheckHandlers(io, socket);
     registerItemUseHandlers(io, socket);
+    registerItemSecretHandlers(io, socket);
     registerDamageHandlers(io, socket);
     // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
     registerCreatureCombatHandlers(io, socket);

@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 45 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 46 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -81,6 +81,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 45 models grouped by dom
 - `AtmospherePlaylistTrack` — one track of a playlist: the audio asset, its `position`, and its duration in seconds when the GM's browser read it. Deleted with its playlist or its asset. What plays now is not a row: it is the `atmosphereAudio` key of `Campaign.vibeSettings` (`services/nowPlaying.ts`)
 - `AtmosphereMood` — a GM's mood (`campaignId`): a name, the map's tint (`hue`, `#RRGGBB`), a weather `effect` or none, and a playlist or none (`SetNull` when the playlist is deleted), in `position` order. `ownerUserId` is for a user's own moods, which nothing makes yet. A campaign gets the six starter moods the first time its moods are listed, once (`Campaign.moodsSeeded`). The mood in force is not a row: it is `mood` in the now-playing state. Deleted with its campaign or owner
 - `CampaignTable` — a GM's random table (`campaignId`): a name, a die expression and its `rows` as JSON (`from`, `to`, `text`, optionally the `tableId` of another table of the campaign). The rows cover the die's totals once each (`services/randomTables.ts`). Sent to the GM alone; a roll is not a row. Deleted with its campaign
+- `ItemSecret` — what an item on a character's 5E sheet truly is while its player does not know (`campaignId`, `characterId`): `kind` (`unidentified`), the `visibleName` its row was given, by which the row is found, and the `trueRow` as JSON. The sheet holds only what the player may know. Read by `services/itemSecrets.ts` alone and sent to the GM alone. It stays while the character is out of the campaign and is deleted when it enters another one. Deleted with its character or campaign. Not in a campaign archive, which carries no characters
 
 **Platform**
 - `SystemLog` — admin-visible audit log. The admin MFA rule also reads its rows: the policy's start date and each administrator's 7-day restart are lines there (`services/adminMfaPolicy.ts`)

@@ -10,11 +10,26 @@ All notable changes to Mistwarden are documented in this file. Mistwarden is bas
 ### Changed (what players are sent of a shown trap)
 - Players are sent a trap that is shown to them by its place, shape, label and look only. Its damage, saving throw, condition, whom it waits for and whether it fires once stay the DM's. A glyph a player placed keeps its own values for that player.
 
+### Added (lairs and lore of imported creatures)
+- The Markdown import gives creatures the lair and the lore a book prints outside their stat blocks, and importing a file again fills in a missing lair as it does a missing description. The report says how much each creature got.
+
 ### Added (fog and clouds block sight, on the server)
 - On a map with dynamic lighting, an area that heavily obscures (Fog Cloud, Stinking Cloud, Sleet Storm, Cloudkill, Incendiary Cloud) hides creatures: players are not sent one inside it or on its far side, even in bright light, and a token inside sees nothing outside. Blindsight reaches through; darkvision and truesight do not. Attacks into and out of fog suggest disadvantage and advantage as magical darkness does. The map does not draw the lost view yet.
 - An area only the DM sees no longer sends the players' map again when it is placed or removed, and the answer to a player who moves a token over the API leaves out what darkness, fog or a wall area hides.
 - An opportunity attack is offered only to a creature that can see the one leaving its reach: not in darkness it cannot see in, behind a wall, in fog or in magical darkness, on a map with dynamic lighting.
 - Magical darkness on a token the players may not have (hidden, or on the other plane) no longer hides others from them. An ambush prepared that way needs its creatures hidden too.
+
+### Added (unidentified items, server only)
+- The DM can give an item its player does not know yet, or make one on the sheet unknown: the sheet shows the DM's name and notes, on request with the values of an ordinary item, and what it truly is stays with the DM until they identify it. No screen uses it yet.
+- More of an item from the library is added to a row only if that row still has the item's name; a row the player renamed gets a second one beside it, from the DM's gift and from the sheet's own library list alike. **Apply library version** keeps the name of such a row.
+
+### Added (grapple, charm and fear, on the server)
+- A grappler can take the creature it holds along with its own move, at half speed unless that creature is two or more sizes smaller. A grapple now also ends when the grappler walks out of reach. No screen asks for the drag yet.
+- A charmed creature cannot attack or harm its charmer, a frightened one cannot move closer to what frightens it, and its disadvantage counts while that is in sight. This follows the **Conditions on rolls** setting; the DM is only told, and players learn nothing of a hidden source. For a condition ticked by hand the server lets the DM name the source; the field for it comes later.
+
+### Added (a day of travel)
+- The server works out a day of travel for a group by SRD 5.1: the miles, a Constitution save for each hour beyond eight, food, water and the exhaustion that follows. The DM looks first, then applies it. No screen uses it yet.
+- A long rest no longer takes off exhaustion that came from hunger or thirst until the character has had a day with full food and water. The food count on a sheet is its owner's and the DM's to read.
 
 ### Fixed (class features follow SRD 5.1)
 - **Rage** gives nothing in heavy armor: no resistance and no damage bonus. Without it, a raging barbarian has advantage on Strength checks and Strength saves. Starting a rage ends the concentration held where the Concentration rule is on Auto, and a barbarian of 20th level no longer counts rages.

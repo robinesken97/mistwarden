@@ -565,10 +565,10 @@ describe('readStatBlockMarkdown, descriptions', () => {
     expect(row.creature.statBlock.description).toBe(INTRO);
   });
 
-  it('gives it to nobody where one block under the heading does not carry the name, and says so once', () => {
+  it('gives it also to a block under the heading that does not carry the name', () => {
     const rows = creatures(family('Young Mire Drake', 'Reed Stalker'));
-    expect(rows.map((r) => r.creature.statBlock.description)).toEqual([undefined, undefined]);
-    expect(rows.map((r) => r.warnings)).toEqual([['Left out the introduction under "Mire Drake": the heading does not say which creatures it describes'], []]);
+    expect(rows.map((r) => r.creature.statBlock.description)).toEqual([INTRO, INTRO]);
+    expect(rows.map((r) => r.warnings)).toEqual([[], []]);
   });
 
   it('cuts a description too long, and says so', () => {
