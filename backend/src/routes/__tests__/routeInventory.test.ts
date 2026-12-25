@@ -192,6 +192,8 @@ const TESTED: Record<string, string> = {
   'POST /api/items': 'routes/__tests__/items.e2e.test.ts',
   'PUT /api/items/:itemId': 'routes/__tests__/items.e2e.test.ts',
   'DELETE /api/items/:itemId': 'routes/__tests__/items.e2e.test.ts',
+  'GET /api/items/seed/status': 'routes/__tests__/items.seed.e2e.test.ts',
+  'POST /api/items/seed': 'routes/__tests__/items.seed.e2e.test.ts',
   'GET /api/campaigns/:campaignId/items': 'routes/__tests__/items.e2e.test.ts',
   'GET /api/campaigns/:campaignId/items/:itemId': 'routes/__tests__/items.e2e.test.ts',
   'POST /api/campaigns/:campaignId/items': 'routes/__tests__/items.e2e.test.ts',
