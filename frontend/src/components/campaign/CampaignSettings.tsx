@@ -525,7 +525,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
               <div className="flex min-w-0 flex-col">
                 {/* ════ GENERAL ════ */}
                 <RowGroup title="General" icon={Info}>
-                  <SettingsField label="Name" htmlFor="cs-name">
+                  <SettingsField label="Name" htmlFor="cs-name" className="fields-mid">
                     <Input
                       id="cs-name"
                       type="text"
@@ -538,7 +538,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                       placeholder="My Campaign"
                     />
                   </SettingsField>
-                  <SettingsField label="Description" htmlFor="cs-description" grow hint={<span className="block text-right">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span>}>
+                  <SettingsField label="Description" htmlFor="cs-description" grow className="fields-mid" hint={<span className="block text-right">{description.length} of {CAMPAIGN_LIMITS.maxDescriptionLength}</span>}>
                     <Textarea
                       id="cs-description"
                       value={description}
@@ -779,7 +779,7 @@ export default function CampaignSettings({ onClose, onDeleted, initialTab = 'cam
                 className="md:col-span-2 [&_.group-head]:text-danger-ink! [&_.group-head_svg]:text-danger-ink!"
               >
                 <div className="md:grid md:grid-cols-2 md:items-end md:gap-x-8">
-                  <SettingsField label={<>Type <b className="font-bold">{campaign.name}</b> to confirm</>} htmlFor="cs-delete-confirm">
+                  <SettingsField label={<>Type <b className="font-bold">{campaign.name}</b> to confirm</>} htmlFor="cs-delete-confirm" className="fields-mid">
                     <Input
                       id="cs-delete-confirm"
                       type="text"

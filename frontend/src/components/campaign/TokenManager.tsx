@@ -3,6 +3,8 @@
 // GM slide-over panel for adding and managing tokens on the current map
 // ============================================
 
+import { cn } from '@/utils/cn';
+import { AREA_BOX, FIELD_BOX, NUMBER_BOX, SELECT_BOX } from './npcEditor/shared';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { DISPOSITION_PICKED, DISPOSITION_WORDS } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef } from 'react';
@@ -391,7 +393,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
   // ============================================
 
   const addDialog = (showAdd || addOnly) && (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={closeAdd}
       size="sm"
@@ -432,7 +434,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                     id="token-manager-character"
                     value={characterId}
                     onChange={(e) => pickCharacter(e.target.value)}
-                    className="text-sm"
+                    className={SELECT_BOX}
                   >
                     <option value="">No character</option>
                     {characters.map((c) => (
@@ -522,7 +524,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
               value={tokenName}
               onChange={(e) => setTokenName(e.target.value)}
               placeholder="e.g. Goblin, Party Wizard…"
-              className="input-field w-full text-sm"
+              className={cn(FIELD_BOX, 'w-full')}
             />
           </Block>
 
@@ -561,17 +563,17 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
 
               {/* HP and initiative, side by side */}
               <Block className="mb-u24">
-                <div className="flex gap-3">
+                <div className="field-row grid grid-cols-2 gap-x-2">
                   <label className="flex flex-col gap-3">
                     <span className="field-label text-sm">HP max</span>
-                    <input type="number" min={0} aria-label="HP max" value={hpMax} onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))} className="input-field input-field-number w-18 text-center text-sm" />
+                    <input type="number" min={0} aria-label="HP max" value={hpMax} onChange={(e) => setHpMax(Math.max(0, parseInt(e.target.value, 10) || 0))} className={NUMBER_BOX} />
                   </label>
                   <label className="flex flex-col gap-3">
                     <span className="field-label text-sm"><span>Initiative <span className="font-normal text-ink-muted">(optional)</span></span></span>
-                    <input type="number" aria-label="Initiative" value={initiative} onChange={(e) => setInitiative(e.target.value)} className="input-field input-field-number w-18 text-center text-sm" />
+                    <input type="number" aria-label="Initiative" value={initiative} onChange={(e) => setInitiative(e.target.value)} className={NUMBER_BOX} />
                   </label>
                 </div>
-                <p className="mt-3 text-sm text-ink-muted">HP max 0 means no HP bar.</p>
+                <p className="mt-3 text-center text-sm text-ink-muted">HP max 0 means no HP bar.</p>
                 {hpMax > 0 && (
                   <SettingsRow bare className="mt-u8" label="Show HP bar to players" hint="The bar under the token, for everyone.">
                     <OnOff label="Show HP bar to players" checked={showHpBar} onChange={setShowHpBar} />
@@ -587,7 +589,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                   onChange={(e) => setTokenNotes(e.target.value)}
                   placeholder="Guard post, key holder…"
                   rows={2}
-                  className="input-field w-full text-sm resize-none"
+                  className={AREA_BOX}
                 />
               </Block>
             </>
@@ -644,7 +646,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                   onChange={(e) => setTokenNotes(e.target.value)}
                   placeholder="Locked with iron key…"
                   rows={2}
-                  className="input-field w-full text-sm resize-none"
+                  className={AREA_BOX}
                 />
               </Block>
             </>
@@ -666,7 +668,7 @@ export default function TokenManager({ isOpen, onClose, addOnly }: TokenManagerP
                 id="token-manager-controller"
                 value={assignTo}
                 onChange={(e) => setAssignTo(e.target.value)}
-                className="text-sm"
+                className={SELECT_BOX}
               >
                 <option value="none">Nobody (DM controls)</option>
                 {players.map((m) => (

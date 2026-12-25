@@ -78,14 +78,14 @@ function FieldWindow({ title, icon, label, done = 'Done', ready, start, placehol
     else onClose();
   };
   return (
-    <Modal open onClose={onClose} title={title} icon={icon} size="sm" phoneSheet
+    <Modal mid open onClose={onClose} title={title} icon={icon} size="sm" phoneSheet
       footer={<><Button variant="soft" onClick={onClose}>Cancel</Button><Button variant={off ? 'soft' : 'soft-accent'} disabled={off} className={off ? 'disabled:opacity-100 disabled:bg-fill/50 disabled:text-ink-muted' : undefined} onClick={submit}>{done}</Button></>}>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {/* The sketch's box: 88 by 44 on the darker well, the figure in the middle. */}
         <Input aria-label={label} inputMode="numeric" autoComplete="off" data-autofocus="" value={text} placeholder={placeholder}
-          onChange={(e) => { setText(e.target.value); setProblem(null); }} className="h-11 w-22! rounded-[0.625rem]! border-ink/20! bg-surface-dark! text-center text-base font-bold placeholder:font-normal" />
-        {problem && <p role="alert" className="text-sm text-danger-ink">{problem}</p>}
-        {hint && <p className={HINT}>{hint}</p>}
+          onChange={(e) => { setText(e.target.value); setProblem(null); }} className="h-11 w-22! self-center rounded-[0.625rem]! border-ink/20! bg-surface-dark! text-center text-base font-bold placeholder:font-normal" />
+        {problem && <p role="alert" className="text-center text-sm text-danger-ink">{problem}</p>}
+        {hint && <p className={cn(HINT, 'text-center')}>{hint}</p>}
         {extra}
       </form>
     </Modal>

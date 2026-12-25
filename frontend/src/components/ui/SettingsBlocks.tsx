@@ -16,6 +16,7 @@
 import { useId } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/utils/cn';
+import { ICON_ON_CAPS_14 } from './AbilityWord';
 import { Block, Hint } from './Block';
 import { Row, RowGroup, RowText } from './Row';
 
@@ -150,14 +151,14 @@ export function SettingsField({ label, htmlFor, hint, grow, className, children 
 /**
  * A label over the one control it names, in a block or a rail card (index.css .field-label): 14 semibold in full ink, its capitals one
  * 10 px line, so the column's 12 px gap runs ink to ink; a value may sit at its right (hidden from a label's name: the control says it itself, aria-valuetext). `slider`: over a slider, whose
- * track sits in the middle of its 40 px hit area.
+ * track sits in the middle of its 40 px hit area. `icon`: the symbol of the game element the field holds, 14 px before the words.
  */
-export function FieldLabel({ children, value, slider, as: Tag = 'label', htmlFor, id, className }: {
-  children: React.ReactNode; value?: React.ReactNode; slider?: boolean; as?: 'label' | 'div'; htmlFor?: string; id?: string; className?: string;
+export function FieldLabel({ children, icon, value, slider, as: Tag = 'label', htmlFor, id, className }: {
+  children: React.ReactNode; icon?: React.ReactNode; value?: React.ReactNode; slider?: boolean; as?: 'label' | 'div'; htmlFor?: string; id?: string; className?: string;
 }) {
   return (
     <Tag id={id} htmlFor={Tag === 'label' ? htmlFor : undefined} className={cn('field-label text-sm', slider && 'field-label-slider', className)}>
-      <span>{children}</span>
+      <span>{icon && <span aria-hidden="true" className={cn('mr-1.5 inline-block *:size-3.5', ICON_ON_CAPS_14)}>{icon}</span>}{children}</span>
       {value !== undefined && value !== null && <b aria-hidden={Tag === 'label' || undefined}>{value}</b>}
     </Tag>
   );

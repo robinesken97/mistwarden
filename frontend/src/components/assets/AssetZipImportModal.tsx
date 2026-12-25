@@ -162,7 +162,7 @@ export default function AssetZipImportModal({ isOpen, onClose, onImported }: Ass
     : '';
 
   return (
-    <Modal
+    <Modal mid
       open={isOpen}
       onClose={handleClose}
       title="Import ZIP"

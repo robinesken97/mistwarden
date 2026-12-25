@@ -73,6 +73,8 @@ export interface ModalProps {
   subtitle?: string | readonly string[];
   /** A title of one or two lines, 20 px apart and on the tile's middle (the log sketch's questions). */
   titleCentred?: boolean;
+  /** A window with labelled boxes: labels, values and notes stand in the middle (index.css .fields-mid). Lists and switch rows stay left. */
+  mid?: boolean;
   /** Below 640 px, a sheet from the bottom edge, full width, with a grab handle, instead of a window. */
   phoneSheet?: boolean;
   /** Off for a phone sheet opened over another sheet (the Party dock), which already shows its grab handle. */
@@ -253,6 +255,7 @@ export default function Modal({
   headActions,
   subtitle,
   titleCentred,
+  mid = false,
 }: ModalProps) {
   const titleId = useId();
   const dialogExit = useMotionExit({ opacity: 0, scale: 0.95, y: 20 });
@@ -359,6 +362,7 @@ export default function Modal({
                 DIALOG_CARD,
                 panelClassName ?? cn('p-u16 border-float-edge bg-surface', SIZE_CLASSES[size]),
                 FOOT_AIR,
+                mid && 'fields-mid',
                 fitViewport ? 'h-[90dvh] flex flex-col overflow-hidden' : fitContent ? 'max-h-[90dvh] flex flex-col overflow-hidden' : 'max-h-[90dvh] overflow-y-auto',
                 phoneSheet && 'max-sm:max-w-none max-sm:rounded-b-none'
               )}

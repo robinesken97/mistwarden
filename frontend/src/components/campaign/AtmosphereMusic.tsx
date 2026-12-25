@@ -849,7 +849,7 @@ function PlaylistDialog({ campaignId, userId, playlist, onClose, onSaved }: {
   };
 
   return (
-    <Modal
+    <Modal mid
       open
       onClose={onClose}
       title={playlist ? 'Edit playlist' : 'New playlist'}

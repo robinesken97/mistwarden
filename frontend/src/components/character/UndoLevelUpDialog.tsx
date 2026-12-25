@@ -16,6 +16,7 @@ import { undoLastLevelUp } from '@/utils/levelUp';
 import type { MappingRow } from '@/utils/rules/effects';
 import { classSymbol, spellSymbol } from '@/utils/libraryRowContent';
 import { FIFTH_EDITION_ABILITY_NAMES, FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
+import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import type { DieFace } from '@/utils/rollFormula';
 
 /** Every figure a level-up may move that the list names, by the sheet as given. */
@@ -34,10 +35,11 @@ function figures(sheet: FifthEditionCharacterData): { id: string; label: string;
       id: `slots-${i + 1}`, label: `${ordinal}-level slots`, value: casting?.slots?.[String(i + 1) as '1']?.total, symbol: <Sparkles aria-hidden="true" />,
     })),
     { id: 'pact', label: 'Pact slots', value: casting?.pactSlots?.total, symbol: <Sparkles aria-hidden="true" /> },
-    {
-      id: 'dice', label: 'Hit Dice', value: pools.length ? pools.reduce((sum, pool) => sum + (pool.maximum ?? 0), 0) : undefined,
-      symbol: <DieIcon face={Number(/d(\d+)/.exec(pools[0]?.die ?? '')?.[1] ?? 8) as DieFace} className="text-inherit!" />,
-    },
+    // A pool each, by its class: another class's dice are not the ones that change.
+    ...pools.map((pool, i) => ({
+      id: `dice-${i}-${pool.class}`, label: hitDicePoolName(pools, i, 'Hit Dice'), value: hitDiceMaximum(pool) ?? undefined,
+      symbol: <DieIcon face={(hitDieSize(pool.die ?? pool.total ?? '') ?? 8) as DieFace} className="text-inherit!" />,
+    })),
     { id: 'dc', label: 'Spell save DC', value: casting?.spellSaveDC, symbol: <ShieldCheck aria-hidden="true" /> },
     { id: 'attack', label: 'Spell attack', value: casting?.spellAttackBonus, symbol: <Crosshair aria-hidden="true" /> },
   ];
