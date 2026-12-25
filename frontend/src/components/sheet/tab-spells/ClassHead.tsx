@@ -1,16 +1,17 @@
 // Added for Mistwarden on 2026-12-25.
 /**
- * The Spells tab's head for two or more casting classes: a ruled row per class (class, ability, save DC, attack, prepared),
- * figures in shared columns, each with its parts on hover, focus or a long press. From four classes on the rows stand behind a group head.
+ * The Spells tab's head for two or more casting classes: a ruled row per class (class, ability with its modifier, save DC, attack, prepared),
+ * figures in shared columns under a head each, each with its parts on hover, focus or a long press. From four classes on the rows stand behind a group head.
  */
 
 import { createElement, useState, type ReactNode } from 'react';
-import { BookOpen, ChevronDown, ChevronRight, ShieldCheck } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronRight, Shield, ShieldCheck } from 'lucide-react';
 import { RollPartsTip } from '@/components/character-sheets/RollPartsTip';
 import { workingsAttribute, type RollWorkings } from '@/components/character-sheets/RollWorkings';
 import { usePartsTipByHand } from '@/components/character-sheets/useRollPartsTip';
-import { OriginGlyph, optionIcon } from '@/components/campaign/OptionIcon';
+import { optionIcon } from '@/components/campaign/OptionIcon';
 import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { BARS } from '@/components/sheet-head/HeadAbilities';
 import { BlockHeader, DieIcon } from '@/components/ui';
 import AbilityIcon from '@/components/ui/AbilityIcon';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
@@ -19,7 +20,7 @@ import { cn } from '@/utils/cn';
 import type { Ability } from '@/utils/levelUp';
 import { classPicture } from '@/utils/libraryRowContent';
 import { abilityCode } from '@/utils/libraryRowMeta';
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, type Breakdown } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, fifthEditionSpellAttackBreakdown, fifthEditionSpellSaveDCBreakdown, spellcastingAbilityModifier, type Breakdown } from '@/utils/rules/fifthEdition';
 import { withSpellAbility } from '@/utils/rules/spellAbility';
 import type { ClassCast } from './model';
 
@@ -36,8 +37,8 @@ export const workings = (title: string, total: string, { terms }: Breakdown): Ro
 });
 
 /** A column's head: its symbol over its word, so the column is only as wide as the longer of word and figure. */
-const Head = ({ icon, children }: { icon: ReactNode; children: string }) => (
-  <span className="flex flex-col items-center gap-1 justify-self-center text-sm text-ink-muted">{icon}<span className={TRIM}>{children}</span></span>
+const Head = ({ icon, className = 'items-center justify-self-center', children }: { icon: ReactNode; className?: string; children: string }) => (
+  <span className={cn('flex flex-col gap-1 text-sm text-ink-muted', className)}>{icon}<span className={TRIM}>{children}</span></span>
 );
 
 /** A class's symbol alone, the one OriginGlyph sets before a name (a homebrew class has a line icon). */
@@ -78,7 +79,7 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
   );
   const figure = (label: string, value: string, parts: Breakdown, sign: 'score' | 'modifier') => (
     <span tabIndex={0} role="group" data-figure={label} data-roll-parts={workingsAttribute(workings(label, value, parts))}
-      aria-label={`${label}: ${breakdownText(parts, sign)}`} className="-my-4 flex min-h-11 min-w-9 items-center justify-center justify-self-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">
+      aria-label={`${label}: ${breakdownText(parts, sign)}`} className="-mx-1 -my-4 flex min-h-11 min-w-9 items-center justify-center justify-self-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">
       <span className={TRIM}>{value}</span>
     </span>
   );
@@ -94,9 +95,11 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
         </BlockHeader>
       )}
       {shown && (
-        <div className={cn('grid gap-x-2 text-base font-semibold text-ink lining-nums tabular-nums', prepares ? 'grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto_auto]')}>
+        <div className={cn('grid gap-x-1.5 text-base font-semibold text-ink lining-nums tabular-nums', prepares ? 'grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto_auto]')}>
           <div className="col-span-full grid grid-cols-subgrid items-end pb-3 font-normal">
-            <span /><span />
+            {/* On the names' line: the symbol's slot and its gap stand before the rows' names. */}
+            <Head className="items-start pl-6" icon={<Shield size={14} aria-hidden="true" />}>Class</Head>
+            <Head icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>Ability</Head>
             <Head icon={<ShieldCheck size={14} aria-hidden="true" />}>DC</Head>
             <Head icon={<DieIcon face={20} size={14} />}>Attack</Head>
             {prepares && <Head icon={<BookOpen size={14} aria-hidden="true" />}>Prepared</Head>}
@@ -106,12 +109,16 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
             const dc = fifthEditionSpellSaveDCBreakdown(sheet);
             const attack = fifthEditionSpellAttackBreakdown(sheet);
             const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(cast.ability)] as Ability;
+            const mod = spellcastingAbilityModifier(sheet);
             return (
               <div key={cast.name} data-class-row={cast.name} className={cn('col-span-full grid grid-cols-subgrid items-center py-3', i > 0 && 'border-t border-hairline')}>
-                <span className={cn('min-w-0', TRIM)}><OriginGlyph kind="class" name={cast.name}>{cast.name}</OriginGlyph></span>
-                <span className="-my-1 flex items-center gap-1.5 text-ink-secondary" title={ability[0].toUpperCase() + ability.slice(1)}>
+                {/* One slot for every class's symbol, whatever its drawing's width: all names start on one line. */}
+                <span className="flex min-w-0 items-center gap-1.5"><ClassMark name={cast.name} className="size-4.5 shrink-0" /><span className={cn('min-w-0 break-words', TRIM)}>{cast.name}</span></span>
+                <span className="-my-1 flex items-center justify-self-center text-ink-secondary" title={`${ability[0].toUpperCase()}${ability.slice(1)} ${signed(mod)}`}>
                   <AbilityIcon ability={ability} size={18} />
-                  <span className={cn(TRIM, 'text-sm font-bold uppercase tracking-[.05em] @max-[22rem]:sr-only')}>{abilityCode(ability)}</span>
+                  {/* The word's slot is as wide as the widest, "WIS": the symbols and the modifiers stand under each other. */}
+                  <span className={cn(TRIM, 'ml-1.5 w-[2.125rem] text-sm font-bold uppercase tracking-[.05em] @max-[22rem]:sr-only')}>{abilityCode(ability)}</span>
+                  <span data-ability-mod="" className={cn(TRIM, 'ml-1 text-sm @max-[22rem]:ml-1.5')}>{signed(mod)}</span>
                 </span>
                 {figure(`${cast.name} save DC`, String(dc.total), dc, 'score')}
                 {figure(`${cast.name} attack`, signed(attack.total), attack, 'modifier')}

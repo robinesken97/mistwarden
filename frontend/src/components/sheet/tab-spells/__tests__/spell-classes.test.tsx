@@ -42,6 +42,10 @@ describe('two casting classes', () => {
     for (const text of ['Cleric', 'WIS', '14', '+6', '3/8']) expect(head('Cleric').getByText(text)).toBeInTheDocument();
     for (const text of ['Wizard', 'INT', '2/6']) expect(head('Wizard').getByText(text)).toBeInTheDocument();
     expect(document.querySelector('[data-figure="Save DC"]')).toBeNull();
+    const heads = document.querySelector('[data-class-head] .col-span-full')!;
+    expect([...heads.children].map((c) => c.textContent)).toEqual(['Class', 'Ability', 'DC', 'Attack', 'Prepared']);
+    // The ability's modifier, from which the DC and the attack come: Wisdom +3, proficiency +3.
+    expect(document.querySelector('[data-class-row="Cleric"] [data-ability-mod]')?.textContent).toBe('+3');
   });
 
   it('says each row\'s class, and what it is cast with when opened', async () => {
