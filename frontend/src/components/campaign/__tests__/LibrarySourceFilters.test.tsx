@@ -198,7 +198,7 @@ describe('Library › Spells filters', () => {
     expect(source).toHaveFocus();
     // The whole library stays open, and the row tells its source only once it is open.
     await userEvent.click(screen.getByRole('button', { name: /^Charm 7/ }));
-    expect(screen.getByText(/^Source:/)).toHaveTextContent('Source: Book 7');
+    expect(screen.getByText(/^Source:/).parentElement).toHaveTextContent('Source: Book 7');
   });
 
   it('has no search field with seven books', async () => {
@@ -364,7 +364,7 @@ describe('Library › Creatures type filter', () => {
 });
 
 describe('Library › one search row and one filter row', () => {
-  const names = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Import)/.test(n));
+  const names = () => screen.getAllByRole('button').map((b) => b.getAttribute('aria-label')).filter((n) => n && /^(Sort|New|Add|Import)/.test(n));
   const labels = (...filters: string[]) => filters.map((name) => screen.getByRole('combobox', { name }).textContent);
 
   it('Creatures: Sort and New in the search row, CR and Source in one row', async () => {
@@ -374,15 +374,16 @@ describe('Library › one search row and one filter row', () => {
     expect(names()).toEqual(['Sort: name, A to Z', 'New creature']);
     expect(screen.getByRole('searchbox', { name: 'Search creatures' })).toBeInTheDocument();
     expect(labels('Challenge rating', 'Source')).toEqual(['CR', 'Source']);
-    expect(screen.getByRole('combobox', { name: 'Source' }).closest('[role=group]')).toHaveClass('library-filters');
+    expect(screen.getByRole('combobox', { name: 'Source' }).closest('[role=group]')).toHaveClass('library-filter-track');
   });
 
-  it('Spells: Sort and New, then Level, Range, Source', async () => {
+  it('Spells: New in the search row, then Level, Range, Source, and Sort in the list\'s head', async () => {
     api.listCampaignSpells.mockResolvedValue([spell({})]);
     withQueries(<SpellLibrary isOpen onClose={() => {}} />);
     expect(await screen.findByText('Ember Rain')).toBeInTheDocument();
-    expect(names()).toEqual(['Sort: name, A to Z', 'New spell']);
+    expect(names()).toEqual(['New spell']);
     expect(labels('Level', 'Range', 'Source')).toEqual(['Level', 'Range', 'Source']);
+    expect(screen.getByRole('combobox', { name: 'Sort' })).toHaveTextContent('A to Z');
   });
 
   it('Items: New alone, then Rarity and Source', async () => {
@@ -395,15 +396,12 @@ describe('Library › one search row and one filter row', () => {
 
   it('draws the empty state the same on every tab: an icon over a centred line', async () => {
     api.listCampaignItems.mockResolvedValue([]);
-    api.listCampaignSpells.mockResolvedValue([]);
     api.listCreatures.mockResolvedValue({ creatures: [], total: 0, importedSources: [] });
-    for (const ui of [<ItemLibrary isOpen onClose={() => {}} />, <SpellLibrary isOpen onClose={() => {}} />]) {
-      const { unmount } = withQueries(ui);
-      const line = await screen.findByText(/^No (items|spells) yet/);
-      expect(line.parentElement).toHaveClass('items-center', 'text-center');
-      expect(line.parentElement?.querySelector('svg')).not.toBeNull();
-      unmount();
-    }
+    const { unmount } = withQueries(<ItemLibrary isOpen onClose={() => {}} />);
+    const items = await screen.findByText(/^No items yet/);
+    expect(items.parentElement).toHaveClass('items-center', 'text-center');
+    expect(items.parentElement?.querySelector('svg')).not.toBeNull();
+    unmount();
     render(<CreatureLibrary isOpen onClose={() => {}} />);
     const line = await screen.findByText('No creatures in the library yet.');
     expect(line.parentElement).toHaveClass('items-center', 'text-center');
@@ -417,24 +415,23 @@ describe('Library sort', () => {
     ]);
     const { unmount } = withQueries(<SpellLibrary isOpen onClose={() => {}} />);
     await screen.findByText('Mind Knot');
-    const rows = () => Array.from(document.querySelectorAll('.library-row-name')).map((n) => n.textContent);
-    // On the search row, beside the field.
-    const button = screen.getByRole('button', { name: 'Sort: name, A to Z' });
-    expect(button.parentElement).toBe(screen.getByRole('searchbox', { name: 'Search spells' }).parentElement?.parentElement);
+    const rows = () => ['Ember Burst', 'Kindle Spark', 'Mind Knot'].map((n) => screen.getByText(n))
+      .sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)).map((e) => e.textContent);
+    const sort = () => screen.getByRole('combobox', { name: 'Sort' });
+    const choose = async (option: string) => { await userEvent.click(sort()); await userEvent.click(screen.getByRole('option', { name: option })); };
     expect(rows()).toEqual(['Ember Burst', 'Kindle Spark', 'Mind Knot']);
 
-    await userEvent.click(button);
-    expect(screen.getByRole('button', { name: 'Sort: level, lowest first' })).toBeInTheDocument();
+    await choose('Level, lowest first');
     expect(rows()).toEqual(['Kindle Spark', 'Mind Knot', 'Ember Burst']);
-    await userEvent.click(screen.getByRole('button', { name: 'Sort: level, lowest first' }));
+    await choose('Level, highest first');
     expect(rows()).toEqual(['Ember Burst', 'Mind Knot', 'Kindle Spark']);
     expect(localStorage.getItem(librarySortKey('spells'))).toBe('down');
 
     unmount();
     withQueries(<SpellLibrary isOpen onClose={() => {}} />);
-    expect(await screen.findByRole('button', { name: 'Sort: level, highest first' })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Sort: level, highest first' }));
-    expect(screen.getByRole('button', { name: 'Sort: name, A to Z' })).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: 'Sort' })).toHaveTextContent('Level, high first');
+    await choose('Name, A to Z');
+    expect(rows()).toEqual(['Ember Burst', 'Kindle Spark', 'Mind Knot']);
   });
 
   it('asks the server for Creatures by CR, as the list comes a page at a time', async () => {

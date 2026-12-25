@@ -219,17 +219,38 @@ export function RowPill({ full, children }: { /** The words in full, for a toolt
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 
 /** A tab's sort, kept per device, and the next one in turn (name, then the value lowest first, then highest first). */
-export function useLibrarySort(tab: string): [LibrarySort, () => void] {
+export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: LibrarySort) => void] {
   const [sort, setSort] = useState<LibrarySort>(() => {
     const kept = optionalStorage.getItem(librarySortKey(tab));
     return LIBRARY_SORTS.find((s) => s === kept) ?? 'name';
   });
-  const next = () => {
-    const to = LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length];
+  const pick = (to: LibrarySort) => {
     optionalStorage.setItem(librarySortKey(tab), to);
     setSort(to);
   };
-  return [sort, next];
+  const next = () => pick(LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length]!);
+  return [sort, next, pick];
+}
+
+/** The order in the list's first group head, after its count: `value` names what "up" and "down" go by ("CR", "Level"). */
+export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; onPick: (sort: LibrarySort) => void; value: string }) {
+  const short = sort === 'name' ? 'A to Z' : sort === 'up' ? value : `${value}, high first`;
+  return (
+    <>
+      <span aria-hidden="true" className="h-3.5 w-px bg-hairline" />
+      <Select
+        aria-label="Sort"
+        value={sort}
+        onChange={(e) => onPick(e.target.value as LibrarySort)}
+        display={<span className="whitespace-nowrap">{short}</span>}
+        className="-mx-2 -my-3 w-auto gap-1.5! text-sm! font-normal text-ink-muted!"
+      >
+        <option value="name">Name, A to Z</option>
+        <option value="up">{value}, lowest first</option>
+        <option value="down">{value}, highest first</option>
+      </Select>
+    </>
+  );
 }
 
 const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
@@ -264,7 +285,7 @@ export function FilterSelect({ short, widest, className, ...props }: SelectProps
   // With `multiple` a list holding only '' (All sources) is nothing chosen.
   const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
   return (
-    <div className="library-filter">
+    <div className="library-filter" data-set={set || undefined}>
       {/* Drawn by the stylesheet (attr), so no second copy of a word is in the page. */}
       {widest.map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
       <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />

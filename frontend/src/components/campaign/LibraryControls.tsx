@@ -3,17 +3,14 @@
 // LibrarySearchRow, LibraryFilterRow, LibraryEmpty: what every Library tab
 // draws the same, under its header
 //
-// The search row is the one thing that stays put at the top of a tab: the
-// field (40 px, 44 on a touch screen; style B: the one fill, no border), then square buttons of the same
-// height, always in the order Sort, "+", Import, each only where the tab has
-// it. Scenes' folder toggle takes Sort's place. Named the same everywhere:
-// "Search creatures", "New creature", "Import ...".
+// A Library tab's top (LibrarySearch) stays put: the 44 px search field with one
+// "+" for new and imports, under it the filters, then the line the list starts
+// under. LibrarySearchRow (field and square buttons) is Scenes' and keeps its look.
 //
-// The filter row is the first row of the tab's scrolling list
-// (LibraryScroll): ghost selects (FilterSelect, in LibraryRow.tsx) over the
-// full width, the first flush left, the last flush right with its chevron on
-// the edge, a short hairline between two, a full one under the row (index.css
-// .library-filters).
+// The filter row (FilterSelect, in LibraryRow.tsx) is one track of equal parts
+// with hairlines between them, a single filter as wide as its word; inside a
+// dialog (`inline`, the pickers) it is ghost selects over the full width
+// (index.css .library-filters).
 //
 // A tab's segment switch (Options) is the first thing in its scrolling list:
 // the house's segmented track, each segment as wide as its label (not equal
@@ -24,12 +21,14 @@
 // ============================================
 
 import { Children, Fragment, useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
-import { Search, type LucideIcon } from 'lucide-react';
+import { Plus, Search, type LucideIcon } from 'lucide-react';
 import { Input } from '@/components/ui/Input';
 import { SEGMENT_BUTTON, SEGMENT_OFF, SEGMENT_ON, SEGMENT_TRACK } from '@/components/ui/ChoiceSegments';
 import { cn } from '@/utils/cn';
 import { tabKeyTarget } from '@/utils/tabKeys';
-import type { MenuAction } from '@/components/ui/menu';
+import type { MenuAction, MenuItem } from '@/components/ui/menu';
+import { ListSearch, PLUS_BUTTON } from './panelList';
+import ScenesMenu from './ScenesMenu';
 import { LibraryActions, type LibraryAdd } from './LibraryScroll';
 
 export interface LibrarySearchRowProps {
@@ -66,21 +65,59 @@ export function LibrarySearchRow({ noun, value, onChange, lead, add, imports, ch
   );
 }
 
+/** The one "+": it makes or imports at once where the tab has one such action, and opens a menu of them where it has more. */
+function LibraryPlus({ add, imports = [] }: { add?: LibraryAdd; imports?: MenuAction[] }) {
+  // The menu closes onto its button before a command runs: a form gets that button to hand focus back to.
+  const actions: MenuAction[] = [
+    ...(add ? [{ kind: 'command' as const, id: 'new', label: add.label, icon: Plus, run: () => add.run(document.activeElement as HTMLButtonElement) }] : []),
+    ...imports,
+  ];
+  const [one] = actions;
+  const plus = <Plus className="size-5" aria-hidden="true" />;
+  if (!one) return null;
+  if (actions.length > 1) {
+    const items: MenuItem[] = add ? [one, { kind: 'separator', id: 'imports' }, ...imports] : actions;
+    return <ScenesMenu label="Add or import" title="Add or import" items={items} buttonClassName={PLUS_BUTTON} buttonRef={add?.buttonRef}>{plus}</ScenesMenu>;
+  }
+  const busy = one.kind === 'command' && one.busy?.active ? one.busy.label : undefined;
+  const label = busy ?? one.label;
+  return (
+    <button
+      type="button"
+      ref={add?.buttonRef}
+      aria-label={label}
+      title={label}
+      disabled={!!busy}
+      onClick={(e) => (add ? add.run(e.currentTarget) : one.kind === 'command' && one.run())}
+      className={PLUS_BUTTON}
+    >
+      {plus}
+    </button>
+  );
+}
+
+/** A Library tab's top: the search field with its "+", and the filters under it. */
+export function LibrarySearch({ noun, value, onChange, add, imports, filters, children }: Omit<LibrarySearchRowProps, 'lead' | 'count'> & { filters?: ReactNode }) {
+  return (
+    <ListSearch label={`Search ${noun}`} value={value} onChange={onChange} buttons={<><LibraryPlus add={add} imports={imports} />{children}</>}>
+      {filters && <div className="mt-3">{filters}</div>}
+    </ListSearch>
+  );
+}
+
 /** A filter's choice, where one is made: the accent ink, semibold. */
 export const FILTER_SET = 'font-semibold text-brand-ink';
 
 /**
- * Every Library tab's one filter row: its FilterSelects, 4 px under the search row's line and 4 px over its own, which the list
- * starts under. Between two filters a 28 px hairline, in the middle of the free space between their slots' inks (FilterSelect
- * `widest`), so it stands at one place whatever is chosen.
+ * Every Library tab's one filter row: its FilterSelects in one track of equal parts (`LibrarySearch` `filters`). Inside a dialog
+ * they stand bare, a 28 px hairline in the middle of the free space between two slots' inks (FilterSelect `widest`).
  */
 export function LibraryFilterRow({ children, inline = false }: { children: ReactNode; /** Inside a dialog (the pickers): no frame of its own, the dialog's edges are the row's. */ inline?: boolean }) {
-  const filters = (
-    <div role="group" aria-label="Filters" className="library-filters">
-      {Children.toArray(children).map((child, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="library-filters-line" />}{child}</Fragment>)}
+  return (
+    <div role="group" aria-label="Filters" className={inline ? 'library-filters' : 'library-filter-track [&_[role=combobox]]:text-sm!'}>
+      {inline ? Children.toArray(children).map((child, i) => <Fragment key={i}>{i > 0 && <span aria-hidden="true" className="library-filters-line" />}{child}</Fragment>) : children}
     </div>
   );
-  return inline ? filters : <div className="border-b border-(--row-rule) px-4 py-1">{filters}</div>;
 }
 
 /** A list with nothing to show: the icon, one line, and under it what to do about it. */

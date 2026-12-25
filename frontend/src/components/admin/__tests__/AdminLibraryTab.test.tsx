@@ -29,7 +29,7 @@ const showToast = vi.fn();
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 const ZERO = { creatures: 0, spells: 0, items: 0, classes: 0, subclasses: 0, species: 0, backgrounds: 0, feats: 0 };
-const source = (tag: string, name: string | null, counts: Partial<typeof ZERO>, builtIn = false): LibrarySource => ({
+const source = (tag: string, name: string | null, counts: Partial<LibrarySource['counts']>, builtIn = false): LibrarySource => ({
   tag, name, edition: '2014', builtIn, importedAt: '2026-11-28T12:00:00Z', counts: { ...ZERO, ...counts },
 });
 const LIBRARY: AdminLibrary = {

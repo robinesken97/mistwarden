@@ -1229,6 +1229,21 @@ select:not([multiple], [size]) {
 .library-filter > * { grid-area: 1 / 1; }
 .library-filter-widest { visibility: hidden; height: 0; overflow: hidden; white-space: nowrap; padding: 0 2.125rem 0 .75rem; }
 .library-filter-widest::before { content: attr(data-words); }
+/* The Library panel's filters (LibraryFilterRow): one track in the look of the segments, equal parts with a 28 px hairline in
+   each gap, a set filter filled; a single filter is as wide as its word, on the left line. */
+.library-filter-track { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .125rem; padding: .125rem; border-radius: 10px; background-color: var(--color-fill); }
+.library-filter-track > .library-filter { position: relative; }
+.library-filter-track > .library-filter + .library-filter::before { content: ''; position: absolute; left: -.125rem; top: .375rem; width: 1px; height: 1.75rem; background-color: var(--color-hairline); }
+.library-filter-track > .library-filter > [role=combobox] { justify-content: center; }
+.library-filter-track [role=combobox] { width: 100%; min-height: 2.5rem !important; height: 2.5rem; gap: .375rem; border-radius: .5rem; padding-inline: .25rem; font-weight: 600; color: var(--color-ink-secondary); }
+.library-filter-track [role=combobox] > span { flex: none; font-weight: 600; }
+.library-filter-track [role=combobox] svg { width: .875rem; height: .875rem; margin: 0; }
+.library-filter-track [role=combobox][aria-expanded=true] { background-color: var(--color-fill-on); }
+.library-filter-track > [data-set] [role=combobox] { background-color: var(--color-fill-on); color: var(--color-ink); }
+.library-filter-track > [data-set] [role=combobox] span { color: var(--color-ink); }
+.library-filter-track > .library-filter > .library-filter-widest { display: none; }
+.library-filter-track:has(> :only-child) { display: flex; width: max-content; max-width: 100%; }
+.library-filter-track > :only-child [role=combobox] { padding-inline: 1rem; }
 /* A field's label over its one control (SettingsBlocks FieldLabel: rail card captions, a block's field labels): 14 semibold in full ink
    (an "(optional)" in it muted), its capitals one 10 px line, the control 12 px of ink under it (the column's gap); a value at its right. A label that wraps
    grows by its lines (.61: a hair under the 10 px, so one line is exactly 10). */
