@@ -17,6 +17,7 @@ import { FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type { AbilityKey } from '@/utils/rules/effects/model';
 import { cn } from '@/utils/cn';
 import { itemSymbol, spellSymbol } from '@/utils/libraryRowContent';
+import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
 import { KIND_RING, type SpellKind } from '@/utils/spellKinds';
 import type { LogRing as LogRingSpec } from './model';
 
@@ -94,7 +95,7 @@ const DISC_SVG = '[&>svg]:size-6! @max-[23.125rem]/log:[&>svg]:size-5!';
  * A spell's or item's drawing in the disc's ink. A picture file is a mask over that ink: a filtered <img> is drawn soft
  * by WebKit, and the file itself is white. Line icons and damage symbols stay SymbolDisc's own.
  */
-function glyphOf({ src }: { src?: string }, size: string) {
+export function glyphOf({ src }: { src?: string }, size: string) {
   return src ? <span className={cn('bg-current [mask-size:contain] [mask-repeat:no-repeat] [mask-position:center]', size)} style={{ maskImage: `url("${src}")` }} /> : undefined;
 }
 const GLYPH = { attack: Sword, save: ShieldCheck, heal: Heart, effect: Sparkles, initiative: Zap, die: Dices, damage: Dices };
@@ -109,7 +110,9 @@ export function LogRing({ ring, name, head = false }: { ring: LogRingSpec; name:
   const { symbol } = ring;
   const colour = KIND_RING[ring.tone];
   if (symbol.kind === 'spell' || symbol.kind === 'weapon') {
-    const spec = symbol.kind === 'spell' ? spellSymbol({ name: symbol.name }) : itemSymbol('weapon');
+    // A creature's own attack (Bite, Tail) has its own drawing, as on the sheet.
+    const own = symbol.kind === 'weapon' ? creatureGlyph(symbol.name) : undefined;
+    const spec = symbol.kind === 'spell' ? spellSymbol({ name: symbol.name }) : { ...itemSymbol('weapon'), ...(own && { src: own }) };
     return <span aria-hidden="true" className="flex"><SymbolDisc {...spec} ring={colour} fill="transparent" glyph={INK} inset className={cn(className, !head && DISC_SVG)}>{glyphOf(spec, head ? 'size-4' : GLYPH_PX)}</SymbolDisc></span>;
   }
   const ability = symbol.kind === 'ability' ? symbol.ability

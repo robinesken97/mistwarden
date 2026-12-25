@@ -19,7 +19,10 @@ import type { EffectView } from '@/types/effects';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
 import type { TurnEconomy } from '@/types/economy';
 import type { SheetLive } from '@/components/character-sheets/fifth-edition/sheetLive';
-import { damageLines } from '../tab-sheet/fight/model';
+import { attackGlyph, damageLines } from '../tab-sheet/fight/model';
+import { creatureGlyph } from '../tab-sheet/fight/creatureGlyph';
+import { carriedGlyph } from '@/utils/libraryRowContent';
+import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
 import Actions from '../tab-sheet/Actions';
 import Attacks from '../tab-sheet/Attacks';
 import Reactions from '../tab-sheet/Reactions';
@@ -172,6 +175,49 @@ describe('Attacks', () => {
     expect(screen.getByText('Longsword')).toBeTruthy();
     expect(screen.queryByText('Divine Smite')).toBeNull();
   });
+
+  it('has no smite under Unarmed Strike: it adds to a weapon\'s damage (SRD 5.1)', () => {
+    draw({ start: paladin });
+    expect(screen.getByRole('switch', { name: 'Divine Smite on Longsword' })).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: 'Divine Smite on Unarmed Strike' })).toBeNull();
+  });
+
+  it('says the reach once while open, and the damage facts carry their symbols', async () => {
+    draw({ start: paladin });
+    const entry = document.querySelector<HTMLElement>('[data-attack-entry="Longsword"]')!;
+    expect(entry.querySelector('.row')!.textContent).toContain('Melee 5 ft');
+    await userEvent.click(screen.getByRole('button', { name: 'Longsword' }));
+    expect(entry.querySelector('.row')!.textContent).not.toContain('Melee 5 ft');
+    expect(entry.querySelector('dl')!.textContent).toContain('Reach');
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    const damage = [...entry.querySelectorAll<HTMLElement>('p.parts-line')].find((line) => line.textContent!.includes('Damage'))!;
+    expect(damage.querySelector('[data-term="die"] [role="img"][aria-label="Slashing"]')).toBeTruthy();
+    expect(damage.querySelector('[role="img"][aria-label="Radiant"]')).toBeTruthy();
+  });
+
+  it('keeps the die drawing of a viewer at its own height: the air under the attack is the air above it', () => {
+    draw({ start: fighter, view: true });
+    expect(document.querySelector('[data-attack-entry] .h-6.w-10')).toBeTruthy();
+  });
+});
+
+describe('attack symbols', () => {
+  it('draws a creature\'s own attack by its name, never a named item', () => {
+    const own = ['Bite', 'Claws', 'Hooves', 'Horns', 'Tail'].map(creatureGlyph);
+    expect(new Set(own).size).toBe(5);
+    expect(own.every(Boolean)).toBe(true);
+    expect(creatureGlyph('Horn of Blasting')).toBeUndefined();
+    expect(attackGlyph('Hooves', undefined, [], [])).toBe(creatureGlyph('Hooves'));
+  });
+
+  it('shows a carried weapon with the Inventory\'s own picture, a javelin with the spear', () => {
+    const inventory = [{ name: 'Longsword', equipped: true, kind: 'weapon' }, { name: 'Javelin', equipped: true, kind: 'weapon' }] as never[];
+    const [sword, javelin] = inventory as unknown as { name: string; kind: string }[];
+    expect(attackGlyph('Longsword', undefined, inventory, [])).toBe(carriedGlyph(sword!));
+    expect(attackGlyph('Javelin', undefined, inventory, [])).toBe(carriedGlyph(javelin!));
+    expect(carriedGlyph(javelin!)).toBe(spear);
+    expect(carriedGlyph(sword!)).not.toBe(spear);
+  });
 });
 
 const fight = (economy: Partial<TurnEconomy> = {}) => act(() => useGameStore.setState({
@@ -183,6 +229,15 @@ describe('Actions', () => {
     draw({ start: fighter, part: Actions });
     expect(screen.getByText('Use an Object')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Use Dodge' })).toBeNull();
+    for (const name of ['Grapple', 'Shove']) expect(screen.getByText(name)).toBeTruthy();
+  });
+
+  it('dims its buttons and rows at 0 hit points, as the attacks are', async () => {
+    fight();
+    draw({ start: sheetOf({ hp: { current: 0, maximum: 20, temporary: 0 } }), part: Actions });
+    expect(button('Use Dodge').closest('.grid')!.className).toContain('opacity-[.42]');
+    await userEvent.click(button('More'));
+    expect(button('Use Help').closest('[data-turn-action]')!.querySelector('.row')!.className).toContain('text-ink-muted');
   });
 
   it('takes an action, shows the others behind More, asks Ready its trigger', async () => {

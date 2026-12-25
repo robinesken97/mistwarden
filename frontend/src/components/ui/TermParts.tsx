@@ -144,7 +144,7 @@ export function TermName({ term }: { term: BreakdownTerm }) {
     return <span data-term="ability" className="whitespace-nowrap"><AbilityWord ability={term.key as Ability} inherit />{rest}</span>;
   }
   // Dice are written as dice, with no symbol before them.
-  if (term.kind === 'die') return <span data-term="die" className="whitespace-nowrap"><DiceTerm groups={[{ expression: term.label }]} /></span>;
+  if (term.kind === 'die') return <span data-term="die" className="whitespace-nowrap"><DiceTerm groups={[{ expression: term.label, type: term.key }]} /></span>;
   return <span data-term={term.kind ?? 'plain'} className={cn('whitespace-nowrap', term.label === NOT_PROFICIENT ? 'text-ink-muted' : 'text-ink-secondary')}>{symbolOf(term, term.label === NOT_PROFICIENT)}{term.label}</span>;
 }
 

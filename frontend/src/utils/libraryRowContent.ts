@@ -8,6 +8,7 @@
 // does not change with a search (LibraryRow's useLibraryColumns).
 // ============================================
 
+import spear from '@/assets/library-icons/choice-barbed-spear.svg?url';
 import { sourceAbbreviation } from '@/utils/sourceAbbreviation';
 import type { CreatureTemplate, NpcStatBlock } from '@/types';
 import type { SpellSummary } from '@/types/spells';
@@ -500,6 +501,11 @@ type CarriedFacts = WeaponSide & { kind?: string | null };
 /** A carried item's symbol, the same in the Inventory, its place and its attack: the linked library item's kind. */
 export function carriedSymbol(item: CarriedFacts, linked?: CarriedFacts | null): { src: string; ring: string } {
   return itemSymbol(linked?.kind ?? item.kind ?? '', linked ?? item);
+}
+
+/** The drawing of a carried item's row and of its attack: the kind's, but a javelin or spear shows the spear. */
+export function carriedGlyph(item: CarriedFacts & { name: string }, linked?: CarriedFacts | null): string {
+  return /javelin|spear\b/i.test(item.name) ? spear : carriedSymbol(item, linked).src;
 }
 
 // ── Options: what the character builder offers, browsed in the Library ──

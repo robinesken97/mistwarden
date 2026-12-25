@@ -16,7 +16,7 @@ import { STATE_ICON_GLYPHS, type StateIconGlyph } from './stateIconData';
 
 export const ACTION_ICON_GLYPHS = {
   dash: { x: 0, y: -0.5, parts: [{ d: 'M13 16a3 3 0 0 1 2.24 5' }, { d: 'M18 12h.01' }, { d: 'M18 21h-8a4 4 0 0 1-4-4 7 7 0 0 1 7-7h.2L9.6 6.4a1 1 0 1 1 2.8-2.8L15.8 7h.2c3.3 0 6 2.7 6 6v1a2 2 0 0 1-2 2h-1a3 3 0 0 0-3 3' }, { d: 'M20 8.54V4a2 2 0 1 0-4 0v3' }, { d: 'M7.612 12.524a3 3 0 1 0-1.6 4.3' }] },
-  disengage: { x: -0.25, y: 0, parts: [{ d: 'M13 9a1 1 0 0 1-1-1V4.707a.707.707 0 0 0-1.207-.5l-6.94 6.94a1.207 1.207 0 0 0 0 1.707l6.94 6.94a.707.707 0 0 0 1.207-.5V16a1 1 0 0 1 1-1h2a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1z' }, { d: 'M20 9v6' }] },
+  disengage: { x: 0, y: 0, parts: [{ d: 'm16 17 5-5-5-5' }, { d: 'M21 12H9' }, { d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }] },
   help: { x: 0, y: 0.06, parts: [{ d: 'm11 17 2 2a1 1 0 1 0 3-3' }, { d: 'm14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4' }, { d: 'm21 3 1 11h-2' }, { d: 'M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3' }, { d: 'M3 4h8' }] },
   hide: { x: 0, y: 0.5, parts: [{ d: 'M18 11c-1.5 0-2.5.5-3 2' }, { d: 'M4 6a2 2 0 0 0-2 2v4a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V8a2 2 0 0 0-2-2h-3a8 8 0 0 0-5 2 8 8 0 0 0-5-2z' }, { d: 'M6 11c1.5 0 2.5.5 3 2' }] },
   ready: { x: 0, y: 0, parts: [{ d: 'M10.268 21a2 2 0 0 0 3.464 0' }, { d: 'M22 8c0-2.3-.8-4.3-2-6' }, { d: 'M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326' }, { d: 'M4 2C2.8 3.7 2 5.7 2 8' }] },
@@ -37,5 +37,5 @@ export type ActionIconName = keyof typeof ACTION_ICON_GLYPHS;
 
 /** Symbol size in the grey ring (px, 20 to 24): a glyph with less ink in its box is drawn larger, so every symbol weighs the same down a column. */
 export const ACTION_ICON_SIZE: Record<ActionIconName, number> = {
-  dash: 21, disengage: 24, help: 21, hide: 24, ready: 20, search: 21, useObject: 20, grapple: 21, shove: 24, standUp: 23, climb: 21, swim: 22, surprised: 20, fall: 24, dodge: 23, fly: 24,
+  dash: 21, disengage: 22, help: 21, hide: 24, ready: 20, search: 21, useObject: 20, grapple: 21, shove: 24, standUp: 23, climb: 21, swim: 22, surprised: 20, fall: 24, dodge: 22, fly: 24,
 };

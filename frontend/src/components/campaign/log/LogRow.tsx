@@ -21,7 +21,8 @@ import { knownStateIcon } from '@/utils/tokenStates';
 import LogDetails from './LogDetails';
 import type { LogCaption, LogEntry, LogMiddle, LogName, LogPart, LogResult, LogRow as LogRowData, LogState } from './model';
 import { sameData } from './sameData';
-import { CAP, ConcentrationDisc, Cut, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility } from './parts';
+import { CAP, ConcentrationDisc, Cut, Hidden, LineDisc, LogGem, LogRing, ModeArrow, fullAbility, glyphOf } from './parts';
+import { creatureGlyph } from '@/components/sheet/tab-sheet/fight/creatureGlyph';
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** Between two things read one after the other. */
@@ -149,7 +150,8 @@ function Part({ part }: { part: LogPart }) {
       return <><span aria-hidden="true" className="flex"><LineDisc spell={part.name} tone={part.tone} /></span><span className={CAP}>{part.name}</span></>;
     case 'weapon': {
       const Weapon = isRangedWeapon({ name: part.name }) ? BowArrow : Sword;
-      return <><LineSymbol><Weapon {...STROKE} /></LineSymbol><span className={CAP}>{part.name}</span></>;
+      const own = creatureGlyph(part.name);
+      return <><LineSymbol>{own ? glyphOf({ src: own }, 'block size-4.5') : <Weapon {...STROKE} />}</LineSymbol><span className={CAP}>{part.name}</span></>;
     }
     case 'save':
       return (

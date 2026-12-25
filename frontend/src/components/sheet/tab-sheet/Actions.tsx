@@ -6,7 +6,7 @@
  */
 
 import { useState, type FC, type ReactNode } from 'react';
-import { Ellipsis, LogOut, ShieldHalf } from 'lucide-react';
+import { Ellipsis } from 'lucide-react';
 import { RowGroup } from '@/components/ui/Row';
 import Button from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -36,27 +36,26 @@ const BUTTON = 'h-11 w-full rounded-[0.625rem] px-3 text-sm font-semibold';
 
 const face = (key: TurnRowKey, name: string) => (
   <span className="flex items-center gap-2">
-    {key === 'disengage' ? <LogOut aria-hidden="true" className="size-5 text-ink-secondary" />
-      : key === 'dodge' ? <ShieldHalf aria-hidden="true" className="size-5 text-ink-secondary" />
-      : <ActionIcon name={key as ActionIconName} size={20} className="text-ink-secondary" />}
+    <ActionIcon name={key as ActionIconName} size={20} className="text-ink-secondary" />
     <span className="[text-box:trim-both_cap_alphabetic]">{name}</span>
   </span>
 );
 
-const Actions: FC<TabProps> = ({ props }) => {
+const Actions: FC<TabProps> = ({ props, core }) => {
   const characterId = props.character.id;
   const combatant = useGameStore((s) => (s.combat.active ? s.combat.combatants.find((c) => c.characterId === characterId) : undefined));
   const socket = useOptionalWebSocket()?.socket;
   return (
     <RowGroup title="Actions" data-sheet-actions="">
       {combatant && socket && props.onRoll
-        ? <Turn characterId={characterId} combatant={combatant} socket={socket} />
+        ? <Turn characterId={characterId} combatant={combatant} socket={socket} dim={!!core.down} />
         : <StandardActionParts />}
     </RowGroup>
   );
 };
 
-function Turn({ characterId, combatant, socket }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient }) {
+/** `dim`: at 0 hit points the buttons and rows step back with the attacks; they stay pressable. */
+function Turn({ characterId, combatant, socket, dim }: { characterId: string; combatant: CombatantEntry; socket: typeof socketClient; dim: boolean }) {
   const campaign = useOptionalCampaign();
   const mode = campaign?.campaign?.automation?.standardActions ?? 'suggest';
   const isGm = campaign?.userRole === 'GM';
@@ -130,7 +129,7 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
   const open = more ?? rest.some((row) => activeUntil(row.key, economy, false));
   return (
     <div data-turn-actions="">
-      <div className="grid grid-cols-2 gap-2">
+      <div className={cn('grid grid-cols-2 gap-2', dim && 'opacity-[.42]')}>
         {FRONT.map((key) => {
           const name = TURN_ROWS.find((row) => row.key === key)!.name;
           return <div key={key} data-turn-action={key}>{button(key, name, face(key, name))}</div>;
@@ -145,7 +144,7 @@ function Turn({ characterId, combatant, socket }: { characterId: string; combata
         return (
           // Each row under a hairline, the first too: the buttons are no group head. The last gives its air to the next head.
           <div key={key} data-turn-action={key} className="border-t border-hairline last:[&_.row]:pb-0! [div:not([data-turn-action])+&]:mt-3">
-            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name}
+            <SheetRow symbol={<ActionIcon name={key as ActionIconName} size={20} />} title={name} dim={dim}
               parts={[until ? <span className="text-brand-ink">{until}</span> : meta]} trailing={button(key, name)} />
             {asking === 'ready' && key === 'ready' && (
               <form className="flex gap-3 pb-3 pl-13" onSubmit={(e) => { e.preventDefault(); if (trigger.trim()) use('ready', { trigger: trigger.trim() }); }}>
