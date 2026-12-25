@@ -11,7 +11,7 @@ import SlideOver, { SlideOverClose, useSlideOverTitleId } from '@/components/ui/
 import { DialogHeading, DIALOG_HEAD_LINE } from '@/components/ui/Modal';
 import { apiErrorMessage } from '@/utils/errors';
 import { assetScopeLabel } from '@/utils/assetUrl';
-import { formatFileSize } from '@/utils/format';
+import { formatFileSize, dayText } from '@/utils/format';
 import FramingDialog from './FramingDialog';
 import FramedPicture from './FramedPicture';
 import AssetTags from './AssetTags';
@@ -130,11 +130,6 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
     availableMoveScopes.push(AssetScope.GLOBAL);
 
   // ---------- Helpers ----------
-  const formatDate = (dateString: string): string => {
-    const date = new Date(dateString);
-    return `${date.getDate()} ${date.toLocaleDateString('en-US', { month: 'short' })} ${date.getFullYear()}`;
-  };
-
   const getAssetUrl = (): string => {
     if (currentAsset.type === AssetType.MAP) return api.getAssetUrl(currentAsset.id, 'maps');
     if (currentAsset.type === AssetType.TOKEN) return api.getAssetUrl(currentAsset.id, 'tokens');
@@ -317,7 +312,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
             <Fact label="MIME type" value={currentAsset.mimeType} />
             <Fact label="Original filename" value={currentAsset.originalName} />
             <Fact label="Uploaded by" value={user?.id === currentAsset.uploadedById ? 'You' : 'Another user'} />
-            <Fact label="Uploaded on" value={formatDate(currentAsset.createdAt)} />
+            <Fact label="Uploaded on" value={dayText(currentAsset.createdAt, new Date(), true)} />
           </RowGroup>
 
           <RowGroup title="Technical details">

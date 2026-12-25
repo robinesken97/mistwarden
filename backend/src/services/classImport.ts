@@ -20,7 +20,8 @@
  * are cleaned as the Markdown readers clean theirs (markdownText.ts: page
  * comments, line-end hyphens, a paragraph printed twice). A text's first
  * paragraph "**In short:** …" is stored apart, as the feature's short line
- * (services/shortLine.ts; Mistwarden, 2026-12-25).
+ * (services/shortLine.ts; Mistwarden, 2026-12-25). Paragraphs that mark what a
+ * feature does (services/featureMarks.ts) become its feature mapping.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -33,6 +34,7 @@ import { CreateBackgroundSchema, CreateFeatSchema, CreateSpeciesSchema } from '.
 import { ImportSourceFields, ReplaceExistingField, SourceTagSchema, importSource, storedUnder, type ImportOutcome } from './creatureImport';
 import { cleanText, docWords } from './markdownText';
 import { withShorts } from './shortLine';
+import { storeMarks, type MarkedFeature } from './featureMarks';
 import { recordLibrarySource, forgetEmptySource } from './librarySources';
 import { normaliseCreatureName as normaliseName } from './statblockMarkdown';
 import { CLASS_SEED_LOCK_KEY } from './classSeed';
@@ -100,6 +102,13 @@ const fullSpecies = (data: unknown) => {
   return !!(d?.size || d?.speed);
 };
 
+/** The features of a species, background or feat with their texts: a subspecies' trait is the subspecies', a feat's text its description. */
+function markedIn(kind: 'species' | 'background' | 'feat', d: { name: string; description: string; data: unknown; featureTexts: Record<string, string> }): MarkedFeature[] {
+  if (kind === 'feat') return [{ kind, owner: d.name, name: d.name, text: d.description }];
+  const subspecies = (d.data as { subspecies?: Array<{ name: string; traits: string[] }> }).subspecies ?? [];
+  return Object.entries(d.featureTexts).map(([name, text]) => ({ kind, owner: subspecies.find((s) => s.traits.includes(name))?.name ?? d.name, name, text }));
+}
+
 /** Check every entry and, unless it is a dry run, store those that fit under the tag. */
 export async function importClasses(input: unknown): Promise<ImportOutcome> {
   const parsed = ImportClassesSchema.safeParse(input);
@@ -132,6 +141,7 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
       const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
       if (status === 'updated' && !dryRun) await db.classTemplate.update({ where: { id: found!.id }, data });
       else if (status === 'imported' && !dryRun) await db.classTemplate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
+      if (status !== 'kept') warnings.push(...await storeMarks(db, source, Object.entries(d.featureTexts).map(([feature, text]) => ({ kind: 'class', owner: d.name, name: feature, text, className: d.name })), dryRun));
       rows.push({ kind: 'class', index, name: d.name, status, warnings });
     }
 
@@ -152,6 +162,7 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
       const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting);
       if (status === 'updated' && !dryRun) await db.subclassTemplate.update({ where: { id: found!.id }, data });
       else if (status === 'imported' && !dryRun) await db.subclassTemplate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
+      if (status !== 'kept') warnings.push(...await storeMarks(db, source, Object.entries(d.featureTexts).map(([feature, text]) => ({ kind: 'subclass', owner: d.name, name: feature, text, className: d.className })), dryRun));
       rows.push({ kind: 'subclass', index, name: d.name, className: d.className, status, warnings });
     }
 
@@ -179,6 +190,7 @@ export async function importClasses(input: unknown): Promise<ImportOutcome> {
         const status = storedStatus(found, !!found && sameFields(found, data), replaceExisting && !spare);
         if (status === 'updated' && !dryRun) await delegate.update({ where: { id: found!.id }, data });
         else if (status === 'imported' && !dryRun) await delegate.create({ data: { ...data, id: randomUUID(), source, campaignId: null, createdById: null } });
+        if (status !== 'kept') warnings.push(...await storeMarks(db, source, markedIn(kind, d), dryRun));
         rows.push({ kind, index, name: d.name, status, warnings });
       }
     }

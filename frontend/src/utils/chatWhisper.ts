@@ -28,6 +28,7 @@ import { MAX_CHAT_MESSAGE_LENGTH } from '@/constants/chatLimits';
 import { CampaignRole } from '@/types';
 import type { CampaignMembership, Character } from '@/types';
 import { CAMPAIGN_ROLE_SHORT } from '@/utils/campaignRoles';
+import { dayText } from '@/utils/format';
 
 /** A member someone may whisper to, with the name the chat shows for them. */
 export interface WhisperTarget {
@@ -37,10 +38,8 @@ export interface WhisperTarget {
   displayName: string;
 }
 
-/** The day a member joined, short, as the browser writes dates: "3 Oct" or "Oct 3". */
-export function joinedDay(joinedAt: string): string {
-  return new Date(joinedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
-}
+/** The day a member joined: "3 Oct". */
+export const joinedDay = (joinedAt: string): string => dayText(joinedAt);
 
 /** A name as two are compared: case and surrounding space ignored. */
 const sameAs = (name: string) => name.trim().toLowerCase();

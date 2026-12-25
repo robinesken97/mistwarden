@@ -6,7 +6,9 @@ import { castingTimeOf, spellCost, type Cost } from '@/components/character-shee
 import type { FifthEditionCharacterData, FifthEditionSpell as Spell, FifthEditionSpellcasting as Spellcasting } from '@/types/game-systems';
 import type { SpellSummary } from '@/types/spells';
 import type { InnateSpell } from '@/utils/rules/effects';
-import { countsAsPrepared, isPrepared, slotChips, spellIsToPrepare } from '@/utils/rules/fifthEdition';
+import { mappingKeyParts } from '@/utils/rules/effects/srdFeatures';
+import { countsAsPrepared, fifthEditionPreparedMax, isPrepared, sheetClassLevels, slotChips, spellIsToPrepare, type AbilityKey, type Breakdown } from '@/utils/rules/fifthEdition';
+import { castingClasses, spellClass } from '@/utils/rules/spellAbility';
 import { levelName, type SlotPool } from '@/utils/sheetMechanics';
 
 export type SpellFilter = 'all' | Cost | 'ritual' | 'concentration';
@@ -104,4 +106,55 @@ export function prepareState(spells: readonly Spell[], preparable: readonly Spel
       return on === undefined || on === !!spell.prepared ? [] : [{ index, name: spell.name, on }];
     }),
   };
+}
+
+/** One casting class of a character with two or more: what its head row says. */
+export interface ClassCast {
+  name: string;
+  level: number;
+  ability: AbilityKey;
+  /** Its own prepared maximum with its parts; null where the class prepares none (or the app has no table for it). */
+  prepared: Breakdown | null;
+}
+
+/** A prepared maximum with the class's symbol on its level's part: "[wizard] Wizard level +5". */
+export const classTerms = (computed: Breakdown, name: string): Breakdown =>
+  ({ ...computed, terms: computed.terms.map((term, i) => (i === 0 ? { ...term, kind: 'feature' as const, key: `class:${name.toLowerCase()}` } : term)) });
+
+/** The casting classes, each with the maximum it would have alone (SRD "Multiclassing": each class as if single-classed); none for one casting class. */
+export function classCasts(sheet: FifthEditionCharacterData, edition?: string): ClassCast[] {
+  const casting = castingClasses(sheet);
+  if (casting.length < 2) return [];
+  const levels = sheetClassLevels(sheet);
+  return casting.map(({ name, ability }) => {
+    const own = levels.find((c) => c.name === name)!;
+    const computed = fifthEditionPreparedMax({ ...sheet, classes: [own] }, edition).computed;
+    return { name, level: own.level, ability, prepared: computed && classTerms(computed, name) };
+  });
+}
+
+/** The class a row is cast and prepared with; undefined for a feature's or feat's own spell. A row that says nothing is the class the sheet names. */
+export function rowClassOf(sheet: FifthEditionCharacterData, row: SpellsRow, casting: readonly { name: string }[]): string | undefined {
+  // A species' or feat's spell is nobody's, though a class list may have it: it brings its ability and names no class. A class feature's (an invocation's) names its class.
+  const choice = row.spell.fromChoice && mappingKeyParts(row.spell.fromChoice.feature).kind;
+  if ((row.innate && !row.spell.class) || (row.spell.ability && !row.spell.class && choice !== 'class' && choice !== 'subclass')) return undefined;
+  const own = spellClass(sheet, row.spell, row.linked?.classes);
+  if (own) return own;
+  if (row.spell.ability) return undefined;
+  const named = sheet.spellcasting?.class?.toLowerCase();
+  return casting.find((c) => c.name.toLowerCase() === named)?.name;
+}
+
+/** Each class's prepared spells with `draft` over the sheet, and the classes that still have room and a spell to put in it. */
+export function classRoom(sheet: FifthEditionCharacterData, rows: readonly SpellsRow[], preparable: readonly SpellsRow[], draft: ReadonlyMap<string, boolean>, casting: readonly ClassCast[]) {
+  const on = (row: SpellsRow) => draft.get(spellKey(row.spell)) ?? !!row.spell.prepared;
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (row.index < 0 || !countsAsPrepared({ ...row.spell, prepared: on(row) })) continue;
+    const name = rowClassOf(sheet, row, casting);
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  const open = casting.filter((c) => c.prepared && (counts.get(c.name) ?? 0) < c.prepared.total
+    && preparable.some((row) => !row.spell.alwaysPrepared && !on(row) && rowClassOf(sheet, row, casting) === c.name));
+  return { counts, open };
 }

@@ -252,6 +252,12 @@ describe('Whirlwind Attack and Volley (Hunter)', () => {
     expect(await strike('a', { sweep: 'Volley' })).toMatchObject({ ok: false, error: 'Volley is no feature of this creature for that attack' });
   });
 
+  it('Volley with a crossbow is one shot, as any action with one is', async () => {
+    const bolt = { weapon: { name: 'Light Crossbow' }, weaponAttack: { range: 80, properties: ['Ammunition', 'Loading'] }, sweep: 'Volley' };
+    expect(await strike('b', bolt)).toMatchObject({ ok: true });
+    expect(await strike('c', bolt)).toMatchObject({ ok: false, error: expect.stringContaining('loading property') });
+  });
+
   it('is refused without the feature, told to the DM, and counts nothing by hand', async () => {
     await store(hunter({ featuresAndTraits: [] }));
     expect(await strike('a')).toMatchObject({ ok: false, error: 'Whirlwind Attack is no feature of this creature for that attack' });

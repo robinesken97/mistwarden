@@ -8,7 +8,8 @@
 
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import Markdown from '@/components/common/Markdown';
-import { levelCut } from '@/utils/printSpells';
+import { levelCut, wordStart } from '@/utils/printSpells';
+import type { RuleFigures } from '@/utils/ruleTerms';
 
 /** Up to as many lines a text stays over the whole width. */
 const ONE_COLUMN_LINES = 8;
@@ -34,7 +35,7 @@ function linesOf(src: HTMLElement): Line[] {
         const line = lines[lines.length - 1];
         if (line && (r.top + r.bottom) / 2 < line.bottom) line.bottom = Math.max(line.bottom, r.bottom);
         // A word broken over two lines starts no line a column could start with.
-        else lines.push({ top: r.top, bottom: r.bottom, para, atom, start: n === 0 ? [node!, word.index] : null });
+        else lines.push({ top: r.top, bottom: r.bottom, para, atom, start: n === 0 ? wordStart(node!, word.index, para) : null });
       });
     }
   }
@@ -81,14 +82,17 @@ function lay(root: HTMLElement) {
   // Counted in lines: the air between two paragraphs makes no column a line longer.
   if (best && Math.abs(lines.length - 2 * best.at) <= 1) {
     const start = lines[best.at]!.start!;
-    columns.append(part([src, 0], start), part(start, [src, src.childNodes.length]));
+    const first = part([src, 0], start);
+    // Not where the paragraph has line breaks of its own: each of its short lines would be stretched.
+    if (lines[best.at - 1]!.para === lines[best.at]!.para && !first.lastElementChild?.querySelector('br')) first.dataset.goesOn = '';
+    columns.append(first, part(start, [src, src.childNodes.length]));
     root.dataset.split = '';
   }
   src.style.width = '';
 }
 
-/** `lead`: what stands before the first words, on their line. `always`: two columns however short. */
-export function Flow({ text, lead, always = false }: { text: string; lead?: ReactNode; always?: boolean }) {
+/** `lead`: what stands before the first words, on their line. `always`: two columns however short. `terms`, `figures`: a rule text (common/Markdown). */
+export function Flow({ text, lead, always = false, terms, figures }: { text: string; lead?: ReactNode; always?: boolean; terms?: boolean; figures?: RuleFigures }) {
   const root = useRef<HTMLDivElement>(null);
   const laid = useRef('');
   // Only where the text or its place changed: a page is drawn many times while it is measured.
@@ -109,7 +113,7 @@ export function Flow({ text, lead, always = false }: { text: string; lead?: Reac
   }, []);
   return (
     <div ref={root} className="pp-flow" data-always={always || undefined}>
-      <div className="pp-flow-src"><div>{lead}<Markdown>{text}</Markdown></div></div>
+      <div className="pp-flow-src"><div>{lead}<Markdown terms={terms} figures={figures}>{text}</Markdown></div></div>
       <div className="pp-flow-cols" />
     </div>
   );

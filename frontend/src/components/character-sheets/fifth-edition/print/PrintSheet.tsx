@@ -407,7 +407,7 @@ export function PrintSheet({ character, derived, linked, texts = [], art = true,
     const told = toldBySpellcasting(data, feature.name) && (!feature.description?.trim() || !!feature.origin || !!parseFeaturePointer(feature.description));
     return !text.trim() || told || toldOnPageOne(idx, text) ? [] : [
       <div key={idx} className="print-keep pp-text pp-md">
-        <Flow text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />
+        <Flow terms text={text} lead={<><FeatureSymbol name={feature.name} group={featureGroup.get(idx)} /><strong><em>{feature.name}.</em></strong>{' '}</>} />
       </div>,
     ];
   });

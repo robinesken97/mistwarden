@@ -85,7 +85,7 @@ export const SRD_TRAPS: readonly TrapPreset[] = [
   }, `${BY_HAND} A creature can free another within its reach. The net has AC 10 and 20 hit points; 5 slashing damage frees any creature in a 5-foot-square section. Disable the trap once the net is down.`),
   trap('fire-breathing-statue', 'Fire-Breathing Statue', 30, {
     shape: 'cone', element: 'fire', magical: true, detectDc: 15, dispelDc: 13, saveAbility: 'dex', saveDc: 13, damage: '4d10', damageType: 'fire', damageOnSave: 'half',
-  }, `The cone is the fire; the pressure plate that releases it is a single square. ${BY_HAND} ${WEDGE}`),
+  }, `The cone is the fire. The pressure plate that releases it is a single square. ${BY_HAND} ${WEDGE}`),
   trap('simple-pit', 'Simple Pit', 10, { detectDc: 10, fallFt: 10 }, PIT),
   trap('hidden-pit', 'Hidden Pit', 10, { detectDc: 15, fallFt: 10 }, `${PIT} ${COVER}`),
   trap('locking-pit', 'Locking Pit', 10, { detectDc: 15, fallFt: 10 },

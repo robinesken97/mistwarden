@@ -50,15 +50,15 @@ import type { HitAsk } from './request';
 interface BarProps { props?: SheetProps; core?: SheetCore }
 
 const PLAIN_RING = 'border-ink/22 text-ink-secondary';
-/** On a phone the three words fill the row: they stand without their symbols. */
-const segment = (icon: ReactNode, word: string) => <span className="flex items-center justify-center gap-1 max-[27rem]:[&>svg]:hidden">{icon}{word}</span>;
+/** On a phone the three words fill the row: each symbol stands over its word (Robin's B23: never hidden). */
+const CAPS = '[text-box:trim-both_cap_alphabetic]';
+const segment = (icon: ReactNode, word: string) => <span className="flex items-center justify-center gap-1 max-[27rem]:flex-col max-[27rem]:gap-1.5 max-[27rem]:py-1.5">{icon}<span className={CAPS}>{word}</span></span>;
 const MODES: ReadonlyArray<readonly [RollMode, ReactNode]> = [
   ['disadvantage', segment(<ArrowBigDown aria-hidden="true" className="size-4 shrink-0" />, 'Disadvantage')],
   ['normal', segment(<DieIcon face={20} size={16} className="text-current" />, 'Normal')],
   ['advantage', segment(<ArrowBigUp aria-hidden="true" className="size-4 shrink-0" />, 'Advantage')],
 ];
 const nth = (n: number) => `${n}${['th', 'st', 'nd', 'rd'][n] ?? 'th'}`;
-const CAPS = '[text-box:trim-both_cap_alphabetic]';
 const QUIET = 'text-sm text-ink-muted [text-box:trim-both_cap_alphabetic]';
 
 /** What the choice asks for. Never how many could be reached, or that nobody could. */

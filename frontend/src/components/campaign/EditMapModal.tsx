@@ -29,6 +29,7 @@ import MapDimensionField from './MapDimensionField';
 import ChoiceSegments from '@/components/ui/ChoiceSegments';
 import { Block, BlockHeader, BlockRow, BlockRows, Hint } from '@/components/ui/Block';
 import { FIELD, FieldLabel, OnOff, SCENE_SEG, SettingsRow } from '@/components/ui/SettingsBlocks';
+import { PartsLine } from '@/components/ui/TermParts';
 
 const DIAGONAL_CHOICES = [['flat', 'Flat'], ['alternating', 'Alternating']] as const;
 const FEET_CHOICES = [['5', '5 ft'], ['10', '10 ft'], ['custom', 'Custom']] as const;
@@ -386,7 +387,7 @@ export default function EditMapModal({
                 label="Map image"
                 type={AssetType.MAP}
                 allowUpload={false}
-                searchPlaceholder="Search maps..."
+                searchPlaceholder="Search maps"
                 emptyMessage="No map assets found. Upload a map image in the Asset Library first."
                 selectedAssetId={mapAssetId}
                 onSelect={handleMapAssetSelect}
@@ -398,7 +399,7 @@ export default function EditMapModal({
                 optional
                 type={AssetType.MAP}
                 allowUpload={false}
-                searchPlaceholder="Search maps..."
+                searchPlaceholder="Search maps"
                 emptyMessage="No map assets found. Upload a map image in the Asset Library first."
                 selectedAssetId={spiritAssetId}
                 onSelect={handleSpiritAssetSelect}
@@ -410,7 +411,7 @@ export default function EditMapModal({
                   optional
                   type={AssetType.MAP}
                   allowUpload={false}
-                  searchPlaceholder="Search maps..."
+                  searchPlaceholder="Search maps"
                   emptyMessage="No map assets found. Upload a map image in the Asset Library first."
                   selectedAssetId={nightAssetId}
                   onSelect={(asset) => { nightTouched.current = true; setNightAssetId(asset?.id ?? null); }}
@@ -542,7 +543,7 @@ export default function EditMapModal({
                     <div>
                       <SettingsRow bare label="Tokens snap to grid" hint={gridType !== 'square'
                           ? 'A hex map always snaps: every token stands on one hex.'
-                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares; the DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-edit">
+                          : 'Off, anyone can stop a token between squares. On, tokens stand on whole squares. The DM can still place one freely by holding Alt.'} hintId="snap-tokens-note-edit">
                         <OnOff label="Tokens snap to grid" checked={gridType !== 'square' || snapTokens} disabled={gridType !== 'square'} onChange={setSnapTokens} describedBy="snap-tokens-note-edit" />
                       </SettingsRow>
                     </div>
@@ -597,15 +598,12 @@ export default function EditMapModal({
                       <Sparkles className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-medium text-warning-ink">Grid detected</p>
-                        <p className="text-xs text-warning-ink mt-0.5">
-                          {detectedGrid.width}×{detectedGrid.height} squares · {detectedGrid.gridSize}px/sq
-                          {(detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && (
-                            <> · lines start {detectedGrid.offsetX}, {detectedGrid.offsetY}px in</>
-                          )}
-                          <span className="text-warning-ink ml-1">
-                            ({Math.round(detectedGrid.confidence * 100)}% confidence)
-                          </span>
-                        </p>
+                        <PartsLine spoken className="text-xs text-warning-ink mt-0.5" parts={[
+                          `${detectedGrid.width}×${detectedGrid.height} squares`,
+                          `${detectedGrid.gridSize}px/sq`,
+                          (detectedGrid.offsetX > 0 || detectedGrid.offsetY > 0) && `lines start ${detectedGrid.offsetX}, ${detectedGrid.offsetY}px in`,
+                          `${Math.round(detectedGrid.confidence * 100)}% confidence`,
+                        ].filter(Boolean)} />
                       </div>
                       <div className="flex gap-1 shrink-0">
                         <button

@@ -13,6 +13,7 @@ import type { AbilityKey, ClassCasting, GrantedDie } from '@/utils/rules/fifthEd
 import type { FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import type { DamageType, Effect, EffectCondition, Modifier } from '@/utils/rules/effects/model';
 import type { ChoicePick, ChoiceSpellSource } from '@/utils/rules/effects/choices';
+import type { Imbued } from '@/utils/rules/effects/imbue';
 import type { ItemSpellList, RowCurse } from '@/utils/rules/itemUse';
 import type { ITEM_KINDS } from '@/types/items';
 
@@ -277,6 +278,8 @@ export interface FifthEditionInventoryItem {
   ammoSpent?: number;
   /** The spells an item not in SRD_ITEM_SPELLS casts, and whose save DC they use (utils/rules/itemUse.ts). */
   itemSpells?: ItemSpellList;
+  /** The option of a feature that is in the item (rules/effects/imbue.ts); the server puts it in and takes it out. */
+  imbued?: Imbued;
   /** The warlock's pact weapon, the paladin's Sacred Weapon: one row each (utils/sheetMechanics.ts markWeapon). */
   pactWeapon?: true;
   sacredWeapon?: true;

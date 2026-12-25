@@ -24,13 +24,14 @@ import { Dices, Heart, Shield, Users } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
-import { Row, RowGroup, RowText } from '@/components/ui/Row';
+import OpenRow from '@/components/common/OpenRow';
+import { Row, RowGroup } from '@/components/ui/Row';
 import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import FramedPicture from '@/components/assets/FramedPicture';
-import TokenSymbol, { SymbolGlyph } from '@/components/campaign/TokenSymbol';
-import { classSymbol } from '@/utils/libraryRowContent';
+import TokenSymbol from '@/components/campaign/TokenSymbol';
+import { classFacts } from '@/components/character/characterFacts';
 import { HpBar } from '@/components/ui/HpField';
 import { headBarFill } from '@/components/sheet-head/bar';
 import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
@@ -57,6 +58,7 @@ import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/in
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem } from '@/constants/game-systems';
 import { TokenType, type Character, type GmOverviewCharacter } from '@/types';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
+import { sheetClassLevels } from '@/utils/rules/fifthEdition';
 
 export interface GmCharacterOverviewModalProps {
   open: boolean;
@@ -316,6 +318,7 @@ export default function GmCharacterOverviewModal({
               const is5e = character.gameSystem === 'FIFTH_EDITION';
               const sheet = is5e ? (character.data as FifthEditionCharacterData) : null;
               const displayName = (sheet?.characterName?.trim() || character.name).trim();
+              const classes = sheet ? classFacts(sheetClassLevels(sheet)) : [];
               const classLine = sheet
                 ? `Level ${sheet.level ?? 1} ${sheet.class || 'Adventurer'}`
                 : isGameSystem(character.gameSystem)
@@ -325,10 +328,7 @@ export default function GmCharacterOverviewModal({
               // Class and player as parts of the row's second line (the rows' parts: a short hairline between them, never a middle dot, whole parts wrap).
               const subLine = (
                 <span className="library-row-parts">
-                  <span>
-                    {sheet && <SymbolGlyph src={classSymbol({ name: sheet.class ?? '' }).src} className="mr-1.5 inline-block size-3.5 align-[-2px]" />}
-                    {classLine}
-                  </span>
+                  {classes.length ? classes.map((part, i) => <span key={i}>{part}</span>) : <span>{classLine}</span>}
                   {owner && <span>{owner}</span>}
                 </span>
               );
@@ -371,22 +371,16 @@ export default function GmCharacterOverviewModal({
               const savingInspiration = Boolean(busyInspiration[character.id]);
               const savingApproval = Boolean(busyApproval[character.id]);
 
-              // The app's row (ui/Row): the picture, or a player token's ring (class symbol or initial), 40 px, the name over the second line.
-              const identity = (
-                <>
-                  <span className="row-ring">
-                    {character.tokenImageUrl ? (
-                      <FramedPicture src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
-                    ) : (
-                      <TokenSymbol icon={null} name={displayName} type={TokenType.PLAYER} disposition={null} className="size-10" />
-                    )}
-                  </span>
-                  <RowText
-                    title={hpKnown && hpCurrent <= 0 ? <>{displayName} <span className="ml-1 text-sm text-danger-ink">Down</span></> : displayName}
-                    line={subLine}
-                  />
-                </>
-              );
+              // The app's row: the picture, or a player token's ring (class symbol or initial), 40 px, the name over the second line.
+              const identity = {
+                lead: character.tokenImageUrl ? (
+                  <FramedPicture src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
+                ) : (
+                  <TokenSymbol icon={null} name={displayName} type={TokenType.PLAYER} disposition={null} className="size-10" />
+                ),
+                title: hpKnown && hpCurrent <= 0 ? <>{displayName} <span className="ml-1 text-sm text-danger-ink">Down</span></> : displayName,
+                line: subLine,
+              };
 
               return (
                 <article
@@ -394,18 +388,11 @@ export default function GmCharacterOverviewModal({
                   data-testid={`overview-card-${character.id}`}
                   className={cn(PANEL, 'grid grid-rows-subgrid row-span-5 gap-y-0 p-u16')}
                 >
-                  {/* Row 1: who. The whole row opens the sheet; at least 44 px to press (hit-44 over the 40 px row, which keeps its height). */}
+                  {/* Row 1: who. The whole row opens the sheet (44 px to press over the 40 px row, which keeps its height); the class line's own press stays its own. */}
                   {onOpenCharacter ? (
-                    <button
-                      type="button"
-                      onClick={() => onOpenCharacter(character.id)}
-                      aria-label={`Open the sheet of ${displayName}`}
-                      className="row row-lead row-flush hit-44 self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
-                    >
-                      {identity}
-                    </button>
+                    <OpenRow {...identity} label={`Open the sheet of ${displayName}`} onOpen={() => onOpenCharacter(character.id)} className="row-flush self-start [&>button]:-inset-y-0.5" />
                   ) : (
-                    <div className="row row-lead row-flush self-start">{identity}</div>
+                    <Row {...identity} flush className="self-start" />
                   )}
 
                   {/* One item of the card's subgrid, so the figures and what follows line up across siblings. */}

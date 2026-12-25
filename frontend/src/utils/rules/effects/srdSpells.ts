@@ -206,7 +206,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     name: 'Slow', source: { kind: 'spell', name: 'Slow' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'speedScale', factor: 0.5 }, { kind: 'bonus', target: 'ac', amount: -2 }, { kind: 'bonus', target: 'save.dex', amount: -2 }, { kind: 'noReactions' }],
     hooks: [
-      { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions; an action or a bonus action, not both; one attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
+      { at: 'turnStart', of: 'target', action: { prompt: 'Slow: no reactions. An action or a bonus action, not both. One attack at most. A spell with a casting time of 1 action works only on a d20 of 11 or higher (cast next turn)' } },
       { at: 'turnEnd', of: 'target', action: { save: { ability: 'wis', dc: 'sourceSpellDC' }, onSuccess: 'end' } },
     ],
   },
@@ -389,7 +389,7 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
     modifiers: [{ kind: 'condition', condition: 'frightened' }],
     hooks: [
       said('turnStart', 'target', 'Fear: take the Dash action and move away from the caster by the safest route, unless there is nowhere to go'),
-      said('turnEnd', 'target', 'Fear: if you end this turn with no line of sight to the caster, make a Wisdom save against the spell; on a success it ends for you'),
+      said('turnEnd', 'target', 'Fear: if you end this turn with no line of sight to the caster, make a Wisdom save against the spell. On a success it ends for you'),
     ],
   },
   // Charmed, and while charmed incapacitated with a speed of 0. Up to 1 minute, concentration. It ends for a creature that takes
@@ -424,12 +424,12 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
   entangle: {
     name: 'Entangle', source: { kind: 'spell', name: 'Entangle' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'restrained' }],
-    hooks: [said('turnStart', 'target', 'Entangle: you may use your action for a Strength check against the spell save DC; on a success you are free')],
+    hooks: [said('turnStart', 'target', 'Entangle: you may use your action for a Strength check against the spell save DC. On a success you are free')],
   },
   web: {
     name: 'Web', source: { kind: 'spell', name: 'Web' }, duration: { rounds: 600 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'restrained' }],
-    hooks: [said('turnStart', 'target', 'Web: you may use your action for a Strength check against the spell save DC; on a success you are free')],
+    hooks: [said('turnStart', 'target', 'Web: you may use your action for a Strength check against the spell save DC. On a success you are free')],
   },
   // No reactions, and a d10 at the start of each turn decides what it does; a Wisdom save at the end of each turn ends it.
   // Up to 1 minute, concentration.
@@ -465,14 +465,14 @@ const SRD_SPELL_EFFECTS: Readonly<Record<string, Effect>> = {
       { kind: 'roll', on: { kind: 'attack' }, mode: 'dis' },
       { kind: 'roll', on: { kind: 'attackAgainst' }, mode: 'adv' },
     ],
-    hooks: [said('turnStart', 'target', 'Irresistible Dance: you may use your action for a Wisdom save against the spell; on a success it ends')],
+    hooks: [said('turnStart', 'target', 'Irresistible Dance: you may use your action for a Wisdom save against the spell. On a success it ends')],
   },
   // Restrained as its flesh hardens; a Constitution save at the end of each of its turns, three successes end it and three failures
   // petrify it for the rest of the duration (counted by the table). Up to 1 minute, concentration.
   'flesh to stone': {
     name: 'Flesh to Stone', source: { kind: 'spell', name: 'Flesh to Stone' }, duration: { rounds: 10 }, concentration: true, tone: 'harmful',
     modifiers: [{ kind: 'condition', condition: 'restrained' }],
-    hooks: [said('turnEnd', 'target', 'Flesh to Stone: make a Constitution save. Three successes end it; three failures turn you to stone (petrified) until the spell ends')],
+    hooks: [said('turnEnd', 'target', 'Flesh to Stone: make a Constitution save. Three successes end it. Three failures turn you to stone (petrified) until the spell ends')],
   },
   // Stunned, no save on the cast (150 hit points or fewer: the GM's to check); a Constitution save at the end of each of its turns ends it.
   // The spell is instantaneous: the effect lasts until that save, no clock.

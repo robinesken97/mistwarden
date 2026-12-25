@@ -440,6 +440,9 @@ describe('the table rules', () => {
     expect(screen.getByText('Suggest disadvantage or a miss for attacks under water.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('switch', { name: 'Underwater combat' }));
     await saved({ rules: { waterCombat: false } });
+    expect(screen.getByRole('switch', { name: 'Walls stop spell areas' })).toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'Walls stop spell areas' }));
+    await saved({ rules: { wallsStopAreas: false } });
     // Who is in an area: touched squares unless the campaign chose the centre.
     expect(within(group('Who is in an area')).getByRole('radio', { name: 'Touched squares' })).toBeChecked();
     expect(within(group('Who is in a line')).getByRole('radio', { name: 'Middle' })).toBeChecked();

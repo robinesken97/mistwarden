@@ -47,9 +47,10 @@ import { sheetClassLevel, sheetClassLevels } from '../fifthEdition';
 import { isSpellOfClass, type AbilitySpell } from '../spellAbility';
 import { replacedFeatures } from './evaluate';
 import { formulaValue, sheetTotalLevel } from './formula';
+import { imbueRefusal, oneUse, readImbued, withImbued, withoutImbued, type ImbueLimit } from './imbue';
 import type { Formula } from './model';
 import { applyMapping, mappingName, resolveMapping, type MappingRow } from './resync';
-import { SRD_FEATURES, mappingKeyParts, type AlwaysSpells, type FeatureKind, type FeatureMapping, type FeatureOrigin, type LearnSpells } from './srdFeatures';
+import { SRD_FEATURES, baseFeatureName, mappingKeyParts, readFeatureOrigin, type AlwaysSpells, type FeatureKind, type FeatureMapping, type FeatureOrigin, type LearnSpells } from './srdFeatures';
 
 /** What must hold before an option can be picked. All given parts must hold. */
 export interface ChoicePrereq {
@@ -86,6 +87,8 @@ export interface FeatureChoice {
   prefix?: string;
   /** One option known replaced by another each time the class gains a level (Eldritch Invocations). */
   swap?: 'classLevel';
+  /** Its options go into items, so many at once (imbue.ts); what each gives an item is its mapping's `imbue`. */
+  imbue?: ImbueLimit;
   /** An instance's row only: its options are added to the SRD choice of the same key, its other fields ignored. */
   extend?: true;
 }
@@ -201,13 +204,32 @@ export interface ChoiceView {
    * earlier class level is known and none was replaced at this one ("when you gain a level in this class").
    */
   swapOpen?: boolean;
+  /** For a choice whose options go into items: how many at once, and those that are in one, the oldest first. `index`: the row in the inventory. */
+  imbue?: { active: number; items: Array<{ option: string; name: string; item: string; index: number }> };
+}
+
+/** Class features that share an option's name, with the level each class has them from: listed bare, one is the class's own and no pick of a Hunter's. */
+export const CLASS_OWN_FEATURES: Readonly<Record<string, Readonly<Record<string, number>>>> = { evasion: { rogue: 7, monk: 7 }, 'uncanny dodge': { rogue: 5 } };
+
+/**
+ * Whether the listed feature `raw` is `option` of `r`: under the choice's prefix, or bare. A bare one another class or subclass
+ * gives, by its origin or by the sheet's levels, is that one's ("Uncanny Dodge" of a rogue 5 beside a Hunter 15).
+ */
+function isOptionOf(sheet: Record<string, unknown>, r: Resolved, raw: unknown, option: string): boolean {
+  const base = mappingName(option);
+  const name = baseFeatureName(entryName(raw));
+  if (r.choice.prefix && name === `${baseFeatureName(r.choice.prefix)} ${base}`) return true;
+  if (mappingName(name) !== base) return false;
+  const origin = readFeatureOrigin(rec(raw).origin);
+  if (origin) return (origin.kind !== 'class' && origin.kind !== 'subclass') || ['*', lower(origin.owner)].includes(r.owner) || lower(origin.owner) === r.className;
+  return name !== base || !Object.entries(CLASS_OWN_FEATURES[base] ?? {}).some(([c, level]) => c !== r.className && sheetClassLevel(sheet, c) >= level);
 }
 
 /** The options of `r` the sheet's entries name: each in its own ("Fighting Style: Defense"), or in the feature's ("Favored Enemy (Beasts, Undead)"). */
 function listedOptions(sheet: Record<string, unknown>, r: Resolved): Array<{ option: string; detail?: string }> {
   if ((r.choice.write ?? 'entry') === 'entry') {
-    const names = listedNames(sheet);
-    return r.choice.options.filter((o) => names.includes(mappingName(o.name))).map((o) => ({ option: optionId(o.name) }));
+    const entries = [...readFeatureEntries(sheet.featuresAndTraits), ...readFeatureEntries(sheet.features)];
+    return r.choice.options.filter((o) => entries.some((e) => isOptionOf(sheet, r, e, o.name))).map((o) => ({ option: optionId(o.name) }));
   }
   const known = new Set(r.choice.options.map((o) => optionId(o.name)));
   const out: Array<{ option: string; detail?: string }> = [];
@@ -293,6 +315,20 @@ function learnView(r: Resolved, name: string, pick: ChoicePick, rows: readonly M
   return { count: learn.count, level: learn.level, ...(learn.list && { list: learn.list }), ...(learn.lists && { lists: learn.lists }), spells, open: Math.max(0, learn.count - spells.length) };
 }
 
+const inventoryOf = (sheet: Record<string, unknown>): Array<Record<string, unknown>> => (Array.isArray(sheet.inventory) ? sheet.inventory.map(rec) : []);
+
+/** The rows that hold an option of this choice, the oldest first. */
+const imbuedRows = (sheet: Record<string, unknown>, feature: string) => inventoryOf(sheet).flatMap((row, index) => {
+  const imbued = readImbued(row);
+  return imbued?.feature === feature ? [{ row, index, imbued }] : [];
+}).sort((a, b) => a.imbued.order - b.imbued.order);
+
+/** The sheet without the options of `feature` that are in an item and not in `picks` any more. */
+function withoutLostImbued(sheet: Record<string, unknown>, feature: string, picks: readonly ChoicePick[]): Record<string, unknown> {
+  const lost = new Set(imbuedRows(sheet, feature).filter(({ imbued }) => !picks.some((p) => p.feature === feature && p.option === imbued.option)).map((r) => r.index));
+  return lost.size === 0 ? sheet : { ...sheet, inventory: inventoryOf(sheet).map((row, i) => (lost.has(i) ? withoutImbued(row) : row)) };
+}
+
 function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resolved[], picks: readonly ChoicePick[], rows: readonly MappingRow[]): ChoiceView {
   const count = Math.max(0, Math.floor(formulaValue(r.choice.count, sheet)));
   const mine = picks.filter((p) => p.feature === r.key);
@@ -324,6 +360,12 @@ function viewOf(sheet: Record<string, unknown>, r: Resolved, all: readonly Resol
       swap: r.choice.swap,
       swapOpen: swapRefusal(r, picks) === null,
     }),
+    ...(r.choice.imbue && {
+      imbue: {
+        active: Math.max(0, Math.floor(formulaValue(r.choice.imbue.active, sheet))),
+        items: imbuedRows(sheet, r.key).map(({ row, index, imbued }) => ({ option: imbued.option, name: imbued.name, item: String(row.name), index })),
+      },
+    }),
   };
 }
 
@@ -346,7 +388,6 @@ const refuse = (error: string): ChoiceResult => ({ ok: false, error: `${error}.`
 const featureList = (sheet: Record<string, unknown>): unknown[] =>
   (Array.isArray(sheet.featuresAndTraits) ? [...sheet.featuresAndTraits] : readFeatureEntries(sheet.featuresAndTraits));
 const entryName = (raw: unknown): string => (typeof raw === 'string' ? raw : typeof rec(raw).name === 'string' ? (rec(raw).name as string) : '');
-const namesOption = (raw: unknown, option: string): boolean => mappingName(entryName(raw)) === mappingName(option);
 /** A detail as written in a name: no parenthesis, so the name's own still reads. */
 const plainDetail = (detail: string): string => detail.replace(/[()]/g, '').trim();
 
@@ -384,7 +425,7 @@ function writeFeatures(sheet: Record<string, unknown>, r: Resolved, picks: reado
   const origin: FeatureOrigin = { kind: r.kind, owner: r.className && r.kind === 'class' ? r.className : r.owner, ...(r.kind !== 'species' && { level: r.classLevel }) };
   if ((r.choice.write ?? 'entry') === 'entry') {
     // Every entry naming the option, typed with the prefix or without: one left would count as picked again.
-    if (change.remove) return list.filter((raw) => !namesOption(raw, change.remove!.name));
+    if (change.remove) return list.filter((raw) => !isOptionOf(sheet, r, raw, change.remove!.name));
     // No entry of that name is listed here: a listed one counts as picked (sheetPicks) and is refused before.
     if (change.add) {
       const entry: FeatureEntry = { name: `${r.choice.prefix ?? ''}${change.add.name}`, description: '', origin };
@@ -470,10 +511,11 @@ export function unpickChoice(data: unknown, rows: readonly MappingRow[], input: 
   // The spells learned through the option go with it (the Book of Shadows' cantrips with Pact of the Tome): the rows it wrote.
   // An entry of the old `features` field would count as the pick again: it goes, or no longer lists it.
   const old = !Array.isArray(sheet.features) ? {} : { features: (r.choice.write ?? 'entry') === 'entry'
-    ? sheet.features.filter((raw) => !namesOption(raw, option.name))
+    ? sheet.features.filter((raw) => !isOptionOf(sheet, r, raw, option.name))
     : sheet.features.map((raw) => unlisted(raw, r, option.name)) };
   const next = { ...sheet, ...old, ...withoutPickSpells(sheet, picks[at], [...(picks[at].spells ?? []), ...alwaysSpellsOf(r, picks[at].option).flatMap((g) => g.spells)]), choices: nextPicks, featuresAndTraits: writeFeatures(sheet, r, nextPicks, rows, { remove: option, detail: picks[at].detail }) };
-  return { ok: true, sheet: next, view: viewOf(next, r, all, nextPicks, rows) };
+  const freed = withoutLostImbued(next, r.key, nextPicks);
+  return { ok: true, sheet: freed, view: viewOf(freed, r, all, nextPicks, rows) };
 }
 
 /**
@@ -669,6 +711,60 @@ export function changeChoices(data: unknown, rows: readonly MappingRow[], steps:
   };
   const [first, ...rest] = steps;
   return rest.reduce<ChoiceResult>((done, step) => (done.ok ? make(done.sheet, step) : done), make(data, first));
+}
+
+// ── Options in items ──
+
+/**
+ * The sheet with a picked option put into an item (`item`: its place in the inventory and its name, as the asker sees them),
+ * one of the feature's uses spent where it counts any; or, without an item, taken out of the one it is in, for nothing.
+ */
+export function imbueItem(data: unknown, rows: readonly MappingRow[], input: { feature: string; option: string; item?: { index: number; name: string } }): ChoiceResult {
+  const sheet = rec(data);
+  const found = findChoice(sheet, rows, input.feature);
+  if (!found) return refuse(`The character has no choice ${input.feature}`);
+  const { r, all } = found;
+  if (!r.choice.imbue) return refuse(`${r.choice.name} puts nothing into items`);
+  const picks = sheetPicks(sheet, all);
+  const option = optionId(input.option);
+  const name = r.choice.options.find((o) => optionId(o.name) === option)?.name ?? input.option;
+  const held = imbuedRows(sheet, r.key);
+  const now = held.find(({ imbued }) => imbued.option === option);
+  const inventory = inventoryOf(sheet);
+  const done = (next: Record<string, unknown>): ChoiceResult => ({ ok: true, sheet: next, view: viewOf(next, r, all, picks, rows) });
+  if (!input.item) {
+    if (!now) return refuse(`${name} is in no item`);
+    return done({ ...sheet, inventory: inventory.map((row, i) => (i === now.index ? withoutImbued(row) : row)) });
+  }
+  const { index } = input.item;
+  if (!picks.some((p) => p.feature === r.key && p.option === option)) return refuse(`${name} is not picked for ${r.choice.name}`);
+  const spec = optionMapping(r, name, rows)?.mapping.imbue;
+  if (!spec) return refuse(`${name} gives an item nothing the app knows: note it on the item by hand`);
+  if (inventory[index]?.name !== input.item.name) return refuse(`The inventory changed meanwhile: ${input.item.name} is no longer there`);
+  if (now?.index === index) return refuse(`${name} is in ${input.item.name} already`);
+  const other = readImbued(inventory[index]);
+  if (other && other.feature !== r.key) return refuse(`${input.item.name} holds ${other.name} already`);
+  const why = imbueRefusal(withoutImbued(inventory[index]), spec);
+  if (why) return refuse(why);
+  const active = Math.max(0, Math.floor(formulaValue(r.choice.imbue.active, sheet)));
+  if (active < 1) return refuse(`${r.choice.name} puts nothing into items at this level`);
+
+  // The feature's own entry pays, where it counts uses.
+  const features = featureList(sheet);
+  const own = mappingName(mappingKeyParts(r.key).name);
+  const at = features.findIndex((f) => mappingName(entryName(f)) === own && rec(f).uses !== undefined);
+  const uses = at < 0 ? null : oneUse(rec(features[at]).uses);
+  if (uses === undefined) return refuse(`${entryName(features[at])} has no use left: it comes back with a rest`);
+
+  // It leaves the item it was in, what this item held goes, and past the limit the oldest ends.
+  const staying = held.filter((h) => h !== now && h.index !== index);
+  const ends = new Set([...(now ? [now.index] : []), index, ...staying.slice(0, Math.max(0, staying.length - active + 1)).map((h) => h.index)]);
+  const order = Math.max(0, ...held.map((h) => h.imbued.order)) + 1;
+  const freed = inventory.map((row, i) => (ends.has(i) ? withoutImbued(row) : row));
+  return done({
+    ...sheet, inventory: freed.map((row, i) => (i === index ? withImbued(row, { feature: r.key, option, name, order }, spec) : row)),
+    ...(uses && { featuresAndTraits: features.map((f, i) => (i === at ? { ...rec(f), uses } : f)) }),
+  });
 }
 
 // ── The level-up ──

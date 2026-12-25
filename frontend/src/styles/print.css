@@ -971,6 +971,48 @@ p.pp-marks-grid {
   justify-content: center;
   margin-bottom: 1.5mm;
 }
+/*
+ * Running text is justified with hyphens, everywhere on the paper alike (Robin 25.12.). A tile's short word, values and tables stay as they are.
+ * shortcut: the browser hyphenates by the page's language, English; a story in another language breaks by English rules until a sheet knows its own.
+ */
+:is(.pp-md, .pp-entries, .pp-card-text, .pp-feat-line, .pp-quad .pp-text[data-long], .pp-text:not(.pp-quad .pp-text)) {
+  text-align: justify;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+  /* Never two letters alone, never three hyphens under each other. */
+  -webkit-hyphenate-limit-before: 3;
+  -webkit-hyphenate-limit-after: 3;
+  -webkit-hyphenate-limit-lines: 2;
+  hyphenate-limit-chars: 6 3 3;
+  /* No `text-wrap: pretty`: Safari then hyphenates nothing. */
+}
+/* A paragraph the second column goes on with: its last line here is none of its own. */
+.pp-flow-cols > [data-goes-on] > :last-child {
+  text-align-last: justify;
+}
+/* The rule terms' symbols and the sheet's numbers in a text, at the words' own size, on the middle of their capitals (ui/RuleText). */
+.print-root :is([data-rule-term], [data-rule-figure], [data-dice-term]) :is(svg, .bg-current) {
+  width: 1.3em !important;
+  height: 1.3em !important;
+  margin: -0.2em 0.35em -0.2em 0 !important;
+  display: inline-block;
+  vertical-align: calc(0.5cap - 0.45em) !important;
+}
+/* The gem's holder: its drawing alone stands in the line. */
+.print-root [data-rule-term='spellSlot'] > span {
+  display: contents;
+}
+.print-root [data-rule-figure] {
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+/* The line between two parts, as strong as the paper's other rules. */
+.print-root [data-rule-figure] .bg-hairline {
+  background: var(--pp-rule);
+}
+.print-root [data-rule-figure] .sr-only {
+  display: none;
+}
 /* A table in a text holds the narrowest card. */
 .pp-card-text table {
   width: 100%;

@@ -7,6 +7,7 @@
 import { useState } from 'react';
 import { Check, Eye, FileText, Images, Library, Loader2, Pencil, Search, type LucideIcon, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import { facts } from '@/components/common/rowParts';
 import { documentFormat, FORMAT_LABEL } from '@/components/documents/DocumentReader';
 import { Hint } from '@/components/ui/Block';
 import Button from '@/components/ui/Button';
@@ -142,7 +143,7 @@ function WhoDialog({ row, h, onClose }: { row: HandoutRow; h: Handouts; onClose:
                 key={m.userId}
                 lead={<span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-fill text-base font-bold text-ink"><span className="[text-box:trim-both_cap_alphabetic]">{name.charAt(0).toUpperCase()}</span></span>}
                 title={name}
-                line={h.classLines ? h.classLines[m.userId] ?? 'No character' : undefined}
+                line={h.classLines ? facts(...h.classLines[m.userId] ?? ['No character']) : undefined}
                 trailing={<OnOff label={`Show to ${name}`} checked={chosen.includes(m.userId)} onChange={(on) => setChosen(on ? [...chosen, m.userId] : chosen.filter((id) => id !== m.userId))} />}
               />
             );

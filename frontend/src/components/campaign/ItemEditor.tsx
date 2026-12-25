@@ -11,6 +11,8 @@
 // ============================================
 
 import { Fragment, useId, useState, type ReactNode } from 'react';
+import { dieOption } from '@/components/ui/DieButton';
+import { weaponSymbol } from '@/components/ui/TermParts';
 import { Package, Ruler, Shield, Weight } from 'lucide-react';
 import { WeaponFact } from '@/components/ui/TermParts';
 import { CoinIcon } from '@/components/ui/Price';
@@ -199,7 +201,7 @@ function DiceFields({ value, onChange, of = '', type }: {
       </EditorField>
       <EditorField label="Die">
         {/* A die chosen with no number yet is one of them. */}
-        <Select aria-label={`Die${of}`} value={die} onChange={(e) => onChange(e.target.value ? `${count || '1'}${e.target.value}` : count)} className={SELECT_BOX}>
+        <Select optionIcon={dieOption} aria-label={`Die${of}`} value={die} onChange={(e) => onChange(e.target.value ? `${count || '1'}${e.target.value}` : count)} className={SELECT_BOX}>
           <option value="">None</option>
           {['d4', 'd6', 'd8', 'd10', 'd12'].map((d) => <option key={d} value={d}>{d}</option>)}
         </Select>
@@ -305,7 +307,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
       </EditorField>
       <EditorField label="Item type" hint="The fields below follow it. Trade means goods for sale, like grain or silk." hintId={`${id}-type`}>
         <Select aria-label="Item type" aria-describedby={`${id}-type`} value={kind} onChange={(e) => chooseKind(e.target.value)} className={SELECT_BOX}
-          optionIcon={(v) => <ItemKindIcon kind={v as ItemKindSymbol} size={18} />}>
+          optionIcon={(v, closed) => <ItemKindIcon kind={v as ItemKindSymbol} size={closed ? 14 : 16} />}>
           {TYPE_ORDER.map((k) => <option key={k} value={k}>{capital(k)}</option>)}
         </Select>
       </EditorField>
@@ -350,7 +352,7 @@ export function ItemForm({ item, from, description, origin, showWeight, campaign
         )}
         <EditorField label="Properties">
           <Select multiple menuColumns={2} aria-label="Properties" value={WEAPON_PILLS.filter(hasPill)} className={SELECT_BOX}
-            display={WEAPON_PILLS.some(hasPill) ? WEAPON_PILLS.filter(hasPill).map((p, i) => <Fragment key={p}>{i > 0 && ', '}<WeaponFact word={PILL_WORDS[p]} /></Fragment>) : 'None'} optionLine={(v) => PILL_HELP[v as WeaponPill]}
+            display={WEAPON_PILLS.some(hasPill) ? WEAPON_PILLS.filter(hasPill).map((p, i) => <Fragment key={p}>{i > 0 && ', '}<WeaponFact word={PILL_WORDS[p]} /></Fragment>) : 'None'} optionLine={(v) => PILL_HELP[v as WeaponPill]} optionIcon={(v) => weaponSymbol(PILL_WORDS[v as WeaponPill])}
             onChange={(e) => pickPills(Array.from(e.target.selectedOptions, (o) => o.value as WeaponPill))}>
             {WEAPON_PILLS.map((pill) => <option key={pill} value={pill}>{PILL_WORDS[pill]}</option>)}
           </Select>

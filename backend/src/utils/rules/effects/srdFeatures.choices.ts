@@ -133,6 +133,19 @@ export const SRD_CHOICE_FEATURES: Record<string, FeatureMapping> = {
   // Dragon Ancestor (Draconic Bloodline, 1st level): one dragon, whose damage type Elemental Affinity reads (spellMods.ts draconicAncestryType).
   'subclass:draconic bloodline:dragon ancestor': { level: 1, choice: { name: 'Dragon Ancestor', count: 1, options: DRAGONS, write: 'suffix' } },
 
+  // Hunter (Ranger Archetype): one of each list at 3rd, 7th, 11th and 15th level. Listed as "Hunter's Prey: Colossus Slayer"; the options
+  // the engine reads are srdFeatures.subclass.ts's, keyed `subclass:hunter:<option>`, the rest are their name on the sheet.
+  ...Object.fromEntries(([
+    [3, "Hunter's Prey", ['Colossus Slayer', 'Giant Killer', 'Horde Breaker']],
+    [7, 'Defensive Tactics', ['Escape the Horde', 'Multiattack Defense', 'Steel Will']],
+    [11, 'Multiattack', ['Volley', 'Whirlwind Attack']],
+    [15, "Superior Hunter's Defense", ['Evasion', 'Stand Against the Tide', 'Uncanny Dodge']],
+  ] as const).map(([level, name, options]) => [`subclass:hunter:${name.toLowerCase()}`, { level, choice: { name, count: 1, options: named(...options), group: name.toLowerCase(), prefix: `${name}: ` } }])),
+  // Uncanny Dodge (Superior Hunter's Defense): as the rogue's.
+  'subclass:hunter:uncanny dodge': {
+    effects: [{ name: 'Uncanny Dodge', source: { kind: 'feature', name: 'Uncanny Dodge' }, modifiers: [{ kind: 'reaction', reaction: { on: 'hit', do: 'halve', sees: true } }] }],
+  },
+
   // ── Options with something the engine reads ──
   // Agonizing Blast: "When you cast eldritch blast, add your Charisma modifier to the damage it deals on a hit."
   'class:*:agonizing blast': { effects: effect('Agonizing Blast', { kind: 'spellMod', mod: { do: 'damage', amount: { ability: 'cha' }, spell: 'eldritch blast' } }) },

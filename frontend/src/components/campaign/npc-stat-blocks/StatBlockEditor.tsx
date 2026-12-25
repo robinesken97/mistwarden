@@ -7,6 +7,7 @@
  * trait or action a row that opens to its fields. Used by the NpcQuickEditor panel and the token template window.
  */
 
+import { elementSymbol } from '@/components/ui/nameSymbol';
 import { useCallback, useId, useState, type ReactNode } from 'react';
 import { ArrowRightFromLine, Footprints, Heart, Ruler, Shield, Trash2 } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
@@ -236,7 +237,7 @@ export default function StatBlockEditor({
             ) : model === 'derived' ? (
               // A select, not free text: CR drives the proficiency bonus, so a typo would silently change every
               // derived save and skill.
-              <EditorField label="CR" htmlFor="statblock-cr">
+              <EditorField label="CR" icon={elementSymbol('challenge')} htmlFor="statblock-cr">
                 <Select
                   id="statblock-cr"
                   value={statBlock.challengeRating || ''}
@@ -248,7 +249,7 @@ export default function StatBlockEditor({
                 </Select>
               </EditorField>
             ) : null}
-            <EditorField label="XP" htmlFor={`${id}-xp`}>
+            <EditorField label="XP" icon={elementSymbol('xp')} htmlFor={`${id}-xp`}>
               <input id={`${id}-xp`} type="number" value={statBlock.xp ?? ''} onChange={(e) => update({ xp: optionalNumber(e.target.value) })} className={cn(NUMBER_BOX, 'w-full')} />
             </EditorField>
           </div>

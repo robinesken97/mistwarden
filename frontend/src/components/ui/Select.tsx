@@ -69,6 +69,8 @@ export interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElemen
   asButton?: boolean;
   /** The menu opens: what a pick from it goes by is what stood here now. */
   onOpen?: () => void;
+  /** With `multiple`: the picks that close the menu all the same. */
+  closeOn?: (value: string) => boolean;
 }
 
 interface Row {
@@ -122,7 +124,7 @@ function nextEnabled(rows: Row[], from: number, step: 1 | -1): number {
 const startRow = (select: HTMLSelectElement, list: Row[]) => (select.selectedIndex >= 0 && !list[select.selectedIndex]?.disabled ? select.selectedIndex : nextEnabled(list, -1, 1));
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
-  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, menuFooter, note, menuLook, onPick, onOpen, asButton, style, ...rest },
+  { className, invalid, children, display, optionIcon, optionValue, optionLine, row: asRow, menuColumns, menuFooter, note, menuLook, onPick, onOpen, asButton, closeOn, style, ...rest },
   ref
 ) {
   const native: Record<string, unknown> = {};
@@ -182,6 +184,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
       if (!select || !row || row.disabled) return;
       select.options[index].selected = !select.options[index].selected;
       select.dispatchEvent(new Event('change', { bubbles: true }));
+      if (closeOn?.(row.value)) { setOpen(false); buttonRef.current?.focus(); }
       return;
     }
     setOpen(false);

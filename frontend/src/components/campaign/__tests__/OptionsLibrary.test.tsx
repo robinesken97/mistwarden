@@ -78,6 +78,16 @@ beforeEach(() => {
 });
 
 describe('Library › Options', () => {
+  it('starts another category at the top of its list', async () => {
+    renderLibrary();
+    await screen.findByRole('button', { name: /^Dwarf/ });
+    const list = document.querySelector<HTMLElement>('[data-library-scroll]')!;
+    list.scrollTop = 500;
+    go('Feats');
+    await screen.findByRole('button', { name: /^Grappler/ });
+    expect(list.scrollTop).toBe(0);
+  });
+
   it('lists the categories in order and starts on Species, for a player', async () => {
     renderLibrary();
     expect(entries(category())).toEqual(['Species', 'Classes', 'Backgrounds', 'Feats', 'Conditions']);

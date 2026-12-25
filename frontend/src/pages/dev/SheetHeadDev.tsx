@@ -19,6 +19,7 @@ import InkIcon, { SKETCH_LINE } from '@/components/sheet-head/InkIcon';
 import HeadState from '@/components/sheet-head/HeadState';
 import StateIcon from '@/components/ui/StateIcon';
 import HeadHitPoints from '@/components/sheet-head/HeadHitPoints';
+import type { Identity } from '@/components/campaign/identityParts';
 import HeadName from '@/components/sheet-head/HeadName';
 import HeadShrunk from '@/components/sheet-head/HeadShrunk';
 import HeadTabs, { type HeadTab } from '@/components/sheet-head/HeadTabs';
@@ -209,6 +210,19 @@ function Shrunk({ id, title, creature, ...props }: { id: string; title: string }
   );
 }
 
+/** The class line's cases (one to thirteen classes, long names, a class of one's own). */
+const c = (name: string, level: number) => ({ name, level });
+const NINE = ['Wizard', 'Cleric', 'Bard', 'Druid', 'Monk', 'Sorcerer', 'Warlock', 'Barbarian', 'Paladin'];
+const MULTI: Array<[string, string, Identity, string?]> = [
+  ['one', 'One class', { species: 'Human', classes: [c('Paladin', 5)] }],
+  ['two', 'Two classes', { species: 'Lightfoot Halfling', classes: [c('Paladin', 7), c('Sorcerer', 5)] }],
+  ['three', 'Three classes', { species: 'Half-Elf', classes: [c('Fighter', 5), c('Wizard', 3), c('Rogue', 2)] }],
+  ['thirteen', 'Thirteen classes', { species: 'Human', classes: [c('Paladin', 2), c('Ranger', 2), c('Fighter', 3), c('Rogue', 3), ...NINE.filter((n) => n !== 'Paladin').map((n) => c(n, 1)), c('Lamplighter', 1)] }],
+  ['long', 'Long names', { species: 'Lightfoot Halfling of the Hills', classes: [c('Fighter', 5)] }, 'Seraphina Quillon Vanderbergen the Grey'],
+  ['own', 'A class of the table', { species: 'Human', classes: [c('Gunsmith', 4), c('Cleric', 1)] }],
+  ['nospecies', 'No species', { classes: [c('Paladin', 5)], alignment: 'Lawful Good' }],
+];
+
 const paladin = <HeadName name="Aldric" type={['Human', 'Paladin 5']} rings={RINGS} buttons={more} />;
 const paladinNumbers = { abilities: abilities([18, 10, 14, 9, 12, 16]), saves: saves([4, 0, 2, -1, 4, 6], [4, 5]) };
 const marenSaves = saves([7, 1, 6, 0, 1, -1], [0, 2]);
@@ -367,6 +381,11 @@ export default function SheetHeadDev() {
             <HeadTurn turn={{ ...FRESH, action: { left: 1, label: '1 attack', extra: 1 } }} menu={turnMenu} />
           </>
         )} />
+        {MULTI.map(([id, title, who, extra]) => (
+          <Case key={id} id={`who-${id}`} title={title} tabs={SHEET_TABS} name={<HeadName name={extra ?? 'Aldric'} identity={who} rings={RINGS} buttons={more} />} head={(
+            <HeadHitPoints current={76} max={76} onPress={noop} />
+          )} />
+        ))}
         <Case id="bare" title="A viewer with no numbers" name={<HeadName name="Stranger" />} head={null} />
 
         <Shrunk id="shrunk-dragon" title="Shrunk, creature" name="Adult Black Dragon" hp={{ current: 119, max: 195 }} ac={19} turn={{ ...FRESH, movement: { left: 40 } }} creature />

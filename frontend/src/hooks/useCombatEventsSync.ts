@@ -19,6 +19,7 @@
 
 import { useEffect } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { forget } from '@/components/sheet/tab-sheet/hiding';
 import { useCombatEvents } from '@/stores/combatEventsStore';
 import { useTableCards } from '@/stores/tableCardsStore';
 import { useGameStore } from '@/stores/gameStore';
@@ -39,7 +40,10 @@ export function useCombatEventsSync(campaignId: string | undefined) {
     socket.onCombatSavePrompt(prompt);
     socket.onReactionOffer(offered);
     socket.onReactionResolved(resolved);
+    const shown = ({ tokenId }: { tokenId: string }) => forget(tokenId);
+    socket.onStealthEnded(shown);
     return () => {
+      socket.off('stealth.ended', shown);
       socket.off('combat.event', event);
       socket.off('combat.save.prompt', prompt);
       socket.off('reaction.offer', offered);

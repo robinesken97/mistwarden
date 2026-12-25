@@ -78,6 +78,8 @@ export interface RollOption {
   ability?: FifthEditionAbilityName;
   /** A skill's check: its key, for what features give that skill (Reliable Talent, Supreme Sneak). */
   skill?: string;
+  /** An attack's rolls (to hit, damage): its name, for the symbol before the row. */
+  attack?: string;
   /** A 5E weapon's damage roll: its typed parts, sent with the roll. */
   damageParts?: DamageRollPart[];
 }
@@ -277,6 +279,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
       const atkExpr = `1d20${attackRollDice(atk, mods, data)}${fmt(atkBonus)}`;
       combat.push({
         label:             `${atk.name} (Attack ${fmt(atkBonus)})`,
+        attack:            atk.name,
         expression:        atkExpr,
         purpose:           attackPurpose(atk.name),
         supportsAdvantage: true,
@@ -289,6 +292,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
         const damage = attackDamageRoll({ name: atk.name, damageRoll: atk.damageRoll, damageType: atk.damageType ?? '', riders });
         combat.push({
           label:             `${atk.name} (Damage ${damage.expression})`,
+          attack:            atk.name,
           expression:        damage.expression,
           purpose:           damage.purpose,
           damageParts:       damage.damageParts,
@@ -306,6 +310,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, derived: read
         const damage = attackDamageRoll({ name: atk.name, damageRoll: roll, damageType: extra.damageType || readDamageType(label) || atk.damageType || '', riders }, { label });
         combat.push({
           label:             `${atk.name} — ${label} (${damage.expression})`,
+          attack:            atk.name,
           expression:        damage.expression,
           purpose:           damage.purpose,
           damageParts:       damage.damageParts,

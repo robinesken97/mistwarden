@@ -12,7 +12,7 @@
 // ============================================
 
 import { SELECT_BOX } from '@/components/campaign/npcEditor/shared';
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { ShieldCheck, Skull } from 'lucide-react';
 import type { Token } from '@/types';
 import type { AfflictedTarget } from '@/types/creatureActions';
@@ -30,11 +30,16 @@ import { Block, BlockRows, BlockStack, Hint } from '@/components/ui/Block';
 import { ICON_ON_CAPS_16 } from '@/components/ui/DcPart';
 import { Row } from '@/components/ui/Row';
 import StateIcon from '@/components/ui/StateIcon';
-import { FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
+import { CAP, FieldLabel, OnOff } from '@/components/ui/SettingsBlocks';
 import EffectTargets, { TARGETS_MAX, targetRefs } from './EffectTargets';
 import { SymbolDisc, TokenSymbolAvatar } from './TokenSymbol';
+import { elementSymbol, nameSymbol } from '@/components/ui/nameSymbol';
 
-const KINDS = [['disease', 'Disease'], ['poison', 'Poison'], ['madness', 'Madness']] as const;
+/** A kind's word behind its symbol; madness has none. */
+function KindWord({ symbol, children }: { symbol: ReactNode; children: string }) {
+  return <span className="flex items-center justify-center gap-1">{symbol}<span className={CAP}>{children}</span></span>;
+}
+const KINDS = [['disease', <KindWord symbol={elementSymbol('disease')}>Disease</KindWord>], ['poison', <KindWord symbol={nameSymbol('Poisoned')}>Poison</KindWord>], ['madness', 'Madness']] as const;
 const ofKind = (kind: AfflictionKind) => AFFLICTION_LIST.filter((a) => a.kind === kind);
 
 export interface AfflictionDialogProps {
@@ -129,12 +134,15 @@ export default function AfflictionDialog({ initialTargetIds, onClose, initialAff
         <ChoiceSegments label="Kind" value={entry.kind} options={KINDS} onChange={(kind) => pick(ofKind(kind)[0])} />
         <Block>
           <FieldLabel htmlFor={ids.name}>Affliction</FieldLabel>
-          <Select id={ids.name} aria-label="Affliction" aria-describedby={ids.note} value={entry.id} onChange={(e) => pick(AFFLICTION_LIST.find((a) => a.id === e.target.value))} className={SELECT_BOX}>
+          <Select id={ids.name} aria-label="Affliction" aria-describedby={ids.note} value={entry.id} onChange={(e) => pick(AFFLICTION_LIST.find((a) => a.id === e.target.value))} className={SELECT_BOX}
+            // A poison and a disease have no drawing of their own: the Poisoned state's and the disease's; madness has none.
+            optionIcon={entry.kind === 'poison' ? (_, closed) => <StateIcon name="poisoned" size={closed ? 14 : 16} />
+              : entry.kind === 'disease' ? (_, closed) => elementSymbol('disease', closed ? 14 : 16) : undefined}>
             {ofKind(entry.kind).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
           </Select>
           <Hint id={ids.note}>
             {entry.dc !== undefined
-              ? <>For a creature that failed the <ShieldCheck size={16} className={`mr-1 inline-block ${ICON_ON_CAPS_16}`} aria-hidden="true" />{`DC ${entry.dc} CON save.`}</>
+              ? <>For a creature that failed the <ShieldCheck size={16} className={`mr-1.5 inline-block ${ICON_ON_CAPS_16}`} aria-hidden="true" />{`DC ${entry.dc} CON save.`}</>
               : 'The server rolls on the table for each creature.'}
           </Hint>
         </Block>

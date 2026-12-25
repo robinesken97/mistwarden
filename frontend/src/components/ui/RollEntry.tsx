@@ -27,8 +27,8 @@ export interface RollEntryProps {
   headline: string;
   /** The formula's dice each with its damage type, where it has several; else `headline` with `damageType`. */
   dice?: readonly DiceGroup[];
-  /** A muted word after the formula: "at 2nd level". */
-  at?: string;
+  /** A muted word after the formula ("at 2nd level"), or a symbol (healing's heart). */
+  at?: ReactNode;
   /** The die's accessible name. */
   label: string;
   onRoll?: () => void;

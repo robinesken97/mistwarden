@@ -49,6 +49,7 @@ import {
   STATE_KEY,
   WEAPON_MARKS,
   CURE_CONDITIONS,
+  ONCE_PER,
   SPEED_KINDS,
   SPEED_FACTORS,
   AURA_EFFECTS,
@@ -159,13 +160,15 @@ const saveAttack = z.object({
   }).strict().optional(),
   allies: z.literal(true).optional(), only: creatureTypes, notOn: creatureTypes, senses: z.enum(SAVE_ATTACK_SENSES).optional(), notCharmImmune: z.literal(true).optional(),
   immuneRounds: whole(1, 14400).optional(), action: z.enum(['action', 'bonus']), cost: fromReader(readFeatureCost, 'cost').optional(), atWill: z.literal(true).optional(),
+  oncePerTarget: z.enum(ONCE_PER).optional(),
 }).strict()
   .refine((m) => (m.by === undefined) === (m.area !== undefined && m.ability !== undefined) && (m.by === undefined || (m.area === undefined && m.ability === undefined)), { message: 'A feature\'s save has an area and an ability, or what decides them' })
   .refine((m) => m.damage !== undefined || m.condition !== undefined, { message: 'A feature\'s save deals damage or gives a condition' })
   .refine((m) => m.half === undefined || m.damage !== undefined, { message: 'Half is of its damage' })
   .refine((m) => m.class === undefined || m.dc === 'spellDC', { message: 'A class is named for its spell save DC' })
   .refine((m) => !(m.atWill && m.cost), { message: 'A feature at will costs nothing' })
-  .refine((m) => !m.condition?.extend || m.area?.shape === 'one', { message: 'Only a feature against one creature is extended' });
+  .refine((m) => !m.condition?.extend || m.area?.shape === 'one', { message: 'Only a feature against one creature is extended' })
+  .refine((m) => !m.oncePerTarget || (m.area?.shape === 'one' && !m.condition?.extend), { message: 'Only a feature against one creature, not extended, is once per creature' });
 
 /** A generic aura's grants (model.ts AuraGrants): at least one. */
 const auraGrants = z.object({
@@ -260,6 +263,7 @@ const modifierUnion = z.discriminatedUnion('kind', [
     to: z.enum(HEAL_TARGETS), feet: whole(5, 1000).optional(), atMostHalf: z.literal(true).optional(),
     notOn: z.array(z.enum(HEAL_NOT_ON)).min(1).max(HEAL_NOT_ON.length).optional(), temp: z.literal(true).optional(), action: z.enum(['action', 'bonus']),
     cost: fromReader(readFeatureCost, 'cost').optional(), cure: z.union([whole(1, 100), z.literal('spell'), z.array(z.enum(CURE_CONDITIONS)).min(1).max(CURE_CONDITIONS.length)]).optional(),
+    oncePerTarget: z.enum(ONCE_PER).optional(),
   }).strict()
     .refine((m) => (m.points === undefined) !== (m.dice === undefined && m.amount === undefined) || ((Array.isArray(m.cure) || m.cure === 'spell') && m.points === undefined), { message: 'A healing is an amount, dice, or points to choose from' })
     .refine((m) => m.points !== undefined || (m.to !== 'several' && typeof m.cure !== 'number'), { message: 'Only chosen points are shared out or end a disease' }),
@@ -383,7 +387,7 @@ const hookAction = z.union([
 const turnHook = z.object({ at: z.enum(['turnStart', 'turnEnd']), of: z.enum(['target', 'source']), action: hookAction, atZeroHp: z.literal(true).optional(), last: z.literal(true).optional(), notOn: z.array(shortText.min(1).max(40)).min(1).max(20).optional() });
 const duration = z.union([z.object({ rounds: whole(1, 14400) }).strict(), z.object({ until: z.enum(EFFECT_UNTIL) }).strict()]);
 const trigger = z.object({
-  on: z.enum(['hit', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
+  on: z.enum(['hit', 'natural1', 'damaged', 'zeroHp', 'castSpell', 'enterArea', 'startTurnInArea']),
   reaction: z.boolean().optional(),
   action: z.union([hookAction, z.object({ modifiers: z.array(modifierSchema).max(MODIFIERS_PER_EFFECT_MAX) }).strict(), z.object({ push: whole(5, 100) }).strict()]),
   when: stateWhen,
@@ -473,8 +477,10 @@ export function asOneValue<T>(schema: z.ZodType<T>) {
   });
 }
 
-/** Spells a feature adds to a class's spell list, by name. */
-export const listSpellsSchema = z.array(z.string().trim().min(1).max(100)).min(1).max(LIST_SPELLS_MAX);
+const spellName = z.string().trim().min(1).max(100);
+/** Spells a feature adds to a class's spell list, by name, or in groups that join from a class level on (utils/featureEntries.ts ListSpell). */
+export const listSpellsSchema = z.array(z.union([spellName, z.object({ level: whole(1, 20), spells: z.array(spellName).min(1).max(LIST_SPELLS_MAX) }).strict()])).min(1).max(LIST_SPELLS_MAX)
+  .refine((all) => all.reduce((n, s) => n + (typeof s === 'string' ? 1 : s.spells.length), 0) <= LIST_SPELLS_MAX, { message: `At most ${LIST_SPELLS_MAX} spells` });
 
 /** A feature entry's effects, origin and block modes (FeatureEntry in utils/featureEntries.ts). */
 export const featureEffectFields = {

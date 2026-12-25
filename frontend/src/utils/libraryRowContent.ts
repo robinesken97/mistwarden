@@ -285,7 +285,7 @@ export function libraryItemFacts(i: ItemSummary): ItemFacts {
     damageType: s.damageType,
     armor: armor ? { kind: armor.kind, base: armor.base, bonus: armor.bonus } : null,
     baseWeights: i.kind === 'armor' && !armor ? baseWeightsOf(i.subtype) : null,
-    charges: charged ? `${charged.charges.max} charges` : null,
+    charges: charged ? `${charged.charges.max} ${charged.charges.max === 1 ? 'charge' : 'charges'}` : null,
     useRoll: SRD_POTION_ROLLS[i.name.trim().toLowerCase()] ?? null,
     attunement: i.requiresAttunement ? 'needs' : null,
     weightLb: i.weightLb,

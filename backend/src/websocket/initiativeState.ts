@@ -137,6 +137,10 @@ export interface CountedAct {
   light?: true;
   /** That attack was an unarmed strike or with a monk weapon (Martial Arts). */
   monk?: true;
+  /** What the turn's first action had left as this attack opened Action Surge's: comes back with it. */
+  before?: TurnEconomy['attacks'];
+  /** That attack was a shot of this weapon, which has the loading property. */
+  loaded?: string;
   /** A spell: cast with a bonus action, a cantrip with a casting time of 1 action, or any other. */
   spell?: 'bonus' | 'cantrip' | 'other';
   /** The cast's group of attacks, and how many of its rays are still to roll where the spell says how many it has. */

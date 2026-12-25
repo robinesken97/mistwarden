@@ -14,6 +14,7 @@
 
 import {
   ABILITY_KEYS,
+  ANY_CLASS,
   FIFTH_EDITION_ABILITY_NAMES,
   abilityTermOf,
   abilityModifier,
@@ -36,10 +37,11 @@ import {
 import { featureSourceOf, itemKindOf } from '../../termElement';
 import { rowWeaponStats, srdWeaponByName } from './attacks';
 import { abilityKeyModifier, formulaTerms, formulaValue, isAbilityKey, sheetTotalLevel } from './formula';
+import { imbuedEffects } from './imbue';
 import { SENSES, readEffects, type AuraGrants, type AuraReach, type ContextTag, type DamageType, type Effect, type EffectSource, type Modifier, type RollSelector, type SheetTag, type StatTarget, type Trigger, type When } from './model';
 import { damageAfterDefenses, defensesAgainst, dragonbornResistance, hitAfterDefenses, namedDefenseModifiers, petrifiedDefenses, readDamageType, statBlockDefenses, type DefenseResult, type HitPart, type HitTraits, type PartDefense } from './res';
 import { isNet } from '../worldRules';
-import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, readBlocksMode, srdMappingByName } from './srdFeatures';
+import { SRD_FEATURES, baseFeatureName, itemMappingKey, mappingKeyParts, optionNameParts, readBlocksMode, readFeatureOrigin, srdMappingByName } from './srdFeatures';
 import { SRD_UNLISTED_FEATURES } from './srdFeatures.subclass';
 import { draconicAncestryType } from './spellMods';
 import { endsUnconscious, isRageName, stateEffect, statesHold, statesOn, unconscious, whileInState } from './states';
@@ -164,7 +166,7 @@ function listedFeatures(data: unknown): Map<string, Record<string, unknown>> {
   const entries = new Map<string, Record<string, unknown>>();
   for (const raw of [...list(sheet.featuresAndTraits), ...list(sheet.features)]) {
     const entry = typeof raw === 'string' ? { name: raw } : rec(raw); // an older sheet lists a feature as its name alone
-    const name = typeof entry.name === 'string' ? baseFeatureName(entry.name.replace(/^fighting style:\s*/i, '')) : '';
+    const name = typeof entry.name === 'string' ? optionNameParts(entry.name).base : '';
     if (name && !entries.has(name)) entries.set(name, entry);
   }
   return entries;
@@ -195,6 +197,13 @@ export const unarmoredDefenseClass = (data: unknown): string | undefined => {
   return sheetClassLevels(data).map((c) => c.name.toLowerCase()).find((name) => SRD_FEATURES[`class:${name}:unarmored defense`] && !replaced.has(`${name}:unarmored defense`));
 };
 
+/** A listed feature's SRD mapping: by its origin, else by the choice its prefix names (a Hunter's Uncanny Dodge, a name the rogue's has too), else by its name alone. */
+function listedMapping(name: string, entry: Record<string, unknown>) {
+  const origin = readFeatureOrigin(entry.origin) ?? optionNameParts(typeof entry.name === 'string' ? entry.name : '').choice;
+  const key = origin && `${origin.kind}:${origin.owner.toLowerCase()}:${name}`;
+  return key && SRD_FEATURES[key] ? { key, mapping: SRD_FEATURES[key] } : srdMappingByName(name);
+}
+
 /** The effects the sheet's features carry: the class features by its classes (and a subclass's of SRD_UNLISTED_FEATURES), then each listed feature's own or its SRD mapping's. */
 function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<string, unknown>>): Effect[] {
   const out: Effect[] = [];
@@ -212,14 +221,13 @@ function featureEffects(data: unknown, entries: ReadonlyMap<string, Record<strin
     // "If you already have the Unarmored Defense feature, you can't gain it again from another class" (SRD 5.1, Multiclassing).
     if (name === 'unarmored defense' && unarmored && owner !== unarmored) continue;
     const has = level === undefined ? sheetHasClass(data, owner) : (levels.get(owner) ?? 0) >= level;
-    if (has && !ownEffects(entries.get(name))) { // a listed entry with its own effects speaks below
-      out.push(...effects);
-      given.add(name);
-    }
+    if (!has || ownEffects(entries.get(name))) continue; // a listed entry with its own effects speaks below
+    given.add(name);
+    out.push(...effects);
   }
   for (const [name, entry] of entries) {
-    // A name a class and a subclass share (Land's Stride): the subclass's where no class gave it.
-    const mapped = srdMappingByName(name) ?? (given.has(name) ? undefined : srdMappingByName(name, ['subclass']));
+    // A name a class and a subclass share (Land's Stride, Uncanny Dodge): the subclass's, or the pick's, where no class gave it.
+    const mapped = given.has(name) ? null : listedMapping(name, entry) ?? srdMappingByName(name, ['subclass']);
     out.push(...(ownEffects(entry) ?? (mapped && !byClass(mapped.key) && mappingKeyParts(mapped.key).kind !== 'item' ? mapped.mapping.effects : undefined) ?? []));
   }
   return out;
@@ -299,7 +307,7 @@ export function collectModifiers(input: { sheet?: unknown; applied?: readonly Ef
     if (ownAc) out.push({ source: { kind: 'item', name: rowName }, effectName: rowName, modifier: { kind: 'bonus', target: 'ac', amount: row.acBonus as number } });
     if (row.effectsOff === true) continue;
     out.push(...armorRollModifiers(data, row, rowName));
-    out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'));
+    out.push(...sourced(itemEffects(row, rowName), (m) => ownAc && m.kind === 'bonus' && m.target === 'ac'), ...sourced(imbuedEffects(row)));
   }
   const dragonborn = dragonbornResistance(sheet.race, [...entries.values()].map((entry) => named(entry.name, '')));
   // A listed Damage Resistance with effects of its own, or switched to manual, speaks for itself.
@@ -326,7 +334,7 @@ export function collectTriggers(input: { sheet?: unknown; applied?: readonly Eff
     (effects ?? []).flatMap((e) => (!e.off && e.trigger?.on === on && statesHold(e.trigger.when, states) ? [{ source: e.source, effectName: e.name, trigger: e.trigger, ...more, ...(e.trigger.weapon !== undefined && { weapon: e.trigger.weapon }) }] : []));
   const items = mind ? [] : rowsInUse(sheet).filter((row) => row.effectsOff !== true).flatMap((row) => {
     const name = named(row.name, 'Item');
-    return of(itemEffects(row, name), (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
+    return of([...(itemEffects(row, name) ?? []), ...imbuedEffects(row)], (rowWeaponStats(row) ?? srdWeaponByName(name)) || isNet(name) ? { weapon: name } : {});
   });
   return [...(mind === 'form' ? [] : of(features)), ...items, ...of(applied, { applied: true })];
 }
@@ -693,7 +701,7 @@ export function hpMaxPerLevelBonus(data: unknown, mods: readonly SourcedModifier
   return mods.reduce((total, { modifier: m }) => {
     if (m.kind !== 'bonus' || m.target !== 'hpMaxPerLevel' || m.amount === undefined) return total;
     const owner = readLevelFormula(m.amount)?.class;
-    if (owner && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
+    if (owner && owner !== ANY_CLASS && takenClass !== undefined && owner.toLowerCase() !== takenClass.trim().toLowerCase()) return total;
     return total + formulaValue(m.amount, data);
   }, 0);
 }

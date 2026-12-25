@@ -35,13 +35,13 @@ function classOf(sheet: unknown, spell: MaterialSpell, row: MaterialRow | null |
  * Archdruid (SRD 5.1, Druid 20): "you can ignore the verbal and somatic components of your druid spells, as well as any material
  * components that lack a cost and aren't consumed by a spell", in beast shape too.
  */
-const ignoresCheap = (sheet: unknown, spell: MaterialSpell, row: MaterialRow | null | undefined): boolean =>
+export const ignoresComponents = (sheet: unknown, spell: MaterialSpell, row: MaterialRow | null | undefined): boolean =>
   isArchdruid(sheet) && classOf(sheet, spell, row)?.trim().toLowerCase() === 'druid';
 
 /** Whether a druid in beast shape can give this spell's material components: by Archdruid alone, and only those without a price that are not used up. */
 export function castsInBeastShape(sheet: unknown, spell: MaterialSpell, row: MaterialRow | null | undefined): boolean {
   const material = materialOf(row?.components);
-  return ignoresCheap(sheet, spell, row) && !!material && material.costCp === null && !material.consumed;
+  return ignoresComponents(sheet, spell, row) && !!material && material.costCp === null && !material.consumed;
 }
 
 const price = (cp: number): string => (cp % 100 === 0 ? `${cp / 100} gp` : cp % 10 === 0 ? `${cp / 10} sp` : `${cp} cp`);
@@ -61,7 +61,7 @@ export function castMaterials(sheet: unknown, spell: MaterialSpell, row: Materia
     const { name, quantity, value } = rec(raw) as CarriedItem;
     return text(name) ? [{ name: `${name} (${index})`, quantity, value }] : [];
   });
-  const answer = componentCheck(line, mode === 'all' && ignoresCheap(sheet, spell, row) ? 'costly' : mode, carried, classOf(sheet, spell, row));
+  const answer = componentCheck(line, mode === 'all' && ignoresComponents(sheet, spell, row) ? 'costly' : mode, carried, classOf(sheet, spell, row));
   if (answer.missing) return { missing: missingWords(answer.missing), takes: [] };
   return { missing: null, takes: answer.usedUp ? answer.materials.map(({ name, count }) => ({ index: Number(/\((\d+)\)$/.exec(name)![1]), count })) : [] };
 }

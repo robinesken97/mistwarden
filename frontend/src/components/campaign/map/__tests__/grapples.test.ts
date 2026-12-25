@@ -48,3 +48,16 @@ describe('slowedGrapplers', () => {
     expect(slowedGrapplers(map, [orc, ilse], [], new Set()).size).toBe(0);
   });
 });
+
+describe('a second token of the same character', () => {
+  const near = token('near', 1, { characterId: 'char-ilse', position: { x: 1, y: 0 } });
+  const far = token('far', 1, { characterId: 'char-ilse', position: { x: 9, y: 9 } });
+  const held = [grapple('e', { sourceCharacterId: 'char-ilse', targetTokenId: 'orc' })];
+  const all = [near, far, orc];
+
+  it('takes along only what stands within its own reach, as the server judges the drag', () => {
+    expect(grapplesOf(near, all, held, map).map((g) => g.token.id)).toEqual(['orc']);
+    expect(grapplesOf(far, all, held, map)).toEqual([]);
+    expect([...slowedGrapplers(map, all, held, new Set())]).toEqual(['near']);
+  });
+});

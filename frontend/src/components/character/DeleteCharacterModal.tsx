@@ -104,7 +104,7 @@ export default function DeleteCharacterModal({
             Cancel
           </Button>
           <Button type="button" onClick={handleConfirm} loading={loading} variant="danger">
-            {loading ? 'Deleting...' : 'Delete character'}
+            {loading ? 'Deleting.' : 'Delete character'}
           </Button>
         </>
       }

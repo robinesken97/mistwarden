@@ -192,7 +192,7 @@ export const SRD_CLASS_FEATURES: Record<string, FeatureMapping> = {
   },
   // Magical Secrets (Bard, 10th level, again at 14th and 18th): "Choose two spells from any class ... must be of a level you can cast ... The
   // chosen spells count as bard spells for you": the level-up's spell step offers them and writes them as the class's.
-  'class:bard:magical secrets': { learn: { pick: { count: 2, level: 9, castable: true } } },
+  'class:bard:magical secrets': { learn: { pick: { count: 2, level: 9, castable: true, withinKnown: true } } },
   // Divine Intervention (Cleric, 10th level): an action, and percentile dice at or below the cleric level bring help. Used until a long rest, for 7 days after it helped; at 20th level without a roll.
   'class:cleric:divine intervention': {
     level: 10,

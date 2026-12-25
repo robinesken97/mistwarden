@@ -27,11 +27,16 @@
  *   hold it and no panel divider can take a press on it.
  */
 
-import { useEffect, useId, useLayoutEffect, useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useState, type ReactElement } from 'react';
+import { Dices, X, Zap } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import IconButton from '@/components/ui/IconButton';
+import { DIALOG_HEAD_LINE, DialogHeading } from '@/components/ui/Modal';
+import { nameSymbol } from '@/components/ui/nameSymbol';
+import { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { SAVE_ICON } from './fifth-edition/components/skillIcons';
+import { attackSymbol } from './fifth-edition/components/AttacksList';
 import { applyRollMode, getModeLabels, systemSupportsAdvantage, type RolledInMode, type RollMode } from '@/utils/rollModes';
 import { DieIcon } from '@/components/ui/DieButton';
 import RollEntry from '@/components/ui/RollEntry';
@@ -217,6 +222,17 @@ const SECTION = 'px-4 last:pb-4';
 const ATTACK_SUFFIX = attackPurpose('');
 const attackNameOf = (purpose: string) => (purpose.endsWith(ATTACK_SUFFIX) ? purpose.slice(0, -ATTACK_SUFFIX.length) : purpose);
 
+/** The head's symbol, the thing's own: the save's shield, the skill's or ability's drawing, the weapon's, initiative's bolt. */
+function headIcon(purpose: string, sheet: unknown) {
+  if (purpose.endsWith(' Save')) return SAVE_ICON;
+  if (purpose === 'Initiative') return Zap;
+  if (purpose.endsWith(ATTACK_SUFFIX)) {
+    const inventory = (sheet as { inventory?: Parameters<typeof attackSymbol>[2] } | null | undefined)?.inventory ?? [];
+    return <SymbolGlyph src={attackSymbol(attackNameOf(purpose), undefined, inventory, undefined).src} />;
+  }
+  return (nameSymbol(purpose.replace(/ Check$/, ''), { size: 22 }) as ReactElement | null) ?? Dices;
+}
+
 /** The reasons that set the mode, as the line under the segments says them: "Target prone, Poisoned". */
 const named = (reasons: readonly RollModeReason[], effects: ReadonlyArray<RollModeReason['effect']>) =>
   reasons.filter((r) => !r.conditional && r.label !== 'Chosen' && effects.includes(r.effect)).map((r) => r.label);
@@ -340,9 +356,8 @@ export function RollPanel({ expression, purpose, breakdown, workings, mode: base
 
   return (
     <>
-      <div aria-hidden="true" className="flex h-8 items-center bg-accent px-3 text-xs font-semibold text-accent-text">
-        {/* Cut short with an ellipsis; its 4 px of padding keep the descenders inside the clip of the trimmed line. */}
-        <span className="-my-1 min-w-0 truncate py-1 [text-box:trim-both_cap_alphabetic]">{purpose}</span>
+      <div className="px-4 pt-4">
+        <div data-modal-head-box="" className={DIALOG_HEAD_LINE}><DialogHeading icon={headIcon(purpose, rules?.sheet)} title={purpose} /></div>
       </div>
       {/* The roll (mock ctx 2 and 8): the die that rolls it in the selected mode, left of the formula; the modes under it. */}
       <Block className="px-4 pt-4 last:pb-4">

@@ -890,7 +890,7 @@ router.put('/:campaignId', campaignGM, async (req: AuthenticatedRequest, res: Re
     // The movement rule and the exhaustion rule decide the budget the order carries (services/movement.ts).
     if (automation !== undefined || rules !== undefined) await resendInitiative(campaignId);
     // Who is in an area changed: the zones' rows follow at once, not at the next move (no dice, no trigger).
-    if (rules?.areaHit !== undefined || rules?.lineHit !== undefined) {
+    if (rules?.areaHit !== undefined || rules?.lineHit !== undefined || rules?.wallsStopAreas !== undefined) {
       try {
         await zonesAfterAreaRule(campaignId);
       } catch (error) {

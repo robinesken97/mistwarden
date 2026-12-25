@@ -118,6 +118,10 @@ interface PanelProps {
   useHint: string;
   onUse: (text: string) => void;
   onClose: () => void;
+  /** The draft's own Discard, where the panel's X asks first; `onClose` without it. */
+  onDiscard?: () => void;
+  /** Says whether a draft stands in the panel. */
+  onDraftChange?: (has: boolean) => void;
   /** Exactly what is sent to the provider. */
   privacy: ReactNode;
   /** In a window of the caller's (the session note): group heads and rows, no card and no head of its own. */
@@ -125,11 +129,13 @@ interface PanelProps {
 }
 
 /** The panel: inputs, then Write; while writing, dimmed; then the editable draft with Use, Try again and Discard. */
-export function AiHelpPanel({ title, status, used, children, writeLabel, canWrite = true, write, onDrafted, useLabel, useHint, onUse, onClose, privacy, inline }: PanelProps) {
+export function AiHelpPanel({ title, status, used, children, writeLabel, canWrite = true, write, onDrafted, useLabel, useHint, onUse, onClose, onDiscard = onClose, onDraftChange, privacy, inline }: PanelProps) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const limitReached = status.left <= 0;
+  const hasDraft = draft !== null;
+  useEffect(() => { onDraftChange?.(hasDraft); }, [hasDraft, onDraftChange]);
 
   const run = async () => {
     setBusy(true);
@@ -196,7 +202,7 @@ export function AiHelpPanel({ title, status, used, children, writeLabel, canWrit
         <AiButton kind="primary" icon={Check} onClick={() => onUse(draft)} disabled={!draft.trim()}>{useLabel}</AiButton>
         <div className="grid grid-cols-2 gap-3">
           <AiButton kind="soft" icon={RefreshCw} onClick={() => { setDraft(null); setError(null); void run(); }} disabled={limitReached || busy}>Try again</AiButton>
-          <AiButton kind="soft" icon={X} onClick={onClose}>Discard</AiButton>
+          <AiButton kind="soft" icon={X} onClick={onDiscard}>Discard</AiButton>
         </div>
         <p className="text-sm leading-5 text-ink-muted">{useHint}</p>
         {quota}

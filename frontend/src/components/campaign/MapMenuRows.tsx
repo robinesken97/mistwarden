@@ -20,6 +20,8 @@ interface MapMenuRowsProps {
   /** The command whose submenu is open, by id. */
   openSubmenu?: string | null;
   onToggleSubmenu?: (id: string) => void;
+  /** A submenu opens in place under its row with a mouse too: the popover scrolls (a low window), which would cut off a box beside it. */
+  inline?: boolean;
 }
 
 /** The popover the rows stand in: the sheet's "..." menu's box. */
@@ -55,8 +57,9 @@ function walk(e: KeyboardEvent<HTMLElement>) {
   e.stopPropagation();
 }
 
-export default function MapMenuRows({ items, onClose, openSubmenu = null, onToggleSubmenu }: MapMenuRowsProps) {
-  const coarse = useCoarsePointer();
+export default function MapMenuRows({ items, onClose, openSubmenu = null, onToggleSubmenu, inline = false }: MapMenuRowsProps) {
+  const touch = useCoarsePointer();
+  const coarse = touch || inline;
 
   const row = (item: MenuCommand) => {
     const Icon = item.icon;
