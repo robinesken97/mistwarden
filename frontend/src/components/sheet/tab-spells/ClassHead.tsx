@@ -73,8 +73,10 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
   const prepared = (name: string, count: number, limit: number | undefined, parts?: RollWorkings) => (
     <button type="button" aria-disabled={!onPrepare || undefined} onClick={onPrepare} data-figure={`Prepared ${name}`} data-roll-parts={parts && workingsAttribute(parts)}
       aria-label={`Prepared ${name}: ${limit === undefined ? count : `${count} of ${limit}`}`}
-      className="-my-4 flex min-h-11 min-w-11 items-center justify-center justify-self-center rounded-lg hover:bg-fill focus-visible:outline-2 focus-visible:outline-brand aria-disabled:hover:bg-transparent">
-      <span className={cn(TRIM, limit !== undefined && count > limit && 'text-warning-ink')}>{limit === undefined ? count : `${count}/${limit}`}</span>
+      className="group relative -my-4 flex min-h-11 min-w-11 items-center justify-center justify-self-center rounded-lg focus-visible:outline-2 focus-visible:outline-brand">
+      {/* The fill is lower than the 44 px hit area: it keeps 8 px from the column words. */}
+      <span aria-hidden="true" className="absolute inset-x-0 inset-y-2 rounded-lg group-hover:bg-fill group-aria-disabled:group-hover:bg-transparent" />
+      <span className={cn(TRIM, 'relative', limit !== undefined && count > limit && 'text-warning-ink')}>{limit === undefined ? count : `${count}/${limit}`}</span>
     </button>
   );
   const figure = (label: string, value: string, parts: Breakdown, sign: 'score' | 'modifier') => (
@@ -97,7 +99,8 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
       )}
       {shown && (
         <div className={cn('grid gap-x-1.5 text-base font-semibold text-ink lining-nums tabular-nums', prepares ? 'grid-cols-[minmax(0,1fr)_auto_auto_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto_auto_auto]')}>
-          <div className="col-span-full grid grid-cols-subgrid items-end pb-3 font-normal">
+          {/* With the first row's pt-2: 16 px of ink from the column words to the first row. */}
+          <div className="col-span-full grid grid-cols-subgrid items-end pb-1.5 font-normal">
             {/* On the names' line: the symbol's slot and its gap stand before the rows' names. */}
             <Head className="items-center justify-self-start pl-6" icon={<GraduationCap size={14} aria-hidden="true" />}>Class</Head>
             <Head icon={<svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BARS} /></svg>}>Ability</Head>
@@ -112,7 +115,7 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
             const ability = FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(cast.ability)] as Ability;
             const mod = spellcastingAbilityModifier(sheet);
             return (
-              <div key={cast.name} data-class-row={cast.name} className={cn('col-span-full grid grid-cols-subgrid items-center py-3', i > 0 && 'border-t border-hairline')}>
+              <div key={cast.name} data-class-row={cast.name} className={cn('col-span-full grid grid-cols-subgrid items-center pb-3', i > 0 ? 'border-t border-hairline pt-3' : 'pt-2')}>
                 {/* One slot for every class's symbol, whatever its drawing's width: all names start on one line. */}
                 <span className="flex min-w-0 items-center gap-1.5"><ClassMark name={cast.name} className="size-4.5 shrink-0" /><span className={cn('min-w-0 break-words', TRIM)}>{cast.name}</span></span>
                 {/* One width for every cell: symbols and words stand on one line each, the modifier 6 px after its word. */}
