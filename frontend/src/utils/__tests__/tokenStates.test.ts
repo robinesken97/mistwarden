@@ -80,12 +80,14 @@ describe('state badges', () => {
 });
 
 describe('the concentration badge on the map', () => {
-  it.each(['mistwarden', 'cozy-default'])('has the theme accent as a real colour in %s', (id) => {
+  it.each(['mistwarden', 'midnight-court', 'cozy-default'])('has the accent as a real colour in %s, the default lilac on a light theme', (id) => {
     const { colors } = PRESET_THEMES.find((theme) => theme.id === id)!;
     applyThemeColors(colors);
     const rgb = (channels: string) => `rgb(${channels.split(' ').join(', ')})`;
-    const derived = deriveReadableTokens(colors);
-    expect(stateTone('concentration')).toEqual({ fill: rgb(colors.brand), edge: rgb(derived['--rgb-brand-ink']), glyph: rgb(derived['--rgb-brand-text']) });
+    // Tokens stay dark on a light map (themeRgb.ts mapRgb), and their badge with them.
+    const shown = id === 'cozy-default' ? PRESET_THEMES[0].colors : colors;
+    const derived = deriveReadableTokens(shown);
+    expect(stateTone('concentration')).toEqual({ fill: rgb(shown.brand), edge: rgb(derived['--rgb-brand-ink']), glyph: rgb(derived['--rgb-brand-text']) });
   });
 });
 

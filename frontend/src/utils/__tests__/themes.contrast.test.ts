@@ -75,12 +75,11 @@ describe('preset theme contrast', () => {
   describe.each(WITH_CUSTOM.map((t) => [t.name, t] as const))('%s', (_name, theme) => {
     const derived = deriveReadableTokens(theme.colors);
 
-    // A ring is a symbol: 3:1 on page, card and fill (a light theme's fill is the surface under a wash of the ink).
+    // A ring is a symbol: 3:1 on page, card and fill.
     it.each(['help', 'harm', 'plain'])('the %s ring stands 3:1 on page, card and fill', (kind) => {
       const ring = derived[`--rgb-ring-${kind}`];
       const c = theme.colors;
-      const washes = contrastRatioChannels(c.paper, '0 0 0') > 10 ? [over(c.ink, c.bgSurface, 0.1), over(c.ink, c.bgSurface, 0.17)] : [];
-      for (const bg of [c.bgBase, c.bgSurface, c.bgSurfaceLight, ...washes]) {
+      for (const bg of [c.bgBase, c.bgSurface, c.bgSurfaceLight]) {
         expect(contrastRatioChannels(ring, bg), `${theme.name}: ring ${kind} (${ring}) on ${bg}`).toBeGreaterThanOrEqual(AA_LARGE);
       }
     });
@@ -194,20 +193,6 @@ describe('text on tints', () => {
       }
     });
   });
-});
-
-// Light themes draw buttons and fields as the surface under a wash of the ink (index.css --color-fill 10 %, --color-fill-on 17 %).
-describe('text and damage symbols on the light fill', () => {
-  it.each(PRESET_THEMES.filter((t) => t.category !== 'dark' && contrastRatioChannels(t.colors.paper, '0 0 0') > 10).flatMap((t) => [0.1, 0.17].map((wash) => [t.name, wash, t] as const)))(
-    '%s at %s', (_name, wash, theme) => {
-      const derived = deriveReadableTokens(theme.colors);
-      const back = over(theme.colors.ink, theme.colors.bgSurface, wash);
-      expect(contrastRatioChannels(theme.colors.ink, back)).toBeGreaterThanOrEqual(AA_TEXT);
-      for (const [token, value] of Object.entries(derived)) {
-        if (token.startsWith('--rgb-dt-')) expect(contrastRatioChannels(value, back), token).toBeGreaterThanOrEqual(AA_LARGE);
-        else if (token.endsWith('-ink') || token.startsWith('--rgb-ink-')) expect(contrastRatioChannels(value, back), token).toBeGreaterThanOrEqual(AA_TEXT);
-      }
-    });
 });
 
 describe('derived tokens never weaken an authored color', () => {

@@ -64,6 +64,13 @@ describe('PUT /api/admin/settings customThemeColors', () => {
     expect((await request(app).get('/api/auth/appearance')).body.customThemeColors).toEqual(COLOURS);
   });
 
+  it('stores a theme of one colour, light or dark as chosen', async () => {
+    const one = { primary: '#1F8A86', scheme: 'dark' };
+    const res = await save({ themeId: 'custom', customThemeColors: one });
+    expect(res.status).toBe(200);
+    expect(res.body.settings.customThemeColors).toEqual(one);
+  });
+
   it('clears them with null', async () => {
     await save({ customThemeColors: COLOURS });
     const res = await save({ customThemeColors: null });
@@ -72,7 +79,8 @@ describe('PUT /api/admin/settings customThemeColors', () => {
   });
 
   it.each([
-    ['a colour missing', { primary: '#FFFFFF' }],
+    ['no primary colour', { accent: '#D4A574', background: '#FFF9E6' }],
+    ['a scheme that is neither', { primary: '#FFFFFF', scheme: 'dim' }],
     ['a colour given as a word', { ...COLOURS, background: 'red' }],
     ['a colour that is not a colour', { ...COLOURS, text: '#FFF; background: url(https://example.com/x)' }],
     ['a short hex colour', { ...COLOURS, accent: '#FFF' }],

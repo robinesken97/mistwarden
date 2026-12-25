@@ -116,11 +116,11 @@ function ClassMark({ name, large = false }: { name: string; large?: boolean }) {
   const mark = CLASS_MARKS[name.trim().toLowerCase()] ?? PLAIN_MARK;
   return (
     <span
-      className={cn('grid shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,#3a3843,#17161b)]', large ? 'size-[3.25rem]' : 'size-10')}
+      className={cn('grid shrink-0 place-items-center rounded-full bg-[radial-gradient(circle_at_50%_40%,var(--color-disc-centre),var(--color-disc-edge))]', large ? 'size-[3.25rem]' : 'size-10')}
       style={{ boxShadow: `inset 0 0 0 ${large ? 3 : 2}px ${mark.ring}` }}
       aria-hidden="true"
     >
-      <svg className={large ? 'size-[1.625rem]' : 'size-5'} viewBox="0 0 24 24" fill="none" stroke="#f2f0f7" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={mark.path} /></svg>
+      <svg className={large ? 'size-[1.625rem]' : 'size-5'} viewBox="0 0 24 24" fill="none" stroke="var(--color-disc-glyph)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={mark.path} /></svg>
     </span>
   );
 }

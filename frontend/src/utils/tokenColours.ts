@@ -29,6 +29,9 @@ export const TOKEN_RING_HUES: Record<keyof typeof TOKEN_HUES, string> = {
   object: '163 161 155',
 };
 
+/** The ring of a creature's disc in a row, a card or the log, from the theme (the map's own rings keep TOKEN_RING_HUES). */
+export const tokenRing = (kind: keyof typeof TOKEN_HUES): string => `rgb(var(--rgb-ring-token-${kind}))`;
+
 /** A creature's disc in a row or a card (SymbolDisc `fill`, `glyph`): the page's near black, the letter or symbol in the ink. */
 export const CREATURE_DISC = { fill: 'rgb(var(--rgb-bg-base))', glyph: 'rgb(var(--rgb-ink))' } as const;
 

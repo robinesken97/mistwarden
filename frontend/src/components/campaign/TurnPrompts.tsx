@@ -63,7 +63,7 @@ import { OFF_HAND } from '@/utils/rules/effects';
 import { sheetDerivedAttacks } from '@/utils/sheetAttacks';
 import { levelLabel } from '@/utils/combatEventRows';
 import { spellSymbol } from '@/utils/libraryRowContent';
-import { CREATURE_DISC, hueColour, TOKEN_RING_HUES, tokenKind } from '@/utils/tokenColours';
+import { CREATURE_DISC, tokenKind, tokenRing } from '@/utils/tokenColours';
 import { checkExpression, contestBonus } from '@/utils/turnActions';
 import { cn } from '@/utils/cn';
 import { CARD_TITLE_CLASS } from '@/components/ui/PanelHeader';
@@ -219,7 +219,7 @@ export function MoveRefusedCard({ move, onClose }: { move: TokenMoveRefusedEvent
 
 /** One side of a contest as a library row: the total in its ring (empty until rolled), the skill and bonus, a status pill. */
 function SideRow({ side, token, bonus, status }: { side: ContestSide; token: Token | undefined; bonus: number | null; status: 'Rolled' | 'Wins' | 'Waiting' }) {
-  const ring = hueColour(TOKEN_RING_HUES[tokenKind(token?.type, token?.disposition)]);
+  const ring = tokenRing(tokenKind(token?.type, token?.disposition));
   const skill = side.skill ? skillLabel(side.skill) : null;
   return (
     <StaticLibraryRow

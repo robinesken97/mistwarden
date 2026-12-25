@@ -2351,14 +2351,18 @@ export interface MapPingedBroadcast {
 // User Preferences (per-user theme + font)
 // ============================================
 
+/** A custom theme's picks (#RRGGBB): only the primary is needed (utils/themeLadder.ts); `scheme` while no background decides light or dark. */
+export type CustomThemeColors = {
+  primary: string;
+  accent?: string;
+  background?: string;
+  text?: string;
+  scheme?: 'light' | 'dark';
+};
+
 export interface UserPreferences {
   themeId?: string;
-  customThemeColors?: {
-    primary: string;
-    accent: string;
-    background: string;
-    text: string;
-  } | null;
+  customThemeColors?: CustomThemeColors | null;
   fontId?: string;
 }
 
