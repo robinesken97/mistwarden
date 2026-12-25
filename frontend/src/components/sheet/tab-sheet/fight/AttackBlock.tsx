@@ -29,6 +29,7 @@ import {
   attackNotes, attackOptions, critDiceOf, critExpression, optionRider, readDamageType,
   type AttackOptionOffer, type AttackRider, type DerivedAttack, type SourcedModifier,
 } from '@/utils/rules/effects';
+import { alwaysPicks } from '@/utils/featureBlocks';
 import { attackDamageRoll, attackRollDice, sheetSpellSymbol } from '@/utils/sheetAttacks';
 import { rollDiceTerms } from '@/utils/rules/effects/evaluate';
 import { attackFits } from '@/utils/rules/effects/attacks';
@@ -117,7 +118,7 @@ function RollBlock({ expression, groups, caption, onRoll, attrs, label, symbol, 
 }
 
 export default function AttackBlock(p: AttackBlockProps) {
-  const { attack, derived, mods, sheet, reckless, riders, heldRiders, riderContext, added, setAdded, live, turnKey, othersTurn, targetType, crit, kill, hit, dim, locked, quiet } = p;
+  const { attack, derived, mods, sheet, reckless, riders, heldRiders, riderContext, setAdded, live, turnKey, othersTurn, targetType, crit, kill, hit, dim, locked, quiet } = p;
   // Locked, nothing rolls, a hit that settles afterwards included.
   const [onRollAttack, onRollDamage] = locked ? [] : [p.onRollAttack, p.onRollDamage];
   // The player's option switches on this attack, by option name: all off until switched on. Reckless is the table's effect, not kept here.
@@ -141,6 +142,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const shown = riders.filter((r) => r.effectId);
   const held = derived?.spellAttack ? [] : heldRiders;
   const menu = derived && !derived.spellAttack ? addableRiders(derived, sheet) : [];
+  const added = alwaysPicks(p.added, menu); // Improved Divine Smite is on without a press
   const pickOf = (name: string) => added.find((a) => a.name === name && !a.undone);
   const spentPickOf = (name: string) => added.find((a) => a.name === name && a.undone && sheet?.riderUses?.some((u) => u.id === a.id));
   const usedUp = (name: string, oncePer?: string) => oncePer === 'turn' && !!live?.recordRiders && !!sheet && riderUsed(sheet, name, turnKey)

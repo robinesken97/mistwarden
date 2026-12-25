@@ -227,7 +227,8 @@ const BLUDGEONING_PIERCING_SLASHING: DamageType[] = ['bludgeoning', 'piercing', 
  */
 const RAGE: Effect = {
   name: 'Rage', source: { kind: 'feature', name: 'Rage' },
-  modifiers: [{ kind: 'resist', damage: BLUDGEONING_PIERCING_SLASHING, level: 'resistance' }],
+  // "While raging, you gain the following benefits if you aren't wearing heavy armor".
+  modifiers: [{ kind: 'resist', damage: BLUDGEONING_PIERCING_SLASHING, level: 'resistance', when: ['noHeavyArmor'] }],
 };
 const STATE_EFFECTS: Readonly<Record<string, Effect>> = {
   rage: RAGE,

@@ -47,6 +47,10 @@ export function turnStartHealing(sheet: unknown): Array<{ name: string; amount: 
 export const isRaging = (sheet: unknown): boolean =>
   Array.isArray(rec(sheet).activeEffects) && (rec(sheet).activeEffects as unknown[]).some((e) => isRageName(rec(e).name));
 
+/** What a raging character is told where it casts a spell (SRD 5.1, Rage: "you can't cast them or concentrate on them while raging"), or null. A hint, never a lock. */
+export const rageCastingHint = (sheet: unknown): string | null =>
+  (isRaging(sheet) ? 'Raging: by the rules it can neither cast a spell nor concentrate on one until the rage ends' : null);
+
 /** The line (after "Rage: ") for the end of a raging character's turn, or null: not raging, or a rage that only ends by choice. */
 export function rageEndHint(sheet: unknown): string | null {
   if (!isRaging(sheet) || turnHooks(sheet, 'rage').some(({ hook }) => hook.persistent)) return null;

@@ -50,9 +50,10 @@ export type BlocksMode = Partial<Record<FeatureBlockKey, StatMode>>;
 /**
  * The uses a feature starts with. `column` reads the count from the class
  * table the level-up reads instead (Rage: "Rages"), and only for that class;
- * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)").
+ * `distinct` keeps one tracker per full name ("Mystic Arcanum (7th level)");
+ * `unlimitedFrom`: from that level in the class `max` counts by, nothing is counted (Rage: 20).
  */
-export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true }
+export interface MappingUses { max: Formula; recharge: FeatureRecharge; column?: string; distinct?: true; unlimitedFrom?: number }
 
 /**
  * Spells a feature lets a character learn when it is gained (the level-up's

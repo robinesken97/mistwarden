@@ -125,6 +125,9 @@ const HEAD_PARTS = '[&_.library-row-parts>*]:before:top-[calc((1cap-.875rem)/2)]
  * A plain head's title: the icon tile, the title, and under it a line about it (`subtitle`, the cast window's level: title and line
  * stand together on the tile's middle). A popover that is headed like a dialog draws it itself.
  */
+/** A plain head with a tile: tile (and the X) stand on the middle of the title, of one line or of two. */
+const headAlign = (tile: unknown, subtitle: unknown, centred?: boolean, titleIcon?: unknown) => (tile && !subtitle && !centred && titleIcon == null ? 'items-center' : 'items-start');
+
 export function DialogHeading({ icon: Icon, iconInk, title, subtitle, centred, titleId, titleIcon, titleRef, baselineRef }: {
   icon?: LucideIcon | ReactElement; iconInk?: string; title: string; subtitle?: string | readonly string[]; centred?: boolean; titleId?: string; titleIcon?: React.ReactNode;
   titleRef?: React.Ref<HTMLHeadingElement>; baselineRef?: React.Ref<HTMLSpanElement>;
@@ -142,7 +145,7 @@ export function DialogHeading({ icon: Icon, iconInk, title, subtitle, centred, t
     </h2>
   );
   return (
-    <div data-modal-head="" className="flex gap-u12 min-w-0 items-start">
+    <div data-modal-head="" className={cn('flex gap-u12 min-w-0', headAlign(Icon, subtitle, centred, titleIcon))}>
       {Icon && <TitleTile icon={Icon} ink={iconInk} />}
       {subtitle || centred ? (
         <div className="flex min-h-10 min-w-0 flex-col justify-center gap-3">
@@ -387,12 +390,12 @@ export default function Modal({
               ) : (
               // The head's 16 px over its line stay on the scale: the wrapper has them, the head pulls back what hangs below the title's last baseline (a negative margin).
               <div data-modal-head-box="" className={cn(DIALOG_HEAD_LINE, 'mb-u16 shrink-0')}>
-              <div className="flex items-start justify-between gap-u12" style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
+              <div className={cn('flex justify-between gap-u12', headAlign(Icon, subtitle, titleCentred, titleIcon))} style={titleDrop > 0 ? { marginBottom: `${-titleDrop}px` } : undefined}>
                 {/* With an icon (look 2 of the head, 16.12., at every width since 18.12.): the tile at the top of the title's box, which has 6 px (4 from
-                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the first line's middle when the title wraps. */}
+                    sm) above and below its 28 px (32) lines, so a one-line title is as tall as the 40 px tile, and tile and X (-2 px) stand on the middle of a title that wraps (headAlign). */}
                 <DialogHeading icon={Icon} iconInk={iconInk} title={title} subtitle={subtitle} centred={titleCentred} titleId={titleId} titleIcon={titleIcon} titleRef={titleRef} baselineRef={baselineRef} />
 
-                {/* 44 px for every pointer, its middle on the title's first line: with a tile on the tile's middle, as the pixel-checked windows draw it. */}
+                {/* 44 px for every pointer, its middle on the title's: with a tile on the tile's middle, as the pixel-checked windows draw it. */}
                 <button
                   data-modal-x=""
                   type="button"

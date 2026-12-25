@@ -594,8 +594,13 @@
           }
         },
         "bonus": {
-          "ability": "wis"
-        }
+          "ability": "wis",
+          "min": 1
+        },
+        "when": [
+          "noHeavyArmor"
+        ],
+        "always": true
       }
     }
   ],
