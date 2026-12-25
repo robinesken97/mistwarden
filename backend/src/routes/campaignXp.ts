@@ -13,20 +13,16 @@ import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM } from '../middleware/compose';
 import { prisma } from '../config/database';
 import { XpPreviewSchema, XpAwardSchema, type XpAward } from '../validators/xp';
-import { levelReached, splitXp, sumXp, xpOfStatBlock } from '../utils/xpAward';
+import { levelReached, splitXp, sumXp } from '../utils/xpAward';
 import { holdCharacter } from '../utils/memberCharacters';
-import { ownerStillIn } from '../utils/characterCampaign';
-import { sheetReadRule } from '../services/sheetHp';
+import { NOT_HERE, creaturesOf, recipients, type Skipped } from '../services/encounterParties';
 import { emitCharacterUpdated } from '../websocket/utils';
-import { readTokens, toJson } from '../utils/prisma-json';
-import { tokenDisplayName } from '../utils/tokenDisplayName';
+import { toJson } from '../utils/prisma-json';
 import logger from '../utils/logger';
 
 const router = Router({ mergeParams: true });
 
 type Db = Prisma.TransactionClient | typeof prisma;
-interface Skipped { characterId: string; name?: string; reason: string }
-const NOT_HERE = 'Not a character of this campaign';
 interface Answer { status: number; body: Record<string, unknown> }
 const refusal = (status: number, message: string) => ({ status, body: { error: status === 409 ? 'Conflict' : 'Validation Error', message } });
 
@@ -36,32 +32,6 @@ async function whyNoXp(campaignId: string): Promise<string | null> {
   if (campaign.gameSystem !== 'FIFTH_EDITION') return 'Experience points are awarded here in a 5E campaign only.';
   if (campaign.advancement !== 'xp') return 'This campaign levels by milestone. Switch it to experience points in the Rules settings first.';
   return null;
-}
-
-/**
- * Of `ids`, the sheets that may be awarded points, and the others with the
- * reason. A character of another campaign is named by its id alone. NPC or PC
- * as services/sheetHp.ts reads it: a PC is the sheet every member may read.
- */
-async function recipients(campaignId: string, ids: readonly string[]) {
-  const rows = await prisma.character.findMany({
-    where: { id: { in: [...ids] }, campaignId },
-    select: { id: true, userId: true, npc: true, name: true, gameSystem: true },
-  });
-  const rule = await sheetReadRule(campaignId, rows, []);
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const eligible: string[] = [];
-  const skipped: Skipped[] = [];
-  for (const characterId of ids) {
-    const row = byId.get(characterId);
-    if (!row) { skipped.push({ characterId, reason: NOT_HERE }); continue; }
-    const skip = (reason: string) => skipped.push({ characterId, name: row.name, reason });
-    if (!rule.whole({}, row)) skip('An NPC sheet');
-    else if (row.gameSystem !== 'FIFTH_EDITION') skip('Not a 5E character');
-    else if (!(await ownerStillIn(row.userId, campaignId))) skip('Its player is no longer in this campaign');
-    else eligible.push(characterId);
-  }
-  return { eligible, skipped };
 }
 
 /**
@@ -85,25 +55,6 @@ async function sheetsOf(db: Db, campaignId: string, ids: readonly string[], skip
     taking.push({ id: row.id, name: row.name, data, before });
   }
   return taking;
-}
-
-/** The points of each named token of the campaign's maps. */
-async function creaturesOf(campaignId: string, tokenIds: readonly string[]) {
-  const maps = await prisma.map.findMany({ where: { campaignId }, select: { tokens: true } });
-  const onMaps = new Map(maps.flatMap((m) => readTokens(m.tokens)).map((t) => [t.id, t]));
-  const found = tokenIds.flatMap((id) => onMaps.get(id) ?? []);
-  const libraryIds = [...new Set(found.flatMap((t) => (!t.characterId && t.creatureTemplateId ? [t.creatureTemplateId] : [])))];
-  const library = new Map((await prisma.creatureTemplate.findMany({
-    where: { id: { in: libraryIds }, OR: [{ campaignId: null }, { campaignId }] },
-    select: { id: true, challengeRating: true },
-  })).map((c) => [c.id, c.challengeRating]));
-  const creatures = found.map((t) => ({
-    tokenId: t.id,
-    name: tokenDisplayName(t),
-    // A token bound to a character is that sheet, not a stat block (services/creatureCombat.ts).
-    points: t.characterId ? null : xpOfStatBlock(t.statBlock, t.creatureTemplateId ? library.get(t.creatureTemplateId) : null),
-  }));
-  return { creatures, unknownTokenIds: tokenIds.filter((id) => !onMaps.has(id)) };
 }
 
 router.post('/preview', campaignGM, async (req: AuthenticatedRequest, res: Response) => {

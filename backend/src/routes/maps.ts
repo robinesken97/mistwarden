@@ -54,6 +54,7 @@ import { nightPictureSizeProblem } from '../services/nightPicture';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
+import { tellCountPassed } from '../services/lairTurn';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { lockedDoorRefusal } from '../websocket/handlers/walls';
@@ -61,6 +62,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { resendSheetHp, sheetHpReaders, sheetControlChanged, tokenSheetIdsSentTo } from '../services/sheetHp';
 import { drawingsFor, resendDrawings, scaleDrawings } from '../services/mapDrawings';
 import { afterTokenMoved, changedPositions } from '../services/tokenMoved';
+import { closerToFear, fearOnMove, tellFear, type FearTold } from '../services/bindingSources';
 import { moveSight, releaseMove, reserveMove, tellMove, type MoveNotice, type ReservedMove } from '../services/movement';
 import { endOrphanedConditions, syncZones, withAreaWalls } from '../services/areaZones';
 import { areasFor, followSentTo, followSight, resendAreas, scaleAreas, addArea, removeArea, clearAreas, AREA_MAP_NOT_FOUND, AREA_NOT_FOUND, type AreaActor } from '../services/mapAreas';
@@ -1694,8 +1696,10 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     await bestEffort('map deleted: area conditions', () => endOrphanedConditions(getSocketInstance(), campaignId));
 
     // Combatants that stood on it leave the order with it.
+    const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     }
     // A turn this removal began leaves the last one's crossing cards behind (services/areaTriggers.ts).
     await bestEffort('map deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
@@ -2553,6 +2557,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     let told: MoveNotice | undefined;
     const movesToken = requested !== undefined || !!shapes.value.mountedOn || shapes.value.elevation !== undefined;
     const sight = !isGM && movesToken ? await moveSight(campaignId, mapId, { userId, role: membership.role }, [tokenId]) : null;
+    const fear = !isGM && movesToken ? await fearOnMove({ campaignId, userId, role: membership.role }, mapId, [tokenId]) : null;
+    let frightened: FearTold | null = null;
     // A change to who is sent a bound token: who is sent it now, told to drop the sheet's hit points if the change takes them (services/sheetHp.ts).
     const reachFields = ['showHpBar', 'controlledBy', 'visible', 'layer', 'obscured', 'revealedTo'];
     const sentBefore = existingToken.characterId && reachFields.some((field) => Object.hasOwn(Object(updates), field))
@@ -2666,6 +2672,9 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       if (requested && !mountId) next = moveCoupled(next, tokenId, requested, fresh).tokens;
 
       if (!isGM) {
+        const closer = closerToFear(fear, before, next);
+        if ('refused' in closer) throw new PastSpeed(closer.refused);
+        frightened = closer.told;
         const speed = await reserveMove(tx, campaignId, mapId, before, next, sight);
         // Thrown, so the conditions written to a sheet above go back with it.
         if ('refused' in speed) throw new PastSpeed(speed.refused);
@@ -2723,10 +2732,12 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
 
     // Stored and told; a mount's riders move with it, each its own move.
     const group = moves.map((m) => m.token.id);
+    const groupFrom = new Map(moves.map((m) => [m.token.id, m.from]));
     for (const { token: t, from, fromElevation } of moves) {
-      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group });
+      await afterTokenMoved({ campaignId, mapId, tokenId: t.id, from, to: t.position, ...(fromElevation !== undefined && { fromElevation }), byUserId: userId, kind: isGM ? 'put' : 'move', group, groupFrom });
     }
     await tellMove(campaignId, told);
+    await tellFear(frightened);
 
     // Answered as the map fetch answers, never with the stored row: that row
     // carries every token, hidden ones included, with notes, stat blocks and
@@ -2742,7 +2753,8 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       message: 'Token updated successfully',
       // Picked from the whole list, so a rider keeps its mount where the mount is sent too.
       token: isGM ? updatedToken : (filterTokensByRole(updatedMap.tokens, membership.role, spiritVisible, userId, sheetIds).find((t) => t.id === tokenId) ?? null),
-      map: filterMapData(updatedMap, membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign), sheetIds),
+      // Its areas counted, as the map fetch counts them.
+      map: filterMapData(isGM ? updatedMap : await withAreaWalls(updatedMap), membership.role, spiritVisible, userId, effectiveGlobalIllumination(updatedMap.globalIllumination, updatedMap.campaign), sheetIds),
     });
   } catch (error) {
     logger.error('Error updating token', { err: error });
@@ -2930,8 +2942,10 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
     // player's spirit-layer token), so the order is sent again then too.
+    const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     } else {
       await resendInitiative(campaignId);
     }

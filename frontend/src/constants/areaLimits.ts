@@ -109,6 +109,9 @@ export const AREA_LIMITS = {
   /** A save DC. */
   minSaveDc: 1,
   maxSaveDc: 30,
+  /** The DC to detect, disable or dispel a trap. */
+  minTrapDc: 1,
+  maxTrapDc: 30,
   /** Feet of movement one foot inside an area may cost: difficult terrain's 2 up to Plant Growth's 4. */
   minMovementCost: 2,
   maxMovementCost: 4,

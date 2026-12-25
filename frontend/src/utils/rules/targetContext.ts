@@ -25,9 +25,9 @@
  */
 
 import { calcGridDistance, hexDistance, isHexGrid, tokenCentre, type GridType } from '../tokenCentre';
-import { areaHitFor, areaHitsToken, areaPath, darknessOutlines, darknessTest, type AreaFrame, type AreaSpec } from '../areaGeometry';
+import { areaHitFor, areaHitsToken, areaPath, areaSightTest, areasAtTokens, type AreaFrame, type AreaSpec } from '../areaGeometry';
 import { isSeen, sensesOf, type SenseFields } from '../visibilityRule';
-import { rollReasons } from './effects/evaluate';
+import { replacedFeatures, rollReasons } from './effects/evaluate';
 import { statesOn, whileInState } from './effects/states';
 import type { ContextTag, Effect } from './effects/model';
 import { traitReasons } from './creatureTraits';
@@ -58,6 +58,8 @@ export interface ContextToken extends SenseFields {
   /** 'token' | 'spirit' (TokenLayer). */
   layer?: string;
   visible?: boolean;
+  /** Shown to the players as a shape with no identity. */
+  obscured?: boolean;
   /** Its `creatureType` line is read, and an attacker's traits (creatureTraits.ts), unless it is bound to a sheet. */
   statBlock?: unknown;
   /** The stat block of the form it wears (the sheet's `hp.form`), where the caller has it: an attacker's traits are then these. */
@@ -380,6 +382,16 @@ function areaFrameOf(map: ContextMap, rules: Pick<TableRules, 'areaHit' | 'lineH
  */
 const shownAreas = (areas: readonly ContextArea[]) => areas.filter((a) => a.audience === 'ALL' && !a.hiddenFromPlayers && !a.followTokenId && a.kind !== 'trigger');
 
+/**
+ * The areas sight reads for a public reason: the shown ones, and magical darkness or fog on a token the table is sent, where
+ * that token stands. One on a token the DM hides, or shows without its identity, gives none: the reason would tell of it.
+ */
+function sightAreas(areas: readonly ContextArea[], tokens: readonly ContextToken[], frame: AreaFrame): ContextArea[] {
+  const borne = areas.filter((a) => a.followTokenId && a.audience === 'ALL' && !a.hiddenFromPlayers && a.kind !== 'trigger' && (a.effect === 'heavilyObscured' || a.effect === 'magicalDarkness')
+    && tokens.some((t) => t.id === a.followTokenId && t.visible !== false && !t.obscured && (t.layer === undefined || t.layer === 'token')));
+  return [...shownAreas(areas), ...areasAtTokens(borne, tokens, frame)];
+}
+
 /** Whether a creature is under water: it moves by swimming, or stands, not in the air, in an area of water that no spell made. */
 function underWater(token: ContextToken, frame: AreaFrame | null, around: AttackSurroundings): boolean {
   if (around.moving === 'swim') return true;
@@ -399,9 +411,9 @@ function waterReason(attacker: ContextToken, frame: AreaFrame | null, attack: At
   return reason && { label: reason, effect: autoMiss ? 'fail' : 'dis' };
 }
 
-/** Whether one creature sees another past the magical darkness the whole table is sent, by the map's own rule (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is sent them. */
-function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[]): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
-  const dark = frame && darknessTest(darknessOutlines(shownAreas(areas), frame));
+/** Whether one creature sees another past the magical darkness and the fog the whole table is sent, by the map's own rule (visibilityRule.ts); null where there is none. A creature's senses count only where a player holds it: no one else is sent them. */
+function sightPast(frame: AreaFrame | null, areas: readonly ContextArea[], tokens: readonly ContextToken[]): ((viewer: ContextToken, other: ContextToken) => boolean) | null {
+  const dark = frame && areaSightTest(sightAreas(areas, tokens, frame), frame);
   if (!frame || !dark) return null;
   return (viewer, other) => {
     const at = tokenCentre(viewer, frame);
@@ -415,8 +427,8 @@ const shownConditions = (token: ContextToken, effects: readonly ContextEffect[],
   new Set([...visibleConditions(token), ...effectConditions(token, effects), ...lower(more)]);
 
 /**
- * What sight gives (SRD 5.1, Unseen Attackers and Targets) where one of the two stands in magical darkness the whole table
- * is sent: disadvantage on a target the attacker does not see, advantage where the target does not see the attacker. Only for an attacker a player holds: the reason stands in a public roll, and
+ * What sight gives (SRD 5.1, Unseen Attackers and Targets) where magical darkness or fog the whole table is sent hides
+ * one of the two: disadvantage on a target the attacker does not see, advantage where the target does not see the attacker. Only for an attacker a player holds: the reason stands in a public roll, and
  * for the DM's creature it would tell the players what it sees and that it is there. What a condition says already (Blinded, Invisible) is not said again.
  */
 function sightReasons(attacker: ContextToken, target: ContextToken, sees: ReturnType<typeof sightPast>, own: ReadonlySet<string>, theirs: ReadonlySet<string>): RollModeReason[] {
@@ -451,7 +463,7 @@ export function attackSituation(attacker: ContextToken, target: ContextToken, ma
   const ignored: string[] = [];
   let outOfRange: string | null = null;
   const frame = around ? areaFrameOf(map, around.rules ?? TABLE_RULE_DEFAULTS) : null;
-  const sees = around ? sightPast(frame, around.areas) : null;
+  const sees = around ? sightPast(frame, around.areas, map.tokens) : null;
   const effects = around?.effects ?? [];
   const own = shownConditions(attacker, effects, around?.attackerConditions);
   const water = around && attack ? waterReason(attacker, frame, attack, { ranged, distance }, around) : null;
@@ -524,7 +536,7 @@ export interface FeatureOnTarget {
  */
 export function appliesOnTarget(sheet: unknown, ctx: TargetContext, mode: TargetContext['suggestedMode'] = ctx.suggestedMode, sneakWeapon?: boolean): FeatureOnTarget[] {
   const out: FeatureOnTarget[] = [];
-  if (sheetHasClass(sheet, 'rogue')) {
+  if (sheetHasClass(sheet, 'rogue') && !replacedFeatures(sheet).has('rogue:sneak attack')) {
     if (sneakWeapon === false) out.push({ feature: 'Sneak Attack', applies: false, reason: 'Needs a finesse or a ranged weapon' });
     else if (mode === 'advantage') out.push({ feature: 'Sneak Attack', applies: true, reason: 'Advantage' });
     else if (mode === 'disadvantage') out.push({ feature: 'Sneak Attack', applies: false, reason: 'Disadvantage' });

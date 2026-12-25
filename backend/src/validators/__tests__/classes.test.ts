@@ -44,6 +44,32 @@ describe('a class that casts by its own row', () => {
   });
 });
 
+describe('optional features and spells that join a list', () => {
+  const base = { hitDie: 8, savingThrows: [], casterKind: 'none', subclassLevel: 3, levels: Array.from({ length: 20 }, (_, i) => ({ features: i === 1 ? ['Test Trick (2)', 'Ability Score Improvement'] : [] })) };
+  const errors = (optionalFeatures: unknown) => ClassProgressionSchema.safeParse({ ...base, optionalFeatures }).error?.issues.map((i) => i.path.join('.')) ?? [];
+
+  it('keeps a feature added and one that replaces a feature the class has by then', () => {
+    const progression = { ...base, optionalFeatures: [{ name: 'Test Extra', level: 1 }, { name: 'Test Swap', level: 2, replaces: 'Test Trick' }, { name: 'Test Extra', level: 5 }] };
+    expect(ClassProgressionSchema.parse(progression)).toEqual(progression);
+  });
+
+  it('refuses one that could never be offered, one listed twice at a level, and too many', () => {
+    expect(errors([{ name: 'Test Swap', level: 1, replaces: 'Test Trick' }])).toEqual(['optionalFeatures.0.replaces']);
+    expect(errors([{ name: 'Test Swap', level: 4, replaces: 'Ability Score Improvement' }])).toEqual(['optionalFeatures.0.replaces']);
+    expect(errors([{ name: 'Test Extra', level: 1 }, { name: 'test extra', level: 1 }])).toEqual(['optionalFeatures.1.name']);
+    expect(errors([{ name: 'Test Extra', level: 21 }])).toEqual(['optionalFeatures.0.level']);
+    expect(errors(Array.from({ length: 61 }, (_, i) => ({ name: `Test ${i}`, level: 1 })))).toEqual(['optionalFeatures']);
+  });
+
+  it('takes 1 to 60 spells on a subclass feature and on a mapping', () => {
+    const named = (n: number) => Array.from({ length: n }, (_, i) => `Test Spell ${i}`);
+    for (const [n, ok] of [[0, false], [1, true], [60, true], [61, false]] as const) {
+      expect(SubclassProgressionSchema.safeParse({ features: [{ level: 1, name: 'Test Spells', listSpells: named(n) }] }).success).toBe(ok);
+      expect(featureMappingSchema.safeParse({ listSpells: named(n) }).success).toBe(ok);
+    }
+  });
+});
+
 describe('a mapping that lets a character learn spells', () => {
   it('takes picks and cantrips, and refuses a pick of none', () => {
     const learn = { pick: { count: 1, level: 0, list: 'druid' }, cantrips: ['Guidance'] };

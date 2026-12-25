@@ -30,6 +30,7 @@ import { registerLightHandlers } from './handlers/lights';
 import { registerPingHandlers } from './handlers/pings';
 import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
+import { registerTrapHandlers } from './handlers/traps';
 import { registerEffectHandlers } from './handlers/effects';
 import { registerAfflictionHandlers } from './handlers/afflictions';
 import { registerEconomyHandlers } from './handlers/economy';
@@ -37,6 +38,8 @@ import { registerStealthHandlers } from './handlers/stealth';
 import { registerRollRequestHandlers } from './handlers/rollRequests';
 import { registerCheckHandlers } from './handlers/checks';
 import { registerItemUseHandlers } from './handlers/itemUse';
+import { registerItemSecretHandlers } from './handlers/itemSecrets';
+import { registerFeatureHealHandlers } from './handlers/featureHeal';
 import { registerReactionHooks } from '../services/reactions';
 import { registerDamageHandlers } from './handlers/damage';
 import { registerCreatureCombatHandlers } from './handlers/creatureCombat';
@@ -46,8 +49,10 @@ import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerSummonHooks } from '../services/summons';
 import { registerTriggerHooks } from '../services/areaTriggers';
+import { registerTrapHooks } from '../services/trapDetection';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
+import { registerFrenzyHooks } from '../services/frenzy';
 import { registerBindingHooks } from '../services/bindingConditions';
 import { registerFormHooks } from '../services/transform';
 
@@ -74,8 +79,10 @@ export function registerEventHandlers(io: Server): void {
   registerSummonHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
+  registerTrapHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
+  registerFrenzyHooks();
   // A combatant's sheet change sends its movement budget again (services/movement.ts).
   registerMovementHooks();
   // A Wild Shape ends as its druid falls unconscious (services/transform.ts).
@@ -378,6 +385,7 @@ export function registerEventHandlers(io: Server): void {
     registerPingHandlers(io, socket);
     registerDrawingHandlers(io, socket);
     registerAreaHandlers(io, socket);
+    registerTrapHandlers(io, socket);
     registerEffectHandlers(io, socket);
     registerAfflictionHandlers(io, socket);
     registerEconomyHandlers(io, socket);
@@ -385,6 +393,8 @@ export function registerEventHandlers(io: Server): void {
     registerRollRequestHandlers(io, socket);
     registerCheckHandlers(io, socket);
     registerItemUseHandlers(io, socket);
+    registerItemSecretHandlers(io, socket);
+    registerFeatureHealHandlers(io, socket);
     registerDamageHandlers(io, socket);
     // Mistwarden, 2026-12-18: a stat block creature in combat, the GM's alone.
     registerCreatureCombatHandlers(io, socket);

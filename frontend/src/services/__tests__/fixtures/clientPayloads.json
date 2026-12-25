@@ -140,6 +140,44 @@
         "name": "Misty Step",
         "slotLevel": 2
       }
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+5"
+      },
+      "weapon": {
+        "name": "Unarmed Strike"
+      },
+      "bonus": "flurry",
+      "requestId": "request-1"
+    },
+    {
+      "kind": "attack",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenId": "orc",
+      "roll": {
+        "expression": "1d20+5"
+      },
+      "haste": true,
+      "spend": false
+    },
+    {
+      "kind": "cast",
+      "mapId": "map-1",
+      "actorTokenId": "pc",
+      "targetTokenIds": [],
+      "spell": {
+        "name": "Detect Magic"
+      },
+      "castFrom": "ritual",
+      "goesOn": {
+        "slot": "bonus"
+      }
     }
   ],
   "combat.save": [

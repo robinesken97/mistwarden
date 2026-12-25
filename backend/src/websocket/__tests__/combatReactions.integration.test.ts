@@ -22,7 +22,7 @@ import * as dice from '../../services/dice';
 import { prisma } from '../../config/database';
 import { createWsTestServer, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { createTestUser, TEST_PASSWORD } from '../../__tests__/helpers/db';
-import { toJson } from '../../utils/prisma-json';
+import { readTokens, toJson } from '../../utils/prisma-json';
 import { fifthEditionArmorClass } from '../../utils/rules/fifthEdition';
 import { clearState, getState, setState, startTurn, type CombatantEntry } from '../initiativeState';
 import { clearOffers, type ReactionOffer } from '../../services/reactions';
@@ -520,6 +520,24 @@ describe('a turn with a card open (#434 vs the reaction window)', () => {
     expect(economy('pc')?.reaction).not.toBe(true);
   });
 
+  it('holds no stop at count 20 while a card of the turn is open; with skipCards it closes first, and the stop then waits', async () => {
+    turnOf('orc', 'turn-orc');
+    const fight = getState(campaignId);
+    setState(campaignId, { ...fight, lairs: { orc: {} }, lairRound: fight.round, combatants: fight.combatants.map((c) => ({ ...c, initiative: 10 })) });
+    // Everyone below 20: the next count 20 comes as the round turns.
+    const last = getState(campaignId).combatants.at(-1)!.tokenId;
+    const { eventId } = await orcAttack('pc', AC);
+    await until(() => offersTo('alice').length === 1, "Aldra's card");
+    setState(campaignId, { ...getState(campaignId), currentTokenId: last });
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: toJson(readTokens(map.tokens).map((t) => (t.id === 'orc' ? { ...t, statBlock: t.statBlock ?? { ac: 10 } } : t))) } });
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-orc' })).toEqual({ ok: false, error: TURN_CARDS_OPEN });
+    expect(getState(campaignId).lairStop).toBeUndefined();
+    expect(await ask('gm', 'initiative.next', { turnId: 'turn-orc', skipCards: true })).toMatchObject({ ok: true, advanced: true });
+    expect(getState(campaignId)).toMatchObject({ currentTokenId: last, turnId: 'turn-orc', lairStop: { round: fight.round + 1 } });
+    expect(eventId).toBeDefined();
+  });
+
   it('refuses a player\'s End turn while their attack waits for a reaction, naming neither the card nor its creature', async () => {
     turnOf('pc', 'turn-pc');
     await ask('alice', 'combat.request', {
@@ -530,6 +548,11 @@ describe('a turn with a card open (#434 vs the reaction window)', () => {
     const refused = await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' });
     expect(refused).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
     expect(refused.error).not.toMatch(/Brannoc|Uncanny|reaction|card/i);
+    // The same while the DM holds the turn at count 20: the card is one of the turn itself, not of the stop.
+    const state = getState(campaignId);
+    state.lairStop = { turnId: 'stop', round: state.round };
+    expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc' })).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
+    delete state.lairStop;
     // A player's skipCards changes nothing.
     expect(await ask('alice', 'initiative.endTurn', { tokenId: 'pc', turnId: 'turn-pc', skipCards: true })).toEqual({ ok: false, error: TURN_ATTACK_OPEN });
     expect(offerOpenFor('bob')).toBe(true);

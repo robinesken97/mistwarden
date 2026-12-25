@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { FifthEditionCharacterData } from '@/types/game-systems/fifthEdition';
-import { addFeaturesWithUses, knownFeatureUses, setFeatureUsed, takeRest } from '../featureUses';
+import { addFeaturesWithUses, knownFeatureUses, setFeatureUsed, exhaustionAfterLongRest, takeRest } from '../featureUses';
 import { changeFeaturePool } from '../featureBlocks';
 import { collectSheetFeatures } from '../featureEntries';
 import { levelUp, undoLastLevelUp, type LibraryClass } from '../levelUp';
@@ -137,6 +137,26 @@ describe('takeRest', () => {
     expect(s.spellcasting?.slots).toEqual({ 1: { total: 4, expended: 0 }, 2: { total: 2, expended: 0 } });
     expect(s.exhaustionLevel).toBe(1);
     expect(changes).toEqual(['Uses back: Ki (4), Relentless Endurance (1), Dawnstone Charm (1)', 'Hit points 12 → 30', 'Hit dice regained: 3', 'Spell slots back: 1st (3)', 'Exhaustion 2 → 1']);
+  });
+
+  it('never takes off the exhaustion that hunger or thirst gave, until it is freed', () => {
+    const first = takeRest(sheet({ exhaustionLevel: 2, needsExhaustion: 1 }), 'long').sheet;
+    expect(first).toMatchObject({ exhaustionLevel: 1, needsExhaustion: 1 });
+    const second = takeRest(first, 'long');
+    expect(second.sheet.exhaustionLevel).toBe(1);
+    expect(second.changes).toContainEqual(expect.stringMatching(/^Exhaustion stays 1: .*hunger or thirst/));
+    // A day with full food and water sets it to 0.
+    expect(takeRest({ ...second.sheet, needsExhaustion: 0 }, 'long').sheet.exhaustionLevel).toBe(0);
+    // Lowered by the DM below what was kept: the lower number counts.
+    expect(exhaustionAfterLongRest({ exhaustionLevel: 1, needsExhaustion: 3 })).toMatchObject({ level: 1, reason: expect.any(String) });
+    expect(exhaustionAfterLongRest({ exhaustionLevel: 0, needsExhaustion: 3 })).toEqual({ level: 0, reason: null });
+    expect(exhaustionAfterLongRest({ exhaustionLevel: 3 })).toEqual({ level: 2, reason: null });
+  });
+
+  it('ends at the halved maximum where exhaustion 4 stays', () => {
+    const worn = (needsExhaustion?: number) => takeRest(sheet({ hp: { maximum: 30, current: 3, temporary: 0 }, exhaustionLevel: 4, needsExhaustion }), 'long').sheet;
+    expect(worn(4)).toMatchObject({ exhaustionLevel: 4, hp: { current: 15 } });
+    expect(worn()).toMatchObject({ exhaustionLevel: 3, hp: { current: 30 } });
   });
 
   it('frees Overchannel again on a long rest only', () => {

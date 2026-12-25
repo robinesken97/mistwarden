@@ -347,13 +347,14 @@ type Firing = { area: MapArea; setter: Token | null };
  * Set off the triggers `choose` picks from a map's, under the map's lock: a
  * once-only one is deleted and a hidden one that stays is shown, so a second
  * creature never sets off what is already gone. Then a card for each
- * creature each deals to (targetsOf). Answers how many fired.
+ * creature each deals to (targetsOf). Answers how many fired. A disabled trap never
+ * fires (services/trapDetection.ts, which decides a disarming in `choose`, under this lock).
  */
-async function setOff(
+export async function setOff(
   io: Server,
   campaignId: string,
   mapId: string,
-  choose: (triggers: MapArea[], tokens: Token[], frame: AreaFrame) => Firing[],
+  choose: (triggers: MapArea[], tokens: Token[], frame: AreaFrame, tx: Prisma.TransactionClient) => Firing[] | Promise<Firing[]>,
 ): Promise<number> {
   const mode = await triggerMode(campaignId);
   const result = await withMapsLocked([mapId], async (tx) => {
@@ -362,7 +363,7 @@ async function setOff(
     const frame = frameOf(map, map.campaign.gameSystem, map.campaign.rules);
     const tokens = readTokens(map.tokens);
     const triggers = await tx.mapArea.findMany({ where: { mapId, kind: 'trigger' }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
-    const firings = choose(triggers, tokens, frame);
+    const firings = (await choose(triggers, tokens, frame, tx)).filter((f) => !f.area.disabled);
     const gone = firings.map((f) => f.area).filter((a) => a.onceOnly);
     const shown = firings.map((f) => f.area).filter((a) => !a.onceOnly && a.hiddenFromPlayers);
     if (gone.length) await tx.mapArea.deleteMany({ where: { id: { in: gone.map((a) => a.id) } } });
@@ -388,7 +389,7 @@ async function setOff(
 /** After a token moved: each trigger set off by moving in that it moved into fires. */
 export async function triggersAfterMove(io: Server, event: TokenMovedEvent): Promise<void> {
   // Most maps hold no trigger: a move there costs one count, no lock.
-  if ((await prisma.mapArea.count({ where: { mapId: event.mapId, kind: 'trigger', triggerOn: 'enter' } })) === 0) return;
+  if ((await prisma.mapArea.count({ where: { mapId: event.mapId, kind: 'trigger', triggerOn: 'enter', disabled: false } })) === 0) return;
   await setOff(io, event.campaignId, event.mapId, (triggers, tokens, frame) => {
     const token = tokens.find((t) => t.id === event.tokenId);
     if (!token) return [];
@@ -428,7 +429,7 @@ export async function triggersAfterDoorOpened(
   if (doors.length === 0) return;
   try {
     const ids = doors.map((d) => d.id);
-    if ((await prisma.mapArea.count({ where: { mapId, kind: 'trigger', triggerOn: 'door', triggerDoorId: { in: ids } } })) === 0) return;
+    if ((await prisma.mapArea.count({ where: { mapId, kind: 'trigger', triggerOn: 'door', triggerDoorId: { in: ids }, disabled: false } })) === 0) return;
     await setOff(io, campaignId, mapId, (triggers, tokens, frame) => triggers.flatMap((area) => {
       const door = area.triggerOn === 'door' ? doors.find((d) => d.id === area.triggerDoorId) : undefined;
       return door ? [{ area, setter: openerOf(door, tokens, frame, openerUserId) }] : [];
@@ -439,6 +440,7 @@ export async function triggersAfterDoorOpened(
 }
 
 export const TRIGGER_NOT_FOUND = 'That trigger is not on this map';
+export const TRIGGER_DISABLED = 'That trap is disabled. Arm it first.';
 export const TRIGGER_FIRE_TOKEN_NOT_FOUND = 'That creature is not on this map';
 
 /**
@@ -452,6 +454,7 @@ export async function fireTrigger(io: Server, actor: Pick<AreaActor, 'campaignId
   await setOff(io, actor.campaignId, mapId, (triggers, tokens) => {
     const area = triggers.find((a) => a.id === areaId);
     if (!area) { refused = TRIGGER_NOT_FOUND; return []; }
+    if (area.disabled) { refused = TRIGGER_DISABLED; return []; }
     const setter = tokenId ? tokens.find((t) => t.id === tokenId) ?? null : null;
     if (tokenId && !setter) { refused = TRIGGER_FIRE_TOKEN_NOT_FOUND; return []; }
     // The card says the DM set it off, not what the trigger waits for.

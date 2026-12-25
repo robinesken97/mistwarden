@@ -45,12 +45,15 @@ import { sheetIsDead } from '@/utils/rules/hitPoints';
 import { hitDiceMaximum } from '@/utils/hitDice';
 import { IMPORTED_SPELL_PREFIX, levelInWords } from '@/utils/spells';
 import { addFeaturesWithUses } from '@/utils/featureUses';
-import type { FeatureEntry, FeatureUses } from '@/utils/featureEntries';
+import { readFeatureEntries, type FeatureEntry, type FeatureUses } from '@/utils/featureEntries';
 import { applyGrants, grantOffers, grantSources, multiclassSource, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { baseFeatureName, mappedEntry, readFeatureOrigin, resolveMapping, type FeatureOrigin, type LearnSpells, type MappingRow, type ProfGrant } from '@/utils/rules/effects';
 
 export type Ability = 'strength' | 'dexterity' | 'constitution' | 'intelligence' | 'wisdom' | 'charisma';
 export type { CasterKind } from '@/utils/rules/fifthEdition';
+
+/** A feature of a class row that may be taken at `level`: beside the class's own, or in the place of the one `replaces` names. */
+export interface OptionalFeature { name: string; level: number; replaces?: string }
 
 /** As backend validators/classes.ts ClassProgressionSchema. */
 export interface ClassProgression {
@@ -62,6 +65,8 @@ export interface ClassProgression {
   preparedSpells?: { level: 'full' | 'half'; ability?: Ability };
   /** What multiclassing asks and gives, in place of the SRD tables' entry for the class's name. */
   multiclass?: { minimums?: MulticlassMinimum; proficiencies?: ProfGrant[] };
+  /** Features the class may take at a level while the campaign's Optional features rule is on, each added or in the place of `replaces`. */
+  optionalFeatures?: OptionalFeature[];
   subclassTitle?: string;
   subclassLevel: number;
   levels: Array<{
@@ -78,7 +83,8 @@ export interface ClassProgression {
 }
 
 export interface SubclassProgression {
-  features: Array<{ level: number; name: string }>;
+  /** `listSpells`: spells the feature adds to the class's spell list. */
+  features: Array<{ level: number; name: string; listSpells?: string[] }>;
   /** As backend validators/classes.ts SubclassProgressionSchema: a subclass that casts where its class does not. */
   spellcasting?: {
     casterKind: CasterKind;
@@ -115,6 +121,10 @@ export interface LevelUpChoices {
   asi?: Partial<Record<Ability, number>>;
   /** A feat in place of the improvement, as a feature, and the score it raises. */
   feat?: { name: string; description?: string; uses?: FeatureUses; asi?: Partial<Record<Ability, number>> };
+  /** The campaign's Optional features rule (rules/optionalRules.ts); off where absent, and then nothing below counts. */
+  optionalFeaturesOn?: boolean;
+  /** The optional features taken now, by name (optionalFeatureOffers). */
+  optionalFeatures?: string[];
   /** Spells learned or added, the levelled class's; `ability` for one a feat gives, which is no class's (pickedSpellAbility). */
   spells?: Array<{ name: string; level: number; ability?: AbilityKey; ritual?: boolean; concentration?: boolean; librarySpellId?: string; description?: string }>;
   /**
@@ -283,15 +293,71 @@ function withClassCasting(entry: FifthEditionClassLevel, progression: ClassProgr
   return casting ? { ...rest, casting } : rest;
 }
 
+/** The sheet's features of a class, by origin; one without an origin may be the class's too. */
+const classEntries = (sheet: FifthEditionCharacterData, className: string): FeatureEntry[] =>
+  readFeatureEntries(sheet.featuresAndTraits).filter((f) => !f.origin || (f.origin.kind === 'class' && sameName(f.origin.owner, className)));
+
+/** Whether a feature's name is `feature`'s, or an option of it written as an entry of its own ("Fighting Style: Defense"). */
+const isFeature = (name: string, feature: string): boolean => {
+  const [base, wanted] = [baseFeatureName(name), baseFeatureName(feature)];
+  return base === wanted || base.startsWith(`${wanted}:`);
+};
+
+/**
+ * The optional features the level about to be gained may take: the class row's at that level, while the campaign's rule is on, one the
+ * sheet has already or whose replaced feature it does not have left out. Taking one is the player's choice (LevelUpChoices.optionalFeatures).
+ */
+export function optionalFeatureOffers(sheet: FifthEditionCharacterData, choices: Pick<LevelUpChoices, 'cls' | 'classes' | 'optionalFeaturesOn'>): OptionalFeature[] {
+  if (!choices.optionalFeaturesOn) return [];
+  const { classLevel, features } = levelPreview(sheet, choices.cls, choices.classes);
+  const held = classEntries(sheet, choices.cls.name).map((f) => f.name);
+  const has = (name: string, among: readonly string[]) => among.some((n) => baseFeatureName(n) === baseFeatureName(name));
+  return (choices.cls.progression.optionalFeatures ?? []).filter((f) => f.level === classLevel && !has(f.name, held) && (!f.replaces || [...held, ...features].some((n) => isFeature(n, f.replaces!))));
+}
+
+/** The offers the player took; of two for one feature's place the first. */
+function takenOptional(sheet: FifthEditionCharacterData, choices: LevelUpChoices): OptionalFeature[] {
+  const places = new Set<string>();
+  return optionalFeatureOffers(sheet, choices).filter((f) => {
+    if (!choices.optionalFeatures?.some((n) => sameName(n, f.name))) return false;
+    const place = f.replaces && baseFeatureName(f.replaces);
+    if (place && places.has(place)) return false;
+    if (place) places.add(place);
+    return true;
+  });
+}
+
+/** levelPreview with the optional features taken among its features, and the replaced ones out. */
+function previewWith(sheet: FifthEditionCharacterData, cls: LibraryClass, choices: LevelUpChoices, taken: readonly OptionalFeature[]) {
+  const preview = levelPreview(sheet, cls, choices.classes);
+  return { ...preview, features: [...preview.features.filter((f) => !taken.some((o) => o.replaces && isFeature(f, o.replaces))), ...taken.map((f) => f.name)] };
+}
+
+/** The sheet without the class's features that `taken` replace (a feature's options written as entries of their own, "Name: option", too), and what was taken out, by place. */
+function withoutReplaced(sheet: FifthEditionCharacterData, className: string, taken: readonly OptionalFeature[]): { sheet: FifthEditionCharacterData; removed: Array<{ index: number; item: unknown }> } {
+  const out = taken.flatMap((f) => (f.replaces ? [f.replaces] : []));
+  const list = sheet.featuresAndTraits ?? [];
+  const found = !out.length ? [] : list.flatMap((item, index) => {
+    const [entry] = classEntries({ ...sheet, featuresAndTraits: [item] }, className);
+    const name = entry && out.find((n) => isFeature(entry.name, n));
+    return name ? [{ index, item, name, ours: !!entry.origin }] : [];
+  });
+  // An entry without an origin may be another class's of the same name: it goes only where none says it is this class's.
+  const removed = found.filter((r) => r.ours || !found.some((o) => o.ours && o.name === r.name)).map(({ index, item }) => ({ index, item }));
+  return removed.length ? { sheet: { ...sheet, featuresAndTraits: list.filter((_, i) => !removed.some((r) => r.index === i)) }, removed } : { sheet, removed };
+}
+
 /** What the level about to be gained brings, for the assistant's steps; `classes` as LevelUpChoices.classes. */
 export function levelPreview(sheet: FifthEditionCharacterData, cls: LibraryClass, classes?: FifthEditionClassLevel[]) {
   const current = sheetClasses(sheet, classes).find((c) => sameName(c.name, cls.name));
   const classLevel = (current?.level ?? 0) + 1;
   const row = cls.progression.levels[classLevel - 1];
+  // A feature an optional one took the place of does not come back at a later level ("Extra Attack (2)").
+  const replaced = classEntries(sheet, cls.name).flatMap((f) => (f.replaces && f.origin ? [f.replaces] : []));
   return {
     classLevel,
     level: sheet.level + 1,
-    features: row?.features.filter((f) => f !== ASI_FEATURE) ?? [],
+    features: row?.features.filter((f) => f !== ASI_FEATURE && !replaced.some((r) => isFeature(f, r))) ?? [],
     asi: row?.features.includes(ASI_FEATURE) ?? false,
     subclassDue: !current?.subclass && classLevel >= cls.progression.subclassLevel,
     cantripsKnown: row?.cantripsKnown,
@@ -463,7 +529,7 @@ export function offerLine(feature: string, pick: { count: number; level: number;
 export function learnOffers(sheet: FifthEditionCharacterData, choices: LevelUpChoices): LearnOffer[] {
   const { cls } = choices;
   const held = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, cls.name));
-  const gained = gainedFeatures(choices, levelPreview(sheet, cls, choices.classes), held?.name ?? cls.name, !!held?.subclass);
+  const gained = gainedFeatures(choices, previewWith(sheet, cls, choices, takenOptional(sheet, choices)), held?.name ?? cls.name, !!held?.subclass);
   return offersOf(gained.origins, choices.mappings ?? []);
 }
 
@@ -542,13 +608,16 @@ export function prepareLevelUp(sheet: FifthEditionCharacterData, choices: LevelU
 }
 
 /** prepareLevelUp, and the choices this level's features offer for proficiencies and expertise (profGrants.ts), with what `choices.grantPicks` chose. */
-export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choices: LevelUpChoices): { entry: PendingLevelUp; offers: GrantOffer[] } {
+export function prepareLevelUpWithOffers(stored: FifthEditionCharacterData, choices: LevelUpChoices): { entry: PendingLevelUp; offers: GrantOffer[] } {
+  // The optional features taken; a feature one replaces is gone before anything is worked out.
+  const optional = takenOptional(stored, choices);
+  const { sheet, removed } = withoutReplaced(stored, choices.cls.name, optional);
   if (sheet.level >= MAX_LEVEL) throw new Error(`A character's level is at most ${MAX_LEVEL}.`);
   // A subclass that casts where its class does not (a third caster) makes the class a caster: the one chosen now, or the one the sheet has.
   const heldSubclass = sheetClasses(sheet, choices.classes).find((c) => sameName(c.name, choices.cls.name))?.subclass;
   const cls = withSubclassCasting(choices.cls, choices.subclass ?? (choices.subclasses ?? []).find((s) => heldSubclass && sameName(s.name, heldSubclass)));
   const prog = cls.progression;
-  const preview = levelPreview(sheet, cls, choices.classes);
+  const preview = previewWith(sheet, cls, choices, optional);
   const out: FifthEditionCharacterData = { ...sheet, level: preview.level, proficiencyBonus: proficiencyBonusForLevel(preview.level) };
 
   // Classes and the text the sheet shows.
@@ -576,8 +645,11 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
 
   // What a feature the new level gives raises, once, as the level is taken (Primal Champion): the sheet's scores
   // with the new level against without it, up to 24 or the score where it is higher already.
+  // One replaced at this level raises nothing: its replacement, not on the sheet yet, says so.
+  const instead = optional.flatMap(({ name, replaces }) => (replaces ? [{ name, description: '', replaces, origin: { kind: 'class' as const, owner: levelled.name, level: preview.classLevel } }] : []));
+  const taken = instead.length > 0 ? { ...out, featuresAndTraits: [...(out.featuresAndTraits ?? []), ...instead] } : out;
   const featureRaises = (Object.keys(ABILITY_LABELS) as AbilityKey[]).flatMap((key) => {
-    const gain = abilityScoreBonus(out, key) - abilityScoreBonus(sheet, key);
+    const gain = abilityScoreBonus(taken, key) - abilityScoreBonus(sheet, key);
     return gain > 0 ? [[ABILITY_LABELS[key].toLowerCase() as Ability, gain] as const] : [];
   });
   if (featureRaises.length > 0) {
@@ -624,8 +696,11 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
   // Trimmed as the editor saves them (utils/featureEntries.ts), so undo still finds them as written.
   const feature = (name: string, description: string | undefined) => ({ name: name.trim(), description: (description ?? '').trim() });
   const newFeatures = [
-    ...preview.features.filter(isNew).map((name) => feature(name, featureDescription(cls, name))),
-    ...subclassFeatures.map((f) => feature(f.name, featureDescription(choices.subclass!, f.name))),
+    ...preview.features.filter(isNew).map((name) => {
+      const replaces = optional.find((o) => o.name === name)?.replaces;
+      return { ...feature(name, featureDescription(cls, name)), ...(replaces && { replaces }) };
+    }),
+    ...subclassFeatures.map((f) => ({ ...feature(f.name, featureDescription(choices.subclass!, f.name)), ...(f.listSpells && { listSpells: f.listSpells }) })),
     ...(choices.feat ? [{ ...feature(choices.feat.name, choices.feat.description), uses: choices.feat.uses }] : []),
   ];
   // Known features counted (utils/featureUses.ts), and the counts of those already there following the level.
@@ -664,7 +739,7 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
   const knownCantrips = new Set([
     ...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).filter((s) => s.level === 0).map((s) => s.name), ...(choices.spells ?? []).map((s) => s.name),
   ].map((n) => n.trim().toLowerCase()));
-  const given = new Map(learnOffers(sheet, choices).flatMap((o) => (o.cantrips ?? []).map((name) => [name, o.ability] as const)));
+  const given = new Map(learnOffers(stored, choices).flatMap((o) => (o.cantrips ?? []).map((name) => [name, o.ability] as const)));
   const spells = [...(choices.spells ?? []), ...[...given].filter(([n]) => !knownCantrips.has(n.trim().toLowerCase())).map(([name, ability]) => ({ name, level: 0, ...(ability && { ability }) }))];
   // Always-prepared spells of the class's features up to its new level (Domain Spells), unless the sheet or the player's choices have them already.
   const known = new Set([...(sheet.spellcasting?.cantrips ?? []), ...(sheet.spellcasting?.spells ?? []).map((s) => s.name), ...spells.map((s) => s.name)].map((n) => n.trim().toLowerCase()));
@@ -721,8 +796,9 @@ export function prepareLevelUpWithOffers(sheet: FifthEditionCharacterData, choic
       ...(asi.length > 0 ? { asi: Object.fromEntries(asi) } : {}),
       ...(choices.feat ? { feat: choices.feat.name } : {}),
       ...(spells.length > 0 ? { spells: spells.map((s) => s.name) } : {}),
+      ...(optional.length > 0 ? { optionalFeatures: optional.map((f) => f.name) } : {}),
     },
-    changes: sheetChanges(sheet, result),
+    changes: [...(removed.length > 0 ? [{ path: 'featuresAndTraits', removed }] : []), ...sheetChanges(sheet, result)],
   };
   return { entry, offers };
 }
@@ -766,7 +842,18 @@ export function applyLevelUp(sheet: FifthEditionCharacterData, pending: PendingL
   for (const change of pending.changes) {
     const current = getPath(out, change.path);
     let applied: LevelUpChange;
-    if (change.added) {
+    if (change.removed) {
+      if (!Array.isArray(current)) throw new StaleLevelUpError(change.path);
+      const left = [...current];
+      // The entry as it is now, with the uses spent meanwhile, is what undo brings back.
+      const taken = change.removed.map(({ index, item }) => {
+        const at = left.findIndex((v) => equal(withoutUsed(v), withoutUsed(item)));
+        if (at < 0) throw new StaleLevelUpError(change.path);
+        return { index, item: left.splice(at, 1)[0] as unknown };
+      });
+      applied = { path: change.path, removed: taken };
+      out = setPath(out, change.path, left) ?? out;
+    } else if (change.added) {
       if (!Array.isArray(current)) throw new StaleLevelUpError(change.path);
       applied = change;
       out = setPath(out, change.path, [...current, ...change.added]) ?? out;
@@ -776,7 +863,7 @@ export function applyLevelUp(sheet: FifthEditionCharacterData, pending: PendingL
       if (!equal(current, change.before)) throw new StaleLevelUpError(change.path);
       applied = change;
     }
-    if (!change.added) {
+    if (!change.added && !change.removed) {
       const next = setPath(out, change.path, applied.after);
       if (!next) throw new StaleLevelUpError(change.path);
       out = next;
@@ -809,7 +896,12 @@ export function undoLastLevelUp(sheet: FifthEditionCharacterData): { sheet: Fift
   // Last change first, so a list's entries go before anything after them is put back.
   for (const change of [...entry.changes].reverse()) {
     const current = getPath(out, change.path);
-    if (change.added) {
+    if (change.removed) {
+      // Back in the places they had, as far as the list still reaches.
+      const list = Array.isArray(current) ? [...current] : [];
+      for (const { index, item } of change.removed) list.splice(index, 0, item);
+      out = setPath(out, change.path, list) ?? out;
+    } else if (change.added) {
       if (!Array.isArray(current)) { kept.push(change.path); continue; }
       const remaining = [...current];
       for (const item of change.added) {

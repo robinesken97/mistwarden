@@ -41,6 +41,7 @@
 
 import { readFeatureEntries, type FeatureEntry } from '../../featureEntries';
 import { sheetClassLevel, sheetClassLevels } from '../fifthEdition';
+import { replacedFeatures } from './evaluate';
 import { formulaValue, sheetTotalLevel } from './formula';
 import type { Formula } from './model';
 import { applyMapping, mappingName, resolveMapping, type MappingRow } from './resync';
@@ -157,6 +158,7 @@ const listedNames = (sheet: Record<string, unknown>): string[] =>
 /** The class a feature of `kind`/`owner` counts levels in, and that level; undefined where the sheet does not have it. */
 function featureClass(sheet: Record<string, unknown>, kind: FeatureKind, owner: string, name: string, level: number | undefined): { className?: string; classLevel: number } | undefined {
   if (kind === 'class' && owner !== '*') {
+    if (replacedFeatures(sheet).has(`${owner}:${name}`)) return undefined;
     const classLevel = sheetClassLevel(sheet, owner);
     return classLevel >= (level ?? 1) ? { className: owner, classLevel } : undefined;
   }

@@ -60,7 +60,7 @@ describe('Campaign.optionalRules', () => {
     campaigns.push(id);
     const stored = (await gmAgent.get(`/api/campaigns/${id}`)).body.campaign.optionalRules;
     expect(stored).toEqual({});
-    expect(optionalRulesOf(stored)).toEqual({ cover: false, flanking: false, feats: true, multiclassing: true });
+    expect(optionalRulesOf(stored)).toEqual({ cover: false, flanking: false, feats: true, multiclassing: true, optionalFeatures: false });
   });
 
   it('merges a saved rule into what is stored, and the sheet reads it with the character\'s campaign', async () => {
