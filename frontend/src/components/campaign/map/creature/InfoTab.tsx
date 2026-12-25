@@ -2,7 +2,7 @@
 // The creature block's "Info" tab: what no turn needs. The DM's alone, as the whole block is.
 
 import { useEffect, useState } from 'react';
-import { Scale, Shield, Sparkles } from 'lucide-react';
+import { Footprints, Scale, Shield, Sparkles } from 'lucide-react';
 import type { NpcStatBlock, Token } from '@/types';
 import { api } from '@/services/api';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
@@ -43,10 +43,13 @@ export default function InfoTab({ token, statBlock }: { token: Token; statBlock:
   const library = useLibraryCreature(token);
   // The token's own text wins over the library's.
   const description = said(statBlock.description ?? library?.description);
-  const notes = said(token.notes ?? undefined);
+  // The stat block's own notes and the token's, the same text once.
+  const notes = [...new Set([said(statBlock.notes), said(token.notes ?? undefined)])].filter(Boolean).join('\n\n');
   const facts = [
     { label: 'Alignment', icon: <Scale className={SYMBOL} aria-hidden="true" />, value: said(statBlock.alignment) },
     { label: 'Armor', icon: <Shield className={SYMBOL} aria-hidden="true" />, value: said(statBlock.armorDescription) },
+    // The head names the figures alone: "(hover)" and "(40 ft. in wolf form)" stand here.
+    { label: 'Speed', icon: <Footprints className={SYMBOL} aria-hidden="true" />, value: statBlock.speed?.includes('(') ? statBlock.speed : undefined },
     { label: 'Languages', icon: <ElementIcon name="languages" size={14} className={SYMBOL} />, value: said(statBlock.languages) },
     { label: 'Hit Dice', icon: <DieIcon face={hitDie(statBlock.hitDice) as DieFace} size={14} className="shrink-0 text-ink-muted" />, value: said(statBlock.hitDice) && <DiceTerm groups={[{ expression: statBlock.hitDice! }]} size={14} tap={false} /> },
     { label: 'XP', icon: <Sparkles className={SYMBOL} aria-hidden="true" />, value: statBlock.xp != null ? xpText(statBlock.xp) : undefined },

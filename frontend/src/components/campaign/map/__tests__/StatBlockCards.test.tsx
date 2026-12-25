@@ -63,6 +63,19 @@ describe('StatBlockCards', () => {
     expect(screen.queryByRole('region', { name: 'Skeleton stat block' })).toBeNull();
   });
 
+  it('tells two cards of one name apart by their squares, and marks the pinned one', () => {
+    useGameStore.getState().setTokens([token('wolf', 'Wolf', 12, 4), token('skel', 'Wolf', 16, 12)]);
+    render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);
+    act(() => { useStatBlockCards.getState().open('wolf'); });
+    expect(screen.queryByText(/Square/)).toBeNull();
+    act(() => { useStatBlockCards.getState().open('skel'); });
+    expect(screen.getByText('Square 12, 4')).toBeInTheDocument();
+    expect(screen.getByText('Square 16, 12')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pin' })[0]!);
+    expect(screen.getByRole('button', { name: 'Unpin' })).toHaveClass('text-brand-ink');
+    expect(screen.getByRole('button', { name: 'Pin' })).not.toHaveClass('text-brand-ink');
+  });
+
   it('moves by a drag of its header, and a press on its buttons moves nothing', () => {
     render(<StatBlockCards phone={false} place={place} gameSystem={GameSystem.FIFTH_EDITION} onRoll={vi.fn()} />);
     act(() => { useStatBlockCards.getState().open('wolf'); });

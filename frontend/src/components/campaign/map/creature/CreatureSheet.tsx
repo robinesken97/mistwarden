@@ -33,10 +33,9 @@ import { StandardActionParts } from '@/components/character-sheets/fifth-edition
 import type { Turn } from '@/components/sheet-head/turnState';
 import type { FlatMenuItem } from '@/components/ui/menu';
 import { TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
-import ApplyEffectDialog from '@/components/campaign/ApplyEffectDialog';
 import ConditionsSection from '@/components/campaign/tokenCard/ConditionsSection';
 import EffectsSection from '@/components/campaign/tokenCard/EffectsSection';
-import { proficiencyWorkings, readSaveRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
+import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import { useCreatureParts } from '../creatureParts';
 import BlockTab from './BlockTab';
 import InfoTab from './InfoTab';
@@ -51,6 +50,10 @@ interface Props {
   onRoll: (expression: string, purpose: string) => void;
   /** Pin and Close, at the name's end. */
   buttons?: ReactNode;
+  /** "Square 3, 4", where another open card has the same name. */
+  square?: string;
+  /** Opens "Apply effect", which the cards hold: it outlives this block folding. */
+  onApply: () => void;
   /** What the head is dragged by; a phone's sheet has none, and scrolls as one. */
   grip?: HTMLAttributes<HTMLDivElement>;
 }
@@ -84,9 +87,8 @@ function CreatureTurn({ token }: { token: Token }) {
   return <HeadTurn turn={turn} menu={menu} creature />;
 }
 
-export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, buttons, grip }: Props) {
+export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, buttons, square, onApply, grip }: Props) {
   const [tab, setTab] = useState<Tab>('block');
-  const [applying, setApplying] = useState(false);
   const creature = useCreatureParts(token, gameSystem);
   const effects = useEffectsOfToken(token);
   const socket = useOptionalWebSocket()?.socket;
@@ -132,7 +134,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
       buttonProps: { 'aria-label': `${ABILITY_LABELS[key]} ${modifier}`, onClick: () => onRoll(`1d20${modifier}`, `${ABILITY_LABELS[key]} Check`) },
     };
   });
-  const saves = scores && readSaveRows(statBlock).map((row) => {
+  const saves = scores && rolledRows(statBlock, 'saves').map((row) => {
     const figure = formatModifier(row.bonus);
     return {
       ability: ABILITY_OF[row.ability!], bonus: figure, proficient: row.level !== 'none',
@@ -167,7 +169,7 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
         <HeadName
           creature
           name={name}
-          type={typeParts(statBlock)}
+          type={[...typeParts(statBlock), ...(square ? [square] : [])]}
           leading={<TokenSymbolAvatar token={token} type={token.type} disposition={token.disposition} className="size-10 bg-transparent! shadow-none! [&>*]:size-5!" />}
           buttons={buttons}
         />
@@ -207,11 +209,10 @@ export default function CreatureSheet({ token, statBlock, gameSystem, onRoll, bu
               onHide={(effectId, hidden) => socket?.emitEffectHide(effectId, hidden)}
             />
             {badge === 0 && <p className="pt-6 text-center text-sm text-ink-muted">No effects or conditions.</p>}
-            <Button variant="secondary" className="mt-4 w-full" onClick={() => setApplying(true)}>Apply effect</Button>
+            <Button variant="secondary" className="mt-4 w-full" onClick={onApply}>Apply effect</Button>
           </>
         )}
       </div>
-      {applying && <ApplyEffectDialog source={token} onClose={() => setApplying(false)} />}
       {tip && <RollPartsTip anchor={tip.el} workings={tip.workings} />}
     </div>
   );

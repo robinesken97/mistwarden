@@ -23,7 +23,7 @@ import { attackGlyph } from '@/components/sheet/tab-sheet/fight/model';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { DamageWords, parseSenses } from '@/components/character-sheets/fifth-edition/components/FactList';
 import { workingsAttribute } from '@/components/character-sheets/RollWorkings';
-import { proficiencyWorkings, readSkillRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
+import { proficiencyWorkings, rolledRows } from '@/components/campaign/npc-stat-blocks/statBlockProficiency';
 import type { RollButton } from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import type { CreatureParts, EntryList } from '../creatureParts';
 import { ABILITY_OF, damageGroups, damageRolls, reachParts, said, saveOf } from './model';
@@ -49,7 +49,8 @@ const capital = (text: string) => text.replace(/^[a-z]/, (letter) => letter.toUp
 const INLINE = cn('mr-1 inline-block size-4.5 text-ink-secondary', ICON_ON_CAPS_18);
 /** The sketch's arrow is narrower than the icon's box: it starts on the text line and its word follows closer. */
 const REACH = cn(INLINE, '-ml-[0.09375rem] mr-[0.21875rem]');
-const title = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, '');
+/** An undo's name begins with its visible word: "Undo: Acid Breath". */
+const undoName = (name?: string) => name?.replace(/^[^:]*:/, 'Undo:');
 
 /** A creature's entries have no symbols of their own; an attack shows its weapon's. */
 function entrySymbol(name: string, attack: boolean): ReactNode {
@@ -93,6 +94,13 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
     );
     const quiet = !rolls.attack && groups.length === 0;
     const recharges = /\(Recharge ([^)]*)\)/i.exec(item.name)?.[1];
+    // A bracket leaves the name only for the fact the row shows instead; "(Bat or Vampire Form Only)" stays.
+    const shown = [
+      recharges && (!counted?.spent || recharge) && /\s*\(Recharge [^)]*\)/i,
+      cost !== undefined && /\s*\(Costs \d+[^)]*\)/i,
+      counted?.count && /\s*\(\d+\/Day\)/i,
+    ];
+    const title = shown.reduce((name: string, fact) => (fact ? name.replace(fact, '') : name), item.name);
     const parts = [
       ...(counted?.steps ?? []),
       cost !== undefined && `Costs ${cost}`,
@@ -136,13 +144,13 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
         key={key}
         symbol={entrySymbol(item.name, !!rolls.attack)}
         tone={/^legendary resistance/i.test(item.name) ? 'helps' : save && !rolls.attack ? 'harms' : undefined}
-        title={title(item.name)}
+        title={title}
         parts={parts.length ? parts : undefined}
         dim={counted?.spent}
         trailing={rest.length > 0 ? (
           <span className="flex items-center gap-2">
             {rest.map((b, i) => (b.disabled && undoable && !undo(b) ? null : undo(b) ? (
-              <button key={i} type="button" aria-label={b.name} title={b.name?.split(':')[0]} onClick={b.onClick} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5')}>
+              <button key={i} type="button" aria-label={undoName(b.name)} title={b.name?.split(':')[0]} onClick={b.onClick} className={cn(BUTTON, 'text-brand-ink hover:bg-ink/5')}>
                 <Undo2 aria-hidden="true" className="size-4" />Undo
               </button>
             ) : (
@@ -163,7 +171,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
   const isAttack = (item: Entry) => /^multiattack\b/i.test(item.name) || !!actionRolls(item).attack;
   const attacks = actions.filter(isAttack);
   const others = actions.filter((item) => !isAttack(item));
-  const skills = readSkillRows(statBlock).filter((row) => row.level !== 'none');
+  const skills = rolledRows(statBlock, 'skills').filter((row) => row.level !== 'none' || statBlock.skills?.[row.key] !== undefined);
   const legendary = creature?.legendary;
   const group = (name: string, list: EntryList | 'lairActions' | 'regionalEffects', items: Entry[] | undefined, kind?: string, from = 0, extra?: { count?: ReactNode; note?: ReactNode }) =>
     !!items?.length && <RowGroup title={name} count={extra?.count} note={extra?.note}>{items.map((item, i) => entry(list, item, from + i, kind))}</RowGroup>;
@@ -197,7 +205,7 @@ export default function BlockTab({ statBlock, creature, onRoll, standard }: Prop
           note={legendary ? undefined : statBlock.legendaryDescription}
         >
           {creature?.legendaryButtons.map((b) => (
-            <button key={b.name} type="button" aria-label={b.name} onClick={b.onClick} className={cn(BUTTON, 'ml-auto flex text-brand-ink hover:bg-ink/5')}><Undo2 aria-hidden="true" className="size-4" />Undo</button>
+            <button key={b.name} type="button" aria-label={undoName(b.name)} onClick={b.onClick} className={cn(BUTTON, 'ml-auto flex text-brand-ink hover:bg-ink/5')}><Undo2 aria-hidden="true" className="size-4" />Undo</button>
           ))}
           {statBlock.legendaryActions.map((item, i) => entry('legendaryActions', item, i, 'Legendary Action'))}
         </RowGroup>

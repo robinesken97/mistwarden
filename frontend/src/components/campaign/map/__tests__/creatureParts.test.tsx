@@ -88,7 +88,7 @@ describe("the GM's controls on a stat block card", () => {
     expect(row('Wing Attack')).toHaveTextContent('Costs 2');
     expect(button('Use 2 actions: Wing Attack')).toHaveTextContent(/^Use$/);
     expect(screen.getByText('3 of 3')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Give back|^Ready/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Undo/ })).toBeNull();
     expect(screen.queryByText(/Ready\.|Costs 1 action|Uses left|Spent/)).toBeNull();
   });
 
@@ -98,7 +98,7 @@ describe("the GM's controls on a stat block card", () => {
     await press('Use 2 actions: Wing Attack');
     expect(screen.getByText('1 of 3')).toBeInTheDocument();
     expect(button('Use 2 actions: Wing Attack')).toBeDisabled();
-    await press('Give back: legendary action');
+    await press('Undo: legendary action');
     expect(screen.getByText('2 of 3')).toBeInTheDocument();
     expect(sent()).toEqual([{ legendary: { spend: 'Wing Attack' } }, { legendary: { step: -1 } }]);
   });
@@ -108,10 +108,10 @@ describe("the GM's controls on a stat block card", () => {
     open({ resistanceUsed: 1, dailyUsed: { 'Healing Touch': 1 } });
     await screen.findByRole('button', { name: 'Use 2 of 3: Legendary Resistance' });
     await press('Use 2 of 3: Legendary Resistance');
-    await press('Give back: Legendary Resistance');
+    await press('Undo: Legendary Resistance');
     await press('Use 2 of 3: Healing Touch');
     await press('Use 2 of 3: Healing Touch');
-    await press('Give back: Healing Touch');
+    await press('Undo: Healing Touch');
     expect(sent()).toEqual([
       { resistance: { step: 1 } }, { resistance: { step: -1 } },
       { daily: { key: 'Healing Touch', step: 1 } }, { daily: { key: 'Healing Touch', step: 1 } }, { daily: { key: 'Healing Touch', step: -1 } },
@@ -120,7 +120,7 @@ describe("the GM's controls on a stat block card", () => {
 
   it('an entry at none has only its Undo and is marked Spent', async () => {
     open({ dailyUsed: { 'Healing Touch': 3 } });
-    expect(await screen.findByRole('button', { name: 'Give back: Healing Touch' })).toHaveTextContent('Undo');
+    expect(await screen.findByRole('button', { name: 'Undo: Healing Touch' })).toHaveTextContent('Undo');
     expect(screen.queryByRole('button', { name: 'Use 0 of 3: Healing Touch' })).toBeNull();
     expect(screen.getByText('Spent')).toHaveClass('text-warning-ink');
     expect(row('Healing Touch')).toHaveTextContent('0 of 3 today');
@@ -162,7 +162,7 @@ describe("the GM's controls on a stat block card", () => {
     act(() => heard!({ mapId: 'map1', tokenId: 'dragon', creature: creatureView(block, state) }));
     expect(screen.getByText('Rolled 4, still spent.')).toBeInTheDocument();
     expect(screen.queryByText('Rolled 2, still spent.')).toBeNull();
-    await press('Ready: Fire Breath');
+    await press('Undo: Fire Breath');
     expect(screen.queryByText(/Rolled|Spent/)).toBeNull();
   });
 
@@ -183,7 +183,7 @@ describe("the GM's controls on a stat block card", () => {
     socket.getCreature.mockImplementation(async () => ({ ok: true, creature: creatureView(plain, {}) }));
     await waitFor(() => expect(socket.getCreature).toHaveBeenCalledWith('map1', 'dragon'));
     const card = screen.getByRole('region', { name: 'Dragon stat block' });
-    expect(within(card).queryByRole('button', { name: /^Use|ready|recharge|Give back/i })).toBeNull();
+    expect(within(card).queryByRole('button', { name: /^Use|^Undo|recharge/i })).toBeNull();
     expect(within(card).queryByText(/left|Spent/)).toBeNull();
   });
 

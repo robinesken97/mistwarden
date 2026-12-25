@@ -209,6 +209,13 @@ export function readSkillRows(statBlock: NpcStatBlock): ProficiencyRow[] {
   return [...standard, ...custom];
 }
 
+/** The rows as they are rolled: a stored total wins over the one its recorded proficiency derives. Not for writing back. */
+export function rolledRows(statBlock: NpcStatBlock, kind: ProficiencyKind): ProficiencyRow[] {
+  const totals = statBlock[RECORD_FIELD[kind]] ?? {};
+  const rows = kind === 'saves' ? readSaveRows(statBlock) : readSkillRows(statBlock);
+  return rows.map((row) => ({ ...row, bonus: totals[row.key] ?? row.bonus }));
+}
+
 /**
  * Write a set of rows back into a stat block.
  *
@@ -384,7 +391,7 @@ export function proficiencyWorkings(statBlock: NpcStatBlock, kind: ProficiencyKi
   const lead = { label: name, amount: row.bonus, kind: kind === 'saves' ? 'save' as const : 'skill' as const, key: row.key };
   const pb = getProficiencyBonus(statBlock);
   const modifier = row.ability ? abilityModifier(statBlock.abilities?.[row.ability] ?? 10) : 0;
-  if (row.level === 'custom') {
+  if (row.level === 'custom' || row.bonus !== row.derived) {
     const untouched = row.ability ? abilityTermOf(row.ability, derivedBonus(modifier, pb, 'none')) : undefined;
     return { lead, terms: [{ label: 'Set by hand', amount: row.bonus }], notes: [], hints: [], worked: untouched };
   }

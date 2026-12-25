@@ -6,6 +6,7 @@ import { GameSystem, TokenLayer, TokenType, type Token } from '@/types';
 import { ToastProvider } from '@/contexts/ToastContext';
 import { WebSocketContext } from '@/contexts/WebSocketContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useTableChrome } from '@/stores/tableChromeStore';
 import FifthEditionStatBlock from '@/components/campaign/npc-stat-blocks/FifthEditionStatBlock';
 import GenericStatBlock from '@/components/campaign/npc-stat-blocks/GenericStatBlock';
 import StatBlockCards from '../../StatBlockCards';
@@ -128,6 +129,53 @@ describe('the creature block', () => {
       expect(container).toHaveTextContent('11.500 XP');
       unmount();
     }
+  });
+
+  it('adds the stat block\'s own notes to the DM\'s', () => {
+    const card = open({ statBlock: { ...block, notes: 'Flees below half.' }, notes: 'secretly a mimic' } as Partial<Token>);
+    tab(/Info/);
+    expect(card).toHaveTextContent('Flees below half.');
+    expect(card).toHaveTextContent('secretly a mimic');
+  });
+
+  it('shows the speed as written in Info only when it carries a bracket', () => {
+    const card = open({ statBlock: { ...block, speed: '30 ft. (40 ft. in wolf form), fly 40 ft. (hover)' } });
+    tab(/Info/);
+    expect(card).toHaveTextContent('30 ft. (40 ft. in wolf form), fly 40 ft. (hover)');
+  });
+
+  it('has no Speed row for a plain speed', () => {
+    const card = open();
+    tab(/Info/);
+    expect(card).not.toHaveTextContent('40 ft., fly 80 ft.');
+  });
+
+  it('takes a bracket off a name only for a fact the row shows', () => {
+    const card = open({ statBlock: { ...block, actions: [
+      { name: 'Bite (Bat or Vampire Form Only)', description: 'Bites.' },
+      { name: 'Fire Breath (Recharge 5-6)', description: 'Breathes fire.' },
+      { name: 'Howl (1/Day)', description: 'Howls.' },
+    ] } });
+    for (const text of ['Bite (Bat or Vampire Form Only)', 'Howl (1/Day)', 'Recharge 5\u20136']) expect(card).toHaveTextContent(text);
+    expect(card).not.toHaveTextContent('Fire Breath (Recharge');
+  });
+
+  it('rolls a stored save and skill total, not the one the recorded proficiency derives', () => {
+    const card = open({ statBlock: { ...block, savingThrows: { dex: 9 }, skills: { perception: 8 }, proficiencies: { saves: { dex: 'proficient' }, skills: { perception: 'proficient' } } } });
+    fireEvent.click(within(card).getByRole('button', { name: 'DEX save +9' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Perception +8' }));
+    expect(onRoll.mock.calls.map((call) => call[1])).toEqual(['1d20+9', '1d20+8']);
+  });
+
+  it('keeps "Apply effect" open while a prompt folds the block', () => {
+    open();
+    tab(/Effects/);
+    fireEvent.click(screen.getByRole('button', { name: 'Apply effect' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    act(() => { useTableChrome.setState({ waiting: 1 }); });
+    expect(screen.queryByRole('tab', { name: /Block/ })).toBeNull();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    act(() => { useTableChrome.setState({ waiting: 0 }); });
   });
 
   it('shows the token\'s conditions and effects, with Apply effect, in the Effects tab', () => {
