@@ -315,6 +315,18 @@ describe('a list that changes under the tab', () => {
     expect(row('Aid').getByText('Mine: cast before the descent.')).toBeInTheDocument();
   });
 
+  it('says the growth from the library\u2019s dice where the text has no paragraph of its own', async () => {
+    const aldric = caster('sp-paladin');
+    const key = queryKeys.campaignSpells(aldric.campaignId!);
+    const stored = queryClient.getQueryData<SpellSummary[]>(key)!;
+    const aid = (aldric.data as { spellcasting: { spells: Array<{ name: string; librarySpellId?: string }> } }).spellcasting.spells.find((x) => x.name === 'Aid')!;
+    queryClient.setQueryData(key, stored.map((x) => (x.id === aid.librarySpellId ? { ...x, higherLevel: '5' } : x)));
+    await open(aldric, { live: live() });
+    await userEvent.click(button('Aid'));
+    expect(row('Aid').getByText('+5 per slot level above 2nd')).toBeInTheDocument();
+    queryClient.setQueryData(key, stored);
+  });
+
   it('keeps the concentrated spell under any filter', async () => {
     await open(caster('sp-paladin'), { live: live() });
     await userEvent.click(button('Reaction'));
