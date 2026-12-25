@@ -109,7 +109,7 @@ export default function ClassHead({ data, casts, counts, total, max, computed, p
             return (
               <div key={cast.name} data-class-row={cast.name} className={cn('col-span-full grid grid-cols-subgrid items-center py-3', i > 0 && 'border-t border-hairline')}>
                 <span className={cn('min-w-0', TRIM)}><OriginGlyph kind="class" name={cast.name}>{cast.name}</OriginGlyph></span>
-                <span className="flex items-center gap-1.5 text-ink-secondary" title={ability[0].toUpperCase() + ability.slice(1)}>
+                <span className="-my-1 flex items-center gap-1.5 text-ink-secondary" title={ability[0].toUpperCase() + ability.slice(1)}>
                   <AbilityIcon ability={ability} size={18} />
                   <span className={cn(TRIM, 'text-sm font-bold uppercase tracking-[.05em] @max-[22rem]:sr-only')}>{abilityCode(ability)}</span>
                 </span>
