@@ -255,6 +255,14 @@ describe('what a hit may use, and only a hit', () => {
     expect(smiteOn()).toBe(true);
   });
 
+  it('asks about undead at the switch where the hit will not ask: by hand, the last slot already marked off', async () => {
+    slots.mode = 'manual';
+    sheet.now = { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { '1': { total: 4, expended: 4 } } as never } };
+    draw();
+    await smiteInRow();
+    expect(screen.getByRole('switch', { name: 'Undead or fiend' })).toBeInTheDocument();
+  });
+
   it('switching it on asks nothing about undead while a target can still be chosen', async () => {
     draw();
     await smiteInRow();

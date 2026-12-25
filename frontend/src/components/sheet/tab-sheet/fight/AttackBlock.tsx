@@ -188,7 +188,7 @@ export default function AttackBlock(p: AttackBlockProps) {
   const damageColumn = useRef<HTMLDivElement>(null);
   const rollDamage = async (line: DamageLine, kind?: boolean) => {
     const adds = kind === undefined ? addedDamage : addedFor(targetType, kind);
-    const open = kind === undefined && !creatureTypeWord(targetType) && adds.find((a) => a.option.rider.versus && a.pick.versus === undefined);
+    const open = kind === undefined && !creatureTypeWord(targetType) && adds.find((a) => a.option.rider.versus && a.pick.versus === undefined && !a.pick.versusShown);
     if (open) return void setKindAsk({ line, option: open.option, level: open.pick.level });
     const rolled = rolledLine(line, adds);
     const uses = riderSpends(adds, turnKey);
@@ -374,7 +374,7 @@ export default function AttackBlock(p: AttackBlockProps) {
       {/* Who only looks sees no row for what could be added (a smite). */}
       {!quiet && menu.map((o) => (
         <Addable key={o.name} quiet={quiet} dim={dim} option={o} sheet={sheet} live={live} targetType={targetType} attackName={attack.name} locked={locked}
-          aimed={!!aim} pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
+          aimed={!!aim && atHit?.name === o.name} pick={pickOf(o.name)} spentPick={pickOf(o.name) ? undefined : spentPickOf(o.name)}
           used={usedUp(o.name, o.rider.oncePer) ? (turnKey === null ? 'Used' : 'Used this turn') : notNow(o.name) ? 'Not your turn' : null}
           onReset={() => { setAdded(added.filter((a) => a.name !== o.name)); if (usedUp(o.name, o.rider.oncePer)) live?.resetRider?.(o.name, turnKey); else setAllowed({ ...allowed, [o.name]: turnKey }); }}
           onAdd={(slot) => setAdded([...added.filter((a) => a.name !== o.name), { name: o.name, id: randomId(), ...slot }])}
@@ -464,7 +464,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
   quiet: boolean; dim: boolean; option: ReturnType<typeof addableRiders>[number]; sheet?: FifthEditionCharacterData; live?: AttackBlockProps['live']; targetType?: string; attackName: string; locked: boolean;
   /** A target can still be chosen: what depends on its kind is asked at the hit, not here. */
   aimed: boolean;
-  pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool' | 'versus'>) => void; onUndo: () => void; onRestore: () => void;
+  pick?: Pick_; spentPick?: Pick_; used: string | null; onReset: () => void; onAdd: (slot?: Pick<Pick_, 'level' | 'spend' | 'pool' | 'versus' | 'versusShown'>) => void; onUndo: () => void; onRestore: () => void;
 }) {
   const { slot } = option.rider;
   const mode = spendsOnCast(live?.slotsOnCast ?? 'auto');
@@ -498,7 +498,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
         <span className="flex items-center gap-2" onClickCapture={holdEarlyPress}>
           {slot && state.level !== undefined && !used && (
             <button ref={anchor} type="button" disabled={!levels || state.noSlot || state.spent || locked} title={state.fact}
-              aria-label={`Slot level for ${option.name}`} onClick={() => setAsking(true)}
+              aria-label={`Slot level for ${option.name}`} onClick={() => { setByHand(pick?.versus); setAsking(true); }}
               className="touch-target -mr-1 flex h-9 items-center gap-1 rounded-lg pr-1 pl-2 text-sm text-ink-secondary hover:bg-hover disabled:hover:bg-transparent">
               <span className="[text-box:trim-both_cap_alphabetic]">{`${state.level}${state.level === 1 ? 'st' : state.level === 2 ? 'nd' : state.level === 3 ? 'rd' : 'th'} level`}</span>
               <ChevronDown aria-hidden="true" className="size-3.5" />
@@ -514,7 +514,7 @@ function Addable({ quiet, dim, option, sheet, live, targetType, attackName, lock
           versus={versus && { types: versus.types, dice: `${versus.dice}d${option.rider.dice?.sides}`, on: byHand ?? (!!type && versus.types.includes(type)), onChange: setByHand }}
           adds={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} /> : null; }}
           what={(level) => { const at = riderAdds(option, sheet, level, targetType, byHand); return 'expression' in at ? { text: <DiceTerm groups={[{ expression: at.expression.replace(/^\+/, ''), type: at.type }]} tap={false} /> } : null; }}
-          onAdd={(picked) => { setAsking(false); onAdd({ ...picked, ...(versus && (byHand !== undefined || type === null) && { versus: !!byHand }) }); }} />
+          onAdd={(picked) => { setAsking(false); onAdd({ ...picked, ...(versus && byHand !== undefined && { versus: byHand }), ...(versus && type === null && { versusShown: true }) }); }} />
       )}
     </>
   );

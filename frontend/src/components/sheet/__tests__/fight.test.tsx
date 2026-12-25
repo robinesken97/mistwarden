@@ -167,6 +167,26 @@ describe('Attacks', () => {
     button('Roll Longsword: damage 1d8+3+2d8');
   });
 
+  it('keeps the smite\'s die for a target picked after an untouched Undead or Fiend switch', async () => {
+    draw({ start: paladin });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement);
+    act(() => useGameStore.setState({ tokens: { z: { id: 'z', name: 'Zombie', characterId: null, statBlock: { creatureType: 'Medium undead' } } as never }, selectedTokenId: 'z' }));
+    button('Roll Longsword: damage 1d8+3+3d8');
+  });
+
+  it('opens the slot level on the pick\'s answer, not on one that was left unpicked', async () => {
+    draw({ start: paladin });
+    const versus = () => screen.getByRole('switch', { name: 'Undead or fiend' });
+    await userEvent.click(screen.getByRole('switch', { name: 'Divine Smite on Longsword' }));
+    await userEvent.click(document.querySelector('[data-cast-row="1"]') as HTMLElement);
+    await userEvent.click(button('Slot level for Divine Smite'));
+    await userEvent.click(versus());
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(button('Slot level for Divine Smite'));
+    expect(versus().getAttribute('aria-checked')).toBe('false');
+  });
+
   it('switches the smite off when no slot is left', () => {
     draw({ start: { ...paladin, spellcasting: { ...paladin.spellcasting!, slots: { 1: { total: 4, expended: 4 } } as never } } });
     expect(screen.getByRole('switch', { name: 'Divine Smite on Longsword' })).toBeDisabled();
