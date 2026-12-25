@@ -115,6 +115,7 @@ describe('the light colour box', () => {
         placementDefaults={{ brightRadius: 4, dimRadius: 8, color: '#ffcc66' }}
       />
     );
+    fireEvent.click(screen.getByLabelText('Pick a custom colour'));
     return { onDefaultsChange, box: screen.getByRole('textbox', { name: 'Custom colour hex code' }) as HTMLInputElement };
   }
 

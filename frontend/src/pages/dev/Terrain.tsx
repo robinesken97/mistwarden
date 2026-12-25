@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from 'react';
 import MapScreens from './MapScreens';
 import { useQueryClient } from '@tanstack/react-query';
-import { Zap, Layers } from 'lucide-react';
+import { Zap, Layers, BrickWall, CloudFog, Lightbulb, Mountain } from 'lucide-react';
 import { queryKeys } from '@/hooks/queries';
 import type { SpellSummary } from '@/types/spells';
 import type { MapArea } from '@/types/areas';
@@ -191,7 +191,7 @@ function Terrain() {
   useOpenWand();
   const tabs = (
     <CardTabs label="DM tools" value={tab} onChange={setTab} tabs={[
-      { value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls', count: 12 }, { value: 'lights', label: 'Lights', count: 3 }, { value: 'terrain', label: 'Terrain', count: 9 },
+      { value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall, count: 12 }, { value: 'lights', label: 'Lights', icon: Lightbulb, count: 3 }, { value: 'terrain', label: 'Terrain', icon: Mountain, count: 9 },
     ]} />
   );
   return (
@@ -215,7 +215,7 @@ function Terrain() {
               </section>
               <section className="flex flex-col gap-2">
                 <h2 className="text-sm text-ink-muted">DM tools, Fog off</h2>
-                <RailCard title="DM tools" icon={Layers} onClose={noop} tabs={<CardTabs label="DM tools, Fog" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
+                <RailCard title="DM tools" icon={Layers} onClose={noop} tabs={<CardTabs label="DM tools, Fog" value="fog" onChange={noop} tabs={[{ value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall }, { value: 'lights', label: 'Lights', icon: Lightbulb }, { value: 'terrain', label: 'Terrain', icon: Mountain }]} />}>
                   <GmFogControls fogMode={null} onFogModeChange={noop} onRevealAll={noop} onHideAll={noop} fogEnabled={false} onFogEnabledChange={noop} />
                 </RailCard>
               </section>
@@ -223,7 +223,7 @@ function Terrain() {
                 <h2 className="text-sm text-ink-muted">DM tools, Terrain, as a phone strip</h2>
                 <div className="relative overflow-hidden rounded-xl [container-type:size] h-[40rem]">
                   <div className="absolute inset-x-0 bottom-0">
-                    <RailCard title="DM tools" icon={Layers} onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog' }, { value: 'walls', label: 'Walls' }, { value: 'lights', label: 'Lights' }, { value: 'terrain', label: 'Terrain' }]} />}>
+                    <RailCard title="DM tools" icon={Layers} onClose={noop} strip tabs={<CardTabs label="DM tools, strip" value="terrain" onChange={noop} tabs={[{ value: 'fog', label: 'Fog', icon: CloudFog }, { value: 'walls', label: 'Walls', icon: BrickWall }, { value: 'lights', label: 'Lights', icon: Lightbulb }, { value: 'terrain', label: 'Terrain', icon: Mountain }]} />}>
                       <GmTerrainControls painting={false} onPaintingChange={noop} count={9} onClearAll={noop} />
                     </RailCard>
                   </div>

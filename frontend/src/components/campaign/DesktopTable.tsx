@@ -857,7 +857,9 @@ export default function DesktopTable({
               <ChevronLeft className="w-4 h-4" aria-hidden="true" />
               {DISPLAY_SETTINGS_LABEL}
             </button>
-            <DisplaySettings />
+            <div data-card-body="" className="flex flex-col">
+              <DisplaySettings />
+            </div>
           </div>
         ) : (
           <>

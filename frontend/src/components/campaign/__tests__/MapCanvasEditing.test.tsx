@@ -144,7 +144,7 @@ vi.mock('@/services/api', () => {
 
 import { menuRow } from '@/test/tokenMenu';
 import MapCanvas from '../MapCanvas';
-import { gmCard, gmMode, openGmTab, radio } from '@/test/railCards';
+import { gmCard, gmMode, openGmTab, pressMenu, pressMore, radio } from '@/test/railCards';
 import { useGameStore } from '@/stores/gameStore';
 import type { Token } from '@/types';
 
@@ -259,7 +259,7 @@ describe('wall shortcuts while typing', () => {
     fireEvent.keyDown(chat, { key: 'Delete' });
 
     expect(emittedOf('walls:replace')).toEqual([]);
-    expect(screen.getByRole('tab', { name: 'Walls (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Walls, 2' })).toBeInTheDocument();
     expect(reachedTheBox).toBe(true);
   });
 
@@ -327,11 +327,12 @@ describe('wall shortcuts while typing', () => {
   it('still works with focus on a tool button', () => {
     render(<MapCanvas />);
     openWallSelect();
-    const selectButton = radio('Mode', 'Select', gmCard());
+    const selectButton = radio('Tool', 'Select', gmCard());
     selectButton.focus();
 
     fireEvent.keyDown(selectButton, { key: 'a', ctrlKey: true });
-    fireEvent.keyDown(selectButton, { key: 'Delete' });
+    // The chosen walls take the card, so the button is gone and the focus falls to the page.
+    fireEvent.keyDown(document.body, { key: 'Delete' });
 
     expect(emittedOf('walls:replace')).toEqual([expect.objectContaining({ mapId: 'map-a', segments: [] })]);
   });
@@ -376,17 +377,17 @@ describe('wall and light events on the DM page', () => {
     render(<MapCanvas />);
     openGmTab('Walls');
     fire('wall:added', { mapId: 'map-a', segment: wall('a3', 500) });
-    expect(screen.getByRole('tab', { name: 'Walls (3)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Walls, 3' })).toBeInTheDocument();
 
     fire('walls:replaced', { mapId: 'map-a', segments: [wall('r1', 100)] });
-    expect(screen.getByRole('tab', { name: 'Walls (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Walls, 1' })).toBeInTheDocument();
   });
 
   it('shows a light added elsewhere', () => {
     render(<MapCanvas />);
     openGmTab('Lights');
     fire('light:added', { mapId: 'map-a', light: { id: 'l1', x: 100, y: 100, brightRadius: 2, dimRadius: 4, color: '#ffcc66', enabled: true } });
-    expect(screen.getByRole('tab', { name: 'Lights (1)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Lights, 1' })).toBeInTheDocument();
   });
 
   it('skips only the echo of its own edit', () => {
@@ -398,12 +399,12 @@ describe('wall and light events on the DM page', () => {
     expect(typeof deleted.opId).toBe('string');
 
     press('z', { ctrlKey: true });
-    expect(screen.getByRole('tab', { name: 'Walls (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Walls, 2' })).toBeInTheDocument();
 
     // The delete's echo arrives after the undo: it is this page's own, and
     // the walls stay as the undo left them.
     fire('walls:replaced', { mapId: 'map-a', segments: [], opId: deleted.opId });
-    expect(screen.getByRole('tab', { name: 'Walls (2)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Walls, 2' })).toBeInTheDocument();
   });
 
   it('sends an id with every wall and light edit', () => {
@@ -415,8 +416,8 @@ describe('wall and light events on the DM page', () => {
     press('ArrowLeft');
     press('Delete');
     openGmTab('Lights');
-    fireEvent.click(screen.getByText('Clear all (1)'));
-    fireEvent.click(screen.getByText('Confirm clear all?'));
+    pressMore('Clear all (1)', gmCard());
+    pressMenu('Press again to clear all lights.');
 
     const edits = h.emitted.filter(([event]) => /^(wall|walls|light|lights):(add|remove|update|replace)$/.test(event));
     expect(edits.length).toBeGreaterThan(0);
@@ -430,7 +431,7 @@ describe('wall and light events on the DM page', () => {
     act(() => { h.set({ userRole: 'GM' }); });
 
     openGmTab('Walls');
-    expect(screen.getByRole('tab', { name: 'Walls (3)' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Walls, 3' })).toBeInTheDocument();
   });
 });
 

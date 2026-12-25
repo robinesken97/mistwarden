@@ -7,30 +7,13 @@
  * the semantic tokens instead — see the alert and badge classes in index.css,
  * and the token list in its @theme block.
  *
- * The map's tool panels are exempt, a fixed-surface design, listed explicitly
- * so the exemption stays visible and reviewable; so are the sheets' header
- * colour presets, which are the player's choice and not the theme's.
+ * The sheets' header colour presets are exempt: the player's choice and not
+ * the theme's.
  */
 
 import { describe, it, expect } from 'vitest';
 import indexCss from '../../index.css?raw';
 
-/**
- * Exempt:
- *  - the map's tool panels, drawn in stone and its hues floating over the map:
- *    the GM's Fog, Walls and Lights, their stack, the drawing tools and Paint's.
- *    Dark as drawn on a dark theme; on a light theme index.css turns them
- *    light (`[data-scheme='light'] .gm-panels`), checked below
- *  - each sheet's header colour presets (`colorPresets.ts`)
- */
-const EXEMPT = [
-  '/src/components/campaign/GmWallControls.tsx',
-  '/src/components/campaign/GmLightControls.tsx',
-  '/src/components/campaign/GmFogControls.tsx',
-  '/src/components/campaign/GmToolPanelContainer.tsx',
-  '/src/components/campaign/DrawControls.tsx',
-  '/src/components/campaign/PaintControls.tsx',
-];
 const HEADER_COLOURS = /\/character-sheets\/[^/]+\/colorPresets\.ts$/;
 
 
@@ -52,7 +35,6 @@ const SOURCES = import.meta.glob(['/src/**/*.tsx', '/src/**/*.ts', '!/src/**/__t
 
 describe('themed surfaces use semantic tokens', () => {
   const offenders = Object.entries(SOURCES)
-    .filter(([path]) => !EXEMPT.some((exempt) => path.startsWith(exempt) || path === exempt))
     .filter(([path]) => !HEADER_COLOURS.test(path))
     .map(([path, source]) => ({
       file: path,
@@ -64,7 +46,7 @@ describe('themed surfaces use semantic tokens', () => {
     expect(Object.keys(SOURCES).length).toBeGreaterThan(50);
   });
 
-  it('finds no raw Tailwind palette colors outside the exempt fixed-surface areas', () => {
+  it('finds no raw Tailwind palette colors outside the header colour presets', () => {
     const report = offenders.map((o) => `  ${o.file}: ${o.matches.join(', ')}`).join('\n');
     expect(
       offenders.map((o) => o.file),
@@ -150,22 +132,6 @@ describe('themed surfaces use semantic tokens', () => {
     expect(found).toEqual([]);
   });
 
-  // On a light theme the panels' stone and hue text shades are remapped to
-  // the theme's paper and ink and to dark hues; a text colour the block does
-  // not remap would stay light on the light panel. Two are labels on a fill
-  // that stays as drawn: stone-900 on the lime, amber and warning fills,
-  // white on the armed red Clear button.
-  it('turns every text colour of the DM tool panels dark on a light theme', () => {
-    const block = /\[data-scheme='light'\] \.gm-panels \{([^}]*)\}/.exec(indexCss)?.[1] ?? '';
-    const remapped = new Set([...block.matchAll(/--color-([a-z]+-\d+):/g)].map((m) => m[1]));
-    const ON_A_FILL = new Set(['stone-900', 'white']);
-    const TEXT = /(?<![\w-])(?:[\w-]+:)*text-((?:stone|amber|red|sky|emerald|green|lime|yellow|orange|violet|teal|blue)-\d+|white)\b/g;
-    const found = EXEMPT.flatMap((path) => [...(SOURCES[path] ?? '').matchAll(TEXT)].map((m) => m[1]))
-      .filter((colour) => !remapped.has(colour) && !ON_A_FILL.has(colour));
-    expect(remapped.size).toBeGreaterThan(10);
-    expect([...new Set(found)]).toEqual([]);
-  });
-
   // The theme's text tokens are derived to read on its surfaces (4.5:1, the
   // muted one too); an opacity modifier mixes them back into the background
   // and undoes that (text-stone-gray/50 was 2.2:1 on a light theme). Text that
@@ -204,11 +170,6 @@ describe('themed surfaces use semantic tokens', () => {
     expect(found).toEqual([]);
   });
 
-  it('keeps the exemption list small and intentional', () => {
-    // A growing exemption list means the rule is being worked around rather
-    // than followed; make that visible in review.
-    expect(EXEMPT.length).toBeLessThanOrEqual(6);
-  });
 });
 
 // The button utilities are CSS, which the scan above does not read. The

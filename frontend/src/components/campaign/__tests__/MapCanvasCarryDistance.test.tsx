@@ -286,6 +286,7 @@ describe('with a mouse', () => {
     expect(carried()).toBe('Carried 10 ft (2 sq)');
 
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Players' }));
     fireEvent.click(screen.getByRole('button', { name: 'Alice' }));
     await waitFor(() => expect(screen.queryByRole('group', { name: 'View' })).toBeNull());
 

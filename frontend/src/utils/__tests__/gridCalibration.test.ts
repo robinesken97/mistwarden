@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calibrate, nudgePitch, nudgePoints, offAxisDegrees, type Point } from '../gridCalibration';
+import { calibrate, nudgePitch, nudgePoints, offAxisDegrees, reframe, type Point } from '../gridCalibration';
 import { cellAt, cellCentre, type GridFrame, type GridType } from '../tokenCentre';
 
 // A picture with a known printed grid: pitch 117.35 px, lattice anchored at (23.4, 11.7),
@@ -141,5 +141,19 @@ describe('nudges', () => {
     expect(moved.y).toBeCloseTo(200, 9);
     expect((moved.x - a.x) / 20).toBeCloseTo(100.05, 9);
     expect(nudgePitch(a, a, 20, 0.05)).toEqual(a);
+  });
+});
+
+describe('reframe, the aligning view in a box that changed size', () => {
+  const was = { w: 400, h: 400, fit: 1 };
+  const now = { w: 400, h: 200, fit: 0.5 };
+
+  it('keeps a picture shown whole whole', () => {
+    expect(reframe({ k: 1, tx: 0, ty: 0 }, was, now, 400, 400)).toEqual({ k: 0.5, tx: 100, ty: 0 });
+  });
+
+  it('keeps the middle of a zoomed one in the middle', () => {
+    // Zoom 2 with the picture's centre in the box's centre, before and after.
+    expect(reframe({ k: 2, tx: -200, ty: -200 }, was, now, 400, 400)).toEqual({ k: 2, tx: -200, ty: -300 });
   });
 });
