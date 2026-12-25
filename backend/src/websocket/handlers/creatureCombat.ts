@@ -13,6 +13,7 @@ import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
 import logger from '../../utils/logger';
 import { ackFrom, refuseRequest } from '../ack';
+import { getState } from '../initiativeState';
 import { withinCeiling } from '../shared';
 import { readCreature, updateCreature } from '../../services/creatureCombat';
 import { TokenCreatureGetSchema, TokenCreatureUpdateSchema } from '../../validators/creatureCombat';
@@ -24,7 +25,8 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
    * `{ ok: true, creature }` (utils/creatureState.ts CreatureView: its
    * recharges, legendary actions and their costs, Legendary Resistance,
    * turn-start heals, Multiattack as an ordered list, lair, spellcasting with
-   * its slots and uses left, and `spellsUnread`) or `{ ok: false, error }`.
+   * its slots and uses left, and `spellsUnread`), with `inLair`, whether the
+   * DM has marked it as in its lair in the fight now, or `{ ok: false, error }`.
    */
   socket.on('token.creature.get', async (data: unknown, ackArg?: unknown) => {
     const ack = ackFrom(ackArg);
@@ -37,7 +39,7 @@ export function registerCreatureCombatHandlers(io: Server, socket: Authenticated
       if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'That is not a creature to show');
       const found = await readCreature(socket.campaignId, parsed.data.mapId, parsed.data.tokenId);
       if ('error' in found) return refuse(found.error);
-      ack?.({ ok: true, creature: found.creature });
+      ack?.({ ok: true, creature: found.creature, inLair: !!getState(socket.campaignId).lairs?.[parsed.data.tokenId] });
     } catch (error) {
       logger.error('token.creature.get failed', { err: error });
       refuse('Failed to read the creature');

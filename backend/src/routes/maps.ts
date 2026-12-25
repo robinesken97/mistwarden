@@ -54,6 +54,7 @@ import { nightPictureSizeProblem } from '../services/nightPicture';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
+import { tellCountPassed } from '../services/lairTurn';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { lockedDoorRefusal } from '../websocket/handlers/walls';
@@ -1695,8 +1696,10 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     await bestEffort('map deleted: area conditions', () => endOrphanedConditions(getSocketInstance(), campaignId));
 
     // Combatants that stood on it leave the order with it.
+    const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.mapId === id)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     }
     // A turn this removal began leaves the last one's crossing cards behind (services/areaTriggers.ts).
     await bestEffort('map deleted: crossing cards', () => dropStaleCrossings(getSocketInstance(), campaignId));
@@ -2939,8 +2942,10 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
     // player's spirit-layer token), so the order is sent again then too.
+    const { lairRound } = getCombatState(campaignId);
     if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
       await resendInitiative(campaignId, { evenWhenEmpty: true });
+      await bestEffort('count 20 passed', () => tellCountPassed(getSocketInstance(), campaignId, lairRound));
     } else {
       await resendInitiative(campaignId);
     }

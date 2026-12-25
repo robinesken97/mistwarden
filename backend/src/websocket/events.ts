@@ -30,6 +30,7 @@ import { registerLightHandlers } from './handlers/lights';
 import { registerPingHandlers } from './handlers/pings';
 import { registerDrawingHandlers } from './handlers/drawings';
 import { registerAreaHandlers } from './handlers/areas';
+import { registerTrapHandlers } from './handlers/traps';
 import { registerEffectHandlers } from './handlers/effects';
 import { registerAfflictionHandlers } from './handlers/afflictions';
 import { registerEconomyHandlers } from './handlers/economy';
@@ -48,6 +49,7 @@ import { registerTransformHandlers } from './handlers/transform';
 import { registerAreaZoneHooks } from '../services/areaZones';
 import { registerSummonHooks } from '../services/summons';
 import { registerTriggerHooks } from '../services/areaTriggers';
+import { registerTrapHooks } from '../services/trapDetection';
 import { registerMovementHooks } from '../services/movement';
 import { registerDeathSaveHooks } from '../services/deathSavePrompt';
 import { registerFrenzyHooks } from '../services/frenzy';
@@ -77,6 +79,7 @@ export function registerEventHandlers(io: Server): void {
   registerSummonHooks();
   // Triggers fire on token moves (services/areaTriggers.ts).
   registerTriggerHooks();
+  registerTrapHooks();
   // A creature healed or stable owes no death save (services/deathSavePrompt.ts); before the next hook, which sends the order.
   registerDeathSaveHooks();
   registerFrenzyHooks();
@@ -382,6 +385,7 @@ export function registerEventHandlers(io: Server): void {
     registerPingHandlers(io, socket);
     registerDrawingHandlers(io, socket);
     registerAreaHandlers(io, socket);
+    registerTrapHandlers(io, socket);
     registerEffectHandlers(io, socket);
     registerAfflictionHandlers(io, socket);
     registerEconomyHandlers(io, socket);

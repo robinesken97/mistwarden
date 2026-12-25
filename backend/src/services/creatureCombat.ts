@@ -46,7 +46,7 @@ import { gmRoller, rollForMember } from './dice';
 import { runHook, tell, type HookRow } from './effectClock';
 
 /** A token a stat block drives: one with a stat block and no character. */
-const isStatBlockCreature = (token: Token | undefined): token is Token => !!token && !token.characterId && !!token.statBlock && typeof token.statBlock === 'object';
+export const isStatBlockCreature = (token: Token | undefined): token is Token => !!token && !token.characterId && !!token.statBlock && typeof token.statBlock === 'object';
 
 /** `token.creature.state`, to the GM alone. */
 export async function sendCreatureState(io: Server, campaignId: string, mapId: string, token: Token): Promise<void> {

@@ -133,7 +133,7 @@ export function useItemActions({ socket, characterId, campaignId, isGm, inFight,
 
   const items: ItemActions = {
     busy,
-    fire: (index, name) => void move((sheet) => fireAmmunition(sheet, index, name), 'The shot could not be saved.'),
+    fire: (index, name) => void move((sheet) => fireAmmunition(sheet, index, name, { overrule: isGm }), 'The shot could not be saved.'),
     ...(socket && campaignId && {
       table: {
         read: (index, name) => read(index, name),
