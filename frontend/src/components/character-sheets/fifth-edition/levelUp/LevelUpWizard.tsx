@@ -51,7 +51,7 @@ import { levelInWords } from '@/utils/spells';
 import { ORDINAL } from '@/utils/featureUses';
 import { fifthEditionSpellSaveDC, highestSpellLevelFor, slotChips, slotEditionOf } from '@/utils/rules/fifthEdition';
 import { castingClasses, withSpellAbility } from '@/utils/rules/spellAbility';
-import { hitDiceMaximum } from '@/utils/hitDice';
+import { hitDiceMaximum, hitDicePoolName, hitDieSize } from '@/utils/hitDice';
 import { offerLabel, type GrantOffer, type GrantPicks } from '@/utils/profGrants';
 import { readProficiencyGroups } from '@/utils/proficiencies';
 import { settleDerivedStats } from '@/utils/sheetMechanics';
@@ -983,13 +983,16 @@ function SummaryStep({ sheet, className, die, prepared, skipped, spellsKnown }: 
   const { entry, after } = prepared;
   const chosen = (entry.choices ?? {}) as { hp?: string; subclass?: string; asi?: Record<string, number>; feat?: string; spells?: string[] };
   const added = (after.featuresAndTraits ?? []).slice((sheet.featuresAndTraits ?? []).length).map((f) => (typeof f === 'string' ? f : f.name));
-  // Every pool together, so a new class's first die counts on top of the others.
-  const hitDice = (d: FifthEditionCharacterData) => (d.hitDice ?? []).reduce((sum, h) => sum + (hitDiceMaximum(h) ?? 0), 0);
-  const hdAfter = after.hitDice?.length ? hitDice(after) : undefined;
+  // A pool each, never a sum: a new class's first die stands beside the others, not on top of them.
+  const pools = after.hitDice ?? [];
+  const hitDice = pools.map((pool, i) => {
+    const was = sheet.hitDice?.find((p) => p.class === pool.class);
+    return { key: `hd-${i}`, label: hitDicePoolName(pools, i), icon: dieIcon(hitDieSize(pool.die ?? pool.total ?? '') ?? die), was: (was && hitDiceMaximum(was)) ?? 0, now: hitDiceMaximum(pool) ?? 0 };
+  });
   const rows: Gain[] = [
     { key: 'level', label: 'Level', icon: ChevronsUp, was: sheet.level, now: after.level },
     ...(sheet.hp && after.hp ? [{ key: 'hp', label: 'Hit points', icon: Heart, was: sheet.hp.maximum, now: after.hp.maximum }] : []),
-    ...(hdAfter !== undefined ? [{ key: 'hd', label: 'Hit dice', icon: dieIcon(die), was: hitDice(sheet), now: hdAfter }] : []),
+    ...hitDice,
     ...Object.keys(chosen.asi ?? {}).map((a) => ({ key: a, label: capital(a), icon: ABILITY_ICONS[a as Ability], was: sheet.stats[a as Ability].score, now: after.stats[a as Ability].score })),
     ...Array.from({ length: 9 }, (_, i) => i + 1)
       .filter((l) => slotTotal(sheet, l) !== slotTotal(after, l))

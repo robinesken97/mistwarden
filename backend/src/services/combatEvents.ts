@@ -157,6 +157,7 @@ import { PLAIN_PLAYER } from '../utils/spirit-layer';
 import { EFFECT_TARGETS_MAX } from '../validators/effects';
 import { frameOf } from './areaZones';
 import { creatureTypeOf } from './areaTriggers';
+import { answeredOnce } from './answeredOnce';
 import { applyEffect, campaignEffectsMode, endRows, nameKept, seenBy, sendEffectsState, sentTokenHp, type Seen } from './effects';
 import { hpMaxBonuses, sheetIdsSentTo, sheetReadByAll, sheetReadRule, withinMaximum } from './sheetHp';
 import { gmRoller, rollForMember, type CombatRoll } from './dice';
@@ -820,25 +821,11 @@ const ofSpell = (c: CombatConsequence) => putsOn(c) && c.followUp === undefined;
 
 type RequestAnswer = CombatOutcomeOf<{ eventId: string; groupId: string | null; warning?: string }>;
 
-/** The answers to requests with an id of their own, for one sent again (a lost acknowledgement, a second press). */
-const answered = new Map<string, Promise<RequestAnswer>>();
-/** How long one is kept, and at most how many. shortcut: kept in memory, so one sent again after a restart counts twice. */
-const ANSWER_TTL_MS = 10 * 60 * 1000;
-const ANSWERS_MAX = 5000;
+const once = answeredOnce<RequestAnswer>();
 
 /** A request that carries an id is acted on once: again with the same id it is answered as the first was. One refused is asked anew. */
-export async function requestCombat(io: Server, member: CombatMember, request: CombatRequest & TurnFields): Promise<RequestAnswer> {
-  if (!request.requestId) return resolveRequest(io, member, request);
-  const key = JSON.stringify([member.campaignId, member.userId, request.requestId]);
-  const before = answered.get(key);
-  if (before) return before;
-  const answer = resolveRequest(io, member, request);
-  if (answered.size >= ANSWERS_MAX) answered.delete(answered.keys().next().value!);
-  answered.set(key, answer);
-  const forget = () => { if (answered.get(key) === answer) answered.delete(key); };
-  void answer.then((a) => (a.ok ? void setTimeout(forget, ANSWER_TTL_MS).unref() : forget()), forget);
-  return answer;
-}
+export const requestCombat = (io: Server, member: CombatMember, request: CombatRequest & TurnFields): Promise<RequestAnswer> =>
+  once(member, request.requestId, () => resolveRequest(io, member, request));
 
 /** A request that is itself a reaction already chosen on a card: `pay` spends it, in place of anything of the turn, once nothing else refuses it. */
 interface AsReaction { pay: () => Promise<CombatOutcomeOf>; onSuccess: 'half' | 'none' }

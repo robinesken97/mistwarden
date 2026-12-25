@@ -595,6 +595,19 @@ describe('what the level gives, as figures', () => {
     expect(screen.getAllByText('Hit points').slice(-1)[0].parentElement).toHaveTextContent('28 →32');
   });
 
+  it('lists the hit dice a pool each when a second class is taken, never their sum', async () => {
+    const wizard = row('c-wizard', 'Wizard', 'srd', {});
+    wizard.progression = { ...wizard.progression, hitDie: 6 };
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, wizard], subclasses: [] });
+    api.getCampaignClass.mockImplementation(async (_c: string, id: string) => detail(id === 'c-wizard' ? wizard : FIGHTER, {}));
+    open(character({ classes: [{ name: 'Fighter', level: 1 }], stats: { ...(minimal.stats as FifthEditionCharacterData['stats']), intelligence: score(14), strength: score(14) } }));
+    await screen.findByRole('heading', { name: 'Class' });
+    fireEvent.click(await screen.findByRole('button', { name: /^Wizard/ }));
+    await nextUntil('Summary');
+    expect(screen.getByText('Hit dice (Fighter, d10)').parentElement).toHaveTextContent(/1$/);
+    expect(screen.getByText('Hit dice (Wizard, d6)').parentElement).toHaveTextContent('0 →1');
+  });
+
   it('takes a typed die without one rolled in the window first', async () => {
     open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
     await screen.findByRole('heading', { name: 'Class' });
