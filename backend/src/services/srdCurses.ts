@@ -43,6 +43,6 @@ export function srdCurse(itemName: string): Curse | null {
   return known ? { text: known.text, bindsAttunement: true, bindsWearing: known.bindsWearing, revealOn: known.revealOn } : null;
 }
 
-/** Whether identifying the item tells its curse. `name` is the row's, which may name its base too: "Armor of Vulnerability (Plate)". */
+/** Whether identifying the item, by its name in the library, tells its curse. */
 export const identifyTellsCurse = (name: string, how: IdentifyWay): boolean =>
-  !!SRD_CURSES[keyOf(name.replace(/\s*\([^()]*\)\s*$/, ''))]?.identifyTells && (how === 'spell' || how === 'attuned');
+  !!SRD_CURSES[keyOf(name)]?.identifyTells && (how === 'spell' || how === 'attuned');
