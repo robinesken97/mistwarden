@@ -202,6 +202,7 @@ describe('Administration › Library', () => {
 
     const found = await within(dialog).findByRole('list', { name: 'Found' });
     expect(found).toHaveTextContent('Creatures2 with a description1 kept as stored2');
+    expect(within(dialog).getByText('1 warning to check.').closest('[role="status"]')).not.toBeNull();
     // The warnings are a group of their own, open, a row each.
     const warnings = within(dialog).getByRole('list', { name: 'Warnings' });
     expect(within(warnings).getByRole('listitem')).toHaveTextContent('Reed Toadmarsh.md, line 3: "Bite": Text ends mid-sentence ("…it hops"): check the book, nothing was added');

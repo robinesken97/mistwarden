@@ -234,6 +234,8 @@ export default function ImportBookDialog({ open, onClose, onImported }: { open: 
             // The groups bring their own air above their heads, so no gap of the stack stands on them.
             <div ref={showCheck} className="-mt-6 min-w-0">
               <div role="status">
+                {/* The warnings are a group of their own further down: said here with the rest of the result. */}
+                {check.warnings.length > 0 && <span className="sr-only">{check.warnings.length} {check.warnings.length === 1 ? 'warning' : 'warnings'} to check.</span>}
                 {brings.length === 0 && <p className="mt-6 text-sm text-ink">Nothing in these files can be imported.</p>}
                 <ListGroup
                   name="Found"

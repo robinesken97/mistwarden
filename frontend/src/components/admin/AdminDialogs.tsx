@@ -147,7 +147,7 @@ export function RestoreDialog({ isOpen, isLoading, onConfirm, onCancel }: { isOp
         rows={[
           { id: 'database', symbol: symbol(Database), title: 'Database', parts: ["With the backup's", 'Upgraded if older'] },
           { id: 'fights', symbol: symbol(Swords), title: 'Running fights', parts: ["The backup's take their place"] },
-          { id: 'uploads', symbol: symbol(Images), title: 'Uploaded files', parts: ["The backup's are copied over yours", 'None is deleted'] },
+          { id: 'uploads', symbol: symbol(Images), title: 'Uploaded files', parts: ["The backup's are copied over yours", 'Later changes to those are lost', 'None is deleted'] },
         ]}
       />
       <ListGroup
