@@ -31,6 +31,7 @@ import { dropLinksOnMove, dropUnknownLinks, refuseUnknownLinks, withoutHiddenLin
 import { effectsOn } from '../services/effectClock';
 import { dropItemSecretsOfOthers, tellSecretsChanged } from '../services/itemSecrets';
 import { tellDeath } from '../services/deathNotice';
+import { endSacredWeapon, sacredWeaponLetGo, withoutSacredWeapon } from '../services/weaponStates';
 import { cursesOnSave, tellCurses, type CursesOnSave } from '../services/itemCurses';
 import { TOKEN_IMAGE_NOT_A_TOKEN_PICTURE_MESSAGE, TokenSightRadiusSchema } from '../validators/tokens';
 import { areasOfRecast, concentrationChange, effectsOfConcentration, endConcentrationOfEffects } from '../services/areaConcentration';
@@ -960,6 +961,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // maximum, and what caps its sheet (services/effectFollow.ts) waits for the same lock.
     // Current hit points stay within the maximum the saved sheet leaves (services/sheetHp.ts withinMaximum): exhaustion 4, an
     // item that raised Constitution taken off. The stored ones are held to it as well, so what the maximum took is no damage.
+    // The paladin's Sacred Weapon ends with the weapon it is on (services/weaponStates.ts).
+    const weaponLetGo = sheetSystem === 'FIFTH_EDITION' && data !== undefined && sacredWeaponLetGo(character.data, sheetData);
+    if (weaponLetGo) sheetData = withoutSacredWeapon(sheetData);
     // Hit points lost while concentrating owe a Constitution save, noted on the sheet for its prompt (utils/concentrationSaves.ts); a player's, by the number they were sent.
     const settlesHitPoints = sheetSystem === 'FIFTH_EDITION' && data !== undefined;
     const holdHitPoints = async (tx: Prisma.TransactionClient) => {
@@ -1136,6 +1140,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         // The save says what the sheet concentrates on now: a spell cast again keeps its new concentration.
         await clearEffectConditions(ended, { concentration: false });
       }
+    }
+
+    if (weaponLetGo && updatedCharacter.campaignId) {
+      const { campaignId } = updatedCharacter;
+      await bestEffort('states.sacredWeapon', () => endSacredWeapon(getSocketInstance(), campaignId, id));
     }
 
     // A concentration spell cast again from the sheet ends the areas of the cast before (services/areaConcentration.ts).

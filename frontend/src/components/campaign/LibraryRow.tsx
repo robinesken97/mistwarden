@@ -16,6 +16,7 @@
 
 export { Avatar } from '@/components/common/Avatar';
 import { Fragment, useContext, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { LIBRARY_SQUARE } from './LibraryScroll';
 import { ArrowDown01, ArrowDown10, ArrowDownAZ } from 'lucide-react';
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { api } from '@/services/api';
@@ -29,7 +30,6 @@ import Tooltip from '@/components/ui/Tooltip';
 import { Hint } from '@/components/ui/Block';
 import { SymbolDisc } from './TokenSymbol';
 import { Select, type SelectProps } from '@/components/ui/Input';
-import { LIBRARY_SQUARE } from './LibraryScroll';
 import { FILTER_SET } from './LibraryControls';
 import { optionalStorage } from '@/utils/optionalStorage';
 import { cn } from '@/utils/cn';
@@ -198,9 +198,9 @@ export function StaticLibraryRow({ symbol, name, line = '', parts, pill, action,
  * A role that cannot be changed, in a row's role slot (a member's DM, PC or SP): the closed ghost role picker's words without its
  * chevron, 16 px, 8 px in, 28 px high as the ghost picker counts in a row (never the row's height), on their cap height, so they stand on the picker's text line and column.
  */
-export function RowPill({ full, children }: { /** The words in full, for a tooltip and a screen reader, when it shows a short form. */ full?: string; children: ReactNode }) {
+export function RowPill({ full, className, children }: { /** The words in full, for a tooltip and a screen reader, when it shows a short form. */ full?: string; className?: string; children: ReactNode }) {
   return (
-    <span title={full} className="mr-auto inline-flex h-7 shrink-0 items-center pl-2 text-base text-ink">
+    <span title={full} className={cn('mr-auto inline-flex h-7 shrink-0 items-center pl-2 text-base text-ink', className)}>
       <span aria-hidden={full ? true : undefined} className="[text-box:trim-both_cap_alphabetic]">{children}</span>
       {full && <span className="sr-only">{full}</span>}
     </span>
@@ -211,23 +211,44 @@ export function RowPill({ full, children }: { /** The words in full, for a toolt
 export const librarySortKey = (tab: string) => `mistwarden.librarySort.${tab}`;
 
 /** A tab's sort, kept per device, and the next one in turn (name, then the value lowest first, then highest first). */
-export function useLibrarySort(tab: string): [LibrarySort, () => void] {
+export function useLibrarySort(tab: string): [LibrarySort, () => void, (to: LibrarySort) => void] {
   const [sort, setSort] = useState<LibrarySort>(() => {
     const kept = optionalStorage.getItem(librarySortKey(tab));
     return LIBRARY_SORTS.find((s) => s === kept) ?? 'name';
   });
-  const next = () => {
-    const to = LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length];
+  const pick = (to: LibrarySort) => {
     optionalStorage.setItem(librarySortKey(tab), to);
     setSort(to);
   };
-  return [sort, next];
+  const next = () => pick(LIBRARY_SORTS[(LIBRARY_SORTS.indexOf(sort) + 1) % LIBRARY_SORTS.length]!);
+  return [sort, next, pick];
+}
+
+/** The order in the list's first group head, after its count: `value` names what "up" and "down" go by ("CR", "Level"). */
+export function LibrarySortSelect({ sort, onPick, value }: { sort: LibrarySort; onPick: (sort: LibrarySort) => void; value: string }) {
+  const short = sort === 'name' ? 'A to Z' : sort === 'up' ? value : `${value}, high first`;
+  return (
+    <>
+      <span aria-hidden="true" className="h-3.5 w-px bg-hairline" />
+      <Select
+        aria-label="Sort"
+        value={sort}
+        onChange={(e) => onPick(e.target.value as LibrarySort)}
+        display={<span className="whitespace-nowrap">{short}</span>}
+        className="-ml-2 -mr-3 -my-3 w-auto gap-1.5! text-sm! font-normal text-ink-muted!"
+      >
+        <option value="name">Name, A to Z</option>
+        <option value="up">{value}, lowest first</option>
+        <option value="down">{value}, highest first</option>
+      </Select>
+    </>
+  );
 }
 
 const SORT_ICONS = { name: ArrowDownAZ, up: ArrowDown01, down: ArrowDown10 };
 
 /** The sort button right of a tab's search field, as tall as the field (40 px, 44 on a touch screen): its icon and name say the sort in force, a press goes to the next. */
-export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; onNext: () => void; value: string }) {
+export function LibrarySortButton({ sort, onNext, value, className = LIBRARY_SQUARE }: { sort: LibrarySort; onNext: () => void; value: string; className?: string }) {
   const label = sort === 'name' ? 'Sort: name, A to Z' : `Sort: ${value}, ${sort === 'up' ? 'lowest' : 'highest'} first`;
   return (
     <IconButton
@@ -236,7 +257,7 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
       title={label}
       active={sort !== 'name'}
       onClick={onNext}
-      className={LIBRARY_SQUARE}
+      className={className}
     />
   );
 }
@@ -252,13 +273,13 @@ export function LibrarySortButton({ sort, onNext, value }: { sort: LibrarySort; 
  * stay where they are whatever is chosen. On a phone too narrow for every slot the slots give way evenly, and a long value
  * reaches into its neighbour's free space.
  */
-export function FilterSelect({ short, widest, className, ...props }: SelectProps & { short: string; widest: readonly string[] }) {
+export function FilterSelect({ short, widest, plain, className, ...props }: SelectProps & { short: string; widest: readonly string[]; /** A choice that is always made (Options' category): never marked as a filter that narrows. */ plain?: boolean }) {
   // With `multiple` a list holding only '' (All sources) is nothing chosen.
-  const set = Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '';
+  const set = !plain && (Array.isArray(props.value) ? props.value.some((v) => v !== '') : props.value !== undefined && props.value !== '');
   return (
-    <div className="library-filter">
+    <div className="library-filter" data-set={set || undefined}>
       {/* Drawn by the stylesheet (attr), so no second copy of a word is in the page. */}
-      {widest.map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
+      {[...new Set(widest)].map((words) => <span key={words} aria-hidden="true" data-words={words} className={cn('library-filter-widest text-base', FILTER_SET)} />)}
       <Select {...props} display={<span className={cn('whitespace-nowrap', set && FILTER_SET)}>{short}</span>} className={cn('w-auto min-h-11! text-base!', className)} />
     </div>
   );

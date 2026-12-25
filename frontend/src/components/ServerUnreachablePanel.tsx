@@ -4,21 +4,25 @@
  * upgrade under way. The sign-in may well be fine, so it waits for the server
  * and offers to try now, instead of sending the user to sign in again.
  */
+import { Server } from 'lucide-react';
 import Button from '@/components/ui/Button';
+import AuthPage, { AUTH_BODY, AUTH_BUTTON, AuthLead } from '@/components/common/AuthCard';
 
 export default function ServerUnreachablePanel({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="min-h-page flex items-center justify-center px-4">
-      <div role="alert" className="glass-panel max-w-md w-full p-8 text-center space-y-4">
-        <h1 className="text-2xl font-bold text-brand-ink font-heading">Can't reach the server</h1>
-        <p className="text-stone-gray">
-          Mistwarden is not answering at the moment, perhaps because it is restarting. This page tries again by
-          itself, or you can try now.
-        </p>
-        <Button onClick={onRetry} className="w-full">
-          Try Again
-        </Button>
-      </div>
+    // The whole page is the alert, so that its name is read out with what it says.
+    <div role="alert">
+      <AuthPage icon={Server} title="Can't reach the server">
+        <div className={AUTH_BODY}>
+          <AuthLead>
+            Mistwarden is not answering at the moment, perhaps because it is restarting. This page tries again by
+            itself, or you can try now.
+          </AuthLead>
+          <Button variant="soft-accent" onClick={onRetry} className={AUTH_BUTTON}>
+            Try again
+          </Button>
+        </div>
+      </AuthPage>
     </div>
   );
 }

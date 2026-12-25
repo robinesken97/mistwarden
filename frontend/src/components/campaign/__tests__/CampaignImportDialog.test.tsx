@@ -43,7 +43,7 @@ describe('CampaignImportDialog', () => {
 
     chooseArchive();
 
-    expect(await screen.findByText('Import Failed')).toBeTruthy();
+    expect(await screen.findByText('Import failed')).toBeTruthy();
     expect(
       screen.getByText(
         'This archive is larger than the server accepts. Whoever runs the server can raise the size limit for campaign imports on the web proxy in front of Mistwarden; the deployment guide explains how.'
@@ -73,14 +73,14 @@ describe('CampaignImportDialog', () => {
     render(<CampaignImportDialog isOpen onClose={() => undefined} />);
 
     chooseArchive();
-    fireEvent.click(await screen.findByRole('button', { name: /Import Campaign/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Import campaign/ }));
 
     await waitFor(() => expect(screen.getByText(/This archive is larger than the server accepts\./)).toBeTruthy());
   });
 });
 
 /** A count row's words, its title first. */
-const row = (title: string) => screen.getByText(title).closest('[data-row-item]')?.textContent;
+const tile = (label: string) => screen.getByText(label).parentElement?.textContent;
 
 describe('CampaignImportDialog done screen', () => {
   const preview = {
@@ -96,8 +96,8 @@ describe('CampaignImportDialog done screen', () => {
     });
     render(<CampaignImportDialog isOpen onClose={() => undefined} />);
     chooseArchive();
-    fireEvent.click(await screen.findByRole('button', { name: /Import Campaign/ }));
-    await screen.findByText(/Import complete\./);
+    fireEvent.click(await screen.findByRole('button', { name: /Import campaign/ }));
+    await screen.findByText(/is ready\./);
   }
 
   it('lists what the import left out, with the reason, and what it changed', async () => {
@@ -127,11 +127,11 @@ describe('CampaignImportDialog done screen', () => {
       previewCampaignImport.mockResolvedValue(preview);
       render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
       chooseArchive();
-      const name = await screen.findByLabelText('Campaign Name');
+      const name = await screen.findByLabelText('Campaign name');
       const tokens = screen.getByRole('switch', { name: 'Import tokens' });
       const scenes = screen.getByText('Scenes');
-      expect(row('Scenes')).toBe('Scenes3');
-      expect(row('Tokens')).toBe('Tokens9');
+      expect(tile('Scenes')).toBe('3Scenes');
+      expect(screen.getByText(/^9 tokens, /)).toBeTruthy();
       const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
       expect(before(scenes, name) && before(name, tokens)).toBe(true);
     });
@@ -141,11 +141,11 @@ describe('CampaignImportDialog done screen', () => {
       importCampaign.mockReturnValue(new Promise(() => {}));
       render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
       chooseArchive();
-      const main = await screen.findByRole('button', { name: /Import Campaign/ });
+      const main = await screen.findByRole('button', { name: /Import campaign/ });
       const footer = main.parentElement;
       fireEvent.click(main);
       await screen.findByText('Importing campaign');
-      const again = screen.getByRole('button', { name: /Import Campaign/ });
+      const again = screen.getByRole('button', { name: /Import campaign/ });
       expect(again.parentElement).toBe(footer);
       expect(again.getAttribute('aria-busy')).toBe('true');
       expect((screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement).disabled).toBe(true);
@@ -156,9 +156,9 @@ describe('CampaignImportDialog done screen', () => {
       importCampaign.mockResolvedValue({ campaignId: 'c1', campaignName: 'Lantern Road', mapCount: 1, tokenCount: 1, creatureCount: 1, tokenTemplateCount: 1, skipped: [], warnings: [] });
       render(<CampaignImportDialog isOpen onClose={vi.fn()} />);
       chooseArchive();
-      const classes: string[] = [(await screen.findByRole('button', { name: /Import Campaign/ })).className];
-      fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
-      classes.push((await screen.findByRole('button', { name: 'Open Campaign' })).className);
+      const classes: string[] = [(await screen.findByRole('button', { name: /Import campaign/ })).className];
+      fireEvent.click(screen.getByRole('button', { name: /Import campaign/ }));
+      classes.push((await screen.findByRole('button', { name: 'Open campaign' })).className);
       expect(classes.every((c) => c.includes('min-w-47!'))).toBe(true);
     });
   });
@@ -167,14 +167,14 @@ describe('CampaignImportDialog done screen', () => {
   // the dashboard.
   it('opens the imported campaign at its page', async () => {
     await importArchive({ warnings: [], skipped: [] });
-    fireEvent.click(screen.getByRole('button', { name: 'Open Campaign' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open campaign' }));
     expect(navigate).toHaveBeenCalledWith('/campaigns/c1');
   });
 
   it('counts the maps that were made, not the ones the archive held', async () => {
     await importArchive({ warnings: [], skipped: [] });
 
-    expect(row('Maps')).toBe('Maps2');
+    expect(tile('Maps')).toBe('2Maps');
     expect(screen.queryByText('Left out')).toBeNull();
     expect(screen.queryByText('Changed to fit')).toBeNull();
   });
@@ -187,9 +187,9 @@ describe('CampaignImportDialog done screen', () => {
  * Tab walked out of it onto the dashboard behind.
  */
 describe('CampaignImportDialog as a dialog', () => {
-  it('is announced as a dialog named Import Campaign', () => {
+  it('is announced as a dialog named Import campaign', () => {
     render(<CampaignImportDialog isOpen onClose={() => undefined} />);
-    const dialog = screen.getByRole('dialog', { name: 'Import Campaign' });
+    const dialog = screen.getByRole('dialog', { name: 'Import campaign' });
     expect(dialog).toHaveAttribute('aria-modal', 'true');
   });
 
@@ -200,7 +200,7 @@ describe('CampaignImportDialog as a dialog', () => {
         <CampaignImportDialog isOpen onClose={() => undefined} />
       </>
     );
-    const dialog = screen.getByRole('dialog', { name: 'Import Campaign' });
+    const dialog = screen.getByRole('dialog', { name: 'Import campaign' });
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
     for (let i = 0; i < 4; i++) {
@@ -250,7 +250,7 @@ describe('CampaignImportDialog while an import is running', () => {
     importCampaign.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     render(<CampaignImportDialog isOpen onClose={onClose} />);
     chooseArchive();
-    fireEvent.click(await screen.findByRole('button', { name: /Import Campaign/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Import campaign/ }));
     await screen.findByText('Importing campaign');
     return finish;
   }
@@ -274,7 +274,7 @@ describe('CampaignImportDialog while an import is running', () => {
     const finish = await startImport(onClose);
 
     finish({ campaignId: 'c1', campaignName: 'Keep', mapCount: 3, tokenCount: 12, creatureCount: 0, tokenTemplateCount: 0 });
-    await screen.findByText(/Import complete\./);
+    await screen.findByText(/is ready\./);
     await userEvent.keyboard('{Escape}');
 
     expect(onClose).toHaveBeenCalled();
@@ -298,10 +298,9 @@ describe('CampaignImportDialog sends the archive once', () => {
     fireEvent.change(input, { target: { files: [new File([bytes as BlobPart], 'keep.cozyvtt', { type: 'application/zip' })] } });
 
     expect(await screen.findByDisplayValue('The Sunken Keep')).toBeTruthy();
-    expect(row('Tokens')).toBe('Tokens14');
-    expect(row('Assets')).toMatch(/^Assets.*4$/);
-    fireEvent.click(screen.getByRole('button', { name: /Import Campaign/ }));
-    await screen.findByText(/Import complete\./);
+    expect(screen.getByText(/^14 tokens, 4 files, /)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Import campaign/ }));
+    await screen.findByText(/is ready\./);
 
     expect(previewCampaignImport).not.toHaveBeenCalled();
     expect(importCampaign).toHaveBeenCalledTimes(1);

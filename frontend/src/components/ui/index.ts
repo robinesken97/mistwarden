@@ -20,7 +20,7 @@ export { default as IconButton, type IconButtonProps, type IconButtonTone } from
 export { PanelHeader, type PanelHeaderProps } from './PanelHeader';
 export { default as ListRow, type ListRowProps } from './ListRow';
 export { default as StatusPill, type StatusPillProps, type StatusPillTone } from './StatusPill';
-export { SettingsPage, SettingsCard, SettingsRow, SettingsSegRow, SettingsSplitRow, SettingsField, OnOff, PAGE_PAD, CAP, EX, FIELD, type SettingsTab } from './SettingsBlocks';
+export { SettingsCard, SettingsRow, SettingsSegRow, SettingsField, OnOff, CAP, EX, FIELD } from './SettingsBlocks';
 export { Block, BlockHeader, BlockStack, Hint, type BlockHeaderProps } from './Block';
 export { FeedLine, Who, What, type FeedLineProps } from './FeedLine';
 // EffectRow is not in this barrel: it pulls in campaign/LibraryRow (react-query), which pages that mock react-query cannot load. Import '@/components/ui/EffectRow'.

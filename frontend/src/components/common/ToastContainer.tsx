@@ -99,7 +99,7 @@ export default function ToastContainer() {
     <div
       ref={ref}
       aria-label="Notifications"
-      className={cn('fixed z-9998 flex flex-col items-center gap-2 pointer-events-none', !table ? 'top-4 right-4 max-w-[calc(100vw-2rem)]' : inRow ? 'w-max max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'items-stretch')}
+      className={cn('fixed z-9998 flex flex-col items-center gap-2 pointer-events-none', !table ? 'top-4 left-1/2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-stretch' : inRow ? 'w-max max-w-[calc(100vw-1rem)] -translate-x-1/2' : 'items-stretch')}
       style={table ? place : undefined}
     >
       <AnimatePresence mode="sync">

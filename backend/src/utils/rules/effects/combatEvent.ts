@@ -30,6 +30,7 @@
  * damage is rolled, until the actor's controller or a GM answers with what is added to it (`CombatDamageAnswer`).
  */
 
+import type { ThrownFlask } from '../gearRules';
 import type { Metamagic } from './castingOptions';
 import type { DamageRollPart } from './damageParts';
 import type { AbilityKey, DamageType, Effect, EffectCondition } from './model';
@@ -255,8 +256,12 @@ export interface CombatTarget {
    * everyone else as any other success (combatEventView.ts): that it was left out would tell what it is.
    */
   leftOut?: (typeof SAVE_LEFT_OUT)[number];
+  /** GMs only: the hit on it was made to knock out (`knockOut` of the request), which a character's hit points read as the damage lands. */
+  knockOut?: true;
   /** GMs only: its stat block traits that give its save advantage, which was not rolled: the d20 was made at the table, one die entered. */
   traitsNotRolled?: string[];
+  /** GMs only: the id of the effect of oil on it that this event's fire sets alight, its damage counted in `damage`; over once that is dealt. */
+  oil?: string;
   /** GMs only: what the hit or the failed save causes besides (CombatFollowUp). */
   followUps?: CombatFollowUp[];
 }
@@ -337,6 +342,8 @@ export interface CombatAnnounced {
   overchannel?: true;
   /** The attack starts a frenzy. */
   frenzy?: true;
+  /** The flask taken for the throw (services/itemUse.ts ThrownPiece), to be given back where it cannot be rolled. */
+  piece?: { characterId: string; row: { name: string } };
   /** An area with nobody in it: nothing follows but the spell being countered, and nobody is told that there was nobody. */
   empty?: true;
   /** A later attack of one cast: it waits for this event's `castSpell` window, not for one of its own. */
@@ -379,6 +386,10 @@ export interface CombatEvent {
   damage?: CombatDamageRolled;
   /** A hit whose damage is still to be rolled: it waits for `combat.damage` (CombatDamageAnswer) or the GM's `combat.resolve`. */
   awaitsDamage?: true;
+  /** Server only: what a missed attack would have dealt, kept where its attacker's sheet can turn the miss into a hit (Stroke of Luck; services/combatEvents.ts missToHit), or a reaction made a hit that waited for its damage a miss. */
+  missed?: CombatHit;
+  /** Server only: a reaction made a hit with rolled damage a miss, and that damage would have knocked the target out rather than killed it. */
+  missedDown?: true;
   /** Server only, there exactly while the damage is not rolled yet: during `awaitsDamage`, and in the reaction window before it. */
   hit?: CombatHit;
   /** GM only: what was added to the damage after the hit. */
@@ -395,6 +406,8 @@ export interface CombatEvent {
    * leaves) and `immunity` (what a success leaves, for the DM to know) are GMs only: whole Effects (model.ts), read back through readEffects.
    */
   feature?: { name: string; effect?: unknown; immunity?: unknown };
+  /** GMs only: the flask of the actor's inventory this attack throws (services/thrownFlasks.ts), taken from it when it was asked for. */
+  flask?: ThrownFlask;
   /** Server only: the attack is a melee weapon's, by the range its request names. */
   melee?: true;
   /** Server only: a melee or a ranged attack, a weapon's or a spell's, for the reactions that ask; absent where nothing says. */

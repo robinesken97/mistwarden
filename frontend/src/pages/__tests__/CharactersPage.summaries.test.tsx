@@ -67,7 +67,7 @@ function renderPage() {
 describe('Characters page with a list that carries no sheets', () => {
   it('opens the sheet fetched by id', async () => {
     renderPage();
-    await userEvent.click(await screen.findByText('Sheet A'));
+    await userEvent.click(await screen.findByRole('button', { name: 'Open Sheet A' }));
 
     expect(await screen.findByText('Background: Acolyte')).toBeInTheDocument();
     expect(getCharacter).toHaveBeenCalledWith('char-1');
@@ -76,7 +76,7 @@ describe('Characters page with a list that carries no sheets', () => {
   it('exports the sheet fetched by id', async () => {
     renderPage();
     await screen.findByText('Sheet A');
-    await userEvent.click(screen.getByRole('button', { name: 'Character actions' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More for Sheet A' }));
     await userEvent.click(screen.getByText('Export as JSON'));
 
     await vi.waitFor(() => expect(exportCharacterJSON).toHaveBeenCalledWith(full));

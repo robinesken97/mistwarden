@@ -32,6 +32,7 @@ import {
   METAMAGIC, namedLeft, metamagicCost, extendedDuration, knownMetamagic, metamagicProblem, metamagicTotal, namedCostAfter, overchannelProblem, overchannelSelfDamage, readDamageType, ritualCastable,
   spellTermText, withSpellDamageMods, OVERCHANNEL, SORCERY_POINTS, type CastFacts, type DamageRollPart, type InnateSpell, type Metamagic, type SourcedModifier,
 } from '@/utils/rules/effects';
+import { castMaterials } from '@/utils/rules/effects/castMaterials';
 import { collectSheetFeatures } from '@/utils/featureEntries';
 import { DAMAGE_TYPES, type DamageType } from '@/utils/rules/effects/model';
 import { dieForExpression, formatFormula } from '@/utils/rollFormula';
@@ -68,7 +69,7 @@ export const castingTimeOf = (row: { spell: Spell; linked: SpellSummary | null }
 /** A slot level, the ritual, or nothing to choose (a cantrip, an innate spell). */
 type Choice = CastRow['choice'] | null;
 /** What a cast may still ask after its level, in the order it asks. */
-const STEPS = ['armor', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
+const STEPS = ['armor', 'material', 'options', 'use', 'slot', 'concentration', 'effect'] as const;
 type Step = (typeof STEPS)[number];
 /** Where the open window stands; `spend` once a question has answered it (else the automation rule decides). */
 interface Flow { choice: Choice; step: Step | 'menu'; spend?: boolean }
@@ -123,8 +124,10 @@ export function DamageTypeName({ type }: { type: string }) {
  * What a cast still asks after its level, in the same small window: the armor, the casting options and the heal to roll by hand, the innate
  * use, the slot (suggest) and the concentration held. Its buttons stand in a dialog's footer.
  */
-function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armor, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
+function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armor, material, heal, options, healsOther, onHealsOther, onRollDamage, back, onAnswer }: {
   step: Step; choice: Choice; spell: Spell; held: FifthEditionConcentration | null; mode: ReturnType<typeof spendsOnCast>; auto: boolean; armor: string;
+  /** The material component that is missing, and whether the cast may go on without it. */
+  material: { missing: string; refused: boolean } | null;
   /** The slot that would be spent is a pact slot; `left` how many of its kind are free at this level. */
   pact: boolean; left: number;
   heal: CastPreview['heal'];
@@ -152,6 +155,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
   );
   // The window's head names the spell and the level; a question of its own stands under it.
   const question = step === 'armor' ? `${armor}. Cast anyway?`
+    : step === 'material' ? `${material?.missing ?? ''}.${material?.refused ? '' : ' Cast anyway?'}`
     : step === 'use' ? `Spend a use of ${spell.name}?`
     : step === 'slot' ? `Spend a ${slotName}?`
     : step === 'concentration' ? `End concentration on ${held?.spell}?`
@@ -160,8 +164,8 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
   return (
     <div data-cast-picker data-cast-confirm={step === 'armor' || undefined} data-autofocus ref={box} role="group" aria-label={`Cast ${spell.name}`} tabIndex={-1} className="@container text-sm text-ink outline-none">
       <BlockStack>
-        {/* The armor's reason is a sentence, the other questions are sub-headers. */}
-        {step === 'armor' ? <Hint className="text-ink">{question}</Hint>
+        {/* The armor's and the material's reasons are sentences, the other questions are sub-headers. */}
+        {step === 'armor' || step === 'material' ? <Hint className="text-ink">{question}</Hint>
           : question && <p className="text-base/5 font-semibold text-accent-ink [text-box:trim-both_cap_alphabetic]">{question}</p>}
         {step === 'slot' && automation}
         {step === 'options' && (<>
@@ -213,7 +217,7 @@ function CastQuestions({ step, choice, spell, held, mode, auto, pact, left, armo
         </>) : step === 'effect' ? (<>
           <Button variant="soft" onClick={() => onAnswer({ effect: false })}>No effect</Button>
           <Button variant="soft-accent" onClick={() => onAnswer({ effect: true })}>Start it</Button>
-        </>) : <Button variant="soft-accent" onClick={() => onAnswer()}>Cast</Button>}
+        </>) : step === 'material' && material?.refused ? null : <Button variant="soft-accent" onClick={() => onAnswer()}>Cast</Button>}
       </div>
     </div>
   );
@@ -416,7 +420,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     // Healing rolls with the cast where Spell slots on cast is auto (heal-chip Q3 a); otherwise the player taps its die in the cast window.
     const healed = live?.slotsOnCast === 'auto' && !(linked && noDamageOnCast(linked.name, linked.noCastDamage)) ? healAt(at) : null;
     return {
-      name: spell.name, spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
+      name: spell.name, ...(live?.materials ? { material: { spell, row: linked } } : {}), spellLevel: spell.level, slotLevel: innate ? null : slotLevel,
       // Quickened Spell makes it a bonus action; a ritual takes 10 minutes more, no action of the turn.
       ...(metamagic.includes('Quickened Spell') ? { cost: 'bonus' as const } : !innate && slotLevel === null && spell.level > 0 ? {} : spellCost(castingTime)?.cost ? { cost: spellCost(castingTime)!.cost } : {}),
       ...(metamagic.length ? { metamagic } : {}), ...(overchannel ? { overchannel: true } : {}),
@@ -460,8 +464,13 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
   // The menu wherever there is a choice (a level, a Metamagic option), and where one press must not cast: only a higher slot is free, or the
   // spell is not prepared.
   const hasMenu = ritual || free.length > 1 || (free.length === 1 && (unprepared || free[0].level !== spell.level || castingOptions(free[0].level).fitting.length > 0));
+  // The material component the campaign asks for and the caster lacks (rules/effects/castMaterials.ts): refused in auto but to the DM,
+  // asked about in suggest, said with the cast by hand.
+  const missing = live?.materials && sheet ? castMaterials(sheet, spell, linked, live.materials.asked).missing : null;
+  const lacks = missing && live?.materials && live.materials.rule !== 'manual' ? { missing, refused: live.materials.rule === 'auto' && !live.materials.dm } : null;
   const asks = (step: Step, choice: Choice, keep = false) => {
     if (step === 'armor') return castBlock?.mode === 'suggest';
+    if (step === 'material') return !!lacks;
     if (step === 'use') return innateAsks;
     if (step === 'slot') return mode === 'ask' && typeof choice === 'number';
     if (step === 'concentration') return asksToEnd;
@@ -566,7 +575,7 @@ export function useSpellCast({ spell, linked, innate, spellcasting, sheet: store
     const freeHere = free.find((slot) => slot.level === choice)?.left ?? 0;
     const before = STEPS.slice(0, STEPS.indexOf(step)).reverse().find((s) => asks(s, choice));
     return (
-      <CastQuestions step={step} choice={choice} spell={spell} held={held} mode={mode} auto={auto} pact={pactLeft(level) > 0} armor={castBlock?.reason ?? ''}
+      <CastQuestions step={step} choice={choice} spell={spell} held={held} mode={mode} auto={auto} pact={pactLeft(level) > 0} armor={castBlock?.reason ?? ''} material={lacks}
         // The pact slots go first, so where there are some the count is theirs.
         left={pactLeft(level) || freeHere}
         heal={step === 'options' ? healAt(slotLevelOf(choice)) : null}

@@ -42,7 +42,7 @@ import { tell } from './effectClock';
 import { campaignEffectsMode, endConcentration, endRows, inForce, resendEffects } from './effects';
 import { clearEffectConditions, onCharacter, type EndedRow } from './effectConditions';
 import { endSheetConcentration } from './sheetConcentration';
-import { endStatesOfUnconscious } from './unconsciousStates';
+import { endStates, endStatesOfUnconscious } from './unconsciousStates';
 
 /** The row that keeps a character unconscious at 0 hit points. Not named after the condition, which the sheet lists on its own. */
 export const AT_ZERO = {
@@ -212,6 +212,7 @@ async function settleSheet(campaignId: string, characterId: string): Promise<voi
   if (character?.gameSystem !== 'FIFTH_EDITION') return;
   const why = sheetOut(sheetAsRead(character.gameSystem, character.data));
   if (!why) { told.delete(characterId); return; }
+  await endStates(getSocketInstance(), campaignId, { characterId }, 'incapacitated');
   await endGrapplesBy(campaignId, { sourceCharacterId: characterId });
   const spellOf = (sheet: unknown) => { const spell = stateOf(sheet).concentration?.spell; return typeof spell === 'string' && spell ? spell : null; };
   const spell = spellOf(character.data);
@@ -237,6 +238,7 @@ async function settleToken(campaignId: string, tokenId: string): Promise<void> {
   if (!token || token.characterId) return;
   const why = tokenOut(token);
   if (!why) { told.delete(tokenId); return; }
+  await endStates(getSocketInstance(), campaignId, { tokenId }, 'incapacitated');
   if (unconscious(token.conditions) || (token.hp && token.hp.max > 0 && token.hp.current <= 0)) await endStatesOfUnconscious(getSocketInstance(), campaignId, { tokenId });
   await endGrapplesBy(campaignId, { sourceTokenId: tokenId });
   const held = await prisma.activeEffect.findFirst({ where: { ...inForce(campaignId), concentrationOf: tokenId }, select: { id: true, effect: true } });

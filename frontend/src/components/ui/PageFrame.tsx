@@ -4,6 +4,7 @@
 // a floating card top left (the way back, the page's name) and one top right (its buttons), under them
 // the board with its head. On a tablet or desktop the board scrolls inside; a phone has no board, the
 // content scrolls under the two cards. index.css gives the frame the whole screen ([data-page-frame]).
+// `floating` is the board alone, over a page that stays in view (the campaign's settings over the table).
 // ============================================
 
 import type { ReactNode } from 'react';
@@ -24,7 +25,7 @@ export interface PageFrameProps {
   title: string;
   subtitle?: ReactNode;
   /** The top left card: the page's name, a mark before it and the way back. */
-  name: ReactNode;
+  name?: ReactNode;
   logo?: ReactNode;
   back?: { label: string; onClick: () => void };
   /** The top right card's buttons (FRAME_BUTTON). */
@@ -33,6 +34,8 @@ export interface PageFrameProps {
   headActions?: ReactNode;
   /** A tab band under the head (sheet-head/HeadTabs); the head then has no line of its own. */
   tabs?: ReactNode;
+  /** Only the board, over a page that stays in view: no top cards, no canvas. The caller's box places it; its head is a panel's. */
+  floating?: boolean;
   children: ReactNode;
 }
 
@@ -55,10 +58,23 @@ export function FrameTop({ name, logo, back, end, className }: Pick<PageFramePro
   );
 }
 
-export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, children }: PageFrameProps) {
+export default function PageFrame({ icon, title, subtitle, name, logo, back, actions, headActions, tabs, floating, children }: PageFrameProps) {
   // A phone scrolls the whole board, a wider screen only what stands under its head.
   const board = useScrollMore<HTMLElement>(undefined, 'y');
   const body = useScrollMore<HTMLDivElement>(undefined, 'y');
+  if (floating) {
+    return (
+      <section data-board="" aria-label={title} className={cn(TABLE_CARD, 'flex max-h-full min-h-0 flex-1 flex-col overflow-hidden text-ink')}>
+        {/* A phone's sheet shows the grip a dialog's does. */}
+        <span className="mx-auto mt-u8 block h-[0.3125rem] w-10 shrink-0 rounded-full bg-ink/25 sm:hidden" aria-hidden="true" />
+        <PanelHeader icon={icon} title={title} subtitle={subtitle} actions={headActions} rule={!tabs} className="max-sm:pt-u8" />
+        {tabs}
+        <div ref={body.ref} data-board-body="" className={cn('min-h-0 flex-1 overflow-y-auto overscroll-contain px-4', scrollFade(body.more, { axis: 'y' }))}>
+          {children}
+        </div>
+      </section>
+    );
+  }
   return (
     <div data-page-frame="" className="flex min-h-0 flex-1 flex-col bg-canvas">
       <FrameTop name={name} logo={logo} back={back} className="max-w-[65rem]" end={actions && <div className={cn(CARD, 'gap-1')}>{actions}</div>} />

@@ -10,18 +10,17 @@
  * per-character level-up approval when Campaign.requireLevelUpApproval is on.
  *
  * Every card has the same five rows, so cards side by side are equally tall and
- * their rows line up (18.12., style B): the name as the app's row (ui/Row, its
- * picture or a player's ring), the sheet's vital tiles (look B, sheetStyle
- * VITAL_*) with each element's symbol on its label, conditions as their symbols
- * and words (no pills), the sheet's slot strip, and the GM's actions as rows
- * with a switch (ui-design-rules §4: on/off is a switch, never a pill).
+ * their rows line up: the name as the app's row (ui/Row, portrait or initial,
+ * class symbol before the class), four figures over their words with the hit
+ * point bar, then the groups Conditions, Spell slots and DM controls
+ * (sketch nacht/skizzen/tisch-panels/3-party-uebersicht.png).
  *
  * Stays in sync via the same WebSocket events as the character sheet and
  * roster (`character.updated`, `character.hp.updated`, `roster.updated`).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronsUp, Dices, Heart, Loader2, Shield, Users, type LucideIcon } from 'lucide-react';
+import { Dices, Heart, Shield, Users } from 'lucide-react';
 import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Tooltip from '@/components/ui/Tooltip';
@@ -30,20 +29,14 @@ import { OnOff } from '@/components/ui/SettingsBlocks';
 import StateIcon from '@/components/ui/StateIcon';
 import { DieIcon } from '@/components/ui/DieButton';
 import FramedPicture from '@/components/assets/FramedPicture';
-import { SymbolDisc, TokenSymbolAvatar } from '@/components/campaign/TokenSymbol';
+import TokenSymbol, { SymbolGlyph } from '@/components/campaign/TokenSymbol';
+import { classSymbol } from '@/utils/libraryRowContent';
+import { HpBar } from '@/components/ui/HpField';
+import { headBarFill } from '@/components/sheet-head/bar';
 import { SpellSlotStrip } from '@/components/character-sheets/fifth-edition/components/SpellcastingBlock';
 import { HitPointsLine } from '@/components/character-sheets/fifth-edition/components/HitPointsLine';
-import { VitalLabel } from '@/components/character-sheets/fifth-edition/components/VitalLabel';
 import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
-import {
-  CAP,
-  VITAL_LINE,
-  VITAL_TILE,
-  VITAL_UNIT,
-  VITAL_VALUE,
-  VITAL_VALUE_ROW,
-  sheetAccentVariables,
-} from '@/components/character-sheets/fifth-edition/sheetStyle';
+import { CAP, sheetAccentVariables } from '@/components/character-sheets/fifth-edition/sheetStyle';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useCharacterHp } from '@/stores/gameStore';
@@ -60,7 +53,6 @@ import { hpInPlay } from '@/utils/characterHp';
 import { hitDiceMaximum, hitDieExpression } from '@/utils/hitDice';
 import { dieForExpression, type DieFace } from '@/utils/rollFormula';
 import { conditionState, type StateKind } from '@/utils/tokenStates';
-import { KIND_RING } from '@/utils/spellKinds';
 import { adjustInspiration, inspirationCount, INSPIRATION_MAX } from '@/utils/inspiration';
 import { GAME_SYSTEM_SHORT_LABELS, isGameSystem } from '@/constants/game-systems';
 import { TokenType, type Character, type GmOverviewCharacter } from '@/types';
@@ -81,11 +73,12 @@ export interface GmCharacterOverviewModalProps {
 }
 
 /** Text trimmed to its cap height, so it centres on what is drawn. */
+const PerceptionIcon = SKILL_ICONS.perception;
 const TRIM = '[text-box:trim-both_cap_alphabetic]';
-const PANEL = 'rounded-[0.875rem] border border-hairline bg-surface';
-/** − and + beside the count: round, the pill's border, 36 px with a mouse and 44 px on a touch screen. */
+const PANEL = 'rounded-xl bg-fill';
+/** − and + beside the count: bare glyphs in a round 36 px target with a mouse and 44 px on a touch screen. */
 const STEP =
-  'inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-ink/20 text-ink-muted transition-colors hover:text-ink pointer-coarse:size-11 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
+  'inline-flex size-9 shrink-0 items-center justify-center rounded-full text-ink-muted transition-colors hover:text-ink pointer-coarse:size-11 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand';
 
 /**
  * The − and + glyphs, drawn from y 4 to y 20 of their 24-unit box. A minus has
@@ -127,29 +120,18 @@ function readHitDice(data: FifthEditionCharacterData): { remaining: number; maxi
   return { remaining, maximum, faces };
 }
 
-/**
- * One of the sheet's vital tiles (look B, sheetStyle VITAL_*): the label on its capitals with the element's symbol (ui-design-rules §5),
- * 12 px of ink under it the figures. Pinned to the top, so the tiles of a row are as high as the Hit Points tile with its bar.
- * `name`: the full word of an abbreviated label (AC, HP), in the styled tooltip (a tap on a touch screen), with `nameNote` under it.
- */
-function VitalTile({ icon: Icon, inkY = 0, label, name, nameNote, said, foot, className, children }: {
-  icon: LucideIcon;
-  /** How far the glyph's ink sits below the middle of its 24-unit box: the box is moved by it, so the ink centres on the capitals (rules §3: the icon's ink box, never a nudge). */
-  inkY?: number;
-  label: string; said: string; foot?: React.ReactNode; className?: string; children: React.ReactNode;
-  name?: string;
-  nameNote?: string;
-}) {
-  const tile = (
-    <div className={cn(VITAL_TILE, '@container/vt', name && 'h-full w-full', !name && className)} role="group" aria-label={said}>
-      <VitalLabel icon={Icon} inkY={inkY} label={label} />
-      <div className={cn(VITAL_VALUE_ROW, VITAL_LINE)} aria-hidden="true">
-        <div data-tile-value className={cn(VITAL_VALUE, 'flex flex-wrap items-center justify-center gap-x-1.5')}>{children}</div>
+/** One figure with its symbol and word under it; `name` and `nameNote` are its tooltip, `said` what a screen reader hears. */
+function Stat({ icon, label, said, name, nameNote, children }: { icon: React.ReactNode; label: string; said: string; name?: string; nameNote?: string; children: React.ReactNode }) {
+  const stat = (
+    <div className="flex min-w-0 flex-col items-center gap-2.5" role="group" aria-label={said}>
+      <div data-tile-value className="flex h-4 items-center gap-1 text-xl font-bold text-ink lining-nums tabular-nums" aria-hidden="true">{children}</div>
+      <div className="flex items-center gap-1 text-sm whitespace-nowrap text-ink-muted [&>svg]:size-3.5" aria-hidden="true">
+        {icon}
+        <span className={TRIM}>{label}</span>
       </div>
-      {foot}
     </div>
   );
-  return name ? <Tooltip side="top" tap content={[name, nameNote].filter(Boolean).join('\n')} className={cn('min-w-0', className)}>{tile}</Tooltip> : tile;
+  return name ? <Tooltip side="top" tap content={[name, nameNote].filter(Boolean).join('\n')} className="min-w-0">{stat}</Tooltip> : stat;
 }
 
 /** A state's symbol in its kind's colour, as the map's badges (tokenCard/stateTone): harmful red, beneficial green, neutral blue. */
@@ -158,12 +140,9 @@ const KIND_INK: Readonly<Record<StateKind, string>> = { harmful: 'text-danger-in
 /** An 18 px state symbol before its word in a line of parts, centred on the word's capitals. */
 const STATE_SYMBOL = 'mr-1.5 inline-block [vertical-align:calc(.35em-9px)] supports-[vertical-align:1cap]:[vertical-align:calc(.5cap-9px)]';
 
-/** An action row's symbol: the grey ring of the roll's situation rows (RollSituationRows), the symbol in white. */
-const ACTION_RING = KIND_RING.plain;
-
-/** A section: a sub-header over its content, a hairline over it (16 px of ink either side) as every group of rows. */
+/** A section: a group head over its content. */
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
-  return <RowGroup as="div" title={label} className="col-span-full min-w-0">{children}</RowGroup>;
+  return <RowGroup as="div" title={label} className="min-w-0 text-center">{children}</RowGroup>;
 }
 
 export default function GmCharacterOverviewModal({
@@ -301,20 +280,7 @@ export default function GmCharacterOverviewModal({
     }
   };
 
-  const countLabel = `${characters.length} ${characters.length === 1 ? 'PC' : 'PCs'}`;
-  // On a line of their own under the title, at every width.
-  const titleBelow = (
-    <>
-      <span className={cn(TRIM, 'text-sm text-ink-muted lining-nums tabular-nums')}>{countLabel}</span>
-      {requireLevelUpApproval && (
-        <>
-          {/* A short hairline between the two words, as tall as their capitals (so it never lifts the line above its ink). */}
-          <span className="h-2.5 w-px bg-hairline" aria-hidden="true" />
-          <span className={cn(TRIM, 'text-sm text-ink-muted')}>Approval on</span>
-        </>
-      )}
-    </>
-  );
+  const subtitle = [`${characters.length} ${characters.length === 1 ? 'PC' : 'PCs'}`, ...(requireLevelUpApproval ? ['Approval on'] : [])];
 
   return (
     <Modal
@@ -322,34 +288,28 @@ export default function GmCharacterOverviewModal({
       open={open}
       onClose={onClose}
       title="Party overview"
-      titleBelow={titleBelow}
+      subtitle={characters.length > 0 ? subtitle : undefined}
       phoneSheet
       // Opened from the Party sheet on a phone, whose handle stays the only one.
       phoneSheetHandle={false}
       fitContent
       // The card surface (ui-design-rules §1), so its title tile reads as on every other dialog (was surface-light at 95 %).
-      panelClassName="max-w-6xl p-u16 border-float-edge bg-surface"
+      panelClassName={cn('p-u16 border-float-edge bg-surface', characters.length > 4 ? 'max-w-6xl' : 'max-w-[55rem]')}
     >
       <div className="flex-1 min-h-0 overflow-y-auto pr-0.5">
         {loading && characters.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-u8 py-12 text-ink-muted">
-            <Loader2 className="size-6 animate-spin text-brand-ink" aria-hidden="true" />
-            <p className="text-sm">Loading party overview</p>
-          </div>
+          <p className="pt-u4 text-sm text-ink-muted" role="status">Loading party overview.</p>
         ) : loadFailed && characters.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-u12 py-12 text-center">
+          <div className="flex flex-col gap-u16 pt-u4">
             <p className="text-sm text-ink-muted">Could not load the party overview.</p>
-            <Button variant="secondary" onClick={() => void fetchOverview(true)}>
+            <Button variant="secondary" className="w-full" onClick={() => void fetchOverview(true)}>
               Try again
             </Button>
           </div>
         ) : characters.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-u8 py-12 text-center text-ink-muted">
-            <Users className="size-8 opacity-60" aria-hidden="true" />
-            <p className="text-sm">No characters are assigned to this campaign yet.</p>
-          </div>
+          <p className="pt-u4 text-sm text-ink-muted">No characters are assigned to this campaign yet.</p>
         ) : (
-          <div className="grid grid-cols-1 gap-u16 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-u8">
             {characters.map((character) => {
               const is5e = character.gameSystem === 'FIFTH_EDITION';
               const sheet = is5e ? (character.data as FifthEditionCharacterData) : null;
@@ -361,7 +321,15 @@ export default function GmCharacterOverviewModal({
                   : 'Character';
               const owner = character.owner?.displayName;
               // Class and player as parts of the row's second line (the rows' parts: a short hairline between them, never a middle dot, whole parts wrap).
-              const subLine = <span className="library-row-parts">{[classLine, owner].filter(Boolean).map((part, index) => <span key={`${index}:${part}`}>{part}</span>)}</span>;
+              const subLine = (
+                <span className="library-row-parts">
+                  <span>
+                    {sheet && <SymbolGlyph src={classSymbol({ name: sheet.class ?? '' }).src} className="mr-1.5 inline-block size-3.5 align-[-2px]" />}
+                    {classLine}
+                  </span>
+                  {owner && <span>{owner}</span>}
+                </span>
+              );
 
               // Live HP: prefer WebSocket HP cache if present, fall back to sheet HP.
               // In a form (Wild Shape, Polymorph) the form's hit points are the ones in play: those are shown.
@@ -372,7 +340,6 @@ export default function GmCharacterOverviewModal({
               const hpMax = liveHp?.max ?? sheetHp?.maximum;
               const hpTemp = liveHp?.temp ?? sheet?.hp?.temporary ?? 0;
               const hpKnown = typeof hpCurrent === 'number' && typeof hpMax === 'number';
-              const hpShare = hpKnown && hpMax > 0 ? Math.min(100, Math.max(0, (hpCurrent / hpMax) * 100)) : 0;
 
               const acValue =
                 sheet && typeof sheet.armorClass === 'number' ? (fifthEditionArmorClass(sheet).value ?? sheet.armorClass) : null;
@@ -409,10 +376,13 @@ export default function GmCharacterOverviewModal({
                     {character.tokenImageUrl ? (
                       <FramedPicture src={character.tokenImageUrl} alt="" className="size-10 rounded-full object-cover" />
                     ) : (
-                      <TokenSymbolAvatar name={displayName} type={TokenType.PLAYER} disposition={null} characterId={character.id} className="size-10" />
+                      <TokenSymbol icon={null} name={displayName} type={TokenType.PLAYER} disposition={null} className="size-10" />
                     )}
                   </span>
-                  <RowText title={displayName} line={subLine} />
+                  <RowText
+                    title={hpKnown && hpCurrent <= 0 ? <>{displayName} <span className="ml-1 text-sm text-danger-ink">Down</span></> : displayName}
+                    line={subLine}
+                  />
                 </>
               );
 
@@ -420,7 +390,7 @@ export default function GmCharacterOverviewModal({
                 <article
                   key={character.id}
                   data-testid={`overview-card-${character.id}`}
-                  className={cn(PANEL, 'grid grid-cols-2 grid-rows-subgrid row-span-6 gap-x-u8 gap-y-0 p-u16')}
+                  className={cn(PANEL, 'grid grid-rows-subgrid row-span-5 gap-y-0 p-u16')}
                 >
                   {/* Row 1: who. The whole row opens the sheet; at least 44 px to press (hit-44 over the 40 px row, which keeps its height). */}
                   {onOpenCharacter ? (
@@ -428,80 +398,54 @@ export default function GmCharacterOverviewModal({
                       type="button"
                       onClick={() => onOpenCharacter(character.id)}
                       aria-label={`Open the sheet of ${displayName}`}
-                      className="row row-lead row-flush hit-44 col-span-full self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
+                      className="row row-lead row-flush hit-44 self-start rounded-[0.625rem] text-left text-ink hover:text-brand-ink focus-visible:outline-2 focus-visible:outline-brand"
                     >
                       {identity}
                     </button>
                   ) : (
-                    <div className="row row-lead row-flush col-span-full self-start">{identity}</div>
+                    <div className="row row-lead row-flush self-start">{identity}</div>
                   )}
 
-                  {/* Rows 2 and 3: the sheet's vital tiles: HP (its bar under the figures, the temporary points before the maximum on the same line), AC, passive Perception and hit dice (the class's die, no "d6" written).
-                      They are items of the card's own subgrid, so each tile row is as high as the tallest card's: the pairs line up across siblings (rules §3). */}
-                  <VitalTile
-                    className="mt-u12"
-                    icon={Heart}
-                    // lucide's heart: its point reaches lower than its lobes rise (ink 2.6 to 22.3 of 24), so its ink sits 0.45 units low.
-                    inkY={0.45}
-                    label="HP"
-                    name="Hit Points"
-                    nameNote={hpTemp > 0 ? `Plus ${hpTemp} temporary hit points.` : undefined}
-                    said={hpKnown ? `Hit points ${hpCurrent} of ${hpMax}${hpTemp > 0 ? `, ${hpTemp} temporary` : ''}` : 'Hit points unknown'}
-                    // The bar in a slot as high as a fact line's capitals, so HP and the tile beside it (a fact line) have the same lines.
-                    foot={(
-                      <div className="mt-3 flex h-2 w-full items-center justify-center text-xs supports-[height:1cap]:h-[1cap]" role="presentation">
-                        {/* Unknown hit points keep the slot, empty, so the tile is as high as its neighbours. */}
-                        {hpKnown && <div className="h-2 w-4/5 rounded-full bg-ink/10"><div className="h-2 rounded-full bg-success" style={{ width: `${hpShare}%` }} /></div>}
-                      </div>
-                    )}
-                  >
-                    {hpKnown ? <HitPointsLine compact current={hpCurrent} max={hpMax} temporary={hpTemp} /> : <span className={CAP}>—</span>}
-                  </VitalTile>
-                  <VitalTile
-                    className="mt-u12"
-                    icon={Shield}
-                    label="AC"
-                    name="Armor Class"
-                    said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}
-                  >
-                    <span className={CAP}>{acValue ?? '—'}</span>
-                  </VitalTile>
-                  <VitalTile
-                    className="mt-u8"
-                    icon={SKILL_ICONS.perception}
-                    label="Perception"
-                    said={passiveValue === null ? 'Passive Perception unknown' : `Passive Perception ${passiveValue}`}
-                  >
-                    <span className={CAP}>{passiveValue ?? '—'}{passiveValue !== null && <span className={VITAL_UNIT}> passive</span>}</span>
-                  </VitalTile>
-                  <VitalTile
-                    className="mt-u8"
-                    icon={Dices}
-                    label="Hit dice"
-                    said={hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
-                  >
-                    {hitDice ? <HitPointsLine current={hitDice.remaining} max={hitDice.maximum} compact /> : <span className={CAP}>—</span>}
-                    {hitDice && hitDice.faces.length > 0 && (
-                      // The sheet's die beside the count, hanging out of the line (a 28 px box in a 22.5 px line), so it never makes the tile taller.
-                      <span data-hit-die className={cn('-my-1 flex items-center', hitDice.faces.length > 1 && '-space-x-1')}>
-                        {hitDice.faces.map((face) => <DieIcon key={face} face={face} size={hitDice.faces.length > 1 ? 24 : 28} className="text-ink-secondary" />)}
-                      </span>
-                    )}
-                  </VitalTile>
+                  {/* One item of the card's subgrid, so the figures and what follows line up across siblings. */}
+                  <div className="mt-u16 min-w-0 self-start">
+                    <div className="flex items-start justify-between gap-u4 px-u4">
+                      <Stat
+                        icon={<Heart />}
+                        label="Hit points"
+                        name="Hit Points"
+                        nameNote={hpTemp > 0 ? `Plus ${hpTemp} temporary hit points.` : undefined}
+                        said={hpKnown ? `Hit points ${hpCurrent} of ${hpMax}${hpTemp > 0 ? `, ${hpTemp} temporary` : ''}` : 'Hit points unknown'}
+                      >
+                        {hpKnown ? <HitPointsLine compact current={hpCurrent} max={hpMax} temporary={hpTemp} restClassName="text-sm!" /> : <span className={CAP}>—</span>}
+                      </Stat>
+                      <Stat icon={<Shield />} label="AC" name="Armor Class" said={acValue === null ? 'Armor class unknown' : `Armor class ${acValue}`}>
+                        <span className={CAP}>{acValue ?? '—'}</span>
+                      </Stat>
+                      <Stat icon={<PerceptionIcon />} label="Passive" name="Passive Perception" said={passiveValue === null ? 'Passive Perception unknown' : `Passive Perception ${passiveValue}`}>
+                        <span className={CAP}>{passiveValue ?? '—'}</span>
+                      </Stat>
+                      <Stat
+                        icon={hitDice?.faces.length
+                          ? <span data-hit-die className="flex items-center -space-x-1">{hitDice.faces.map((face) => <DieIcon key={face} face={face} size={16} className="text-ink-muted" />)}</span>
+                          : <Dices />}
+                        label={hitDice?.faces.length ? `${hitDice.faces.map((f) => `d${f}`).join('/')} dice` : 'Hit dice'}
+                        said={hitDice ? `Hit dice ${hitDice.remaining} of ${hitDice.maximum}${hitDice.faces.length ? `, ${hitDice.faces.map((f) => `d${f}`).join(' and ')}` : ''}` : 'No hit dice'}
+                      >
+                        {hitDice ? <HitPointsLine compact current={hitDice.remaining} max={hitDice.maximum} restClassName="text-sm!" /> : <span className={CAP}>—</span>}
+                      </Stat>
+                    </div>
+                    {hpKnown && <HpBar hp={{ current: hpCurrent, max: hpMax, temp: hpTemp }} fill={headBarFill(hpCurrent, hpMax)} className="mt-u12 h-1.5" />}
+                  </div>
 
-                  {/* Row 4: conditions and exhaustion, each its symbol (in its kind's colour) and its word */}
                   <Section label="Conditions">
                     {states.length > 0 ? (
-                      // The rows' line of parts (index.css .library-row-parts): a short hairline between two, whole parts wrap.
-                      <p className="parts-line text-sm">
-                        <span className="library-row-parts">
-                          {states.map((state) => (
-                            <span key={state.key} className="whitespace-nowrap text-ink capitalize">
-                              <StateIcon name={state.icon} size={18} className={cn(STATE_SYMBOL, KIND_INK[state.kind])} />
-                              {state.name}
-                            </span>
-                          ))}
-                        </span>
+                      <p className="flex flex-wrap justify-center gap-x-4 gap-y-3 text-sm text-ink capitalize">
+                        {states.map((state) => (
+                          <span key={state.key} className="whitespace-nowrap">
+                            <StateIcon name={state.icon} size={18} className={cn(STATE_SYMBOL, KIND_INK[state.kind])} />
+                            {state.name}
+                          </span>
+                        ))}
                       </p>
                     ) : (
                       <p className={cn(TRIM, 'text-sm text-ink-muted')}>None</p>
@@ -512,8 +456,8 @@ export default function GmCharacterOverviewModal({
                   <Section label="Spell slots">
                     {hasSlots && sheet?.spellcasting ? (
                       // The strip brings 24 px over and under its chips, for the sheet; here the head already gives the air above, and 12 stay over the line under it.
-                      <div className="-mt-u24 -mb-u12" style={sheetAccentVariables(sheet.themeColor)}>
-                        <SpellSlotStrip spellcasting={sheet.spellcasting} />
+                      <div style={sheetAccentVariables(sheet.themeColor)}>
+                        <SpellSlotStrip plain spellcasting={sheet.spellcasting} />
                       </div>
                     ) : (
                       <p className={cn(TRIM, 'text-sm text-ink-muted')}>No spell slots</p>
@@ -521,10 +465,9 @@ export default function GmCharacterOverviewModal({
                   </Section>
 
                   {/* Row 6: the GM's actions, as rows: on/off is a switch (§4); inspiration as points keeps its − count + in the same slot */}
-                  <RowGroup as="div" className="row-group-ruled col-span-full min-w-0">
+                  <RowGroup as="div" title="DM controls" className="min-w-0 [&_.row]:text-left">
                     <div className="row-list">
                       <Row
-                        lead={<SymbolDisc ring={ACTION_RING} className="size-10"><StateIcon name="boon" size={20} /></SymbolDisc>}
                         title="Inspiration"
                         line="Advantage once"
                         trailing={inspirationAsPoints ? (
@@ -564,7 +507,6 @@ export default function GmCharacterOverviewModal({
                       />
                       {requireLevelUpApproval && (
                         <Row
-                          lead={<SymbolDisc ring={ACTION_RING} className="size-10"><ChevronsUp className="size-5" aria-hidden="true" /></SymbolDisc>}
                           title="Level up"
                           line={(sheet?.level ?? 1) >= 20 ? 'Level 20 is the highest' : `Allow level ${(sheet?.level ?? 1) + 1}`}
                           trailing={(

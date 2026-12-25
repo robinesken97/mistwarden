@@ -13,6 +13,7 @@ import { collectSheetFeatures, readFeatureUses, type FeatureEntry } from '../../
 import {
   costAmount,
   costPayerNames,
+  dieActionFor,
   dieActionSides,
   poolRemaining,
   readFeaturePool,
@@ -29,7 +30,7 @@ export interface DieChoice {
   index: number;
   name: string;
   action: DieAction;
-  /** The die it rolls now; undefined for `set20` and `reroll`. */
+  /** The die it rolls now; undefined for `set20`, `reroll` and `hit`. */
   sides: number | undefined;
   /** What the feature has left to pay with (points, or uses); undefined where it counts none. */
   left: number | undefined;
@@ -151,8 +152,8 @@ export function dieCostAfter(features: readonly FeatureEntry[], index: number, s
 export function dieChoices(sheet: unknown, kind: string | null | undefined, whose: 'own' | 'other' = 'own'): DieChoice[] {
   const features = collectSheetFeatures(sheet);
   return features.flatMap((f, index): DieChoice[] => {
-    const action = f.die;
-    if (!action || action.whose !== whose || !action.on.includes(kind as RerollRollKind)) return [];
+    const action = dieActionFor(f, kind);
+    if (!action || action.whose !== whose) return [];
     const sides = dieActionSides(action, sheet);
     const payer = payerOf(features, index);
     const left = typeof payer === 'string' ? undefined : leftOf(features[payer.at], sheet);
@@ -165,10 +166,14 @@ export function dieChoices(sheet: unknown, kind: string | null | undefined, whos
 /** What a reroll is for, in words: a save's comes after a failed one (Indomitable, Diamond Soul), which the player or the DM knows and the roll does not. */
 export const rerollText = (action: Pick<DieAction, 'on'>): string => (action.on.every((k) => k === 'save') ? 'Roll a failed save again' : 'Roll the d20 again');
 
+/** What `hit` does, in the roll menu and the log. */
+export const MISS_HITS = 'The missed attack hits';
+
 /** What a choice does, as a line for the roll menu or a hint: "Add d10 to the roll", "The d20 counts as 20", "Subtract d6 from the roll". */
 export function dieChoiceText(choice: Pick<DieChoice, 'action' | 'sides'>): string {
   const { action, sides } = choice;
   if (action.do === 'set20') return 'The d20 counts as 20';
+  if (action.do === 'hit') return MISS_HITS;
   if (action.do === 'reroll') return `${rerollText(action)}, the new roll counts`;
   return `${action.do === 'add' ? 'Add' : 'Subtract'} d${sides ?? '?'} ${action.do === 'add' ? 'to' : 'from'} the roll`;
 }

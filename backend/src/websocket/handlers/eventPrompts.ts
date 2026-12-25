@@ -1,0 +1,31 @@
+// ============================================
+// The DM's event prompt cards (services/eventPrompts.ts): event.prompt.close.
+// ============================================
+
+import { Server } from 'socket.io';
+import { AuthenticatedSocket } from '../auth';
+import logger from '../../utils/logger';
+import { closeEventPrompt } from '../../services/eventPrompts';
+import { EventPromptCloseSchema } from '../../validators/eventPrompts';
+import { ackFrom, refuseRequest } from '../ack';
+import { withinCeiling } from '../shared';
+
+export function registerEventPromptHandlers(io: Server, socket: AuthenticatedSocket): void {
+  /** EVENT.PROMPT.CLOSE — the GM is done with a card, `{ id }`: it goes from every GM's page. Answered `{ ok: true }` or `{ ok: false, error }`. */
+  socket.on('event.prompt.close', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) return refuse('Not authenticated to a campaign');
+      if (!withinCeiling(socket, 'event.prompt.close', ack)) return;
+      if (socket.role !== 'GM') { refuse('Only the DM can close an event prompt'); return; }
+      const parsed = EventPromptCloseSchema.safeParse(data);
+      if (!parsed.success) return refuse('id (string) is required');
+      await closeEventPrompt(io, socket.campaignId, parsed.data.id);
+      ack?.({ ok: true });
+    } catch (error) {
+      logger.error('event.prompt.close failed', { err: error });
+      refuse('Failed to close it');
+    }
+  });
+}

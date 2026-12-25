@@ -4,13 +4,14 @@
 // First-time setup for a Mistwarden installation
 // Multi-step wizard with form validation
 // Modified for Mistwarden on 2026-11-24: Mistwarden name, lantern and night scene.
+// Modified for Mistwarden on 2026-12-25: the sign-in card and the step track.
 // ============================================
 
 import { useState, useEffect, FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
-import { Shield, Settings, CheckCircle, ArrowRight, ArrowLeft, Loader2 } from 'lucide-react';
+import { CircleCheckBig, Loader2, Settings, Sparkles, UserPlus } from 'lucide-react';
 import { setupService } from '@/services/setup.service';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -23,8 +24,13 @@ import Button from '@/components/ui/Button';
 import PasswordStrengthIndicator from '@/components/PasswordStrengthIndicator';
 import { apiErrorMessage, apiErrorStatus, apiErrorText, errorSummary } from '@/utils/errors';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
-import { Lantern } from '@/components/common/MistwardenArt';
-import { OnOff, SettingsRow } from '@/components/ui/SettingsBlocks';
+import AuthPage, { AUTH_BODY, AuthField, AuthLead } from '@/components/common/AuthCard';
+import { RingSymbol } from '@/components/common/ChangeList';
+import StepTrack from '@/components/ui/StepTrack';
+import { Hint } from '@/components/ui/Block';
+import { Row, RowGroup } from '@/components/ui/Row';
+import { cn } from '@/utils/cn';
+import { OnOff } from '@/components/ui/SettingsBlocks';
 
 // ============================================
 // Types
@@ -41,6 +47,13 @@ interface SystemConfigData {
   instanceName: string;
   enableRegistration: boolean;
 }
+
+const STEPS = [
+  { label: 'Welcome', icon: Sparkles, title: 'Welcome to Mistwarden' },
+  { label: 'Account', icon: UserPlus, title: 'Create admin account' },
+  { label: 'Settings', icon: Settings, title: 'System configuration' },
+  { label: 'Review', icon: CircleCheckBig, title: 'Review and confirm' },
+];
 
 // ============================================
 // Main Component
@@ -185,12 +198,14 @@ export default function SetupWizardPage() {
     }
   };
 
-  const handleBack = () => {
+  const goTo = (step: number) => {
     setError(null);
     setFieldErrors({});
-    if (currentStep > 1) {
-      setCurrentStep(currentStep - 1);
-    }
+    setCurrentStep(step);
+  };
+
+  const handleBack = () => {
+    if (currentStep > 1) goTo(currentStep - 1);
   };
 
   // ============================================
@@ -292,125 +307,54 @@ export default function SetupWizardPage() {
     );
   }
 
+  const step = STEPS[currentStep - 1];
+
   return (
-    <div className="min-h-page flex items-center justify-center px-4 py-8">
-      <div className="glass-panel max-w-3xl w-full p-8 space-y-6">
-        {/* Header */}
-        <div className="text-center">
-          <div className="flex justify-center mb-4">
-            <Lantern className="w-16 h-16" />
-          </div>
-          <h1 className="text-4xl font-semibold text-ink font-heading">
-            Mistwarden Setup
-          </h1>
-          <p className="mt-2 text-warm-gray">
-            Let's get your Virtual Tabletop ready
-          </p>
-        </div>
+    <AuthPage icon={step.icon} title={step.title}>
+      {error && <AuthLead tone="bad" role="alert">{error}</AuthLead>}
 
-        {/* Progress Indicator */}
-        <div className="flex items-center justify-center gap-2">
-          {[1, 2, 3, 4].map((step) => (
-            <div
-              key={step}
-              className={`h-2 rounded-full transition-all ${
-                step === currentStep
-                  ? 'w-12 bg-warm-amber'
-                  : step < currentStep
-                  ? 'w-8 bg-moss-green'
-                  : 'w-8 bg-warm-gray/20'
-              }`}
-            />
-          ))}
-        </div>
+      {/* Step Content */}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={currentStep}
+          className={AUTH_BODY}
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={stepExit}
+          transition={{ duration: 0.3 }}
+        >
+          {renderStep()}
+        </motion.div>
+      </AnimatePresence>
 
-        {/* Error Alert */}
-        {error && (
-          <div className="bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4">
-            <p className="text-sm text-danger-ink font-medium">{error}</p>
-          </div>
-        )}
+      <StepTrack
+        labels={STEPS.map((x) => x.label)}
+        current={currentStep - 1}
+        onBack={(i) => goTo(i + 1)}
+        disabled={loading}
+        className="mt-2"
+      />
 
-        {/* Step Content */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={currentStep}
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={stepExit}
-            transition={{ duration: 0.3 }}
-          >
-            {renderStep()}
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Navigation Buttons */}
-        <div className="flex items-center justify-between pt-6 border-t border-hairline">
-          <Button
-            type="button"
-            onClick={handleBack}
-            disabled={currentStep === 1 || loading}
-            variant="secondary" className={`flex items-center gap-2 ${
-            currentStep === 1 ? 'invisible' : ''
-            }`}
-          >
-            <ArrowLeft className="w-4 h-4" />
+      {/* Navigation Buttons */}
+      <div className={cn('mt-2 grid gap-2', currentStep > 1 && 'grid-cols-2')}>
+        {currentStep > 1 && (
+          <Button type="button" variant="soft" onClick={handleBack} disabled={loading}>
             Back
           </Button>
-
-          {currentStep < totalSteps ? (
-            <Button
-              type="button"
-              onClick={handleNext}
-              disabled={loading}
-              className="flex items-center gap-2"
-            >
-              Next
-              <ArrowRight className="w-4 h-4" />
+        )}
+        {currentStep < totalSteps ? (
+          <Button type="button" variant="soft-accent" onClick={handleNext} disabled={loading}>
+            Next
+          </Button>
+        ) : (
+          <form onSubmit={handleSubmit} className="grid">
+            <Button type="submit" variant="soft-accent" loading={loading}>
+              {loading ? 'Setting up' : 'Complete setup'}
             </Button>
-          ) : (
-            <form onSubmit={handleSubmit} className="inline">
-              <Button
-                type="submit"
-                disabled={loading}
-                className="flex items-center gap-2"
-              >
-                {loading ? (
-                  <>
-                    <svg
-                      className="animate-spin h-4 w-4"
-                      xmlns="http://www.w3.org/2000/svg"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                    >
-                      <circle
-                        className="opacity-25"
-                        cx="12"
-                        cy="12"
-                        r="10"
-                        stroke="currentColor"
-                        strokeWidth="4"
-                      ></circle>
-                      <path
-                        className="opacity-75"
-                        fill="currentColor"
-                        d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
-                      ></path>
-                    </svg>
-                    Completing Setup...
-                  </>
-                ) : (
-                  <>
-                    Complete Setup
-                    <CheckCircle className="w-4 h-4" />
-                  </>
-                )}
-              </Button>
-            </form>
-          )}
-        </div>
+          </form>
+        )}
       </div>
-    </div>
+    </AuthPage>
   );
 }
 
@@ -420,44 +364,17 @@ export default function SetupWizardPage() {
 
 function Step1Welcome() {
   return (
-    <div className="space-y-6 text-center">
-      <div className="flex justify-center gap-4">
-        <Shield className="w-12 h-12 text-spirit-ink" />
-        <Settings className="w-12 h-12 text-brand-ink" />
-      </div>
-
-      <div>
-        <h2 className="text-2xl font-bold text-brand-ink mb-3">
-          Welcome to Mistwarden
-        </h2>
-        <p className="text-stone-gray max-w-xl mx-auto">
-          This wizard will guide you through setting up your self-hosted Virtual
-          Tabletop for narrative-driven campaigns.
-        </p>
-      </div>
-
-      <div className="text-left space-y-4">
-        <h3 className="font-semibold text-brand-ink">What we'll set up:</h3>
-        <ul className="space-y-2 text-sm text-stone-gray">
-          <li className="flex items-start gap-2">
-            <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <span>Create your administrator account</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <span>Configure basic system settings</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <span>Complete the installation process</span>
-          </li>
-        </ul>
-      </div>
-
-      <p className="text-sm text-warm-gray">
-        This process takes about 2 minutes. Click Next to begin.
-      </p>
-    </div>
+    <>
+      <AuthLead>
+        This wizard will guide you through setting up your self-hosted Virtual Tabletop for narrative-driven campaigns.
+      </AuthLead>
+      <RowGroup title="What we'll set up" headAs="h2">
+        <Row lead={<RingSymbol><UserPlus /></RingSymbol>} title="Create your administrator account" />
+        <Row lead={<RingSymbol><Settings /></RingSymbol>} title="Configure basic system settings" />
+        <Row lead={<RingSymbol><CircleCheckBig /></RingSymbol>} title="Complete the installation process" />
+      </RowGroup>
+      <AuthLead>This process takes about 2 minutes. Click Next to begin.</AuthLead>
+    </>
   );
 }
 
@@ -476,131 +393,70 @@ interface Step2Props {
 
 function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErrors, passwordStrength }: Step2Props) {
   return (
-    <div className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-2xl font-bold text-brand-ink mb-2">
-          Create Admin Account
-        </h2>
-        <p className="text-sm text-stone-gray">
-          This account will have full system access.
-        </p>
-      </div>
-
-      <div className="space-y-4">
-        {/* Setup token */}
+    <>
+      <AuthLead>This account will have full system access.</AuthLead>
+      <AuthField
+        id="setupToken"
+        label="Setup token"
+        type="text"
+        value={setupToken}
+        onChange={(e) => setSetupToken(e.target.value)}
+        error={fieldErrors.setupToken}
+        placeholder="Paste the token from the backend log"
+        autoComplete="off"
+        spellCheck={false}
+      >
         <div>
-          <label htmlFor="setupToken" className="block text-sm font-medium text-brand-ink mb-1">
-            Setup token
-          </label>
-          <input
-            id="setupToken"
-            type="text"
-            value={setupToken}
-            onChange={(e) => setSetupToken(e.target.value)}
-            className={`input-field w-full font-mono ${
-              fieldErrors.setupToken ? 'border-spirit-red' : ''
-            }`}
-            placeholder="Paste the token from the backend log"
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <p className="mt-1 text-xs text-stone-gray">
-            Proves you run this server. Find it in the backend log, in a line that starts
-            &quot;Setup is not complete&quot;: run <code className="font-mono">docker compose logs backend</code> on
-            the server. If you set SETUP_TOKEN in your .env file, enter that value instead.
-          </p>
-          {fieldErrors.setupToken && (
-            <p className="mt-1 text-xs text-danger-ink">{fieldErrors.setupToken}</p>
-          )}
+          <Hint>
+            Proves you run this server. Find it in the backend log, in a line that starts &quot;Setup is not
+            complete&quot;. Run this on the server:
+          </Hint>
+          <code className="my-2 block rounded-lg bg-canvas px-3 py-2 font-mono text-[13px] leading-5 wrap-anywhere text-ink">
+            docker compose logs backend
+          </code>
+          <Hint>If you set SETUP_TOKEN in your .env file, enter that value instead.</Hint>
         </div>
-
-        {/* Display Name */}
-        <div>
-          <label htmlFor="displayName" className="block text-sm font-medium text-brand-ink mb-1">
-            Display Name
-          </label>
-          <input
-            id="displayName"
-            type="text"
-            value={data.displayName}
-            onChange={(e) => setData({ ...data, displayName: e.target.value })}
-            className={`input-field w-full ${
-              fieldErrors.displayName ? 'border-spirit-red' : ''
-            }`}
-            placeholder="Your name"
-            maxLength={DISPLAY_NAME_MAX_LENGTH}
-          />
-          {fieldErrors.displayName && (
-            <p className="mt-1 text-xs text-danger-ink">{fieldErrors.displayName}</p>
-          )}
-        </div>
-
-        {/* Email */}
-        <div>
-          <label htmlFor="email" className="block text-sm font-medium text-brand-ink mb-1">
-            Email Address
-          </label>
-          <input
-            id="email"
-            type="email"
-            value={data.email}
-            onChange={(e) => setData({ ...data, email: e.target.value })}
-            className={`input-field w-full ${
-              fieldErrors.email ? 'border-spirit-red' : ''
-            }`}
-            placeholder="admin@example.com"
-          />
-          {fieldErrors.email && (
-            <p className="mt-1 text-xs text-danger-ink">{fieldErrors.email}</p>
-          )}
-        </div>
-
-        {/* Password */}
-        <div>
-          <label htmlFor="password" className="block text-sm font-medium text-brand-ink mb-1">
-            Password
-          </label>
-          <input
-            id="password"
-            type="password"
-            value={data.password}
-            onChange={(e) => setData({ ...data, password: e.target.value })}
-            className={`input-field w-full ${
-              fieldErrors.password ? 'border-spirit-red' : ''
-            }`}
-            placeholder="At least 12 characters"
-          />
-          {fieldErrors.password && (
-            <p className="mt-1 text-xs text-danger-ink">{fieldErrors.password}</p>
-          )}
-
-          <PasswordStrengthIndicator password={data.password} strength={passwordStrength} />
-        </div>
-
-        {/* Confirm Password */}
-        <div>
-          <label
-            htmlFor="confirmPassword"
-            className="block text-sm font-medium text-brand-ink mb-1"
-          >
-            Confirm Password
-          </label>
-          <input
-            id="confirmPassword"
-            type="password"
-            value={data.confirmPassword}
-            onChange={(e) => setData({ ...data, confirmPassword: e.target.value })}
-            className={`input-field w-full ${
-              fieldErrors.confirmPassword ? 'border-spirit-red' : ''
-            }`}
-            placeholder="Re-enter your password"
-          />
-          {fieldErrors.confirmPassword && (
-            <p className="mt-1 text-xs text-danger-ink">{fieldErrors.confirmPassword}</p>
-          )}
-        </div>
-      </div>
-    </div>
+      </AuthField>
+      <AuthField
+        id="displayName"
+        label="Display name"
+        type="text"
+        value={data.displayName}
+        onChange={(e) => setData({ ...data, displayName: e.target.value })}
+        error={fieldErrors.displayName}
+        placeholder="Your name"
+        maxLength={DISPLAY_NAME_MAX_LENGTH}
+      />
+      <AuthField
+        id="email"
+        label="Email"
+        type="email"
+        value={data.email}
+        onChange={(e) => setData({ ...data, email: e.target.value })}
+        error={fieldErrors.email}
+        placeholder="admin@example.com"
+      />
+      <AuthField
+        id="password"
+        label="Password"
+        type="password"
+        value={data.password}
+        onChange={(e) => setData({ ...data, password: e.target.value })}
+        error={fieldErrors.password}
+        placeholder="At least 12 characters"
+      >
+        <PasswordStrengthIndicator password={data.password} strength={passwordStrength} />
+      </AuthField>
+      <AuthField
+        id="confirmPassword"
+        label="Confirm password"
+        type="password"
+        value={data.confirmPassword}
+        onChange={(e) => setData({ ...data, confirmPassword: e.target.value })}
+        error={fieldErrors.confirmPassword}
+        placeholder="Re-enter your password"
+      />
+    </>
   );
 }
 
@@ -616,49 +472,27 @@ interface Step3Props {
 
 function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
   return (
-    <div className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-2xl font-bold text-brand-ink mb-2">
-          System Configuration
-        </h2>
-        <p className="text-sm text-stone-gray">
-          Customize your Mistwarden instance
-        </p>
-      </div>
-
-      <div className="space-y-4">
-        {/* Instance Name */}
-        <div>
-          <label
-            htmlFor="instanceName"
-            className="block text-sm font-medium text-brand-ink mb-1"
-          >
-            Instance Name
-          </label>
-          <input
-            id="instanceName"
-            type="text"
-            value={data.instanceName}
-            onChange={(e) => setData({ ...data, instanceName: e.target.value })}
-            className={`input-field w-full ${
-              fieldErrors.instanceName ? 'border-spirit-red' : ''
-            }`}
-            placeholder="Mistwarden"
-          />
-          <p className="mt-1 text-xs text-warm-gray">
-            Shown in the browser tab and in the emails the instance sends
-          </p>
-          {fieldErrors.instanceName && (
-            <p className="mt-1 text-xs text-danger-ink">{fieldErrors.instanceName}</p>
-          )}
-        </div>
-
-        {/* Enable Registration */}
-        <SettingsRow bare label="Public registration" hint="Allow anyone to create an account on this instance. You can change this later in system settings. Recommended: keep this off for private instances." hintId="enableRegistration-help">
-          <OnOff label="Public registration" checked={data.enableRegistration} onChange={(v) => setData({ ...data, enableRegistration: v })} describedBy="enableRegistration-help" />
-        </SettingsRow>
-      </div>
-    </div>
+    <>
+      <AuthLead>Customize your Mistwarden instance.</AuthLead>
+      <AuthField
+        id="instanceName"
+        label="Instance name"
+        type="text"
+        value={data.instanceName}
+        onChange={(e) => setData({ ...data, instanceName: e.target.value })}
+        error={fieldErrors.instanceName}
+        placeholder="Mistwarden"
+      >
+        <Hint>Shown in the browser tab and in the emails the instance sends.</Hint>
+      </AuthField>
+      <Row
+        flush
+        className="mt-4"
+        title={<span aria-hidden="true">Public registration</span>}
+        line={<span id="enableRegistration-help">Allow anyone to create an account on this instance. You can change this later in system settings. Recommended: keep this off for private instances.</span>}
+        trailing={<OnOff label="Public registration" checked={data.enableRegistration} onChange={(v) => setData({ ...data, enableRegistration: v })} describedBy="enableRegistration-help" />}
+      />
+    </>
   );
 }
 
@@ -672,77 +506,26 @@ interface Step4Props {
 }
 
 function Step4Review({ adminData, systemConfig }: Step4Props) {
+  const fact = (name: string, value: string) => (
+    <Row title={name} trailing={<span className="text-sm wrap-anywhere text-ink-muted">{value}</span>} />
+  );
   return (
-    <div className="space-y-6">
-      <div className="text-center">
-        <h2 className="text-2xl font-bold text-brand-ink mb-2">
-          Review & Confirm
-        </h2>
-        <p className="text-sm text-stone-gray">
-          Please review your configuration before completing setup.
-        </p>
-      </div>
-
-      <div className="space-y-4">
-        {/* Admin Account */}
-        <div>
-          <h3 className="font-semibold text-brand-ink mb-3 flex items-center gap-2">
-            <Shield className="w-5 h-5" />
-            Administrator Account
-          </h3>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-warm-gray">Display Name:</dt>
-              <dd className="text-brand-ink font-medium">{adminData.displayName}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-warm-gray">Email:</dt>
-              <dd className="text-brand-ink font-medium">{adminData.email}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-warm-gray">Password:</dt>
-              <dd className="text-stone-gray">••••••••••••</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-warm-gray">Setup token:</dt>
-              <dd className="text-stone-gray">Entered</dd>
-            </div>
-          </dl>
-        </div>
-
-        {/* System Configuration */}
-        <div>
-          <h3 className="font-semibold text-brand-ink mb-3 flex items-center gap-2">
-            <Settings className="w-5 h-5" />
-            System Configuration
-          </h3>
-          <dl className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-warm-gray">Instance Name:</dt>
-              <dd className="text-brand-ink font-medium">{systemConfig.instanceName}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-warm-gray">Public Registration:</dt>
-              <dd
-                className={`font-medium ${
-                  systemConfig.enableRegistration ? 'text-accent-ink' : 'text-stone-gray'
-                }`}
-              >
-                {systemConfig.enableRegistration ? 'Enabled' : 'Disabled'}
-              </dd>
-            </div>
-          </dl>
-        </div>
-
-        {/* Confirmation Message */}
-        <div>
-          <p className="text-sm text-stone-gray text-center">
-            Click <span className="font-medium text-brand-ink">Complete Setup</span> to
-            create your admin account and finish the installation. You will be
-            automatically logged in and redirected to the dashboard.
-          </p>
-        </div>
-      </div>
-    </div>
+    <>
+      <AuthLead>Please review your configuration before completing setup.</AuthLead>
+      <RowGroup title="Administrator account" headAs="h2">
+        {fact('Display name', adminData.displayName)}
+        {fact('Email', adminData.email)}
+        {fact('Password', '••••••••••••')}
+        {fact('Setup token', 'Entered')}
+      </RowGroup>
+      <RowGroup title="Instance settings" headAs="h2">
+        {fact('Instance name', systemConfig.instanceName)}
+        {fact('Public registration', systemConfig.enableRegistration ? 'Enabled' : 'Disabled')}
+      </RowGroup>
+      <AuthLead>
+        Click <b>Complete setup</b> to create your admin account and finish the installation. You will be automatically
+        signed in and redirected to the dashboard.
+      </AuthLead>
+    </>
   );
 }

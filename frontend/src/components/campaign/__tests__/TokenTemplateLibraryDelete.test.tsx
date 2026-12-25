@@ -45,10 +45,15 @@ async function expandTemplate() {
   await userEvent.click(await screen.findByText('Torch Prop'));
 }
 
+async function pressDelete() {
+  await userEvent.click(screen.getByRole('button', { name: 'More for Torch Prop' }));
+  await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+}
+
 describe('deleting a token template', () => {
   it('asks first, naming the template, and Cancel keeps it', async () => {
     await expandTemplate();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Torch Prop' }));
+    await pressDelete();
 
     const dialog = await screen.findByRole('dialog', { name: 'Delete token template' });
     expect(dialog).toHaveTextContent('Torch Prop');
@@ -61,7 +66,7 @@ describe('deleting a token template', () => {
 
   it('deletes it once confirmed', async () => {
     await expandTemplate();
-    await userEvent.click(screen.getByRole('button', { name: 'Delete Torch Prop' }));
+    await pressDelete();
     await userEvent.click(within(await screen.findByRole('dialog', { name: 'Delete token template' })).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.deleteTokenTemplate).toHaveBeenCalledWith('campaign-1', 'template-1'));

@@ -16,6 +16,7 @@ import Modal, { ModalLead } from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import { BlockStack } from '@/components/ui/Block';
 import Field from '@/components/ui/Field';
+import { FIELD } from '@/components/ui/SettingsBlocks';
 import { Input, Textarea, Select } from '@/components/ui/Input';
 import { pictureForTemplate, TEMPLATE_PUBLISHED_WITHOUT_PICTURE } from '@/utils/templatePicture';
 
@@ -98,16 +99,16 @@ export default function NewCharacterTemplateModal({
     <Modal
       open
       onClose={onClose}
-      title={initial?.data !== undefined ? 'Save as Template' : 'New Character Template'}
+      title={initial?.data !== undefined ? 'Save as template' : 'New character template'}
       icon={FileText}
       closeDisabled={saving}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose} disabled={saving}>
+          <Button variant="soft" onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button onClick={handleSubmit} loading={saving}>
-            Publish Template
+          <Button variant="soft-accent" onClick={handleSubmit} loading={saving}>
+            Publish template
           </Button>
         </>
       }
@@ -127,13 +128,14 @@ export default function NewCharacterTemplateModal({
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Novice Fighter"
                 maxLength={200}
+                className={FIELD}
               />
             )}
           </Field>
 
           <Field
             label="Description"
-            hint="What this template is for, and who it suits. It is shown on the card."
+            hint="What this template is for, and who it suits. It is shown in the list."
           >
             {(props) => (
               <Textarea
@@ -142,6 +144,7 @@ export default function NewCharacterTemplateModal({
                 onChange={(e) => setDescription(e.target.value)}
                 rows={3}
                 maxLength={2000}
+                className={FIELD}
                 placeholder="A straightforward melee character, good for a first session."
               />
             )}
@@ -158,6 +161,7 @@ export default function NewCharacterTemplateModal({
             {(props) => (
               <Select
                 {...props}
+                className={`input-field ${FIELD}`}
                 value={gameSystem ?? ''}
                 disabled={systemLocked}
                 onChange={(e) => setGameSystem(e.target.value)}

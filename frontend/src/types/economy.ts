@@ -96,6 +96,8 @@ export interface CombatTurnFields {
   requestId?: string;
   spend?: boolean;
   castFrom?: 'ritual' | 'item' | 'scroll' | 'feature';
+  /** Cast though a material component is missing: the answer to a refusal that carries `anyway` (the DM's always, a player's where the campaign suggests). */
+  anyway?: true;
   /** No new cast: it goes on with a spell that runs on the caster (Spiritual Weapon's attack on a later turn). `slot` is what that takes, for a spell the server does not know. */
   goesOn?: { slot?: 'action' | 'bonus' };
   bonus?: 'offHand' | 'martialArts' | 'flurry' | 'frenzy' | 'feature' | 'unlocked';

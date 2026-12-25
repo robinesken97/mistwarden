@@ -6,6 +6,7 @@
 // ============================================
 
 import type { PasswordStrength } from '@/utils/validation';
+import { Hint } from '@/components/ui/Block';
 
 interface PasswordStrengthIndicatorProps {
   password: string;
@@ -26,33 +27,14 @@ export default function PasswordStrengthIndicator({
     return null;
   }
 
+  const tone = strength.color === 'green' ? ['text-success-ink', 'bg-success'] : strength.color === 'yellow' ? ['text-warning-ink', 'bg-warning'] : ['text-danger-ink', 'bg-danger'];
   return (
-    <div id={id} className="mt-2" aria-live={ariaLive}>
-      <div className="flex items-center justify-between mb-1">
-        <span className="text-xs text-warm-gray">Password Strength:</span>
-        <span
-          className={`text-xs font-medium ${
-            strength.color === 'green'
-              ? 'text-success-ink'
-              : strength.color === 'yellow'
-              ? 'text-warning-ink'
-              : 'text-danger-ink'
-          }`}
-        >
-          {strength.label}
-        </span>
-      </div>
-      <div className="w-full bg-warm-gray/20 rounded-full h-1.5">
-        <div
-          className={`h-1.5 rounded-full transition-all ${
-            strength.color === 'green'
-              ? 'bg-success'
-              : strength.color === 'yellow'
-              ? 'bg-warning'
-              : 'bg-danger'
-          }`}
-          style={{ width: `${strength.percent}%` }}
-        ></div>
+    <div id={id} className="flex flex-col gap-3" aria-live={ariaLive}>
+      <Hint>
+        Password strength: <b className={tone[0]}>{strength.label}</b>.
+      </Hint>
+      <div className="h-1 w-full rounded-full bg-fill-on">
+        <div className={`h-1 rounded-full transition-all ${tone[1]}`} style={{ width: `${strength.percent}%` }}></div>
       </div>
     </div>
   );

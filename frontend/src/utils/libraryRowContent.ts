@@ -221,7 +221,7 @@ export interface ItemFacts {
   weightLb?: number | null;
 }
 
-const pounds = (lb: number) => `${Number(lb.toFixed(2))} lb`;
+export const pounds = (lb: number) => `${Number(lb.toFixed(2))} lb`;
 const armorWord = (f: ItemFacts) => (f.armor && f.armor.kind !== 'shield' ? capital(f.armor.kind) : f.baseWeights ?? null);
 const acPart = (f: ItemFacts) => (f.armor && f.armor.kind !== 'shield' ? `AC ${f.armor.base + (f.armor.bonus ?? 0)}` : null);
 const diePart = (f: ItemFacts): MetaPart | null => (f.damageDice ? { text: f.damageDice, ...(f.damageType && { damageType: f.damageType }) } : null);

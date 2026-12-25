@@ -9,8 +9,11 @@ import type { FifthEditionCharacterData, FifthEditionConcentration, FifthEdition
 import { equipConflicts, handConflict, type EquipConflict, type EquipPlaces, type HandEffectUntil, type HandPick, type ItemRef, type RiderSpend, type RowSeen, type SlotAutomation, type SlotPool } from '@/utils/sheetMechanics';
 import type { BreakdownTerm } from '@/utils/rules/fifthEdition';
 import type { EquipChange } from '@/utils/rules/equipCosts';
+import type { MaterialRow, MaterialSpell } from '@/utils/rules/effects/castMaterials';
+import type { ComponentMode } from '@/utils/rules/spellComponents';
 import type { ItemActions } from '@/components/character/useItemActions';
 import type { DamageRollPart, DamageType, HitTraits, Metamagic } from '@/utils/rules/effects';
+import type { WeaponMark } from '@/utils/rules/effects/model';
 
 export interface CastRequest {
   name: string;
@@ -44,6 +47,8 @@ export interface CastRequest {
   metamagic?: Metamagic[];
   /** Overchannel: the damage rolled with the cast at its most; from the second use after a long rest the caster takes necrotic damage. */
   overchannel?: boolean;
+  /** The spell and its library row, for the material components the campaign asks for (rules/effects/castMaterials.ts): a consumed one is taken with the cast. */
+  material?: { spell: MaterialSpell; row?: MaterialRow | null };
   /** The server resolves the cast (utils/combatCast.ts): the sheet puts no effect of it in force. */
   onServer?: boolean;
 }
@@ -95,6 +100,8 @@ export interface SheetLive {
   /** An innate spell's uses set by hand to `used` spent (a mistaken cast undone). */
   setInnateUsed?: (key: string, used: number) => void;
   slotsOnCast: SlotAutomation;
+  /** What a missing material component does to a cast: the campaign's `materialComponents` and its Effects rule. Absent: nothing is asked. */
+  materials?: { asked: ComponentMode; rule: SlotAutomation; dm: boolean };
   /** What a damage roll uses of feature riders (Sneak Attack's turn, Divine Smite's slot), saved before a roll that spends; false where refused. */
   recordRiders?: (uses: readonly RiderSpend[]) => Promise<boolean>;
   /** A rider used this turn (null: outside a fight) is free again. */
@@ -160,6 +167,8 @@ export interface SheetLive {
   items?: ItemActions;
   /** An item's quantity set from its row (Mistwarden, p12); absent, the row shows the number only. */
   setItemQuantity?: (index: number, name: string, quantity: number, seen?: RowSeen) => void;
+  /** The weapon a feature names marked, or its mark taken off (utils/sheetMechanics.ts markWeapon). */
+  markWeapon?: (index: number, name: string, mark: WeaponMark, on: boolean) => void;
   /** Rows of the inventory added, changed or removed (Mistwarden, 5d S6); absent, the sheet offers none of it. False when refused. */
   addItems?: (add: (inventory: FifthEditionInventoryItem[]) => FifthEditionInventoryItem[]) => Promise<boolean>;
   /** `was`: the row as it was opened; only what `edited` changes of it is written. */
