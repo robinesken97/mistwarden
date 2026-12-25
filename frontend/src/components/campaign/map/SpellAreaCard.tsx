@@ -50,6 +50,7 @@ import type { MapAreas } from './useMapAreas';
 import SpellAreaPicker, { type ChosenSpell } from './SpellAreaPicker';
 import { areaParts } from './areaWords';
 import { CardButton, Seg, GHOST_IN_ROW } from './cardParts';
+import { NO_TRAP_RULES, trapRuleFields, trapRulesProblem, type TrapRules } from './trapRules';
 import TriggerFields from './TriggerFields';
 
 const GRID_OR_OFF = [{ value: true, label: 'Grid' }, { value: false, label: 'Off' }];
@@ -129,6 +130,8 @@ export function useAreaChoices() {
   const [dispelDc, setDispelDc] = useState<number | null>(null);
   const [magical, setMagical] = useState<boolean | null>(null);
   const [fallFt, setFallFt] = useState<number | null>(null);
+  // The rest of a trap's rules (TrapRulesWindow).
+  const [trapRules, setTrapRules] = useState<TrapRules>(NO_TRAP_RULES);
   const saveOfSpell = (name: string) => CONDITION_AREA_SAVES[name.trim().toLowerCase()] ?? null;
   // The save of a spell whose area gives a condition (Web): its DC counts though the area deals no dice.
   const conditionSave = spellId && spell?.spellId === spellId ? saveOfSpell(spell.label) : null;
@@ -203,14 +206,19 @@ export function useAreaChoices() {
     const deals = DICE.test(typed);
     // Nothing works a trigger's DC out (it follows nobody): a save with dice needs one typed.
     if (deals && saveAbility && saveDc === null) return 'Type the save DC first.';
+    const problem = trapRulesProblem(trapRules, { saveAbility, saveDc, fallFt });
+    if (problem) return problem;
+    const more = trapRuleFields(trapRules, { deals, saveAbility });
+    // A save counts with something to save against: the dice, the extra ones, a condition.
+    const saves = (deals || !!more.extraDamage || !!more.condition) && saveAbility !== null;
+    if (saves && saveDc === null) return 'Type the save DC first.';
     return {
       kind: 'trigger', audience: 'ALL', element: 'none', followTokenId: null, effect: 'none',
       remainingRounds: unit === 'none' ? null : Math.min(AREA_LIMITS.maxRounds, Math.max(1, count) * UNITS[unit]),
       damage: deals ? typed : null,
       damageType: deals ? damageType : null,
-      // As an area's: the save goes with the dice only (the server's zoneDamage reads it only there).
-      saveAbility: deals ? saveAbility : null,
-      saveDc: deals && saveAbility ? saveDc : null,
+      saveAbility: saves ? saveAbility : null,
+      saveDc: saves ? saveDc : null,
       triggerFiresOn: firesOn,
       triggerCreatureType: firesOn === 'kind' ? creatureType : null,
       onceOnly,
@@ -221,11 +229,12 @@ export function useAreaChoices() {
       ...(magical !== null && { magical }),
       ...(magical && dispelDc !== null && { dispelDc }),
       ...(fallFt !== null && { fallFt }),
+      ...more,
     };
   };
   return {
     kind, setKind, firesOn, setFiresOn, creatureType, setCreatureType, hiddenFromPlayers, setHiddenFromPlayers, onceOnly, setOnceOnly,
-    detectDc, setDetectDc, disableDc, setDisableDc, dispelDc, setDispelDc, magical, setMagical, fallFt, setFallFt,
+    detectDc, setDetectDc, disableDc, setDisableDc, dispelDc, setDispelDc, magical, setMagical, fallFt, setFallFt, trapRules, setTrapRules,
     element, setElement, label, setLabel, gmOnly, setGmOnly, spellId, applySpell, zone,
     /** A changed shape lets go of the spell, and of the item, the area was filled from, and of what its spell does to sight and its burning side. */
     setSpellId: (id: string | null) => {
@@ -257,8 +266,6 @@ export function useAreaChoices() {
 export type AreaChoices = ReturnType<typeof useAreaChoices>;
 
 export interface SpellAreaCardProps {
-  /** Sketch: TriggerFields' row into the rest of a trap's rules. */
-  trapMore?: { line: string; onOpen: () => void };
   campaignId: string | undefined;
   isGM: boolean;
   /** Whether this member may place an area for everyone (utils/drawingRules.ts canDraw). */
@@ -283,10 +290,13 @@ export interface SpellAreaCardProps {
   onCleared: () => void;
   /** The map's feet per square: a trigger covers one square. */
   feetPerSquare?: number;
+  /** The map's doors, which may set a trap off (trapRules.ts trapDoors). */
+  doors?: ReadonlyArray<{ id: string; name: string }>;
 }
+const NO_DOORS: ReadonlyArray<{ id: string; name: string }> = [];
 
 export default function SpellAreaCard({
-  campaignId, isGM, mayDraw, coarsePointer, userId, tokens, config, setConfig, anchored, clearAnchor, snap, setSnap, persist, setPersist, choices, areas, onSpell, onCleared, feetPerSquare = 5, trapMore,
+  campaignId, isGM, mayDraw, coarsePointer, userId, tokens, config, setConfig, anchored, clearAnchor, snap, setSnap, persist, setPersist, choices, areas, onSpell, onCleared, feetPerSquare = 5, doors = NO_DOORS,
 }: SpellAreaCardProps) {
   const [clearArmed, setClearArmed] = useState(false);
   const sizeLabel = config.shape === 'sphere' || config.shape === 'cylinder' ? 'Radius' : config.shape === 'cube' ? 'Side' : 'Length';
@@ -321,7 +331,7 @@ export default function SpellAreaCard({
           <Hint>Area draws a shape on the map. Trigger is a hidden square that waits for a creature.</Hint>
         </Block>
       )}
-      {trigger && <TriggerFields campaignId={campaignId} choices={choices} more={trapMore} />}
+      {trigger && <TriggerFields campaignId={campaignId} choices={choices} doors={doors} />}
       {!trigger && (<>
       {campaignId && <SpellAreaPicker campaignId={campaignId} chosen={choices.spell} onPick={onSpell} item={choices.fromItem} />}
       <Block>
