@@ -56,7 +56,7 @@ function open(c: Character, onApplied = vi.fn()) {
   return onApplied;
 }
 
-const stepTitle = () => screen.getByRole('heading', { level: 3 }).textContent;
+const stepTitle = () => screen.getByRole('heading', { level: 2 }).textContent;
 async function nextUntil(title: string) {
   for (let i = 0; i < 12 && stepTitle() !== title; i++) {
     const next = screen.getByRole('button', { name: /^Next/ });
@@ -139,14 +139,14 @@ describe('the level-up wizard', () => {
     await waitFor(() => expect(api.listFeatureMappings).toHaveBeenCalled());
     await nextUntil('New features');
     const group = await screen.findByRole('group', { name: 'Lantern Drill: choose two skills' });
-    // The picker sits in the feature's own card, not in a second one.
-    expect(screen.getAllByRole('heading', { name: 'Lantern Drill' })).toHaveLength(1);
+    expect(screen.getByRole('heading', { level: 4, name: /^Skills.*0 of 2/ })).toBeInTheDocument();
+    // The picker sits in the feature's own row, not in a second one.
+    expect(screen.getAllByText('Lantern Drill')).toHaveLength(1);
     fireEvent.click(within(group).getByRole('button', { name: 'Arcana' }));
     fireEvent.click(within(group).getByRole('button', { name: 'History' }));
     expect(within(group).getByRole('button', { name: 'Arcana' })).toHaveAttribute('aria-pressed', 'true');
     await nextUntil('Summary');
-    expect(screen.getByText(/Proficiency: Arcana, History/)).toBeInTheDocument();
-    expect(screen.getByText(/Proficiencies: Heavy armor/)).toBeInTheDocument();
+    for (const text of ['Skills', 'Arcana', 'History', 'Heavy armor']) expect(screen.getByText(text)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Advance to level 2' }));
 
     await waitFor(() => expect(api.updateCharacter).toHaveBeenCalledTimes(1));
@@ -178,17 +178,17 @@ describe('the level-up wizard', () => {
     expect(screen.getByRole('button', { name: 'Add Druidcraft' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Fire Bolt' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add Light' })).not.toBeInTheDocument();
-    // One grab handle, the level-up's: the picker over it shows none.
-    expect(document.querySelectorAll('span[class*="h-[0.3125rem]"]')).toHaveLength(1);
+    // No grab handle: the level-up is the step frame, and the picker over it shows none.
+    expect(document.querySelectorAll('span[class*="h-[0.3125rem]"]')).toHaveLength(0);
     // Done keeps what was added, Cancel takes back what was added since the picker opened.
     fireEvent.click(screen.getByRole('button', { name: 'Add Shillelagh' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByText(/· 1 chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/1 chosen/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add Druidcraft' }));
-    expect(screen.getByText(/· 2 chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/2 chosen/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByText(/· 1 chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/1 chosen/)).toBeInTheDocument();
     expect(screen.queryByText('Druidcraft')).not.toBeInTheDocument();
   });
 
@@ -227,9 +227,9 @@ describe('the level-up wizard', () => {
   it('counts six steps for a sheet with its classes, the same on every step', async () => {
     open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
     await screen.findByRole('heading', { name: 'Class' });
-    expect(screen.getByText('Step 1 of 6')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Step 1 of 6/ })).toBeInTheDocument();
     await nextUntil('Spells');
-    expect(screen.getByText('Step 5 of 6')).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: /Step 5 of 6/ })).toBeInTheDocument();
   });
 
   it('places the improvement with steppers: Next only once both points are placed', async () => {
@@ -242,20 +242,19 @@ describe('the level-up wizard', () => {
 
     const next = screen.getByRole('button', { name: /^Next/ });
     expect(next).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Raise strength' }));
-    expect(screen.getByRole('button', { name: 'Raise strength' })).toBeDisabled();
+    const tile = (name: string) => screen.getByRole('button', { name: `Level 4: ${name}` });
+    fireEvent.click(tile('+1 to strength'));
     expect(next).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Raise dexterity' }));
+    fireEvent.click(tile('+1 to dexterity'));
     expect(screen.getByText('2 of 2 points placed. No score goes above 20.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Raise constitution' })).toBeDisabled();
     expect(next).toBeEnabled();
 
-    // +2 to one score: the point goes to one score only.
+    // +2 to one score: a second pick moves it, so it stays on one score.
     fireEvent.click(screen.getByRole('radio', { name: '+2 to one score' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
-    expect(screen.getByRole('button', { name: 'Raise strength' })).toBeDisabled();
     expect(next).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Raise wisdom' }));
+    fireEvent.click(tile('+2 to strength'));
+    fireEvent.click(tile('+2 to wisdom'));
+    expect(tile('+2 to strength')).toHaveAttribute('aria-pressed', 'false');
     expect(next).toBeEnabled();
   });
 
@@ -483,6 +482,8 @@ describe('a feat of the library at level-up', () => {
   it('gives its uses and its ability point', async () => {
     await toFeats();
     await pick('Test Drill');
+    await nextUntil('Summary');
+    expect(screen.getByText('STR')).toBeInTheDocument();
     const saved = await save();
     expect(saved.stats.strength).toEqual({ score: 13, modifier: 1 });
     expect(featureNamed(saved, 'Test Drill')).toMatchObject({ uses: { max: 3, used: 0, recharge: 'long' }, description: 'See Test Drill in the character options.' });
@@ -530,14 +531,14 @@ describe('a feat of the library at level-up', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Add Bless' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add Vicious Mockery' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.getByText(/· 2 chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/2 chosen/)).toBeInTheDocument();
   }
   const rows = (data: FifthEditionCharacterData) => (data.spellcasting?.spells ?? []).map((r) => [r.name, r.ability ?? r.class]);
 
   it('teaches a fighter its 1st-level spell, and drops it with its list only; undo takes all back', async () => {
     await toLessons();
     fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Test Study: spell list' })).getByRole('radio', { name: 'Wizard' }));
-    expect(screen.getByText(/· 1 chosen/)).toBeInTheDocument();
+    expect(screen.getByText(/1 chosen/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Spell Library/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add Shield' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -550,7 +551,7 @@ describe('a feat of the library at level-up', () => {
 
   it('drops the feat\'s spell, and no other, once another feat is taken', async () => {
     await toLessons();
-    fireEvent.click(screen.getByRole('button', { name: /^Back/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Back:/ }));
     fireEvent.click(screen.getByRole('button', { name: /Test Study/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Add Test Drill' }));
     expect(rows(await save())).toEqual([['Vicious Mockery', 'Fighter']]);
@@ -574,5 +575,126 @@ describe('a feat of the library at level-up', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Stealth' }));
     const saved = await save();
     expect(saved.skills?.stealth?.proficient).toBe(true);
+  });
+});
+
+describe('what the level gives, as figures', () => {
+  const score = (n: number) => ({ score: n, modifier: Math.floor((n - 10) / 2) });
+
+  it('raising Constitution shows the modifier and the hit points of every level with it', async () => {
+    const fighter = row('c-fighter', 'Fighter', 'srd', { 4: ['Ability Score Improvement'] });
+    api.listCampaignClasses.mockResolvedValue({ classes: [fighter], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(fighter, {}));
+    open(character({
+      level: 3, classes: [{ name: 'Fighter', level: 3 }], hp: { maximum: 20, current: 20, temporary: 0 },
+      stats: { strength: score(10), dexterity: score(10), constitution: score(14), intelligence: score(10), wisdom: score(10), charisma: score(10) },
+    }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Ability scores or feat');
+    fireEvent.click(screen.getByRole('radio', { name: '+2 to one score' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Level 4: +2 to constitution' }));
+    expect(screen.getByText('CON modifier').parentElement).toHaveTextContent('+2 →+3');
+    // 20, plus the average 6 and the old +2, plus one more for each of the four levels.
+    expect(screen.getAllByText('Hit points').slice(-1)[0].parentElement).toHaveTextContent(/Hit points\+4$/);
+  });
+
+  it('lists the hit dice a pool each when a second class is taken, never their sum', async () => {
+    const wizard = row('c-wizard', 'Wizard', 'srd', {});
+    wizard.progression = { ...wizard.progression, hitDie: 6 };
+    api.listCampaignClasses.mockResolvedValue({ classes: [FIGHTER, wizard], subclasses: [] });
+    api.getCampaignClass.mockImplementation(async (_c: string, id: string) => detail(id === 'c-wizard' ? wizard : FIGHTER, {}));
+    open(character({ classes: [{ name: 'Fighter', level: 1 }], stats: { ...(minimal.stats as FifthEditionCharacterData['stats']), intelligence: score(14), strength: score(14) } }));
+    await screen.findByRole('heading', { name: 'Class' });
+    fireEvent.click(await screen.findByRole('button', { name: /^Wizard/ }));
+    await nextUntil('Summary');
+    expect(screen.getByText('Hit dice (Fighter, d10)').parentElement).toHaveTextContent(/1$/);
+    expect(screen.getByText('Hit dice (Wizard, d6)').parentElement).toHaveTextContent('0 →1');
+  });
+
+  it('takes a typed die without one rolled in the window first', async () => {
+    open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Hit points');
+    fireEvent.click(screen.getByRole('button', { name: 'Raise d10 rolled at the table' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Raise d10 rolled at the table' }));
+    await nextUntil('Summary');
+    // The buttons count from the average, 6 on a d10.
+    expect(screen.getByText(/^Rolled 8, /)).toBeInTheDocument();
+  });
+
+  it('takes the die typed as a number, and no number above its faces', async () => {
+    open(character({ classes: [{ name: 'Fighter', level: 1 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Hit points');
+    const box = screen.getByRole('textbox', { name: 'd10 rolled at the table' });
+    fireEvent.change(box, { target: { value: '7' } });
+    fireEvent.change(box, { target: { value: '74' } });
+    expect(box).toHaveValue('7');
+    await nextUntil('Summary');
+    expect(screen.getByText(/^Rolled 7, /)).toBeInTheDocument();
+  });
+
+  it('counts the new spells against what the class table adds', async () => {
+    const bard = row('c-bard', 'Bard', 'srd', {});
+    bard.progression = { ...bard.progression, casterKind: 'full', levels: bard.progression.levels.map((l, i) => ({ ...l, cantripsKnown: 2, spellsKnown: 4 + i })) };
+    api.listCampaignClasses.mockResolvedValue({ classes: [bard], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(bard, {}));
+    open(character({ class: 'Bard', level: 2, classes: [{ name: 'Bard', level: 2 }] }));
+    await screen.findByRole('heading', { name: 'Class' });
+    await nextUntil('Spells');
+    expect(screen.getByText('0 of 1')).toBeInTheDocument();
+    expect(screen.getByText('Spells known').parentElement).toHaveTextContent('5 →6');
+  });
+});
+
+describe('replacing a spell at the level', () => {
+  const warlock = () => {
+    const cls = row('c-warlock', 'Warlock', 'srd', {});
+    cls.progression = { ...cls.progression, hitDie: 8, casterKind: 'pact', subclassLevel: 1 };
+    api.listCampaignClasses.mockResolvedValue({ classes: [cls, FIGHTER], subclasses: [] });
+    api.getCampaignClass.mockResolvedValue(detail(cls, {}));
+    const spell = (id: string, name: string, level: number, classes: string[]) => ({ id, name, level, classes, source: 'srd', gameSystem: 'FIFTH_EDITION', campaignId: null, school: 'Evocation', castingTime: null, range: null, components: null, duration: null, concentration: false, ritual: false, area: null, element: 'none' });
+    api.listCampaignSpells.mockResolvedValue([
+      spell('w-1', 'Hex', 1, ['Warlock']), spell('w-2', 'Fireball', 3, ['Wizard']), spell('w-3', 'Counterspell', 3, ['Warlock']), spell('w-4', 'Fly', 3, ['Warlock']), spell('w-5', 'Grave Whisper', 1, []), spell('w-6', 'Shield', 1, ['Wizard']),
+    ]);
+    const known = (name: string, level: number, over = {}) => ({ name, level, prepared: false, ritual: false, concentration: false, ...over });
+    return character({
+      class: 'Warlock / Wizard', level: 6, classes: [{ name: 'Warlock', level: 5, subclass: 'The Fiend' }, { name: 'Wizard', level: 1 }],
+      featuresAndTraits: [{ name: 'Expanded Spell List', description: '' }],
+      spellcasting: { class: 'Warlock', ability: 'Charisma', spellSaveDC: 14, spellAttackBonus: 6, cantrips: [], slots: {} as never, spells: [known('Hex', 1, { class: 'Warlock' }), known('Counterspell', 3, { class: 'Wizard' })] },
+    });
+  };
+
+  async function toSpells(c: Character) {
+    open(c);
+    await screen.findByRole('heading', { name: 'Class' });
+    fireEvent.click(screen.getByRole('button', { name: /^Warlock/ }));
+    await nextUntil('Spells');
+    fireEvent.click(screen.getByRole('button', { name: /Replace a spell you know/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Hex/ }));
+  }
+
+  it("offers the class's list with what the subclass adds to it, and a spell held through another class", async () => {
+    await toSpells(warlock());
+    expect(await screen.findByRole('button', { name: 'Add Fireball' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add Grave Whisper' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add Shield' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Counterspell' }));
+    expect(screen.getByText('Hex → Counterspell')).toBeInTheDocument();
+  });
+
+  it('writes in no spell chosen as the replacement, and names the reason when the old one is gone at apply', async () => {
+    const c = warlock();
+    await toSpells(c);
+    fireEvent.click(await screen.findByRole('button', { name: 'Add Fly' }));
+    fireEvent.click(screen.getByRole('button', { name: /Write one in/ }));
+    fireEvent.change(screen.getByPlaceholderText('Spell name'), { target: { value: 'fly' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByText(/0 chosen/)).toBeInTheDocument();
+    await nextUntil('Summary');
+    api.getCharacter.mockResolvedValue({ character: { ...c, data: { ...c.data, spellcasting: { ...(c.data as FifthEditionCharacterData).spellcasting!, spells: [] } } } });
+    fireEvent.click(screen.getByRole('button', { name: 'Advance to level 7' }));
+    expect(await screen.findByText('Hex cannot be replaced at this level.')).toBeInTheDocument();
+    expect(api.updateCharacter).not.toHaveBeenCalled();
   });
 });

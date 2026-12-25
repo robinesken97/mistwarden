@@ -1,0 +1,3191 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`what the level-up saves > a feat with a choice 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Fighter",
+    "classes": [
+      {
+        "level": 4,
+        "name": "Fighter",
+        "subclass": "Champion",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "blocksMode": {
+          "uses": "computed",
+        },
+        "description": "See Test Nerves in the character options.",
+        "name": "Test Nerves",
+        "origin": {
+          "kind": "feat",
+          "owner": "Test Nerves",
+        },
+        "uses": {
+          "max": 2,
+          "recharge": "long",
+          "used": 0,
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 2,
+        "remaining": 2,
+      },
+    ],
+    "hp": {
+      "current": 18,
+      "maximum": 18,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 4,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.350Z",
+        "changes": [
+          {
+            "after": 4,
+            "before": 3,
+            "path": "level",
+          },
+          {
+            "after": 11,
+            "before": 10,
+            "path": "stats.wisdom.score",
+          },
+          {
+            "after": true,
+            "before": false,
+            "path": "skills.stealth.proficient",
+          },
+          {
+            "after": 2,
+            "before": 0,
+            "path": "skills.stealth.bonus",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "added": [
+              {
+                "blocksMode": {
+                  "uses": "computed",
+                },
+                "description": "See Test Nerves in the character options.",
+                "name": "Test Nerves",
+                "origin": {
+                  "kind": "feat",
+                  "owner": "Test Nerves",
+                },
+                "uses": {
+                  "max": 2,
+                  "recharge": "long",
+                  "used": 0,
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "after": 4,
+            "before": 3,
+            "path": "classes.0.level",
+          },
+        ],
+        "choices": {
+          "feat": "Test Nerves",
+          "hp": "average",
+        },
+        "classLevel": 4,
+        "className": "Fighter",
+        "hpGain": 8,
+        "level": 4,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 2,
+        "expertise": false,
+        "proficient": true,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "",
+      "cantrips": [],
+      "class": "",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 0,
+        },
+        "2": {
+          "expended": 0,
+          "total": 0,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 11,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;
+
+exports[`what the level-up saves > a half caster, the roll typed in 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Paladin",
+    "classes": [
+      {
+        "casting": {
+          "casterKind": "half",
+          "preparedSpells": {
+            "ability": "charisma",
+            "level": "half",
+          },
+          "spellcastingAbility": "charisma",
+        },
+        "level": 2,
+        "name": "Paladin",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "description": "",
+        "name": "Fighting Style",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Paladin",
+        },
+      },
+      {
+        "description": "",
+        "name": "Spellcasting",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Paladin",
+        },
+      },
+      {
+        "blocksMode": {
+          "rider": "computed",
+        },
+        "description": "",
+        "name": "Divine Smite",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Paladin",
+        },
+        "rider": {
+          "dice": {
+            "count": 2,
+            "sides": 8,
+          },
+          "slot": {
+            "fromLevel": 1,
+            "maxDice": 5,
+            "perLevel": 1,
+          },
+          "type": "radiant",
+          "versus": {
+            "dice": 1,
+            "types": [
+              "undead",
+              "fiend",
+            ],
+          },
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 2,
+        "remaining": 2,
+      },
+    ],
+    "hp": {
+      "current": 21,
+      "maximum": 21,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 2,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.300Z",
+        "changes": [
+          {
+            "after": 2,
+            "before": 1,
+            "path": "level",
+          },
+          {
+            "after": 21,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 21,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "after": "Paladin",
+            "before": "",
+            "path": "spellcasting.class",
+          },
+          {
+            "after": "Charisma",
+            "before": "",
+            "path": "spellcasting.ability",
+          },
+          {
+            "after": 2,
+            "before": 0,
+            "path": "spellcasting.slots.1.total",
+          },
+          {
+            "added": [
+              {
+                "class": "Paladin",
+                "concentration": false,
+                "level": 1,
+                "librarySpellId": "Bless",
+                "name": "Bless",
+                "prepared": false,
+                "ritual": false,
+              },
+              {
+                "class": "Paladin",
+                "concentration": false,
+                "level": 1,
+                "name": "Lantern Ward",
+                "prepared": false,
+                "ritual": false,
+              },
+            ],
+            "path": "spellcasting.spells",
+          },
+          {
+            "added": [
+              {
+                "description": "",
+                "name": "Fighting Style",
+                "origin": {
+                  "kind": "class",
+                  "level": 2,
+                  "owner": "Paladin",
+                },
+              },
+              {
+                "description": "",
+                "name": "Spellcasting",
+                "origin": {
+                  "kind": "class",
+                  "level": 2,
+                  "owner": "Paladin",
+                },
+              },
+              {
+                "blocksMode": {
+                  "rider": "computed",
+                },
+                "description": "",
+                "name": "Divine Smite",
+                "origin": {
+                  "kind": "class",
+                  "level": 2,
+                  "owner": "Paladin",
+                },
+                "rider": {
+                  "dice": {
+                    "count": 2,
+                    "sides": 8,
+                  },
+                  "slot": {
+                    "fromLevel": 1,
+                    "maxDice": 5,
+                    "perLevel": 1,
+                  },
+                  "type": "radiant",
+                  "versus": {
+                    "dice": 1,
+                    "types": [
+                      "undead",
+                      "fiend",
+                    ],
+                  },
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "classes.0.level",
+          },
+          {
+            "after": {
+              "casterKind": "half",
+              "preparedSpells": {
+                "ability": "charisma",
+                "level": "half",
+              },
+              "spellcastingAbility": "charisma",
+            },
+            "before": undefined,
+            "path": "classes.0.casting",
+          },
+        ],
+        "choices": {
+          "hp": "roll",
+          "spells": [
+            "Bless",
+            "Lantern Ward",
+          ],
+        },
+        "classLevel": 2,
+        "className": "Paladin",
+        "hpGain": 11,
+        "hpRoll": 9,
+        "level": 2,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "Charisma",
+      "cantrips": [],
+      "class": "Paladin",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 2,
+        },
+        "2": {
+          "expended": 0,
+          "total": 0,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [
+        {
+          "class": "Paladin",
+          "concentration": false,
+          "level": 1,
+          "librarySpellId": "Bless",
+          "name": "Bless",
+          "prepared": false,
+          "ritual": false,
+        },
+        {
+          "class": "Paladin",
+          "concentration": false,
+          "level": 1,
+          "name": "Lantern Ward",
+          "prepared": false,
+          "ritual": false,
+        },
+      ],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;
+
+exports[`what the level-up saves > a new second class, hit points rolled here 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Fighter 1 / Wizard 1",
+    "classes": [
+      {
+        "level": 1,
+        "name": "Fighter",
+      },
+      {
+        "level": 1,
+        "name": "Wizard",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "description": "",
+        "name": "Spellcasting",
+        "origin": {
+          "kind": "class",
+          "level": 1,
+          "owner": "Wizard",
+        },
+      },
+      {
+        "description": "",
+        "name": "Arcane Recovery",
+        "origin": {
+          "kind": "class",
+          "level": 1,
+          "owner": "Wizard",
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 1,
+        "remaining": 1,
+      },
+      {
+        "class": "Wizard",
+        "die": "d6",
+        "maximum": 1,
+        "remaining": 1,
+      },
+    ],
+    "hp": {
+      "current": 16,
+      "maximum": 16,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 2,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.300Z",
+        "changes": [
+          {
+            "after": "Fighter 1 / Wizard 1",
+            "before": "Fighter",
+            "path": "class",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "level",
+          },
+          {
+            "after": 16,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 16,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "added": [
+              {
+                "class": "Wizard",
+                "die": "d6",
+                "maximum": 1,
+                "remaining": 1,
+              },
+            ],
+            "path": "hitDice",
+          },
+          {
+            "after": "Wizard",
+            "before": "",
+            "path": "spellcasting.class",
+          },
+          {
+            "after": "Intelligence",
+            "before": "",
+            "path": "spellcasting.ability",
+          },
+          {
+            "after": 2,
+            "before": 0,
+            "path": "spellcasting.slots.1.total",
+          },
+          {
+            "added": [
+              {
+                "class": "Wizard",
+                "concentration": false,
+                "level": 1,
+                "librarySpellId": "Magic Missile",
+                "name": "Magic Missile",
+                "prepared": false,
+                "ritual": false,
+              },
+              {
+                "class": "Wizard",
+                "concentration": false,
+                "level": 1,
+                "librarySpellId": "Shield",
+                "name": "Shield",
+                "prepared": false,
+                "ritual": false,
+              },
+            ],
+            "path": "spellcasting.spells",
+          },
+          {
+            "added": [
+              {
+                "description": "",
+                "name": "Spellcasting",
+                "origin": {
+                  "kind": "class",
+                  "level": 1,
+                  "owner": "Wizard",
+                },
+              },
+              {
+                "description": "",
+                "name": "Arcane Recovery",
+                "origin": {
+                  "kind": "class",
+                  "level": 1,
+                  "owner": "Wizard",
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "added": [
+              {
+                "level": 1,
+                "name": "Wizard",
+              },
+            ],
+            "path": "classes",
+          },
+        ],
+        "choices": {
+          "hp": "roll",
+          "spells": [
+            "Magic Missile",
+            "Shield",
+          ],
+        },
+        "classLevel": 1,
+        "className": "Wizard",
+        "hpGain": 6,
+        "hpRoll": 4,
+        "level": 2,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "Intelligence",
+      "cantrips": [],
+      "class": "Wizard",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 2,
+        },
+        "2": {
+          "expended": 0,
+          "total": 0,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [
+        {
+          "class": "Wizard",
+          "concentration": false,
+          "level": 1,
+          "librarySpellId": "Magic Missile",
+          "name": "Magic Missile",
+          "prepared": false,
+          "ritual": false,
+        },
+        {
+          "class": "Wizard",
+          "concentration": false,
+          "level": 1,
+          "librarySpellId": "Shield",
+          "name": "Shield",
+          "prepared": false,
+          "ritual": false,
+        },
+      ],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;
+
+exports[`what the level-up saves > a sheet with no class levels, split first 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Fighter 2 / Wizard 1",
+    "classes": [
+      {
+        "level": 2,
+        "name": "Fighter",
+      },
+      {
+        "level": 1,
+        "name": "Wizard",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "blocksMode": {
+          "uses": "computed",
+        },
+        "description": "",
+        "name": "Action Surge (one use)",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Fighter",
+        },
+        "uses": {
+          "max": 1,
+          "recharge": "short",
+          "used": 0,
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 2,
+        "remaining": 2,
+      },
+    ],
+    "hp": {
+      "current": 18,
+      "maximum": 18,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 3,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.400Z",
+        "changes": [
+          {
+            "after": "Fighter 2 / Wizard 1",
+            "before": "Fighter / Wizard",
+            "path": "class",
+          },
+          {
+            "after": 3,
+            "before": 2,
+            "path": "level",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "after": 2,
+            "before": 0,
+            "path": "spellcasting.slots.1.total",
+          },
+          {
+            "added": [
+              {
+                "blocksMode": {
+                  "uses": "computed",
+                },
+                "description": "",
+                "name": "Action Surge (one use)",
+                "origin": {
+                  "kind": "class",
+                  "level": 2,
+                  "owner": "Fighter",
+                },
+                "uses": {
+                  "max": 1,
+                  "recharge": "short",
+                  "used": 0,
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "after": [
+              {
+                "level": 2,
+                "name": "Fighter",
+              },
+              {
+                "level": 1,
+                "name": "Wizard",
+              },
+            ],
+            "before": undefined,
+            "path": "classes",
+          },
+        ],
+        "choices": {
+          "hp": "average",
+        },
+        "classLevel": 2,
+        "className": "Fighter",
+        "hpGain": 8,
+        "level": 3,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "",
+      "cantrips": [],
+      "class": "",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 2,
+        },
+        "2": {
+          "expended": 0,
+          "total": 0,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;
+
+exports[`what the level-up saves > a single class, average hit points 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Fighter",
+    "classes": [
+      {
+        "level": 2,
+        "name": "Fighter",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "blocksMode": {
+          "uses": "computed",
+        },
+        "description": "",
+        "name": "Action Surge (one use)",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Fighter",
+        },
+        "uses": {
+          "max": 1,
+          "recharge": "short",
+          "used": 0,
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 2,
+        "remaining": 2,
+      },
+    ],
+    "hp": {
+      "current": 18,
+      "maximum": 18,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 2,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.300Z",
+        "changes": [
+          {
+            "after": 2,
+            "before": 1,
+            "path": "level",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "added": [
+              {
+                "blocksMode": {
+                  "uses": "computed",
+                },
+                "description": "",
+                "name": "Action Surge (one use)",
+                "origin": {
+                  "kind": "class",
+                  "level": 2,
+                  "owner": "Fighter",
+                },
+                "uses": {
+                  "max": 1,
+                  "recharge": "short",
+                  "used": 0,
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "classes.0.level",
+          },
+        ],
+        "choices": {
+          "hp": "average",
+        },
+        "classLevel": 2,
+        "className": "Fighter",
+        "hpGain": 8,
+        "level": 2,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "",
+      "cantrips": [],
+      "class": "",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 0,
+        },
+        "2": {
+          "expended": 0,
+          "total": 0,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;
+
+exports[`what the level-up saves > a warlock 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Warlock",
+    "classes": [
+      {
+        "level": 2,
+        "name": "Warlock",
+        "subclass": "The Fiend",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "description": "",
+        "name": "Eldritch Invocations",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Warlock",
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 2,
+        "remaining": 2,
+      },
+    ],
+    "hp": {
+      "current": 17,
+      "maximum": 17,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 2,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.300Z",
+        "changes": [
+          {
+            "after": 2,
+            "before": 1,
+            "path": "level",
+          },
+          {
+            "after": 17,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 17,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "after": "Warlock",
+            "before": "",
+            "path": "spellcasting.class",
+          },
+          {
+            "after": "Charisma",
+            "before": "",
+            "path": "spellcasting.ability",
+          },
+          {
+            "added": [
+              {
+                "class": "Warlock",
+                "concentration": false,
+                "level": 1,
+                "librarySpellId": "Hex",
+                "name": "Hex",
+                "prepared": false,
+                "ritual": false,
+              },
+            ],
+            "path": "spellcasting.spells",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "level": 1,
+              "total": 2,
+            },
+            "before": undefined,
+            "path": "spellcasting.pactSlots",
+          },
+          {
+            "added": [
+              {
+                "description": "",
+                "name": "Eldritch Invocations",
+                "origin": {
+                  "kind": "class",
+                  "level": 2,
+                  "owner": "Warlock",
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "classes.0.level",
+          },
+        ],
+        "choices": {
+          "hp": "average",
+          "spells": [
+            "Hex",
+          ],
+        },
+        "classLevel": 2,
+        "className": "Warlock",
+        "hpGain": 7,
+        "level": 2,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "Charisma",
+      "cantrips": [],
+      "class": "Warlock",
+      "pactSlots": {
+        "expended": 0,
+        "level": 1,
+        "total": 2,
+      },
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 0,
+        },
+        "2": {
+          "expended": 0,
+          "total": 0,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [
+        {
+          "class": "Warlock",
+          "concentration": false,
+          "level": 1,
+          "librarySpellId": "Hex",
+          "name": "Hex",
+          "prepared": false,
+          "ritual": false,
+        },
+      ],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;
+
+exports[`what the level-up saves > a wizard copying spells, one taken back for another 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Wizard",
+    "classes": [
+      {
+        "level": 3,
+        "name": "Wizard",
+        "subclass": "School of Evocation",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 2,
+        "remaining": 2,
+      },
+    ],
+    "hp": {
+      "current": 16,
+      "maximum": 16,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 3,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.300Z",
+        "changes": [
+          {
+            "after": 3,
+            "before": 2,
+            "path": "level",
+          },
+          {
+            "after": 16,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 16,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 4,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.1",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 2,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.2",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 0,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.3",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 0,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.4",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 0,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.5",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 0,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.6",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 0,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.7",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 0,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.8",
+          },
+          {
+            "after": {
+              "expended": 0,
+              "total": 0,
+            },
+            "before": undefined,
+            "path": "spellcasting.slots.9",
+          },
+          {
+            "added": [
+              {
+                "class": "Wizard",
+                "concentration": false,
+                "level": 2,
+                "librarySpellId": "Misty Step",
+                "name": "Misty Step",
+                "prepared": false,
+                "ritual": false,
+              },
+              {
+                "class": "Wizard",
+                "concentration": false,
+                "level": 1,
+                "librarySpellId": "Shield",
+                "name": "Shield",
+                "prepared": false,
+                "ritual": false,
+              },
+            ],
+            "path": "spellcasting.spells",
+          },
+          {
+            "after": 3,
+            "before": 2,
+            "path": "classes.0.level",
+          },
+        ],
+        "choices": {
+          "hp": "average",
+          "spells": [
+            "Misty Step",
+            "Shield",
+          ],
+        },
+        "classLevel": 3,
+        "className": "Wizard",
+        "hpGain": 6,
+        "level": 3,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "Intelligence",
+      "cantrips": [],
+      "class": "Wizard",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 4,
+        },
+        "2": {
+          "expended": 0,
+          "total": 2,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spellAttackBonus": 5,
+      "spellSaveDC": 13,
+      "spells": [
+        {
+          "level": 1,
+          "name": "Magic Missile",
+          "prepared": true,
+        },
+        {
+          "class": "Wizard",
+          "concentration": false,
+          "level": 2,
+          "librarySpellId": "Misty Step",
+          "name": "Misty Step",
+          "prepared": false,
+          "ritual": false,
+        },
+        {
+          "class": "Wizard",
+          "concentration": false,
+          "level": 1,
+          "librarySpellId": "Shield",
+          "name": "Shield",
+          "prepared": false,
+          "ritual": false,
+        },
+      ],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;
+
+exports[`what the level-up saves > two levels in a row, the second with its subclass 1`] = `
+{
+  "data": {
+    "additionalFeaturesAndTraits": "",
+    "alliesAndOrganizations": {
+      "description": "",
+      "name": "",
+    },
+    "armorClass": 10,
+    "attacks": [],
+    "backstory": "",
+    "characterName": "New Character",
+    "class": "Fighter",
+    "classes": [
+      {
+        "level": 3,
+        "name": "Fighter",
+        "subclass": "Champion",
+      },
+    ],
+    "conditions": [],
+    "currency": {
+      "cp": 0,
+      "ep": 0,
+      "gp": 0,
+      "pp": 0,
+      "sp": 0,
+    },
+    "deathSaves": {
+      "failures": 0,
+      "successes": 0,
+    },
+    "experiencePoints": 0,
+    "featuresAndTraits": [
+      {
+        "blocksMode": {
+          "uses": "computed",
+        },
+        "description": "",
+        "name": "Action Surge (one use)",
+        "origin": {
+          "kind": "class",
+          "level": 2,
+          "owner": "Fighter",
+        },
+        "uses": {
+          "max": 1,
+          "recharge": "short",
+          "used": 0,
+        },
+      },
+      {
+        "description": "",
+        "name": "Martial Archetype",
+        "origin": {
+          "kind": "class",
+          "level": 3,
+          "owner": "Fighter",
+        },
+      },
+      {
+        "description": "",
+        "name": "Improved Critical",
+        "origin": {
+          "kind": "subclass",
+          "level": 3,
+          "owner": "Champion",
+        },
+      },
+    ],
+    "hitDice": [
+      {
+        "class": "Fighter",
+        "die": "d10",
+        "maximum": 3,
+        "remaining": 3,
+      },
+    ],
+    "hp": {
+      "current": 26,
+      "maximum": 26,
+      "temporary": 0,
+    },
+    "initiative": 0,
+    "inspiration": false,
+    "inventory": [],
+    "level": 3,
+    "levelUps": [
+      {
+        "at": "2026-12-25T12:00:00.300Z",
+        "changes": [
+          {
+            "after": 2,
+            "before": 1,
+            "path": "level",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 18,
+            "before": 10,
+            "path": "hp.current",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "added": [
+              {
+                "blocksMode": {
+                  "uses": "computed",
+                },
+                "description": "",
+                "name": "Action Surge (one use)",
+                "origin": {
+                  "kind": "class",
+                  "level": 2,
+                  "owner": "Fighter",
+                },
+                "uses": {
+                  "max": 1,
+                  "recharge": "short",
+                  "used": 0,
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "after": 2,
+            "before": 1,
+            "path": "classes.0.level",
+          },
+        ],
+        "choices": {
+          "hp": "average",
+        },
+        "classLevel": 2,
+        "className": "Fighter",
+        "hpGain": 8,
+        "level": 2,
+      },
+      {
+        "at": "2026-12-25T12:00:00.700Z",
+        "changes": [
+          {
+            "after": 3,
+            "before": 2,
+            "path": "level",
+          },
+          {
+            "after": 26,
+            "before": 18,
+            "path": "hp.maximum",
+          },
+          {
+            "after": 26,
+            "before": 18,
+            "path": "hp.current",
+          },
+          {
+            "after": 3,
+            "before": 2,
+            "path": "hitDice.0.maximum",
+          },
+          {
+            "after": 3,
+            "before": 2,
+            "path": "hitDice.0.remaining",
+          },
+          {
+            "added": [
+              {
+                "description": "",
+                "name": "Martial Archetype",
+                "origin": {
+                  "kind": "class",
+                  "level": 3,
+                  "owner": "Fighter",
+                },
+              },
+              {
+                "description": "",
+                "name": "Improved Critical",
+                "origin": {
+                  "kind": "subclass",
+                  "level": 3,
+                  "owner": "Champion",
+                },
+              },
+            ],
+            "path": "featuresAndTraits",
+          },
+          {
+            "after": 3,
+            "before": 2,
+            "path": "classes.0.level",
+          },
+          {
+            "after": "Champion",
+            "before": undefined,
+            "path": "classes.0.subclass",
+          },
+        ],
+        "choices": {
+          "hp": "average",
+          "subclass": "Champion",
+        },
+        "classLevel": 3,
+        "className": "Fighter",
+        "hpGain": 8,
+        "level": 3,
+      },
+    ],
+    "passivePerception": 10,
+    "personality": {
+      "bonds": "",
+      "flaws": "",
+      "ideals": "",
+      "traits": "",
+    },
+    "proficienciesAndLanguages": [],
+    "proficiencyBonus": 2,
+    "race": "Human",
+    "savingThrows": {
+      "charisma": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "constitution": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "dexterity": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "intelligence": {
+        "bonus": 0,
+        "proficient": false,
+      },
+      "strength": {
+        "bonus": 2,
+        "proficient": true,
+      },
+      "wisdom": {
+        "bonus": 0,
+        "proficient": false,
+      },
+    },
+    "skills": {
+      "acrobatics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "animalHandling": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "arcana": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "athletics": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "deception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "history": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "insight": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "intimidation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "investigation": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "medicine": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "nature": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "perception": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "performance": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "persuasion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "religion": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "sleightOfHand": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "stealth": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+      "survival": {
+        "bonus": 0,
+        "expertise": false,
+        "proficient": false,
+      },
+    },
+    "speed": 30,
+    "spellcasting": {
+      "ability": "",
+      "cantrips": [],
+      "class": "",
+      "slots": {
+        "1": {
+          "expended": 0,
+          "total": 0,
+        },
+        "2": {
+          "expended": 0,
+          "total": 0,
+        },
+        "3": {
+          "expended": 0,
+          "total": 0,
+        },
+        "4": {
+          "expended": 0,
+          "total": 0,
+        },
+        "5": {
+          "expended": 0,
+          "total": 0,
+        },
+        "6": {
+          "expended": 0,
+          "total": 0,
+        },
+        "7": {
+          "expended": 0,
+          "total": 0,
+        },
+        "8": {
+          "expended": 0,
+          "total": 0,
+        },
+        "9": {
+          "expended": 0,
+          "total": 0,
+        },
+      },
+      "spells": [],
+    },
+    "stats": {
+      "charisma": {
+        "modifier": 1,
+        "score": 13,
+      },
+      "constitution": {
+        "modifier": 2,
+        "score": 14,
+      },
+      "dexterity": {
+        "modifier": 1,
+        "score": 12,
+      },
+      "intelligence": {
+        "modifier": 3,
+        "score": 16,
+      },
+      "strength": {
+        "modifier": 2,
+        "score": 15,
+      },
+      "wisdom": {
+        "modifier": 0,
+        "score": 10,
+      },
+    },
+    "treasure": "",
+  },
+  "updatedAt": "2026-01-02T00:00:00.000Z",
+}
+`;

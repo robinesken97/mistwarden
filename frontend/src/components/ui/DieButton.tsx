@@ -79,7 +79,7 @@ export function DieButton({ expression, mode, text, symbol, className, ...props 
       aria-label={`Roll ${formatFormula(expression)}${two ? ` ${MODE_WORDS[mode]}` : ''}`}
       {...props}
       className={cn(
-        'inline-grid size-11 shrink-0 place-items-center rounded-xl bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/45 transition-colors hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
+        'inline-grid size-11 shrink-0 select-none place-items-center [-webkit-touch-callout:none] rounded-xl bg-accent/15 text-accent-ink ring-1 ring-inset ring-accent/45 transition-colors hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand',
         text !== undefined && 'text-sm font-semibold',
         two && 'grid-flow-col',
         className,

@@ -117,17 +117,6 @@ function slotCount(slot: SpellSlot) {
 const spellRows = (spellcasting: Spellcasting): Spell[] => (Array.isArray(spellcasting.spells) ? spellcasting.spells : []);
 const typedCantrips = (spellcasting: Spellcasting): string[] => (Array.isArray(spellcasting.cantrips) ? spellcasting.cantrips : []);
 
-/** For the tab's label: how many spells, and the slots left of all slots. */
-export function spellCounts(spellcasting: Spellcasting | undefined): { spells: number; left: number; total: number } {
-  if (!spellcasting) return { spells: 0, left: 0, total: 0 };
-  const chips = slotChips({ spellcasting });
-  return {
-    spells: spellRows(spellcasting).length + typedCantrips(spellcasting).length,
-    left: chips.reduce((sum, chip) => sum + chip.total - chip.expended, 0),
-    total: chips.reduce((sum, chip) => sum + chip.total, 0),
-  };
-}
-
 type Filter = 'all' | Cost | 'ritual' | 'concentration';
 
 /** One row of the tab: a sheet spell, or a cantrip typed by name alone. */

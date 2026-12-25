@@ -39,7 +39,7 @@ export function weaponOf(row: InventoryItem, linked: Linked) {
 
 /**
  * The one fact of an item beside its place: a weapon's dice (`both`: held in two hands, a versatile one's larger die), an AC, what else
- * it adds to the Armor Class, else the last fact or the kind of its inventory line (EquipmentPlaces.tsx placeFact).
+ * it adds to the Armor Class, else the last fact or the kind of its inventory line.
  */
 export function placeFact(row: InventoryItem, linked: Linked, both = false): MetaPart | undefined {
   const facts = inventoryFacts(row, linked ?? null);
@@ -60,7 +60,7 @@ export function placeFact(row: InventoryItem, linked: Linked, both = false): Met
 /** A wand, rod or staff is not worn: what `equipped` switches on it is its effects, so it is in use or not. */
 const CHARGED_KINDS = new Set(['wand', 'rod', 'staff']);
 
-/** Whether an attuned item is worn, held or in use as well (EquipmentPlaces.tsx stateOf). */
+/** Whether an attuned item is worn, held or in use as well. */
 export function attunedState(row: InventoryItem, linked: Linked): string {
   if (equipSlotUse(row).hands > 0) return row.equipped ? 'Held' : 'Not held';
   if (CHARGED_KINDS.has(linked?.kind ?? row.kind ?? '')) return row.equipped ? 'In use' : 'Not in use';
@@ -86,7 +86,7 @@ export function rowParts(group: GroupId, inventory: readonly InventoryItem[], in
   if (group === 'attuned') return [{ text: attunedState(row, linked) }, ...(fact ? [fact] : [])];
   const charges = open ? undefined : chargesLeft(row);
   if (group === 'held') {
-    const inHand = places.main === index ? 'Main hand' : places.off === index ? 'Off hand' : places.moreHeld.includes(index) ? 'Also held' : undefined;
+    const inHand = places.main === index ? (places.off === index ? 'Each hand' : 'Main hand') : places.off === index ? 'Off hand' : places.moreHeld.includes(index) ? 'Also held' : undefined;
     const says = !open && inHand && `${inHand}${inHand === 'Main hand' && row.hands === 2 && rowWeapon(row)?.versatile ? ', 2 hands' : ''}`;
     return [
       ...(says ? [{ text: says }] : []),
@@ -157,7 +157,7 @@ export function spotsOf(inventory: readonly InventoryItem[], index: number, link
   return { spots, current };
 }
 
-/** The kinds of change a pick can make, for the cost the menu's foot says (EquipmentPlaces.tsx footKinds). */
+/** The kinds of change a pick can make, for the cost the menu's foot says. */
 export function footKinds(spots: readonly Spot[], inventory: readonly InventoryItem[]): EquipChange[] {
   const rows = new Set(spots.flatMap((s) => [s.from?.index, s.pick?.index]).filter((i): i is number => i !== undefined));
   return [...rows].map((i) => equipKindOf(inventory[i]));

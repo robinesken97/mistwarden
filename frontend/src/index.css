@@ -1075,9 +1075,6 @@ select:not([multiple], [size]) {
 .slot-quantity:has([role=combobox]) { margin-right: calc(-.5rem - var(--chevron-ink-in)); }
 /* The slot's width is the row's inline --slots. */
 .library-row-slots:has(> .library-row-cell > .slot-quantity input) { --slots: 4rem !important; }
-/* The revival spells (DeathButtons): the hit points, the penalty, how long dead. Where the three do not fit on one line, how long dead starts its own, in every row alike. */
-[data-revival] { container-type: inline-size; }
-@container (width < 36rem) { [data-revival] .library-row-parts > :nth-child(3) { flex-basis: 100%; } }
 /* Under an attack, whose roll tiles are 44 px: a row's ring stands centred in a column as wide, so rings, tiles and text stand on the attack's two lines; --row-text is where that text starts. */
 [data-attack-entry] { --row-text: 3.5rem; }
 [data-attack-entry] .library-row-static.library-row-slots { grid-template-columns: 2.75rem minmax(0, 1fr) var(--slots,); }
@@ -1135,6 +1132,12 @@ select:not([multiple], [size]) {
 :not(.row-list):has(> :is(.row:not(.row-flush), [data-row], [data-row-item], .select-rows):last-child, > :not(.row-list):last-child > :is(.row:not(.row-flush), [data-row], [data-row-item]):last-child) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + .group-head,
 :is(.row:not(.row-flush), [data-row], [data-row-item]) + * > .group-head:first-child { --sub-air: var(--row-air); }
+/* The sheet in one column: a tab's body under another is no sibling of its last row, and the spells' numbers bring their own air. */
+[data-sheet-block] + [data-sheet-block] > .row-group:first-child > .group-head:first-child,
+[data-sheet-block] + [data-sheet-block] > :first-child > .row-group:first-child > .group-head:first-child,
+[data-sheet-block] + [data-sheet-block] > [data-inventory-tab] > p:first-child:empty + .row-group > .group-head:first-child { --sub-air: var(--row-air); }
+/* The figures' line box starts above their ink. */
+[data-sheet-block='spells'] [data-spells-tab] > .grid:first-child { margin-top: -.125rem; }
 /* The sub-header owns the gap to what it heads, --sub-gap of ink, in a group and in a column that has a gap of its own (a Block,
    a rail card's body). --sub-has: what is there already, the column's gap and the air of a first row (a .row-list gives its own
    back). A menu's group head has the menu's row height and stands in none of these. */
@@ -1316,7 +1319,7 @@ select:not([multiple], [size]) {
      padding, P; the column's gap to the next section). A last row left open ends with its details, which keep their own air. */
   p + .sheet-rows { margin-top: calc(var(--head-gap) - var(--row-air)); }
   .sheet-rows:last-child:has(> [data-row-item]:last-child > .library-row:last-child) { margin-bottom: calc(-1 * var(--row-air)); }
-  /* A sheet column (FifthEditionCharacterView COLUMN) spaces its sections --sheet-gap of ink, so a section ends on its last ink: text on its baseline, a list of rows without the air of its last row. */
+  /* A sheet column (SHEET_COLUMN) spaces its sections --sheet-gap of ink, so a section ends on its last ink: text on its baseline, a list of rows without the air of its last row. */
   .sheet-col > section > p:last-child { text-box: trim-end cap alphabetic; }
   /* A section of one paragraph ("None recorded") is trimmed at both ends. */
   .sheet-col > section > .sheet-title + p:last-child { text-box: trim-both cap alphabetic; }

@@ -28,7 +28,7 @@ import { libraryRowData } from '@/utils/libraryRows';
 import { ORDINAL } from '@/utils/featureUses';
 import type { BackgroundRow } from '@/types/characterOptions';
 import { AddedItem, ItemEntry, libraryItem, SpellEntry } from './libraryEntries';
-import { AddRow, ChoiceList, ChoiceRow, OwnEntry, PROSE } from './lists';
+import { AddRow, ChoiceList, ChoiceRow, OwnEntry, Ruled, PROSE } from './lists';
 
 interface StepProps {
   state: BuilderState;
@@ -39,7 +39,6 @@ interface StepProps {
 
 
 /** A line of a list that is no row of something taken: an add row, ruled like the rows. */
-const Ruled = ({ children }: { children: ReactNode }) => <div data-row-item=""><div>{children}</div></div>;
 
 /** A starting-equipment choice: the item's symbol, its words, the check. */
 function Option({ campaignId, name, selected, onClick }: { campaignId: string | null; name: string; selected: boolean; onClick: () => void }) {

@@ -30,6 +30,8 @@ export const DEV_LIVE: Required<SheetLive> = {
   materials: { asked: 'off', rule: 'suggest', dm: false },
   recordRiders: logTrue('recordRiders'),
   resetRider: log('resetRider'),
+  takeBackRider: log('takeBackRider'),
+  healByHand: log('healByHand'),
   concentrationMode: 'suggest',
   effectAsks: () => false,
   concentrate: log('concentrate'),

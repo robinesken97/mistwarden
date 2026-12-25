@@ -15,7 +15,7 @@ import { moveFocus } from '@/components/ui/menu';
 import { EditorField } from '@/components/campaign/EditorWindow';
 import { FIELD_BOX, SELECT_BOX } from '@/components/campaign/npcEditor/shared';
 import { SymbolDisc } from '@/components/campaign/TokenSymbol';
-import { SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
+import { EXPERTISE_ICON, PROFICIENCY_ICON, SKILL_ICONS } from '@/components/character-sheets/fifth-edition/components/skillIcons';
 import { ABILITY_ICONS, PREREQUISITES } from '@/components/character-sheets/fifth-edition/levelUp/LevelUpWizard';
 import { StepColumns } from '@/components/character/StepFrame';
 import { CHOICE_RING } from '@/utils/optionIcons';
@@ -30,7 +30,7 @@ import { offerLabel, type GrantOffer } from '@/utils/profGrants';
 import type { BackgroundRow, FeatRow, SpeciesNumbers } from '@/types/characterOptions';
 import { SHORT } from './originSteps';
 import { ImprovementsCard, type FeatFacts } from './improvements';
-import { AddRow, ChoiceList, ChoiceRow, Marks, PROSE, BUTTON_ROW } from './lists';
+import { AddRow, BARE_ROW, bareSymbol, ChoiceList, ChoiceRow, grantIcon, Marks, PROSE, BUTTON_ROW } from './lists';
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `−${Math.abs(n)}`);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -241,23 +241,19 @@ function GrantOfferRows({ offer, onPick }: { offer: GrantOffer; onPick: (names: 
   const full = offer.chosen.length >= offer.count;
   const toggle = (name: string) => onPick(offer.chosen.includes(name) ? offer.chosen.filter((n) => n !== name) : full ? [...offer.chosen.slice(1), name] : [...offer.chosen, name]);
   const label = `${offer.feature}: choose ${offerLabel(offer)}`;
-  if (!offer.from) {
-    return (
-      <EditorField label={`${offer.feature}, choose ${offer.count}`}>
+  return (
+    <RowGroup title={offer.feature} icon={offer.expertise ? EXPERTISE_ICON : PROFICIENCY_ICON} count={`${offer.chosen.length} of ${offer.count}`} note={`Choose ${offerLabel(offer)}.`}>
+      {!offer.from ? (
         <Input aria-label={label} maxLength={100} placeholder={offer.count > 1 ? 'Names, separated by commas' : 'Name'} className={FIELD_BOX}
           defaultValue={offer.chosen.join(', ')} onChange={(e) => onPick(e.target.value.split(',').map((n) => n.trim()).filter(Boolean))} />
-      </EditorField>
-    );
-  }
-  return (
-    <div>
-      <p className={cn(PROSE, 'mb-1')}>{offer.feature}, choose {offerLabel(offer)}, {offer.chosen.length} of {offer.count} chosen.</p>
-      <div role="group" aria-label={label}>
-        <ChoiceList>
-          {offer.from.map((name) => <ChoiceRow key={name} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />)}
-        </ChoiceList>
-      </div>
-    </div>
+      ) : (
+        <div role="group" aria-label={label}>
+          <ChoiceList>
+            {offer.from.map((name) => <ChoiceRow key={name} bare={grantIcon(offer.what, name)} title={name} selected={offer.chosen.includes(name)} onClick={() => toggle(name)} />)}
+          </ChoiceList>
+        </div>
+      )}
+    </RowGroup>
   );
 }
 
@@ -310,8 +306,8 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
     return (
       <div key={def.key} data-row-item="">
         <Row {...BUTTON_ROW} aria-pressed={!!origin} onClick={() => toggle(def.label)}
-          lead={Icon ? <Icon className="size-5 text-ink-secondary" aria-hidden="true" /> : null} title={def.label}
-          className="w-full text-left [--row-ring:1.25rem]! min-h-11! py-2! [&>.row-text]:min-h-0! focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand [&_.row-title]:font-normal!"
+          lead={Icon ? bareSymbol(Icon) : null} title={def.label}
+          className={cn('w-full text-left focus-visible:rounded-lg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand', BARE_ROW)}
           trailing={(
             <>
               <span className={cn(CAP, 'w-23 text-center text-base', offeredBy ? 'text-ink-secondary' : 'text-ink-muted')}>{origin ? ORIGIN_WORD[origin] : offeredBy}</span>
@@ -345,13 +341,7 @@ export function SkillsStep({ state, set, numbers, speciesName, background, prog,
       <RowGroup title="Tools and weapons">
         <p className={PROSE}>{tools.length ? tools.join(', ') : 'None yet.'}</p>
       </RowGroup>
-      {offers.length > 0 && (
-        <RowGroup title="Given by features">
-          <div className="flex flex-col gap-6">
-            {offers.map((o) => <GrantOfferRows key={o.id} offer={o} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />)}
-          </div>
-        </RowGroup>
-      )}
+      {offers.map((o) => <GrantOfferRows key={o.id} offer={o} onPick={(names) => set({ grantPicks: { ...state.grantPicks, [o.id]: names } })} />)}
       <RowGroup title="Extras">
         <BlockRows>
           {state.extras.map((e, i) => (
