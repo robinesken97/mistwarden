@@ -15,7 +15,7 @@ const warlock = () => fifthEditionCharacter({ class: 'Warlock', level: 5, classe
 describe('pact slots in the readers that do not draw the slot strip', () => {
   it('the print sheet lists them after the levels, with their level', () => {
     const { container } = render(<PrintSheet character={warlock()} />);
-    expect(container).toHaveTextContent('1: ○○○○ 3: ○○ Pact (3): ○○');
+    expect(container).toHaveTextContent('1st: ○○○○ 3rd: ○○ Pact (3): ○○');
   });
 
   it('the PDF form counts them in their level\'s box', () => {

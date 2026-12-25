@@ -64,6 +64,9 @@ const SIZE_CLASSES: Record<ButtonSize, string> = {
   lg: 'text-lg px-6! py-3!',
 };
 
+/** The soft button's look, for a link that is drawn as one. */
+export const SOFT_LINK = SOFT_VARIANTS.soft!;
+
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
     variant = 'primary',
