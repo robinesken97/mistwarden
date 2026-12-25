@@ -3289,7 +3289,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * A click or a tap that did not drag opens the token: its block, its sheet,
    * or the card (`selectionDetails`). A phone shows its small head first. Not
    * one that adds to the selection, a double-click's second, one with the
-   * Select tool on, or the lift of the long press that opened a menu.
+   * Select tool on, or a lift after a menu opened over the press.
    */
   const openPressed = (token: Token, { toggles, detail }: { toggles: boolean; detail: number }) => {
     if (toggles || detail >= 2 || selecting || contextMenu) return;
@@ -4771,7 +4771,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     },
     // Left out in a preview, which draws no block and shows nothing of the GM's own.
     statBlock: previewing ? undefined : (token) => useStatBlockCards.getState().open(token.id),
-    applyEffect: previewing ? undefined : (token) => setApplyEffectTokenId(token.id),
+    applyEffect: (token) => setApplyEffectTokenId(token.id),
     rollCharacter: (token) => {
       if (!token.characterId) return;
       setRollPicker({

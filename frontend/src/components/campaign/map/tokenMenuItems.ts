@@ -126,10 +126,6 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
     const statBlock = act.statBlock;
     items.push(command('stat-block', 'Stat block', () => statBlock(token)));
   }
-  if (ctx.role === CampaignRole.GM && act.applyEffect) {
-    const applyEffect = act.applyEffect;
-    items.push(command('apply-effect', 'Apply effect', () => applyEffect(token)));
-  }
 
   // The menu stays open so presses add up.
   if (ctx.mayRotate) {
@@ -199,6 +195,11 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   // A creature's own hit points, which only the GM changes.
   if (!token.characterId && ctx.mayGrantTemporaryHp) {
     items.push(command('temporary-hp', 'Temporary HP...', () => act.grantTemporaryHp(token)));
+  }
+
+  if (act.applyEffect) {
+    const applyEffect = act.applyEffect;
+    items.push(command('apply-effect', 'Apply effect', () => applyEffect(token)));
   }
 
   // Every token type. The editor shows a player token its name, image,
